@@ -1,0 +1,113 @@
+{
+  "id": "microsoft-teams",
+  "name": "Microsoft Teams",
+  "category": "Messaging",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/microsoft-teams/icon.svg",
+  "tags": ["microsoft", "teams", "messaging", "chat"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Send Webhook Message",
+            "Send Channel Message",
+            "Reply to Message",
+            "List Channels"
+          ],
+          "description": "The Microsoft Teams action to perform."
+        },
+        "text": {
+          "type": "textarea",
+          "label": "Message Text",
+          "description": "Message text/body.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Webhook Message", "Send Channel Message", "Reply to Message"]
+          }
+        },
+        "messageId": {
+          "type": "string",
+          "label": "Message ID",
+          "description": "Message ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Reply to Message"]
+          }
+        }
+      }
+    },
+    "channel": {
+      "label": "Channel",
+      "fields": {
+        "teamId": {
+          "type": "string",
+          "label": "Team ID",
+          "description": "Team ID for Graph API actions.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Channel Message", "Reply to Message", "List Channels"]
+          }
+        },
+        "channelId": {
+          "type": "string",
+          "label": "Channel ID",
+          "description": "Channel ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Channel Message", "Reply to Message"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "webhookUrl": {
+          "type": "secret",
+          "label": "Webhook URL",
+          "envVarName": "TEAMS_WEBHOOK_URL",
+          "description": "Incoming webhook URL.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Webhook Message"]
+          }
+        },
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "envVarName": "TEAMS_ACCESS_TOKEN",
+          "description": "Microsoft Graph API access token.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Channel Message", "Reply to Message", "List Channels"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Message or resource ID"
+    },
+    "status": {
+      "type": "string",
+      "description": "Action status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

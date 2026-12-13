@@ -1,0 +1,15 @@
+{
+  // The run tracker's source, as it ships in a deployed Worker: checked against the Workers runtime's own
+  // types, with the bundle's `#awaitstep/*` alias pointed at the SDK source it is emitted from.
+  "extends": "../../../../../tooling/tsconfig/base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ESNext"],
+    "types": ["@cloudflare/workers-types"],
+    "paths": {
+      "#awaitstep/*": ["../../../../sdk/src/*.ts"]
+    }
+  },
+  "include": ["."]
+}

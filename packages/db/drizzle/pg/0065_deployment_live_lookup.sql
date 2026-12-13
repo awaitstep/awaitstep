@@ -1,0 +1,2 @@
+DROP INDEX "idx_deployments_workflow_connection";--> statement-breakpoint
+CREATE INDEX "idx_deployments_workflow_connection_status" ON "deployments" USING btree ("workflow_id","connection_id","status","created_at");

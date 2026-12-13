@@ -1,15 +1,21 @@
 import type { ProviderConfig } from '@awaitstep/codegen'
 import type { ArtifactIR } from '@awaitstep/ir'
-import type { DatabaseAdapter } from '@awaitstep/db'
+import { globalEnvRefName, visibleFields } from '@awaitstep/ir'
+import type { DatabaseAdapter, ResolvedEnvVar, Workflow, WorkflowScope } from '@awaitstep/db'
 import type { AppNodeRegistry } from './node-registry.js'
 
+/**
+ * The env vars a deploy must set for the node's visible secret fields. A
+ * secret whose `showWhen` hides it for the node's action is not asked for:
+ * that action does not read it.
+ */
 export function collectRequiredEnvVars(ir: ArtifactIR, nodeRegistry?: AppNodeRegistry): string[] {
   if (!nodeRegistry) return []
   const required: string[] = []
   for (const node of ir.nodes) {
     const def = nodeRegistry.registry.get(node.type)
     if (!def) continue
-    for (const field of Object.values(def.configSchema)) {
+    for (const field of Object.values(visibleFields(def, node.data))) {
       if (field.type === 'secret' && field.envVarName) {
         required.push(field.envVarName)
       }
@@ -18,15 +24,76 @@ export function collectRequiredEnvVars(ir: ArtifactIR, nodeRegistry?: AppNodeReg
   return [...new Set(required)]
 }
 
+/** Where a workflow lives: the places its references resolve against, closest first. */
+export interface WorkflowPlace {
+  organizationId: string
+  projectId: string
+  workspaceId: string
+}
+
+/** The workflow's own place, from its row. */
+export function placeOf(organizationId: string, workflow: WorkflowScope): WorkflowPlace {
+  return { organizationId, projectId: workflow.projectId, workspaceId: workflow.workspaceId }
+}
+
+function referencedNames(workflowVars: { value: string }[]): string[] {
+  return [
+    ...new Set(
+      workflowVars.map((v) => globalEnvRefName(v.value)).filter((name): name is string => !!name),
+    ),
+  ]
+}
+
+/**
+ * A workflow's variables with every `{{global.env.X}}` reference replaced by
+ * the value its place resolves: the workflow's workspace, then its project,
+ * then the organization (B4).
+ *
+ * One query for every reference in the workflow, which answers one row per
+ * name — the closest level's, chosen in the statement — and it lives here
+ * rather than in `@awaitstep/db` because what counts as a reference is
+ * defined in `@awaitstep/ir`, which that package is deliberately standalone
+ * from.
+ */
+export async function resolveWorkflowEnvVars(
+  db: DatabaseAdapter,
+  place: WorkflowPlace,
+  workflow: Workflow,
+): Promise<Record<string, ResolvedEnvVar>> {
+  // The caller holds the workflow row: its own variables are decoded from
+  // it, not read again.
+  const workflowVars = await db.decodeWorkflowEnvVars(workflow)
+  const found = await db.findEnvVarsByNames(
+    place.organizationId,
+    referencedNames(workflowVars),
+    place.projectId,
+    place.workspaceId,
+  )
+  const byName = new Map(found.map((v) => [v.name, { value: v.value, isSecret: v.isSecret }]))
+
+  const resolved: Record<string, ResolvedEnvVar> = {}
+  for (const wVar of workflowVars) {
+    const refName = globalEnvRefName(wVar.value)
+    if (refName === null) {
+      resolved[wVar.name] = { value: wVar.value, isSecret: wVar.isSecret }
+      continue
+    }
+    const target = byName.get(refName)
+    resolved[wVar.name] = target
+      ? { value: target.value, isSecret: target.isSecret }
+      : { value: undefined, isSecret: wVar.isSecret }
+  }
+  return resolved
+}
+
 export async function resolveAndValidateEnvVars(
   db: DatabaseAdapter,
-  organizationId: string,
-  projectId: string,
-  workflowId: string,
+  place: WorkflowPlace,
+  workflow: Workflow,
   ir: ArtifactIR,
   nodeRegistry?: AppNodeRegistry,
 ): Promise<{ envVars?: ProviderConfig['envVars']; error?: string }> {
-  const resolved = await db.resolveEnvVars(organizationId, projectId, workflowId)
+  const resolved = await resolveWorkflowEnvVars(db, place, workflow)
   const requiredNames = collectRequiredEnvVars(ir, nodeRegistry)
 
   const missing: string[] = []

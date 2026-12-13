@@ -1,11 +1,31 @@
 import type { Edge } from '@xyflow/react'
 import type { WorkflowMetadata, BranchCondition } from '@awaitstep/ir'
 import {
-  validateExpressionRefs,
+  callTargetProblems,
+  configFields,
+  graphHasCycle,
+  hiddenFields,
+  isBuiltinNodeType,
+  isSleepUntilTimestamp,
+  invalidOptionFields,
+  missingRequiredFields,
+  SLEEP_UNTIL_TIMESTAMP_RULE,
+  codeFieldsOf,
+  graphSizeProblem,
+  nodeExpressionProblems,
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
+  triggerProblems,
+  validateArmsIntoJoins,
+  workflowRuleProblems,
   type NodeRegistry,
+  type WorkflowTrigger,
+  type WorkflowNode,
 } from '@awaitstep/ir'
+import { generatedCodeProblems, nestedStepProblem } from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
+import { findEntryNodeId } from './build-ir'
+import { TRIGGER_NODE_ID } from './trigger/trigger-view'
+import { computeUpstreamSets, nodeIdsByVarName } from './expressions/upstream'
 import { z } from 'zod'
 
 export type IssueSeverity = 'error' | 'warning'
@@ -22,6 +42,18 @@ export interface PublishValidationResult {
   canPublish: boolean
 }
 
+export const EMPTY_WORKFLOW_MESSAGE = 'The workflow is empty. Add a node to start.'
+
+/**
+ * True when the empty graph is the only thing standing in the way: every
+ * error is the "workflow is empty" one. Settings (name, variables) of a
+ * workflow with nothing drawn can still be stored, just not as a version.
+ */
+export function onlyBlockedByEmptyGraph(result: PublishValidationResult): boolean {
+  const errors = result.issues.filter((issue) => issue.severity === 'error')
+  return errors.length > 0 && errors.every((issue) => issue.message === EMPTY_WORKFLOW_MESSAGE)
+}
+
 export interface WorkflowSettings {
   workflowEnvVars: WorkflowEnvVar[]
 }
@@ -35,7 +67,6 @@ export const workflowSettingsSchema = z.object({
   workflowEnvVars: z.array(workflowEnvVarSchema),
 })
 
-const NESTED_STEP_PATTERN = /step\.(do|sleep|sleepUntil|waitForEvent)\s*\(/
 const EVENT_TYPE_PATTERN = /^[a-zA-Z0-9_-]+$/
 
 const UNIT_TO_SECONDS: Record<string, number> = {
@@ -62,31 +93,10 @@ function parseDurationToSeconds(value: string | number): number {
 }
 
 function hasCycle(nodes: FlowNode[], edges: Edge[]): boolean {
-  const adj = new Map<string, string[]>()
-  for (const node of nodes) adj.set(node.id, [])
-  for (const edge of edges) {
-    adj.get(edge.source)?.push(edge.target)
-  }
-
-  const visited = new Set<string>()
-  const stack = new Set<string>()
-
-  function dfs(nodeId: string): boolean {
-    if (stack.has(nodeId)) return true
-    if (visited.has(nodeId)) return false
-    visited.add(nodeId)
-    stack.add(nodeId)
-    for (const neighbor of adj.get(nodeId) ?? []) {
-      if (dfs(neighbor)) return true
-    }
-    stack.delete(nodeId)
-    return false
-  }
-
-  for (const node of nodes) {
-    if (dfs(node.id)) return true
-  }
-  return false
+  return graphHasCycle(
+    nodes.map((node) => node.id),
+    edges,
+  )
 }
 
 function findEntryNode(nodes: FlowNode[], edges: Edge[]): string {
@@ -157,6 +167,7 @@ export function validateWorkflowForPublish(
   nodeRegistry?: NodeRegistry,
   settings?: WorkflowSettings,
   kind: 'workflow' | 'script' = 'workflow',
+  trigger?: WorkflowTrigger | null,
 ): PublishValidationResult {
   const issues: PublishIssue[] = []
 
@@ -186,92 +197,116 @@ export function validateWorkflowForPublish(
     const envVarNames = new Set<string>()
     for (const envVar of settings.workflowEnvVars) {
       if (envVar.name && envVarNames.has(envVar.name)) {
-        add('error', null, null, `Duplicate environment variable name: "${envVar.name}"`)
+        add(
+          'error',
+          null,
+          null,
+          `"${envVar.name}" is used for more than one environment variable. Rename one.`,
+        )
       }
       envVarNames.add(envVar.name)
     }
   }
 
+  // The Trigger node's own rules, as the server's save refuses them.
+  if (trigger) {
+    for (const problem of triggerProblems(trigger)) {
+      add('error', TRIGGER_NODE_ID, 'Trigger', problem.message)
+    }
+  }
+
   if (nodes.length === 0) {
-    add('error', null, null, 'No nodes in workflow')
+    add('error', null, null, EMPTY_WORKFLOW_MESSAGE)
+    return { issues, canPublish: false }
+  }
+
+  // Past the node or connection ceiling the save refuses it, and the checks
+  // below walk the whole graph: said alone, first.
+  const tooBig = graphSizeProblem({ kind, nodes, edges })
+  if (tooBig) {
+    add('error', null, null, tooBig.message)
     return { issues, canPublish: false }
   }
 
   if (hasCycle(nodes, edges)) {
-    add('error', null, null, 'Graph contains a cycle')
+    add(
+      'error',
+      null,
+      null,
+      'The workflow loops back on itself. Remove a connection to break the loop.',
+    )
   }
 
+  const nodeById = new Map(nodes.map((n) => [n.id, n]))
   const unreachable = findUnreachableNodes(nodes, edges)
   for (const nodeId of unreachable) {
-    const node = nodes.find((n) => n.id === nodeId)
+    const node = nodeById.get(nodeId)
     add(
       'error',
       nodeId,
       node?.data.irNode.name ?? null,
-      'Node is not reachable from entry — connect it or remove it',
+      'Not connected to the rest of the workflow. Connect it or remove it.',
     )
+  }
+
+  // The save refuses an arm leading straight into a join; say so on the node first.
+  const armEdges = edges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    ...(typeof e.label === 'string' && { label: e.label }),
+  }))
+  const armNodes = nodes.map((n) => n.data.irNode as WorkflowNode)
+  for (const issue of validateArmsIntoJoins({ nodes: armNodes, edges: armEdges })) {
+    const name =
+      issue.nodeId === undefined ? null : (nodeById.get(issue.nodeId)?.data.irNode.name ?? null)
+    add('error', issue.nodeId ?? null, name, issue.message)
   }
 
   // ── Expression validation setup (topo-sort for upstream tracking) ──
   const allNodeIds = new Set(nodes.map((n) => n.id))
-  const nodeAdj = new Map<string, string[]>()
-  const inDegree = new Map<string, number>()
-  for (const node of nodes) {
-    nodeAdj.set(node.id, [])
-    inDegree.set(node.id, 0)
-  }
-  for (const edge of edges) {
-    nodeAdj.get(edge.source)?.push(edge.target)
-    inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1)
-  }
-  const topoQueue: string[] = []
-  for (const [nodeId, degree] of inDegree) {
-    if (degree === 0) topoQueue.push(nodeId)
-  }
-  const topoOrder: string[] = []
-  while (topoQueue.length > 0) {
-    const current = topoQueue.shift()!
-    topoOrder.push(current)
-    for (const neighbor of nodeAdj.get(current) ?? []) {
-      const newDeg = (inDegree.get(neighbor) ?? 1) - 1
-      inDegree.set(neighbor, newDeg)
-      if (newDeg === 0) topoQueue.push(neighbor)
-    }
-  }
-  const upstreamSets = new Map<string, Set<string>>()
-  const seen = new Set<string>()
-  for (const nodeId of topoOrder) {
-    upstreamSets.set(nodeId, new Set(seen))
-    seen.add(nodeId)
-  }
+  const upstreamSets = computeUpstreamSets(nodes, edges)
+  const idByName = nodeIdsByVarName(nodes.map((n) => ({ id: n.id, name: n.data.irNode.name })))
 
   // ── Per-node ──
-  const BUILTIN_TYPES = new Set([
-    'step',
-    'sleep',
-    'sleep_until',
-    'branch',
-    'parallel',
-    'http_request',
-    'wait_for_event',
-  ])
-  const LINEAR_TYPES = new Set([
-    'step',
-    'sleep',
-    'sleep_until',
-    'http_request',
-    'wait_for_event',
-    'custom',
-  ])
+  const LINEAR_TYPES = new Set(['step', 'sleep', 'sleep_until', 'http_request', 'custom'])
 
   for (const node of nodes) {
     const ir = node.data.irNode
     const name = ir.name
     const id = node.id
 
-    // Missing node definition check
-    if (!BUILTIN_TYPES.has(ir.type) && nodeRegistry && !nodeRegistry.has(ir.type)) {
-      add('error', id, name, `Unknown node type "${ir.type}" — definition not found in registry`)
+    // Cloudflare's rules of Workflows, as the server's save refuses them: a
+    // Race node, and in a workflow a condition that changes on a replay or a
+    // step timeout over the cap.
+    const ruleProblems = workflowRuleProblems(ir as WorkflowNode, kind)
+    for (const problem of ruleProblems) {
+      // The issue list names the node already.
+      add('error', id, name, problem.message.replace(`${name}: `, ''))
+    }
+
+    // Missing node definition check (a removed Race node has its own message above)
+    if (
+      !isBuiltinNodeType(ir.type) &&
+      ir.type !== 'race' &&
+      nodeRegistry &&
+      !nodeRegistry.has(ir.type)
+    ) {
+      add('error', id, name, `Node type "${ir.type}" isn’t installed.`)
+    }
+
+    // A custom or marketplace node's required fields. A warning, so saving
+    // goes on while it's being filled in; the server refuses Deploy and Check.
+    const definition = isBuiltinNodeType(ir.type) ? undefined : nodeRegistry?.get(ir.type)
+    const fields = configFields(definition)
+    for (const fieldId of missingRequiredFields(definition, ir.data)) {
+      const label = fields[fieldId]?.label ?? fieldId
+      add('warning', id, name, `${label} is required`)
+    }
+    // A value its select doesn't offer hides the fields that depend on it.
+    for (const fieldId of invalidOptionFields(definition, ir.data)) {
+      const label = fields[fieldId]?.label ?? fieldId
+      add('warning', id, name, `${label} isn’t one of its options`)
     }
 
     // Script-incompatibility check — scripts run in a fetch handler with no
@@ -283,7 +318,7 @@ export function validateWorkflowForPublish(
         'error',
         id,
         name,
-        `Node type "${ir.type}" requires a durable runtime — scripts only support stateless steps. Use a workflow instead.`,
+        `Node type "${ir.type}" needs a durable runtime, and scripts only support stateless steps. Use a workflow instead.`,
       )
     }
 
@@ -295,7 +330,7 @@ export function validateWorkflowForPublish(
           'error',
           id,
           name,
-          `Node has ${outCount} outgoing edges but only 1 is allowed — use a Branch node to split`,
+          `Only one connection can leave this node. Use a Branch node to split.`,
         )
       }
     }
@@ -305,9 +340,8 @@ export function validateWorkflowForPublish(
         if (!ir.name.trim()) add('error', id, name, 'Step name is empty')
         const code = String(ir.data.code ?? '')
         if (!code.trim()) add('error', id, name, 'Step code is empty')
-        if (NESTED_STEP_PATTERN.test(code)) {
-          add('error', id, name, 'Nested step call detected in code body')
-        }
+        const nested = nestedStepProblem(ir)
+        if (nested) add('error', id, name, nested)
         break
       }
 
@@ -322,8 +356,8 @@ export function validateWorkflowForPublish(
         const timestamp = String(ir.data.timestamp ?? '')
         if (!timestamp.trim()) {
           add('error', id, name, 'Timestamp is empty')
-        } else if (isNaN(Date.parse(timestamp))) {
-          add('error', id, name, 'Timestamp is not a valid date')
+        } else if (!isSleepUntilTimestamp(timestamp)) {
+          add('error', id, name, `Timestamp ${SLEEP_UNTIL_TIMESTAMP_RULE}`)
         }
         break
       }
@@ -340,7 +374,7 @@ export function validateWorkflowForPublish(
         const seen = new Set<string>()
         for (const label of labels) {
           if (seen.has(label)) {
-            add('error', id, name, `Duplicate branch label: "${label}"`)
+            add('error', id, name, `Two branches are labeled "${label}". Give each a unique label.`)
             break
           }
           seen.add(label)
@@ -349,13 +383,18 @@ export function validateWorkflowForPublish(
         const outEdges = edges.filter((e) => e.source === id)
         for (const branch of branches) {
           if (branch.condition.trim() && !outEdges.some((e) => e.label === branch.label)) {
-            add('error', id, name, `Branch "${branch.label}" has no connected target`)
+            add(
+              'error',
+              id,
+              name,
+              `Branch "${branch.label}" has no connection. Connect it or remove the branch.`,
+            )
           }
         }
 
         const lastBranch = branches[branches.length - 1]
         if (lastBranch && lastBranch.condition.trim() !== '') {
-          add('warning', id, name, 'No default/else branch')
+          add('warning', id, name, 'Add a last branch with no condition to cover every other case.')
         }
         break
       }
@@ -363,10 +402,27 @@ export function validateWorkflowForPublish(
       case 'parallel': {
         const outEdges = edges.filter((e) => e.source === id)
         if (outEdges.length === 0) {
-          add('error', id, name, '0 outgoing edges')
+          add(
+            'error',
+            id,
+            name,
+            'Nothing is connected to this node. Connect the nodes to run at the same time.',
+          )
         } else if (outEdges.length === 1) {
-          add('warning', id, name, 'Only 1 outgoing edge')
+          add(
+            'warning',
+            id,
+            name,
+            'Only one node is connected. Connect at least two to run them at the same time.',
+          )
         }
+        break
+      }
+
+      case 'sub_workflow':
+      case 'sub_script': {
+        // An error, as the save's own IR check refuses it: what to call is picked or typed first.
+        for (const problem of callTargetProblems(ir)) add('error', id, name, problem.message)
         break
       }
 
@@ -384,21 +440,77 @@ export function validateWorkflowForPublish(
         } else if (!EVENT_TYPE_PATTERN.test(eventType)) {
           add('error', id, name, 'Event type has invalid characters')
         }
+        const timeout = ir.data.timeout
+        if (timeout === undefined || timeout === '') {
+          add('error', id, name, 'Timeout is required')
+        } else {
+          const seconds = parseDurationToSeconds(timeout as string | number)
+          if (seconds <= 0) add('error', id, name, 'Timeout is not a valid duration')
+          else if (seconds > MAX_SECONDS) add('error', id, name, 'Timeout exceeds 365 days')
+        }
+        const outgoing = edges.filter((edge) => edge.source === id)
+        const waitLabels = ['onEvent', 'onTimeout', 'then']
+        const labels = outgoing.map((edge) => String(edge.label ?? ''))
+        if (
+          labels.some((label) => !waitLabels.includes(label)) ||
+          new Set(labels).size !== labels.length
+        ) {
+          add(
+            'error',
+            id,
+            name,
+            'Wait for Event connects to an on-event path, an on-timeout path and what runs after them',
+          )
+        }
+        const nodeIds = new Set(nodes.map((node) => node.id))
+        const onEvent = String(ir.data.onEventNode ?? '')
+        const onTimeout = String(ir.data.onTimeoutNode ?? '')
+        if (!onEvent) add('error', id, name, 'Choose the node to run when the event arrives')
+        else if (!nodeIds.has(onEvent)) add('error', id, name, 'The on-event node no longer exists')
+        if (!onTimeout) add('error', id, name, 'Choose the node to run when the wait times out')
+        else if (!nodeIds.has(onTimeout))
+          add('error', id, name, 'The on-timeout node no longer exists')
+        if (onEvent && onEvent === onTimeout) {
+          add('error', id, name, 'The on-event and on-timeout nodes must be different')
+        }
         break
       }
     }
 
-    // ── Template expression validation ──
-    const upstream = upstreamSets.get(id) ?? new Set()
-    const stringsToCheck: string[] = []
-    for (const v of Object.values(ir.data)) {
-      if (typeof v === 'string') stringsToCheck.push(v)
+    // ── Template expressions: well formed, and naming a step that runs before ──
+    const scope = { nodeId: id, upstream: upstreamSets.get(id) ?? new Set(), allNodeIds, idByName }
+    const fieldDefinition = nodeRegistry?.get(ir.type)
+    const codeFields = codeFieldsOf(fieldDefinition, ir.type)
+    for (const problem of nodeExpressionProblems(
+      ir.data,
+      scope,
+      codeFields,
+      ir.type,
+      hiddenFields(fieldDefinition, ir.data),
+    )) {
+      add('error', id, name, problem.message)
     }
-    for (const s of stringsToCheck) {
-      const exprErrors = validateExpressionRefs(s, id, upstream, allNodeIds)
-      for (const err of exprErrors) {
-        add('error', id, name, err.message)
-      }
+  }
+
+  // ── Names the generated code also binds, and nodes it would run outside their container ──
+  if (!hasCycle(nodes, edges)) {
+    const irNodes = nodes.map((node) => node.data.irNode)
+    const irEdges = edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      ...(edge.label ? { label: String(edge.label) } : {}),
+    }))
+    const entryNodeId = findEntryNodeId(irNodes, irEdges)
+    // The API's save refuses on the same list, in the same words.
+    for (const problem of generatedCodeProblems({
+      nodes: irNodes,
+      edges: irEdges,
+      entryNodeId,
+      kind,
+    })) {
+      const node = problem.nodeId ? nodeById.get(problem.nodeId) : undefined
+      add('error', problem.nodeId ?? null, node?.data.irNode.name ?? null, problem.message)
     }
   }
 

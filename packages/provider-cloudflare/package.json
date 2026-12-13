@@ -1,6 +1,7 @@
 {
   "name": "@awaitstep/provider-cloudflare",
   "version": "1.4.14",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,26 +12,42 @@
     "./codegen": {
       "types": "./dist/codegen/generate.d.ts",
       "import": "./dist/codegen/generate.js"
+    },
+    "./oauth-permissions": {
+      "types": "./dist/oauth-permissions.d.ts",
+      "import": "./dist/oauth-permissions.js"
+    },
+    "./run-tracker": {
+      "types": "./dist/run-tracker.d.ts",
+      "import": "./dist/run-tracker.js"
     }
   },
+  "imports": {
+    "#awaitstep/run-tracker/index": "@awaitstep/sdk"
+  },
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
+    "build": "node scripts/emit-runtime-source.mjs && rm -rf dist && tsup",
+    "dev": "node scripts/emit-runtime-source.mjs && tsup --watch",
     "test": "vitest run --passWithNoTests",
-    "type-check": "tsc --noEmit",
+    "type-check": "node scripts/emit-runtime-source.mjs && tsc --noEmit && tsc --noEmit -p src/runtime/tracker",
     "lint": "eslint src/"
   },
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",
-    "@types/node": "^25.5.2",
-    "tsup": "8.5.1",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.5",
-    "wrangler": "4.90.1"
+    "@cloudflare/workers-types": "^5.20261024.1",
+    "@types/node": "^26.6.5",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "miniflare": "4.20260730.0",
+    "re2js": "^2.10.0",
+    "tsup": "9.0.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.0.5"
   },
   "dependencies": {
     "@awaitstep/codegen": "workspace:*",
     "@awaitstep/ir": "workspace:*",
-    "zod": "^4.4.3"
+    "@awaitstep/sdk": "workspace:*",
+    "wrangler": "4.166.0",
+    "zod": "^4.6.7"
   }
 }

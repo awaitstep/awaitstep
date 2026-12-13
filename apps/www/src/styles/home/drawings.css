@@ -1,0 +1,379 @@
+/* ---- the feature drawings, built from the dashboard's parts: a run page card with its head
+   line, the steps list with state marks and time bars, the attempts list, pills and buttons.
+   Sizes follow the dashboard's (text-sm rows, text-xs meta, 4px corners). ---- */
+
+/* The dashboard's dark theme (its tokens are in home.css): the dot grid behind a graph. */
+.home {
+  --app-dot: color-mix(in oklch, var(--app-muted-ink) 30%, transparent);
+}
+/* The drawing has no frame of its own: it runs to its cell's side edges and fades out at the
+   bottom; a graph's dot grid fades out on every side. */
+.art {
+  position: relative;
+  display: grid;
+  align-content: start;
+  min-height: 230px;
+  margin-inline: calc(-1 * var(--rail-pad));
+  padding-inline: var(--rail-pad);
+  font-size: var(--text-sm);
+  mask-image: linear-gradient(to bottom, var(--color-ink) 72%, transparent 100%);
+}
+/* The card meets the cell's top and side edges, so the cell's own rule is its top border and it
+   keeps only its bottom one. */
+.art > .app-card {
+  margin-inline: calc(-1 * var(--rail-pad));
+  padding-inline: calc(var(--rail-pad) - 16px);
+  border-inline: 0;
+  border-top: 0;
+  border-radius: 0;
+}
+.art--canvas {
+  align-content: center;
+  padding: var(--space-md) var(--space-sm) var(--space-sm);
+  background: radial-gradient(var(--app-dot) 1px, transparent 1.4px) 0 0 / 18px 18px;
+  mask-image: radial-gradient(90% 90% at 50% 50%, var(--color-ink) 62%, transparent 100%);
+}
+.app-card {
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  background: var(--app-card);
+}
+.app-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--app-border);
+  font-size: 0.875rem;
+}
+.app-card__head b {
+  font-weight: 600;
+}
+.app-card__meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-muted-ink);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-card__end {
+  color: var(--app-muted-ink);
+  font: 0.75rem / 1 var(--font-mono);
+}
+.app-card__foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--app-border);
+  background: color-mix(in oklab, var(--app-muted) 20%, transparent);
+  color: var(--app-muted-ink);
+  font-size: 0.75rem;
+}
+.app-mono {
+  font-family: var(--font-mono);
+}
+.app-pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.app-pill--ok {
+  background: color-mix(in oklab, var(--ok) 12%, transparent);
+  color: var(--ok);
+}
+.app-pill--warn {
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: color-mix(in oklab, var(--warn) 15%, transparent);
+  color: var(--warn);
+  font-size: 0.6875rem;
+}
+.app-button {
+  padding: 4px 8px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 4px;
+  color: var(--color-ink);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* A step's detail, as the run page shows it: state badges, its output, then its tries, newest
+   first, each with a dot in its state's colour and when it ended. */
+.app-detail {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+.app-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.app-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--app-muted);
+  color: var(--app-muted-ink);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.app-badge--ok {
+  background: color-mix(in oklab, var(--ok) 10%, transparent);
+  color: var(--ok);
+}
+.app-badge--warn {
+  background: color-mix(in oklab, var(--warn) 15%, transparent);
+  color: var(--warn);
+}
+.app-section {
+  display: grid;
+  gap: 8px;
+}
+.app-section > span {
+  color: var(--app-muted-ink);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.app-section pre {
+  margin: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-bg);
+  color: color-mix(in oklab, var(--color-ink) 80%, transparent);
+  font: 0.8125rem / 1.6 var(--font-mono);
+  white-space: pre;
+}
+.app-tries {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid color-mix(in oklab, var(--app-border) 60%, transparent);
+  list-style: none;
+}
+.app-tries li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+}
+.app-tries i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.app-tries .is-fail i {
+  background: var(--fail);
+}
+.app-tries span {
+  flex: 1;
+  color: var(--app-muted-ink);
+}
+.app-tries time {
+  color: color-mix(in oklab, var(--app-muted-ink) 80%, transparent);
+  font: 0.75rem / 1 var(--font-mono);
+}
+
+/* The run page's steps list: a state mark, the step's name and kind, its bar on the run's time
+   axis and how long it took. */
+.app-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid color-mix(in oklab, var(--app-border) 50%, transparent);
+}
+.app-steps li:last-child {
+  border-bottom: 0;
+}
+.app-steps i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--ok) 15%, transparent);
+}
+.app-steps .is-done i::before {
+  content: '';
+  width: 7px;
+  height: 4px;
+  border-left: 2px solid var(--ok);
+  border-bottom: 2px solid var(--ok);
+  transform: translateY(-1px) rotate(-45deg);
+}
+.app-steps .is-timed-out i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+}
+.app-steps li > span:not([class]) {
+  display: grid;
+  flex: none;
+  width: 150px;
+  min-width: 0;
+}
+.app-steps b {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-steps small {
+  color: var(--app-muted-ink);
+  font: 0.6875rem / 1.4 var(--font-mono);
+}
+.app-track {
+  position: relative;
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--app-muted) 40%, transparent);
+}
+.app-track s {
+  position: absolute;
+  inset-block: 0;
+  min-width: 6px;
+  border-radius: 999px;
+  background: var(--ok);
+}
+.is-timed-out .app-track s {
+  background: var(--warn);
+}
+.app-steps em {
+  flex: none;
+  width: 58px;
+  color: var(--app-muted-ink);
+  font: normal 0.75rem / 1 var(--font-mono);
+  text-align: right;
+}
+
+/* Versions: the number, its state or a roll-back button, and when it was deployed. */
+.app-versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-versions li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid color-mix(in oklab, var(--app-border) 50%, transparent);
+  font-size: 0.875rem;
+}
+.app-versions li:last-child {
+  border-bottom: 0;
+}
+.app-versions b {
+  width: 2.5ch;
+  font-weight: 500;
+}
+.app-versions time {
+  margin-left: auto;
+  color: var(--app-muted-ink);
+  font-size: 0.75rem;
+}
+
+/* An Inbox item: an icon in its state's colour, what happened, and when. */
+.app-note {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid color-mix(in oklab, var(--app-border) 50%, transparent);
+}
+.app-note:has(+ .app-card__foot) {
+  border-bottom: 0;
+}
+.app-note > span:not([class]) {
+  display: grid;
+  min-width: 0;
+}
+.app-note b {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-note small,
+.app-note time {
+  color: var(--app-muted-ink);
+  font-size: 0.75rem;
+}
+.app-note:not(.is-unread) b {
+  color: var(--app-muted-ink);
+}
+.app-note__icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--fail) 15%, transparent);
+}
+.app-note__icon::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  background: var(--fail);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M18 6L6 18M6 6l12 12'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.app-note__icon--ok {
+  background: color-mix(in oklab, var(--ok) 15%, transparent);
+}
+.app-note__icon--ok::before {
+  background: var(--ok);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+/* On a phone the drawings keep their parts but drop what does not fit: meta lines and pills. */
+@media (max-width: 40rem) {
+  .app-card__head b {
+    white-space: nowrap;
+  }
+  .app-card__head .app-card__meta {
+    display: none;
+  }
+  .app-card__end {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .app-steps li {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .app-steps li > span:not([class]) {
+    width: 104px;
+  }
+  .app-track {
+    min-width: 32px;
+  }
+  .app-steps .app-pill {
+    display: none;
+  }
+  .app-steps em {
+    width: 44px;
+  }
+}

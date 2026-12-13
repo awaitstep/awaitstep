@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "description": "Run Replicate predictions and inspect models and deployments",
+  "tags": ["replicate", "ai", "ml", "models", "predictions"],
+  "configSchema": {
+    "prediction": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Prediction",
+            "Get Prediction",
+            "Cancel Prediction",
+            "List Predictions",
+            "List Models",
+            "Get Model",
+            "List Deployments"
+          ]
+        },
+        "model": {
+          "showWhen": {
+            "in": ["Create Prediction", "Get Model"]
+          }
+        }
+      }
+    }
+  },
+  "docsUrl": "https://replicate.com/docs/reference/http",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

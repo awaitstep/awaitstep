@@ -1,7 +1,42 @@
-import type { ArtifactIR, Result, ScriptIR, ValidationError, WorkflowIR } from './types.js'
-import { scriptIRSchema, workflowIRSchema } from './schema.js'
+import type {
+  ArtifactIR,
+  Result,
+  ScriptIR,
+  ValidationError,
+  WorkflowIR,
+  WorkflowNode,
+} from './types.js'
+import { isIdentifierName } from './identifiers.js'
+import { GENERATED_BODY_NAMES } from './generated-names.js'
+import { isBuiltinNodeType } from './types.js'
+import { bundledNodeDefinitions } from './bundled-nodes/index.js'
+import { configFields, controlValueRule, invalidControlFields } from './field-visibility.js'
+import { builtinNodeDataSchemas, scriptIRSchema, workflowIRSchema } from './schema.js'
+import { validateDependencySpecs } from './dependencies.js'
+import { validateProjectFiles } from './project-files.js'
+import { validateArmsIntoJoins } from './arms.js'
+import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
+import { MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS, MAX_STEP_RETRIES } from './ceilings.js'
+import { triggerSizeProblem, triggerProblems } from './trigger/trigger.js'
+import { graphSizeProblem } from './graph-size.js'
+import { workflowRuleProblems } from './workflow-rules.js'
+import { callTargetProblems } from './call-targets.js'
+import { callInputsDataProblems } from './trigger/call-inputs.js'
+
+/**
+ * Names a loop item cannot take: the step module's own parameters, the
+ * loop's other bindings, and the names a loop body uses (the item would hide
+ * them there). A `$` name is refused too: step module imports are `$<name>`.
+ */
+const LOOP_ITEM_TAKEN: ReadonlySet<string> = new Set([...GENERATED_BODY_NAMES, 'index', 'Promise'])
 
 export function validateIR(input: unknown): Result<WorkflowIR, ValidationError[]> {
+  const tooBig = graphSizeProblem(input)
+  if (tooBig) return { ok: false, errors: [tooBig] }
+  // The schema recurses into nested inputs, and the checks compile their patterns: a too-deep or
+  // too-large trigger is refused first.
+  const tooLarge = triggerSizeProblem((input as { trigger?: unknown } | null)?.trigger)
+  if (tooLarge) return { ok: false, errors: [tooLarge] }
   const result = workflowIRSchema.safeParse(input)
 
   if (!result.success) {
@@ -19,6 +54,12 @@ export function validateIR(input: unknown): Result<WorkflowIR, ValidationError[]
 }
 
 export function validateScript(input: unknown): Result<ScriptIR, ValidationError[]> {
+  const tooBig = graphSizeProblem(input)
+  if (tooBig) return { ok: false, errors: [tooBig] }
+  // The schema recurses into nested inputs, and the checks compile their patterns: a too-deep or
+  // too-large trigger is refused first.
+  const tooLarge = triggerSizeProblem((input as { trigger?: unknown } | null)?.trigger)
+  if (tooLarge) return { ok: false, errors: [tooLarge] }
   const result = scriptIRSchema.safeParse(input)
 
   if (!result.success) {
@@ -84,6 +125,19 @@ function validateScriptCompatibility(ir: ScriptIR): ValidationError[] {
 
 function validateStructure(ir: ArtifactIR): ValidationError[] {
   const errors: ValidationError[] = []
+
+  // Dependency specs feed `npm install` on the deploy host — reject anything
+  // beyond registry ranges here so bad specs never persist or deploy.
+  if (ir.runtime?.dependencies) {
+    errors.push(...validateDependencySpecs(ir.runtime.dependencies))
+  }
+  // Project files are written verbatim into the deploy directory — the same
+  // gate keeps unsafe paths and oversized sources out of every version.
+  if (ir.runtime?.files) {
+    errors.push(...validateProjectFiles(ir.runtime.files))
+  }
+  if (ir.trigger) errors.push(...triggerProblems(ir.trigger))
+
   const nodeIds = new Set(ir.nodes.map((n) => n.id))
 
   if (!nodeIds.has(ir.entryNodeId)) {
@@ -128,18 +182,205 @@ function validateStructure(ir: ArtifactIR): ValidationError[] {
   }
 
   const unreachable = findUnreachableNodes(ir)
+  const names = new Map(ir.nodes.map((n) => [n.id, n.name]))
   for (const nodeId of unreachable) {
     errors.push({
       path: `nodes`,
-      message: `Node "${nodeId}" is not reachable from entry node`,
+      message: `${names.get(nodeId) || nodeId} is not connected to the workflow’s start, so it would never run.`,
       nodeId,
     })
   }
 
+  errors.push(...validateArmsIntoJoins(ir))
+
   // Type-specific validation
   errors.push(...validateTryCatchNodes(ir))
-  errors.push(...validateLoopAndBreakNodes(ir))
-  errors.push(...validateSubWorkflowNodes(ir))
+  for (const error of validateLoopAndBreakNodes(ir)) errors.push(error)
+  const kind = ir.kind === 'script' ? 'script' : 'workflow'
+  for (const node of ir.nodes) {
+    errors.push(...validateNodeData(node))
+    errors.push(...workflowRuleProblems(node, kind))
+  }
+
+  return errors
+}
+
+export interface ValidateNodeDataOptions {
+  /**
+   * When true, also checks the data object against the per-type schemas
+   * (builtinNodeDataSchemas). Strict checks are for editor diagnostics and
+   * v2-authoring paths — they must NOT gate saving or deploying, because
+   * stored v1 rows predate any data validation and may hold shapes the
+   * schemas reject (e.g. string counts, branch arms without a condition).
+   * The always-on rules do gate them: each refuses data the generated code
+   * cannot run (a Sleep Until date that would be an Invalid Date).
+   */
+  strict?: boolean
+}
+
+/**
+ * Per-node data validation for builtin types. Always applies the semantic
+ * rules that save and deploy enforce (loop variants, sub-workflow identity,
+ * a Sleep Until's fixed date); `strict` adds schema-driven shape checks on top.
+ * Errors are collected, never thrown.
+ */
+export function validateNodeData(
+  node: WorkflowNode,
+  options?: ValidateNodeDataOptions,
+): ValidationError[] {
+  const errors: ValidationError[] = []
+  if (!isBuiltinNodeType(node.type)) return errors
+
+  if (options?.strict) {
+    const schema = builtinNodeDataSchemas[node.type]
+    const parsed = schema.safeParse(node.data)
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        errors.push({
+          path: `nodes.${node.id}.data.${issue.path.join('.')}`,
+          message: issue.message,
+          nodeId: node.id,
+        })
+      }
+    }
+  }
+
+  // A field other fields' visibility depends on holds a value of its own
+  // kind, or the checks and the generated code would read it differently (a
+  // lowercase "post" drops the body; a "false" string skips the timeout's
+  // check but still waits). A loop's type has its own rule below.
+  const definition = bundledNodeDefinitions.find((def) => def.id === node.type)
+  if (definition) {
+    const fields = configFields(definition)
+    for (const fieldId of invalidControlFields(definition, node.data)) {
+      if (node.type === 'loop' && fieldId === 'loopType') continue
+      const field = fields[fieldId]!
+      const value = node.data[fieldId]
+      errors.push({
+        path: `nodes.${node.id}.data.${fieldId}`,
+        message: `"${node.name}" has ${field.label} ${JSON.stringify(value)}; ${controlValueRule(field, value)}`,
+        nodeId: node.id,
+      })
+    }
+  }
+
+  if (node.type === 'loop') {
+    const loopType = node.data.loopType as string | undefined
+    if (!loopType || !['forEach', 'while', 'times'].includes(loopType)) {
+      errors.push({
+        path: `nodes.${node.id}.data.loopType`,
+        message: `Loop node "${node.name}" must have loopType of "forEach", "while", or "times"`,
+        nodeId: node.id,
+      })
+    }
+
+    if (loopType === 'forEach' && !node.data.collection) {
+      errors.push({
+        path: `nodes.${node.id}.data.collection`,
+        message: `forEach loop "${node.name}" requires a collection expression`,
+        nodeId: node.id,
+      })
+    }
+
+    // The item name is a binding in generated code and a key a body step reads
+    // from `inputs`: a plain identifier, not a keyword, not a name the step
+    // module already has.
+    const itemVar = node.data.itemVar
+    if (
+      itemVar !== undefined &&
+      (typeof itemVar !== 'string' ||
+        !isIdentifierName(itemVar) ||
+        itemVar.startsWith('$') ||
+        LOOP_ITEM_TAKEN.has(itemVar))
+    ) {
+      errors.push({
+        path: `nodes.${node.id}.data.itemVar`,
+        message: `Loop "${node.name}" item name must be a plain identifier that is not a keyword, does not start with $, and is not one of ${[...LOOP_ITEM_TAKEN].join(', ')}`,
+        nodeId: node.id,
+      })
+    }
+
+    if (loopType === 'times') {
+      const count = node.data.count as number | string | undefined
+      // A count stored as text ('5', from before counts were numbers) is read as its number. Any other
+      // text is no count: it would be written into the loop as code, past the ceiling.
+      const whole =
+        typeof count === 'number' ? Number.isInteger(count) : /^\d+$/.test(String(count))
+      if (count === undefined || Number(count) < 1) {
+        errors.push({
+          path: `nodes.${node.id}.data.count`,
+          message: `times loop "${node.name}" requires a count >= 1`,
+          nodeId: node.id,
+        })
+      } else if (!whole || Number(count) > MAX_LOOP_COUNT) {
+        errors.push({
+          path: `nodes.${node.id}.data.count`,
+          message: `times loop "${node.name}" takes a whole count of at most ${MAX_LOOP_COUNT}`,
+          nodeId: node.id,
+        })
+      }
+    }
+
+    if (loopType === 'while') {
+      // A blank condition repeats until a Break node: the generated loop's own count is what ends it otherwise.
+      const most = node.data.maxIterations
+      if (
+        most !== undefined &&
+        (typeof most !== 'number' ||
+          !Number.isInteger(most) ||
+          most < 1 ||
+          most > MAX_LOOP_ITERATIONS)
+      ) {
+        errors.push({
+          path: `nodes.${node.id}.data.maxIterations`,
+          message: `while loop "${node.name}" takes a whole number of iterations from 1 to ${MAX_LOOP_ITERATIONS}`,
+          nodeId: node.id,
+        })
+      }
+    }
+  }
+
+  // Each retry is another run of the step, and another bill for it.
+  for (const [path, limit] of [
+    ['config.retries.limit', node.config?.retries?.limit],
+    ['data.retryLimit', node.data.retryLimit],
+  ] as const) {
+    // Text too: a limit saved as '500' is still five hundred.
+    if (
+      (typeof limit === 'number' || typeof limit === 'string') &&
+      !(Number(limit) <= MAX_STEP_RETRIES)
+    ) {
+      errors.push({
+        path: `nodes.${node.id}.${path}`,
+        message: `"${node.name}" may retry at most ${MAX_STEP_RETRIES} times`,
+        nodeId: node.id,
+      })
+    }
+  }
+
+  if (node.type === 'sleep_until' && !isSleepUntilTimestamp(node.data.timestamp)) {
+    errors.push({
+      path: `nodes.${node.id}.data.timestamp`,
+      message: `Sleep Until "${node.name}" ${SLEEP_UNTIL_TIMESTAMP_RULE}`,
+      nodeId: node.id,
+    })
+  }
+
+  for (const problem of callInputsDataProblems(node)) {
+    errors.push({
+      path: `nodes.${node.id}.data.inputs`,
+      message: `"${node.name}": ${problem}`,
+      nodeId: node.id,
+    })
+  }
+
+  for (const problem of callTargetProblems(node)) {
+    errors.push({
+      path: `nodes.${node.id}.data.${problem.field.startsWith('cf.') ? `params.${problem.field}` : problem.field}`,
+      message: `"${node.name}": ${problem.message}`,
+      nodeId: node.id,
+    })
+  }
 
   return errors
 }
@@ -190,6 +431,7 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
   const errors: ValidationError[] = []
   const nodeMap = new Map(ir.nodes.map((n) => [n.id, n]))
   const edgesBySource = groupEdgesBySource(ir)
+  const reportedInner = new Set<string>()
 
   for (const node of ir.nodes) {
     if (node.type !== 'loop') continue
@@ -204,41 +446,22 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
       })
     }
 
-    const loopType = node.data.loopType as string | undefined
-    if (!loopType || !['forEach', 'while', 'times'].includes(loopType)) {
-      errors.push({
-        path: `nodes.${node.id}.data.loopType`,
-        message: `Loop node "${node.name}" must have loopType of "forEach", "while", or "times"`,
-        nodeId: node.id,
-      })
-    }
+    // Data rules (loopType variants) live in validateNodeData.
 
-    if (loopType === 'forEach') {
-      if (!node.data.collection) {
-        errors.push({
-          path: `nodes.${node.id}.data.collection`,
-          message: `forEach loop "${node.name}" requires a collection expression`,
-          nodeId: node.id,
-        })
-      }
-    }
-
-    if (loopType === 'times') {
-      const count = node.data.count as number | undefined
-      if (count === undefined || count < 1) {
-        errors.push({
-          path: `nodes.${node.id}.data.count`,
-          message: `times loop "${node.name}" requires a count >= 1`,
-          nodeId: node.id,
-        })
-      }
-    }
-
-    // v1: disallow nested loops
-    const bodyNodes = collectContainedNodes(node.id, 'body', ir)
+    // v1: disallow nested loops. Each inner loop is reported once, against
+    // the first loop found around it, and the walk skips that loop's body
+    // (the inner loop's own walk covers it): n nested loops make n errors,
+    // in linear time.
+    const bodyNodes = collectContainedNodes(
+      node.id,
+      'body',
+      ir,
+      (edge) => edge.label === 'body' && nodeMap.get(edge.source)?.type === 'loop',
+    )
     for (const bodyNodeId of bodyNodes) {
       const bodyNode = nodeMap.get(bodyNodeId)
-      if (bodyNode?.type === 'loop') {
+      if (bodyNode?.type === 'loop' && !reportedInner.has(bodyNodeId)) {
+        reportedInner.add(bodyNodeId)
         errors.push({
           path: `nodes.${bodyNodeId}`,
           message: `Nested loops are not supported — loop "${bodyNode.name}" is inside loop "${node.name}"`,
@@ -250,34 +473,6 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
 
   // Break/exit nodes are valid both inside and outside loops.
   // Inside loops: generates `break;`. Outside: generates `return;`.
-
-  return errors
-}
-
-// ── Sub-workflow validation ──
-
-function validateSubWorkflowNodes(ir: ArtifactIR): ValidationError[] {
-  const errors: ValidationError[] = []
-
-  for (const node of ir.nodes) {
-    if (node.type !== 'sub_workflow') continue
-
-    if (!node.data.workflowId || typeof node.data.workflowId !== 'string') {
-      errors.push({
-        path: `nodes.${node.id}.data.workflowId`,
-        message: `Sub-workflow node "${node.name}" requires a script name (workflowId)`,
-        nodeId: node.id,
-      })
-    }
-
-    if (!node.data.workflowName || typeof node.data.workflowName !== 'string') {
-      errors.push({
-        path: `nodes.${node.id}.data.workflowName`,
-        message: `Sub-workflow node "${node.name}" requires a workflowName`,
-        nodeId: node.id,
-      })
-    }
-  }
 
   return errors
 }
@@ -322,33 +517,58 @@ export function buildContainmentMap(ir: ArtifactIR): Map<string, ContainerInfo> 
   return containment
 }
 
+interface GraphShape {
+  adj: Map<string, string[]>
+  inDegree: Map<string, number>
+  bySource: Map<string, ArtifactIR['edges']>
+}
+
+/** Built once per document: every container's walk reads the same graph. */
+const SHAPES = new WeakMap<ArtifactIR, GraphShape>()
+function graphShape(ir: ArtifactIR): GraphShape {
+  const known = SHAPES.get(ir)
+  if (known) return known
+  const adj = new Map<string, string[]>()
+  const inDegree = new Map<string, number>()
+  for (const node of ir.nodes) {
+    adj.set(node.id, [])
+    inDegree.set(node.id, 0)
+  }
+  for (const edge of ir.edges) {
+    adj.get(edge.source)?.push(edge.target)
+    inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1)
+  }
+  const shape = { adj, inDegree, bySource: groupEdgesBySource(ir) }
+  SHAPES.set(ir, shape)
+  return shape
+}
+
+/**
+ * The nodes inside a container's arms (those behind `label`, or all). The
+ * walk does not follow an edge `skip` accepts.
+ */
 function collectContainedNodes(
   containerId: string,
   label: string | undefined,
   ir: ArtifactIR,
+  skip?: (edge: ArtifactIR['edges'][number]) => boolean,
 ): Set<string> {
-  const adj = new Map<string, string[]>()
-  for (const node of ir.nodes) adj.set(node.id, [])
-  for (const edge of ir.edges) adj.get(edge.source)?.push(edge.target)
-
-  const labeledEdges = ir.edges.filter(
-    (e) => e.source === containerId && (label === undefined || e.label === label),
-  )
-  const startIds = labeledEdges.map((e) => e.target)
-
-  const inDegree = new Map<string, number>()
-  for (const node of ir.nodes) inDegree.set(node.id, 0)
-  for (const edge of ir.edges) inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1)
+  const { adj, inDegree, bySource } = graphShape(ir)
+  const startIds = (bySource.get(containerId) ?? [])
+    .filter((e) => label === undefined || e.label === label)
+    .map((e) => e.target)
 
   const contained = new Set<string>()
   const queue = [...startIds]
 
-  while (queue.length > 0) {
-    const id = queue.shift()!
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head]!
     if (contained.has(id) || id === containerId) continue
     contained.add(id)
 
-    const successors = adj.get(id) ?? []
+    const successors = skip
+      ? (bySource.get(id) ?? []).filter((edge) => !skip(edge)).map((edge) => edge.target)
+      : (adj.get(id) ?? [])
     for (const succ of successors) {
       // Stop at nodes with in-degree > 1 that aren't direct targets (join nodes)
       if ((inDegree.get(succ) ?? 0) > 1 && !startIds.includes(succ)) continue
@@ -400,45 +620,46 @@ function topoSort(ir: ArtifactIR): string[] {
 }
 
 function detectCycle(ir: ArtifactIR): ValidationError | null {
-  const adjacency = new Map<string, string[]>()
-  for (const node of ir.nodes) {
-    adjacency.set(node.id, [])
+  if (
+    !graphHasCycle(
+      ir.nodes.map((node) => node.id),
+      ir.edges,
+    )
+  )
+    return null
+  return { path: 'edges', message: 'Workflow graph contains a cycle' }
+}
+
+/**
+ * Whether the edges between the given nodes form a cycle: a topological sort
+ * that can't place every node. Without recursion, so a long chain can't
+ * exhaust the stack. Edges to or from other ids are ignored.
+ */
+export function graphHasCycle(
+  nodeIds: readonly string[],
+  edges: readonly { source: string; target: string }[],
+): boolean {
+  const inDegree = new Map(nodeIds.map((id) => [id, 0]))
+  const next = new Map<string, string[]>()
+  for (const edge of edges) {
+    if (!inDegree.has(edge.source) || !inDegree.has(edge.target)) continue
+    inDegree.set(edge.target, inDegree.get(edge.target)! + 1)
+    const list = next.get(edge.source)
+    if (list) list.push(edge.target)
+    else next.set(edge.source, [edge.target])
   }
-  for (const edge of ir.edges) {
-    adjacency.get(edge.source)?.push(edge.target)
-  }
-
-  const visited = new Set<string>()
-  const inStack = new Set<string>()
-
-  function dfs(nodeId: string): boolean {
-    visited.add(nodeId)
-    inStack.add(nodeId)
-
-    for (const neighbor of adjacency.get(nodeId) ?? []) {
-      if (!visited.has(neighbor)) {
-        if (dfs(neighbor)) return true
-      } else if (inStack.has(neighbor)) {
-        return true
-      }
+  const ready = [...inDegree].filter(([, count]) => count === 0).map(([id]) => id)
+  let placed = 0
+  while (ready.length > 0) {
+    const id = ready.pop()!
+    placed++
+    for (const target of next.get(id) ?? []) {
+      const left = inDegree.get(target)! - 1
+      inDegree.set(target, left)
+      if (left === 0) ready.push(target)
     }
-
-    inStack.delete(nodeId)
-    return false
   }
-
-  for (const node of ir.nodes) {
-    if (!visited.has(node.id)) {
-      if (dfs(node.id)) {
-        return {
-          path: 'edges',
-          message: 'Workflow graph contains a cycle',
-        }
-      }
-    }
-  }
-
-  return null
+  return placed < inDegree.size
 }
 
 function findUnreachableNodes(ir: ArtifactIR): string[] {

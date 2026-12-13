@@ -1,54 +1,63 @@
 import { describe, it, expect } from 'vitest'
-import { workerName, workflowClassName } from '../naming.js'
+import {
+  workerName,
+  workflowClassName,
+  cloudflareWorkflowName,
+  sanitizedWorkflowName,
+  awaitstepWorkerName,
+} from '../naming.js'
 
 describe('workerName', () => {
-  it('prefixes with awaitstep', () => {
-    expect(workerName('my-workflow')).toBe('awaitstep-my-workflow')
+  it.each([
+    ['My Workflow!', 'awaitstep-my-workflow'],
+    ['a--b--c', 'awaitstep-a-b-c'],
+    ['-test-', 'awaitstep-test'],
+  ])('maps %j to the prefixed, sanitised worker name', (input, expected) => {
+    expect(workerName(input)).toBe(expected)
   })
 
-  it('lowercases and sanitizes', () => {
-    expect(workerName('My Workflow!')).toBe('awaitstep-my-workflow')
+  it.each(['', '!!!'])('throws when %j has no alphanumeric character', (input) => {
+    expect(() => workerName(input)).toThrow('at least one alphanumeric')
+  })
+})
+
+describe('cloudflareWorkflowName', () => {
+  it('is the same id-based name as the Worker', () => {
+    expect(cloudflareWorkflowName('my-workflow')).toBe(workerName('my-workflow'))
+    expect(cloudflareWorkflowName('my-workflow')).toBe('awaitstep-my-workflow')
   })
 
-  it('collapses multiple hyphens', () => {
-    expect(workerName('a--b--c')).toBe('awaitstep-a-b-c')
+  it('is left unchanged by sanitizedWorkflowName', () => {
+    const name = cloudflareWorkflowName('my-workflow')
+    expect(sanitizedWorkflowName(name)).toBe(name)
   })
+})
 
-  it('strips leading/trailing hyphens from the id part', () => {
-    expect(workerName('-test-')).toBe('awaitstep-test')
-  })
-
-  it('throws on empty string', () => {
-    expect(() => workerName('')).toThrow('at least one alphanumeric')
-  })
-
-  it('throws on all-special-characters string', () => {
-    expect(() => workerName('!!!')).toThrow('at least one alphanumeric')
+describe('awaitstepWorkerName', () => {
+  it.each([
+    ['awaitstep-abc123', 'awaitstep-abc123'],
+    ['AwaitStep-AbC_123', 'awaitstep-abc-123'],
+    ['  awaitstep-abc123 ', 'awaitstep-abc123'],
+    ['awaitstep-', null],
+    ['awaitstep----', null],
+    ['vendor-svc', null],
+    ['abc123', null],
+    ['', null],
+  ])('reads %j as %j', (input, expected) => {
+    expect(awaitstepWorkerName(input)).toBe(expected)
   })
 })
 
 describe('workflowClassName', () => {
-  it('converts to PascalCase', () => {
-    expect(workflowClassName('my-workflow')).toBe('MyWorkflow')
+  it.each([
+    ['my-workflow', 'MyWorkflow'],
+    ['my cool workflow!', 'MyCoolWorkflow'],
+    ['1-step', 'Workflow1Step'],
+  ])('converts %j to the PascalCase class name', (input, expected) => {
+    expect(workflowClassName(input)).toBe(expected)
   })
 
-  it('handles underscores', () => {
-    expect(workflowClassName('send_email')).toBe('SendEmail')
-  })
-
-  it('handles spaces and special chars', () => {
-    expect(workflowClassName('my cool workflow!')).toBe('MyCoolWorkflow')
-  })
-
-  it('throws on empty string', () => {
-    expect(() => workflowClassName('')).toThrow('at least one alphanumeric')
-  })
-
-  it('throws on all-special-characters string', () => {
-    expect(() => workflowClassName('---')).toThrow('at least one alphanumeric')
-  })
-
-  it('prefixes with Workflow when name starts with digit', () => {
-    expect(workflowClassName('1-step')).toBe('Workflow1Step')
+  it.each(['', '---'])('throws when %j has no alphanumeric character', (input) => {
+    expect(() => workflowClassName(input)).toThrow('at least one alphanumeric')
   })
 })

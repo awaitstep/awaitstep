@@ -1,23 +1,48 @@
 import { ConfirmDialog } from '../ui/confirm-dialog'
+import { UnsavedChangesDialog } from '../workflows/unsaved-changes-dialog'
+import type { WorkspaceSurface } from '../../lib/workflows/surfaces'
+
+/** The questions the canvas asks before an action that drops unsaved work. */
+export type CanvasConfirmAction = 'switch-template' | 'reload'
+
+/** What is unsaved, when Code has moved the workflow and a save from here is refused. */
+export const CONFLICT_UNSAVED_SENTENCE =
+  'This workflow changed in Code, so your canvas edits can’t be saved.'
 
 export interface EditorDialogsProps {
-  confirmAction: 'switch-template' | null
-  setConfirmAction: (action: 'switch-template' | null) => void
+  confirmAction: CanvasConfirmAction | null
+  setConfirmAction: (action: CanvasConfirmAction | null) => void
   onConfirmSwitchTemplate: () => void
+  /** Reload the saved workflow over the unsaved canvas edits, once confirmed. */
+  onConfirmReload: () => void
   blockerStatus: 'blocked' | 'idle'
   onBlockerProceed: (() => void) | undefined
   onBlockerReset: (() => void) | undefined
+  /** Set when the blocked navigation is the move to the code workspace. */
+  switchTarget: WorkspaceSurface | null
+  /** This version accepts a save (an older version does not). */
+  canSave: boolean
+  /** Code saved this workflow since the canvas loaded it: a save from here is refused, so none is offered. */
+  saveConflict: boolean
+  onSaveAndSwitch: () => void
+  isSaving: boolean
 }
 
 export function EditorDialogs({
   confirmAction,
   setConfirmAction,
   onConfirmSwitchTemplate,
+  onConfirmReload,
   blockerStatus,
   onBlockerProceed,
   onBlockerReset,
+  switchTarget,
+  canSave,
+  saveConflict,
+  onSaveAndSwitch,
+  isSaving,
 }: EditorDialogsProps) {
-  function handleSwitchTemplateOpenChange(open: boolean) {
+  function handleConfirmOpenChange(open: boolean) {
     if (!open) setConfirmAction(null)
   }
 
@@ -26,11 +51,16 @@ export function EditorDialogs({
     onConfirmSwitchTemplate()
   }
 
-  function handleBlockerOpenChange(open: boolean) {
-    if (!open) onBlockerReset?.()
+  function handleReloadConfirm() {
+    setConfirmAction(null)
+    onConfirmReload()
   }
 
-  function handleBlockerConfirm() {
+  function handleCancel() {
+    onBlockerReset?.()
+  }
+
+  function handleDiscardAndGo() {
     onBlockerProceed?.()
   }
 
@@ -38,21 +68,31 @@ export function EditorDialogs({
     <>
       <ConfirmDialog
         open={confirmAction === 'switch-template'}
-        onOpenChange={handleSwitchTemplateOpenChange}
+        onOpenChange={handleConfirmOpenChange}
         title="Switch template?"
-        description="Your current canvas will be replaced. Any unsaved work will be lost."
+        description="This replaces the current canvas. Unsaved changes are lost."
         confirmLabel="Browse templates"
         variant="warning"
         onConfirm={handleSwitchTemplateConfirm}
       />
       <ConfirmDialog
-        open={blockerStatus === 'blocked'}
-        onOpenChange={handleBlockerOpenChange}
-        title="Unsaved changes"
-        description="You have unsaved changes that will be lost if you leave this page."
-        confirmLabel="Leave"
+        open={confirmAction === 'reload'}
+        onOpenChange={handleConfirmOpenChange}
+        title="Discard your unsaved canvas changes?"
+        description={`${CONFLICT_UNSAVED_SENTENCE} Reloading replaces them with the saved version.`}
+        confirmLabel="Discard and reload"
         variant="warning"
-        onConfirm={handleBlockerConfirm}
+        onConfirm={handleReloadConfirm}
+      />
+      <UnsavedChangesDialog
+        open={blockerStatus === 'blocked'}
+        unsaved={saveConflict ? CONFLICT_UNSAVED_SENTENCE : 'The canvas has unsaved changes.'}
+        switchTarget={switchTarget}
+        canSave={canSave && !saveConflict}
+        saving={isSaving}
+        onCancel={handleCancel}
+        onSaveAndGo={onSaveAndSwitch}
+        onDiscardAndGo={handleDiscardAndGo}
       />
     </>
   )

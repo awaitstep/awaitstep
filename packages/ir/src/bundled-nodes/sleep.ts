@@ -9,13 +9,18 @@ export const sleepDefinition: NodeDefinition = {
   author: 'awaitstep',
   license: 'Apache-2.0',
   configSchema: {
-    duration: {
-      type: 'string',
-      label: 'Duration',
-      required: true,
-      placeholder: '10 seconds',
-      description: 'Max 365 days. Does not count toward the step limit.',
-      validation: { format: 'duration' },
+    sleep: {
+      label: 'Sleep',
+      fields: {
+        duration: {
+          type: 'string',
+          label: 'Duration',
+          required: true,
+          placeholder: '10 seconds',
+          description: 'Max 365 days. Does not count toward the step limit.',
+          validation: { format: 'duration' },
+        },
+      },
     },
   },
   outputSchema: {},

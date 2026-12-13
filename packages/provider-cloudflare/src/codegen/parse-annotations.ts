@@ -1,3 +1,5 @@
+import { GenerateInputError } from '@awaitstep/codegen'
+import { PROJECT_HANDLERS_PATH } from '@awaitstep/ir'
 import { cloudflareInlineQueueConfigSchema } from '../config-schema.js'
 import { toCFQueueName } from './bindings.js'
 
@@ -65,10 +67,21 @@ export interface HandlerDecl {
   crons?: string[]
 }
 
-export class AnnotationParseError extends Error {
+/**
+ * A problem in the entry-handler source the user wrote: two `@fetch`
+ * handlers, an unclosed `@config` block, an empty `@crons` list.
+ *
+ * A `GenerateInputError` because that is exactly what it is — the code
+ * being compiled is wrong, not the compiler. Reported as a diagnostic by
+ * anything whose job is reporting, and still a 4xx everywhere else.
+ */
+export class AnnotationParseError extends GenerateInputError {
   readonly line: number
   constructor(message: string, line: number) {
-    super(`${message} (line ${line})`)
+    // The annotation model keeps this code in handlers.ts — the stored file
+    // when there is one, and a seeded view of the legacy setting when there
+    // is not. Either way that is the file an editor should open.
+    super(`${message} (line ${line})`, 'ir', { path: PROJECT_HANDLERS_PATH })
     this.name = 'AnnotationParseError'
     this.line = line
   }
@@ -681,12 +694,10 @@ function extractCronsBlock(
   for (const raw of items) {
     const trimmed = raw.trim()
     if (!trimmed) continue
-    if (
-      !(
-        (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-        (trimmed.startsWith("'") && trimmed.endsWith("'"))
-      )
-    ) {
+    if (!(
+      (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'"))
+    )) {
       throw new AnnotationParseError(
         `@crons: each cron must be a quoted string, got ${trimmed}`,
         handlerLine,

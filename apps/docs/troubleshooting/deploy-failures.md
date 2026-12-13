@@ -4,101 +4,198 @@ title: Deploy Failures
 
 # Deploy Failures
 
-## `Missing required environment variables: VAR_NAME`
+A deploy that is refused answers with `{ "error": "…" }`, and the [Deploy page](../deploying/deploy.md#checks-before-a-deploy) shows the same text. Each section below starts with that text.
 
-**Cause:** The workflow references an env var that is not set in either the workflow's variables or the project's global variables.
+## `Missing or unresolved environment variables: A, B`
+
+**Cause:** The workflow needs variables that are not set, or are set with no value. The message lists them by name.
 
 **Fix:**
 
-1. Go to **Settings → Environment Variables** (global) or the workflow's **Settings → Environment Variables** (workflow-level).
-2. Add the missing variable with the correct name and value.
+1. Set each variable where the workflow can reach it. The lookup goes workspace first, then project, then organization, and the closest level wins: **Workspace settings**, **Variables** tab; the project's **Variables** page; or **Resources**, **Variables** tab for the organization. You can also set it on the workflow itself: open the canvas menu and choose **Environment variables…**.
+2. Give each one a value.
 3. Retry the deploy.
+
+See [Secrets & Environment Variables](../building-workflows/secrets.md).
 
 ---
 
-## `Credential verification failed`
+## `This workflow targets X, but this connection uses Y`
 
-**Cause:** The Cloudflare API token stored in the connection is invalid, expired, or missing required permissions.
+**Cause:** The workflow was built for one provider and the account you chose belongs to another.
+
+**Fix:** Pick an account for the provider the message names (`X`), or deploy a workflow built for the account's provider (`Y`).
+
+---
+
+## `Nodes not supported by this provider: …`
+
+**Cause:** The workflow uses nodes that the account's provider cannot run. The message names them.
+
+**Fix:** Replace or remove the named nodes, then deploy again.
+
+---
+
+## `Cannot deploy to X: this workflow requires …`
+
+**Cause:** The workflow needs something the target provider cannot supply, for example code that imports a capability only another provider has. The full message is `Cannot deploy to X: this workflow requires <what>. Choose a compatible connection or remove the provider-specific code.` The source check words the same problem as `<requirement> cannot run on cloudflare: <reason>`.
+
+**Fix:** Choose an account on a compatible provider, or remove the provider-specific code the message names.
+
+---
+
+## `API token is invalid or expired`
+
+**Cause:** Before it deploys, AwaitStep checks the connection with Cloudflare, and Cloudflare refused the token. It was revoked, expired, or replaced. `Failed to verify API token with Cloudflare` means the check could not reach Cloudflare. See [Token Errors](./token-errors.md).
+
+For a connection made by signing in with Cloudflare, the two messages are `The OAuth connection is no longer authorized` and `Failed to reach Cloudflare to check the OAuth connection`. For the first, sign in again from **Connections**.
 
 **Fix:**
 
-1. Go to **Settings → Connections**.
-2. Click **Edit** on the failing connection.
-3. Paste a new API token.
-4. Click **Verify** to confirm the token is valid before saving.
+1. Open **Connections** in the organization sidebar.
+2. Choose **Replace token** on the failing account.
+3. Paste a new API token and confirm.
 
 See [Token Errors](./token-errors.md) for the full list of required Cloudflare permissions.
 
 ---
 
-## `Worker name already exists with a different script`
+## Every deploy fails while fetching wrangler
 
-**Cause:** A Worker with the same name already exists in your Cloudflare account but was not created by AwaitStep (e.g. a manually created Worker).
+**Cause:** The Docker image does not include wrangler, so each deploy fetches it with `npx`. The container needs outbound access to the npm registry. When it has none, the deploy log ends with `npm error` lines. A source install uses its own copy of wrangler and does not need this.
 
-**Fix:** Either delete the conflicting Worker in the Cloudflare dashboard, or rename your workflow in AwaitStep to generate a different Worker name.
-
----
-
-## `wrangler: command not found`
-
-**Cause:** The AwaitStep container cannot find `wrangler`. This usually means the container image is outdated.
-
-**Fix:**
+**Fix:** Check that the container can reach the registry:
 
 ```bash
-docker compose pull
-docker compose up -d
+docker compose exec awaitstep curl -sI https://registry.npmjs.org/wrangler
 ```
 
-See [Wrangler Errors](./wrangler-errors.md) for more wrangler-specific issues.
+See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 ---
 
 ## `IR validation failed`
 
-**Cause:** The workflow IR has validation errors — for example, a broken expression reference or a disconnected node.
+**Cause:** The workflow has validation errors, for example a broken expression reference or a disconnected node.
 
-**Fix:** The deploy response includes a list of validation errors with node IDs and paths. Open the canvas and address each error:
+**Fix:** The response carries a `details` list of the errors. Open the canvas and address each one:
 
 - Fix broken expression references (<code v-pre>{{unknownNode.field}}</code> pointing to a removed node).
-- Connect all nodes — every node must be reachable from the entry node.
-- Check that `select` fields have a valid option selected.
+- Connect all nodes. Every node must be reachable from the entry node.
 
 ---
 
-## `Binding resolution failed: WORKFLOW_NAME not found`
+## `Compile error in <path>: …`
 
-**Cause:** A Sub-Workflow node references a workflow by name, but no deployed Cloudflare Worker with that binding name was found in the account.
+**Cause:** A source file does not compile, so the deploy is refused before anything is built. The path names the file and the text after the colon is the compiler's message.
+
+**Fix:** Open **Code**, fix the file (the **Problems** panel lists these), save, and deploy again.
+
+---
+
+## `Bundle validation failed: …`
+
+**Cause:** The generated bundle did not pass the check made before the deploy. The text after the colon says why.
+
+**Fix:** Read the message, fix the node or file it names, and deploy again.
+
+---
+
+## `<path> imports #awaitstep/trigger, but this workflow has no Trigger node`
+
+**Cause:** A handler file imports the Trigger node's generated module, but the workflow's node was removed. The module only exists while the node does.
+
+**Fix:** Add the node back with **Add trigger**, or change the file so it no longer imports `#awaitstep/trigger`. See [Trigger node and handlers](../building-workflows/handlers.md#what-happens-when-a-handler-stops-calling-the-node).
+
+---
+
+## `The Trigger node checks inputs with zod 4, and this workflow asks for zod …`
+
+**Cause:** The node's input checks need one major version of `zod` (and of `re2js`), and the project's `package.json` pins another.
+
+**Fix:** Use a range for the version the message names, or remove the Trigger node.
+
+---
+
+## `Import "…" in … reaches outside the project` / `The bundle reaches outside the project`
+
+**Cause:** A step body, project file or dependency imports a path above the project root (`'../../config.json'` from a top-level file), an absolute path, or a bare package that only exists outside the project. The deploy would pick that file up from the machine doing the build, so it is refused. The first message comes from the check on your source and names the file and specifier. The second comes from the check on the real build directory.
+
+**Fix:** Move the file into the project and import it with `#app/` (or a relative path that stays inside), or add the package as a dependency. The source check reads raw text, so an escaping specifier in a comment or string is reported too. Remove it.
+
+## `Could not check that the bundle stays inside the project: …`
+
+**Cause:** The build itself failed before it could be checked, most often an import of a file that does not exist. The text after the colon is the bundler's own error.
+
+**Fix:** Correct the import it names. A build that cannot be checked is never deployed.
+
+---
+
+## `<name> isn't deployed to <account>. Deploy it there first.`
+
+**Cause:** A Call Workflow or Call Function node picked a workflow or function on AwaitStep that has no successful deploy on the account you are deploying to. The deploy binds what is live there, so there is nothing to bind.
+
+**Fix:** Deploy the target to that account first, then deploy this one again. A save warns with the same message.
+
+## `<name> was deployed before AwaitStep kept its class`
+
+**Cause:** The picked workflow's live deploy on that account is older than this version of AwaitStep, which now records the class each deploy exports. Cloudflare needs the class to bind it.
+
+**Fix:** Deploy the target to that account again, then this one.
+
+## `Call Workflow nodes "A" and "B" both use the binding "…" for different targets`
+
+**Cause:** Two call nodes reach different targets through the same Cloudflare binding name, usually because **Binding** under Advanced was set to the same name on both.
+
+**Fix:** Change **Binding** on one of them, or clear it to use the default, which never clashes. See [Call Workflow](../building-workflows/sub-workflows.md).
+
+## `This calls "X", which is the one it is in`
+
+**Cause:** A Call Workflow or Call Function node names the workflow or function it sits in, by its id or by the name it is deployed as. Each run would start another run, with nothing to stop it. A save warns about it; a deploy, a test session and a local run refuse it.
+
+**Fix:** Point the node at a different workflow or function. To repeat work, use a [Loop](../building-workflows/loops.md) node instead. See [Call Workflow](../building-workflows/sub-workflows.md#calls-that-loop-back).
+
+---
+
+## A deploy was cancelled
+
+**Cause:** Someone pressed **Cancel deploy** on the [Deploy page](../deploying/deploy.md#cancel-a-deploy), or called `POST /workflows/:workflowId/deployments/:deploymentId/cancel`. The stream reports `CANCELLED` and the deployment's status is `cancelled`.
+
+A deploy can be cancelled only before the upload starts. After that the call answers `409`. See [Deploy Pipeline](../concepts/deploy-pipeline.md#cancelling-a-deploy).
+
+**Fix:** Deploy again when you are ready.
+
+---
+
+## Deploys answer `429`
+
+**Cause:** `POST /deploy` and `POST /deploy-stream` are limited to 10 per minute per user.
+
+**Fix:** Wait for the time in the `Retry-After` header, then deploy again.
+
+---
+
+## Deploy finishes but the workflow does not run as expected
+
+**Cause:** The deploy finished and the Worker exists, but a run fails or the Worker's URL answers with an error.
 
 **Fix:**
 
-1. Deploy the referenced workflow first.
-2. Ensure the workflow name exactly matches the name used in the Sub-Workflow node.
-3. Retry the parent workflow deploy.
+1. Check the Cloudflare dashboard under Workers & Pages to confirm the Worker was created.
+2. Open the run in AwaitStep and read the step's error. For the Worker's own URL, check its logs in the Cloudflare dashboard.
+3. If the error comes from your own code, fix the module under `handlers/` or `steps/` in **Code** (the **Problems** panel lists what it can find) and deploy again.
 
 ---
 
-## Deploy completes but workflow is not reachable
+## The deploy stream stopped before it finished
 
-**Cause:** The deploy status shows `COMPLETED` but the Worker URL returns a 404 or 500.
+**Cause:** The Server-Sent Events stream from `deploy-stream` was interrupted, for example by a network issue or a proxy timeout.
 
-**Fix:**
-
-1. Check the Cloudflare dashboard → Workers & Pages to confirm the Worker was created.
-2. Check Worker logs in the Cloudflare dashboard for runtime errors.
-3. If the Worker exists but returns errors, the trigger code may have a syntax error. Edit the trigger code in **Settings → Trigger Code** and redeploy.
-
----
-
-## `Deploy stream disconnected before COMPLETED`
-
-**Cause:** The Server-Sent Events stream from `deploy-stream` was interrupted (network issue or proxy timeout).
-
-**Fix:** The deploy may have succeeded or still be in progress. Check the workflow's deployment status via:
+**Fix:** The deploy may have finished or still be running. Check the workflow's deployments with a key that has `runs:read`:
 
 ```bash
 curl https://app.awaitstep.dev/api/workflows/<id>/deployments \
   -H "Authorization: Bearer ask_yourkey"
 ```
 
-If no deployment record exists, retry the deploy.
+A row with status `success` is live. `deploying` and `uploading` are still in progress. If no deployment record exists, deploy again.

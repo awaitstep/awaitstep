@@ -1,0 +1,69 @@
+---
+import { FOOTER_COLUMNS, FOOTER_LINE } from '../../content/nav'
+import { DEFAULT_CLOSING, INSTALL_URL, LICENSE_URL, REPO_URL } from '../../content/site'
+import { pagePath } from '../../lib/paths'
+import Icon from './Icon.astro'
+
+interface Props {
+  /** The large closing line above the actions. */
+  statement?: string
+}
+
+const { statement = DEFAULT_CLOSING } = Astro.props
+const here = pagePath(Astro.url.pathname)
+const current = (href: string) => (href === here ? 'page' : undefined)
+const year = new Date().getUTCFullYear()
+---
+
+<footer class="footer">
+  <div class="container">
+    <p class="footer__statement">{statement}</p>
+    <div class="actions footer__actions">
+      <a class="btn" href={INSTALL_URL}>Get started</a>
+      <a class="btn btn--quiet" href={REPO_URL}>Star on GitHub</a>
+    </div>
+
+    <div class="footer__main">
+      <div class="footer__brand">
+        <a class="wordmark" href="/" aria-label="AwaitStep home">
+          <svg class="wordmark__mark" viewBox="0 0 80 38" aria-hidden="true">
+            <rect width="52" height="10" rx="2" />
+            <rect x="14" y="14" width="52" height="10" rx="2" opacity="0.62" />
+            <rect x="28" y="28" width="52" height="10" rx="2" opacity="0.32" />
+          </svg>
+          <span>AwaitStep</span>
+        </a>
+        <p class="footer__line">{FOOTER_LINE}</p>
+        <a class="footer__social" href={REPO_URL} aria-label="AwaitStep on GitHub" title="GitHub">
+          <Icon name="github" />
+        </a>
+      </div>
+      <nav class="footer__columns" aria-label="Footer">
+        {
+          FOOTER_COLUMNS.map((col, i) => (
+            <div class="footer__col">
+              <p class="footer__col-title" id={`footer-col-${i}`}>
+                {col.title}
+              </p>
+              <ul aria-labelledby={`footer-col-${i}`}>
+                {col.links.map((l) => (
+                  <li>
+                    <a href={l.href} aria-current={current(l.href)}>
+                      {l.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </nav>
+    </div>
+
+    <div class="footer__bar">
+      <p>© {year} AwaitStep</p>
+      <p>AwaitStep is open source under <a href={LICENSE_URL}>AGPL-3.0</a>.</p>
+    </div>
+    <p class="footer__giant" aria-hidden="true">AwaitStep</p>
+  </div>
+</footer>

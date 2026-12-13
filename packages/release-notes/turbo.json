@@ -1,0 +1,20 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../apps/web/release-notes/**/*.md",
+        "../../apps/web/public/whats-new/**"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../apps/web/release-notes/**",
+        "../../apps/web/public/whats-new/**"
+      ]
+    }
+  }
+}

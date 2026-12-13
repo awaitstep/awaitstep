@@ -4,42 +4,53 @@ title: Prerequisites
 
 # Prerequisites
 
-## To run AwaitStep
+On [AwaitStep Cloud](https://app.awaitstep.dev) you need only a Cloudflare account to deploy to. The rest of this page is for a self-hosted install.
 
-| Requirement          | Minimum version       | Notes                                                              |
-| -------------------- | --------------------- | ------------------------------------------------------------------ |
-| Docker               | 20.10                 | Docker Desktop on macOS/Windows is fine                            |
-| Docker Compose       | V2 (plugin)           | Shipped with Docker Desktop; `docker compose` not `docker-compose` |
-| Cloudflare account   | Any (free tier works) | Workflows are available on all plans                               |
-| Cloudflare API token | —                     | See below                                                          |
+## Every setup
+
+| Requirement        | Notes                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| Cloudflare account | Free works: Cloudflare offers Workflows on every plan, with lower limits on the free one. |
+| Cloudflare access  | Sign in with Cloudflare, or a scoped API token (below).                                   |
+
+## To run it with Docker
+
+| Requirement    | Minimum version | Notes                                                                                              |
+| -------------- | --------------- | -------------------------------------------------------------------------------------------------- |
+| Docker         | 20.10           | Docker Desktop on macOS/Windows is fine                                                            |
+| Docker Compose | 2.23.1          | Shipped with Docker Desktop; `docker compose` not `docker-compose`                                 |
+| PostgreSQL     | 14              | Optional. Without a database URL, AwaitStep uses SQLite. See [Database](../installation/database). |
+
+Other setups (from source, Cloudflare Workers, Railway, Render and others) have their own needs. [Choose a Setup](../installation/) compares them: Cloudflare Workers, for one, needs the Workers Paid plan.
+
+## Network access
+
+The machine that runs AwaitStep needs outbound HTTPS to:
+
+- `ghcr.io`, to pull the image (`ghcr.io/awaitstep/awaitstep`);
+- the Cloudflare API, `api.cloudflare.com`, to check connections and deploy;
+- the npm registry, `registry.npmjs.org`. Each deploy runs `npx` to fetch the version of wrangler AwaitStep pins, and installs the dependencies your workflow uses;
+- the node registry, `raw.githubusercontent.com` unless you set `REGISTRY_URL`, to install nodes from the Marketplace;
+- Resend, GitHub and Google, when you set them up for sign-in and email.
 
 ## Cloudflare API token permissions
 
-Create a **Custom token** in the [Cloudflare dashboard](https://dash.cloudflare.com/profile/api-tokens) with the following permissions:
+Create a **Custom token** in the [Cloudflare dashboard](https://dash.cloudflare.com/profile/api-tokens) with these permissions:
 
-| Scope   | Resource                     | Permission |
-| ------- | ---------------------------- | ---------- |
-| Account | Workers Scripts              | Edit       |
-| Zone    | Workers Routes               | Edit       |
-| Account | Workers Tail                 | Read       |
-| Account | Workers Builds Configuration | Edit       |
-| Account | Workers Observability        | Edit       |
+| Scope   | Resource           | Permission |
+| ------- | ------------------ | ---------- |
+| Account | Account Settings   | Read       |
+| Account | Workers Scripts    | Admin      |
+| Account | Workers KV Storage | Read       |
+| Account | Workers KV Storage | Edit       |
+| Zone    | Workers Routes     | Edit       |
 
-:::tip
-If your workflows use KV, D1, R2, AI, Agents, or Queues bindings, also add **Edit** permission for those resources under the Account scope.
-:::
+[Cloudflare Connection](../installation/cloudflare-connection) has the steps.
 
 :::warning
 Do not use your Global API Key. Always create a scoped Custom token.
 :::
 
-## For local development only
+## To contribute
 
-If you plan to contribute to AwaitStep or run it from source, you also need:
-
-| Requirement | Minimum version |
-| ----------- | --------------- |
-| Node.js     | 20              |
-| pnpm        | 9               |
-
-These are **not** required to run AwaitStep from the Docker image.
+Running AwaitStep from source needs more than Docker. See [Local Setup](../contributing/local-setup) for what to install. None of it is needed to run the Docker image.

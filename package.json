@@ -1,18 +1,21 @@
 {
   "name": "awaitstep",
   "version": "1.4.14",
+  "license": "AGPL-3.0-only",
   "private": true,
-  "license": "Apache-2.0",
   "type": "module",
-  "packageManager": "pnpm@9.15.4",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.23.4"
   },
   "scripts": {
     "build": "dotenv -- turbo run build",
-    "dev": "dotenv -- turbo run dev",
-    "web:dev": "dotenv -- turbo run dev --filter=@awaitstep/web...",
+    "dev": "dotenv -- node scripts/dev-tunnel.mjs turbo run dev",
+    "web:dev": "dotenv -- node scripts/dev-tunnel.mjs turbo run dev --filter=@awaitstep/web...",
     "test": "dotenv -- turbo run test",
+    "test:ci": "dotenv -- turbo run test --output-logs=errors-only -- --silent=passed-only",
+    "test:affected": "dotenv -- node scripts/test-affected.mjs",
+    "test:scripts": "node --test scripts/check-hyperdrive-caching.test.mjs scripts/install.test.mjs scripts/dockerignore.test.mjs scripts/patch-wrangler-config.test.mjs",
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "db:generate": "dotenv -- pnpm --filter @awaitstep/db db:generate",
@@ -21,32 +24,27 @@
     "nodes:generate": "turbo run build --filter=@awaitstep/node-cli... && node packages/node-cli/dist/cli.js generate",
     "nodes:build": "turbo run build --filter=@awaitstep/node-cli... && node packages/node-cli/dist/cli.js build",
     "prebuild": "pnpm nodes:build",
+    "start": "NODE_ENV=production node --env-file-if-exists=.env apps/api/dist/entry/serve.js",
     "deploy:cf": "pnpm build && pnpm --filter @awaitstep/api deploy:cf && pnpm --filter @awaitstep/web deploy:cf",
     "deploy:cf:api": "pnpm --filter @awaitstep/api deploy:cf",
     "deploy:cf:web": "pnpm --filter @awaitstep/web deploy:cf",
+    "skills:check": "node scripts/skills.mjs validate",
+    "skills:sync": "node scripts/skills.mjs sync-docs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"
   },
-  "pnpm": {
-    "overrides": {
-      "h3": ">=2.0.1-rc.19",
-      "h3-v2": "npm:h3@>=2.0.1-rc.19",
-      "defu": ">=6.1.5",
-      "dompurify": ">=3.4.3",
-      "lodash-es": ">=4.18.1",
-      "next": ">=16.2.6"
-    }
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "cloudflared": "0.9.0",
     "dotenv-cli": "^11.0.0",
-    "eslint": "^10.2.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-unused-imports": "4.4.1",
     "husky": "9.1.7",
-    "prettier": "^3.8.3",
-    "turbo": "^2.9.12",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.59.0"
+    "prettier": "^3.9.10",
+    "turbo": "^2.11.9",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.74.0"
   }
 }

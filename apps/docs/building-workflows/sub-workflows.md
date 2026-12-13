@@ -1,133 +1,142 @@
 ---
-title: Sub-Workflows
+title: Call Workflow
 ---
 
-# Sub-Workflows
+# Call Workflow
 
-The **Sub-Workflow** node spawns a separate deployed workflow as a child of the current one. This lets you compose large workflows from smaller, reusable pieces.
+The **Call Workflow** node starts a separate deployed workflow as a child of the current one. This lets you compose large workflows from smaller, reusable pieces.
 
 ## When to use sub-workflows
 
 - A workflow has grown too large and should be split into logical units.
 - The same sequence of steps is reused across multiple parent workflows.
-- You want to isolate failure — a failed sub-workflow does not automatically fail the parent.
+- You want the child to have its own retry settings and run history. With **Wait for Completion** on, a failed or terminated child still fails the parent unless you wrap the node in a Try/Catch. With it off, the parent does not see the child's failure.
 - A step sequence needs its own retry configuration and versioning lifecycle.
 
 ## Configuration
 
-| Field               | Required | Description                                                                                   |
-| ------------------- | -------- | --------------------------------------------------------------------------------------------- |
-| Script Name         | Yes      | The deployed worker name of the child workflow (e.g. `awaitstep-abc123` or `my-order-worker`) |
-| Class Name          | Yes      | The exported workflow class name in the child worker (e.g. `OrderFulfillment`)                |
-| Input               | No       | Expression to pass as the child's trigger payload                                             |
-| Wait for Completion | Yes      | Whether to pause the parent until the child finishes                                          |
+The node's **Workflow** tab says where the workflow it calls is deployed. The other tabs open once it names one.
 
-### Script Name
+**On AwaitStep** (the default): pick a workflow from this workspace, or one another workspace of the project shares. Each entry shows where it comes from and the accounts it is live on. Once picked, the line under the picker says which version is live where, with a link that opens it. The node stores the workflow's id, so renaming the target changes nothing.
 
-This is the **Worker script name** where the child workflow is deployed. For workflows managed by AwaitStep, copy the worker name from the Cloudflare dashboard or from the deployment details (e.g. `awaitstep-jaegvout2dqdgioi4tuvg`). For external workflows not managed by AwaitStep, use whatever name you deployed the worker as (e.g. `my-order-worker`).
+**On Cloudflare**: a workflow deployed outside AwaitStep. Enter the **Worker name** (Workers & Pages), the **Workflow name** (Workflows) and the **Class name** the Worker exports. All three are needed. A Worker or workflow name AwaitStep deployed is refused here: pick it On AwaitStep instead. Where the instance's call rules are strict (Managed Cloud), there is no Cloudflare side.
 
-### Class Name
+| Tab      | Field                 | Description                                                     |
+| -------- | --------------------- | --------------------------------------------------------------- |
+| Workflow | Deployed on           | On AwaitStep or On Cloudflare.                                  |
+| Input    | Sent as               | What the workflow starts with, written as an object.            |
+| Waiting  | Wait for it to finish | Off, this workflow moves on once it starts. On by default.      |
+| Waiting  | Give up after         | Defaults to `5 minutes`. See the note below.                    |
+| Advanced | Binding               | Renames the variable the code calls it through. Only to rename. |
+| Advanced | Retention             | How long Cloudflare keeps its run records.                      |
 
-This is the **exported class name** of the workflow in the child worker's source code. For example, if the child workflow exports `class OrderFulfillment extends WorkflowEntrypoint`, enter `OrderFulfillment`.
+The **Give up after** value is passed along with the call, but nothing in the generated code stops the wait when it passes. Do not rely on it to end a wait.
 
-The class name is used to derive the Cloudflare binding fields:
+The node is provider-neutral. The generated code calls the runtime's platform
+adapter (`flow.startWorkflow`, `flow.workflowStatus`); the provider decides how
+to start the child and read its status.
 
-| Derived field | Example                  |
-| ------------- | ------------------------ |
-| `binding`     | `ORDER_FULFILLMENT`      |
-| `name`        | `Order-Fulfillment`      |
-| `class_name`  | `OrderFulfillment`       |
-| `script_name` | (your Script Name value) |
+### Deploying
+
+A workflow picked on AwaitStep is bound as its newest successful deploy on the account you deploy to. Deploy it there first: otherwise the deploy is refused with "`<name>` isn't deployed to `<account>`. Deploy it there first." A save warns with the same message, or with "`<name>` isn't deployed yet" when it is live nowhere.
 
 ## Generated code
 
 ### With `waitForCompletion: true` (default)
 
 ```typescript
-// Step 1: Create the child workflow instance
-const process_order_instance = await step.do('Create OrderFulfillment', async () => {
-  const instance = await env.ORDER_FULFILLMENT.create({
-    id: crypto.randomUUID(),
-    params: { orderId: fetch_order.id, userId: fetch_order.userId },
-  })
-  return { instanceId: instance.id }
-})
+const Order__instance = await flow.step('Order (s)--create', () =>
+  flow.startWorkflow({
+    workflow: 'Vx3kPq9aBc2d',
+    input: { id: 1 },
+    waitForCompletion: true,
+  }),
+)
 
-// Step 2: Poll until the child completes
-const process_order = await step.do(
-  'Await OrderFulfillment',
-  {
-    retries: { limit: 60, delay: '5 seconds', backoff: 'linear' },
-  },
+const Order = await flow.step(
+  'Order (s)--await',
+  { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
   async () => {
-    const instance = await env.ORDER_FULFILLMENT.get(process_order_instance.instanceId)
-    const status = await instance.status()
-    if (status.status === 'complete') return status.output
-    if (status.status === 'errored')
-      throw new NonRetryableError(status.error?.message ?? 'Sub-workflow failed')
+    const status = await flow.workflowStatus(Order__instance.instanceId, {
+      workflow: 'Vx3kPq9aBc2d',
+      input: { id: 1 },
+      waitForCompletion: true,
+    })
+    if (status.status === 'complete' || status.status === 'succeeded') return status.output
+    if (
+      status.status === 'errored' ||
+      status.status === 'failed' ||
+      status.status === 'terminated' ||
+      status.status === 'cancelled'
+    ) {
+      throw new Error(status.error?.message ?? 'Sub-workflow failed')
+    }
     throw new Error('Still running')
   },
 )
 ```
 
-The polling step retries up to 60 times with a 5-second linear backoff — giving the child up to 5 minutes to complete. Increase these values for longer-running children.
+The second step polls the child. It retries up to 60 times with a 5-second delay and linear backoff, and it throws "Still running" until the child is done. Cloudflare's platform adapter throws a `NonRetryableError` when the child has errored or been terminated, so the parent's step fails at once and the child is not polled again.
 
 ### With `waitForCompletion: false`
 
 ```typescript
-const process_order_instance = await step.do('Create OrderFulfillment', async () => {
-  const instance = await env.ORDER_FULFILLMENT.create({
-    id: crypto.randomUUID(),
-    params: { orderId: fetch_order.id },
-  })
-  return { instanceId: instance.id }
-})
+const Order__instance = await flow.step('Order (s)--create', () =>
+  flow.startWorkflow({
+    workflow: 'Vx3kPq9aBc2d',
+    input: { id: 1 },
+    waitForCompletion: false,
+  }),
+)
 ```
 
-The parent continues immediately after creating the child instance. Use this for fire-and-forget scenarios.
+The parent continues immediately after creating the child instance, and the node's value is `{ instanceId }`. Use this for fire-and-forget scenarios.
 
-## Wrangler bindings
+## Wrangler bindings <Badge type="warning" text="Cloudflare Only" />
 
-AwaitStep automatically generates the full Cloudflare Workflow binding in `wrangler.json` at deploy time. For a sub-workflow with class name `OrderFulfillment` and script name `awaitstep-abc123`, the generated binding is:
+AwaitStep writes the Cloudflare Workflow binding into `wrangler.json` at deploy time. For a workflow picked on AwaitStep (id `Vx3kPq9aBc2d`, whose live deploy exports `OrderFulfillment`), the binding is named after its id, so two calls never clash:
 
 ```json
 {
   "workflows": [
-    { "binding": "WORKFLOW", "name": "parent-workflow", "class_name": "ParentWorkflow" },
+    { "binding": "WORKFLOW", "name": "awaitstep-parent", "class_name": "ParentWorkflow" },
     {
-      "binding": "ORDER_FULFILLMENT",
-      "name": "Order-Fulfillment",
+      "binding": "AWAITSTEP_WF_Vx3kPq9aBc2d",
+      "name": "awaitstep-vx3kpq9abc2d",
       "class_name": "OrderFulfillment",
-      "script_name": "awaitstep-abc123"
+      "script_name": "awaitstep-vx3kpq9abc2d"
     }
   ]
 }
 ```
 
-:::info
-The child workflow must be deployed before the parent is deployed. If the binding cannot be resolved (because the child worker does not exist), the deploy will fail.
-:::
+On the Cloudflare side the binding comes from the class name (`ChargeCard` → `CHARGE_CARD`), with the Worker and workflow names you entered. **Binding** under Advanced renames either.
 
 ## Passing data in and out
 
 ### Input to the child
 
-Set the **Input** field to an expression:
+Set the **Input** field to an object literal:
 
 ```javascript
-{ orderId: fetch_order.id, amount: fetch_order.total }
+{ orderId: Fetch_order.id, amount: Fetch_order.total }
 ```
 
-This is passed as `event.payload` inside the child workflow's `run()` method.
+The child receives it as its params, which it reads as `event.payload`.
 
 ### Output from the child
 
-When `waitForCompletion` is true, the child's final `step.do()` return value becomes the sub-workflow node's output, accessible via expressions in the parent:
-
-```
-{{process_order.invoiceId}}
-```
+When **Wait for Completion** is on, the node's value is the output Cloudflare reports for the child. A workflow generated by AwaitStep has a `run` function with no return statement, so a child built on the canvas has no output to read. A step after the node reads the value as `inputs.Order`.
 
 ## Error handling
 
-By default, if the child workflow errors, the `NonRetryableError` thrown in the polling step propagates to the parent. Wrap the sub-workflow node in a **Try/Catch** node if you want to handle child failures gracefully.
+With **Wait for Completion** on, a child that errors or is terminated makes the parent's polling step throw a `NonRetryableError`, and the parent fails. Wrap the Call Workflow node in a **Try/Catch** node if you want to handle a failed child. With it off, the parent does not wait and does not see the child's failure.
+
+## Calls that loop back
+
+A workflow that starts itself would start a new run with every run, and each of those would start another.
+
+- **A node that names its own workflow is refused.** A save warns about it, and a deploy, a test session and a local run refuse it, with `This calls "X", which is the one it is in`.
+- **A chain may be five calls deep.** A calls B, B calls C, and so on: the fifth workflow in a row may still call a sixth, and the sixth may call nothing. Its Call Workflow node fails with `Workflow "X" was not started: this run is already 5 calls deep`, and is not retried. This is what stops two workflows that call each other, which nothing checks when you deploy.
+
+To keep the count, a run that a Call Workflow node started has `_depth` and a number at the end of its instance id, for example `0b6c…_depth2`. A function has no run id, so a Call Function node sends the count in the `x-awaitstep-call-depth` header, and a function that starts a workflow counts on from it. A function called from outside AwaitStep starts its own chain.

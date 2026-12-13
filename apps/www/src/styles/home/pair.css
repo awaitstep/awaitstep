@@ -1,0 +1,79 @@
+/* ---- the canvas and the code, side by side ---- */
+.pair__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1px;
+  margin-inline: calc(-1 * var(--rail-pad));
+  border: 1px solid var(--color-rule);
+  border-bottom: 0;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+.pair__grid figcaption {
+  grid-column: 1 / -1;
+  padding: var(--space-md) var(--rail-pad);
+  background: var(--color-paper);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.pair__canvas,
+.pair__code {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--card-ground);
+}
+.pair__bar {
+  padding: var(--space-sm) var(--rail-pad);
+  border-bottom: 1px solid var(--color-rule);
+  color: var(--color-muted);
+  font: var(--text-xs) / 1.4 var(--font-mono);
+}
+/* The canvas side: the drawn graph on the canvas's dot grid. */
+.pair__canvas {
+  background-image: radial-gradient(var(--scene-dot) 1px, transparent 1.4px);
+  background-size: 18px 18px;
+}
+.pair__graph {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  padding: var(--space-lg) var(--space-md);
+}
+/* The highlighted code: line numbers from a counter, one line per row, and the marked node's
+   lines on a lime ground. */
+.pair__code pre {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-lg) 0;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 2;
+  counter-reset: line;
+}
+.pair__code .line {
+  display: inline-block;
+  min-width: 100%;
+  padding-right: var(--space-lg);
+  box-shadow: inset 2px 0 0 transparent;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.pair__code .line::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  width: 3.5em;
+  padding-right: 1.25em;
+  color: color-mix(in oklab, var(--color-muted) 60%, transparent);
+  text-align: right;
+  user-select: none;
+}
+.pair__code .line.is-marked {
+  background: color-mix(in oklab, var(--color-accent) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+@media (max-width: 60rem) {
+  .pair__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,18 +1,17 @@
-import { writeFile, mkdir, rm, readFile } from 'node:fs/promises'
+import { writeFile, rm, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { execFile, exec, spawn, type ChildProcess } from 'node:child_process'
+import { exec, spawn, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createConnection } from 'node:net'
-import type { GeneratedArtifact, LocalDevOptions, LocalDevLogEntry } from '@awaitstep/codegen'
-import { detectBindingsFromSource } from './codegen/bindings.js'
-import { generateWranglerConfig } from './wrangler-config.js'
-import { workerName, workflowClassName, sanitizedWorkflowName } from './naming.js'
+import type { GeneratedBundle, LocalDevOptions, ProcessLogEntry } from '@awaitstep/codegen'
+import { buildDevWorkspaceFiles, prepareHostWorkspace, writeDevWorkspace } from './dev-workspace.js'
+import { wranglerCommand, wranglerEnv } from './wrangler-exec.js'
 
-const execFileAsync = promisify(execFile)
 const execAsync = promisify(exec)
 
 export const LOCAL_DEV_PORT = 8787
+let activeChild: ChildProcess | null = null
 const LOCAL_DEV_DIR = join(tmpdir(), 'awaitstep-local-dev')
 const LOG_FILE = join(LOCAL_DEV_DIR, 'output.log')
 const MAX_LOG_LINES = 500
@@ -52,10 +51,10 @@ export function isPortListening(port: number = LOCAL_DEV_PORT): Promise<boolean>
 }
 
 /** Read logs from the local dev log file. */
-export async function readLogs(since?: number): Promise<LocalDevLogEntry[]> {
+export async function readLogs(since?: number): Promise<ProcessLogEntry[]> {
   try {
     const content = await readFile(LOG_FILE, 'utf-8')
-    const logs: LocalDevLogEntry[] = JSON.parse(content)
+    const logs: ProcessLogEntry[] = JSON.parse(content)
     if (!since) return logs.slice(-MAX_LOG_LINES)
     return logs.filter((l) => l.timestamp > since)
   } catch {
@@ -64,23 +63,41 @@ export async function readLogs(since?: number): Promise<LocalDevLogEntry[]> {
 }
 
 export async function startLocalDev(
-  artifact: GeneratedArtifact,
+  bundle: GeneratedBundle,
   options: LocalDevOptions,
 ): Promise<{ port: number; url: string; pid: number }> {
-  await killPort(LOCAL_DEV_PORT)
+  await stopLocalDev()
 
   // Wipe and recreate fixed deploy dir
   await rm(LOCAL_DEV_DIR, { recursive: true, force: true }).catch(() => {})
-  await scaffoldDeployDir(artifact, options)
-  await installDependencies(LOCAL_DEV_DIR, options.dependencies)
+  await writeDevWorkspace(LOCAL_DEV_DIR, await buildDevWorkspaceFiles(bundle, options))
+  await prepareHostWorkspace(LOCAL_DEV_DIR, options.dependencies)
 
+  // Our own wrangler by absolute path, with a withheld environment — the
+  // workspace's node_modules is user-controlled and `npx` would search it
+  // first. See wrangler-exec.ts.
+  //
+  // Detached so the child leads its own process group: signalling the node
+  // wrapper alone leaves workerd running. The group is what gets killed if
+  // the start never finishes.
+  const wrangler = wranglerCommand()
   const child = spawn(
-    'npx',
-    ['wrangler', 'dev', '--port', String(LOCAL_DEV_PORT), '--ip', '0.0.0.0'],
-    { cwd: LOCAL_DEV_DIR, stdio: ['ignore', 'pipe', 'pipe'], detached: false },
+    wrangler.command,
+    [...wrangler.args, 'dev', '--port', String(LOCAL_DEV_PORT), '--ip', '127.0.0.1'],
+    {
+      cwd: LOCAL_DEV_DIR,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
+      env: wranglerEnv(),
+    },
   )
 
-  const logs: LocalDevLogEntry[] = []
+  activeChild = child
+  child.on('exit', () => {
+    if (activeChild === child) activeChild = null
+  })
+
+  const logs: ProcessLogEntry[] = []
   let externalUrl = ''
 
   function appendLog(stream: 'stdout' | 'stderr', data: Buffer) {
@@ -109,67 +126,44 @@ export async function startLocalDev(
   child.stderr?.on('data', (data: Buffer) => appendLog('stderr', data))
 
   const fallbackUrl = `http://localhost:${LOCAL_DEV_PORT}`
-  await waitForReady(child, fallbackUrl, logs)
+  try {
+    await waitForReady(child, fallbackUrl, logs)
+  } catch (err) {
+    // The caller only gets a rejection, so nothing else would ever stop this
+    // child. Freeing the port is not enough on its own: a start that times
+    // out while npx is still downloading has nothing listening yet, and
+    // wrangler would bind the port afterwards and keep running.
+    // The group includes npx and anything it spawned, so this also stops a
+    // wrangler that had not bound the port yet.
+    killProcessGroup(child)
+    if (activeChild === child) activeChild = null
+    throw err
+  }
   // Wait briefly for wrangler to print the additional IP lines after "Ready on"
   await new Promise((r) => setTimeout(r, 1000))
 
   return { port: LOCAL_DEV_PORT, url: externalUrl || fallbackUrl, pid: child.pid! }
 }
 
-async function scaffoldDeployDir(
-  artifact: GeneratedArtifact,
-  options: LocalDevOptions,
-): Promise<void> {
-  await mkdir(LOCAL_DEV_DIR, { recursive: true })
+/** Stop the process this host started; never kills whatever else owns the port. */
+export async function stopLocalDev(): Promise<void> {
+  const child = activeChild
+  activeChild = null
+  if (!child) return
+  killProcessGroup(child)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
 
-  await writeFile(
-    join(LOCAL_DEV_DIR, artifact.filename),
-    artifact.compiled ?? artifact.source,
-    'utf-8',
-  )
-
-  const bindings = detectBindingsFromSource(artifact.source)
-  const isScript = options.kind === 'script'
-  const wranglerConfig = generateWranglerConfig({
-    kind: options.kind,
-    workerName: workerName(options.workflowId),
-    // Scripts have no `WorkflowEntrypoint` class — omit className/workflowName.
-    ...(isScript
-      ? {}
-      : {
-          className: workflowClassName(options.workflowName),
-          workflowName: sanitizedWorkflowName(options.workflowName),
-        }),
-    main: `./${artifact.filename}`,
-    vars: options.vars,
-    bindings: bindings.length > 0 ? bindings : undefined,
-    localDev: true,
-  })
-  await writeFile(join(LOCAL_DEV_DIR, 'wrangler.json'), wranglerConfig, 'utf-8')
-
-  if (options.secrets && Object.keys(options.secrets).length > 0) {
-    const devVars = Object.entries(options.secrets)
-      .map(([key, value]) => `${key}=${value}`)
-      .join('\n')
-    await writeFile(join(LOCAL_DEV_DIR, '.dev.vars'), devVars, 'utf-8')
+function killProcessGroup(child: ChildProcess): void {
+  if (child.pid === undefined || child.exitCode !== null) return
+  try {
+    process.kill(-child.pid, 'SIGTERM')
+  } catch {
+    child.kill('SIGTERM')
   }
 }
 
-async function installDependencies(
-  deployDir: string,
-  dependencies?: Record<string, string>,
-): Promise<void> {
-  if (!dependencies || Object.keys(dependencies).length === 0) return
-  const pkg = { name: 'awaitstep-local-dev', private: true, dependencies }
-  await writeFile(join(deployDir, 'package.json'), JSON.stringify(pkg, null, 2), 'utf-8')
-  await execFileAsync(
-    'npm',
-    ['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
-    { cwd: deployDir, timeout: 60_000 },
-  )
-}
-
-function waitForReady(child: ChildProcess, url: string, logs: LocalDevLogEntry[]): Promise<void> {
+function waitForReady(child: ChildProcess, url: string, logs: ProcessLogEntry[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       reject(new Error('wrangler dev did not start within 30 seconds'))

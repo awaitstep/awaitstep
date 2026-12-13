@@ -1,0 +1,12 @@
+{
+  "name": "@awaitstep/theme",
+  "version": "1.4.14",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./theme.css": "./src/theme.css",
+    "./fonts/*": "./src/fonts/*",
+    "./landing.css": "./src/landing.css"
+  }
+}

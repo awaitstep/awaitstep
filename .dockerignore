@@ -1,9 +1,12 @@
 .git
 **/node_modules
 **/dist
-*.db
-*.db-wal
-*.db-shm
-.env*
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/.env*
+**/.dev.vars*
 .turbo
 plan/
+issues/
+**/.dev-auth-secret*

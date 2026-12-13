@@ -51,33 +51,39 @@ Keep commits **atomic** — one logical change per commit. Do not mix unrelated 
 
 ```bash
 # Good — separate logical changes
-git commit -m "feat: add slack_post_message node"
-git commit -m "test: add cloudflare template tests for slack_post_message"
+git commit -m "feat: add a weather registry node"
+git commit -m "test: cover the weather registry node"
 
 # Bad — mixing unrelated changes
 git commit -m "add slack node and fix typo in README and update deps"
 ```
 
 :::warning
-`feat:` triggers a minor version bump. Use it only for genuinely new user-facing features. Improvements to existing features, bug fixes, and internal changes should use `fix:`, `refactor:`, or `chore:`.
+The project is in beta, and `release-please-config.json` is set to `"versioning": "always-bump-patch"` with `"prerelease": true` (type `beta`). While that is so, every release bumps the patch version, whatever the prefix. The prefix still decides what appears in the changelog: `feat:` goes under Features and `fix:` under Bug Fixes; `refactor:`, `perf:`, `docs:`, `chore:`, `ci:` and `test:` are hidden from it. Use `feat:` only for genuinely new user-facing features, and `fix:`, `refactor:` or `chore:` for everything else.
 :::
+
+What's new in the dashboard and the website's changelog show only what matters, grouped by month. A pull request adds a fragment in `apps/web/release-notes/` only for a major product feature (something new people will use, or a change that reshapes how they use something they already know) or a critical fix (lost work, a broken deploy or run, security, data shown to the wrong person). Improvements, hints, limits and smaller fixes get no note; GitHub's release notes list every change. Read the current month's notes first: a change to a feature already noted goes into that note, and a month holds at most 8 notes. Copy `_template.md.example` and pick the note's `kind`. A `launch` is for one of the month's biggest changes, at most 2 a month: a screenshot, a paragraph and 2–4 points. A `feature` is a paragraph and a link, with a screenshot only when the picture shows something the text can't. A `short` note is a sentence or two, tagged improved or fixed. Write it for people using the dashboard, date it when the work landed, and put screenshots in `apps/web/public/whats-new/`.
 
 ## CI checks
 
-All pull requests must pass the CI pipeline before merging:
+Every pull request runs these checks before merging:
 
-| Check      | Command          | What it verifies                |
-| ---------- | ---------------- | ------------------------------- |
-| Type check | `pnpm typecheck` | No TypeScript errors            |
-| Lint       | `pnpm lint`      | ESLint passes with no errors    |
-| Tests      | `pnpm test`      | All test suites pass            |
-| Build      | `pnpm build`     | All packages build successfully |
+| Check          | Command                                      | Where                        |
+| -------------- | -------------------------------------------- | ---------------------------- |
+| Skills check   | `pnpm skills:check`                          | CI (`ci.yml`)                |
+| Script tests   | `pnpm test:scripts`                          | CI (`ci.yml`)                |
+| Node registry  | `pnpm nodes:build`                           | CI (`ci.yml`)                |
+| Tests          | `pnpm test`                                  | CI (`ci.yml`)                |
+| Registry check | `pnpm --filter @awaitstep/registry validate` | CI (`registry-validate.yml`) |
+| Registry tests | `pnpm --filter @awaitstep/registry test`     | CI (`registry-validate.yml`) |
 
-Run these locally before pushing:
+The registry checks run when a pull request changes the registry. Lint, type-check and build run in no pull request workflow, so run them locally:
 
 ```bash
-pnpm build && pnpm test && pnpm lint && pnpm typecheck
+pnpm build && pnpm test:affected && pnpm lint && pnpm type-check
 ```
+
+`pnpm test:affected` runs the tests your changes reach. CI runs the full suite. The pre-commit hook runs `pnpm format:check`, `pnpm lint` and `pnpm type-check`. If you change `skills/`, run `pnpm skills:check` too.
 
 ## Opening the PR
 
@@ -97,18 +103,20 @@ pnpm build && pnpm test && pnpm lint && pnpm typecheck
 
 ## Adding a new node
 
-For new nodes, the PR must include:
+For a registry node, the PR must include:
 
-- [ ] `nodes/<node_id>/node.json`
-- [ ] `nodes/<node_id>/README.md`
-- [ ] `nodes/<node_id>/templates/cloudflare.ts` (at minimum)
-- [ ] `nodes/<node_id>/tests/cloudflare.test.ts`
-- [ ] All tests passing
+- [ ] `registry/nodes/<node_id>/base.json`
+- [ ] `registry/nodes/<node_id>/icon.svg`
+- [ ] `registry/nodes/<node_id>/<version>/overrides.json`
+- [ ] `registry/nodes/<node_id>/<version>/template.ts` (or `templates/<provider>.ts`)
+- [ ] No generated `<version>/node.json` and no `registry/index.json`
+- [ ] Registry validation and tests passing
 
-Run the node validator before submitting:
+Run the validator before submitting:
 
 ```bash
-pnpm node-cli validate nodes/<node_id>
+pnpm --filter @awaitstep/registry validate
+pnpm --filter @awaitstep/registry test
 ```
 
 See [Adding Nodes](./adding-nodes.md) for the full walkthrough.

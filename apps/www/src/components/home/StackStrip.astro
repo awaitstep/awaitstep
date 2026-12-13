@@ -1,0 +1,33 @@
+---
+import { INTEGRATIONS } from '../../content/integrations'
+import { STACK } from '../../content/home'
+
+// Two belts, each with half the integrations.
+const half = Math.ceil(INTEGRATIONS.length / 2)
+const belts = [INTEGRATIONS.slice(0, half), INTEGRATIONS.slice(half)]
+---
+
+<!-- The integrations as two slow, endless belts running opposite ways. Each belt's list is drawn
+     twice so its loop has no seam; the copy is hidden from assistive tech, which reads the label
+     and each belt's first list. -->
+<section class="stack" aria-label="Integrations">
+  <div class="container">
+    <p class="stack__label">{STACK.label}</p>
+  </div>
+  <div class="stack__belts">
+    {belts.map((belt) => (
+      <div class="stack__belt" style={`--stack-count: ${belt.length}`}>
+        {[false, true].map((copy) => (
+          <ul class="stack__row" aria-hidden={copy ? 'true' : undefined}>
+            {belt.map((i) => (
+              <li>
+                <img src={i.icon} alt="" width="28" height="28" loading="lazy" decoding="async" />
+                <span>{i.name}</span>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    ))}
+  </div>
+</section>

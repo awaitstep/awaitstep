@@ -1,0 +1,85 @@
+---
+/**
+ * The hero's sky, faded into the Teams band: a pixel moon and a few fighters on their way to a
+ * delivery, drawn in the band's ink. Decoration only, behind the text.
+ */
+
+/** One path for a set of cells, a rectangle per run of cells in a row, for crisp pixels at any size. */
+const cellsPath = (cells: [number, number][]) => {
+  const rows = new Map<number, number[]>()
+  for (const [x, y] of cells) rows.set(y, [...(rows.get(y) ?? []), x])
+  let d = ''
+  for (const [y, xs] of rows) {
+    xs.sort((a, b) => a - b)
+    for (let i = 0; i < xs.length; i++) {
+      let j = i
+      while (xs[j + 1] === xs[j]! + 1) j++
+      d += `M${xs[i]} ${y}h${j - i + 1}v1h-${j - i + 1}z`
+      i = j
+    }
+  }
+  return d
+}
+
+// A fighter facing right, one character per pixel.
+const FIGHTER = ['##.......', '.##......', '.#####...', '#########', '.#####...', '.##......', '##.......']
+const fighter = cellsPath(
+  FIGHTER.flatMap((row, y) => [...row].flatMap((c, x) => (c === '#' ? [[x, y] as [number, number]] : []))),
+)
+// Its trail: dashes behind it, thinning out.
+const trail = cellsPath(
+  Array.from({ length: 9 }, (_, i) => i * 3).flatMap((x) => (x % 6 === 0 ? [[x, 3], [x + 1, 3]] : [[x, 3]])) as [
+    number,
+    number,
+  ][],
+)
+
+// The moon: a pixel disc, its craters left a step lighter.
+const R = 14
+const CRATERS = [
+  { x: 6, y: -5, r: 3.2 },
+  { x: -5, y: 4, r: 2.4 },
+  { x: 2, y: 7, r: 1.6 },
+  { x: -7, y: -6, r: 1.4 },
+]
+const disc: [number, number][] = []
+const craters: [number, number][] = []
+for (let y = -R; y < R; y++) {
+  for (let x = -R; x < R; x++) {
+    const cx = x + 0.5
+    const cy = y + 0.5
+    if (cx * cx + cy * cy > R * R) continue
+    const inCrater = CRATERS.some((c) => (cx - c.x) ** 2 + (cy - c.y) ** 2 <= c.r * c.r)
+    ;(inCrater ? craters : disc).push([x + R, y + R])
+  }
+}
+const moonDisc = cellsPath(disc)
+const moonCraters = cellsPath(craters)
+
+// Where each fighter flies, as a share of the band, and how it turns.
+const SHIPS = [
+  { left: '38%', top: '9%', size: 64, turn: -8 },
+  { left: '72%', top: '84%', size: 52, turn: 12 },
+  { left: '6%', top: '93%', size: 44, turn: -4 },
+]
+---
+
+<div class="teams__sky" aria-hidden="true">
+  <svg class="teams__moon" viewBox={`0 0 ${2 * R} ${2 * R}`} shape-rendering="crispEdges">
+    <path d={moonDisc} />
+    <path d={moonCraters} opacity="0.45" />
+  </svg>
+  {
+    SHIPS.map((s) => (
+      <svg
+        class="teams__ship"
+        viewBox="-28 0 37 7"
+        shape-rendering="crispEdges"
+        style={`left:${s.left};top:${s.top};width:${(s.size * 37) / 9}px;transform:rotate(${s.turn}deg)`}
+      >
+        <path d={trail} transform="translate(-28 0)" opacity="0.55" />
+        <path d={fighter} />
+      </svg>
+    ))
+  }
+</div>

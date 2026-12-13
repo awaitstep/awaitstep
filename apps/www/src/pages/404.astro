@@ -1,0 +1,22 @@
+---
+/**
+ * The page any unknown address gets. Cloudflare Pages serves `404.html` with a 404 status; without
+ * it the deploy is treated as a single-page app and every typo returns the home page with a 200.
+ */
+import Base from '../layouts/Base.astro'
+import SpaceHead from '../components/site/SpaceHead.astro'
+import '../styles/frame.css'
+import { NOT_FOUND_PAGE as PAGE } from '../content/site'
+import { DOCS_URL } from '../content/site'
+---
+
+<Base title={PAGE.title} description={PAGE.description} noindex>
+  <div class="frame">
+    <SpaceHead title={PAGE.heading} line={PAGE.line} tall>
+      <div class="actions">
+        <a class="btn" href="/">{PAGE.homeLabel}</a>
+        <a class="btn btn--quiet" href={DOCS_URL}>Read the docs</a>
+      </div>
+    </SpaceHead>
+  </div>
+</Base>

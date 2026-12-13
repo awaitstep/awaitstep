@@ -1,75 +1,97 @@
 import type { NodeDefinition } from '../node-definition.js'
+import { HTTP_BODY_METHODS, HTTP_METHODS } from './http-request.js'
 
 /**
- * Calls another deployed Worker (kind: 'script') via a Cloudflare service
- * binding. Same datacenter, no public network round-trip. Generates an
- * `env.<BINDING>.fetch(url, { method, headers, body })` call wrapped in a
- * step.do (workflow mode) or a bare await (script mode).
- *
- * The user supplies the deployed worker name (free text, like sub_workflow's
- * workflowId). The env binding name is auto-derived: `awaitstep-my-script` →
- * `MY_SCRIPT`.
+ * Calls another deployed function through the provider adapter. The node is
+ * provider-neutral: generated code calls `flow.callScript(...)`, and the
+ * provider's `PlatformHost` maps it to a service binding, an HTTP call, or
+ * whatever its runtime uses. Provider-specific settings live under
+ * `params.<provider>`; the Cloudflare adapter reads `params.cf`.
  */
 export const subScriptDefinition: NodeDefinition = {
   id: 'sub_script',
-  name: 'Call Script',
+  name: 'Call Function',
   version: '1.0.0',
-  description: 'Call another deployed script via Cloudflare service binding.',
+  description:
+    'Sends a request to another function. A reply that isn’t 2xx fails it; put it in a Try/Catch to handle that. Its value is the reply’s body: parsed when JSON, text otherwise.',
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
   configSchema: {
-    workerName: {
-      type: 'string',
-      label: 'Worker Name',
-      required: true,
-      description: 'The deployed worker name (e.g. awaitstep-my-script).',
-      placeholder: 'awaitstep-my-script',
+    fn: {
+      label: 'Function',
+      fields: {
+        // Its value is where the function is deployed; the control writes the
+        // picked id (`scriptId`) or the typed Worker (`params.cf.scriptName`) too.
+        target: {
+          type: 'callTarget',
+          targetKind: 'script',
+          label: 'Deployed on',
+          description: 'Pick a function on AwaitStep, or name a Worker deployed outside it.',
+          default: 'awaitstep',
+        },
+      },
     },
-    method: {
-      type: 'select',
-      label: 'Method',
-      required: true,
-      default: 'POST',
-      options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
+    request: {
+      label: 'Request',
+      fields: {
+        method: {
+          type: 'select',
+          label: 'Method',
+          required: true,
+          default: 'POST',
+          options: [...HTTP_METHODS],
+        },
+        url: {
+          type: 'string',
+          label: 'Path',
+          required: true,
+          default: '/',
+          placeholder: '/contacts',
+          description: 'The path the function sees on the request.',
+        },
+        headers: {
+          type: 'json',
+          label: 'Headers',
+          flatObject: true,
+          description: 'Sent with the request.',
+        },
+        // A form of the picked function's inputs when it declares some; else the body below.
+        inputs: {
+          type: 'callInputs',
+          label: 'Inputs',
+          description: 'Sent as the JSON body, one value per input.',
+          codeField: 'body',
+          showWhen: { field: 'method', in: [...HTTP_BODY_METHODS] },
+        },
+        body: {
+          type: 'code',
+          label: 'Body',
+          description: 'Sent as JSON unless it is text.',
+          showWhen: { field: 'method', in: [...HTTP_BODY_METHODS] },
+        },
+      },
     },
-    url: {
-      type: 'string',
-      label: 'URL',
-      required: true,
-      default: 'https://invoke/',
-      placeholder: 'https://invoke/',
-      description:
-        'Placeholder URL — service-binding calls bypass DNS, but the called worker sees this as request.url for routing.',
-    },
-    headers: {
-      type: 'json',
-      label: 'Headers',
-      description: 'JSON object of request headers.',
-    },
-    body: {
-      type: 'code',
-      label: 'Body',
-      description: 'Request body. Used for POST/PUT/PATCH. Stringified as JSON if not a string.',
-    },
-    retryLimit: {
-      type: 'number',
-      label: 'Retry Limit',
-      default: 3,
-      placeholder: '3',
-      validation: { min: 0 },
-    },
-    timeout: {
-      type: 'string',
-      label: 'Timeout',
-      placeholder: '5 minutes',
-      validation: { format: 'duration' },
+    advanced: {
+      label: 'Advanced',
+      fields: {
+        params: {
+          type: 'json',
+          label: 'Provider params',
+          description: 'Cloudflare settings for this call. Leave them empty unless you need them.',
+          keys: {
+            'cf.binding': {
+              label: 'cf.binding',
+              description: 'Renames the variable the code calls it through. Only to rename.',
+              placeholder: 'CRM_SYNC',
+            },
+          },
+        },
+      },
     },
   },
-  outputSchema: {
-    status: { type: 'number', description: 'HTTP status code' },
-    body: { type: 'string', description: 'Response body as text' },
-    headers: { type: 'object', description: 'Response headers' },
-  },
-  providers: ['cloudflare'],
+  // The value is the called function's reply body itself (parsed when it is
+  // JSON, its text otherwise): no field is declared.
+  outputSchema: {},
+  providers: ['cloudflare', 'inngest', 'temporal', 'stepfunctions'],
 }

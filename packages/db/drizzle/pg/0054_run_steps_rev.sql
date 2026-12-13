@@ -1,0 +1,1 @@
+ALTER TABLE "workflow_runs" ADD COLUMN "steps_rev" integer DEFAULT 0 NOT NULL;

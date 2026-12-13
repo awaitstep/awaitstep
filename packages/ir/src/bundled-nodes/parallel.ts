@@ -8,7 +8,9 @@ export const parallelDefinition: NodeDefinition = {
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
-  configSchema: {},
+  configSchema: {
+    parallel: { label: 'Parallel', fields: {} },
+  },
   outputSchema: {},
   providers: ['cloudflare', 'inngest', 'temporal', 'stepfunctions'],
 }

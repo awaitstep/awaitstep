@@ -1,0 +1,45 @@
+{
+  "version": "1.1.0",
+  "description": "Manage Typeform forms and responses",
+  "tags": ["typeform", "forms", "surveys", "responses", "workspaces"],
+  "configSchema": {
+    "form": {
+      "fields": {
+        "action": {
+          "options": [
+            "List Forms",
+            "Get Form",
+            "List Responses",
+            "Create Form",
+            "Delete Form",
+            "List Workspaces",
+            "Get Response"
+          ]
+        },
+        "formId": {
+          "showWhen": {
+            "in": ["Get Form", "List Responses", "Delete Form", "Get Response"]
+          }
+        },
+        "responseId": {
+          "type": "string",
+          "label": "Response ID",
+          "description": "Response ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Response"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "nullable": true
+    }
+  },
+  "docsUrl": "https://www.typeform.com/developers/",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

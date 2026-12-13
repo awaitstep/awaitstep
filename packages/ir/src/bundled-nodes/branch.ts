@@ -8,7 +8,10 @@ export const branchDefinition: NodeDefinition = {
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
-  configSchema: {},
+  configSchema: {
+    conditions: { label: 'Conditions', fields: {} },
+    paths: { label: 'Paths', fields: {} },
+  },
   outputSchema: {},
   providers: ['cloudflare', 'inngest', 'temporal', 'stepfunctions'],
 }

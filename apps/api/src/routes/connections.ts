@@ -1,46 +1,169 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
+import {
+  STILL_DEPLOYED_REASONS,
+  type ConnectionAccount,
+  type ConnectionSummary,
+} from '@awaitstep/ir'
+import type {
+  ConnectionAccountRow,
+  ConnectionListOptions,
+  ConnectionListRow,
+  ConnectionTokenCheck,
+} from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import type { AppEnv } from '../types.js'
-import { createLogger } from '../lib/logger.js'
+import { apiKeyLevel, apiKeyProjectHome, apiKeyProjectScopes } from '../middleware/auth.js'
+import { recordAudit } from '../lib/audit.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
+import { noticeGroup } from '../lib/notify.js'
+import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
+import {
+  acceptsConnections,
+  instanceOperatedProviders,
+  isInstanceOperated,
+} from '../lib/provider-registry.js'
+import {
+  authKindOf,
+  canDeployNow,
+  credentialError,
+  MANAGED_CONNECTION,
+  managedMark,
+  namesAnotherAccount,
+  parseTokenStatus,
+  pastedCredentialError,
+  storable,
+} from '../lib/connection-fields.js'
+import { revokeConnectionGrant } from '../lib/connection-oauth.js'
+import { pastedTokenRefusal, requirePastedTokens } from '../lib/feature-switches.js'
+
+const projectsFields = {
+  /** Serves every project, including ones created later. */
+  allProjects: z.boolean().optional(),
+  /** The projects it serves when not all of them; implies `allProjects: false`. */
+  projectIds: z.array(z.string().min(1).max(100)).max(500).optional(),
+}
 
 const createConnectionSchema = z.object({
   provider: z.string().min(1).max(100),
   credentials: z.record(z.string(), z.string()),
   name: z.string().min(1).max(255),
+  ...projectsFields,
 })
+
+const updateConnectionSchema = z.object({
+  name: z.string().min(1).max(255).optional(),
+  /** Merged into what is stored: `{ apiToken }` alone replaces the token and keeps the account. */
+  credentials: z.record(z.string(), z.string()).optional(),
+  ...projectsFields,
+})
+
+const listQuerySchema = paginationQuerySchema.extend({
+  /** Only connections serving this project, by id or by slug. */
+  projectId: z.string().min(1).optional(),
+  project: z.string().min(1).optional(),
+})
+
+const INVALID_PROJECTS = { error: 'Pick projects from this organization', field: 'projects' }
+
+/**
+ * Who reads project names in the list: a person by their roles; a project or
+ * workspace key its own project; an organization key as its creator now —
+ * keys outlive a demotion, and must not keep the sight it took (review L1).
+ */
+function listReader(c: Context<AppEnv>): ConnectionListOptions['visibleTo'] {
+  // A scoped key sees project names only for the projects it reaches — a
+  // project key its own set, a workspace key its one project — never its
+  // creator's full set (which would leak out-of-scope project identifiers).
+  const level = apiKeyLevel(c)
+  if (level === 'project') return { projectIds: apiKeyProjectScopes(c) }
+  if (level === 'workspace') {
+    const project = apiKeyProjectHome(c)
+    return { projectIds: project ? [project] : [] }
+  }
+  return { userId: c.get('userId') }
+}
+
+/** `allProjects` / `projectIds` as the adapter takes them; a list alone narrows. */
+function coverageOf(body: { allProjects?: boolean; projectIds?: string[] }) {
+  if (body.allProjects === undefined && body.projectIds === undefined) return {}
+  const allProjects = body.allProjects ?? false
+  return { allProjects, projectIds: allProjects ? [] : (body.projectIds ?? []) }
+}
 
 export function createConnectionRoutes() {
   const connections = new Hono<AppEnv>()
 
-  connections.get('/', zValidator('query', paginationQuerySchema), async (c) => {
-    const db = c.get('db')
-    const organizationId = c.get('organizationId')
-    const { cursor, limit } = c.req.valid('query')
-    const result = await db.listConnectionsByOrganization(organizationId, { cursor, limit })
-    return c.json({ data: result.data.map(redactCredentials), nextCursor: result.nextCursor })
+  connections.get('/', zValidator('query', listQuerySchema), async (c) => {
+    const { cursor, limit, projectId, project } = c.req.valid('query')
+    const result = await c.get('db').listConnections(c.get('organizationId'), {
+      cursor,
+      limit,
+      project: projectId ? { id: projectId } : project ? { slug: project } : undefined,
+      visibleTo: listReader(c),
+    })
+    return c.json({ data: result.data.map(connectionSummary), nextCursor: result.nextCursor })
   })
 
-  connections.post('/', zValidator('json', createConnectionSchema), async (c) => {
-    const db = c.get('db')
-    const organizationId = c.get('organizationId')
-    const userId = c.get('userId')
-    const body = c.req.valid('json')
-    const conn = await db.createConnection({
-      id: nanoid(),
-      organizationId,
-      createdBy: userId,
-      provider: body.provider,
-      credentials: JSON.stringify(body.credentials),
-      name: body.name,
-    })
-    return c.json(redactCredentials(conn), 201)
+  // The organization's own accounts with only what an accounts page shows:
+  // no creator, projects or deployments, and never the credentials.
+  connections.get('/accounts', zValidator('query', paginationQuerySchema), async (c) => {
+    const { cursor, limit } = c.req.valid('query')
+    // Accounts are what people connected: what the instance operates is not one.
+    const result = await c
+      .get('db')
+      .listConnectionAccounts(
+        c.get('organizationId'),
+        { cursor, limit },
+        { excludeProviders: instanceOperatedProviders() },
+      )
+    return c.json({ data: result.data.map(connectionAccount), nextCursor: result.nextCursor })
   })
+
+  // Every account connected here comes with a pasted token; OAuth connects through its own routes.
+  connections.post(
+    '/',
+    requirePastedTokens(),
+    zValidator('json', createConnectionSchema),
+    async (c) => {
+      const db = c.get('db')
+      const organizationId = c.get('organizationId')
+      const body = c.req.valid('json')
+      const provider = providerNamed(body.provider)
+      if (!provider) return c.json({ error: `Unsupported provider: ${body.provider}` }, 400)
+      const invalid =
+        pastedCredentialError(body.credentials) ?? credentialError(body.provider, body.credentials)
+      if (invalid) return c.json(invalid, 400)
+
+      // "Check token and connect": nothing is stored for a token the provider refuses.
+      const check = await checkCredentialsGated(c, provider, body.credentials)
+      if (!check.ok) return check.response
+
+      const conn = await db.createConnection({
+        id: nanoid(),
+        organizationId,
+        createdBy: c.get('userId'),
+        provider: body.provider,
+        ...storable(body.provider, body.credentials),
+        name: body.name,
+        ...coverageOf(body),
+        token: check.token,
+        visibleTo: listReader(c),
+      })
+      if (!conn) return c.json(INVALID_PROJECTS, 400)
+      await recordAudit(c, {
+        event: 'connection.create',
+        facts: { name: body.name, provider: body.provider },
+      })
+      return c.json(connectionSummary(conn), 201)
+    },
+  )
 
   connections.post(
     '/verify-token',
+    requirePastedTokens(),
     zValidator(
       'json',
       z.object({
@@ -49,98 +172,189 @@ export function createConnectionRoutes() {
       }),
     ),
     async (c) => {
-      const { provider, credentials } = c.req.valid('json')
-
-      if (provider === 'cloudflare') {
-        return verifyCloudflareCredentials(c, credentials)
-      }
-
-      return c.json({ error: `Unsupported provider: ${provider}` }, 400)
-    },
-  )
-
-  connections.patch(
-    '/:id',
-    zValidator(
-      'json',
-      z.object({
-        name: z.string().min(1).max(255).optional(),
-        credentials: z.record(z.string(), z.string()).optional(),
-      }),
-    ),
-    async (c) => {
-      const db = c.get('db')
-      const id = c.req.param('id')
       const body = c.req.valid('json')
-
-      const updates: { name?: string; credentials?: string } = {}
-      if (body.name) updates.name = body.name
-      if (body.credentials) updates.credentials = JSON.stringify(body.credentials)
-
-      const conn = await db.updateConnection(id, updates)
-      if (!conn) return c.json({ error: 'Not found' }, 404)
-      return c.json(redactCredentials(conn))
+      const provider = acceptsConnections(body.provider) ? providerNamed(body.provider) : null
+      if (!provider?.inspectCredentials) {
+        return c.json({ error: `Unsupported provider: ${body.provider}` }, 400)
+      }
+      // Asks which accounts the token reaches. A named account is only used to
+      // verify an account-owned token at it, never to refuse the check.
+      const check = await checkCredentialsGated(c, provider, body.credentials, {
+        listAccounts: true,
+        checkAccount: false,
+      })
+      if (!check.ok) {
+        // A refused token reads as `valid: false`, as this route always answered.
+        if (check.response.status === 400) {
+          return c.json({ valid: false, accounts: [], expiresAt: null })
+        }
+        return check.response
+      }
+      return c.json({
+        valid: true,
+        accounts: check.inspection.accounts,
+        expiresAt: check.inspection.expiresAt,
+      })
     },
   )
+
+  connections.patch('/:id', zValidator('json', updateConnectionSchema), async (c) => {
+    const db = c.get('db')
+    const id = c.req.param('id')
+    const organizationId = c.get('organizationId')
+    const body = c.req.valid('json')
+    const before = c.get('connection')
+    if (!before) return c.json({ error: 'Not found' }, 404)
+    if (isInstanceOperated(before.provider)) return c.json({ error: MANAGED_CONNECTION }, 403)
+
+    let secret: ReturnType<typeof storable> | undefined
+    let token: ConnectionTokenCheck | undefined
+    let movesAccount = false
+    // When the stored credentials were read: a new token is merged onto them, so it lands only on that row.
+    let readAt: string | undefined
+    const refusal = body.credentials ? pastedTokenRefusal(c) : null
+    if (refusal) return refusal
+    if (body.credentials) {
+      // Only a new token reads what is stored: the account it is merged onto.
+      const stored = await db.getProviderConnectionById(id, organizationId)
+      if (!stored) return c.json({ error: 'Not found' }, 404)
+      if (authKindOf(stored.credentials) === 'oauth') {
+        return c.json(
+          { error: 'This connection uses OAuth. Reconnect it instead of replacing a token.' },
+          400,
+        )
+      }
+      const pasted = pastedCredentialError(body.credentials)
+      if (pasted) return c.json(pasted, 400)
+      const merged = { ...parseCredentials(stored.credentials), ...body.credentials }
+      // Stored credentials that can't be read (another encryption key) lose the
+      // account in the merge: the provider's credential rule asks for it again.
+      const invalid = credentialError(before.provider, merged)
+      if (invalid) return c.json(invalid, 400)
+      const provider = providerNamed(before.provider)
+      if (!provider) return c.json({ error: `Unsupported provider: ${before.provider}` }, 400)
+      const check = await checkCredentialsGated(c, provider, merged)
+      if (!check.ok) return check.response
+      secret = storable(before.provider, merged)
+      token = check.token
+      movesAccount = namesAnotherAccount(stored.credentials, merged)
+      readAt = stored.updatedAt
+    }
+
+    const coverage = coverageOf(body)
+    const write = {
+      organizationId,
+      ...(body.name && { name: body.name }),
+      ...coverage,
+      visibleTo: listReader(c),
+      // Decided in the write itself: a deploy may finish while the token is being checked.
+      unlessDeployed: movesAccount,
+      // So may a reconnect: a token merged onto credentials that were replaced meanwhile would
+      // overwrite the new grant, which nothing could then withdraw.
+      ...(readAt !== undefined && { expectedUpdatedAt: readAt }),
+    }
+    const conn = await db.updateConnection(
+      id,
+      // A new token: the old one's warnings no longer hold, and go with the write.
+      secret
+        ? { ...write, ...secret, token, clearNotices: noticeGroup.connectionTokens(id) }
+        : write,
+    )
+    // The row was there when the request began (the ownership read): a write that
+    // changed nothing was refused by its project list, by what is still deployed
+    // with it, by a write that landed since the credentials were read, or lost to a delete.
+    if (!conn) {
+      const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(id) : 0
+      if (stillDeployed) {
+        return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
+      }
+      if (readAt !== undefined) {
+        const now = await db.getConnectionPlace(id, organizationId)
+        if (now && now.updatedAt !== readAt) return c.json({ error: CHANGED_MEANWHILE }, 409)
+      }
+      return (coverage.projectIds?.length ?? 0) > 0
+        ? c.json(INVALID_PROJECTS, 400)
+        : c.json({ error: 'Not found' }, 404)
+    }
+    const change = [
+      body.name && body.name !== before.name ? `Renamed from ${before.name}` : null,
+      body.credentials ? 'Credentials changed' : null,
+      body.allProjects !== undefined || body.projectIds !== undefined ? 'Projects changed' : null,
+    ].filter((part): part is string => part !== null)
+    if (change.length > 0) {
+      await recordAudit(c, {
+        event: 'connection.update',
+        facts: { name: conn.name, change: change.join(', ') },
+      })
+    }
+    return c.json(connectionSummary(conn))
+  })
 
   connections.delete('/:id', async (c) => {
     const db = c.get('db')
-    await db.deleteConnection(c.req.param('id'))
+    const before = c.get('connection')
+    if (before && isInstanceOperated(before.provider)) {
+      return c.json({ error: MANAGED_CONNECTION }, 403)
+    }
+    // The delete hands back what the row held, and its token warnings go in the
+    // same unit. One that found the row already gone (a concurrent delete)
+    // records nothing and withdraws nothing.
+    const id = c.req.param('id')
+    const outcome = await db.deleteConnection(id, c.get('organizationId'), {
+      clearNotices: noticeGroup.connectionTokens(id),
+    })
+    // Workflows are still deployed with it: its credentials are the only way to take their workers down.
+    // Refused before anything is withdrawn on Cloudflare, so the account goes on working.
+    if (outcome !== 'missing' && 'stillDeployed' in outcome) {
+      const reason =
+        outcome.stillDeployed > 0
+          ? STILL_DEPLOYED_REASONS.account(outcome.stillDeployed)
+          : CHANGED_MEANWHILE
+      return c.json({ error: reason }, 409)
+    }
+    if (outcome !== 'missing') {
+      // A deleted row must not leave AwaitStep authorized on Cloudflare. Only once it is gone: a
+      // refused delete must leave the working account alone.
+      await revokeConnectionGrant(c, outcome.deleted)
+      await recordAudit(c, { event: 'connection.delete', facts: { name: outcome.deleted.name } })
+    }
     return c.json({ ok: true })
   })
 
   return connections
 }
 
-async function verifyCloudflareCredentials(c: Context, credentials: Record<string, string>) {
-  const apiToken = credentials.apiToken
-  if (!apiToken) {
-    return c.json({ valid: false, accounts: [] }, 200)
+/** The list's row: the account by its suffix, never the credentials. */
+function connectionSummary(row: ConnectionListRow): ConnectionSummary {
+  return {
+    id: row.id,
+    provider: row.provider,
+    ...managedMark(row.provider),
+    name: row.name,
+    createdByName: row.createdByName,
+    accountSuffix: row.accountSuffix,
+    authKind: row.authKind,
+    canDeploy: canDeployNow(row),
+    allProjects: row.allProjects,
+    projects: row.projects,
+    hiddenProjects: row.hiddenProjects,
+    tokenStatus: parseTokenStatus(row.tokenStatus),
+    tokenExpiresAt: row.tokenExpiresAt,
+    tokenCheckedAt: row.tokenCheckedAt,
+    deployments: row.deployments,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   }
-
-  const CF_BASE = 'https://api.cloudflare.com/client/v4'
-  const headers = { Authorization: `Bearer ${apiToken}` }
-
-  const verifyRes = await fetch(`${CF_BASE}/user/tokens/verify`, { headers })
-  if (!verifyRes.ok) {
-    return c.json({ valid: false, accounts: [] }, 200)
-  }
-  const verify = (await verifyRes.json()) as { result: { status: string } }
-  if (verify.result?.status !== 'active') {
-    return c.json({ valid: false, accounts: [] }, 200)
-  }
-
-  const accountsRes = await fetch(`${CF_BASE}/accounts?per_page=50`, { headers })
-  if (!accountsRes.ok) {
-    return c.json({ valid: true, accounts: [] }, 200)
-  }
-  const accountsData = (await accountsRes.json()) as { result: { id: string; name: string }[] }
-
-  return c.json({
-    valid: true,
-    accounts: (accountsData.result ?? []).map((a) => ({ id: a.id, name: a.name })),
-  })
 }
 
-const SAFE_CREDENTIAL_FIELDS = new Set([
-  'accountId',
-  'accountName',
-  'name',
-  'provider',
-  'region',
-  'email',
-])
-
-function redactCredentials(conn: { credentials: string; [key: string]: unknown }) {
-  try {
-    const creds = JSON.parse(conn.credentials) as Record<string, string>
-    const redacted: Record<string, string> = {}
-    for (const [key, value] of Object.entries(creds)) {
-      redacted[key] = SAFE_CREDENTIAL_FIELDS.has(key) ? value : '***'
-    }
-    return { ...conn, credentials: redacted }
-  } catch (error) {
-    createLogger('redactCredentials').error('failed', error)
-    return { ...conn, credentials: '****' }
+/** An accounts page's row: no credentials are read for it. */
+function connectionAccount(row: ConnectionAccountRow): ConnectionAccount {
+  return {
+    id: row.id,
+    name: row.name,
+    accountSuffix: row.accountSuffix,
+    authKind: row.authKind,
+    canDeploy: canDeployNow(row),
+    tokenStatus: parseTokenStatus(row.tokenStatus),
   }
 }

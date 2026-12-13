@@ -1,0 +1,45 @@
+---
+# What's new shows only what matters, grouped by month. Write a note only for:
+#   - a major product feature: something new people will use, or a change that
+#     reshapes how they use something they already know;
+#   - a critical fix: lost work, a broken deploy or run, security, data shown
+#     to the wrong person.
+# Everything else gets no note: improvements, hints, limits, refusals on save,
+# internal hardening and smaller fixes. GitHub's release notes list every change.
+#
+# Read this month's notes first. A change to a feature already noted this month
+# goes into that note (a sentence or a point). A month shows at most 8 notes
+# (app and self-host together); when it is full, a new note goes in only if it
+# matters more than the month's weakest note, which is then removed.
+#
+# One change per note: the title names it, the body says it in a sentence or two.
+# kind: pick the form that fits, so the changelog doesn't read as one template repeated.
+#   launch   one of the month's biggest changes, at most 2 a month: a screenshot, a
+#            paragraph and 2-4 "- " points, each may open with a **bold lead.** Needs a link.
+#   feature  a paragraph and a link, no points. Add a screenshot only when the picture
+#            shows something the text can't.
+#   short    one or two sentences (240 characters at most), no picture; link optional.
+#            Tagged improved or fixed only.
+# tag:       new | improved | fixed
+# date:      when it shipped (the commit that completed it), with a zone, e.g. 2026-11-01T12:00:00.000Z
+# link:      an org page (projects, resources, audit, connections, api-keys, inbox, whats-new)
+#            or settings/general, settings/members; linkLabel goes with it
+# image:     a .webp in apps/web/public/whats-new/ (about 1600 px wide, under 200 KB,
+#            no real names, emails or keys in frame); imageAlt says what it shows
+# The file name (without .md) is the note's id: never rename it once shipped.
+# What's new bundles the newest whole months within 20 notes. No quotes around values,
+# no # comments after a value. Text is plain: no Markdown beyond a launch point's bold lead.
+kind: launch
+tag: new
+date: 2026-11-01T12:00:00.000Z
+title: Short title people would recognise
+link: projects
+linkLabel: See your projects
+image: v2-projects-workspaces.webp
+imageAlt: The projects page with two projects
+---
+
+One or two plain sentences on what changed for the person using the dashboard.
+
+- **A bold lead.** A short point people would look for.
+- **Another.** A second point.

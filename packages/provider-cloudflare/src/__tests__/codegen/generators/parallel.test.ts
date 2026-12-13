@@ -1,7 +1,15 @@
 import { describe, it, expect } from 'vitest'
+import { testCtx as ctx } from '../test-context.js'
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { generateParallel } from '../../../codegen/generators/parallel.js'
-import { generateNodeCode } from '../../../codegen/generate.js'
+import { generateParallel as generateParallelImpl } from '@awaitstep/codegen'
+import { recurseWithTestCtx as generateNodeCode } from '../test-context.js'
+
+const generateParallel = (
+  node: Parameters<typeof generateParallelImpl>[0],
+  ir: Parameters<typeof generateParallelImpl>[1],
+  generateNode: Parameters<typeof generateParallelImpl>[3],
+  mode?: Parameters<typeof generateParallelImpl>[4],
+) => generateParallelImpl(node, ir, ctx, generateNode, mode)
 
 const V = '1.0.0'
 const P = 'cloudflare'
@@ -54,8 +62,8 @@ describe('generateParallel', () => {
     const node = ir.nodes[0]!
     const code = generateParallel(node, ir, generateNodeCode)
     expect(code).toContain('Promise.allSettled')
-    expect(code).toContain('Task A')
-    expect(code).toContain('Task B')
+    expect(code).toContain('flow.step("Task A (a)"')
+    expect(code).toContain('flow.step("Task B (b)"')
     expect(code).toContain('async () => {')
   })
 
@@ -74,7 +82,7 @@ describe('generateParallel', () => {
     const node = ir.nodes[0]!
     const code = generateParallel(node, ir, generateNodeCode)
     expect(code).toContain('Promise.allSettled')
-    expect(code).toContain('Only task')
+    expect(code).toContain('flow.step("Only task (a)"')
   })
 
   it('returns comment for no branches', () => {
@@ -99,7 +107,7 @@ describe('generateParallel', () => {
     expect(code).toBe('// parallel: no branches')
   })
 
-  it('wraps Promise.allSettled in step.do for durable caching', () => {
+  it('runs arms with steps as plain code reported as one block, never a step around steps', () => {
     const ir = makeIR([
       {
         id: 'a',
@@ -113,12 +121,31 @@ describe('generateParallel', () => {
     ])
     const node = ir.nodes[0]!
     const code = generateParallel(node, ir, generateNodeCode)
-    expect(code).toContain('await step.do("Run in parallel"')
+    expect(code).toContain('await flow.block("Run in parallel (parallel-1)"')
+    expect(code).not.toContain('flow.step("Run in parallel (parallel-1)"')
     expect(code).toContain('return await Promise.allSettled')
   })
 
+  it('keeps arms of inline code only in one step, which keeps their results', () => {
+    const ir = makeIR([
+      {
+        id: 'a',
+        type: 'step',
+        name: 'A',
+        position: { x: 0, y: 0 },
+        version: V,
+        provider: P,
+        data: { code: 'const a = 1;', inline: true },
+      },
+    ])
+    const node = ir.nodes[0]!
+    const code = generateParallel(node, ir, generateNodeCode)
+    expect(code).toContain('await flow.step("Run in parallel (parallel-1)"')
+    expect(code).not.toContain('flow.block(')
+  })
+
   it('returns each branch step variable so allSettled values are usable', () => {
-    // Regression: branches of `async () => { const X = await step.do(...) }`
+    // Regression: branches of `async () => { const X = await flow.step(...) }`
     // had no return statement, so allSettled resolved every branch to
     // `undefined`. Branches that bind a variable (i.e. step has `return` in
     // body) must surface that var as the branch's promise value.

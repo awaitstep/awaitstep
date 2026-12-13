@@ -1,0 +1,69 @@
+---
+/**
+ * A product page's tour of its screens, laid out as the home page's How it works: a tab per screen
+ * over a tinted panel with its title, its line and the screen. The screenshots carry their own lean
+ * and fade, so they sit on the tint with no window around them.
+ */
+import { Image } from 'astro:assets'
+import type { ImageMetadata } from 'astro'
+import '../../styles/home/how.css'
+import type { ProductShot } from '../../content/product/page'
+
+interface Props {
+  title: string
+  beats: readonly (ProductShot & { src: ImageMetadata })[]
+}
+
+const { title, beats } = Astro.props
+const tones = ['lime', 'blue', 'violet', 'amber'] as const
+---
+
+<section class="section how tour" aria-labelledby="tour-title" data-how style={`--beats: ${beats.length}`}>
+  <div class="container">
+    <h2 id="tour-title">{title}</h2>
+    <div class="how__tabs" role="tablist" aria-label={title} hidden data-how-tabs>
+      {
+        beats.map((b, i) => (
+          <button
+            class="how__tab"
+            type="button"
+            role="tab"
+            id={`tour-tab-${i}`}
+            aria-controls={`tour-panel-${i}`}
+            aria-selected={i === 0 ? 'true' : 'false'}
+            tabindex={i === 0 ? 0 : -1}
+          >
+            <span class="how__bar" aria-hidden="true">
+              <span />
+            </span>
+            <span class="how__name">{b.title}</span>
+          </button>
+        ))
+      }
+    </div>
+    <div class="how__panels">
+      {
+        beats.map((b, i) => (
+          <div
+            class:list={['how__panel', 'tour__panel', `tone--${tones[i % tones.length]}`, i === 0 && 'is-active']}
+            id={`tour-panel-${i}`}
+            data-how-panel
+          >
+            <p class="how__body tour__line">{b.caption}</p>
+            <Image
+              class="tour__shot"
+              src={b.src}
+              alt={b.alt}
+              widths={[640, 960, 1360, 1920].filter((w) => w <= b.src.width)}
+              sizes="(min-width: 60rem) 820px, 100vw"
+              format="webp"
+              quality={60}
+              loading={i === 0 ? 'eager' : 'lazy'}
+              decoding="async"
+            />
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>

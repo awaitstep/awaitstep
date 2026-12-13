@@ -8,6 +8,7 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   errored: { label: 'Errored', className: 'bg-status-error/10 text-status-error' },
   terminated: { label: 'Terminated', className: 'bg-status-error/10 text-status-error/80' },
   waiting: { label: 'Waiting', className: 'bg-status-info/10 text-status-info' },
+  lost: { label: 'Stopped reporting', className: 'bg-muted/50 text-muted-foreground' },
   unknown: { label: 'Unknown', className: 'bg-muted/50 text-muted-foreground' },
 }
 

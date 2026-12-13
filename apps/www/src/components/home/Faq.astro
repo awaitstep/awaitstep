@@ -1,0 +1,7 @@
+---
+import Questions from '../site/Questions.astro'
+import { FAQ } from '../../content/home'
+import { DOCS_URL } from '../../content/site'
+---
+
+<Questions items={FAQ} more={{ href: DOCS_URL, label: 'Read the docs' }} />

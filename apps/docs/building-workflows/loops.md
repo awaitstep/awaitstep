@@ -4,112 +4,158 @@ title: Loops
 
 # Loops
 
-The **Loop** node repeats a sequence of steps. Three loop types are supported: `forEach`, `while`, and `times`.
+The **Loop** node repeats a sequence of steps. Three loop types are supported: `forEach`, `while` and `times`. Nested loops are not supported, and a loop inside another loop is refused when you save.
+
+Connect the steps to repeat to the loop's body. Each body step runs once per pass.
+
+A loop with a step, sleep or wait in its body runs as plain code: each of those is a step of its own, named per pass, and none runs inside another step, as Cloudflare's [rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) ask. After a sleep or wait, Cloudflare runs the workflow's code again from the top: finished steps answer from their records and are not run again. A loop whose body is only inline code stays one step.
 
 ## Loop types
 
 ### forEach
 
-Iterates over a collection. The collection can be a literal array or an expression referencing an upstream step's output.
+Iterates over a collection. The collection is an expression that evaluates to an array, such as a reference to an upstream step's output.
 
-| Field         | Description                                  | Example                |
-| ------------- | -------------------------------------------- | ---------------------- |
-| Collection    | JavaScript expression evaluating to an array | `fetch_orders.results` |
-| Item variable | Name for each item inside the loop           | `order`                |
+| Field         | Description                                         | Example                                     |
+| ------------- | --------------------------------------------------- | ------------------------------------------- |
+| Collection    | Expression that evaluates to an array               | <code v-pre>{{Fetch_orders.results}}</code> |
+| Item Variable | Name for each item inside the body (default `item`) | `order`                                     |
+
+A body step reads the current item as `inputs.<Item Variable>`, for example `inputs.order`, and the pass number as `inputs.index`. Every loop type gives its body `inputs.index`, counting from 0. The item variable can't share a name with a step inside the loop. Check and Deploy refuse it until you rename one.
 
 **Generated code:**
 
 ```typescript
-const process_orders = await step.do('Process Orders', async () => {
-  let _output
-  let _loop_i = 0
-  for (const order of fetch_orders.results) {
-    const send_confirmation = await step.do(`Send Confirmation [${_loop_i}]`, async () => {
-      await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        body: JSON.stringify({ to: order.email, subject: 'Order confirmed' }),
-      })
-    })
-    _loop_i++
+const Each_order = await flow.block('Each order (lp)', async () => {
+  const _results = []
+  for (const [_loop_i, order] of Fetch_orders.results.entries()) {
+    let _round = null
+    try {
+      const Email = await flow.step(
+        `Email (body) [${_loop_i}]`,
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        (ctx) => $Email(stepArgs({ env, event, inputs: { order }, ctx })),
+      )
+      if (Email !== undefined) _round = Email
+    } finally {
+      _results.push(_round)
+    }
   }
-  return _output
+  return _results
 })
 ```
 
+```typescript
+// steps/email.ts
+export default async function Email({ env, event, inputs, ctx }) {
+  return { sentTo: inputs.order.email }
+}
+```
+
 :::info
-Step names inside a loop are automatically suffixed with `[0]`, `[1]`, etc. to keep each iteration's step name unique. Cloudflare Workflows requires unique step names within an instance.
+Each body step's label gets the pass number as a suffix, `[0]`, `[1]` and so on, so every pass's step has a unique name. Cloudflare Workflows requires unique step names within an instance. `flow.block` is not a step: it tells the run's page where the loop began and ended.
 :::
 
 ### while
 
-Repeats while a condition is true.
+Repeats while a condition is true. The condition is written as it is into the loop, in the scope outside the body. Leave it blank to repeat until an Exit node.
 
-| Field     | Description           | Example                             |
-| --------- | --------------------- | ----------------------------------- |
-| Condition | JavaScript expression | `poll_status.status !== "complete"` |
+The condition runs again each time Cloudflare replays the run, so it must give the same answer each time: `Date.now()`, `new Date()`, `Math.random()` and `crypto.randomUUID()` are refused there, in a Break's condition, in a Branch's condition and in a loop's collection. Compute the value in a step first and use its result. `new Date(inputs.date)` reads a date you pass in and is allowed.
 
-**Generated code:**
+| Field           | Description                                                                      | Example |
+| --------------- | -------------------------------------------------------------------------------- | ------- |
+| Condition       | JavaScript expression                                                            | `true`  |
+| Most iterations | The loop fails after this many iterations (default `100000`, at most `10000000`) | `500`   |
+
+A body step's result is declared inside the loop, so the condition cannot read it. A step before the loop is read once and its value does not change. To end a `while` loop, put an **Exit** node in the body with a condition on a body step's result:
 
 ```typescript
-const poll_loop = await step.do('Poll Until Complete', async () => {
-  let _output
+const Poll = await flow.block('Poll (lp)', async () => {
+  const _results = []
   let _loop_i = 0
-  while (poll_status.status !== 'complete') {
-    const check = await step.do(`Check Status [${_loop_i}]`, async () => {
-      // check status
-    })
+  for (let _loop_turns = 1; true; _loop_turns++) {
+    if (_loop_turns > 100000) throw new Error('Loop "Poll" stopped after 100000 iterations. …')
+    let _round = null
+    try {
+      const Check = await flow.step(`Check (chk) [${_loop_i}]` /* ... */)
+      if (Check !== undefined) _round = Check
+      if (Check.done) break
+    } finally {
+      _results.push(_round)
+    }
     _loop_i++
   }
-  return _output
+  return _results
 })
 ```
 
+To poll for longer than a step may take (30 minutes), put a **Sleep** in the body: each pass checks, then sleeps, and the run costs nothing while it sleeps.
+
 :::warning
-A `while` loop with a condition that never becomes false will run indefinitely. Always ensure the loop body mutates state that the condition depends on, or set a maximum iteration count using a counter inside a Step node.
+A `while` loop whose condition never becomes false and that has no Exit node that fires stops with an error after **Most iterations**, and the run fails. Set the number no higher than the loop needs.
 :::
 
 ### times
 
 Repeats a fixed number of times.
 
-| Field | Description          | Example |
-| ----- | -------------------- | ------- |
-| Count | Number of iterations | `5`     |
+| Field | Description                                         | Example |
+| ----- | --------------------------------------------------- | ------- |
+| Count | Number of iterations (default `5`, at most `10000`) | `3`     |
 
 **Generated code:**
 
 ```typescript
-const retry_loop = await step.do('Retry 3 Times', async () => {
-  let _output
+const Retry = await flow.block('Retry (lp)', async () => {
+  const _results = []
   for (let _loop_i = 0; _loop_i < 3; _loop_i++) {
-    const attempt = await step.do(`Attempt [${_loop_i}]`, async () => {
-      // attempt logic
-    })
+    let _round = null
+    try {
+      const Attempt = await flow.step(`Attempt (body) [${_loop_i}]` /* ... */)
+      if (Attempt !== undefined) _round = Attempt
+      await flow.sleep(`Wait a bit (nap) [${_loop_i}]`, '1 minute')
+    } finally {
+      _results.push(_round)
+    }
   }
-  return _output
+  return _results
 })
 ```
 
 ## Returning a value from a loop
 
-Assign to the `_output` variable inside any step in the loop body. The last value assigned to `_output` becomes the loop node's return value, which is then accessible to downstream steps.
+The loop's value is a list with one entry per pass. Each entry is the value of the last node in the body that gave one back in that pass, wherever it sits (inside a Branch's arm or a Try/Catch too), or `null` when none did. The pass that hit an Exit counts too.
+
+A downstream step reads it by the loop's name, for example `inputs.Each_order`:
 
 ```typescript
-// Inside a Step node in the loop body:
-_output = { processedCount: _loop_i + 1, lastItem: order }
+// Each_order is [{ sentTo: 'a@example.com' }, null, { sentTo: 'c@example.com' }]
+const sent = inputs.Each_order.filter((entry) => entry !== null)
 ```
 
-## Break node
+A loop with nothing in its body that gives a value has no value.
 
-The **Break** node exits the innermost loop immediately. Place it inside a Branch node within the loop body to conditionally stop iteration.
+## Exit node
+
+The **Exit** node leaves a loop early. It has an optional **Condition**. With a condition it exits only when the condition is truthy, and with none it always exits. You do not need a Branch for it.
 
 ```typescript
-// Generated from a Branch + Break inside a loop:
-if (check.status === 'complete') {
-  break
-}
+if (Check.done) break
 ```
+
+Inside a **Parallel**'s path in a loop, an Exit can't stop the other paths already running. It ends its own path and makes this pass the last: the other paths finish, then the loop stops. That pass's value stays in the loop's list.
+
+```typescript
+if (Check.done) {
+  _loop_exit = true
+  return
+} // in the path
+// …after every path has settled:
+if (_loop_exit) break
+```
+
+Outside a loop, an Exit node ends the surrounding body.
 
 :::tip
-Use Break inside a `while` loop when you need to exit based on a complex condition computed inside the loop body, rather than in the loop condition expression itself.
+Use Exit in a `while` loop to stop on a result that only exists inside the body, which the loop's own condition cannot read.
 :::

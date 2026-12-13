@@ -1,0 +1,148 @@
+{
+  "id": "intercom",
+  "name": "Intercom",
+  "category": "Customer Support",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/intercom/icon.svg",
+  "tags": ["intercom", "support", "messaging", "crm"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "contact": {
+      "label": "Contact",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Contact",
+            "Get Contact",
+            "Send Message",
+            "List Conversations",
+            "Reply to Conversation"
+          ],
+          "description": "The Intercom action to perform."
+        },
+        "contactId": {
+          "type": "string",
+          "label": "Contact ID",
+          "description": "Contact ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Contact", "Send Message"]
+          }
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "description": "Contact email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "description": "Contact name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "role": {
+          "type": "select",
+          "label": "Role",
+          "options": ["user", "lead"],
+          "description": "Contact role.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        }
+      }
+    },
+    "conversation": {
+      "label": "Conversation",
+      "fields": {
+        "conversationId": {
+          "type": "string",
+          "label": "Conversation ID",
+          "description": "Conversation ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Reply to Conversation"]
+          }
+        },
+        "messageType": {
+          "type": "select",
+          "label": "Message Type",
+          "options": ["inapp", "email"],
+          "description": "Message type.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message"]
+          }
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "description": "Message subject.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message"]
+          }
+        },
+        "body": {
+          "type": "textarea",
+          "label": "Body",
+          "description": "Message or reply body.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message", "Reply to Conversation"]
+          }
+        },
+        "adminId": {
+          "type": "string",
+          "label": "Admin ID",
+          "description": "Admin ID. Required for: Send Message, Reply to Conversation.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message", "Reply to Conversation"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "INTERCOM_ACCESS_TOKEN",
+          "description": "Intercom access token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID"
+    },
+    "type": {
+      "type": "string",
+      "description": "Resource type"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

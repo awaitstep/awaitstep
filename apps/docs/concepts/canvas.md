@@ -1,108 +1,98 @@
 # Canvas
 
-The canvas is the visual workflow editor in AwaitStep. It is built on [XYFlow](https://xyflow.com) (formerly React Flow) and provides a spatial, node-graph interface for building workflows.
+The canvas is the visual editor in AwaitStep. It is built on [XYFlow](https://xyflow.com) (formerly React Flow) and gives you a node-graph view of a workflow or function. The **Canvas / Code** switch in the top bar flips between this view and the Code view. Both edit the same graph.
 
-![A complex workflow with loops, branches, try/catch, and parallel execution](/images/canvas-complex.png)
+![A workflow on the canvas with a sleep, a wait for an event with two branches and a custom node, beside the node palette](/images/canvas-complex.png)
 
-## Adding Nodes
+## Adding nodes
 
-Open the node picker by clicking the **+ Add Node** button in the toolbar, or by right-clicking an empty area of the canvas. Nodes are grouped by category (Control Flow, HTTP, Scheduling, etc.).
+The node palette is a floating panel. Show or hide it with the **Nodes** toggle in the bar under the canvas. It has a search box ("Search nodes…") and groups the nodes: **Custom nodes** (from your [Library](../nodes/library.md), shown first), **Core**, **Communication**, **Data & Storage**, **Business**, **DevOps**, **AI** and **Projects**. Each group shows how many nodes it holds.
 
-Drag a node from the picker onto the canvas to place it. You can also click a node in the picker to add it at the center of the viewport.
+Drag a node from the palette onto the canvas, or click it to add it. **Browse Marketplace** at the bottom of the palette opens the marketplace so you can install more nodes. See [Marketplace](../nodes/marketplace.md).
 
-## Connecting Nodes
+Right-click a node to **Duplicate**, **Copy** or **Delete** it. Right-click an empty area to **Paste**.
 
-Hover over a node to reveal its connection handles — a source handle on the bottom and a target handle on the top. Drag from a source handle to a target handle on another node to create an edge.
+## Connecting nodes
 
-Branch nodes have multiple source handles, one per condition path. Each outgoing edge from a `branch` node can be labeled with the condition expression it represents.
+Hover over a node to reveal its connection handles. Drag from a source handle to a target handle on another node to create an edge. Edges normally leave a node from the bottom and enter from the top. You can also leave from the right side and enter from the left. When you pick a side by dragging, the canvas keeps it; otherwise it works the sides out from where the nodes sit.
 
-:::tip
-Double-click an edge label to edit the branch condition directly on the canvas.
-:::
+A Branch node's arms and their conditions are set in the node's settings. An edge's label only shows which arm it leads to.
 
-## The Config Panel
+## Node settings
 
-Selecting a node opens the config panel in the right sidebar. The config panel renders form controls automatically from the node's `configSchema`.
+Clicking a node opens its settings beside it. Near the edge of the canvas they open on the node's other side, and on a phone they open as a sheet from the bottom. **Close** hides them and keeps the node selected; the **Settings** button on the node opens them again. The Inspector toggle in the bar under the canvas does the same.
 
-Each field type renders a different control:
+The settings are split into tabs, such as **Request**, **Body**, **Retries** and **Output**, which come from the node's `configSchema`. A tab whose fields are all hidden does not show, and a node with one tab has no tab bar. A tab with a problem has a red dot, and the bar at the bottom of the settings counts the node's problems.
 
-| Type          | Control                                                             |
-| ------------- | ------------------------------------------------------------------- |
-| `string`      | Single-line text input                                              |
-| `number`      | Numeric input with min/max validation                               |
-| `boolean`     | Toggle switch                                                       |
-| `select`      | Dropdown with predefined options                                    |
-| `multiselect` | Multi-select dropdown                                               |
-| `secret`      | Masked input that binds to an environment variable                  |
-| `code`        | Monaco editor in TypeScript mode                                    |
-| `json`        | Monaco editor in JSON mode                                          |
-| `expression`  | Text input with <code v-pre>{{nodeId.property}}</code> autocomplete |
-| `textarea`    | Multi-line text area                                                |
+A field is hidden while its `showWhen` condition does not hold. If a hidden field still holds a value, the settings say so and offer **Clear**; otherwise the value comes back when the field shows again. Each field type has one control:
 
-### Expression Autocomplete
+| Type          | Control                                                                           |
+| ------------- | --------------------------------------------------------------------------------- |
+| `string`      | Single-line text input; a number and a unit for `format: "duration"`              |
+| `number`      | Numeric input, with the field's minimum and maximum when it sets them             |
+| `boolean`     | Toggle switch                                                                     |
+| `select`      | Dropdown with predefined options                                                  |
+| `multiselect` | A chip per option, each on or off                                                 |
+| `secret`      | A read-only box with the environment variable's name                              |
+| `code`        | Monaco editor in TypeScript mode                                                  |
+| `json`        | Monaco editor in JSON mode; key and value rows (**Edit as JSON**) if `flatObject` |
+| `expression`  | Text input with <code v-pre>{{nodeId.property}}</code> autocomplete               |
+| `textarea`    | Multi-line text area                                                              |
 
-Fields of type `expression` provide autocomplete for the outputs of upstream nodes. Type <code v-pre>{{</code> to trigger the suggestion popup. Suggestions are drawn from the `outputSchema` of each upstream node.
+Code view's node settings sheet shows the same tabs and controls.
 
-```
-{{fetch_user.email}}
-{{charge_result.amount}}
-```
+### Expression autocomplete
 
-Only nodes that are topologically upstream of the current node appear in autocomplete. The editor shows an error indicator if an expression references a downstream node or a node that does not exist.
+Fields that take expressions offer autocomplete for the outputs of upstream nodes. Type <code v-pre>{{</code> to open the suggestions. See [Expressions](../building-workflows/expressions.md) for the syntax and the errors it reports.
 
 ### Secrets
 
-Secret fields do not store values directly. Instead, they bind to a named environment variable that you configure in the **Environment** panel. The variable name is defined in the node's `configSchema` via `envVarName`. At deploy time, secrets are uploaded to Cloudflare via `wrangler secret put`.
+A secret field does not hold a value. It names an environment variable, set in the node's `configSchema` as `envVarName`, and the chip shows that name. Set the variable's value in **⋮ menu → Environment variables…**. The IR stores the variable name, not a value. Secrets go up with the deploy, in the same wrangler call as the code.
 
-:::warning
-Secret values are never stored in the IR or in the AwaitStep database. They exist only in your Cloudflare Worker's encrypted secret store.
-:::
+## Code view
 
-## The Editor Panel
+The **Code** side of the switch opens the same workflow as a project in the browser. See [Code view](../building-workflows/code-view.md).
 
-The bottom panel has four tabs:
+## Templates
 
-### Code
+**⋮ menu → Templates** opens the workflow template picker. A template is a short skeleton to start from, not a finished workflow. See [Templates](../templates/index.md) for what each one does.
 
-A read-only Monaco editor showing the TypeScript code that will be compiled from the current workflow IR. Updates in real time as you edit the canvas. Useful for understanding what gets deployed.
+## Checking a workflow
 
-### IR
+**⋮ menu → Check workflow** runs a check and opens the **Publish Check** panel at the bottom of the canvas. It lists errors and warnings, and clicking one selects the node. The panel says **Ready to deploy** when there are no errors.
 
-A read-only JSON view of the current `WorkflowIR`. Shows the raw IR that is saved to the database and passed to the codegen pipeline.
+The check runs in the browser. It looks for:
 
-### Triggers
+- an empty workflow name, an empty workflow, or a graph that loops back on itself
+- a node that is **Not connected to the rest of the workflow**
+- a branch arm that leads straight into a node where paths join
+- a node type that is not installed
+- an empty step name or empty step code
+- a node with more than one outgoing edge where only one is allowed (use a Branch to split)
+- a function that contains a node needing a durable runtime (`sleep`, `sleep_until`, `wait_for_event`)
+- invalid settings and environment variable problems, such as the same variable name used twice
+- expression problems: a node that does not exist, runs later, or is the node itself
+- a required field of a custom node that is empty. This is a warning on the canvas, and Deploy refuses it
 
-Configure how the workflow is started:
+The check is the editor's own and is not the same code as the server's. The server validates again when you save and when you deploy, and Deploy adds provider, binding, Library and environment checks. A clean check does not guarantee a deploy will pass.
 
-- **Manual** — only started via the AwaitStep UI or API
-- **HTTP** — triggered by an incoming HTTP request to a generated endpoint
+## Keyboard shortcuts
 
-### Dependencies
+`Mod` is `⌘` on macOS and `Ctrl` elsewhere. Press `?` to see every shortcut in the app.
 
-If your workflow uses custom nodes that require npm packages, they are listed here. Dependencies are installed in the deploy directory before `wrangler deploy` is called.
-
-## Validation
-
-The canvas continuously validates the workflow as you edit. Validation errors are shown as red badges on affected nodes and as a list in the bottom bar.
-
-Common validation errors:
-
-- **Missing required config** — a required field on a node has no value.
-- **Disconnected node** — a node has no incoming edges and is not the entry node.
-- **Forward expression reference** — a config field references the output of a downstream node.
-- **Invalid expression** — an expression references a node ID that does not exist in the workflow.
-- **Invalid IR** — the IR fails schema validation (e.g. missing `entryNodeId`).
-
-:::info
-Validation runs locally in the browser using the same `validateIR` function from `@awaitstep/ir` that the API uses before deploy. If the canvas shows no errors, the deploy will not fail due to validation.
-:::
-
-## Keyboard Shortcuts
-
-| Shortcut               | Action                         |
-| ---------------------- | ------------------------------ |
-| `Backspace` / `Delete` | Delete selected nodes or edges |
-| `Escape`               | Deselect all                   |
-| `Shift` + drag         | Select multiple nodes (lasso)  |
-| Click + drag (canvas)  | Pan the canvas                 |
-| Scroll wheel           | Zoom in/out                    |
+| Shortcut              | Action                    |
+| --------------------- | ------------------------- |
+| `Mod` + `S`           | Save                      |
+| `Mod` + `Enter`       | Save                      |
+| `Mod` + `Z`           | Undo                      |
+| `Mod` + `Shift` + `Z` | Redo                      |
+| `Mod` + `C`           | Copy steps                |
+| `Mod` + `V`           | Paste steps               |
+| `Mod` + `D`           | Duplicate steps           |
+| `Backspace`           | Delete the selected steps |
+| `Mod` + `A`           | Select every step         |
+| `Escape`              | Clear the selection       |
+| `F`                   | Fit to screen             |
+| `+` / `=`             | Zoom in                   |
+| `-` / `_`             | Zoom out                  |
+| `0`                   | Zoom to 100%              |

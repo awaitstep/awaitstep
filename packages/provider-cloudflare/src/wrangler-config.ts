@@ -1,25 +1,38 @@
-import { deriveQueueName, toCFQueueName, type BindingRequirement } from './codegen/bindings.js'
+import { producerQueueName, type BindingRequirement } from './codegen/bindings.js'
 import type { SubWorkflowBinding } from './codegen/generators/sub-workflow.js'
 import type { SubScriptBinding } from './codegen/generators/sub-script.js'
+import {
+  RUN_TRACKER_BINDING,
+  RUN_TRACKER_CLASS,
+  RUN_TRACKER_MIGRATION_TAG,
+} from './codegen/run-tracker.js'
+import { DEFAULT_OBSERVABILITY, type ObservabilityConfig } from './config-schema.js'
+
+/**
+ * The newest compatibility date the local runtime of the pinned wrangler
+ * (`PINNED_WRANGLER_VERSION`, its `workerd`) runs. It refuses to start a
+ * Worker asking for a later one, so a local run (local dev, a test session)
+ * asks for no later date. A test keeps it equal to the installed runtime's.
+ */
+export const LOCAL_RUNTIME_COMPATIBILITY_DATE = '2026-11-19'
+
+/**
+ * The compatibility date a workflow gets when its settings name none: the
+ * day it is built (UTC), so it runs on the runtime as it is that day. A local
+ * run takes the local runtime's newest date when that is earlier.
+ */
+export function defaultCompatibilityDate(options: { localDev?: boolean; now?: Date } = {}): string {
+  const today = (options.now ?? new Date()).toISOString().slice(0, 10)
+  return options.localDev && today > LOCAL_RUNTIME_COMPATIBILITY_DATE
+    ? LOCAL_RUNTIME_COMPATIBILITY_DATE
+    : today
+}
 
 export const WRANGLER_BASE_CONFIG = {
-  compatibility_date: '2025-04-01',
   compatibility_flags: ['nodejs_compat'],
-  observability: {
-    enabled: false,
-    head_sampling_rate: 1,
-    logs: {
-      enabled: true,
-      head_sampling_rate: 1,
-      persist: true,
-      invocation_logs: true,
-    },
-    traces: {
-      enabled: true,
-      persist: true,
-      head_sampling_rate: 1,
-    },
-  },
+  // What a Worker records when its deploy settings say nothing: logs and traces
+  // on, not kept (Cloudflare bills for what it keeps), one event per request.
+  observability: DEFAULT_OBSERVABILITY,
 } as const
 
 export interface WranglerWorkflowConfig {
@@ -56,22 +69,10 @@ export interface WranglerWorkflowConfig {
   cronTriggers?: string[]
   placement?: { mode: string }
   limits?: { cpuMs?: number }
-  observability?: {
-    enabled?: boolean
-    head_sampling_rate?: number
-    logs?: {
-      enabled?: boolean
-      head_sampling_rate?: number
-      persist?: boolean
-      invocation_logs?: boolean
-    }
-    traces?: {
-      enabled?: boolean
-      persist?: boolean
-      head_sampling_rate?: number
-    }
-  }
+  observability?: ObservabilityConfig
   logpush?: boolean
+  /** Static provider-profile `wrangler` overrides. Generated fields are protected. */
+  overrides?: Record<string, unknown>
   /**
    * Per-queue consumer settings — populated by the adapter from `@queue function NAME`
    * annotations cross-referenced with the deployment config's `queueConsumers`.
@@ -87,6 +88,11 @@ export interface WranglerWorkflowConfig {
     maxConcurrency?: number
   }>
   localDev?: boolean
+  /**
+   * The Worker carries the run tracker (the bundle's `runTracker`): its Durable Object class is bound, and
+   * created by a migration whose tag never changes, so a second deploy changes nothing. Generator-owned.
+   */
+  runTracker?: boolean
 }
 
 export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
@@ -96,12 +102,13 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
     throw new Error('generateWranglerConfig: workflow deploys require className and workflowName')
   }
 
-  const subWorkflowEntries = (config.subWorkflowBindings ?? []).map((b) => ({
-    binding: b.binding,
-    name: b.name,
-    class_name: b.className,
-    script_name: b.scriptName,
-  }))
+  // A binding with no class is a target no deploy resolved (a test session, local dev): Cloudflare
+  // can't bind it, so it is left out and a call to it fails as not bound.
+  const subWorkflowEntries = (config.subWorkflowBindings ?? []).flatMap((b) =>
+    b.className
+      ? [{ binding: b.binding, name: b.name, class_name: b.className, script_name: b.scriptName }]
+      : [],
+  )
 
   const workflowsEntries = isScript
     ? subWorkflowEntries
@@ -115,7 +122,8 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
       ]
 
   const wranglerConfig: Record<string, unknown> = {
-    compatibility_date: config.compatibilityDate ?? WRANGLER_BASE_CONFIG.compatibility_date,
+    compatibility_date:
+      config.compatibilityDate ?? defaultCompatibilityDate({ localDev: config.localDev }),
     compatibility_flags: config.compatibilityFlags ?? WRANGLER_BASE_CONFIG.compatibility_flags,
     observability: config.observability ?? WRANGLER_BASE_CONFIG.observability,
     name: config.workerName,
@@ -123,6 +131,14 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
   }
   if (workflowsEntries.length > 0) {
     wranglerConfig.workflows = workflowsEntries
+  }
+  if (config.runTracker && !isScript) {
+    wranglerConfig.durable_objects = {
+      bindings: [{ name: RUN_TRACKER_BINDING, class_name: RUN_TRACKER_CLASS }],
+    }
+    wranglerConfig.migrations = [
+      { tag: RUN_TRACKER_MIGRATION_TAG, new_sqlite_classes: [RUN_TRACKER_CLASS] },
+    ]
   }
   if (config.previewUrls !== undefined) {
     wranglerConfig.preview_urls = config.previewUrls
@@ -150,9 +166,9 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
       custom_domain: true,
     }))
   }
-  if (config.cronTriggers && config.cronTriggers.length > 0) {
-    wranglerConfig.triggers = { crons: config.cronTriggers }
-  }
+  // Always written, empty included: with no `crons` key wrangler leaves the Worker's schedules as they
+  // are, so one removed here went on firing after the redeploy. An empty list is what removes them.
+  wranglerConfig.triggers = { crons: config.cronTriggers ?? [] }
   if (config.placement && config.placement.mode !== 'off') {
     wranglerConfig.placement = { mode: config.placement.mode }
   }
@@ -210,10 +226,7 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
           // function names so producer and consumer agree.
           // The `<NAME>_BINDING_ID` env var override is taken verbatim
           // (the user is responsible for using a CF-valid name).
-          queueProducers.push({
-            binding: b.name,
-            queue: b.resourceId ?? toCFQueueName(deriveQueueName(b.name)),
-          })
+          queueProducers.push({ binding: b.name, queue: producerQueueName(b) })
           break
         case 'service':
           serviceBindings.push({ binding: b.name, service: b.resourceId ?? b.name.toLowerCase() })
@@ -294,6 +307,31 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
     const existing = (wranglerConfig.services ?? []) as Array<{ binding: string }>
     const filtered = existing.filter((s) => !subScriptNames.has(s.binding))
     wranglerConfig.services = [...filtered, ...subScriptEntries]
+  }
+
+  if (config.overrides) {
+    // Only provider-neutral, generator-safe fields are accepted. Everything
+    // else is generator-owned (bindings, vars, routes, triggers, access flags
+    // such as workers_dev/preview_urls) or a host path (`assets`); applying it
+    // here would let workflow source silently re-expose or detach the Worker.
+    const allowedKeys = new Set([
+      'compatibility_date',
+      'compatibility_flags',
+      'placement',
+      'limits',
+    ])
+    for (const [key, value] of Object.entries(config.overrides)) {
+      if (!allowedKeys.has(key)) continue
+      if (key === 'compatibility_flags') {
+        const generated = (wranglerConfig.compatibility_flags ?? []) as string[]
+        const extra = Array.isArray(value)
+          ? value.filter((v): v is string => typeof v === 'string')
+          : []
+        wranglerConfig.compatibility_flags = [...new Set([...generated, ...extra])]
+        continue
+      }
+      wranglerConfig[key] = value
+    }
   }
 
   return JSON.stringify(wranglerConfig, null, 2)

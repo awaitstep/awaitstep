@@ -1,0 +1,36 @@
+---
+/**
+ * Questions and answers as rail-to-rail rows, with a link to read more beside the heading. The rows
+ * share a name, so opening one question closes the one that was open.
+ */
+import '../../styles/questions.css'
+
+interface Props {
+  items: readonly { id?: string; q: string; a: string }[]
+  more: { href: string; label: string }
+}
+
+const { items, more } = Astro.props
+---
+
+<section class="section qa" aria-labelledby="faq-title">
+  <div class="container">
+    <div class="head head--row">
+      <h2 id="faq-title">Questions</h2>
+      <a class="head-link" href={more.href}>{more.label}</a>
+    </div>
+    <div class="qa__list">
+      {
+        items.map((f, i) => (
+          <details class="qa__item" id={`faq-${f.id ?? i + 1}`} name="faq">
+            <summary>
+              <span>{f.q}</span>
+              <i aria-hidden="true" />
+            </summary>
+            <p>{f.a}</p>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+</section>

@@ -1,12 +1,22 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { cn } from '../../lib/utils'
 import { debounce } from '../../lib/debounce'
+import { holdPendingEdit, releasePendingEdit } from '../../lib/pending-edits'
 
-type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {
+type InputProps = React.ComponentProps<'input'> & {
   debounceMs?: number
 }
 
-function Input({ className, type, debounceMs, value, onChange, ...props }: InputProps) {
+function Input({
+  className,
+  type,
+  debounceMs,
+  value,
+  onChange,
+  onBlur,
+  onKeyDown,
+  ...props
+}: InputProps) {
   const [localValue, setLocalValue] = useState(value)
   const pendingRef = useRef(false)
   const onChangeRef = useRef(onChange)
@@ -27,7 +37,33 @@ function Input({ className, type, debounceMs, value, onChange, ...props }: Input
     if (!pendingRef.current) setLocalValue(value)
   }, [value])
 
-  useEffect(() => () => debouncedOnChange?.cancel(), [debouncedOnChange])
+  // A pending edit is written, not dropped, when the input goes away or loses focus.
+  useEffect(
+    () => () => {
+      if (!debouncedOnChange) return
+      debouncedOnChange.flush()
+      releasePendingEdit(debouncedOnChange.flush)
+    },
+    [debouncedOnChange],
+  )
+
+  const handleBlur = useCallback(
+    (e: React.FocusEvent<HTMLInputElement>) => {
+      debouncedOnChange?.flush()
+      onBlur?.(e)
+    },
+    [debouncedOnChange, onBlur],
+  )
+
+  // Enter submits the form the input is in, before any blur: write the
+  // pending edit first, so the submit reads what was typed.
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Enter') debouncedOnChange?.flush()
+      onKeyDown?.(e)
+    },
+    [debouncedOnChange, onKeyDown],
+  )
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -35,6 +71,8 @@ function Input({ className, type, debounceMs, value, onChange, ...props }: Input
         setLocalValue(e.target.value)
         pendingRef.current = true
         debouncedOnChange(e)
+        // ⌘S while typing writes this before it saves.
+        holdPendingEdit(debouncedOnChange.flush)
       } else {
         onChange?.(e)
       }
@@ -51,6 +89,8 @@ function Input({ className, type, debounceMs, value, onChange, ...props }: Input
       )}
       value={debouncedOnChange ? localValue : value}
       onChange={handleChange}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
       {...props}
     />
   )

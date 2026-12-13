@@ -14,9 +14,12 @@ on:
           - api
           - web
 
-env:
-  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+# The Cloudflare token is not workflow-level. It can change the whole account (Workers, D1,
+# Hyperdrive), so it is set on the steps that run wrangler and on no others: installing and
+# building run third-party package code, and a token in the job's environment would be readable
+# there. This keeps the token out of those steps' environment; it does not isolate them. They
+# share the runner with the wrangler steps, so code they run can still change what those steps
+# run (node_modules, $GITHUB_ENV, the wrangler configs).
 
 # ──────────────────────────────────────────────────────────────────
 # Configuration — set these in GitHub repo Settings
@@ -25,10 +28,18 @@ env:
 # GITHUB SECRETS (Settings → Secrets → Actions):
 #
 #   Required:
-#     CLOUDFLARE_API_TOKEN          CF API token (Workers + D1 + Containers)
+#     CLOUDFLARE_API_TOKEN          CF API token (Workers + D1 + Containers; Hyperdrive read
+#                                   with CF_HYPERDRIVE_ID)
 #     CLOUDFLARE_ACCOUNT_ID         CF account ID
 #     CF_TOKEN_ENCRYPTION_KEY       openssl rand -hex 32
 #     CF_BETTER_AUTH_SECRET         openssl rand -hex 32
+#     CF_INSTANCE_OWNER_EMAIL       Your email; becomes the instance owner when you sign in
+#
+#   With CF_HYPERDRIVE_ID:
+#     CF_DATABASE_URL               postgres:// URL migrations run against; through the tunnel,
+#                                   postgres://…@127.0.0.1:5432/…?sslmode=require
+#     CF_ACCESS_CLIENT_ID           Access service token id (with CF_DB_TUNNEL_HOSTNAME)
+#     CF_ACCESS_CLIENT_SECRET       Access service token secret (with CF_DB_TUNNEL_HOSTNAME)
 #
 #   Optional — email:
 #     CF_RESEND_API_KEY             Resend API key (enables magic link emails)
@@ -40,14 +51,35 @@ env:
 #     CF_GOOGLE_CLIENT_ID           Google OAuth client ID
 #     CF_GOOGLE_CLIENT_SECRET       Google OAuth client secret
 #
+#   Optional — image storage (photos and logos in R2; D1 keeps them without):
+#     CF_IMAGE_STORE                `s3`
+#     CF_S3_ENDPOINT                https://<account-id>.r2.cloudflarestorage.com
+#     CF_S3_BUCKET                  The R2 bucket's name
+#     CF_S3_ACCESS_KEY_ID           An R2 API token's access key (read and write on the bucket)
+#     CF_S3_SECRET_ACCESS_KEY       Its secret
+#
 # GITHUB VARIABLES (Settings → Variables → Actions):
 #
 #   Required:
-#     CF_D1_DATABASE_ID             D1 database UUID
-#     CF_API_WORKER_URL             API Worker public URL
+#     CF_D1_DATABASE_ID             D1 database UUID (not with CF_HYPERDRIVE_ID)
+#     CF_PUBLIC_URL                 The address people open: the web Worker's, e.g.
+#                                   https://awaitstep-web.<subdomain>.workers.dev or
+#                                   https://app.example.com. Sign-in links, OAuth callbacks and
+#                                   the allowed origin all use it; the API Worker has no URL.
+#
+#   Optional — Postgres instead of D1:
+#     CF_HYPERDRIVE_ID              Hyperdrive config id; the Worker then uses Postgres, not D1.
+#                                   Create it with caching off (`--caching-disabled`): the app
+#                                   reads its own writes, and a cached read can be 60 s old.
+#                                   Needs the CF_DATABASE_URL secret: migrations run with it
+#                                   before the deploy, and a failed migration stops the deploy.
+#     CF_DB_TUNNEL_HOSTNAME         A Cloudflare Tunnel hostname in front of Postgres. CI opens
+#                                   it on 127.0.0.1:5432 with the CF_ACCESS_CLIENT_ID/SECRET
+#                                   service token; point CF_DATABASE_URL at 127.0.0.1:5432.
+#     CF_PLACEMENT_MODE             `smart` runs the Worker near its database.
 #
 #   Optional — deploy control:
-#     CF_DEPLOY_ENABLED             "true" to enable auto-deploy on push
+#     CF_DEPLOY_ENABLED             "true" lets a release promotion deploy
 #
 #   Optional — naming:
 #     CF_API_WORKER_NAME            API worker name (default: awaitstep-api)
@@ -60,17 +92,23 @@ env:
 #     CF_WEB_ROUTE_ZONE             Zone name for route (required with CF_WEB_ROUTE)
 #
 #   Optional — containers:
-#     CF_CONTAINER_INSTANCE_TYPE    lite | basic | standard (default: basic)
+#     CF_CONTAINER_INSTANCE_TYPE    lite | basic | standard-1 … standard-4 (default: basic)
 #     CF_CONTAINER_MAX_INSTANCES    Max sandbox containers (default: 20)
 #
 #   Optional — sandbox timeouts:
 #     CF_SANDBOX_DEPLOY_TIMEOUT     Max deploy time in seconds (default: 300)
 #     CF_SANDBOX_SLEEP_AFTER        Sandbox idle sleep duration (default: 5m)
 #
+#   Optional — what this install's own Workers record (Cloudflare charges for what it keeps):
+#     CF_LOGS_PERSIST               Keep the API and web Workers' logs (default: true)
+#     CF_TRACES_PERSIST             Keep their traces (default: true)
+#     CF_INVOCATION_LOGS            Record one event per request (default: false)
+#
 #   Optional — advanced:
 #     CF_COMPATIBILITY_DATE         Wrangler compat date
 #     CF_REGISTRY_URL               Custom node registry URL
-#     CF_CORS_ORIGIN                CORS origin override (default: derived from web worker URL)
+#     CF_RUN_REPORT_URL             Where deployed workflows report their runs, if not CF_PUBLIC_URL
+#     CF_CORS_ORIGIN                Allowed origins, comma-separated (default: CF_PUBLIC_URL)
 # ──────────────────────────────────────────────────────────────────
 
 jobs:
@@ -78,24 +116,71 @@ jobs:
     name: Deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: ${{ vars.CF_DEPLOY_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
+    # Nothing here writes to the repository. A promotion calls this workflow with
+    # `secrets: inherit` from a job that has `contents: write`; this narrows it back.
+    permissions:
+      contents: read
+    # Deploy when the switch is on, or when someone runs this workflow directly
+    # (a `workflow_dispatch` picks a target, so `inputs.target` is set). A
+    # promotion (`workflow_call`) passes no target, so it deploys only when the
+    # switch is on — `github.event_name` can't tell the two apart, because a
+    # manual promotion propagates its own `workflow_dispatch`.
+    if: ${{ vars.CF_DEPLOY_ENABLED == 'true' || inputs.target != '' }}
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to commits (the release in the comment): a moved tag cannot change
+      # what runs with the Cloudflare token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes; don't leave the token in .git/config for the build to read.
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          check-latest: true
           cache: pnpm
 
+      # Values come in through env, never pasted into the script: a secret with a quote,
+      # backtick or $( in it would otherwise run as shell.
       - name: Validate required configuration
+        env:
+          HYPERDRIVE_ID: ${{ vars.CF_HYPERDRIVE_ID }}
+          DB_TUNNEL_HOSTNAME: ${{ vars.CF_DB_TUNNEL_HOSTNAME }}
+          D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
+          PUBLIC_URL: ${{ vars.CF_PUBLIC_URL }}
+          API_WORKER_URL: ${{ vars.CF_API_WORKER_URL }}
+          RESEND_API_KEY: ${{ secrets.CF_RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.CF_RESEND_FROM_EMAIL }}
+          DATABASE_URL: ${{ secrets.CF_DATABASE_URL }}
+          ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          TOKEN_ENCRYPTION_KEY: ${{ secrets.CF_TOKEN_ENCRYPTION_KEY }}
+          BETTER_AUTH_SECRET: ${{ secrets.CF_BETTER_AUTH_SECRET }}
+          INSTANCE_OWNER_EMAIL: ${{ secrets.CF_INSTANCE_OWNER_EMAIL }}
         run: |
           missing=()
-          [ -z "${{ vars.CF_D1_DATABASE_ID }}" ] && missing+=("CF_D1_DATABASE_ID (variable)")
-          [ -z "${{ vars.CF_API_WORKER_URL }}" ] && missing+=("CF_API_WORKER_URL (variable)")
-          [ -z "${{ secrets.CF_TOKEN_ENCRYPTION_KEY }}" ] && missing+=("CF_TOKEN_ENCRYPTION_KEY (secret)")
-          [ -z "${{ secrets.CF_BETTER_AUTH_SECRET }}" ] && missing+=("CF_BETTER_AUTH_SECRET (secret)")
+          if [ -n "$HYPERDRIVE_ID" ]; then
+            [ -z "$DATABASE_URL" ] && missing+=("CF_DATABASE_URL (secret, with CF_HYPERDRIVE_ID)")
+            if [ -n "$DB_TUNNEL_HOSTNAME" ]; then
+              [ -z "$ACCESS_CLIENT_ID" ] && missing+=("CF_ACCESS_CLIENT_ID (secret, with CF_DB_TUNNEL_HOSTNAME)")
+              [ -z "$ACCESS_CLIENT_SECRET" ] && missing+=("CF_ACCESS_CLIENT_SECRET (secret, with CF_DB_TUNNEL_HOSTNAME)")
+            fi
+          else
+            [ -z "$D1_DATABASE_ID" ] && missing+=("CF_D1_DATABASE_ID (variable)")
+          fi
+          if [ -z "$PUBLIC_URL" ]; then
+            if [ -n "$API_WORKER_URL" ]; then
+              missing+=("CF_PUBLIC_URL (variable): CF_API_WORKER_URL is no longer read; set CF_PUBLIC_URL to the web Worker's address")
+            else
+              missing+=("CF_PUBLIC_URL (variable)")
+            fi
+          fi
+          [ -n "$RESEND_API_KEY" ] && [ -z "$RESEND_FROM_EMAIL" ] && missing+=("CF_RESEND_FROM_EMAIL (secret, with CF_RESEND_API_KEY)")
+          [ -z "$TOKEN_ENCRYPTION_KEY" ] && missing+=("CF_TOKEN_ENCRYPTION_KEY (secret)")
+          [ -z "$BETTER_AUTH_SECRET" ] && missing+=("CF_BETTER_AUTH_SECRET (secret)")
+          [ -z "$INSTANCE_OWNER_EMAIL" ] && missing+=("CF_INSTANCE_OWNER_EMAIL (secret): without it the first account to sign up owns the install")
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Missing required configuration:"
             for m in "${missing[@]}"; do echo "  - $m"; done
@@ -105,20 +190,23 @@ jobs:
       - name: Patch wrangler configs
         env:
           CF_D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
-          CF_API_WORKER_URL: ${{ vars.CF_API_WORKER_URL }}
+          CF_HYPERDRIVE_ID: ${{ vars.CF_HYPERDRIVE_ID }}
+          CF_PLACEMENT_MODE: ${{ vars.CF_PLACEMENT_MODE }}
+          CF_PUBLIC_URL: ${{ vars.CF_PUBLIC_URL }}
           CF_API_WORKER_NAME: ${{ vars.CF_API_WORKER_NAME }}
           CF_WEB_WORKER_NAME: ${{ vars.CF_WEB_WORKER_NAME }}
           CF_APP_NAME: ${{ vars.CF_APP_NAME }}
           CF_WEB_CUSTOM_DOMAIN: ${{ vars.CF_WEB_CUSTOM_DOMAIN }}
           CF_WEB_ROUTE: ${{ vars.CF_WEB_ROUTE }}
           CF_WEB_ROUTE_ZONE: ${{ vars.CF_WEB_ROUTE_ZONE }}
-          CF_MAGIC_LINK_ENABLED: ${{ secrets.CF_RESEND_API_KEY && 'true' || 'false' }}
-          CF_GITHUB_ENABLED: ${{ secrets.CF_GITHUB_CLIENT_ID && 'true' || 'false' }}
-          CF_GOOGLE_ENABLED: ${{ secrets.CF_GOOGLE_CLIENT_ID && 'true' || 'false' }}
           CF_CONTAINER_INSTANCE_TYPE: ${{ vars.CF_CONTAINER_INSTANCE_TYPE }}
           CF_CONTAINER_MAX_INSTANCES: ${{ vars.CF_CONTAINER_MAX_INSTANCES }}
+          CF_LOGS_PERSIST: ${{ vars.CF_LOGS_PERSIST }}
+          CF_TRACES_PERSIST: ${{ vars.CF_TRACES_PERSIST }}
+          CF_INVOCATION_LOGS: ${{ vars.CF_INVOCATION_LOGS }}
           CF_COMPATIBILITY_DATE: ${{ vars.CF_COMPATIBILITY_DATE }}
           CF_REGISTRY_URL: ${{ vars.CF_REGISTRY_URL }}
+          CF_RUN_REPORT_URL: ${{ vars.CF_RUN_REPORT_URL }}
           CF_SANDBOX_DEPLOY_TIMEOUT: ${{ vars.CF_SANDBOX_DEPLOY_TIMEOUT }}
           CF_SANDBOX_SLEEP_AFTER: ${{ vars.CF_SANDBOX_SLEEP_AFTER }}
         run: node scripts/patch-wrangler-config.mjs
@@ -129,62 +217,163 @@ jobs:
       - name: Build packages (excluding apps)
         run: pnpm build --filter='./packages/*'
 
-      - name: Build and deploy API Worker
+      # The API Worker bundles nodes/registry.json, which only this makes (it is gitignored).
+      - name: Build the node registry
+        run: pnpm nodes:build
+
+      # A cached read can be 60 s old: a revoked session or removed member would keep working.
+      - name: Check Hyperdrive caching is off
+        if: (inputs.target == 'all' || inputs.target == 'api' || inputs.target == '') && vars.CF_HYPERDRIVE_ID != ''
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HYPERDRIVE_ID: ${{ vars.CF_HYPERDRIVE_ID }}
+        run: pnpm exec wrangler hyperdrive get "$HYPERDRIVE_ID" | node ../../scripts/check-hyperdrive-caching.mjs
+
+      - name: Open the database tunnel
+        if: (inputs.target == 'all' || inputs.target == 'api' || inputs.target == '') && vars.CF_HYPERDRIVE_ID != '' && vars.CF_DB_TUNNEL_HOSTNAME != ''
+        env:
+          DB_TUNNEL_HOSTNAME: ${{ vars.CF_DB_TUNNEL_HOSTNAME }}
+          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          # Pinned release and its published SHA-256: this binary holds the service token and
+          # the path to the production database.
+          curl -fsSL -o "$RUNNER_TEMP/cloudflared" https://github.com/cloudflare/cloudflared/releases/download/2026.11.1/cloudflared-linux-amd64
+          echo "97bb3b02d23a5980fc9c15a1a270e692da1923f103f920d5b16d4931d5ab55e7  $RUNNER_TEMP/cloudflared" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cloudflared"
+          "$RUNNER_TEMP/cloudflared" access tcp --hostname "$DB_TUNNEL_HOSTNAME" --url 127.0.0.1:5432 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/cloudflared.pid"
+          # The listener opens before any auth: a wrong hostname or token shows up as a
+          # connection error in the migrate step, which still stops the deploy.
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/127.0.0.1/5432) 2>/dev/null && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/cloudflared.log"
+          echo "::error::The database tunnel did not open"
+          exit 1
+
+      # Migrations run before the deploy, never at Worker start; a failure stops the job here.
+      - name: Migrate Postgres
+        if: (inputs.target == 'all' || inputs.target == 'api' || inputs.target == '') && vars.CF_HYPERDRIVE_ID != ''
+        env:
+          DATABASE_URL: ${{ secrets.CF_DATABASE_URL }}
+        run: |
+          pnpm --filter @awaitstep/db db:migrate:pg
+          # The self-hosted install's own tables (Instance settings), on their own track.
+          pnpm --filter @awaitstep/db db:migrate:instance:pg
+
+      # Closed before any later step (the Worker build, wrangler) runs with a path to the database.
+      - name: Close the database tunnel
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/cloudflared.pid" ]; then kill "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null || true; fi
+
+      # Built without the token, on its own: the build runs the workspace's tooling and whatever
+      # a dependency ships, and the token is only needed to deploy the result.
+      - name: Build the API Worker
         if: inputs.target == 'all' || inputs.target == 'api' || inputs.target == ''
         working-directory: apps/api
+        run: pnpm build
+
+      - name: Migrate D1 and deploy the API Worker
+        if: inputs.target == 'all' || inputs.target == 'api' || inputs.target == ''
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          USES_D1: ${{ vars.CF_HYPERDRIVE_ID == '' }}
         run: |
-          pnpm build
-          pnpm d1:migrate
+          if [ "$USES_D1" = "true" ]; then
+            pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.json
+            pnpm exec wrangler d1 migrations apply INSTANCE_DB --remote --config wrangler.json
+          fi
           pnpm exec wrangler deploy --config wrangler.json
 
       - name: Set API Worker secrets
         if: inputs.target == 'all' || inputs.target == 'api' || inputs.target == ''
         working-directory: apps/api
         shell: bash
+        # Values come in through env, never pasted into the script (see the validate step).
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           API_WORKER_NAME: ${{ vars.CF_API_WORKER_NAME || 'awaitstep-api' }}
+          CORS_ORIGIN: ${{ vars.CF_CORS_ORIGIN || vars.CF_PUBLIC_URL }}
+          TOKEN_ENCRYPTION_KEY: ${{ secrets.CF_TOKEN_ENCRYPTION_KEY }}
+          BETTER_AUTH_SECRET: ${{ secrets.CF_BETTER_AUTH_SECRET }}
+          INSTANCE_OWNER_EMAIL: ${{ secrets.CF_INSTANCE_OWNER_EMAIL }}
+          RESEND_API_KEY: ${{ secrets.CF_RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.CF_RESEND_FROM_EMAIL }}
+          GITHUB_CLIENT_ID: ${{ secrets.CF_GITHUB_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.CF_GITHUB_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.CF_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.CF_GOOGLE_CLIENT_SECRET }}
+          IMAGE_STORE: ${{ secrets.CF_IMAGE_STORE }}
+          S3_ENDPOINT: ${{ secrets.CF_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.CF_S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.CF_S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.CF_S3_SECRET_ACCESS_KEY }}
         run: |
-          # Fetch existing secrets once
-          EXISTING=$(pnpm exec wrangler secret list --name "$API_WORKER_NAME" 2>/dev/null | grep -oP '"name":\s*"\K[^"]+' || true)
+          # Fetch existing secrets once. A list that can't be read stops the deploy: read as
+          # "none set", it would overwrite keys that are only ever set once.
+          if ! LIST=$(pnpm exec wrangler secret list --name "$API_WORKER_NAME"); then
+            echo "::error::Could not list the API Worker's secrets; nothing was changed."
+            exit 1
+          fi
+          EXISTING=$(grep -oP '"name":\s*"\K[^"]+' <<<"$LIST" || true)
 
+          put_secret() {
+            printf '%s' "${!1}" | pnpm exec wrangler secret put "$1" --name "$API_WORKER_NAME" 2>/dev/null
+          }
+
+          # Set once: rotating one of these is done by hand (`wrangler secret put`).
           set_secret() {
-            local name="$1" value="$2"
-            if [ -z "$value" ]; then return; fi
-            if echo "$EXISTING" | grep -qx "$name"; then
-              echo "  · $name (already set, skipping)"
+            if [ -z "${!1}" ]; then return; fi
+            if echo "$EXISTING" | grep -qx "$1"; then
+              echo "  · $1 (already set, skipping)"
             else
-              echo "$value" | pnpm exec wrangler secret put "$name" --name "$API_WORKER_NAME" 2>/dev/null
-              echo "  ✓ $name"
+              put_secret "$1"
+              echo "  ✓ $1"
             fi
           }
 
           echo "Syncing API Worker secrets..."
-          set_secret "TOKEN_ENCRYPTION_KEY" "${{ secrets.CF_TOKEN_ENCRYPTION_KEY }}"
-          set_secret "BETTER_AUTH_SECRET" "${{ secrets.CF_BETTER_AUTH_SECRET }}"
+          set_secret TOKEN_ENCRYPTION_KEY
+          # Before BETTER_AUTH_SECRET, which the Worker won't start without; follows the
+          # secret on every deploy.
+          put_secret INSTANCE_OWNER_EMAIL
+          echo "  ✓ INSTANCE_OWNER_EMAIL"
+          set_secret BETTER_AUTH_SECRET
 
-          # CORS_ORIGIN defaults to web worker URL (derived from web worker name)
-          CORS="${{ vars.CF_CORS_ORIGIN }}"
-          if [ -z "$CORS" ]; then
-            WEB_NAME="${{ vars.CF_WEB_WORKER_NAME || 'awaitstep-web' }}"
-            if [ -n "${{ vars.CF_WEB_CUSTOM_DOMAIN }}" ]; then
-              CORS="https://${{ vars.CF_WEB_CUSTOM_DOMAIN }}"
-            else
-              CORS="https://${WEB_NAME}.${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.workers.dev"
-            fi
-          fi
-          set_secret "CORS_ORIGIN" "$CORS"
+          # Follows CF_PUBLIC_URL / CF_CORS_ORIGIN on every deploy, so changing the address
+          # (or fixing an earlier wrong value) takes effect.
+          # The same origin BETTER_AUTH_URL got (patch-wrangler-config.mjs checked its form).
+          CORS_ORIGIN="${CORS_ORIGIN%/}"
+          put_secret CORS_ORIGIN
+          echo "  ✓ CORS_ORIGIN"
 
           # Optional secrets
-          set_secret "RESEND_API_KEY" "${{ secrets.CF_RESEND_API_KEY }}"
-          set_secret "RESEND_FROM_EMAIL" "${{ secrets.CF_RESEND_FROM_EMAIL }}"
-          set_secret "GITHUB_CLIENT_ID" "${{ secrets.CF_GITHUB_CLIENT_ID }}"
-          set_secret "GITHUB_CLIENT_SECRET" "${{ secrets.CF_GITHUB_CLIENT_SECRET }}"
-          set_secret "GOOGLE_CLIENT_ID" "${{ secrets.CF_GOOGLE_CLIENT_ID }}"
-          set_secret "GOOGLE_CLIENT_SECRET" "${{ secrets.CF_GOOGLE_CLIENT_SECRET }}"
+          for name in RESEND_API_KEY RESEND_FROM_EMAIL GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET \
+            GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET IMAGE_STORE S3_ENDPOINT S3_BUCKET \
+            S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+            set_secret "$name"
+          done
 
-      - name: Build and deploy Web Worker
+      # Same split as the API Worker: the build runs without the token, the deploy gets it.
+      - name: Build the Web Worker
         if: inputs.target == 'all' || inputs.target == 'web' || inputs.target == ''
         working-directory: apps/web
-        run: |
-          BUILD_TARGET=cf pnpm build
-          pnpm exec wrangler deploy --config dist/server/wrangler.json
+        env:
+          BUILD_TARGET: cf
+        run: pnpm build
+
+      - name: Deploy the Web Worker
+        if: inputs.target == 'all' || inputs.target == 'web' || inputs.target == ''
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --config dist/server/wrangler.json

@@ -1,0 +1,31 @@
+{
+  "version": "1.1.0",
+  "description": "Send Segment track, identify, group, page, screen, and alias events",
+  "tags": ["segment", "analytics", "tracking", "events", "alias"],
+  "configSchema": {
+    "event": {
+      "fields": {
+        "action": {
+          "options": ["Track Event", "Identify User", "Group", "Page", "Screen", "Alias"]
+        }
+      }
+    },
+    "user": {
+      "fields": {
+        "previousId": {
+          "type": "string",
+          "label": "Previous ID",
+          "description": "Previous user ID to alias from.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Alias"]
+          }
+        }
+      }
+    }
+  },
+  "docsUrl": "https://www.twilio.com/docs/segment/connections/sources/catalog/libraries/server/http-api",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

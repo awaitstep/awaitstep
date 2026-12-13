@@ -1,18 +1,18 @@
-import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
+import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
-export const user = sqliteTable(
-  'user',
-  {
-    id: text('id').primaryKey(),
-    name: text('name').notNull(),
-    email: text('email').notNull().unique(),
-    emailVerified: integer('emailVerified', { mode: 'boolean' }).notNull().default(false),
-    image: text('image'),
-    createdAt: text('createdAt').notNull(),
-    updatedAt: text('updatedAt').notNull(),
-  },
-  (table) => [index('idx_user_email').on(table.email)],
-)
+export const user = sqliteTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: integer('emailVerified', { mode: 'boolean' }).notNull().default(false),
+  image: text('image'),
+  createdAt: text('createdAt').notNull(),
+  updatedAt: text('updatedAt').notNull(),
+  // When the person finished (or left) the first-run screens at /welcome; null until then.
+  onboardedAt: text('onboardedAt'),
+  twoFactorEnabled: integer('twoFactorEnabled', { mode: 'boolean' }).default(false),
+})
 
 export const session = sqliteTable(
   'session',
@@ -28,11 +28,10 @@ export const session = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     activeOrganizationId: text('activeOrganizationId'),
+    // When this session last proved a second step (a code or a passkey); null until then.
+    confirmedAt: text('confirmedAt'),
   },
-  (table) => [
-    index('idx_session_user_id').on(table.userId),
-    index('idx_session_token').on(table.token),
-  ],
+  (table) => [index('idx_session_user_id').on(table.userId)],
 )
 
 export const account = sqliteTable(
@@ -70,6 +69,48 @@ export const verification = sqliteTable(
   (table) => [index('idx_verification_identifier').on(table.identifier)],
 )
 
+// The authenticator app (better-auth two-factor): one row per person. The
+// secret and recovery codes are encrypted; none of it leaves the API.
+export const twoFactor = sqliteTable(
+  'twoFactor',
+  {
+    id: text('id').primaryKey(),
+    secret: text('secret').notNull(),
+    backupCodes: text('backupCodes').notNull(),
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    verified: integer('verified', { mode: 'boolean' }).default(true),
+    failedVerificationCount: integer('failedVerificationCount').default(0),
+    lockedUntil: text('lockedUntil'),
+  },
+  (table) => [uniqueIndex('idx_two_factor_user_id').on(table.userId)],
+)
+
+// Passkeys (better-auth passkey): a way to sign in, many per person.
+export const passkey = sqliteTable(
+  'passkey',
+  {
+    id: text('id').primaryKey(),
+    name: text('name'),
+    publicKey: text('publicKey').notNull(),
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    credentialID: text('credentialID').notNull(),
+    counter: integer('counter').notNull(),
+    deviceType: text('deviceType').notNull(),
+    backedUp: integer('backedUp', { mode: 'boolean' }).notNull(),
+    transports: text('transports'),
+    createdAt: text('createdAt'),
+    aaguid: text('aaguid'),
+  },
+  (table) => [
+    index('idx_passkey_user_id').on(table.userId),
+    uniqueIndex('idx_passkey_credential_id').on(table.credentialID),
+  ],
+)
+
 export const organization = sqliteTable('organization', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -94,7 +135,8 @@ export const member = sqliteTable(
   },
   (table) => [
     index('idx_member_user_id').on(table.userId),
-    index('idx_member_org_id').on(table.organizationId),
+    // One row per person and organization: better-auth reads it as a lookup and `accept` writes it guarded, so two accepts at once cannot make two.
+    uniqueIndex('uq_member_org_user').on(table.organizationId, table.userId),
   ],
 )
 
@@ -113,6 +155,14 @@ export const invitation = sqliteTable(
     status: text('status').notNull(),
     expiresAt: text('expiresAt').notNull(),
     createdAt: text('createdAt').notNull(),
+    // When the person asked the inviter for a new one, after it expired (B2).
+    askedForNewAt: text('askedForNewAt'),
   },
-  (table) => [index('idx_invitation_org_id').on(table.organizationId)],
+  (table) => [
+    index('idx_invitation_org_id').on(table.organizationId),
+    // A deleted person takes the invitations they sent with them: found here.
+    index('idx_invitation_inviter').on(table.inviterId),
+    // "Waiting for you" finds a person's invitations by address, in whatever case it was written.
+    index('idx_invitation_email_lower').on(sql`lower(${table.email})`),
+  ],
 )

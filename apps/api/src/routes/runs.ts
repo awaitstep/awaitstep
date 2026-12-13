@@ -1,134 +1,202 @@
-import { Hono } from 'hono'
-import { CloudflareAPI, mapCFStatus, sanitizedWorkflowName } from '@awaitstep/provider-cloudflare'
+import { Hono, type Context } from 'hono'
+import { z } from 'zod'
+import { resolveProvider } from '../lib/provider-resolver.js'
 import type { AppEnv } from '../types.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
+import { runStepExtras, storedSteps } from '../lib/run-view-read.js'
+import type { WorkflowProvider } from '@awaitstep/codegen'
+import { RunGoneError } from '@awaitstep/codegen'
+import { TERMINAL_RUN_STATUSES } from '@awaitstep/db'
+import { runPageRecord, runStepExtrasRecord } from '../lib/run-records.js'
+import { runStreamRoute } from './run-stream-route.js'
+import { flushTracker } from '../lib/run-flush.js'
 import { createLogger } from '../lib/logger.js'
 
 const log = createLogger('runs')
 
 export const runs = new Hono<AppEnv>()
 
-const TERMINAL_STATUSES = new Set(['complete', 'errored', 'terminated'])
-
-runs.get('/:workflowId/runs', zValidator('query', paginationQuerySchema), async (c) => {
-  const db = c.get('db')
-  const workflow = c.get('workflow')
-  if (!workflow) return c.json({ error: 'Not found' }, 404)
-
-  const { cursor, limit } = c.req.valid('query')
-  const result = await db.listRunsByWorkflow(workflow.id, { cursor, limit })
-  return c.json(result)
+/** `result=failed` lists only the runs that failed (its Runs tab's Failed). */
+const workflowRunsQuerySchema = paginationQuerySchema.extend({
+  result: z.enum(['failed']).optional(),
 })
 
-runs.get('/:workflowId/runs/:runId', async (c) => {
+runs.get('/:workflowId/runs', zValidator('query', workflowRunsQuerySchema), async (c) => {
   const db = c.get('db')
-  const organizationId = c.get('organizationId')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
 
-  const runId = c.req.param('runId')
-  const run = await db.getWorkflowRunById(runId)
-  if (!run || run.workflowId !== workflow.id) return c.json({ error: 'Run not found' }, 404)
+  const { cursor, limit, result: only } = c.req.valid('query')
+  const result = await db.listRunsByWorkflow(
+    workflow.id,
+    { cursor, limit },
+    { failed: only === 'failed' },
+  )
+  return c.json(runPageRecord(result))
+})
 
-  // Fetch live status from CF if run is non-terminal
-  if (run.connectionId && run.instanceId && !TERMINAL_STATUSES.has(run.status)) {
-    try {
-      const connection = await db.getProviderConnectionById(run.connectionId)
-      if (connection && connection.organizationId === organizationId) {
-        const creds = JSON.parse(connection.credentials) as { accountId: string; apiToken: string }
-        const cfApi = new CloudflareAPI(creds)
-        const status = await cfApi.getInstanceStatus(
-          sanitizedWorkflowName(workflow.name),
-          run.instanceId,
-        )
-        const mapped = mapCFStatus(status.status)
+// Pure DB read: a run's status and steps are saved as its tracker delivers them.
+runs.get('/:workflowId/runs/:runId', async (c) => {
+  const db = c.get('db')
+  const workflow = c.get('workflow')
+  if (!workflow) return c.json({ error: 'Not found' }, 404)
 
-        const updates: { status?: string; output?: string; error?: string; updatedAt?: string } = {}
-        if (mapped !== run.status) updates.status = mapped
-        if (status.output) updates.output = JSON.stringify(status.output)
-        if (status.error) updates.error = JSON.stringify(status.error)
-        // Use provider timestamp for accurate duration
-        if (status.modified_on) updates.updatedAt = status.modified_on
-
-        if (Object.keys(updates).length > 0) {
-          const updated = await db.updateRun(run.id, updates)
-          return c.json(updated)
-        }
-      }
-    } catch (err) {
-      log.error('Failed to sync run status from Cloudflare', {
-        runId,
-        error: err instanceof Error ? err.message : String(err),
-      })
-    }
-  }
-
+  // The workflow is checked in the read itself, and only the page's columns come back.
+  const run = await db.getRunDetail(c.req.param('runId'), workflow.id)
+  if (!run) return c.json({ error: 'Run not found' }, 404)
   return c.json(run)
 })
 
-runs.post('/:workflowId/runs/:runId/pause', async (c) => {
+/**
+ * Per-step telemetry for a run, as its tracker delivered it. Ownership is
+ * enforced inside the query (steps JOIN runs filtered by workflowId), so an
+ * unknown or foreign run reads as an empty list.
+ */
+runs.get('/:workflowId/runs/:runId/steps', async (c) => {
   const db = c.get('db')
-  const organizationId = c.get('organizationId')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
 
-  const run = await db.getWorkflowRunById(c.req.param('runId'))
-  if (!run || run.workflowId !== workflow.id) return c.json({ error: 'Run not found' }, 404)
-  if (!run.connectionId || !run.instanceId) return c.json({ error: 'No connection' }, 400)
-
-  const connection = await db.getProviderConnectionById(run.connectionId)
-  if (!connection || connection.organizationId !== organizationId)
-    return c.json({ error: 'Connection not found' }, 404)
-
-  const pauseCreds = JSON.parse(connection.credentials) as { accountId: string; apiToken: string }
-  const cfApi = new CloudflareAPI(pauseCreds)
-  await cfApi.pauseInstance(sanitizedWorkflowName(workflow.name), run.instanceId)
-  await db.updateRun(run.id, { status: 'paused' })
-  return c.json({ ok: true })
+  return c.json(await storedSteps(db, c.req.param('runId'), workflow.id))
 })
 
-runs.post('/:workflowId/runs/:runId/resume', async (c) => {
+/** The payload a run was started with; `params` is null when it had none or wasn't kept. */
+runs.get('/:workflowId/runs/:runId/params', async (c) => {
   const db = c.get('db')
-  const organizationId = c.get('organizationId')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
 
-  const run = await db.getWorkflowRunById(c.req.param('runId'))
-  if (!run || run.workflowId !== workflow.id) return c.json({ error: 'Run not found' }, 404)
-  if (!run.connectionId || !run.instanceId) return c.json({ error: 'No connection' }, 400)
-
-  const connection = await db.getProviderConnectionById(run.connectionId)
-  if (!connection || connection.organizationId !== organizationId)
-    return c.json({ error: 'Connection not found' }, 404)
-
-  const resumeCreds = JSON.parse(connection.credentials) as { accountId: string; apiToken: string }
-  const cfApi = new CloudflareAPI(resumeCreds)
-  await cfApi.resumeInstance(sanitizedWorkflowName(workflow.name), run.instanceId)
-  await db.updateRun(run.id, { status: 'running' })
-  return c.json({ ok: true })
+  const row = await db.getRunParams(c.req.param('runId'), workflow.id)
+  if (!row) return c.json({ error: 'Run not found' }, 404)
+  return c.json({ params: row.params === null ? null : (JSON.parse(row.params) as unknown) })
 })
 
-runs.post('/:workflowId/runs/:runId/terminate', async (c) => {
+/**
+ * One step's output and tries, read when the step is selected so the list
+ * stays small. The step must be that run's and the run that workflow's — one
+ * statement checks both. A cut output can't be parsed, so it comes back as
+ * `outputPreview` text with `outputTruncated: true` and `output: null`.
+ */
+runs.get('/:workflowId/runs/:runId/steps/:stepId', async (c) => {
   const db = c.get('db')
-  const organizationId = c.get('organizationId')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
 
-  const run = await db.getWorkflowRunById(c.req.param('runId'))
-  if (!run || run.workflowId !== workflow.id) return c.json({ error: 'Run not found' }, 404)
-  if (!run.connectionId || !run.instanceId) return c.json({ error: 'No connection' }, 400)
+  const stepId = c.req.param('stepId')
+  const extras = await runStepExtras(db, stepId, c.req.param('runId'), workflow.id)
+  if (!extras) return c.json({ error: 'Step not found' }, 404)
+  return c.json(runStepExtrasRecord(extras))
+})
 
-  const connection = await db.getProviderConnectionById(run.connectionId)
-  if (!connection || connection.organizationId !== organizationId)
-    return c.json({ error: 'Connection not found' }, 404)
+/** That a run moved, as it does: the stream API keys and other clients follow. */
+runs.get('/:workflowId/runs/:runId/stream', runStreamRoute('signals'))
 
-  const terminateCreds = JSON.parse(connection.credentials) as {
-    accountId: string
-    apiToken: string
+/** The run page's own: no key mapping, so it can change with the page. */
+runs.get('/:workflowId/runs/:runId/live', runStreamRoute('data'))
+
+type ControlAction = 'pause' | 'resume' | 'terminate'
+
+/** How a call to the provider for a button went: done, the run gone from it, or not done and why. */
+type Controlled = { done: true } | { gone: RunGoneError } | { failed: string }
+
+/**
+ * Pauses, resumes or terminates a run on its provider. A run the provider no longer has, and a call the
+ * provider refused or never got, are answers the route gives, not a 500. The reason is in our words: the
+ * provider's own text can name the account.
+ */
+async function controlOnProvider(
+  adapter: WorkflowProvider,
+  action: ControlAction,
+  input: Parameters<NonNullable<WorkflowProvider['controlRun']>>[1],
+): Promise<Controlled> {
+  try {
+    await adapter.controlRun!(action, input)
+    return { done: true }
+  } catch (err) {
+    if (err instanceof RunGoneError) return { gone: err }
+    log.error(`Provider refused to ${action} a run`, err)
+    const status = (err as { status?: unknown } | null)?.status
+    const label = adapter.capabilities?.label ?? adapter.name
+    return {
+      failed:
+        typeof status === 'number'
+          ? `${label} refused to ${action} the run (HTTP ${status}).`
+          : `Couldn’t reach ${label} to ${action} the run.`,
+    }
   }
-  const cfApi = new CloudflareAPI(terminateCreds)
-  await cfApi.terminateInstance(sanitizedWorkflowName(workflow.name), run.instanceId)
-  await db.updateRun(run.id, { status: 'terminated' })
-  return c.json({ ok: true })
-})
+}
+
+const CONTROLLED_STATUS = { pause: 'paused', resume: 'running', terminate: 'terminated' } as const
+const TERMINAL: ReadonlySet<string> = new Set(TERMINAL_RUN_STATUSES)
+
+/**
+ * Pause, resume or terminate a run on its provider, then record the status
+ * that follows. The run, the name its workflow is known by there, and its
+ * account (only when it is the organization's) come from one read. The status is
+ * recorded with when the button was pressed, and the run's tracker is asked to deliver at once.
+ */
+const RUN_ENDED = 'The run has already ended'
+/** A run whose deploy recorded no workflow name: only a dev database's, from before names were kept. */
+const RUN_UNNAMED =
+  'This run’s deployment has no recorded workflow name, so it can’t be found there'
+
+function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
+  return async (c: Context<AppEnv>) => {
+    const db = c.get('db')
+    const workflow = c.get('workflow')
+    if (!workflow) return c.json({ error: 'Not found' }, 404)
+
+    const target = await db.getRunControl(
+      c.req.param('runId')!,
+      workflow.id,
+      c.get('organizationId'),
+    )
+    if (!target) return c.json({ error: 'Run not found' }, 404)
+    if (!target.connectionId || !target.instanceId) return c.json({ error: 'No connection' }, 400)
+    const { connection } = target
+    if (!connection) return c.json({ error: 'Connection not found' }, 404)
+
+    const adapter = resolveProvider(connection.provider)
+    if (!adapter.controlRun) {
+      return c.json({ error: `${adapter.name} does not support run control` }, 501)
+    }
+    // An end stands: the provider is not asked, and whatever was pressed is not written over it.
+    if (TERMINAL.has(target.status)) return c.json({ error: RUN_ENDED }, 409)
+    // Recorded with every successful deploy, so it is missing only for a run of a
+    // deploy older than the recorded name: refuse rather than guess the name.
+    if (!target.deployedName) return c.json({ error: RUN_UNNAMED }, 409)
+    const controlled = await controlOnProvider(adapter, action, {
+      workflowName: target.deployedName,
+      instanceId: target.instanceId,
+      config: {
+        provider: connection.provider,
+        credentials: JSON.parse(connection.credentials) as Record<string, string>,
+      },
+    })
+    // Not done: the run is as it was, and nothing is recorded.
+    if ('failed' in controlled) return c.json({ error: controlled.failed }, 502)
+    // Gone from the provider: it can't be paused or resumed; a terminate stands, it has stopped.
+    if ('gone' in controlled && action !== 'terminate') {
+      return c.json({ error: controlled.gone.message }, 409)
+    }
+    // The status the button asks for is written with the moment it was pressed, so a delivery the run's
+    // tracker made before then does not undo it, and the tracker is asked to look now. The run's steps and
+    // its end come from the tracker; nothing is read from the provider.
+    const recorded = await db.recordRunControl(target.runId, CONTROLLED_STATUS[action], Date.now())
+    // It ended while the provider was asked.
+    if (!recorded) return c.json({ error: RUN_ENDED }, 409)
+    c.get('runInBackground')(
+      flushTracker({ reports: c.get('runReports'), publicFetch: c.get('publicFetch') }, adapter, {
+        organizationId: c.get('organizationId'),
+        workflowId: workflow.id,
+        target,
+      }),
+    )
+    return c.json({ ok: true })
+  }
+}
+
+runs.post('/:workflowId/runs/:runId/pause', controlRoute('pause'))
+runs.post('/:workflowId/runs/:runId/resume', controlRoute('resume'))
+runs.post('/:workflowId/runs/:runId/terminate', controlRoute('terminate'))

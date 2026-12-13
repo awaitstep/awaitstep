@@ -1,60 +1,114 @@
-import {
-  Html,
-  Head,
-  Body,
-  Preview,
-  Container,
-  Section,
-  Text,
-  Link,
-  Img,
-  Tailwind,
-  pixelBasedPreset,
-} from '@react-email/components'
+import type { CSSProperties, ReactNode } from 'react'
+import { Body, Container, Head, Html, Img, Link, Preview, Section } from 'react-email'
+import { DARK_CSS, FONT, LIGHT, LINKS, SIZE, fontCss } from './theme.js'
 
 interface LayoutProps {
   preview?: string
   appUrl?: string
-  children: React.ReactNode
+  appName?: string
+  /** The small word at the right of the header: "Alert", "Invite", "Security". */
+  label?: string
+  /** "Sent because …", for the mails that say why; empty otherwise. */
+  footerNote: string
+  children: ReactNode
 }
 
-export default function Layout({ children, preview, appUrl }: LayoutProps) {
-  const logoUrl = appUrl ? `${appUrl}/logo.png` : 'https://awaitstep.dev/logo.png'
+const small: CSSProperties = {
+  margin: 0,
+  fontSize: SIZE.foot,
+  lineHeight: 1.7,
+  color: LIGHT.faint,
+}
+
+export default function Layout({
+  children,
+  preview,
+  appUrl,
+  appName = 'AwaitStep',
+  label,
+  footerNote,
+}: LayoutProps) {
+  const origin = appUrl || LINKS.site
   return (
     <Html lang="en" dir="ltr">
-      <Head />
+      <Head>
+        <meta name="color-scheme" content="light dark" />
+        <meta name="supported-color-schemes" content="light dark" />
+        <style>{fontCss(origin) + DARK_CSS}</style>
+      </Head>
       {preview && <Preview>{preview}</Preview>}
-      <Tailwind
-        config={{
-          presets: [pixelBasedPreset],
-          theme: {
-            extend: {
-              colors: {
-                brand: '#34d399',
-              },
-            },
-          },
-        }}
-      >
-        <Body className="min-w-[300px] bg-gray-50 text-gray-600 py-10 font-sans">
-          <Container
-            className="max-w-[480px] mx-auto bg-white rounded-lg"
-            style={{ border: '1px solid #e5e7eb' }}
+      {/* The background sits on the container: react-email moves a body's inline style to a cell the dark class can't reach. */}
+      <Body className="ae-page" style={{ margin: 0 }}>
+        <Container
+          className="ae-page"
+          style={{
+            width: '100%',
+            maxWidth: 600,
+            margin: '0 auto',
+            padding: '40px 24px 56px',
+            backgroundColor: LIGHT.page,
+            color: LIGHT.text,
+            fontFamily: FONT,
+          }}
+        >
+          <table
+            role="presentation"
+            width="100%"
+            cellPadding={0}
+            cellSpacing={0}
+            style={{ margin: '0 0 34px' }}
           >
-            <Section className="h-1" style={{ backgroundColor: '#34d399' }} />
-            <Section className="px-10 pt-8 pb-10">
-              <Img src={logoUrl} width="60" height="28" alt="AwaitStep" className="mb-6" />
-              {children}
-            </Section>
-          </Container>
-          <Text className="text-center text-xs text-gray-400 mt-6">
-            &copy; {new Date().getFullYear()}{' '}
-            <Link className="text-gray-400 no-underline" href="https://awaitstep.dev">
-              AwaitStep
-            </Link>
-          </Text>
-        </Body>
-      </Tailwind>
+            <tbody>
+              <tr>
+                <td style={{ verticalAlign: 'middle' }}>
+                  <Img
+                    src={`${origin}/logo.png`}
+                    width="64"
+                    height="30"
+                    alt={appName}
+                    style={{ display: 'block', fontFamily: FONT, fontSize: 15, color: LIGHT.text }}
+                  />
+                </td>
+                {label && (
+                  <td
+                    align="right"
+                    className="ae-faint"
+                    style={{
+                      verticalAlign: 'middle',
+                      fontFamily: FONT,
+                      fontSize: SIZE.foot,
+                      color: LIGHT.faint,
+                    }}
+                  >
+                    {label}
+                  </td>
+                )}
+              </tr>
+            </tbody>
+          </table>
+          {children}
+          <Section
+            className="ae-line"
+            style={{ marginTop: 72, paddingTop: 26, borderTop: `1px solid ${LIGHT.line}` }}
+          >
+            <p className="ae-faint" style={{ ...small, marginBottom: 7 }}>
+              <Link
+                className="ae-faint"
+                href={LINKS.docs}
+                style={{ color: LIGHT.faint, textDecoration: 'underline' }}
+              >
+                Docs
+              </Link>
+            </p>
+            <p className="ae-faint" style={{ ...small, marginBottom: 7 }}>
+              {footerNote}
+            </p>
+            <p className="ae-faint" style={small}>
+              &copy; {'__YEAR__'} {appName}
+            </p>
+          </Section>
+        </Container>
+      </Body>
     </Html>
   )
 }

@@ -1,0 +1,14 @@
+---
+import ProductPage from '../../components/product/ProductPage.astro'
+import { BUILD } from '../../content/product/build'
+import canvas from '../../assets/product/pages/canvas.png'
+import canvasNode from '../../assets/product/pages/canvas-node.png'
+import codeStep from '../../assets/product/pages/code-step.png'
+import code from '../../assets/product/pages/code.png'
+import library from '../../assets/product/pages/library.png'
+import templates from '../../assets/product/pages/templates.png'
+
+const shots = { canvas, canvasNode, codeStep, code, library, templates }
+---
+
+<ProductPage page={BUILD} shots={shots} image="build" />

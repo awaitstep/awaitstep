@@ -10,45 +10,23 @@ export const stepDefinition: NodeDefinition = {
   license: 'Apache-2.0',
   configSchema: {
     code: {
-      type: 'code',
-      label: 'Step Code',
-      required: true,
-      description:
-        'TypeScript code to execute. ctx.attempt is the current retry (1-indexed). Return value must be serializable.',
-    },
-    inline: {
-      type: 'boolean',
-      label: 'Inline (no step.do)',
-      default: false,
-      description:
-        'Emit this code raw in the workflow body — no step.do, no wrapping. You own the surrounding scope: declare your own variables, add your own try/catch or IIFE if needed. Loses durability and retries.',
-    },
-    retryLimit: {
-      type: 'number',
-      label: 'Retry Limit',
-      default: 5,
-      placeholder: '5',
-      validation: { min: 0 },
-    },
-    retryDelay: {
-      type: 'string',
-      label: 'Retry Delay',
-      default: '10 seconds',
-      placeholder: '10 seconds',
-      validation: { format: 'duration' },
-    },
-    backoff: {
-      type: 'select',
-      label: 'Backoff',
-      default: 'exponential',
-      options: ['exponential', 'linear', 'constant'],
-    },
-    timeout: {
-      type: 'string',
-      label: 'Timeout',
-      placeholder: '10 minutes',
-      description: 'Per-attempt timeout.',
-      validation: { format: 'duration' },
+      label: 'Code',
+      fields: {
+        code: {
+          type: 'code',
+          label: 'Step Code',
+          required: true,
+          description:
+            'TypeScript code to execute. ctx.attempt is the current retry (1-indexed). Return value must be serializable.',
+        },
+        inline: {
+          type: 'boolean',
+          label: 'Inline (no step)',
+          default: false,
+          description:
+            'Emit this code raw in the surrounding body — no step boundary, no wrapping. You own the scope: declare your own variables, add your own try/catch or IIFE if needed. No retries, no timeout, and in a workflow no durability.',
+        },
+      },
     },
   },
   outputSchema: {},

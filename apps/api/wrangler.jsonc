@@ -4,7 +4,18 @@
   "main": "src/entry/worker.ts",
   "compatibility_date": "2026-04-14",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
+  // Logs and traces on and kept, one event per request off: Cloudflare charges for
+  // what it keeps, and the Worker's own log line says enough about each request.
+  // CF_LOGS_PERSIST, CF_TRACES_PERSIST and CF_INVOCATION_LOGS change these (§ Variables).
+  // Query strings are left out of logs and traces: sign-in links, OAuth codes and a run's
+  // forwarded query travel in them, and a kept trace records every request's URL.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "persist": true, "invocation_logs": false },
+    "traces": { "enabled": true, "persist": true },
+  },
+  "triggers": { "crons": ["* * * * *"] },
   "alias": {
     "react-dom/server": "react-dom/server.edge",
   },
@@ -16,6 +27,15 @@
       "database_name": "awaitstep",
       "database_id": "__D1_DATABASE_ID__",
       "migrations_dir": "../../packages/db/drizzle/sqlite",
+    },
+    // The same database, bound again for the self-hosted install's own
+    // tables (Instance settings): their migrations and their own record.
+    {
+      "binding": "INSTANCE_DB",
+      "database_name": "awaitstep",
+      "database_id": "__D1_DATABASE_ID__",
+      "migrations_dir": "../../packages/db/drizzle/self-host/sqlite",
+      "migrations_table": "d1_migrations_instance",
     },
   ],
   "vars": {
@@ -34,28 +54,55 @@
     },
   ],
   "migrations": [{ "new_sqlite_classes": ["Sandbox"], "tag": "v1" }],
+  // Counts every isolate shares: the app's own limiters count in memory, one count per isolate. Each
+  // is optional to the app; without one its in-memory limit stands alone. `namespace_id` is any number
+  // not used by another rate limit on the account.
+  "ratelimits": [
+    // Requests for a sign-in link from one address.
+    { "name": "SIGN_IN_LIMIT", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } },
+    // Sign-in links one caller has mailed to one inbox.
+    {
+      "name": "SIGN_IN_ADDRESS_LIMIT",
+      "namespace_id": "4102",
+      "simple": { "limit": 2, "period": 60 },
+    },
+    // Run deliveries from one deploy (the app's REPORTS_PER_MINUTE).
+    {
+      "name": "RUN_REPORT_LIMIT",
+      "namespace_id": "4103",
+      "simple": { "limit": 3000, "period": 60 },
+    },
+  ],
 
   // ── GitHub Variables → wrangler config (patched by scripts/patch-wrangler-config.mjs) ──
   //
-  //   CF_D1_DATABASE_ID            → d1_databases[0].database_id  (required)
+  //   CF_D1_DATABASE_ID            → d1_databases[*].database_id  (required)
   //   CF_API_WORKER_NAME           → name
   //   CF_APP_NAME                  → vars.APP_NAME
   //   CF_REGISTRY_URL              → vars.REGISTRY_URL
-  //   CF_API_WORKER_URL            → vars.BETTER_AUTH_URL  (auto-set)
+  //   CF_RUN_REPORT_URL            → vars.RUN_REPORT_URL
+  //   CF_PUBLIC_URL                → vars.BETTER_AUTH_URL  (required: the web Worker's address)
   //   CF_COMPATIBILITY_DATE        → compatibility_date
   //   CF_CONTAINER_INSTANCE_TYPE   → containers[0].instance_type
   //   CF_CONTAINER_MAX_INSTANCES   → containers[0].max_instances
+  //   CF_LOGS_PERSIST              → observability.logs.persist  (default true: kept, and billed)
+  //   CF_TRACES_PERSIST            → observability.traces.persist  (default true)
+  //   CF_INVOCATION_LOGS           → observability.logs.invocation_logs  (default false)
 
   // ── GitHub Secrets → Worker secrets (set via `wrangler secret put` in CI) ──
   //
   //   CF_TOKEN_ENCRYPTION_KEY      → TOKEN_ENCRYPTION_KEY   (required, openssl rand -hex 32)
   //   CF_BETTER_AUTH_SECRET        → BETTER_AUTH_SECRET      (required, openssl rand -hex 32)
-  //   (BETTER_AUTH_URL is auto-set to CF_API_WORKER_URL)
-  //   CF_CORS_ORIGIN               → CORS_ORIGIN            (default: derived from web worker URL)
+  //   CF_CORS_ORIGIN               → CORS_ORIGIN            (default: CF_PUBLIC_URL; set on every deploy)
   //   CF_RESEND_API_KEY            → RESEND_API_KEY          (optional, enables magic link emails)
   //   CF_RESEND_FROM_EMAIL         → RESEND_FROM_EMAIL       (optional)
   //   CF_GITHUB_CLIENT_ID          → GITHUB_CLIENT_ID        (optional, GitHub OAuth)
   //   CF_GITHUB_CLIENT_SECRET      → GITHUB_CLIENT_SECRET    (optional, GitHub OAuth)
   //   CF_GOOGLE_CLIENT_ID          → GOOGLE_CLIENT_ID        (optional, Google OAuth)
   //   CF_GOOGLE_CLIENT_SECRET      → GOOGLE_CLIENT_SECRET    (optional, Google OAuth)
+  //   CF_IMAGE_STORE               → IMAGE_STORE             (optional, `s3` keeps photos and logos in R2)
+  //   CF_S3_ENDPOINT               → S3_ENDPOINT             (with s3: https://<account-id>.r2.cloudflarestorage.com)
+  //   CF_S3_BUCKET                 → S3_BUCKET               (with s3)
+  //   CF_S3_ACCESS_KEY_ID          → S3_ACCESS_KEY_ID        (with s3: an R2 API token's access key)
+  //   CF_S3_SECRET_ACCESS_KEY      → S3_SECRET_ACCESS_KEY    (with s3)
 }
