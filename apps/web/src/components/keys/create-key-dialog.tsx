@@ -288,7 +288,7 @@ export function CreateKeyDialog({
       <ModalDialog
         open
         onOpenChange={handleOpenChange}
-        size="xl"
+        size={created ? 'md' : 'xl'}
         leading={
           <Tile tone="warn" size="lg">
             <KeyRound />
@@ -302,13 +302,12 @@ export function CreateKeyDialog({
         {created ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-foreground/90">
-              <strong className="font-semibold">{created.key.name}</strong> is ready. Copy the key
-              below. It won’t be shown again.
+              <strong className="font-semibold">{created.key.name}</strong> is ready.
             </p>
             <SecretReveal
               label="Your API key"
               value={created.secret}
-              warning="Copy it now and store it somewhere safe. This is the only time AwaitStep shows the full key. If you lose it, revoke it and create a new one."
+              warning="Copy it now and store it somewhere safe, this is shown only once."
               onCopied={setCopied}
             >
               <GrantSummary level={created.key.level} value={created.key.permissions} />
