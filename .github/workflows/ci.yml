@@ -98,7 +98,9 @@ jobs:
       - name: Test
         run: pnpm test:ci
 
-  # Auto-pass for registry index and release-please PRs
+  # Auto-pass for registry index and release-please PRs. Those are opened with GITHUB_TOKEN, which
+  # starts no workflows, so their own workflows report `ci` on them; this covers one that a person
+  # reopens or pushes to, which does start this workflow.
   test-skip:
     if: >-
       ${{ github.event.pull_request.head.repo.full_name == github.repository &&

@@ -22,3 +22,36 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # A pull request opened with GITHUB_TOKEN starts no workflows, so the Tests workflow never
+  # reports `ci` on the release pull request, and a required `ci` check would block it for good.
+  # The pull request holds the version bump and the changelog, written from commits that were
+  # tested on their way into main, so `ci` is reported here, on the head of its branch.
+  #
+  # This is a job of its own so that the permission to report a status is held only here, where
+  # nothing runs but gh: not in the job that runs the release-please action.
+  report-ci:
+    needs: release-please
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      # Only a pull request the Actions bot opened from a branch of this repository gets it: a fork
+      # can copy the branch name, and a status on its commit would pass its check. The commit is
+      # read from the branch, not the pull request, which can lag a push by a few seconds.
+      - name: Report ci on the release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branches=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main \
+            --author 'app/github-actions' --label 'autorelease: pending' \
+            --json headRefName,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false and (.headRefName | startswith("release-please--"))) | .headRefName')
+          for branch in $branches; do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq .object.sha)
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=success -f context=ci \
+              -f description='Generated pull request: the test suite does not run' >/dev/null
+            echo "Reported ci on $branch at $sha"
+          done
