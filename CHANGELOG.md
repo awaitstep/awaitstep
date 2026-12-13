@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.1-beta.0](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.0...v2.0.1-beta.0) (2026-12-13)
+
+
+### Bug Fixes
+
+* **provider-cloudflare:** ask the account nothing after a deploy that put nothing on it ([aa8b486](https://github.com/awaitstep/awaitstep/commit/aa8b486640352759d29bb515c8c765049f70869c))
+
 ## [2.0.0-beta.0](https://github.com/awaitstep/awaitstep/compare/v1.4.14...v2.0.0-beta.0) (2026-12-13)
 
 
