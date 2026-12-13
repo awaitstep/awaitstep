@@ -1,0 +1,128 @@
+{
+  "id": "sentry",
+  "name": "Sentry",
+  "category": "Analytics",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/sentry/icon.svg",
+  "tags": ["sentry", "monitoring", "errors", "debugging", "releases"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "issue": {
+      "label": "Issue",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "List Issues",
+            "Get Issue",
+            "Resolve Issue",
+            "List Events",
+            "Create Release",
+            "List Projects",
+            "Get Event",
+            "Update Issue",
+            "List Releases"
+          ],
+          "description": "The Sentry action to perform."
+        },
+        "organization": {
+          "type": "string",
+          "label": "Organization",
+          "required": true,
+          "placeholder": "my-org",
+          "description": "Sentry organization slug."
+        },
+        "project": {
+          "type": "string",
+          "label": "Project",
+          "placeholder": "my-project",
+          "description": "Project slug."
+        },
+        "issueId": {
+          "type": "string",
+          "label": "Issue ID",
+          "description": "Issue ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Issue", "Resolve Issue", "Update Issue"]
+          }
+        },
+        "issueStatus": {
+          "type": "select",
+          "label": "Issue Status",
+          "options": ["resolved", "unresolved", "ignored"],
+          "description": "New issue status.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Issue"]
+          }
+        }
+      }
+    },
+    "release": {
+      "label": "Release",
+      "fields": {
+        "releaseVersion": {
+          "type": "string",
+          "label": "Release Version",
+          "placeholder": "1.0.0",
+          "description": "Release version.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Release"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "authToken": {
+          "type": "secret",
+          "label": "Auth Token",
+          "required": true,
+          "envVarName": "SENTRY_AUTH_TOKEN",
+          "description": "Sentry authentication token."
+        }
+      }
+    },
+    "event": {
+      "label": "Event",
+      "fields": {
+        "eventId": {
+          "type": "string",
+          "label": "Event ID",
+          "description": "Event ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Event"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID"
+    },
+    "status": {
+      "type": "string",
+      "description": "Resource status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Response data"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "2.0.0",
+  "description": "Inspect Sentry issues, events, projects, and releases",
+  "docsUrl": "https://docs.sentry.io/api/"
+}

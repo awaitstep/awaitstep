@@ -1,0 +1,135 @@
+{
+  "id": "lemon-squeezy",
+  "name": "Lemon Squeezy",
+  "category": "Payments",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/lemon-squeezy/icon.svg",
+  "tags": ["lemonsqueezy", "payments", "subscriptions", "digital", "checkout"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "order": {
+      "label": "Order",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "List Orders",
+            "Get Order",
+            "List Customers",
+            "Get Customer",
+            "List Subscriptions",
+            "Get Subscription",
+            "List Products",
+            "Create Checkout"
+          ],
+          "description": "The Lemon Squeezy action to perform."
+        },
+        "orderId": {
+          "type": "string",
+          "label": "Order ID",
+          "description": "Order ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Order"]
+          }
+        },
+        "storeId": {
+          "type": "string",
+          "label": "Store ID",
+          "description": "Store ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Checkout"]
+          }
+        },
+        "variantId": {
+          "type": "string",
+          "label": "Variant ID",
+          "description": "Variant ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Checkout"]
+          }
+        },
+        "checkoutEmail": {
+          "type": "string",
+          "label": "Checkout Email",
+          "description": "Prefilled checkout email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Checkout"]
+          }
+        },
+        "redirectUrl": {
+          "type": "string",
+          "label": "Redirect URL",
+          "description": "URL to redirect after checkout.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Checkout"]
+          }
+        }
+      }
+    },
+    "customer": {
+      "label": "Customer",
+      "fields": {
+        "customerId": {
+          "type": "string",
+          "label": "Customer ID",
+          "description": "Customer ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Customer"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "LEMONSQUEEZY_API_KEY",
+          "description": "Lemon Squeezy API key."
+        }
+      }
+    },
+    "subscription": {
+      "label": "Subscription",
+      "fields": {
+        "subscriptionId": {
+          "type": "string",
+          "label": "Subscription ID",
+          "description": "Subscription ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Subscription"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage Lemon Squeezy orders, subscriptions, products, and checkouts",
+  "docsUrl": "https://docs.lemonsqueezy.com/api"
+}

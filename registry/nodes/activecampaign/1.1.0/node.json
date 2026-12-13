@@ -1,0 +1,189 @@
+{
+  "id": "activecampaign",
+  "name": "ActiveCampaign",
+  "category": "CRM",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/activecampaign/icon.svg",
+  "tags": ["activecampaign", "crm", "email", "marketing", "deals"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "contact": {
+      "label": "Contact",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Contact",
+            "Get Contact",
+            "Update Contact",
+            "List Contacts",
+            "Create Deal",
+            "Update Deal",
+            "List Deals",
+            "Add Tag",
+            "List Tags"
+          ],
+          "description": "The ActiveCampaign action to perform."
+        },
+        "contactId": {
+          "type": "string",
+          "label": "Contact ID",
+          "description": "Contact ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Contact", "Update Contact", "Add Tag"]
+          }
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "contact@example.com",
+          "description": "Contact email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact", "Update Contact"]
+          }
+        },
+        "firstName": {
+          "type": "string",
+          "label": "First Name",
+          "description": "First name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact", "Update Contact"]
+          }
+        },
+        "lastName": {
+          "type": "string",
+          "label": "Last Name",
+          "description": "Last name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact", "Update Contact"]
+          }
+        },
+        "phone": {
+          "type": "string",
+          "label": "Phone",
+          "description": "Phone number.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact", "Update Contact"]
+          }
+        },
+        "tagId": {
+          "type": "string",
+          "label": "Tag ID",
+          "description": "Tag ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Tag"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 20,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "Maximum results to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Contacts", "List Deals", "List Tags"]
+          }
+        }
+      }
+    },
+    "deal": {
+      "label": "Deal",
+      "fields": {
+        "dealTitle": {
+          "type": "string",
+          "label": "Deal Title",
+          "description": "Deal title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "dealValue": {
+          "type": "number",
+          "label": "Deal Value",
+          "description": "Deal value in cents.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "dealPipeline": {
+          "type": "string",
+          "label": "Pipeline ID",
+          "description": "Pipeline ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "dealStage": {
+          "type": "string",
+          "label": "Stage ID",
+          "description": "Stage ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "dealId": {
+          "type": "string",
+          "label": "Deal ID",
+          "description": "Deal ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Deal"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiUrl": {
+          "type": "secret",
+          "label": "API URL",
+          "required": true,
+          "envVarName": "ACTIVECAMPAIGN_API_URL",
+          "description": "ActiveCampaign API URL e.g. \"https://yourorg.api-us1.com\"."
+        },
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "ACTIVECAMPAIGN_API_KEY",
+          "description": "ActiveCampaign API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage contacts, deals, and tags in ActiveCampaign",
+  "docsUrl": "https://developers.activecampaign.com/reference"
+}

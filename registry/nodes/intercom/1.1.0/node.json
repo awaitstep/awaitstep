@@ -1,0 +1,179 @@
+{
+  "id": "intercom",
+  "name": "Intercom",
+  "category": "Customer Support",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/intercom/icon.svg",
+  "tags": ["intercom", "customer-support", "messaging", "contacts"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "contact": {
+      "label": "Contact",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Contact",
+            "Get Contact",
+            "Send Message",
+            "List Conversations",
+            "Reply to Conversation",
+            "List Contacts",
+            "Tag Contact",
+            "Close Conversation",
+            "List Admins"
+          ],
+          "description": "The Intercom action to perform."
+        },
+        "contactId": {
+          "type": "string",
+          "label": "Contact ID",
+          "description": "Contact ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Contact", "Send Message", "Tag Contact"]
+          }
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "description": "Contact email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "description": "Contact name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "role": {
+          "type": "select",
+          "label": "Role",
+          "options": ["user", "lead"],
+          "description": "Contact role.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "tagId": {
+          "type": "string",
+          "label": "Tag ID",
+          "description": "Tag ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Tag Contact"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 20,
+          "validation": {
+            "min": 1,
+            "max": 150
+          },
+          "description": "Maximum contacts.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Contacts"]
+          }
+        }
+      }
+    },
+    "conversation": {
+      "label": "Conversation",
+      "fields": {
+        "conversationId": {
+          "type": "string",
+          "label": "Conversation ID",
+          "description": "Conversation ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Reply to Conversation", "Close Conversation"]
+          }
+        },
+        "messageType": {
+          "type": "select",
+          "label": "Message Type",
+          "options": ["inapp", "email"],
+          "description": "Message type.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message"]
+          }
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "description": "Message subject.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message"]
+          }
+        },
+        "body": {
+          "type": "textarea",
+          "label": "Body",
+          "description": "Message or reply body.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message", "Reply to Conversation"]
+          }
+        },
+        "adminId": {
+          "type": "string",
+          "label": "Admin ID",
+          "description": "Admin ID. Required for: Send Message, Reply to Conversation.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message", "Reply to Conversation", "Close Conversation"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "INTERCOM_ACCESS_TOKEN",
+          "description": "Intercom access token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID",
+      "nullable": true
+    },
+    "type": {
+      "type": "string",
+      "description": "Resource type"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage Intercom contacts and conversations",
+  "docsUrl": "https://developers.intercom.com/docs/build-an-integration/learn-more/rest-apis/"
+}

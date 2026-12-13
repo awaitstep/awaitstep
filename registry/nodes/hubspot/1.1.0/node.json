@@ -1,0 +1,179 @@
+{
+  "id": "hubspot",
+  "name": "HubSpot",
+  "category": "Data",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/hubspot/icon.svg",
+  "tags": ["hubspot", "crm", "contacts", "deals", "marketing"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "contact": {
+      "label": "Contact",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Contact",
+            "Get Contact",
+            "Update Contact",
+            "Search Contacts",
+            "Delete Contact",
+            "List Contacts",
+            "Create Deal"
+          ],
+          "description": "The HubSpot CRM action to perform."
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "contact@example.com",
+          "description": "Contact email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "firstName": {
+          "type": "string",
+          "label": "First Name",
+          "description": "Contact first name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "lastName": {
+          "type": "string",
+          "label": "Last Name",
+          "description": "Contact last name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "contactId": {
+          "type": "string",
+          "label": "Contact ID",
+          "description": "HubSpot contact ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Contact", "Update Contact", "Delete Contact"]
+          }
+        },
+        "properties": {
+          "type": "json",
+          "label": "Properties",
+          "description": "Contact properties object.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Contact"]
+          }
+        },
+        "query": {
+          "type": "string",
+          "label": "Query",
+          "description": "Search query string.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Contacts"]
+          }
+        },
+        "searchFilters": {
+          "type": "json",
+          "label": "Search Filters",
+          "description": "Filter groups for advanced search.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Contacts"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 20,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "Maximum contacts to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Contacts"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "HUBSPOT_ACCESS_TOKEN",
+          "description": "HubSpot private app access token."
+        }
+      }
+    },
+    "deal": {
+      "label": "Deal",
+      "fields": {
+        "dealName": {
+          "type": "string",
+          "label": "Deal Name",
+          "description": "Deal name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal"]
+          }
+        },
+        "dealAmount": {
+          "type": "number",
+          "label": "Deal Amount",
+          "description": "Deal amount.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal"]
+          }
+        },
+        "dealStage": {
+          "type": "string",
+          "label": "Deal Stage",
+          "description": "Deal stage ID or name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Contact ID",
+      "nullable": true
+    },
+    "properties": {
+      "type": "object",
+      "description": "Contact properties",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage HubSpot contacts and deals",
+  "docsUrl": "https://developers.hubspot.com/docs/api/overview"
+}

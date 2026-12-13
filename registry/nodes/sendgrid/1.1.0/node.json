@@ -1,0 +1,143 @@
+{
+  "id": "sendgrid",
+  "name": "SendGrid",
+  "category": "Email",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/sendgrid/icon.svg",
+  "tags": ["sendgrid", "email", "transactional", "templates", "stats"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "email": {
+      "label": "Email",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Send Email",
+            "Send Multiple",
+            "Send Template Email",
+            "Get Stats",
+            "List Templates"
+          ],
+          "description": "The SendGrid API action to perform."
+        },
+        "from": {
+          "type": "string",
+          "label": "From",
+          "placeholder": "sender@example.com",
+          "description": "Sender email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email", "Send Multiple", "Send Template Email"]
+          }
+        },
+        "to": {
+          "type": "string",
+          "label": "To",
+          "placeholder": "recipient@example.com",
+          "description": "Recipient email address(es), comma-separated."
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "description": "Email subject line.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email", "Send Multiple", "Send Template Email"]
+          }
+        },
+        "html": {
+          "type": "code",
+          "label": "HTML Body",
+          "description": "HTML email body.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email", "Send Multiple"]
+          }
+        },
+        "templateId": {
+          "type": "string",
+          "label": "Template ID",
+          "placeholder": "d-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "description": "SendGrid dynamic template ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Template Email"]
+          }
+        },
+        "dynamicTemplateData": {
+          "type": "json",
+          "label": "Dynamic Template Data",
+          "description": "Key-value pairs for template variables.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Template Email"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "SENDGRID_API_KEY",
+          "description": "SendGrid API key."
+        }
+      }
+    },
+    "stats": {
+      "label": "Stats",
+      "fields": {
+        "startDate": {
+          "type": "string",
+          "required": true,
+          "label": "Start Date",
+          "placeholder": "2026-11-01",
+          "description": "Stats start date (YYYY-MM-DD).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Stats"]
+          }
+        },
+        "endDate": {
+          "type": "string",
+          "label": "End Date",
+          "placeholder": "2026-11-12",
+          "description": "Stats end date (YYYY-MM-DD).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Stats"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "statusCode": {
+      "type": "number",
+      "description": "HTTP status code from SendGrid"
+    },
+    "success": {
+      "type": "boolean",
+      "description": "Whether the email was accepted"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full response information"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Send email, inspect stats, and list templates in SendGrid",
+  "docsUrl": "https://www.twilio.com/docs/sendgrid/api-reference"
+}

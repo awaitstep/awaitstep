@@ -1,0 +1,121 @@
+{
+  "id": "airtable",
+  "name": "Airtable",
+  "category": "Database",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/airtable/icon.svg",
+  "tags": ["airtable", "database", "records", "spreadsheet", "bases"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "records": {
+      "label": "Records",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Record",
+            "Get Record",
+            "Update Record",
+            "List Records",
+            "Delete Record",
+            "List Bases",
+            "Get Base Schema"
+          ],
+          "description": "The Airtable API action to perform."
+        },
+        "baseId": {
+          "type": "string",
+          "label": "Base ID",
+          "required": true,
+          "placeholder": "appXXXXXXXXXXXXXX",
+          "description": "Airtable base ID."
+        },
+        "tableId": {
+          "type": "string",
+          "label": "Table ID",
+          "required": true,
+          "placeholder": "tblXXXXXXXXXXXXXX",
+          "description": "Airtable table ID or name."
+        },
+        "recordId": {
+          "type": "string",
+          "label": "Record ID",
+          "placeholder": "recXXXXXXXXXXXXXX",
+          "description": "Airtable record ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Record", "Update Record", "Delete Record"]
+          }
+        },
+        "fields": {
+          "type": "json",
+          "label": "Fields",
+          "description": "Record fields as key-value pairs.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Record", "Update Record"]
+          }
+        },
+        "filterFormula": {
+          "type": "string",
+          "label": "Filter Formula",
+          "placeholder": "{Status} = 'Active'",
+          "description": "Airtable formula to filter records.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Records"]
+          }
+        },
+        "maxRecords": {
+          "type": "number",
+          "label": "Max Records",
+          "default": 100,
+          "description": "Maximum number of records to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Records"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "AIRTABLE_API_KEY",
+          "description": "Airtable personal access token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Record ID",
+      "nullable": true
+    },
+    "fields": {
+      "type": "object",
+      "description": "Record fields",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Create, read, update, delete, and inspect Airtable records and bases",
+  "docsUrl": "https://airtable.com/developers/web/api/introduction"
+}

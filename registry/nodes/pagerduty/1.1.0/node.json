@@ -1,0 +1,129 @@
+{
+  "id": "pagerduty",
+  "name": "PagerDuty",
+  "category": "Notifications",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/pagerduty/icon.svg",
+  "tags": ["pagerduty", "incidents", "alerting", "oncall", "services"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "incident": {
+      "label": "Incident",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Trigger Incident",
+            "Acknowledge Incident",
+            "Resolve Incident",
+            "List Incidents",
+            "Create Incident",
+            "List Services",
+            "List Schedules",
+            "Get Incident"
+          ],
+          "description": "The PagerDuty action to perform."
+        },
+        "incidentId": {
+          "type": "string",
+          "label": "Incident ID",
+          "description": "Incident ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Acknowledge Incident", "Resolve Incident", "Get Incident"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "placeholder": "Server is down",
+          "description": "Incident title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Trigger Incident", "Create Incident"]
+          }
+        },
+        "description": {
+          "type": "textarea",
+          "label": "Description",
+          "description": "Incident description.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Trigger Incident", "Create Incident"]
+          }
+        },
+        "severity": {
+          "type": "select",
+          "label": "Severity",
+          "options": ["critical", "error", "warning", "info"],
+          "description": "Severity level.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Trigger Incident"]
+          }
+        },
+        "serviceId": {
+          "type": "string",
+          "label": "Service ID",
+          "description": "Service ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Trigger Incident", "Create Incident"]
+          }
+        },
+        "userEmail": {
+          "type": "string",
+          "label": "User Email",
+          "placeholder": "user@example.com",
+          "description": "Email of user performing action."
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "routingKey": {
+          "type": "secret",
+          "label": "Routing Key",
+          "envVarName": "PAGERDUTY_ROUTING_KEY",
+          "description": "Events API routing key.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Trigger Incident"]
+          }
+        },
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "PAGERDUTY_API_KEY",
+          "description": "PagerDuty REST API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Incident ID"
+    },
+    "status": {
+      "type": "string",
+      "description": "Incident status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Response data"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Trigger and manage PagerDuty incidents and inspect services and schedules",
+  "docsUrl": "https://developer.pagerduty.com/api-reference/"
+}

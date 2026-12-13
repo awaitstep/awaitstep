@@ -1,0 +1,105 @@
+{
+  "id": "anthropic",
+  "name": "Anthropic",
+  "category": "AI",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/anthropic/icon.svg",
+  "tags": ["anthropic", "ai", "claude", "llm"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Chat Completion", "Count Tokens"],
+          "description": "The Anthropic API action to perform."
+        },
+        "model": {
+          "type": "select",
+          "label": "Model",
+          "options": [
+            "claude-sonnet-5-5",
+            "claude-opus-5-5",
+            "claude-haiku-5-5",
+            "claude-fable-5-2"
+          ],
+          "description": "Anthropic model to use.",
+          "default": "claude-sonnet-5-5"
+        },
+        "systemPrompt": {
+          "type": "string",
+          "label": "System Prompt",
+          "description": "System message for the conversation.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        },
+        "userMessage": {
+          "type": "string",
+          "label": "User Message",
+          "required": true,
+          "description": "User message content."
+        },
+        "temperature": {
+          "type": "number",
+          "label": "Temperature",
+          "default": 1,
+          "description": "Sampling temperature (0-1).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        },
+        "maxTokens": {
+          "type": "number",
+          "label": "Max Tokens",
+          "default": 1024,
+          "description": "Maximum tokens in the response.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "ANTHROPIC_API_KEY",
+          "description": "Anthropic API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "result": {
+      "type": "string",
+      "description": "Generated text content"
+    },
+    "usage": {
+      "type": "object",
+      "description": "Token usage information",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "60 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Generate text and count tokens with current Claude models",
+  "docsUrl": "https://platform.claude.com/docs/en/api/messages"
+}

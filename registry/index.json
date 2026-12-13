@@ -1,118 +1,160 @@
 {
   "version": 1,
-  "generatedAt": "2026-04-25T09:04:57.389Z",
+  "generatedAt": "2026-12-13T12:40:43.821Z",
   "nodes": [
     {
       "id": "activecampaign",
       "name": "ActiveCampaign",
-      "description": "Manage contacts and deals in ActiveCampaign",
+      "description": "Manage contacts, deals, and tags in ActiveCampaign",
       "category": "CRM",
-      "tags": ["activecampaign", "crm", "email", "marketing"],
+      "tags": ["activecampaign", "crm", "email", "marketing", "deals"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/activecampaign/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:ce51e8298fc0244113627ca4f7f2937b185d686e1c01d38e71db05e21c350c5c",
+          "checksum": "sha256:804d6b82093305efc608e0489b64089f36f1abd3464c9679befa6b856c05b2ce",
+          "stableChecksum": "sha256:f76f77e2516b210bf9b0836ec5e493164a9719207d4f9158c48b2bc26404bc88",
           "publishedAt": "2026-04-25T09:04:57.350Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:3d604aefb7f7aec9a3ae8b120fe00be3beb1c23399475c74bd635f9cba691933",
+          "stableChecksum": "sha256:eed8fbb6b4a4da45700f0ac1a74246a6d1c5b24201a93bdc75a8c6aceb6fb88b",
+          "publishedAt": "2026-12-13T12:40:43.713Z"
         }
       ]
     },
     {
       "id": "airtable",
       "name": "Airtable",
-      "description": "Create, read, update, and list records in Airtable bases",
+      "description": "Create, read, update, delete, and inspect Airtable records and bases",
       "category": "Database",
-      "tags": ["airtable", "database", "records", "spreadsheet"],
+      "tags": ["airtable", "database", "records", "spreadsheet", "bases"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/airtable/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:8e791b2b8f8d53f6b5c31b82aee28c8bb82e5bae8b97ab184152f033427e2a7d",
+          "checksum": "sha256:8695d50aaff7ae32fc330bac90dea811c0e345b61ead232ecabd838fdae11264",
+          "stableChecksum": "sha256:5df5cbcdd9324e3b0d9956d84f9be9d64ba24fed30a4a614fa5db9171faf48be",
           "publishedAt": "2026-04-25T09:04:57.352Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:10c0a005f402e56e815613ccd0b097ac278e7bcae82540bc0d97fa0571a93c97",
+          "stableChecksum": "sha256:9e9d897a0fd892307f5030421cb2772b975e04e6b2d9105aed7655c2c899432a",
+          "publishedAt": "2026-12-13T12:40:43.724Z"
         }
       ]
     },
     {
       "id": "anthropic",
       "name": "Anthropic",
-      "description": "Generate text with Anthropic Claude models via the Messages API",
+      "description": "Generate text and count tokens with current Claude models",
       "category": "AI",
       "tags": ["anthropic", "ai", "claude", "llm"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/anthropic/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:1ce53db93a53b933522485cf8e1c45ffb098925a84fbfb6ac288f83ff2205e93",
+          "checksum": "sha256:ce6bb434a5261127f4e20c61cbaee831d3657e9ac26685bb6b4697df46f85e1f",
+          "stableChecksum": "sha256:3e0da8e3b19e3b641d9c873bc05755628e4c64ef507752bef08304494f518208",
           "publishedAt": "2026-04-25T09:04:57.353Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:ebc9a3be8594a192dd10205c9a0298b0d9b5b3cb8ce21c3f4f30311cc1f8be36",
+          "stableChecksum": "sha256:6f4202073403078f01a27fa4467b5dd306977fd7efe535925d480a194e28ce8e",
+          "publishedAt": "2026-12-13T12:40:43.728Z"
         }
       ]
     },
     {
       "id": "asana",
       "name": "Asana",
-      "description": "Create, read, update, and manage tasks in Asana",
+      "description": "Manage Asana tasks, comments, and projects",
       "category": "Project Management",
-      "tags": ["asana", "project-management", "tasks"],
+      "tags": ["asana", "project-management", "tasks", "projects"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/asana/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:f1f35e53aa886a3177520fb35a9208d117bb56e3961c36c44203402842f663c4",
+          "checksum": "sha256:230193e14e74a7fcd764908abc212a2bffc7edf538fa716f22b0aef6062edfe1",
+          "stableChecksum": "sha256:44cdb876f02517464b2332e0af3cad9501e67928259dcd1fe0d47cde88d55595",
           "publishedAt": "2026-04-25T09:04:57.354Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:af272b7973e2e97b24ac3accf7bd6a3a90dc11951c91711fd71c325310b240a0",
+          "stableChecksum": "sha256:fde0c6bd0c595b10af2f35169a61db9e7d33d464976087f41020227037823957",
+          "publishedAt": "2026-12-13T12:40:43.732Z"
         }
       ]
     },
     {
       "id": "convertkit",
       "name": "Kit (ConvertKit)",
-      "description": "Manage subscribers and tags in Kit (formerly ConvertKit)",
+      "description": "Manage Kit subscribers, tags, sequences, and forms",
       "category": "Email",
-      "tags": ["convertkit", "kit", "email", "marketing", "creators"],
+      "tags": ["convertkit", "kit", "email", "marketing", "creators", "subscribers"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/convertkit/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:9b4ed93a23f818e76ac8054127496d48b1103cda77c882db5e0441ca941c76a6",
+          "checksum": "sha256:a328810aa34a00ffa1d813ebda9c2f182b4551d9805c6706f01902e2617b3747",
+          "stableChecksum": "sha256:75d93c29c471f9d807c1bff9dc4f5f30f9f696ab37e5e8424f70ff732479a9f7",
           "publishedAt": "2026-04-25T09:04:57.355Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:3c92586375313c49d1344977269ca37b4f26a204ab7f216967611983f44be3d3",
+          "stableChecksum": "sha256:2e9a20c5484b6941e65ded0cc14506c2320c6b49997679ace83b7db3692526d0",
+          "publishedAt": "2026-12-13T12:40:43.734Z"
         }
       ]
     },
     {
       "id": "datadog",
       "name": "Datadog",
-      "description": "Submit metrics, create events, and send logs to Datadog",
+      "description": "Submit metrics and logs and query Datadog monitors and events",
       "category": "Analytics",
-      "tags": ["datadog", "monitoring", "metrics", "logs"],
+      "tags": ["datadog", "monitoring", "metrics", "logs", "events"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/datadog/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:dd62bb05df5c21918a2ffbac0e46627c84870e08bd4e98b7fd40a8d4eb2280ab",
+          "checksum": "sha256:c8c0cfd3f5e20e60dac45db9676c3e23fb67bc79a24e10d43df73a9ffa548207",
+          "stableChecksum": "sha256:bf95905a4d4ca181f1c1a73eb5d95317c86fe1c40328ab917b016f345cf5b687",
           "publishedAt": "2026-04-25T09:04:57.356Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:77eaa3dbf0b99c7ec6cc2314cbc499dd8c4e93e2ba0ae09ada1a6b1c7a79a3c5",
+          "stableChecksum": "sha256:4ef6a63957256883f34b599aa47c030dd678eed5565481bca779214f261fac6b",
+          "publishedAt": "2026-12-13T12:40:43.737Z"
         }
       ]
     },
@@ -126,744 +168,1019 @@
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.1",
+      "latest": "1.0.2",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:25f685474a4acdbd7b2895742e631efa9c5ea6c9330100e13617ce182d8b622e",
+          "checksum": "sha256:417761a3230de20d400fce75e1afe81c750370d349060b2102da711109c2365a",
+          "stableChecksum": "sha256:9902d155c3d548f85c398e190f16eccbc4c8e6e2d37ce281f44cfec6e9d03e7b",
           "publishedAt": "2026-04-25T09:04:57.358Z"
         },
         {
           "version": "1.0.1",
-          "checksum": "sha256:1106a800fefcfd683645aaf3b97ba4203e708664b3d4033217b6d9d042e04a4b",
+          "checksum": "sha256:a5cc0d58dca447cab89614d8a286bdbbec4a7c9fefe1541b3286a7f2e93105ff",
+          "stableChecksum": "sha256:c71a9b93aea4ee1c867e823565a831c5c45a9c3d500d152b088187661f954a43",
           "publishedAt": "2026-04-25T09:04:57.359Z"
+        },
+        {
+          "version": "1.0.2",
+          "checksum": "sha256:7d3cf76febfff05680c7382e627b45c0605731c3259e72e57ab592962b5b4182",
+          "stableChecksum": "sha256:6204a5b116f3a28f02f0d05671e4187774e13555ad7d64ce362ffa55c54eb2a3",
+          "publishedAt": "2026-12-13T12:40:43.739Z"
         }
       ]
     },
     {
       "id": "discord",
       "name": "Discord",
-      "description": "Send, edit, and delete messages via Discord webhooks and bot API",
+      "description": "Send Discord messages, reactions, threads, and inspect channels",
       "category": "Messaging",
-      "tags": ["discord", "messaging", "webhooks", "bot"],
+      "tags": ["discord", "messaging", "webhooks", "bot", "threads"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/discord/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:d1136f59331ba68da72576051ee270db326e15a4b5f11fadefba737ac2dccf29",
+          "checksum": "sha256:6607df51882216ce7525efe374ecf454bf1b42555b0b66794a1748c24eb67c16",
+          "stableChecksum": "sha256:ad3a6b71fa5cebf219bc401a998e39bb31a8f597dd9ab53fe7e7be72044eb689",
           "publishedAt": "2026-04-25T09:04:57.360Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:f87f159f2d6cd2244df0ddae78c70636694b073d27a9bd90e5ebab72ca203ae9",
+          "stableChecksum": "sha256:357dadac57b5512579b4cd6123c49218bbc26587a9b09201ff086ca0115f8fb2",
+          "publishedAt": "2026-12-13T12:40:43.743Z"
         }
       ]
     },
     {
       "id": "elevenlabs",
       "name": "ElevenLabs",
-      "description": "Convert text to speech and manage voices with ElevenLabs",
+      "description": "Generate speech and sound effects with Eleven v4 and the current voices API",
       "category": "AI",
-      "tags": ["elevenlabs", "ai", "tts", "speech", "audio"],
+      "tags": ["elevenlabs", "ai", "tts", "speech", "audio", "sound-effects"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/elevenlabs/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:30536f7108cb98f0442d835245fe0458b890f3cdfe0043a817659a5d524c7936",
+          "checksum": "sha256:e77d0df8c323272be59274b1f8652c94992e493d56658d05a8e51084f0df63ad",
+          "stableChecksum": "sha256:e31b4ac74514788c9b55698f1c72ac91f222566081209c3179d92cf879ccafa1",
           "publishedAt": "2026-04-25T09:04:57.361Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:23436354c52b57c3b20fa6e2821f8d372b5a81442362bc880d014e074546d81e",
+          "stableChecksum": "sha256:98afa72b1fc833ee890c83b70550124f360fb394b3e4d1218349aad9deaaf784",
+          "publishedAt": "2026-12-13T12:40:43.745Z"
         }
       ]
     },
     {
       "id": "firebase-firestore",
       "name": "Firebase Firestore",
-      "description": "Create, read, update, delete, and query documents in Firebase Firestore",
+      "description": "Read and write Firestore documents with explicit query value types",
       "category": "Database",
       "tags": ["firebase", "firestore", "database", "google"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/firebase-firestore/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:033fe5f2d7325402e217cd2259688ab27ac405aa7ed6f07b1bf0862bd2361338",
+          "checksum": "sha256:f4afa461b63faf1dd2d835fcda40d21c0dc39dcaa86621324565090e5adb83a0",
+          "stableChecksum": "sha256:a871dc713fb01e6da38c5a661763374eed470aad8efa8e2ad20653e26e393075",
           "publishedAt": "2026-04-25T09:04:57.362Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:ef9a6b701238171d025da84f8fbc2bd6b4b878702a5ea875ecd9f2d635d1a9a3",
+          "stableChecksum": "sha256:c48a35d675b17a27380676b44892771d1683256f232b3258236bd24be99d10cc",
+          "publishedAt": "2026-12-13T12:40:43.748Z"
         }
       ]
     },
     {
       "id": "github",
       "name": "GitHub",
-      "description": "Interact with GitHub issues and comments via the REST API",
+      "description": "Work with GitHub issues, pull requests, comments, and repositories",
       "category": "Utilities",
-      "tags": ["github", "issues", "comments", "repositories"],
+      "tags": ["github", "issues", "pull-requests", "repositories", "developer-tools"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/github/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:6565670d3ab9792527b910a629ea7abf18791f03f6bd39ff856847e4e778886e",
+          "checksum": "sha256:a64fdf858efaf6fdd1587e479757c4324416968dcd82ece8fbac7827d7943ad7",
+          "stableChecksum": "sha256:afcb8d4750d71990a3f34dbf13b844b8061450c53845b0b0fec50615e9fb39f9",
           "publishedAt": "2026-04-25T09:04:57.362Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:e75f9e94e5f476e8e3ae65ca81ad7d65762e6d2192c281a3d374c408384cc036",
+          "stableChecksum": "sha256:e313dd6b7f9f223598e17f58be0c4b4215aef466835cd0ea3ca2f5c0533474cf",
+          "publishedAt": "2026-12-13T12:40:43.753Z"
         }
       ]
     },
     {
       "id": "google-calendar",
       "name": "Google Calendar",
-      "description": "Create, read, update, and delete Google Calendar events",
+      "description": "Create and manage Google Calendar events and list calendars",
       "category": "Scheduling",
       "tags": ["google", "calendar", "events", "scheduling"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/google-calendar/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:21f3ecb193d82838925bd99b8d942e2324103e86f4f79820b1680bb648ca8557",
+          "checksum": "sha256:47680a232e1bc8a5a994fdb6bf644f18acc82bcda20a1b8da8ce3b5fbc6a680c",
+          "stableChecksum": "sha256:1f136109fb3c3fa750b89a78f88ee0bdf58168937a4221bd704663e5691674c0",
           "publishedAt": "2026-04-25T09:04:57.363Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:33eb66c23cd97faf87c3fb3e80ea6d44123f8dc4b5900534a88b428d148b3ad8",
+          "stableChecksum": "sha256:d30983ec89ebe0691e3f413452ea666cef38450499bfa761a555fdbd5748518c",
+          "publishedAt": "2026-12-13T12:40:43.755Z"
         }
       ]
     },
     {
       "id": "google-gemini",
       "name": "Google Gemini",
-      "description": "Generate content, extract structured JSON, embed text, search the web, and count tokens with Google Gemini",
+      "description": "Generate content, JSON, embeddings, and grounded answers with Gemini 3",
       "category": "AI",
       "tags": ["google", "gemini", "ai", "llm", "embedding", "search"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/google-gemini/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.1",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:8b362a62fd117d46b3a54ecf35726c316fffca9d4b109681daac9bdc91dacda0",
+          "checksum": "sha256:a7a1eb314a7a7d3c04940eca1c10001b0b08bcf10f791f3f9782b90c002586e1",
+          "stableChecksum": "sha256:b5018d1174849a712b29365466b60dd87ce013269933a90e66650a0398f417d8",
           "publishedAt": "2026-04-25T09:04:57.365Z"
         },
         {
           "version": "1.0.1",
-          "checksum": "sha256:f0e26108bd6a688c547f97bfa86346a16e5efbb83d072483fcc42bb77c9b6a2e",
+          "checksum": "sha256:309067f9012b7557c39ad764a19368a0eaadd1be51403942730bbe9d3496437c",
+          "stableChecksum": "sha256:4c8569bfc80b768d829928a99a9755862af28e8b548bb8f333b66e99509952c4",
           "publishedAt": "2026-04-25T09:04:57.366Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:d84b33d8848c97dc1bb062c22b33479c53d08aaba12495ff1aa1f9a9b21843bb",
+          "stableChecksum": "sha256:260da921aaf9dbc424b2206655bada5a3d6d263a829b0c8060ce6231f37d4dc4",
+          "publishedAt": "2026-12-13T12:40:43.759Z"
         }
       ]
     },
     {
       "id": "google-sheets",
       "name": "Google Sheets",
-      "description": "Read, append, update, and clear data in Google Sheets",
+      "description": "Read and write Google Sheets values and manage sheet structure",
       "category": "Data",
-      "tags": ["google", "sheets", "spreadsheet", "data"],
+      "tags": ["google", "sheets", "spreadsheet", "data", "batch-update"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/google-sheets/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:eded5de264a31c2878a6ade82a8df54f6ae85191f73575e18b8376934dcf1dbf",
+          "checksum": "sha256:5198739ca1651230f36433387dd4f46615720cb2ae3f612e7e7590277f79910a",
+          "stableChecksum": "sha256:f2690baf6d85b71b2a068112f95748ced559c34cef7a7683c4c3bbb298a1e3b8",
           "publishedAt": "2026-04-25T09:04:57.366Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:8ab845a718d28d4372d168e965c892c2f156a0d5127bc3ce7d7b072382ee0f0c",
+          "stableChecksum": "sha256:60afbf488bdd3319223c5a472a12bf369bebf011605677137cb6c1ee205d516e",
+          "publishedAt": "2026-12-13T12:40:43.762Z"
         }
       ]
     },
     {
       "id": "hubspot",
       "name": "HubSpot",
-      "description": "Manage contacts in HubSpot CRM via the v3 API",
+      "description": "Manage HubSpot contacts and deals",
       "category": "Data",
-      "tags": ["hubspot", "crm", "contacts", "sales"],
+      "tags": ["hubspot", "crm", "contacts", "deals", "marketing"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/hubspot/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:f669a6689ddbe26e2130485f69aa70c37bb5d0d24b9304797fd60488a828e2a6",
+          "checksum": "sha256:d06511aff0e41655b414d30b79da07a2bf5bb926e57e75a6296fbfd2d29181c9",
+          "stableChecksum": "sha256:6f9d0a3e33bae58ee9c3f90b7d9a86a8c425cb15cfd3306b91b4f0e26cc557f1",
           "publishedAt": "2026-04-25T09:04:57.367Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:c919a61a8a56d989e5c14d77dc22c692a47b1a2682af78d83313e2605340a879",
+          "stableChecksum": "sha256:e112029fa6433a0911238f9918633e4e777da47b985e5688ddef56c189cdb4c8",
+          "publishedAt": "2026-12-13T12:40:43.765Z"
         }
       ]
     },
     {
       "id": "intercom",
       "name": "Intercom",
-      "description": "Manage contacts, messages, and conversations in Intercom",
+      "description": "Manage Intercom contacts and conversations",
       "category": "Customer Support",
-      "tags": ["intercom", "support", "messaging", "crm"],
+      "tags": ["intercom", "customer-support", "messaging", "contacts"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/intercom/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:e8cdde53f10c19fd92553630026d2320f2fc99cb2c63bba24ecd7a82689834eb",
+          "checksum": "sha256:91fce6c0095511c51309496500ee30920a0e054dd17aed57108d8382ba91afbd",
+          "stableChecksum": "sha256:39be2d55498faf0c7df8dbffc813c58ea5663fc6f6af0dd0a1c49285485bb71d",
           "publishedAt": "2026-04-25T09:04:57.368Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:f365d3356ff3680977d6e48f607c743abe36a7fcaa0592c4d66a0ffec1064066",
+          "stableChecksum": "sha256:236d657fe12f76b05d3322b5ed2478b352a573be2ef06b01590f500c4c6265af",
+          "publishedAt": "2026-12-13T12:40:43.768Z"
         }
       ]
     },
     {
       "id": "jira",
       "name": "Jira",
-      "description": "Create and manage issues, comments, and transitions in Jira",
+      "description": "Manage Jira issues, comments, transitions, and projects",
       "category": "Utilities",
       "tags": ["jira", "issues", "project-management", "atlassian"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/jira/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:bc6319ba59926709c4b8369a6e35f9dbfbb91cb1d1f3f35f7e64769c92815174",
+          "checksum": "sha256:5f36cb29eeb842cda5d82cc12289e3c7a18752a9fb7e44b1b4d7ce6e1a29005f",
+          "stableChecksum": "sha256:f3d7c8fd57ffb20538a1ec613162edcb542f7626c1df2a867c272be92d969fe6",
           "publishedAt": "2026-04-25T09:04:57.369Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:3f487b1d8f71587148b4776a6e0c3d1024678e68ba8fb202937c4e72d1165a23",
+          "stableChecksum": "sha256:c8c234fba60dc5be802a2ef6374da43a496dd85943de0e51353f873f584b6441",
+          "publishedAt": "2026-12-13T12:40:43.772Z"
         }
       ]
     },
     {
       "id": "lemon-squeezy",
       "name": "Lemon Squeezy",
-      "description": "List orders, customers, and subscriptions in Lemon Squeezy",
+      "description": "Manage Lemon Squeezy orders, subscriptions, products, and checkouts",
       "category": "Payments",
-      "tags": ["lemonsqueezy", "payments", "subscriptions", "digital"],
+      "tags": ["lemonsqueezy", "payments", "subscriptions", "digital", "checkout"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/lemon-squeezy/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:506a9605bc7f03bd343aeaa2fcb1b46ecf2caaf1771ca40c4bfef83a2dc7030e",
+          "checksum": "sha256:1f2a7b4aad8a40098e80d5c6da0696cc274a783561a1ae3d5b62289970fbf72d",
+          "stableChecksum": "sha256:01634e96c771b679b8a93bdba3044fe2f69b3ed4b5383586d5466412d852f4a0",
           "publishedAt": "2026-04-25T09:04:57.369Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:6967db282c145bc3c5653c60df5440193bb9ec88af6a57a4ff1fd711c484cb68",
+          "stableChecksum": "sha256:278eb1ae42e8b19620ba824372a97a00b8e0a64bc401e9a692fa3c0d3cb50c24",
+          "publishedAt": "2026-12-13T12:40:43.773Z"
         }
       ]
     },
     {
       "id": "linear",
       "name": "Linear",
-      "description": "Create, read, update, and list issues in Linear via GraphQL",
+      "description": "Manage Linear issues, comments, teams, and projects",
       "category": "Utilities",
       "tags": ["linear", "issues", "project-management", "graphql"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/linear/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:52b0e6302f522847bc5fa335ad3db9b0ef47a5756091cc315d7b0de55cbf5e91",
+          "checksum": "sha256:426c14d94bb7ae246dddf0b09713baf4da34c9063323a892f92337646ac1b97b",
+          "stableChecksum": "sha256:5e979a1b46e3dc43b36c60c03be891a694845a71585704e0f0a66668af2835f6",
           "publishedAt": "2026-04-25T09:04:57.370Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:8c4d303f952b6d5200d338e55ddccf4986baf415274bb284df17ce168f497dc6",
+          "stableChecksum": "sha256:5d89f984d3f7166dce969b4b36cc751f9f7facfa784e9dcca88ab98199d986a9",
+          "publishedAt": "2026-12-13T12:40:43.776Z"
         }
       ]
     },
     {
       "id": "mailchimp",
       "name": "Mailchimp",
-      "description": "Manage subscribers and campaigns in Mailchimp",
+      "description": "Manage audiences, subscribers, tags, and campaigns in Mailchimp",
       "category": "Email",
-      "tags": ["mailchimp", "email", "marketing", "newsletter"],
+      "tags": ["mailchimp", "email", "marketing", "newsletter", "audience"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/mailchimp/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:445969828666742ba9ad7b1cc097cf1a26bc28a0c099e910441cdcee03c4d4a4",
+          "checksum": "sha256:ca7988b7cfed0bcfc26c5d9d30bb8ab6c404dcd525418914f337e7420a95d13a",
+          "stableChecksum": "sha256:308eb9fc396f90f70ee2a0ce7b6c6dbb21312a38b668d39d048698a72ff3f3d9",
           "publishedAt": "2026-04-25T09:04:57.370Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:46fe292ad4d6ca80be7bac39dfbdca4dcc8fe58ea34e6356c2cb9fe90b0268f7",
+          "stableChecksum": "sha256:69a375ff5671cbb01962c064eb68bc74faa800ac49d422e956c3032a97c9f297",
+          "publishedAt": "2026-12-13T12:40:43.778Z"
         }
       ]
     },
     {
       "id": "microsoft-teams",
       "name": "Microsoft Teams",
-      "description": "Send messages and manage channels in Microsoft Teams",
+      "description": "Send Teams messages through Workflows webhooks or Microsoft Graph",
       "category": "Messaging",
-      "tags": ["microsoft", "teams", "messaging", "chat"],
+      "tags": ["microsoft", "teams", "messaging", "chat", "workflows"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/microsoft-teams/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:c4ef1a554c705a0ed67a59ae2db61425feb9bd19513dc35aed93d335bfa745fc",
+          "checksum": "sha256:c1841ed087b7241bf91c6c1af83a5bfc87d4caf6fc700728c285ae4b1ab9e082",
+          "stableChecksum": "sha256:1c25b682be092135011a1a8f77298ba1f521c9229b023720ee628549977802f9",
           "publishedAt": "2026-04-25T09:04:57.371Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:4d210c98683fb13a84dc62952afbbeda63f5dac14a7af7537d64db0a29a0c71d",
+          "stableChecksum": "sha256:cc3e5c170099386d235a05056877ec21a2001c874b6b4f07f24fd855a8e89e5d",
+          "publishedAt": "2026-12-13T12:40:43.780Z"
         }
       ]
     },
     {
       "id": "monday",
       "name": "Monday.com",
-      "description": "Create, read, update, and manage items in Monday.com boards",
+      "description": "Manage monday.com items, boards, and updates",
       "category": "Project Management",
-      "tags": ["monday", "project-management", "boards"],
+      "tags": ["monday", "project-management", "boards", "items"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/monday/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:6f5f3c460d2cd746d977dabc9358fd273b932b904f1ed49660e4907bd02ecbe6",
+          "checksum": "sha256:c9a618fb4e10acadf785f534ffe8998723f4e78be49c6573c3596450f52addec",
+          "stableChecksum": "sha256:d28ff09a230a9e5105f872b23821b02f2966c0fe59a9fa47c15eb1a87ef4919a",
           "publishedAt": "2026-04-25T09:04:57.372Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:67b9efb6e948d4955da0b9f56daee0f10190c712f249d8f7d8a27441763a3331",
+          "stableChecksum": "sha256:5f7bf44305b7a1abb600ea662ca273da796089dbec52cc51af81d95697857516",
+          "publishedAt": "2026-12-13T12:40:43.782Z"
         }
       ]
     },
     {
       "id": "notion",
       "name": "Notion",
-      "description": "Create, read, update pages and query databases in Notion",
+      "description": "Create pages and query Notion data sources with the current Notion API",
       "category": "Data",
-      "tags": ["notion", "database", "pages", "productivity"],
+      "tags": ["notion", "database", "pages", "productivity", "data-sources"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/notion/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:10d295c4693a7ff941c6e4badfc472948ffc9871d635d91bda553eec88f07c85",
+          "checksum": "sha256:206879703ae8970b5317373a5121a02d7b4e1bfc423ccd162f47a741708f4884",
+          "stableChecksum": "sha256:00456e3ef2e8d33898067d8d19c252fa932c5ee101fc158b5f95b4a9806a74cc",
           "publishedAt": "2026-04-25T09:04:57.373Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:8e5dc86f75b6c90f68810822a920c6b3617fb383d8b8288e1826cbb95bbb1e1d",
+          "stableChecksum": "sha256:5f7773dd09dc3d1733a6be2aeae69945244430085d7cb132cfea987ea5ef513e",
+          "publishedAt": "2026-12-13T12:40:43.784Z"
         }
       ]
     },
     {
       "id": "openai",
       "name": "OpenAI",
-      "description": "Generate text, embeddings, images, and moderate content with OpenAI APIs",
+      "description": "Generate text, embeddings, images, and moderation results with current OpenAI models",
       "category": "AI",
-      "tags": ["openai", "ai", "gpt", "embeddings", "images", "moderation"],
+      "tags": ["openai", "ai", "gpt", "embeddings", "images", "moderation", "responses"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/openai/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:ab9451ddf54008dbc0a5aecab6d3b208544799606709d3e3b1b2dcd1effe9d27",
+          "checksum": "sha256:bf20a16f4b76a16849dd01a4f2f978183512f05826e8f29d683eac97a45638c1",
+          "stableChecksum": "sha256:e3ede88ae5d9678e94a6e0abf0e4302fe72868b01ce5f42d308adf493e06d018",
           "publishedAt": "2026-04-25T09:04:57.373Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:3b2a9130b94ec8eae2e2354c370f79004f87db696235a58b91a04783db94530b",
+          "stableChecksum": "sha256:507a56ada7c4f17d862e8e2e8354e24a123b0ad22c68a25e76f5cff38f4f83da",
+          "publishedAt": "2026-12-13T12:40:43.786Z"
         }
       ]
     },
     {
       "id": "paddle",
       "name": "Paddle",
-      "description": "List transactions, subscriptions, and customers in Paddle",
+      "description": "Manage Paddle customers, transactions, subscriptions, and products",
       "category": "Payments",
-      "tags": ["paddle", "payments", "subscriptions", "billing"],
+      "tags": ["paddle", "payments", "subscriptions", "billing", "customers"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/paddle/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:68233c628d1a954ef35f42925b09392cec6d1efdd1f90e3301234d23c6ce0659",
+          "checksum": "sha256:6e53ee40a5402882644074a96f4b235b046997ab5e6df7a168461ecec8029f2e",
+          "stableChecksum": "sha256:13776489cfa6698dc1923e03e4cea71276c6a05faa1c42327ca238afbce9d3b3",
           "publishedAt": "2026-04-25T09:04:57.374Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:f661b29614d0a16250a6b95cc0c0fc77253317808187868d95e14b21b09b2de1",
+          "stableChecksum": "sha256:6012ad86e2e815109fbf62acc27d7118cef4aa6a05d1c366efc5de100cfc451b",
+          "publishedAt": "2026-12-13T12:40:43.787Z"
         }
       ]
     },
     {
       "id": "pagerduty",
       "name": "PagerDuty",
-      "description": "Trigger, acknowledge, and resolve incidents in PagerDuty",
+      "description": "Trigger and manage PagerDuty incidents and inspect services and schedules",
       "category": "Notifications",
-      "tags": ["pagerduty", "incidents", "alerting", "oncall"],
+      "tags": ["pagerduty", "incidents", "alerting", "oncall", "services"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/pagerduty/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:cc138fc796edefd42924462a82a2c8eda5ffd225da259a89932f368d2671e8ab",
+          "checksum": "sha256:7b47533ddd103c7a64fdce349a8739d86dd63164a18124284247bf4bed22e4bb",
+          "stableChecksum": "sha256:fc6afe5690f4a1bfcb44afb2468e8e702576ea9ef18c36d76db71a179450a2e1",
           "publishedAt": "2026-04-25T09:04:57.375Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:88775634bb9d3ccd6449346f709cab8e087b2c74cd7fda32362bef1a5a4c6ec7",
+          "stableChecksum": "sha256:2bc5a4a596ead4c56109a3b177723d492a6f346d72046d0adb27cecb71b6dc05",
+          "publishedAt": "2026-12-13T12:40:43.789Z"
         }
       ]
     },
     {
       "id": "paypal",
       "name": "PayPal",
-      "description": "Create and manage orders and payments with PayPal",
+      "description": "Create and capture PayPal orders and manage authorizations",
       "category": "Payments",
-      "tags": ["paypal", "payments", "orders", "checkout"],
+      "tags": ["paypal", "payments", "orders", "checkout", "authorization"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/paypal/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:1c02c3dad1767ba73fc1cf662aaca0442cf257aa37877006e9046ee7e3fcbb6f",
+          "checksum": "sha256:f4ef21d70f53b015eb3b2cece2d68d08dbf42bbd952ec8484cbd270c2cc86cc3",
+          "stableChecksum": "sha256:3692bee05e3ecc45817b76610b82778dec7279a3f993618491b05b0c74981f02",
           "publishedAt": "2026-04-25T09:04:57.376Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:8614f3fcde85e8790e75686a220f248a2871582b85444c2716c8f52354ccfd74",
+          "stableChecksum": "sha256:a657e414d1cb01593b8b1bdb1c5543b83ddb59e023f56c87d9f3dd98ecd51b69",
+          "publishedAt": "2026-12-13T12:40:43.791Z"
         }
       ]
     },
     {
       "id": "perplexity",
       "name": "Perplexity",
-      "description": "Run AI-powered search queries with Perplexity",
+      "description": "Ask Perplexity through the Agent API with configurable effort levels",
       "category": "AI",
-      "tags": ["perplexity", "ai", "search", "research"],
+      "tags": ["perplexity", "ai", "search", "research", "agent"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/perplexity/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:fb2b5ccde3ddc9cd375a81d4288019a6ac2f3b5c16d65681e8abe11336b33ef0",
+          "checksum": "sha256:e984ccf0d02059b5767e71d2ede45aa3189b3d0d132fbb7768ef0d24a3a8c51f",
+          "stableChecksum": "sha256:414d1c9975e8c1949c773b804f5b94ca5a0e433b311c1d26488af5a46f0b439c",
           "publishedAt": "2026-04-25T09:04:57.376Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:dd4caf55d9ad8022c00e1357c7d83521b87adda1a399645a2eecdd98354f5e51",
+          "stableChecksum": "sha256:b45deb2cb6f8731aab24412cfa4065f935b9af512314131e7433580ee296d501",
+          "publishedAt": "2026-12-13T12:40:43.792Z"
         }
       ]
     },
     {
       "id": "replicate",
       "name": "Replicate",
-      "description": "Run and manage AI model predictions on Replicate",
+      "description": "Run Replicate predictions and inspect models and deployments",
       "category": "AI",
-      "tags": ["replicate", "ai", "ml", "models"],
+      "tags": ["replicate", "ai", "ml", "models", "predictions"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/replicate/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:8449c6d624511f34819cb16c94e0e199bce93afc6a0b2f181b2db4b77bac5387",
+          "checksum": "sha256:b571e255645b0645ade08f643e1253020f891cdbd7e1851026da05503c0f3d0f",
+          "stableChecksum": "sha256:8046676e2e0b1d29c380f9fb95f649a513d737c09b9bb3b384d155a425deae00",
           "publishedAt": "2026-04-25T09:04:57.377Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:9731e2e27cb8584c2dc6b8aff4b9cb4adf8e2f8e7619b4256bf36d7097643d77",
+          "stableChecksum": "sha256:513b16c2586d6525502cd2481dbd6ad88cb41209f8358c761654e462f1f7581d",
+          "publishedAt": "2026-12-13T12:40:43.794Z"
         }
       ]
     },
     {
       "id": "resend",
       "name": "Resend",
-      "description": "Send, retrieve, and cancel emails via the Resend API",
+      "description": "Send transactional email and manage emails and audiences in Resend",
       "category": "Email",
-      "tags": ["resend", "email", "transactional"],
+      "tags": ["resend", "email", "transactional", "audiences"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/resend/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:c14ae25826f2e45462ab203594adc0bc47da299d23ae6b759feb88a991cc5f54",
+          "checksum": "sha256:0d98258fb4d128faa2d535cdead97ba19a23c33105922ff79f2a180ef57dbac1",
+          "stableChecksum": "sha256:3b48411e1e10cc69f4bbbebe2668661e80dba0abdbf0eb364c9a658d20f479fe",
           "publishedAt": "2026-04-25T09:04:57.378Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:e53364852fb33261eaed52fcfbb151cac5a65d08ff6cee483baa5a5950a1d3a4",
+          "stableChecksum": "sha256:19df5cf172842aa11eb2b00585bd7b508a8e24da76cc93280f92ebde48625275",
+          "publishedAt": "2026-12-13T12:40:43.795Z"
         }
       ]
     },
     {
       "id": "s3",
       "name": "Amazon S3",
-      "description": "Upload, download, list, and delete objects in S3-compatible storage",
+      "description": "Upload, download, copy, list, and delete objects in S3-compatible storage",
       "category": "Storage",
-      "tags": ["s3", "storage", "aws", "object-storage"],
+      "tags": ["s3", "storage", "aws", "object-storage", "r2"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/s3/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:036d358eb219ebad4e7e3c9de3b459028f692479281f9d581549c57c7f129d92",
+          "checksum": "sha256:32ef877d37c09ddb580eca9309ee1659596fd373277078a6b966cf9d8b3099ad",
+          "stableChecksum": "sha256:d16be143765256d6d4962f5e553fe29b7d96721ae83547958adb847f5837c0fa",
           "publishedAt": "2026-04-25T09:04:57.379Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:013f0cfc1943c689d264a2b92954b3076e4748dbd1691a4f16306c8dd97a600e",
+          "stableChecksum": "sha256:518f57621c87649e89afe35ff17e0da3d50b4e4e39471d94e148e79ed39d10ea",
+          "publishedAt": "2026-12-13T12:40:43.797Z"
         }
       ]
     },
     {
       "id": "salesforce",
       "name": "Salesforce",
-      "description": "Create, read, update, query, and delete records in Salesforce",
+      "description": "Manage Salesforce records and inspect objects with the current REST API",
       "category": "CRM",
-      "tags": ["salesforce", "crm", "sales", "leads"],
+      "tags": ["salesforce", "crm", "records", "soql"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/salesforce/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:a79cd86e020d5adf28d2fc4038900d87974426f6b19d829e6de93b1c43eff36d",
+          "checksum": "sha256:6e10799b5bfd67f29636e4e179abbca9e1055351a1a5aa9516185adb9a71a8c8",
+          "stableChecksum": "sha256:9b5a98ae5fd3856774ac01ce7d8322fbbd51c1c01068a650bfa6eec4ecc38350",
           "publishedAt": "2026-04-25T09:04:57.379Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:4886d6dbb4ac1a179c7246179f42753573f613198267cd3b80ae6bc30c846c62",
+          "stableChecksum": "sha256:fca4b9f8d843202fc6fcfae8b402f31ff31f6aff8ad9b7601301c786fe829648",
+          "publishedAt": "2026-12-13T12:40:43.799Z"
         }
       ]
     },
     {
       "id": "segment",
       "name": "Segment",
-      "description": "Track events, identify users, and send data to Segment",
+      "description": "Send Segment track, identify, group, page, screen, and alias events",
       "category": "Analytics",
-      "tags": ["segment", "analytics", "tracking", "events"],
+      "tags": ["segment", "analytics", "tracking", "events", "alias"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/segment/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:421b3df5d6d77b360971932768c1052771ec130461c32e3c38d05a662013984c",
+          "checksum": "sha256:0714ecbc8725a3eb9cf1300d59cae68f596e5af573ae21dcad26e290067dd53f",
+          "stableChecksum": "sha256:5e9c154a5bdce4dbad05369ba12d837e12b9946d5a98817f631e35f656132b3d",
           "publishedAt": "2026-04-25T09:04:57.380Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:b6c1bf63246a6b006cc656f802a3054f47796f04698d5ff9bfd9292fe6053071",
+          "stableChecksum": "sha256:8b21616ac7b31e77d8cf54ecf6c3066fa6260a3909c4a23fecb8da0c4cd21c91",
+          "publishedAt": "2026-12-13T12:40:43.801Z"
         }
       ]
     },
     {
       "id": "sendgrid",
       "name": "SendGrid",
-      "description": "Send transactional and template emails via the SendGrid API",
+      "description": "Send email, inspect stats, and list templates in SendGrid",
       "category": "Email",
-      "tags": ["sendgrid", "email", "transactional", "templates"],
+      "tags": ["sendgrid", "email", "transactional", "templates", "stats"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/sendgrid/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:cfc24330ff46b48f7d0d55ad22ebb7ab5b24e825d412f7b9aaa6a79a034c8e0d",
+          "checksum": "sha256:be7ec4ba9fd208b0d659ef651ab03df96c2ed05297e66660f704a4f046b95f97",
+          "stableChecksum": "sha256:4259da0c14a9fb53a42ab30e5a3a65fa3177f9b1bc751d5eeb51ec4ab6ce2904",
           "publishedAt": "2026-04-25T09:04:57.381Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:08b2290dafa38a2f60f80f87a304b936da1e3163eec4f03bac89faa3b88f7481",
+          "stableChecksum": "sha256:deeff4f6e4b631308738a2cc519a319b401f3f969369fae022a3e17fd6b8895a",
+          "publishedAt": "2026-12-13T12:40:43.803Z"
         }
       ]
     },
     {
       "id": "sentry",
       "name": "Sentry",
-      "description": "List, inspect, and resolve issues and events in Sentry",
+      "description": "Inspect Sentry issues, events, projects, and releases",
       "category": "Analytics",
-      "tags": ["sentry", "monitoring", "errors", "debugging"],
+      "tags": ["sentry", "monitoring", "errors", "debugging", "releases"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/sentry/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:b86a17b974dd7170a7269dad73960e3f8063db1c8bc325ca68e3757af4b5935b",
+          "checksum": "sha256:56389369c25d153a6eb552a028bd033293b7d725420dc95bfa6f1efed3b77353",
+          "stableChecksum": "sha256:dd91dd0c1a86163d7c2dcec1e56d0218335ed84ba675f0cb5cf2bf9f57e7786f",
           "publishedAt": "2026-04-25T09:04:57.382Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:bbe1479d2174feba7a40bfe2556e08808b0c3a6f4ae9bfee8fb1d4dd926bd453",
+          "stableChecksum": "sha256:277b30ee55a6025d4384e19f7a81d381911b0718e4016999db5e10211ffc2a64",
+          "publishedAt": "2026-12-13T12:40:43.805Z"
         }
       ]
     },
     {
       "id": "shopify",
       "name": "Shopify",
-      "description": "Manage products and orders in Shopify",
+      "description": "Manage Shopify products, orders, and customers with the current Admin API",
       "category": "E-commerce",
-      "tags": ["shopify", "ecommerce", "products", "orders"],
+      "tags": ["shopify", "ecommerce", "products", "orders", "customers"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/shopify/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:89fe867a9be1abc09b9f5e30546a2fe75f5cec89d2475f1daa68acb08d2e8ba6",
+          "checksum": "sha256:9ac49d906856b492e230bca99adebc0ca89692a936c4b22be0fb0a0b4f5c9abf",
+          "stableChecksum": "sha256:0781b50f6db845f0b8ec22185ad97f1f757c700d12ceff9dde18891f2047dfac",
           "publishedAt": "2026-04-25T09:04:57.383Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:3b4559f0b90c58f133399563f09c50491fe94fd688484bdc17fdbf44735f7ff7",
+          "stableChecksum": "sha256:775c8b317a75b0c7af16efee4309d0b3363bbf0adab0440dbdb348b8d24eca73",
+          "publishedAt": "2026-12-13T12:40:43.806Z"
         }
       ]
     },
     {
       "id": "slack",
       "name": "Slack",
-      "description": "Interact with the Slack API for messaging and channels",
+      "description": "Send, schedule, and react to Slack messages and inspect channels",
       "category": "Messaging",
-      "tags": ["slack", "messaging", "chat", "notifications"],
+      "tags": ["slack", "messaging", "chat", "notifications", "reactions"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/slack/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:57e170240b6c46f4bd0da704ab094cd8cf08bb1a9f732cd7d8d069a7d90f164e",
+          "checksum": "sha256:649218fc5b916896cb1f36ce6d5fb85d65e66bcdcb23997d2c59bc6c79346217",
+          "stableChecksum": "sha256:6aa403e24f5531528b5c64358838fda19f0a1a75aa0eb855f92bc2049ce29b44",
           "publishedAt": "2026-04-25T09:04:57.383Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:63f6cef94d0178a0c2b39e654a0a1ae64de0c09f24ec8b4add0df7513ad89593",
+          "stableChecksum": "sha256:76813db34a3ad323854537f7a2c7ae8369d9adf49896421a586c92429d42e15e",
+          "publishedAt": "2026-12-13T12:40:43.808Z"
         }
       ]
     },
     {
       "id": "stripe",
       "name": "Stripe",
-      "description": "Interact with the Stripe API for payments and customers",
+      "description": "Manage Stripe payments, customers, subscriptions, and refunds",
       "category": "Payments",
-      "tags": ["stripe", "payments", "billing", "subscriptions"],
+      "tags": ["stripe", "payments", "billing", "subscriptions", "customers"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/stripe/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:05a65c8263efd84af056306a94e9ca9c661dec538eb5b2f2abe495b4f1483797",
+          "checksum": "sha256:3502aacd400f2c4c892fa79e2ae7788f5c40a9699c8ba498eb1bd7c5211e50a2",
+          "stableChecksum": "sha256:ed1557eea24df9dfe4d3d7e09b6b03d8d204ccd2dd2a233e763f5214b4660fbd",
           "publishedAt": "2026-04-25T09:04:57.384Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:8fa04c679653c907a45dada203c5639d4e2a06f35703de22f5342934c4ec51be",
+          "stableChecksum": "sha256:d2fb240c28661c3415bac14bf633186545dc68694378ffd4143142613f32aa4c",
+          "publishedAt": "2026-12-13T12:40:43.809Z"
         }
       ]
     },
     {
       "id": "supabase",
       "name": "Supabase",
-      "description": "Insert, select, update, and delete rows in Supabase tables",
+      "description": "Read and write Supabase rows, call RPC functions, and count results",
       "category": "Database",
-      "tags": ["supabase", "database", "postgres", "rows"],
+      "tags": ["supabase", "database", "postgres", "rows", "rpc"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/supabase/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:36348d3dea5610202bbcbaf09892b0cd638a1eb790b22b9d1f1cadd8d7b6cb31",
+          "checksum": "sha256:fa3cf4357a517a980fad58591e4481eb655cadf4afdd5489a53b2ed3dc609830",
+          "stableChecksum": "sha256:e922d52cd46cced6fae975cbd53063ed8609a80d8b4afaaa19a5c155d4f3f724",
           "publishedAt": "2026-04-25T09:04:57.385Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:a168a819a841289051381b09fcc503cbe7413f73f14bc993bad15201c7e85a54",
+          "stableChecksum": "sha256:762245134df189ae9535f3caa90ef551c1ccf91d6854f1e53b50ec5827ec9920",
+          "publishedAt": "2026-12-13T12:40:43.811Z"
         }
       ]
     },
     {
       "id": "telegram",
       "name": "Telegram",
-      "description": "Send, edit, and delete messages via the Telegram Bot API",
+      "description": "Send and manage Telegram messages, photos, documents, and locations",
       "category": "Messaging",
-      "tags": ["telegram", "messaging", "bot", "chat"],
+      "tags": ["telegram", "messaging", "bot", "chat", "documents"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/telegram/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:d06aed1e90d415ed72f47f5ee47df9e0b8b281ee2f3b74f06c43f8cedaf91c03",
+          "checksum": "sha256:706803d9ec244e66eaabdd37e55e5edafd1c3e6e4204393f88a9681f932fe55d",
+          "stableChecksum": "sha256:13252857b520fa6a91992e4715975956127d7eb9c3c756e6fea32f743556317d",
           "publishedAt": "2026-04-25T09:04:57.386Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:a9aa524873e2e995c01d0235f5e713be3914c94d387f3df70abfa163864b3700",
+          "stableChecksum": "sha256:d669f7214b3431464a210e4ed3c1a0a744fd0173b7ec09d75495cfee2006f117",
+          "publishedAt": "2026-12-13T12:40:43.813Z"
         }
       ]
     },
     {
       "id": "trello",
       "name": "Trello",
-      "description": "Create, read, update, and manage cards in Trello",
+      "description": "Manage Trello cards, comments, lists, and boards",
       "category": "Project Management",
-      "tags": ["trello", "project-management", "boards", "cards"],
+      "tags": ["trello", "project-management", "cards", "boards"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/trello/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:cd38852e3105dab2f7afbb4c7d5d4211bdeba6bff32c2e5a016c591cde468549",
+          "checksum": "sha256:b48ea8d37c4125cefcda2987931bafa1906ad97ceee4e17baf75bf34ef57176d",
+          "stableChecksum": "sha256:488a899fdbf3f0e85467108305f99a6d7b8952e9da50bcc66bc966e76054cfa9",
           "publishedAt": "2026-04-25T09:04:57.386Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:13bd074aff5076b7183f9103995f2a1c7f9082b3f8a066334f3f1b639ab3ed95",
+          "stableChecksum": "sha256:b67ee5d8fe13d0d672b6e6330fb4a5ab4be9183d75997d7fec1d0497ad44c494",
+          "publishedAt": "2026-12-13T12:40:43.814Z"
         }
       ]
     },
     {
       "id": "twilio",
       "name": "Twilio",
-      "description": "Send SMS, WhatsApp messages, and make calls via the Twilio API",
+      "description": "Send SMS, WhatsApp, and calls, and inspect Twilio messages and calls",
       "category": "Messaging",
       "tags": ["twilio", "sms", "whatsapp", "voice", "messaging"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/twilio/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:2fb31e5db2707edb946ed94ad0e7695a7aa984383da67dc768c6069d1e8c4c99",
+          "checksum": "sha256:1dc9a1bfe929a41d6fcfec717c45a71324fe628314bfe63c8edca3c5168465c2",
+          "stableChecksum": "sha256:1e6b492ce667486b9ce843c2b115c502feac5c60f73cc99a6cb7f5598188d1c1",
           "publishedAt": "2026-04-25T09:04:57.387Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:a0be80448c803c9158a4d31a2cea809c2e8cddc3a68f1fd872d38113df58b0ca",
+          "stableChecksum": "sha256:d178a336052f6589edfa7d56c049f3795d7977252fa13fd191ed02354d65cdef",
+          "publishedAt": "2026-12-13T12:40:43.815Z"
         }
       ]
     },
     {
       "id": "typeform",
       "name": "Typeform",
-      "description": "List forms and responses in Typeform",
+      "description": "Manage Typeform forms and responses",
       "category": "Forms",
-      "tags": ["typeform", "forms", "surveys", "responses"],
+      "tags": ["typeform", "forms", "surveys", "responses", "workspaces"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/typeform/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:d5f3e07a96a370786f36a8cb013ee1847a579a237152498f43aaba25de198d17",
+          "checksum": "sha256:7feed4dcfbf9da1f587cd45decf31c7ebbbdbcc2f6fb9680fd2efb954fec5c6d",
+          "stableChecksum": "sha256:e817fe673d1430ff3a2eda7010d2f2c83c2d453ed46f17573fe47f3aed5dbf08",
           "publishedAt": "2026-04-25T09:04:57.388Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:97fd472212bc037399f32e0df6cd5b4cf71a209090dca34127b951b28527e57d",
+          "stableChecksum": "sha256:5f2f19782b71cdaa39098736c480fbe21fdf29d0d74f68d7c1ec86c9cba57cd7",
+          "publishedAt": "2026-12-13T12:40:43.817Z"
         }
       ]
     },
     {
       "id": "upstash-redis",
       "name": "Upstash Redis",
-      "description": "Execute Redis commands on Upstash via REST API",
+      "description": "Run Redis commands through the Upstash REST API with typed results",
       "category": "Database",
       "tags": ["upstash", "redis", "cache", "database"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/upstash-redis/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:6232ea04777ebcaec3ff69daf695799d3af7902b3163084fcfcff9a5d516bf87",
+          "checksum": "sha256:d78ba3627901d3b3b5868af98c76c1bf4bf9c6fc1f9ab2ae1f5bf5abaa49fb37",
+          "stableChecksum": "sha256:e13bfa1dc8719a5192d054a40470f5bb200d85d2fda2d5db13934e8028bc3d12",
           "publishedAt": "2026-04-25T09:04:57.389Z"
+        },
+        {
+          "version": "1.1.0",
+          "checksum": "sha256:3c844b2110bde04592dfe962006c376d8ebcef37e6b309f12bf3077ccc501a91",
+          "stableChecksum": "sha256:dc4f16bcd12cb93ddb042f3f50c8f45612d5bee882b0f26af0e5c1feb888caa1",
+          "publishedAt": "2026-12-13T12:40:43.818Z"
         }
       ]
     },
     {
       "id": "zendesk",
       "name": "Zendesk",
-      "description": "Create, read, update, and search tickets in Zendesk",
+      "description": "Manage Zendesk tickets, comments, and users",
       "category": "Customer Support",
-      "tags": ["zendesk", "support", "tickets", "helpdesk"],
+      "tags": ["zendesk", "customer-support", "tickets", "users"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/zendesk/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.0.0",
+      "latest": "2.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:8bdee3a69c639eea7e150a21580b05d74f5281e7a5ab18540156e93797377a8f",
+          "checksum": "sha256:c0c8a6fbd3fe9d721039d8a1e6a38a60b2eb2ec0282f876af165b2c21c382b0b",
+          "stableChecksum": "sha256:9aa33ce0d1ace622a2a3d3cb9fcdae46e5f13266797c5ab5b439f2785fa5ef9c",
           "publishedAt": "2026-04-25T09:04:57.389Z"
+        },
+        {
+          "version": "2.0.0",
+          "checksum": "sha256:dd8805a525eb10285b28d76230c99ab6bfe70194df134e94eff07bc4e9a4407a",
+          "stableChecksum": "sha256:c408e0351bc44743386ab3d77d9131eaf63d1d1494eef33becc6aeb5edbf0fcc",
+          "publishedAt": "2026-12-13T12:40:43.820Z"
         }
       ]
     }

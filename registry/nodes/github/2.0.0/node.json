@@ -1,0 +1,186 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "category": "Utilities",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/github/icon.svg",
+  "tags": ["github", "issues", "pull-requests", "repositories", "developer-tools"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "repository": {
+      "label": "Repository",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Issue",
+            "Get Issue",
+            "Create Comment",
+            "List Repo Issues",
+            "Create Pull Request",
+            "List Pull Requests",
+            "Merge Pull Request",
+            "Get Repository"
+          ],
+          "description": "The GitHub API action to perform."
+        },
+        "owner": {
+          "type": "string",
+          "label": "Owner",
+          "required": true,
+          "placeholder": "octocat",
+          "description": "Repository owner (user or org)."
+        },
+        "repo": {
+          "type": "string",
+          "label": "Repository",
+          "required": true,
+          "placeholder": "my-repo",
+          "description": "Repository name."
+        }
+      }
+    },
+    "issue": {
+      "label": "Issue",
+      "fields": {
+        "issueNumber": {
+          "type": "number",
+          "label": "Issue Number",
+          "description": "Issue number.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Issue", "Create Comment"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "placeholder": "Bug: something is broken",
+          "description": "Issue title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Create Pull Request"]
+          }
+        },
+        "body": {
+          "type": "string",
+          "label": "Body",
+          "description": "Issue body (Markdown).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Create Pull Request"]
+          }
+        },
+        "labels": {
+          "type": "json",
+          "label": "Labels",
+          "description": "Array of label names.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "assignees": {
+          "type": "json",
+          "label": "Assignees",
+          "description": "Array of GitHub usernames.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "commentBody": {
+          "type": "string",
+          "label": "Comment Body",
+          "description": "Comment text (Markdown).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Comment"]
+          }
+        },
+        "state": {
+          "type": "select",
+          "label": "State",
+          "options": ["open", "closed"],
+          "description": "Filter issues by state.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Repo Issues", "List Pull Requests"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "token": {
+          "type": "secret",
+          "label": "GitHub Token",
+          "required": true,
+          "envVarName": "GITHUB_TOKEN",
+          "description": "GitHub personal access token."
+        }
+      }
+    },
+    "pull-request": {
+      "label": "Pull request",
+      "fields": {
+        "pullNumber": {
+          "type": "number",
+          "label": "Pull Request Number",
+          "description": "Pull request number.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Merge Pull Request"]
+          }
+        },
+        "head": {
+          "type": "string",
+          "label": "Head Branch",
+          "placeholder": "feature/my-change",
+          "description": "Branch with the changes.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Pull Request"]
+          }
+        },
+        "base": {
+          "type": "string",
+          "label": "Base Branch",
+          "placeholder": "main",
+          "description": "Branch to merge into.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Pull Request"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "number",
+      "description": "Issue or comment ID",
+      "nullable": true
+    },
+    "url": {
+      "type": "string",
+      "description": "HTML URL of the resource",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "2.0.0",
+  "description": "Work with GitHub issues, pull requests, comments, and repositories",
+  "docsUrl": "https://docs.github.com/en/rest"
+}
