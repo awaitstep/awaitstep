@@ -50,9 +50,11 @@ jobs:
 
       # Reads the skills, their copies under apps/docs and the docs pages they link. It needs no
       # install and takes under a second, so it runs on every pull request, docs-only ones included.
+      # No package-manager cache: setup-node would look for pnpm, which this job never installs.
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
 
       - name: Validate agent skills
         run: node scripts/skills.mjs validate
