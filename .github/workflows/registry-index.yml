@@ -11,6 +11,9 @@ on:
       - 'pnpm-lock.yaml'
   workflow_dispatch:
 
+# Each job states what it needs.
+permissions: {}
+
 jobs:
   # Builds the index with read-only access. Installing and running the registry scripts runs
   # third-party package code, so this job can write nothing: what it builds goes to the next job
@@ -19,23 +22,24 @@ jobs:
     # Only from main: a run started by hand from another branch would publish that branch's index.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
 
       # No package cache here. This job runs package code on main, and a cache it saved would be
       # restored by the deploy workflows, which hold the Cloudflare token.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           check-latest: true
@@ -77,6 +81,7 @@ jobs:
     needs: build-index
     if: needs.build-index.outputs.changed == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # One at a time, so two pushes close together do not open two pull requests at once.
     concurrency:
       group: registry-index-publish
@@ -84,6 +89,8 @@ jobs:
       contents: write
       pull-requests: write
       statuses: write
+    outputs:
+      merged: ${{ steps.publish.outputs.merged }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,6 +107,7 @@ jobs:
       # that the pull request can merge, then merges it. If that takes over a minute the merge
       # fails and the pull request stays open.
       - name: Create PR and merge
+        id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -127,3 +135,20 @@ jobs:
             sleep 2
           done
           gh pr merge "$PR_URL" --merge
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+
+  # A merge made with GITHUB_TOKEN starts no workflows, so the website, which lists the nodes from
+  # this index, would not redeploy: this job asks for it. It is a job of its own so that the one
+  # above, which can write to main, cannot also start workflows; this one runs gh and nothing else.
+  deploy-www:
+    needs: publish
+    if: needs.publish.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the website deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run www.yml --repo "$GITHUB_REPOSITORY" --ref main

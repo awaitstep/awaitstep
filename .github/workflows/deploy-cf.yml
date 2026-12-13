@@ -116,8 +116,13 @@ jobs:
     name: Deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Nothing here writes to the repository. A promotion calls this workflow with
-    # `secrets: inherit` from a job that has `contents: write`; this narrows it back.
+    # One deploy at a time, so two never migrate the database together. In this repository the
+    # group is per branch, so a run from another branch, which is refused below, cannot take the
+    # place of a deploy waiting its turn; anywhere else every branch shares one group.
+    concurrency:
+      group: cf-deploy-${{ github.repository == 'awaitstep/awaitstep' && github.ref || 'all' }}
+      cancel-in-progress: false
+    # Nothing here writes to the repository.
     permissions:
       contents: read
     # Deploy when the switch is on, or when someone runs this workflow directly
@@ -127,6 +132,15 @@ jobs:
     # manual promotion propagates its own `workflow_dispatch`.
     if: ${{ vars.CF_DEPLOY_ENABLED == 'true' || inputs.target != '' }}
     steps:
+      # In this repository a deploy comes from main. A fork or a private copy deploys from the
+      # branch its owner picks, so the check is for this repository only, and the job names no
+      # GitHub environment: those are not offered to private repositories on every plan.
+      - name: Refuse to deploy this repository from a branch other than main
+        if: github.repository == 'awaitstep/awaitstep' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::awaitstep/awaitstep deploys from main only; this run is on $GITHUB_REF_NAME."
+          exit 1
+
       # Actions are pinned to commits (the release in the comment): a moved tag cannot change
       # what runs with the Cloudflare token.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -247,7 +261,7 @@ jobs:
           echo $! > "$RUNNER_TEMP/cloudflared.pid"
           # The listener opens before any auth: a wrong hostname or token shows up as a
           # connection error in the migrate step, which still stops the deploy.
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             (echo > /dev/tcp/127.0.0.1/5432) 2>/dev/null && exit 0
             sleep 1
           done
