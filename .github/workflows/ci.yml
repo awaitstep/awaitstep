@@ -4,8 +4,10 @@ on:
   pull_request:
     # The full suite, db included, runs here only: local rounds run the tests their changes reach
     # (`pnpm test:affected`).
-    branches: [main, dev, feat/awaitstep-v2]
+    branches: [main, dev]
 
+# A pull request from a fork runs this workflow as written on its own branch, with this read-only
+# token and no secrets. Nothing here deploys or publishes.
 permissions:
   contents: read
 
@@ -14,71 +16,158 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Decides whether this pull request can change a test's result. The suite is skipped when every
-  # changed file is one no test reads: the marketing site, the docs, agent skills, repo docs and
-  # images, and the files under .github (this workflow excepted). Anything else runs it, so a new
-  # kind of file is tested until it is listed here.
+  # Decides which checks this pull request needs. A check is skipped when no changed file is one it
+  # reads. The lists name what a check does NOT read, so a new kind of file is checked until it is
+  # listed here. It reads file names only and runs nothing from the pull request.
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
+      format: ${{ steps.paths.outputs.format }}
+      code: ${{ steps.paths.outputs.code }}
       tests: ${{ steps.paths.outputs.tests }}
+      registry: ${{ steps.paths.outputs.registry }}
+      docs: ${{ steps.paths.outputs.docs }}
+      www: ${{ steps.paths.outputs.www }}
+      workflows: ${{ steps.paths.outputs.workflows }}
     steps:
       # A pull request is checked out as its merge commit, whose first parent is the base branch.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Find changes that tests cover
+      - name: Find what the changes need
         id: paths
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          untested='^(apps/www/|apps/docs/|docs/|skills/|\.claude-plugin/|\.claude/|\.husky/|\.github/|[^/]+\.(md|png)$|LICENSE$)'
+          # Nothing lints, type-checks or tests these: the docs, agent skills, repo docs and images,
+          # and the files under .github (this workflow excepted).
+          unlinted='^(apps/docs/|docs/|skills/|\.claude-plugin/|\.claude/|\.husky/|\.github/|[^/]+\.(md|png)$|LICENSE$)'
+          # The marketing site is linted and type-checked, but no test reads it.
+          untested="^apps/www/|$unlinted"
           # Inside those folders, these still count: this workflow, and any package.json, which the
           # install reads.
           always='^\.github/workflows/ci\.yml$|(^|/)package\.json$'
-          # --no-renames lists a moved file under its old path too, so moving a tested file into
-          # one of those folders still runs the suite.
-          changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
-          covered=$(grep -vE "$untested" <<<"$changed" || true)
-          forced=$(grep -E "$always" <<<"$changed" || true)
-          if [ -n "$covered$forced" ]; then tests=true; else tests=false; fi
-          # Without a second parent this is not a pull request's merge commit, and the diff above
-          # is not the pull request's.
-          git rev-parse --verify --quiet HEAD^2 >/dev/null || tests=true
-          echo "tests=$tests" >> "$GITHUB_OUTPUT"
-          echo "Run the test suite: $tests"
+          # The docs and website builds read what their deploys start on: keep these two in step
+          # with the paths in docs.yml and www.yml. The lockfile is left out here, since a
+          # dependency either site uses directly also changes its package.json.
+          docs_paths='^(apps/docs/|skills/|scripts/skills\.mjs$|\.github/workflows/(ci|docs)\.yml$)'
+          www_paths='^(apps/www/|apps/web/release-notes/[^/]+\.md$|apps/web/public/whats-new/|packages/(release-notes|ir|sdk|templates|theme)/|registry/index\.json$|registry/nodes/[^/]+/icon\.svg$|\.github/workflows/(ci|www)\.yml$)'
+          registry_paths='^(registry/|packages/ir/src/node-bundle\.ts$|pnpm-workspace\.yaml$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'
+          workflow_paths='^\.github/workflows/'
 
-      # Reads the skills, their copies under apps/docs and the docs pages they link. It needs no
-      # install and takes under a second, so it runs on every pull request, docs-only ones included.
-      # No package-manager cache: setup-node would look for pnpm, which this job never installs.
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          package-manager-cache: false
+          # --no-renames lists a moved file under its old path too, so moving a checked file into
+          # a folder nothing checks still runs its checks. -z keeps each name as it is: without it
+          # git quotes a name with an accent in it, and the quoted name matches no folder.
+          changed=$(git diff --no-renames --name-only -z HEAD^1 HEAD | tr '\0' '\n')
+          touches() { if [ -n "$(grep -E "$1" <<<"$changed" || true)" ]; then echo true; else echo false; fi; }
+          beyond() { if [ -n "$(grep -vE "$1" <<<"$changed" || true)" ]; then echo true; else echo false; fi; }
 
-      - name: Validate agent skills
-        run: node scripts/skills.mjs validate
+          # Prettier covers nearly every kind of file, so formatting is always checked.
+          format=true
+          code=$(beyond "$unlinted")
+          tests=$(beyond "$untested")
+          if [ "$(touches "$always")" = true ]; then code=true; tests=true; fi
+          registry=$(touches "$registry_paths")
+          docs=$(touches "$docs_paths")
+          www=$(touches "$www_paths")
+          workflows=$(touches "$workflow_paths")
 
-  # The generated pull requests below skip the suite by branch name. A fork chooses its own branch
-  # names, so the name counts only on a branch of this repository.
-  test:
+          # The registry-index and release pull requests are generated, and their own workflows
+          # report `ci` on them. One that a person reopens or pushes to does start this workflow,
+          # and needs none of these checks while it holds only the files its generator writes. A
+          # fork chooses its own branch names, and so does anyone who can push here, so the name
+          # counts only on a branch of this repository whose pull request the Actions bot opened.
+          generated_paths=''
+          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ "$AUTHOR" = 'github-actions[bot]' ]; then
+            case "$HEAD_REF" in
+              chore/registry-index-*) generated_paths='^registry/(index\.json|nodes/[^/]+/[^/]+/node\.json)$' ;;
+              # Keep in step with the same list in release.yml.
+              release-please--*) generated_paths='^(CHANGELOG\.md|\.release-please-manifest\.json|((apps|packages)/[^/]+/)?package\.json)$' ;;
+            esac
+          fi
+
+          if ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+            # Without a second parent this is not a pull request's merge commit, and the diff
+            # above is not the pull request's: run everything.
+            code=true tests=true registry=true docs=true www=true workflows=true
+          elif [ -n "$generated_paths" ] && [ "$(beyond "$generated_paths")" = false ]; then
+            format=false code=false tests=false registry=false docs=false www=false workflows=false
+          fi
+
+          {
+            echo "format=$format"
+            echo "code=$code"
+            echo "tests=$tests"
+            echo "registry=$registry"
+            echo "docs=$docs"
+            echo "www=$www"
+            echo "workflows=$workflows"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # What the pre-commit hook runs, for a pull request whose author has no hook or skipped it, and
+  # the agent skills check. The steps each report, so one push shows every problem. This job runs
+  # on every pull request, docs-only ones included; `changes` runs none of the pull request's code.
+  lint:
     needs: changes
-    if: >-
-      ${{ needs.changes.outputs.tests == 'true' &&
-          !(github.event.pull_request.head.repo.full_name == github.repository &&
-            (startsWith(github.head_ref, 'chore/registry-index-') ||
-             startsWith(github.head_ref, 'release-please--'))) }}
+    if: needs.changes.outputs.format == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: pnpm
+
+      - name: Install dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+
+      # Reads the skills, their copies under apps/docs and the docs pages they link.
+      - name: Validate agent skills
+        run: pnpm skills:check
+
+      - name: Format
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm format:check
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.changes.outputs.code == 'true' }}
+        run: pnpm lint
+
+      # `nodes/registry.json` is generated, not committed; the API imports it.
+      - name: Type-check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.changes.outputs.code == 'true' }}
+        run: pnpm nodes:build && pnpm type-check
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           check-latest: true
@@ -98,34 +187,148 @@ jobs:
       - name: Test
         run: pnpm test:ci
 
-  # Auto-pass for registry index and release-please PRs. Those are opened with GITHUB_TOKEN, which
-  # starts no workflows, so their own workflows report `ci` on them; this covers one that a person
-  # reopens or pushes to, which does start this workflow.
-  test-skip:
-    if: >-
-      ${{ github.event.pull_request.head.repo.full_name == github.repository &&
-          (startsWith(github.head_ref, 'chore/registry-index-') ||
-           startsWith(github.head_ref, 'release-please--')) }}
+  # Node definitions and templates. The registry's own tests run in `test`.
+  registry:
+    needs: changes
+    if: needs.changes.outputs.registry == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - run: echo "Skipping tests for auto-generated PR"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-  # Single required status check — always reports regardless of which job ran. It passes when the
-  # suite succeeded, or was skipped for a reason: no changed file is one a test reads, or the pull
-  # request is a generated one. A failed or cancelled job fails it, `changes` included.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # validate.ts imports @awaitstep/codegen, which resolves through its dist; build it and the
+      # workspace packages it depends on.
+      - name: Build packages the registry scripts import
+        run: pnpm --filter @awaitstep/codegen... build
+
+      - name: Validate node definitions and templates
+        run: pnpm --filter @awaitstep/registry validate
+
+  # The docs build exactly as docs.yml deploys them, without the deploy: a broken build is found
+  # here, not on main.
+  build-docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          check-latest: true
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @awaitstep/docs build
+
+  # The website builds exactly as www.yml deploys it, without the deploy. It gets no token: the
+  # star count in the nav is simply left out when GitHub's API refuses the unsigned request.
+  build-www:
+    needs: changes
+    if: needs.changes.outputs.www == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec turbo run build --filter=@awaitstep/www...
+
+  # actionlint reads every workflow file: syntax, expressions, job and step references, and the
+  # shell in `run:` steps (through shellcheck, which the runner has).
+  lint-workflows:
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint workflow files
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  # The single required status check: it always reports, whichever jobs ran. A check passes when it
+  # succeeded, or when it was skipped because `changes` said this pull request does not need it. A
+  # failed or cancelled job fails it, `changes` included.
   ci:
     if: always()
-    needs: [changes, test, test-skip]
+    needs: [changes, lint, test, registry, build-docs, build-www, lint-workflows]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
-          WANTED: ${{ needs.changes.outputs.tests }}
+          LINT: ${{ needs.lint.result }}
+          LINT_WANTED: ${{ needs.changes.outputs.format }}
           TEST: ${{ needs.test.result }}
-          GENERATED: ${{ needs.test-skip.result }}
+          TEST_WANTED: ${{ needs.changes.outputs.tests }}
+          REGISTRY: ${{ needs.registry.result }}
+          REGISTRY_WANTED: ${{ needs.changes.outputs.registry }}
+          DOCS: ${{ needs.build-docs.result }}
+          DOCS_WANTED: ${{ needs.changes.outputs.docs }}
+          WWW: ${{ needs.build-www.result }}
+          WWW_WANTED: ${{ needs.changes.outputs.www }}
+          WORKFLOWS: ${{ needs.lint-workflows.result }}
+          WORKFLOWS_WANTED: ${{ needs.changes.outputs.workflows }}
         run: |
-          echo "changes=$CHANGES wanted=$WANTED test=$TEST generated=$GENERATED"
+          echo "changes: $CHANGES"
           [ "$CHANGES" = success ] || exit 1
-          [ "$TEST" = success ] && exit 0
-          [ "$TEST" = skipped ] || exit 1
-          [ "$WANTED" = false ] || [ "$GENERATED" = success ] || exit 1
+          failed=0
+          check() {
+            if [ "$2" = success ] || { [ "$2" = skipped ] && [ "$3" = false ]; }; then
+              echo "ok      $1: $2 (wanted: $3)"
+            else
+              echo "::error::$1: $2 (wanted: $3)"
+              failed=1
+            fi
+          }
+          check lint "$LINT" "$LINT_WANTED"
+          check test "$TEST" "$TEST_WANTED"
+          check registry "$REGISTRY" "$REGISTRY_WANTED"
+          check build-docs "$DOCS" "$DOCS_WANTED"
+          check build-www "$WWW" "$WWW_WANTED"
+          check lint-workflows "$WORKFLOWS" "$WORKFLOWS_WANTED"
+          exit "$failed"

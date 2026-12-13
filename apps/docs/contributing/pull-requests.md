@@ -66,18 +66,23 @@ What's new in the dashboard and the website's changelog show only what matters, 
 
 ## CI checks
 
-Every pull request runs these checks before merging:
+A pull request runs the checks its changes need, from one workflow (`ci.yml`):
 
-| Check          | Command                                      | Where                        |
-| -------------- | -------------------------------------------- | ---------------------------- |
-| Skills check   | `pnpm skills:check`                          | CI (`ci.yml`)                |
-| Script tests   | `pnpm test:scripts`                          | CI (`ci.yml`)                |
-| Node registry  | `pnpm nodes:build`                           | CI (`ci.yml`)                |
-| Tests          | `pnpm test`                                  | CI (`ci.yml`)                |
-| Registry check | `pnpm --filter @awaitstep/registry validate` | CI (`registry-validate.yml`) |
-| Registry tests | `pnpm --filter @awaitstep/registry test`     | CI (`registry-validate.yml`) |
+| Check          | Command                                                 | Runs when the pull request changes               |
+| -------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| Skills check   | `pnpm skills:check`                                     | anything                                         |
+| Format         | `pnpm format:check`                                     | anything                                         |
+| Lint           | `pnpm lint`                                             | code, the website included                       |
+| Type-check     | `pnpm nodes:build && pnpm type-check`                   | code, the website included                       |
+| Tests          | `pnpm test:scripts && pnpm nodes:build && pnpm test:ci` | code a test reads                                |
+| Registry check | `pnpm --filter @awaitstep/registry validate`            | the registry, the lockfile or the workspace file |
+| Docs build     | `pnpm --filter @awaitstep/docs build`                   | the docs or the agent skills                     |
+| Website build  | `pnpm exec turbo run build --filter=@awaitstep/www...`  | the website or a package it reads                |
+| Workflow lint  | [actionlint](https://github.com/rhysd/actionlint)       | a file under `.github/workflows/`                |
 
-The registry checks run when a pull request changes the registry. Lint, type-check and build run in no pull request workflow, so run them locally:
+A change to the docs, the agent skills, the repository's own Markdown or the files under `.github/` runs no tests, lint or type-check, unless it also changes a `package.json` or `ci.yml` itself. The exact paths each check watches are listed at the top of `ci.yml`, and a change to `ci.yml` runs them all. The `ci` check at the end passes when every check that ran passed; it is the one check a merge waits for. Nothing in a pull request deploys, and a pull request from a fork gets a read-only token and no secrets.
+
+Run the same checks locally before you push:
 
 ```bash
 pnpm build && pnpm test:affected && pnpm lint && pnpm type-check
