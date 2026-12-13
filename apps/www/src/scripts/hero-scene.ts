@@ -8,7 +8,8 @@
  *
  * three.js loads only when the scene will play: a pointer-and-hover screen wider than a phone,
  * no reduced motion, no data saving, WebGL available. Elsewhere the stylesheet shows a still frame
- * of it. The render loop pauses while the hero is off screen.
+ * of it. The render loop pauses while the hero is off screen, and in every window of the site but
+ * the one in use.
  */
 function canPlay(): boolean {
   if (!matchMedia('(min-width: 60.01rem) and (hover: hover) and (pointer: fine)').matches)

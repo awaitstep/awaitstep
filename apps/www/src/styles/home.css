@@ -40,8 +40,7 @@
     0 0 12px var(--color-paper),
     0 0 32px var(--color-paper);
 }
-/* The scene sits just inside the rails behind the hero, so it never paints over them. An oval
-   wash of the page colour sits behind the text, so the copy keeps its contrast. */
+/* The scene sits just inside the rails behind the hero, so it never paints over them. */
 .hero__scene {
   position: absolute;
   inset-block: 0;
@@ -51,14 +50,6 @@
   translate: -50% 0;
   z-index: -1;
   overflow: hidden;
-  /* It fades out under the nav and into the section below. */
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    var(--color-ink) 16%,
-    var(--color-ink) 84%,
-    transparent
-  );
 }
 /* Space: a near-black mixed with the brand lime, with two faint lime clouds where the
    workflows are busiest. The canvas draws over it with a clear background. */
@@ -116,18 +107,39 @@
   opacity: 0.6;
   will-change: transform;
 }
-.hero__scene::after {
-  content: '';
-  z-index: 2;
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
+/* Painted over the scene in the page colour: it fades out under the nav and into the section
+   below, and an oval wash behind the text keeps the copy's contrast. The fade is paint and not a
+   mask: through a mask the browser redraws the whole scene every frame (15 a second in Firefox). */
+.hero__scene {
+  --hero-wash: radial-gradient(
     ellipse 48% 44% at 28% 52%,
     color-mix(in oklab, var(--hero-space) 90%, transparent) 0%,
     color-mix(in oklab, var(--hero-space) 72%, transparent) 60%,
     transparent 100%
   );
+}
+.hero__scene::after {
+  content: '';
+  z-index: 2;
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      to bottom,
+      var(--color-paper),
+      transparent 16%,
+      transparent 84%,
+      var(--color-paper)
+    ),
+    var(--hero-wash);
   pointer-events: none;
+}
+/* While the scene is on screen (scripts/hero/run.ts) the scrolled nav takes a plain ground, not
+   its frosted one: frosting blurs the moving scene under it again every frame. */
+html.scene-on-screen .nav.is-solid {
+  background: color-mix(in oklab, var(--color-paper) 94%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* The canvas takes clicks only where the text is not. */
 .hero__scene,
@@ -143,8 +155,11 @@
 }
 /* Where the text runs the full width, an even wash keeps the run as texture behind it. */
 @media (max-width: 60rem) {
-  .hero__scene::after {
-    background: color-mix(in oklab, var(--hero-space) 72%, transparent);
+  .hero__scene {
+    --hero-wash: linear-gradient(
+      color-mix(in oklab, var(--hero-space) 72%, transparent),
+      color-mix(in oklab, var(--hero-space) 72%, transparent)
+    );
   }
 }
 .hero h1 {
