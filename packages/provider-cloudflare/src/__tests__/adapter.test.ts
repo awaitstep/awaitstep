@@ -39,6 +39,8 @@ const queues = vi.hoisted(() => ({
     consumers: Array<{ consumer_id: string; type: string; script: string }>
   }>,
   detached: [] as string[],
+  /** How many times the account was asked for its queues. */
+  reads: 0,
 }))
 
 vi.mock('../api.js', () => ({
@@ -63,6 +65,7 @@ vi.mock('../api.js', () => ({
       if (deleted.worker) throw deleted.worker
     }
     async listQueues(page: number) {
+      queues.reads += 1
       return page === 1 ? queues.listed : []
     }
     async deleteQueueConsumer(queueId: string, consumerId: string) {
@@ -213,6 +216,9 @@ describe('CloudflareWorkflowsAdapter', () => {
       const result = await adapter.deploy(artifact, providerConfig)
       expect(result.success).toBe(true)
       expect(result.deploymentId).toBe('awaitstep-test-workflow')
+      expect(result.dashboardUrl).toBe(
+        'https://dash.cloudflare.com/acc123/workers/services/view/awaitstep-test-workflow/production',
+      )
     })
 
     // A queue handler removed since the last deploy: wrangler leaves its consumer attached.
@@ -240,6 +246,25 @@ describe('CloudflareWorkflowsAdapter', () => {
       queues.listed = []
       expect(result).toMatchObject({ success: true })
       expect(queues.detached).toEqual(['q2/c2'])
+    })
+
+    // One that keeps the build for something else to run: its credentials may name no account.
+    it('asks the account nothing after a deploy by a deployer that puts nothing on one', async () => {
+      const storing = new CloudflareWorkflowsAdapter({
+        deployer: { ...mockDeployer, deploysToAccount: false },
+      })
+      queues.detached = []
+      queues.reads = 0
+      queues.listed = [consumed('q1', 'jobs', 'c1')]
+      const result = await storing.deploy(storing.generate(simpleIR), providerConfig)
+      queues.listed = []
+      expect(result).toMatchObject({ success: true, deploymentId: 'awaitstep-test-workflow' })
+      expect(result.warnings).toBeUndefined()
+      expect(result.detachedQueues).toBeUndefined()
+      // No Worker of this name is on the account the credentials name.
+      expect(result.dashboardUrl).toBeUndefined()
+      expect(queues.reads).toBe(0)
+      expect(queues.detached).toEqual([])
     })
 
     it('refuses a picked workflow whose live deploy recorded no class, by its AwaitStep name', async () => {
