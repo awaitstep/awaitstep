@@ -17,7 +17,7 @@ The statuses used here are defined in [Run Lifecycle](../concepts/run-lifecycle.
 3. If the run is stuck for good, terminate it:
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/workflows/<id>/runs/<runId>/terminate \
+curl -X POST http://localhost:8080/api/workflows/<id>/runs/<runId>/terminate \
   -H "Authorization: Bearer ask_yourkey"
 ```
 
@@ -38,7 +38,7 @@ The key needs `workflows:run`. A run that has already ended answers `409` `The r
 To send an event to a waiting run, call `POST /api/run/<workflowId>` with `action: "send-event"`. The key needs `workflows:run`:
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/run/<workflowId> \
+curl -X POST http://localhost:8080/api/run/<workflowId> \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{
@@ -62,7 +62,7 @@ If no event arrives before the node's timeout, the run does not fail. It takes t
 **Fix:** Resume it with **Resume** on the [run page](../monitoring/runs.md#control-a-run), or:
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/workflows/<id>/runs/<runId>/resume \
+curl -X POST http://localhost:8080/api/workflows/<id>/runs/<runId>/resume \
   -H "Authorization: Bearer ask_yourkey"
 ```
 

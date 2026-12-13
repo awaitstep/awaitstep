@@ -194,7 +194,7 @@ A deploy can be cancelled only before the upload starts. After that the call ans
 **Fix:** The deploy may have finished or still be running. Check the workflow's deployments with a key that has `runs:read`:
 
 ```bash
-curl https://app.awaitstep.dev/api/workflows/<id>/deployments \
+curl http://localhost:8080/api/workflows/<id>/deployments \
   -H "Authorization: Bearer ask_yourkey"
 ```
 

@@ -8,12 +8,7 @@ One endpoint lets an API key start a workflow run, send an event to a waiting ru
 
 ## Address
 
-| Where           | Address                                       |
-| --------------- | --------------------------------------------- |
-| AwaitStep Cloud | `https://run.awaitstep.dev/run/<workflow-id>` |
-| Self-hosted     | `<your address>/api/run/<workflow-id>`        |
-
-Self-hosted, it is a normal route of the API. Every example below works with the self-hosted address in place of the Cloud one.
+The endpoint is a normal route of the API: `<your address>/api/run/<workflow-id>`. The examples use `http://localhost:8080`; put your instance's address in its place.
 
 ## What the key needs
 
@@ -22,7 +17,7 @@ The key needs `workflows:run`, and it must be a project or workspace key. An org
 The workflow is named by its id, so the request needs no `?projectId=` or `?workspaceId=`. A workflow the key does not reach is `404`.
 
 ```bash
-curl https://run.awaitstep.dev/run/wf_abc123 \
+curl http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey"
 ```
 
@@ -57,7 +52,7 @@ With `?account=`, the workflow must be live on that account. The body is capped 
 The JSON body is the run's params. The workflow reads it as `event.payload`. An empty body runs with no params.
 
 ```bash
-curl -X POST "https://run.awaitstep.dev/run/wf_abc123?account=conn_xyz789" \
+curl -X POST "http://localhost:8080/api/run/wf_abc123?account=conn_xyz789" \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{ "instanceId": "order-42", "orderId": "ord_001", "amount": 4999 }'
@@ -93,7 +88,7 @@ A function with HTTP off cannot be called: `409`.
 A run that waits at a **Wait for Event** node resumes when you send it an event. Use the same endpoint, with `action: "send-event"`:
 
 ```bash
-curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{
@@ -123,7 +118,7 @@ Anyone who can reach it can call the handler, send the built-in send-event body,
 For a function, the body is sent on as it is, bytes with its `Content-Type` (JSON when none is given). The answer is the function's own:
 
 - Its status, `Content-Type` and body. The first 100 KB of the body is returned. `X-AwaitStep-Body-Truncated: true` says it was cut.
-- The call's id in `X-AwaitStep-Run-Id`. The call is recorded as a run whose instance id starts with `call_`. On AwaitStep Cloud, calls are counted instead; see [Run lifecycle](/concepts/run-lifecycle).
+- The call's id in `X-AwaitStep-Run-Id`. The call is recorded as a run whose instance id starts with `call_`; see [Run lifecycle](/concepts/run-lifecycle).
 - A redirect keeps its status, but its target is in `X-AwaitStep-Function-Location`, never `Location`.
 - `Content-Security-Policy: default-src 'none'; sandbox`. Other response headers are not passed on.
 

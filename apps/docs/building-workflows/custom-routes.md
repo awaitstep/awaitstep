@@ -81,7 +81,7 @@ AwaitStep accepts any pattern that is not empty and leaves matching to Cloudflar
 Set routes with the deploy settings of an account. The key needs `workflows:deploy`:
 
 ```bash
-curl -X PUT https://app.awaitstep.dev/api/workflows/wf_abc123/deploy-config/conn_xyz789 \
+curl -X PUT http://localhost:8080/api/workflows/wf_abc123/deploy-config/conn_xyz789 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{

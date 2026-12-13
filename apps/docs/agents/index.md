@@ -74,11 +74,11 @@ Every skill is plain Markdown:
 
 The agent needs three things:
 
-| Value            | Environment variable | Example                                                                            |
-| ---------------- | -------------------- | ---------------------------------------------------------------------------------- |
-| API root         | `AWAITSTEP_API_URL`  | `https://app.awaitstep.dev/api` (cloud), `http://localhost:8080/api` (self-hosted) |
-| API key          | `AWAITSTEP_API_KEY`  | `ask_…`                                                                            |
-| Scope (optional) | `AWAITSTEP_SCOPE`    | `?org=acme&project=store&workspace=sales`                                          |
+| Value            | Environment variable | Example                                                         |
+| ---------------- | -------------------- | --------------------------------------------------------------- |
+| API root         | `AWAITSTEP_API_URL`  | `http://localhost:8080/api` (adjust to your instance's address) |
+| API key          | `AWAITSTEP_API_KEY`  | `ask_…`                                                         |
+| Scope (optional) | `AWAITSTEP_SCOPE`    | `?org=acme&project=store&workspace=sales`                       |
 
 A project or workspace key that reaches one place needs no scope. A key that reaches several needs one: without it a project-scoped call answers `400`. The key is
 created in the dashboard under **API** in the organization sidebar; a project key is the usual choice.

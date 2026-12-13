@@ -87,7 +87,7 @@ export default async function Approved({ env, event, inputs, ctx }) {
 With an API key, send the event with `POST /api/run/:workflowId`, using `action: "send-event"`. See [Run endpoint](../api/run.md#send-an-event). The key needs `workflows:run`.
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{

@@ -23,7 +23,7 @@ POST /api/run/:workflowId
 **Required scope:** `workflows:run`, on a workspace or project key. The JSON body is the run's params and becomes `event.payload`. When the workflow has a Trigger node with inputs, the body is checked against them, and a body that breaks them is `422`. See [Run endpoint](../api/run.md#workflows-with-a-trigger-node). Add `?account=<connectionId>` to pick an account.
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{ "orderId": "ord_001", "userId": "usr_42" }'
@@ -44,7 +44,7 @@ The dashboard's own trigger, `POST /api/workflows/:id/trigger`, takes a session 
 Poll with the `runId` from the response, not the `instanceId`. The key needs `runs:read`.
 
 ```bash
-curl https://app.awaitstep.dev/api/workflows/wf_abc123/runs/run_7 \
+curl http://localhost:8080/api/workflows/wf_abc123/runs/run_7 \
   -H "Authorization: Bearer ask_yourkey"
 ```
 

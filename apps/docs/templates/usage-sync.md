@@ -48,7 +48,7 @@ The template reads no payload, so it can start from a schedule. Add one on the T
 To run it once by hand, click **Run** in the workflow's header, or use an API key:
 
 ```bash
-curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey"
 ```
 

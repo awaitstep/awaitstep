@@ -4,15 +4,9 @@ title: Quickstart
 
 # Quickstart
 
-Build a Hello World workflow, deploy it to your Cloudflare account and start a run. Start on Cloud or on your own install; from step 2 the steps are the same.
+Build a Hello World workflow, deploy it to your Cloudflare account and start a run.
 
-## 1. Get AwaitStep
-
-### On Cloud
-
-Open [app.awaitstep.dev](https://app.awaitstep.dev) and sign up. There is nothing to install.
-
-### Or self-host
+## 1. Install AwaitStep
 
 ```bash
 mkdir awaitstep && cd awaitstep

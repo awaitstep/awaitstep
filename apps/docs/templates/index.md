@@ -71,7 +71,7 @@ Eight templates wait for an event: Failed payment recovery, Trial ending, Team i
 To send the event to a waiting run, call the run endpoint. The `type` is the event type from the list above. The run's `instanceId` comes from the response that started it.
 
 ```bash
-curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{

@@ -3,7 +3,7 @@
 A run is a single execution of a deployed **workflow**. Each run has its own run ID, instance ID, status, steps and output. All paths on this page are under `/api`. The full request and response shapes are in the [REST API](/api/rest) reference.
 
 ::: info Functions are recorded as runs too
-A call to a deployed function (`kind: 'script'`) is recorded as a run, with an instance ID that starts with `call_`. It has no steps, and `pause`, `resume` and `terminate` do not apply to it. On AwaitStep Cloud, calls are counted rather than kept as runs. `POST /workflows/:id/trigger` on a function answers `400`: call it with `POST /run/:workflowId` instead. See [Workflow IR → Scripts vs Workflows](./workflow-ir#scripts-vs-workflows) for the discriminator.
+A call to a deployed function (`kind: 'script'`) is recorded as a run, with an instance ID that starts with `call_`. It has no steps, and `pause`, `resume` and `terminate` do not apply to it. `POST /workflows/:id/trigger` on a function answers `400`: call it with `POST /run/:workflowId` instead. See [Workflow IR → Scripts vs Workflows](./workflow-ir#scripts-vs-workflows) for the discriminator.
 :::
 
 ## Run statuses
