@@ -17,6 +17,7 @@ export { S3ImageStore } from './s3-store.js'
 export type { DashboardPolicyExtra, DashboardPolicyOptions } from './dashboard-policy.js'
 export {
   DASHBOARD_POLICY_ORIGINS,
+  checkDashboardPolicyExtra,
   createCspNonce,
   dashboardContentSecurityPolicy,
   withDashboardPolicy,

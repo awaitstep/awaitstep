@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  checkDashboardPolicyExtra,
   createCspNonce,
   dashboardContentSecurityPolicy,
   withDashboardPolicy,
@@ -95,6 +96,24 @@ describe('dashboardContentSecurityPolicy', () => {
     expect(() => dashboardContentSecurityPolicy({ nonce: "x' 'unsafe-inline" })).toThrow()
     expect(() => dashboardContentSecurityPolicy({ nonce: `${NONCE}; script-src *` })).toThrow()
     expect(() => dashboardContentSecurityPolicy({ nonce: '' })).toThrow()
+  })
+})
+
+describe('checkDashboardPolicyExtra', () => {
+  it.each(['scripts', 'frames'] as const)('refuses a %s origin the policy would refuse', (list) => {
+    expect(() => checkDashboardPolicyExtra({ [list]: ['https://ok.example.com', '*'] })).toThrow(
+      /https origin/,
+    )
+  })
+
+  it('accepts what the policy accepts, and no origins at all', () => {
+    expect(() =>
+      checkDashboardPolicyExtra({
+        scripts: ['https://challenges.example.com'],
+        frames: ['https://challenges.example.com'],
+      }),
+    ).not.toThrow()
+    expect(() => checkDashboardPolicyExtra(undefined)).not.toThrow()
   })
 })
 
