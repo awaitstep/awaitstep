@@ -1,0 +1,10 @@
+---
+import ProductPage from '../../components/product/ProductPage.astro'
+import { API } from '../../content/product/api'
+import apiNewKey from '../../assets/product/pages/api-new-key.png'
+import apiKeys from '../../assets/product/pages/api-keys.png'
+
+const shots = { apiNewKey, apiKeys }
+---
+
+<ProductPage page={API} shots={shots} image="api" />

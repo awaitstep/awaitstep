@@ -1,0 +1,96 @@
+[
+  {
+    "name": "canvas",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WAIT_WORKFLOW}"
+  },
+  {
+    "name": "canvas-node",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WAIT_WORKFLOW}",
+    "actions": [
+      {
+        "text": "wait_for_purchase",
+        "wait": 1500
+      }
+    ]
+  },
+  {
+    "name": "library",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/scripts-nodes"
+  },
+  {
+    "name": "templates",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{TEMPLATE_WORKFLOW}?template=true&view=canvas",
+    "actions": [
+      {
+        "key": "Shift",
+        "wait": 2500
+      }
+    ]
+  },
+  {
+    "name": "code-step",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WAIT_WORKFLOW}",
+    "actions": [
+      {
+        "click": "button::-p-text(Code)",
+        "wait": 3000
+      },
+      {
+        "text": "purchased.ts",
+        "wait": 2000
+      },
+      {
+        "click": "button[aria-label=\"Hide panel\"]",
+        "wait": 1000
+      }
+    ]
+  },
+  {
+    "name": "code",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WAIT_WORKFLOW}",
+    "actions": [
+      {
+        "click": "button::-p-text(Code)",
+        "wait": 3000
+      },
+      {
+        "click": "button[aria-label=\"Hide panel\"]",
+        "wait": 1000
+      }
+    ]
+  },
+  {
+    "name": "run",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WORKFLOW}/runs/{RUN}"
+  },
+  {
+    "name": "runs",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WORKFLOW}/runs"
+  },
+  {
+    "name": "overview",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WORKFLOW}/overview"
+  },
+  {
+    "name": "deploy",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WORKFLOW}/deploy"
+  },
+  {
+    "name": "deployments",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WORKFLOW}/deployments"
+  },
+  {
+    "name": "api-keys",
+    "url": "/{ORG}/api-keys"
+  },
+  {
+    "name": "api-new-key",
+    "url": "/{ORG}/{PROJECT}/api-keys",
+    "actions": [
+      {
+        "text": "New API key",
+        "wait": 1500
+      }
+    ]
+  }
+]

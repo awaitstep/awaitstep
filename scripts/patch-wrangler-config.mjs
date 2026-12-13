@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 /**
- * Patches wrangler.jsonc configs with values from environment variables.
- * Used by CI/CD (deploy-cf.yml) to inject deployment-specific configuration
- * without committing secrets or account-specific values.
+ * Writes apps/api/wrangler.json and apps/web/wrangler.json (both gitignored)
+ * from the committed wrangler.jsonc files and environment variables. Used by
+ * CI (deploy-cf.yml) and scripts/cf-install.sh, so deployment-specific values
+ * are never committed and the tree stays clean.
  *
  * Usage:
  *   node scripts/patch-wrangler-config.mjs
@@ -13,6 +14,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const ROOT = new URL('..', import.meta.url).pathname
 
@@ -60,8 +62,62 @@ function writeJson(path, data) {
   writeFileSync(path, JSON.stringify(data, null, 2) + '\n', 'utf-8')
 }
 
+/**
+ * The public address as an origin (`https://host[:port]`), the one form both
+ * BETTER_AUTH_URL and CORS_ORIGIN take. A path or a missing scheme is refused
+ * rather than trimmed, so the two can't disagree.
+ */
+export function publicOrigin(value) {
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error(
+      `CF_PUBLIC_URL must be an address like https://app.example.com (got "${value}")`,
+    )
+  }
+  if (
+    !['https:', 'http:'].includes(url.protocol) ||
+    `${url.origin}/` !== url.href.replace(/\/?$/, '/')
+  ) {
+    throw new Error(
+      `CF_PUBLIC_URL must be only a scheme and host, like https://app.example.com (got "${value}")`,
+    )
+  }
+  return url.origin
+}
+
 function env(key) {
   return process.env[key] || undefined
+}
+
+/** A `true`/`false` variable, or `fallback` when it is not set; anything else is refused. */
+export function booleanVar(key, fallback) {
+  const value = env(key)
+  if (value === undefined) return fallback
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'true') return true
+  if (normalized === 'false') return false
+  throw new Error(`${key} must be true or false (got "${value}")`)
+}
+
+/**
+ * What this Worker records: logs and traces on and kept, one event per request
+ * off, unless CF_LOGS_PERSIST, CF_TRACES_PERSIST or CF_INVOCATION_LOGS say
+ * otherwise. Cloudflare charges for the logs and traces it keeps.
+ */
+function patchObservability(config) {
+  const observability = config.observability ?? {}
+  observability.logs = {
+    ...observability.logs,
+    persist: booleanVar('CF_LOGS_PERSIST', true),
+    invocation_logs: booleanVar('CF_INVOCATION_LOGS', false),
+  }
+  observability.traces = {
+    ...observability.traces,
+    persist: booleanVar('CF_TRACES_PERSIST', true),
+  }
+  config.observability = observability
 }
 
 // --- API Worker config ---
@@ -70,10 +126,24 @@ function patchApiConfig() {
   const configPath = resolve(ROOT, 'apps/api/wrangler.jsonc')
   const config = readJsonc(configPath)
 
-  // D1 database ID (required)
+  // Postgres through Hyperdrive replaces D1: the Worker uses HYPERDRIVE when it is bound.
+  const hyperdriveId = env('CF_HYPERDRIVE_ID')
+  if (hyperdriveId) {
+    delete config.d1_databases
+    config.hyperdrive = [{ binding: 'HYPERDRIVE', id: hyperdriveId }]
+  }
+
+  // D1 database ID (required without Hyperdrive). Every entry is the same
+  // database: the core tables and the install's own (INSTANCE_DB).
   const d1Id = env('CF_D1_DATABASE_ID')
-  if (d1Id && config.d1_databases?.[0]) {
-    config.d1_databases[0].database_id = d1Id
+  if (d1Id) {
+    for (const database of config.d1_databases ?? []) database.database_id = d1Id
+  }
+
+  // Smart Placement runs the Worker near the database rather than the visitor.
+  const placementMode = env('CF_PLACEMENT_MODE')
+  if (placementMode) {
+    config.placement = { mode: placementMode }
   }
 
   // Worker name
@@ -113,11 +183,19 @@ function patchApiConfig() {
     config.vars.REGISTRY_URL = registryUrl
   }
 
-  // BETTER_AUTH_URL — always the API worker URL (not sensitive, set as var)
-  const apiUrl = env('CF_API_WORKER_URL')
-  if (apiUrl) {
+  const runReportUrl = env('CF_RUN_REPORT_URL')
+  if (runReportUrl) {
     config.vars = config.vars || {}
-    config.vars.BETTER_AUTH_URL = apiUrl
+    config.vars.RUN_REPORT_URL = runReportUrl
+  }
+
+  // BETTER_AUTH_URL — the address people open: the web Worker's. The API
+  // Worker has no public URL of its own (workers_dev is off); the web Worker
+  // reaches it over the service binding and serves /api on its own host.
+  const publicUrl = env('CF_PUBLIC_URL')
+  if (publicUrl) {
+    config.vars = config.vars || {}
+    config.vars.BETTER_AUTH_URL = publicOrigin(publicUrl)
   }
 
   // Sandbox timeout configuration
@@ -132,6 +210,8 @@ function patchApiConfig() {
     config.vars = config.vars || {}
     config.vars.SANDBOX_SLEEP_AFTER = sandboxSleepAfter
   }
+
+  patchObservability(config)
 
   const outPath = resolve(ROOT, 'apps/api/wrangler.json')
   writeJson(outPath, config)
@@ -151,35 +231,16 @@ function patchWebConfig(apiWorkerName) {
     config.name = webName
   }
 
-  // API Worker URL (for client-side fetches)
-  const apiUrl = env('CF_API_WORKER_URL')
-  if (apiUrl) {
+  // The API's node registry: the web's image policy lets its icons load.
+  const webRegistryUrl = env('CF_REGISTRY_URL')
+  if (webRegistryUrl) {
     config.vars = config.vars || {}
-    config.vars.API_URL = apiUrl
+    config.vars.REGISTRY_URL = webRegistryUrl
   }
 
   // API service binding name (must match the API worker name)
   if (apiWorkerName && config.services?.[0]) {
     config.services[0].service = apiWorkerName
-  }
-
-  // Auth method flags
-  const magicLink = env('CF_MAGIC_LINK_ENABLED')
-  if (magicLink !== undefined) {
-    config.vars = config.vars || {}
-    config.vars.MAGIC_LINK_ENABLED = magicLink
-  }
-
-  const githubEnabled = env('CF_GITHUB_ENABLED')
-  if (githubEnabled !== undefined) {
-    config.vars = config.vars || {}
-    config.vars.GITHUB_ENABLED = githubEnabled
-  }
-
-  const googleEnabled = env('CF_GOOGLE_ENABLED')
-  if (googleEnabled !== undefined) {
-    config.vars = config.vars || {}
-    config.vars.GOOGLE_ENABLED = googleEnabled
   }
 
   // Custom route
@@ -203,16 +264,25 @@ function patchWebConfig(apiWorkerName) {
     config.compatibility_date = compatDate
   }
 
-  // Write patched config back to jsonc (Vite reads this during BUILD_TARGET=cf build,
-  // then generates dist/server/wrangler.json with resolved virtual modules)
-  const outPath = resolve(ROOT, 'apps/web/wrangler.jsonc')
+  patchObservability(config)
+
+  // Beside the committed jsonc, never over it: wrangler and the Vite plugin
+  // read wrangler.json first (gitignored), and the BUILD_TARGET=cf build turns
+  // it into dist/server/wrangler.json.
+  const outPath = resolve(ROOT, 'apps/web/wrangler.json')
   writeJson(outPath, config)
   console.log(`[patch] Web config written to ${outPath}`)
 }
 
 // --- Run ---
 
-const apiConfig = patchApiConfig()
-patchWebConfig(apiConfig.name)
-
-console.log('[patch] Done')
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const apiConfig = patchApiConfig()
+    patchWebConfig(apiConfig.name)
+    console.log('[patch] Done')
+  } catch (error) {
+    console.error(`[patch] ${error instanceof Error ? error.message : error}`)
+    process.exit(1)
+  }
+}

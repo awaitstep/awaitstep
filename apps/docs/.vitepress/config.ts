@@ -4,23 +4,26 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 export default withMermaid(
   defineConfig({
     title: 'AwaitStep',
+    // The skill pack is copied into public/skills as static Markdown for agents
+    // to fetch; VitePress must not turn those files into pages.
+    srcExclude: ['public/**'],
+    // vitepress-plugin-mermaid pre-bundles mermaid's CommonJS deps by bare name,
+    // which pnpm doesn't let this app resolve; without them `vitepress dev`
+    // serves raw dayjs and every page is blank. Reach them through mermaid.
+    vite: {
+      optimizeDeps: {
+        include: [
+          'mermaid > dayjs',
+          'mermaid > @braintree/sanitize-url',
+          'mermaid > cytoscape',
+          'mermaid > cytoscape-cose-bilkent',
+        ],
+      },
+    },
     description: 'Self-hosted visual workflow builder for Cloudflare Workflows',
     cleanUrls: true,
     head: [
       ['link', { rel: 'icon', href: '/favicon.ico' }],
-      [
-        'script',
-        {},
-        'window.tryhet=window.tryhet||{event:function(){(window.__tryhet_q=window.__tryhet_q||[]).push([].slice.call(arguments))}};',
-      ],
-      [
-        'script',
-        {
-          'data-project-id': '17',
-          async: 'true',
-          src: 'https://cdn.tryhet.io/sdk/init.js',
-        },
-      ],
       ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
       ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
       [
@@ -31,6 +34,22 @@ export default withMermaid(
         },
       ],
     ],
+    // Mermaid 12 switched its defaults to ELK layout, the `redux-color` theme,
+    // the `neo` look and narrower label wrapping with a minimum node width;
+    // keep the 11.x rendering the diagrams were written for. The plugin still
+    // swaps in `dark` in dark mode.
+    mermaid: {
+      layout: 'dagre',
+      theme: 'default',
+      look: 'classic',
+      flowchart: { wrappingWidth: 200, minNodeWidth: 0 },
+      state: { minNodeWidth: 0 },
+    },
+    // Mermaid 12 bundles ELK as a lazy chunk (~460 KB gzip) and VitePress
+    // preloads every lazy chunk on every page. With dagre it is never run, so
+    // don't preload it; a diagram that asks for ELK still loads it on demand.
+    transformHtml: (html) =>
+      html.replace(/<link rel="modulepreload" href="[^"]*\/elk-[^"]*">/g, ''),
     themeConfig: {
       logo: { src: '/logo.svg', alt: 'AwaitStep' },
       siteTitle: false,
@@ -51,7 +70,9 @@ export default withMermaid(
         {
           text: 'Installation',
           items: [
+            { text: 'Choose a Setup', link: '/installation/' },
             { text: 'Docker Compose', link: '/installation/docker-compose' },
+            { text: 'From Source', link: '/installation/from-source' },
             {
               text: 'Cloudflare Workers',
               link: '/installation/cloudflare-workers',
@@ -61,11 +82,13 @@ export default withMermaid(
               link: '/installation/environment-variables',
             },
             { text: 'Database', link: '/installation/database' },
+            { text: 'Instance Settings', link: '/installation/instance-settings' },
             {
               text: 'Cloudflare Connection',
               link: '/installation/cloudflare-connection',
             },
             { text: 'Reverse Proxy', link: '/installation/reverse-proxy' },
+            { text: 'Visitor Addresses', link: '/installation/visitor-addresses' },
             { text: 'Upgrading', link: '/installation/upgrading' },
             { text: 'Health Checks', link: '/installation/health-checks' },
             {
@@ -87,6 +110,7 @@ export default withMermaid(
           text: 'Core Concepts',
           items: [
             { text: 'Architecture', link: '/concepts/architecture' },
+            { text: 'Teams and access', link: '/concepts/teams' },
             { text: 'Workflows vs Functions', link: '/concepts/workflow-ir#scripts-vs-workflows' },
             { text: 'Workflow & Script IR', link: '/concepts/workflow-ir' },
             { text: 'Node Types', link: '/concepts/node-types' },
@@ -98,13 +122,14 @@ export default withMermaid(
           ],
         },
         {
-          text: 'Node Registry',
+          text: 'Nodes and Library',
           items: [
             { text: 'Overview', link: '/nodes/overview' },
             { text: 'Built-in Nodes', link: '/nodes/built-in' },
             { text: 'Custom Nodes', link: '/nodes/custom-nodes' },
             { text: 'Versioning', link: '/nodes/versioning' },
             { text: 'Marketplace', link: '/nodes/marketplace' },
+            { text: 'Library', link: '/nodes/library' },
           ],
         },
         {
@@ -124,34 +149,57 @@ export default withMermaid(
             { text: 'Loops', link: '/building-workflows/loops' },
             { text: 'Expressions', link: '/building-workflows/expressions' },
             { text: 'Secrets & Env Vars', link: '/building-workflows/secrets' },
+            { text: 'Code view', link: '/building-workflows/code-view' },
+            { text: 'Testing', link: '/building-workflows/testing' },
+            { text: 'Trigger node and handlers', link: '/building-workflows/handlers' },
             { text: 'Triggering', link: '/building-workflows/triggering' },
             { text: 'Custom Routes', link: '/building-workflows/custom-routes' },
             {
-              text: 'Sub-Workflows',
+              text: 'Call Workflow',
               link: '/building-workflows/sub-workflows',
             },
+          ],
+        },
+        {
+          text: 'Deploying',
+          items: [
+            { text: 'Deploy', link: '/deploying/deploy' },
+            { text: 'Schedules', link: '/deploying/schedules' },
+            { text: 'Versions', link: '/deploying/versions' },
+          ],
+        },
+        {
+          text: 'Monitoring',
+          items: [
+            { text: 'Runs', link: '/monitoring/runs' },
+            { text: 'Alerts', link: '/monitoring/alerts' },
           ],
         },
         {
           text: 'Templates',
           items: [
             { text: 'Overview', link: '/templates/' },
-            { text: 'Order Processing', link: '/templates/order-processing' },
-            { text: 'Webhook Handler', link: '/templates/webhook-handler' },
-            { text: 'Scheduled Report', link: '/templates/scheduled-report' },
-            { text: 'Human Approval', link: '/templates/human-approval' },
-            { text: 'AI Agent Pipeline', link: '/templates/ai-agent' },
+            { text: 'Failed payment recovery', link: '/templates/failed-payment-recovery' },
+            { text: 'Inbound webhook handler', link: '/templates/inbound-webhook-handler' },
+            { text: 'Usage sync to Stripe', link: '/templates/usage-sync' },
           ],
         },
         {
           text: 'API Reference',
           items: [
             { text: 'REST API', link: '/api/rest' },
+            { text: 'API keys', link: '/api/keys' },
+            { text: 'Run endpoint', link: '/api/run' },
+            { text: 'Project Files', link: '/api/project-files' },
             { text: 'Functions', link: '/api/rest#functions' },
             { text: 'Triggers', link: '/api/triggers' },
             { text: 'Webhooks', link: '/api/webhooks' },
             { text: 'IR Schema', link: '/api/ir-schema' },
           ],
+        },
+        {
+          text: 'For AI agents',
+          items: [{ text: 'Agent skills', link: '/agents/' }],
         },
         { text: 'Configuration Reference', link: '/configuration' },
         {

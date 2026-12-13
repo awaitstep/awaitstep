@@ -1,0 +1,50 @@
+{
+  "version": "1.1.0",
+  "description": "Generate text and count tokens with current Claude models",
+  "tags": ["anthropic", "ai", "claude", "llm"],
+  "configSchema": {
+    "message": {
+      "fields": {
+        "action": {
+          "options": ["Chat Completion", "Count Tokens"]
+        },
+        "model": {
+          "options": [
+            "claude-sonnet-5-5",
+            "claude-opus-5-5",
+            "claude-haiku-5-5",
+            "claude-fable-5-2"
+          ],
+          "default": "claude-sonnet-5-5"
+        },
+        "systemPrompt": {
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        },
+        "temperature": {
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        },
+        "maxTokens": {
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "usage": {
+      "nullable": true
+    }
+  },
+  "docsUrl": "https://platform.claude.com/docs/en/api/messages",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

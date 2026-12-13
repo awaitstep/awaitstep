@@ -1,23 +1,32 @@
+# The build output is plain JavaScript, so prune, install and build run once on
+# the builder's own platform ($BUILDPLATFORM) and both images share it. Only the
+# production stage runs per target platform, which keeps QEMU emulation of arm64
+# down to apt-get and file copies.
 FROM node:22-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
 
+FROM --platform=$BUILDPLATFORM node:22-slim AS build-base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
+
 # ---- Prune ----
-FROM node:22-slim AS pruner
+FROM --platform=$BUILDPLATFORM node:22-slim AS pruner
 WORKDIR /app
 RUN npm install -g turbo
 COPY . .
 RUN turbo prune @awaitstep/api @awaitstep/web @awaitstep/node-cli --docker
 
 # ---- Dependencies ----
-FROM base AS deps
+FROM build-base AS deps
 WORKDIR /app
 COPY --from=pruner /app/out/json/ .
 COPY --from=pruner /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 COPY --from=pruner /app/out/pnpm-workspace.yaml ./pnpm-workspace.yaml
 ENV CI=true
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --no-frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 # ---- Build ----
 FROM deps AS build
@@ -33,14 +42,16 @@ WORKDIR /app
 ENV NODE_ENV=production
 RUN apt-get update && apt-get install -y --no-install-recommends psmisc curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
-# Native module: better-sqlite3 (only runtime dep not bundled by tsup)
+# Native module: better-sqlite3 (only runtime dep not bundled by tsup).
+# It ships N-API prebuilds for every platform inside the package, so the copy
+# installed on the build platform carries the target's binary too; its one dependency
+# (node-addon-api) is only needed to compile it, so lib/, package.json and the
+# glibc Linux binaries (the image is Debian, amd64 or arm64) are all it loads.
 RUN --mount=from=deps,source=/app/node_modules,target=/deps \
-    mkdir -p node_modules/better-sqlite3 node_modules/bindings node_modules/file-uri-to-path && \
+    mkdir -p node_modules/better-sqlite3/prebuilds && \
     cp -rL /deps/.pnpm/better-sqlite3@*/node_modules/better-sqlite3/lib node_modules/better-sqlite3/ && \
-    cp -rL /deps/.pnpm/better-sqlite3@*/node_modules/better-sqlite3/build node_modules/better-sqlite3/ && \
     cp /deps/.pnpm/better-sqlite3@*/node_modules/better-sqlite3/package.json node_modules/better-sqlite3/ && \
-    cp -rL /deps/.pnpm/better-sqlite3@*/node_modules/bindings/* node_modules/bindings/ && \
-    cp -rL /deps/.pnpm/file-uri-to-path@*/node_modules/file-uri-to-path/* node_modules/file-uri-to-path/
+    cp -L /deps/.pnpm/better-sqlite3@*/node_modules/better-sqlite3/prebuilds/linux-x64.node /deps/.pnpm/better-sqlite3@*/node_modules/better-sqlite3/prebuilds/linux-arm64.node node_modules/better-sqlite3/prebuilds/
 
 # Bundled API
 COPY --from=build /app/apps/api/dist ./apps/api/dist

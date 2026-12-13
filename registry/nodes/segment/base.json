@@ -1,0 +1,114 @@
+{
+  "id": "segment",
+  "name": "Segment",
+  "category": "Analytics",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/segment/icon.svg",
+  "tags": ["segment", "analytics", "tracking", "events"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "event": {
+      "label": "Event",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Track Event", "Identify User", "Group", "Page", "Screen"],
+          "description": "The Segment action to perform."
+        },
+        "event": {
+          "type": "string",
+          "label": "Event Name",
+          "placeholder": "Order Completed",
+          "description": "Event name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Track Event"]
+          }
+        },
+        "properties": {
+          "type": "json",
+          "label": "Properties",
+          "description": "Event properties or page/screen properties.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Track Event", "Page", "Screen"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "placeholder": "Home",
+          "description": "Page or screen name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Page", "Screen"]
+          }
+        }
+      }
+    },
+    "user": {
+      "label": "User",
+      "fields": {
+        "userId": {
+          "type": "string",
+          "label": "User ID",
+          "description": "User ID."
+        },
+        "anonymousId": {
+          "type": "string",
+          "label": "Anonymous ID",
+          "description": "Anonymous ID (if no userId)."
+        },
+        "traits": {
+          "type": "json",
+          "label": "Traits",
+          "description": "User traits for Identify, group traits for Group.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Identify User", "Group"]
+          }
+        },
+        "groupId": {
+          "type": "string",
+          "label": "Group ID",
+          "description": "Group ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Group"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "writeKey": {
+          "type": "secret",
+          "label": "Write Key",
+          "required": true,
+          "envVarName": "SEGMENT_WRITE_KEY",
+          "description": "Segment source write key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "success": {
+      "type": "boolean",
+      "description": "Whether the action succeeded"
+    },
+    "data": {
+      "type": "object",
+      "description": "Response data"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

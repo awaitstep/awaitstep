@@ -1,0 +1,72 @@
+{
+  "id": "weather",
+  "name": "Weather",
+  "version": "1.0.0",
+  "description": "Read current weather for a city",
+  "category": "Data",
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "weather": {
+      "label": "Weather",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Current weather", "Forecast"],
+          "default": "Current weather"
+        },
+        "city": {
+          "type": "string",
+          "label": "City",
+          "required": true,
+          "description": "City name",
+          "placeholder": "Amsterdam"
+        },
+        "days": {
+          "type": "number",
+          "label": "Days",
+          "description": "How many days ahead",
+          "default": 3,
+          "validation": {
+            "min": 1,
+            "max": 7
+          },
+          "showWhen": {
+            "field": "action",
+            "in": ["Forecast"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "WEATHER_API_KEY",
+          "description": "Weather API key"
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "temperature": {
+      "type": "number",
+      "description": "Degrees Celsius",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "Full provider response"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  }
+}

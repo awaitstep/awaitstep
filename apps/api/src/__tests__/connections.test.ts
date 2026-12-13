@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
+import { storable } from '../lib/connection-fields.js'
+import { stubCloudflare } from './fixtures/cloudflare.js'
 import { createTestApp, resetStore, TEST_USER_ID, TEST_ORG_ID, mockDb } from './helpers.js'
 
 function url(path: string) {
@@ -11,16 +13,24 @@ describe('connection routes', () => {
   beforeEach(() => {
     resetStore()
     app = createTestApp()
+    stubCloudflare({ accounts: [{ id: '0123456789abcdef0123456789abcdef', name: 'Acme' }] })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   describe('POST /api/connections', () => {
-    it('creates a connection with redacted credentials', async () => {
+    it('creates a connection without its credentials', async () => {
       const res = await app.request(url('/api/connections'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: 'cloudflare',
-          credentials: { accountId: 'cf-123', apiToken: 'super-secret-token' },
+          credentials: {
+            accountId: '0123456789abcdef0123456789abcdef',
+            apiToken: 'super-secret-token',
+          },
           name: 'My CF Account',
         }),
       })
@@ -28,8 +38,8 @@ describe('connection routes', () => {
       const body = await res.json()
       expect(body.name).toBe('My CF Account')
       expect(body.provider).toBe('cloudflare')
-      expect(body.credentials.accountId).toBe('cf-123')
-      expect(body.credentials.apiToken).toBe('***')
+      expect(body.accountSuffix).toBe('cdef')
+      expect(body).not.toHaveProperty('credentials')
     })
 
     it('returns 422 for missing fields', async () => {
@@ -43,13 +53,13 @@ describe('connection routes', () => {
   })
 
   describe('GET /api/connections', () => {
-    it('lists connections with redacted credentials', async () => {
+    it('lists connections with the account suffix, not their credentials', async () => {
       await mockDb.createConnection({
         id: 'conn-1',
         organizationId: TEST_ORG_ID,
         createdBy: TEST_USER_ID,
         provider: 'cloudflare',
-        credentials: JSON.stringify({ accountId: 'cf-1', apiToken: 'secret-1' }),
+        ...storable('cloudflare', { accountId: 'cf-1', apiToken: 'secret-1' }),
         name: 'Account 1',
       })
       await mockDb.createConnection({
@@ -65,8 +75,8 @@ describe('connection routes', () => {
       expect(res.status).toBe(200)
       const body = await res.json()
       expect(body.data).toHaveLength(1)
-      expect(body.data[0].credentials.apiToken).toBe('***')
-      expect(body.data[0].credentials.accountId).toBe('cf-1')
+      expect(body.data[0].accountSuffix).toBe('cf-1')
+      expect(body.data[0]).not.toHaveProperty('credentials')
     })
   })
 

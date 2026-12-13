@@ -1,22 +1,32 @@
-import { Link, useRouter } from '@tanstack/react-router'
-import {
-  ArrowLeft,
-  Code2,
-  PanelRightClose,
-  Settings2,
-  Play,
-  Rocket,
-  Loader2,
-  Save,
-  LayoutTemplate,
-  Terminal,
-  Download,
-  Check,
-  AlertCircle,
-  Circle,
-} from 'lucide-react'
-import { Button } from '../ui/button'
-import { cn } from '../../lib/utils'
+import { useState } from 'react'
+import { Undo2, Redo2 } from 'lucide-react'
+import { EnvVarsDialog } from '../workflows/env-vars-dialog'
+import { useTemporalStore } from '../../stores/workflow-store'
+import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
+import { useIdeShortcuts, type IdeShortcutListing } from '../../hooks/use-ide-shortcuts'
+import { redoWithFeedback, undoWithFeedback } from './time-travel'
+import { useSwitchView } from '../../hooks/use-switch-view'
+import { useInspectorToggle } from '../../hooks/use-inspector-toggle'
+import type { EditorView } from '../workflows/view-switch'
+import { ActionBarButton } from '../workflows/editor-action-bar'
+import { UnifiedTopBar, type TopBarToggle } from '../workflows/unified-top-bar'
+import { useWorkflowLinks } from '../../lib/workflows/detail-links'
+import { deployBadge } from '../../lib/workflows/deploy-badge'
+import { isMacPlatform } from '../../lib/platform'
+import { SaveStatusIndicator } from './save-status-indicator'
+import { EditorExtensions } from '../../extensions/editor-extensions'
+import { readOnlyReason } from '../../lib/workflows/read-only-reason'
+import { canSaveCanvas } from '../../lib/canvas/save-gate'
+import { BLANK_DEPLOY_REASON, canvasMenuGroups, canvasTopBarVersion } from './canvas-toolbar-menu'
+
+/** The canvas's IDE chords, as the shortcuts sheet words them. */
+const CANVAS_SHORTCUT_LISTING: IdeShortcutListing = {
+  heading: 'Canvas',
+  labels: {
+    toggleExplorer: 'Show or hide the nodes',
+    toggleDock: 'Show or hide the inspector',
+  },
+}
 
 export interface EditorToolbarProps {
   workflowId: string
@@ -30,79 +40,33 @@ export interface EditorToolbarProps {
   hasActiveDeployment: boolean
   hasUndeployedChanges: boolean | string | undefined
   deployedVersion: number | undefined
-  showSettings: boolean
-  onToggleSettings: () => void
-  showEditor: boolean
-  onToggleEditor: () => void
   onSave: () => void
   isSaving: boolean
   lastSavedAt?: Date | null
-  autoSaveError?: string | null
+  saveError?: string | null
+  /** Code saved this workflow since the canvas loaded it: Save is withdrawn until Reload. */
+  saveConflict?: boolean
+  onReload?: () => void
+  reloading?: boolean
   onDeploy: () => void
-  onTest: () => void
-  onTestLocally?: () => void
-  onOpenTemplatePicker: () => void
+  /** Runs the client-side check; its result opens in the canvas's bottom panel. */
+  onCheck: () => void
+  /** The test run button: starts a run, or shows the one that is live. */
+  testRun: TopBarToggle
+  /** Offered only while the workflow has nothing saved (`offersTemplates`). */
+  onOpenTemplatePicker?: () => void
   onExport?: () => void
   readOnly?: boolean
+  /** Read-only because `?version=` names an older version than the latest. */
+  olderVersion?: boolean
+  /** That older version's number; missing when it is beyond the versions the page loaded. */
   readOnlyVersion?: number
-}
-
-function SaveStatusIndicator({
-  isDirty,
-  isSaving,
-  lastSavedAt,
-  autoSaveError,
-}: {
-  isDirty: boolean
-  isSaving: boolean
-  lastSavedAt: Date | null
-  autoSaveError: string | null
-}) {
-  if (isSaving) {
-    return (
-      <span
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-        title="Saving…"
-      >
-        <Loader2 className="h-3 w-3 animate-spin" />
-        <span className="hidden sm:inline">Saving…</span>
-      </span>
-    )
-  }
-  if (autoSaveError && isDirty) {
-    return (
-      <span
-        className="inline-flex items-center gap-1 text-xs text-destructive"
-        title={autoSaveError}
-      >
-        <AlertCircle className="h-3 w-3" />
-        <span className="hidden sm:inline">Couldn&apos;t auto-save</span>
-      </span>
-    )
-  }
-  if (isDirty) {
-    return (
-      <span
-        className="inline-flex items-center gap-1 text-xs text-status-warning"
-        title="Unsaved changes"
-      >
-        <Circle className="h-2 w-2 fill-status-warning text-status-warning" />
-        <span className="hidden sm:inline">Unsaved</span>
-      </span>
-    )
-  }
-  if (lastSavedAt) {
-    return (
-      <span
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-        title={`Saved at ${lastSavedAt.toLocaleTimeString()}`}
-      >
-        <Check className="h-3 w-3 text-status-success" />
-        <span className="hidden sm:inline">Saved</span>
-      </span>
-    )
-  }
-  return null
+  /** The viewer's role can't edit (a Viewer); the reason is theirs to read. */
+  viewOnlyReason?: string
+  /** The `?version=` being viewed, carried over to the code workspace link. */
+  versionParam?: string
+  /** The slot at the bottom centre of the canvas the action bar floats in. */
+  actionBarSlot: HTMLElement | null
 }
 
 export function EditorToolbar({
@@ -116,209 +80,189 @@ export function EditorToolbar({
   hasActiveDeployment,
   hasUndeployedChanges,
   deployedVersion,
-  showSettings,
-  onToggleSettings,
-  showEditor,
-  onToggleEditor,
   onSave,
   isSaving,
   lastSavedAt,
-  autoSaveError,
+  saveError,
+  saveConflict,
+  onReload,
+  reloading,
   onDeploy,
-  onTest,
-  onTestLocally,
+  onCheck,
+  testRun,
   onOpenTemplatePicker,
   onExport,
   readOnly,
+  olderVersion,
   readOnlyVersion,
+  viewOnlyReason,
+  versionParam,
+  actionBarSlot,
 }: EditorToolbarProps) {
-  const router = useRouter()
+  const switchView = useSwitchView(workflowId)
+  const links = useWorkflowLinks(workflowId)
+  const togglePalette = useCanvasLayoutStore((s) => s.togglePalette)
+  const [envOpen, setEnvOpen] = useState(false)
+  const canUndo = useTemporalStore((t) => t.pastStates.length > 0)
+  const canRedo = useTemporalStore((t) => t.futureStates.length > 0)
+  const isMac = isMacPlatform()
+  const saveHint = isMac ? '⌘S' : 'Ctrl+S'
+  const viewOnly = !!readOnly && !!viewOnlyReason
+  const { toggle: handleToggleInspector } = useInspectorToggle()
+
+  // The same chords the Code surface uses for its side bar and panel.
+  useIdeShortcuts(
+    {
+      toggleExplorer: readOnly ? undefined : togglePalette,
+      toggleDock: handleToggleInspector,
+      // Nothing is stored for an unsaved canvas, so there are no variables to open.
+      envVars: isNew ? undefined : handleOpenEnvVars,
+    },
+    CANVAS_SHORTCUT_LISTING,
+  )
+
+  // ?version= is carried only while actually viewing an older version. On
+  // an editable canvas it names the version that is current *right now*,
+  // which a save immediately supersedes — carrying it would land
+  // Save-and-switch on a read-only version without the save in it.
+  function handleOpenCode() {
+    void switchView('ide', { version: readOnly ? versionParam : undefined })
+  }
+
+  function handleOpenEnvVars() {
+    setEnvOpen(true)
+  }
+
+  function handleSelectView(view: EditorView) {
+    if (view === 'code') handleOpenCode()
+  }
+
+  function handleOpenLatest() {
+    void switchView('canvas')
+  }
+
+  // The panes' own toggles are in the status bar; the action bar keeps the one that starts something.
+  const toggles: TopBarToggle[] = [testRun]
+
+  const blank = nodeCount === 0 && (isNew || currentVersion === 0)
+  const reason = readOnlyReason({ viewOnlyReason, olderVersion })
+
+  function saveTitle() {
+    if (readOnly) return reason
+    if (saveConflict) return 'Reload to continue'
+    if (isSaving) return 'Saving…'
+    if (!isDirty) return 'No changes to save'
+    return `Save a new version (${saveHint})`
+  }
 
   return (
-    <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-4">
-      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground/80"
-          onClick={() => router.history.back()}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div className="hidden h-5 w-px shrink-0 bg-muted/70 sm:block" />
-        <div className="flex min-w-0 items-center gap-1.5 px-1 sm:gap-2">
-          <span className="max-w-[120px] truncate text-sm font-semibold text-foreground sm:max-w-[200px] md:max-w-[260px] lg:max-w-none">
-            {workflowName}
-          </span>
-          {kind === 'script' && (
-            <span
-              className="hidden shrink-0 items-center rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground sm:inline-flex"
-              title="Stateless fetch-only Worker — runs synchronously, no sleeps or waits"
-            >
-              Function
-            </span>
-          )}
-          {!isNew && currentVersion > 0 && (
-            <span className="shrink-0 rounded bg-muted/60 px-1.5 py-0.5 text-xs font-medium text-muted-foreground/60">
-              v{currentVersion}
-            </span>
-          )}
-          {nodeCount > 0 && (
-            <span className="hidden shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary md:inline-flex">
-              {nodeCount} node{nodeCount !== 1 ? 's' : ''}
-            </span>
-          )}
-          {hasActiveDeployment && (
-            <Link
-              to="/workflows/$workflowId/deployments"
-              params={{ workflowId }}
-              className={cn(
-                'hidden shrink-0 rounded px-1.5 py-0.5 text-xs font-medium transition-colors md:inline-block',
-                hasUndeployedChanges
-                  ? 'bg-status-warning/10 text-status-warning hover:bg-status-warning/20'
-                  : 'bg-status-success/10 text-status-success hover:bg-status-success/20',
-              )}
-            >
-              {hasUndeployedChanges
-                ? `deployed v${deployedVersion ?? '?'} · v${currentVersion} unsaved`
-                : `deployed v${currentVersion}`}
-            </Link>
-          )}
-          <SaveStatusIndicator
-            isDirty={isDirty}
-            isSaving={isSaving}
-            lastSavedAt={lastSavedAt ?? null}
-            autoSaveError={autoSaveError ?? null}
-          />
-        </div>
-      </div>
+    <>
+      <UnifiedTopBar
+        surface="canvas"
+        name={workflowName}
+        kind={kind}
+        overviewHref={isNew ? undefined : links.overview}
+        version={canvasTopBarVersion({
+          isNew,
+          currentVersion,
+          olderVersion,
+          readOnlyVersion,
+          onBackToLatest: handleOpenLatest,
+        })}
+        nodeCount={nodeCount}
+        deployBadge={
+          hasActiveDeployment
+            ? {
+                ...deployBadge({
+                  hasActiveDeployment,
+                  hasUndeployedChanges,
+                  deployedVersion,
+                  currentVersion,
+                })!,
+                href: links.deployments,
+              }
+            : null
+        }
+        // A workflow that exists has files to write, saved version or not; only
+        // an unsaved new one has no row for them. Switching away from a dirty
+        // canvas is blocked, so this raises the switch dialog rather than
+        // losing the graph.
+        showViewSwitch={!isNew}
+        onSelectView={handleSelectView}
+        toggles={toggles}
+        accessBadge={viewOnly ? { label: 'View only', title: viewOnlyReason } : undefined}
+        extensions={
+          <EditorExtensions slot="canvas.toolbar" workflowId={workflowId} canEdit={!readOnly} />
+        }
+        history={readOnly ? undefined : <UndoRedoButtons canUndo={canUndo} canRedo={canRedo} />}
+        saveStatus={
+          readOnly ? undefined : (
+            <SaveStatusIndicator
+              isDirty={isDirty}
+              isSaving={isSaving}
+              lastSavedAt={lastSavedAt ?? null}
+              saveError={saveError ?? null}
+              conflict={saveConflict}
+              onReload={onReload}
+              reloading={reloading}
+            />
+          )
+        }
+        save={{
+          label: 'Save',
+          saving: isSaving,
+          disabled: !canSaveCanvas({
+            readOnly: !!readOnly,
+            isSaving,
+            isDirty,
+            saveConflict: !!saveConflict,
+          }),
+          title: saveTitle(),
+          onClick: onSave,
+        }}
+        deploy={{
+          onClick: onDeploy,
+          disabled: !!readOnly || blank,
+          title: readOnly ? reason : blank ? BLANK_DEPLOY_REASON : 'Deploy',
+        }}
+        menu={canvasMenuGroups({
+          readOnly: !!readOnly,
+          isMac,
+          nodeCount,
+          onOpenEnvVars: handleOpenEnvVars,
+          isNew,
+          onOpenTemplatePicker,
+          onExport,
+          onCheck,
+        })}
+        actionBarSlot={actionBarSlot}
+      />
+      <EnvVarsDialog workflowId={workflowId} open={envOpen} onOpenChange={setEnvOpen} />
+    </>
+  )
+}
 
-      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        {readOnly ? (
-          <>
-            <span className="hidden rounded bg-muted/70 px-2 py-1 text-xs font-medium text-muted-foreground sm:inline-block">
-              Read-only{readOnlyVersion ? ` · v${readOnlyVersion}` : ''}
-            </span>
-            <Link to="/workflows/$workflowId/canvas" params={{ workflowId }}>
-              <Button size="sm" variant="outline" className="h-8 gap-1.5 px-3 text-xs">
-                <span className="hidden sm:inline">Back to latest</span>
-                <span className="sm:hidden">Latest</span>
-              </Button>
-            </Link>
-          </>
-        ) : (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onSave}
-              disabled={isSaving || !isDirty}
-              title="Save"
-              className={cn(
-                'h-8 gap-1.5 px-2 md:px-2.5',
-                isDirty ? 'text-foreground/70 hover:text-foreground' : 'text-muted-foreground/60',
-              )}
-            >
-              {isSaving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Save className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden text-xs md:inline">Save</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onToggleSettings}
-              title="Settings"
-              className={cn(
-                'hidden h-8 gap-1.5 px-2 sm:inline-flex md:px-2.5',
-                showSettings
-                  ? 'bg-muted/70 text-foreground'
-                  : 'text-muted-foreground hover:text-foreground/70',
-              )}
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-              <span className="hidden text-xs md:inline">Settings</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onToggleEditor}
-              title={showEditor ? 'Hide editor' : 'Show editor'}
-              className={cn(
-                'hidden h-8 gap-1.5 px-2 sm:inline-flex md:px-2.5',
-                showEditor
-                  ? 'bg-muted/70 text-foreground'
-                  : 'text-muted-foreground hover:text-foreground/70',
-              )}
-            >
-              {showEditor ? (
-                <PanelRightClose className="h-3.5 w-3.5" />
-              ) : (
-                <Code2 className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden text-xs md:inline">Editor</span>
-            </Button>
-            {isNew && kind !== 'script' && (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Templates"
-                className="hidden h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground/70 sm:inline-flex md:px-2.5"
-                onClick={onOpenTemplatePicker}
-              >
-                <LayoutTemplate className="h-3.5 w-3.5" />
-                <span className="hidden text-xs md:inline">Templates</span>
-              </Button>
-            )}
-            {onExport && (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Export"
-                className="hidden h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground/70 sm:inline-flex md:px-2.5"
-                onClick={onExport}
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span className="hidden text-xs md:inline">Export</span>
-              </Button>
-            )}
-            <div className="hidden h-5 w-px shrink-0 bg-muted/70 sm:block" />
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Test"
-              className="h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground/80 md:px-2.5"
-              onClick={onTest}
-            >
-              <Play className="h-3.5 w-3.5" />
-              <span className="hidden text-xs md:inline">Test</span>
-            </Button>
-            {onTestLocally && (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Local test"
-                className="hidden h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground/80 sm:inline-flex md:px-2.5"
-                onClick={onTestLocally}
-              >
-                <Terminal className="h-3.5 w-3.5" />
-                <span className="hidden text-xs md:inline">Local</span>
-              </Button>
-            )}
-            <Button
-              size="sm"
-              className="h-8 gap-1.5 px-2.5 md:px-3"
-              onClick={onDeploy}
-              title="Deploy"
-            >
-              <Rocket className="h-3.5 w-3.5" />
-              <span className="hidden text-xs sm:inline">Deploy</span>
-            </Button>
-          </>
-        )}
-      </div>
-    </header>
+/** Undo and redo in the action bar, bound to the store's temporal history and named with their shortcuts. */
+function UndoRedoButtons({ canUndo, canRedo }: { canUndo: boolean; canRedo: boolean }) {
+  const isMac = isMacPlatform()
+  return (
+    <>
+      <ActionBarButton
+        label="Undo"
+        tooltip={canUndo ? `Undo (${isMac ? '⌘Z' : 'Ctrl+Z'})` : 'Nothing to undo'}
+        onClick={undoWithFeedback}
+        off={!canUndo}
+      >
+        <Undo2 className="h-4 w-4" />
+      </ActionBarButton>
+      <ActionBarButton
+        label="Redo"
+        tooltip={canRedo ? `Redo (${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z'})` : 'Nothing to redo'}
+        onClick={redoWithFeedback}
+        off={!canRedo}
+      >
+        <Redo2 className="h-4 w-4" />
+      </ActionBarButton>
+    </>
   )
 }

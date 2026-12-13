@@ -1,0 +1,362 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { describe, it, expect } from 'vitest'
+import type { WorkflowEdge, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
+import { createGenerationContext } from '@awaitstep/codegen'
+import { generateNodeCode } from '../../codegen/generate.js'
+
+// Cloudflare's rules of Workflows for the code a loop or a parallel turns
+// into: no step, sleep or wait inside another step, a name per step that no
+// other step in the run shares, and a loop's value with one entry per round.
+// Each graph is generated and then run against a host that records every
+// primitive it is asked for.
+
+function node(id: string, type: string, data: Record<string, unknown> = {}): WorkflowNode {
+  return { id, type, name: id, position: { x: 0, y: 0 }, version: '1.0.0', data }
+}
+const step = (id: string, code = `return "${id}";`) => node(id, 'step', { code })
+const inline = (id: string) => node(id, 'step', { code: `const ${id}_seen = 1;`, inline: true })
+const sleep = (id: string) => node(id, 'sleep', { duration: '1 second' })
+const edge = (source: string, target: string, label?: string): WorkflowEdge => ({
+  id: `${source}-${target}`,
+  source,
+  target,
+  ...(label !== undefined && { label }),
+})
+function graph(nodes: WorkflowNode[], edges: WorkflowEdge[]): WorkflowIR {
+  return {
+    metadata: { name: 'rules', version: 1, createdAt: '', updatedAt: '' },
+    nodes,
+    edges,
+    entryNodeId: nodes[0]!.id,
+  }
+}
+
+interface Ran {
+  /** Every step, sleep and wait the code asked for, by name, in order. */
+  names: string[]
+  /** Those asked for while another step's callback was running. */
+  nested: string[]
+  blocks: string[]
+  value: unknown
+}
+
+/** Generates the graph's first node and runs it against a recording host. */
+async function run(
+  ir: WorkflowIR,
+  payload: Record<string, unknown> = {},
+  mode: 'workflow' | 'script' = 'workflow',
+): Promise<Ran & { code: string }> {
+  const ctx = createGenerationContext(ir.nodes)
+  const top = ir.nodes[0]!
+  const code = generateNodeCode(top, ir, ctx, undefined, undefined, mode)
+  const inStep = new AsyncLocalStorage<string>()
+  const ran: Ran = { names: [], nested: [], blocks: [], value: undefined }
+  const asked = (name: string) => {
+    ran.names.push(name)
+    const outer = inStep.getStore()
+    if (outer) ran.nested.push(`${name} inside ${outer}`)
+  }
+  const flow = {
+    async step(name: string, a: unknown, b?: unknown) {
+      asked(name)
+      const fn = (typeof a === 'function' ? a : b) as (c: { attempt: number }) => unknown
+      return inStep.run(name, () => fn({ attempt: 1 }))
+    },
+    async sleep(name: string) {
+      asked(name)
+    },
+    async waitForEvent(name: string) {
+      asked(name)
+      return { payload: name }
+    },
+    async block(name: string, fn: () => Promise<unknown>) {
+      ran.blocks.push(name)
+      return fn()
+    },
+    mark() {},
+  }
+  // A wait whose id starts with `late` times out, as the runtime's helper reports it: a symbol.
+  const waitForEventOrTimeout = async (f: typeof flow, name: string) => {
+    if (!name.startsWith('late')) return f.waitForEvent(name)
+    asked(name)
+    return Symbol('timeout')
+  }
+  // A step module gives back its id and the round its step's name says it ran in; `skip` steps give back nothing.
+  const modules = ctx.files
+    .filter((file) => file.binding)
+    .map((file) => {
+      const id = file.path.replace(/^.*\/|\.ts$/g, '')
+      const fn = () => {
+        const round = / \[(\d+)\]$/.exec(inStep.getStore() ?? '')?.[1] ?? '-'
+        return id.startsWith('skip') ? undefined : `${id}:${round}`
+      }
+      return [file.binding!, fn] as const
+    })
+  const names = ['flow', 'stepArgs', 'env', 'event', 'waitForEventOrTimeout', ...Object.keys(payload), ...modules.map(([b]) => b)] // prettier-ignore
+  const values = [flow, (x: unknown) => x, {}, { payload }, waitForEventOrTimeout, ...Object.values(payload), ...modules.map(([, fn]) => fn)] // prettier-ignore
+  const varName = ctx.varName(top.id)
+  const body = `${code}\nreturn typeof ${varName} === 'undefined' ? undefined : ${varName};`
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
+    ...args: string[]
+  ) => (...values: unknown[]) => Promise<unknown>
+  ran.value = await new AsyncFunction(...names, body)(...values)
+  return { ...ran, code }
+}
+
+const loop = (id: string, data: Record<string, unknown>) => node(id, 'loop', data)
+const times = (id: string, count = 3) => loop(id, { loopType: 'times', count })
+const fan = (id: string) => node(id, 'parallel')
+
+const CASES: [string, WorkflowIR, Record<string, unknown>?][] = [
+  [
+    'a forEach loop with a step and a sleep',
+    graph(
+      [
+        loop('each', { loopType: 'forEach', collection: 'rows', itemVar: 'row' }),
+        step('work'),
+        sleep('nap'),
+      ],
+      [edge('each', 'work', 'body'), edge('work', 'nap')],
+    ),
+    { rows: ['a', 'b'] },
+  ],
+  [
+    'a while loop with a wait for an event',
+    graph(
+      [loop('poll', { loopType: 'while', condition: '_loop_i < 2' }), node('gate', 'wait_for_event', { eventType: 'go', timeout: '1 hour' })], // prettier-ignore
+      [edge('poll', 'gate', 'body')],
+    ),
+  ],
+  [
+    'a loop with a break',
+    graph(
+      [times('each', 5), step('work'), node('stop', 'break', { condition: 'work === "work:1"' })],
+      [edge('each', 'work', 'body'), edge('work', 'stop')],
+    ),
+  ],
+  [
+    'a parallel with steps in its arms',
+    graph([fan('fan'), step('a'), step('b')], [edge('fan', 'a'), edge('fan', 'b')]),
+  ],
+  [
+    'a parallel inside a loop',
+    graph(
+      [times('each', 2), fan('fan'), step('a'), step('b')],
+      [edge('each', 'fan', 'body'), edge('fan', 'a'), edge('fan', 'b')],
+    ),
+  ],
+  [
+    'a loop inside a parallel’s arm',
+    graph(
+      [fan('fan'), times('each', 2), step('work'), step('other')],
+      [edge('fan', 'each'), edge('each', 'work', 'body'), edge('fan', 'other')],
+    ),
+  ],
+  [
+    'a loop with a step in a branch’s arm',
+    graph(
+      [times('each'), node('pick', 'branch', { branches: [{ label: 'odd', condition: '_loop_i % 2 === 1' }] }), step('deep')], // prettier-ignore
+      [edge('each', 'pick', 'body'), edge('pick', 'deep', 'odd')],
+    ),
+  ],
+  [
+    'a loop with a try/catch',
+    graph(
+      [times('each', 2), node('guard', 'try_catch'), step('risky'), step('rescue')],
+      [
+        edge('each', 'guard', 'body'),
+        edge('guard', 'risky', 'try'),
+        edge('guard', 'rescue', 'catch'),
+      ],
+    ),
+  ],
+]
+
+describe('loops and parallels follow the rules of Workflows', () => {
+  it.each(CASES)(
+    '%s: no step inside another step, and every name its own',
+    async (_what, ir, payload) => {
+      const ran = await run(ir, payload)
+      expect(ran.names.length).toBeGreaterThan(0)
+      expect(ran.nested).toEqual([])
+      expect(new Set(ran.names).size).toBe(ran.names.length)
+    },
+  )
+
+  it.each([
+    ['a loop', graph([times('each'), inline('note')], [edge('each', 'note', 'body')])],
+    ['a parallel', graph([fan('fan'), inline('one'), inline('two')], [edge('fan', 'one'), edge('fan', 'two')])], // prettier-ignore
+  ])('keeps %s of inline code only in one step', async (_what, ir) => {
+    const ran = await run(ir)
+    expect(ran.names).toEqual([`${ir.nodes[0]!.id} (${ir.nodes[0]!.id})`])
+    expect(ran.blocks).toEqual([])
+  })
+})
+
+describe('a loop’s value', () => {
+  it('is one entry per round', async () => {
+    const ir = graph([times('each')], [])
+    ir.nodes.push(step('work'))
+    ir.edges.push(edge('each', 'work', 'body'))
+    expect((await run(ir)).value).toEqual(['work:0', 'work:1', 'work:2'])
+  })
+
+  it('is null for a round where nothing gave a value, counting a step in a branch’s arm', async () => {
+    const ir = CASES.find(([what]) => what === 'a loop with a step in a branch’s arm')![1]
+    expect((await run(ir)).value).toEqual([null, 'deep:1', null])
+  })
+
+  it('keeps the value of the round that hit a break', async () => {
+    const ir = CASES.find(([what]) => what === 'a loop with a break')![1]
+    expect((await run(ir)).value).toEqual(['work:0', 'work:1'])
+  })
+
+  it.each([
+    ['an event arrives, the step in its event arm gives the value', 'gate', ['work:0', 'work:1']],
+    ['the wait times out, it gives none', 'late', [null, null]],
+  ])('takes a wait’s arms after the wait: when %s', async (_when, waitId, expected) => {
+    const ir = graph(
+      [
+        times('each', 2),
+        node(waitId, 'wait_for_event', { eventType: 'go', timeout: '1 hour' }),
+        step('work'),
+      ],
+      [edge('each', waitId, 'body'), edge(waitId, 'work', 'onEvent')],
+    )
+    expect((await run(ir)).value).toEqual(expected)
+  })
+
+  it('is null for a round whose step gave back nothing', async () => {
+    const ir = graph(
+      [times('each', 2), step('work'), step('skip_after')],
+      [edge('each', 'work', 'body'), edge('work', 'skip_after')],
+    )
+    // The last node that gave a value: `skip_after` gave back nothing, so `work` stands.
+    expect((await run(ir)).value).toEqual(['work:0', 'work:1'])
+  })
+
+  it('takes a parallel’s value in the round it ran, unchanged', async () => {
+    const ir = CASES.find(([what]) => what === 'a parallel inside a loop')![1]
+    expect((await run(ir)).value).toEqual([
+      [
+        { status: 'fulfilled', value: 'a:0' },
+        { status: 'fulfilled', value: 'b:0' },
+      ],
+      [
+        { status: 'fulfilled', value: 'a:1' },
+        { status: 'fulfilled', value: 'b:1' },
+      ],
+    ])
+  })
+})
+
+describe('a parallel’s value', () => {
+  it('is one allSettled entry per arm, in the order they were connected', async () => {
+    const ir = CASES.find(([what]) => what === 'a parallel with steps in its arms')![1]
+    expect((await run(ir)).value).toEqual([
+      { status: 'fulfilled', value: 'a:-' },
+      { status: 'fulfilled', value: 'b:-' },
+    ])
+  })
+})
+
+describe('a Function’s loops', () => {
+  it('keep a while loop’s counter to themselves, so two loops side by side parse', () => {
+    // Body steps that read the index and give no value: the loops build no list.
+    const counted = (id: string) => [
+      loop(id, { loopType: 'while', condition: '_loop_i < 2' }),
+      step(`${id}_work`, 'const seen = inputs.index;'),
+    ]
+    const ir = graph(
+      [...counted('first'), ...counted('second')],
+      [
+        edge('first', 'first_work', 'body'),
+        edge('first', 'second'),
+        edge('second', 'second_work', 'body'),
+      ],
+    )
+    const ctx = createGenerationContext(ir.nodes)
+    const generate = (id: string) =>
+      generateNodeCode(
+        ir.nodes.find((n) => n.id === id)!,
+        ir,
+        ctx,
+        undefined,
+        undefined,
+        'script',
+      )
+    const code = `${generate('first')}\n${generate('second')}`
+    expect(code.match(/let _loop_i = 0;/g)).toHaveLength(2)
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (body: string) => unknown // prettier-ignore
+    expect(() => new AsyncFunction(code)).not.toThrow()
+  })
+})
+
+describe('an Exit inside a parallel’s arm in a loop', () => {
+  // The arm is a function of its own, so the Exit cannot `break` the loop from there: it marks the
+  // round as the last and ends its arm, the other arms finish, and the loop stops after that round.
+  const exitInArm = (armSteps: 'steps' | 'inline') =>
+    graph(
+      [
+        times('each', 4),
+        fan('fan'),
+        armSteps === 'steps' ? step('a') : inline('a'),
+        node('stop', 'break', { condition: '_loop_i === 1' }),
+        armSteps === 'steps' ? step('b') : inline('b'),
+      ],
+      [edge('each', 'fan', 'body'), edge('fan', 'a'), edge('a', 'stop'), edge('fan', 'b')],
+    )
+
+  it.each([
+    ['a workflow', 'workflow'],
+    ['a Function', 'script'],
+  ] as const)('stops the loop after the round it fired in: %s', async (_kind, mode) => {
+    const ran = await run(exitInArm('steps'), {}, mode)
+    // Two rounds ran (0 and 1), each with both arms' steps.
+    expect(ran.names.filter((name) => name.startsWith('a (a)'))).toHaveLength(2)
+    expect(ran.names.filter((name) => name.startsWith('b (b)'))).toHaveLength(2)
+    // The round the Exit fired in keeps the parallel's value: every arm ran that round.
+    const rounds = ran.value as { status: string }[][]
+    expect(rounds).toHaveLength(2)
+    expect(rounds.map((round) => round.map((arm) => arm.status))).toEqual([
+      ['fulfilled', 'fulfilled'],
+      ['fulfilled', 'fulfilled'],
+    ])
+  })
+
+  it.each([
+    ['in a string', 'const note = "_loop_exit";'],
+    ['as a property', 'const seen = { _loop_exit: 1 }._loop_exit;'],
+  ])('declares no stop flag for inline code that names it %s', async (_how, code) => {
+    const ir = graph([times('each', 2), node('note', 'step', { code, inline: true })], [edge('each', 'note', 'body')]) // prettier-ignore
+    const ran = await run(ir)
+    expect(ran.code).not.toContain('let _loop_exit')
+  })
+
+  it('runs arms of inline code as plain code, so a replay sets the stop again', async () => {
+    const ran = await run(exitInArm('inline'))
+    expect(ran.code).toContain('await flow.block("fan (fan)"')
+    expect(ran.blocks.filter((name) => name === 'fan (fan)')).toHaveLength(2)
+  })
+
+  it('stops through a parallel inside another parallel’s arm', async () => {
+    const ir = graph(
+      [times('each', 4), fan('outer'), fan('inner'), step('a'), node('stop', 'break', { condition: '_loop_i === 1' }), step('b'), step('after'), step('c')], // prettier-ignore
+      [
+        edge('each', 'outer', 'body'),
+        edge('outer', 'inner'),
+        edge('inner', 'a'),
+        edge('a', 'stop'),
+        edge('inner', 'b'),
+        edge('inner', 'after', 'then'),
+        edge('outer', 'c'),
+      ],
+    )
+    const ran = await run(ir)
+    // `after` follows the inner parallel in the outer arm: it runs in round 0, and not once the Exit fired.
+    expect(ran.names.filter((name) => name.startsWith('after (after)'))).toEqual([
+      'after (after) [0]',
+    ])
+    expect(ran.names.filter((name) => name.startsWith('c (c)'))).toHaveLength(2)
+  })
+})

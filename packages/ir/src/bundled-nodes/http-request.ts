@@ -1,61 +1,76 @@
 import type { NodeDefinition } from '../node-definition.js'
 
+/** The methods an HTTP request or a function call takes, written in capitals. */
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
+
+/** Methods an HTTP request body is sent with. A GET or HEAD body is not offered. */
+export const HTTP_BODY_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'] as const
+
 export const httpRequestDefinition: NodeDefinition = {
   id: 'http_request',
   name: 'HTTP Request',
   version: '1.0.0',
-  description: 'Make an HTTP API call.',
+  description:
+    'Make an HTTP API call. A reply that isn’t 2xx, or no reply, fails it; put it in a Try/Catch to handle that (the catch reads inputs.error.status). Its value is the reply’s body: parsed when JSON, text otherwise.',
   category: 'HTTP',
   author: 'awaitstep',
   license: 'Apache-2.0',
   configSchema: {
-    method: {
-      type: 'select',
-      label: 'Method',
-      required: true,
-      default: 'GET',
-      options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
-    },
-    url: {
-      type: 'string',
-      label: 'URL',
-      required: true,
-      placeholder: 'https://api.example.com/data',
-      validation: { format: 'url' },
+    request: {
+      label: 'Request',
+      fields: {
+        method: {
+          type: 'select',
+          label: 'Method',
+          required: true,
+          default: 'GET',
+          options: [...HTTP_METHODS],
+        },
+        url: {
+          type: 'string',
+          label: 'URL',
+          required: true,
+          placeholder: 'https://api.example.com/data',
+          validation: { format: 'url' },
+        },
+      },
     },
     headers: {
-      type: 'json',
       label: 'Headers',
-      description: 'JSON object of request headers.',
+      fields: {
+        headers: {
+          type: 'json',
+          label: 'Headers',
+          flatObject: true,
+          description: 'JSON object of request headers.',
+        },
+      },
     },
-    queryParams: {
-      type: 'json',
-      label: 'Query Parameters',
-      description: 'JSON object of URL query parameters.',
+    query: {
+      label: 'Query',
+      fields: {
+        queryParams: {
+          type: 'json',
+          label: 'Query Parameters',
+          flatObject: true,
+          description: 'JSON object of URL query parameters.',
+        },
+      },
     },
     body: {
-      type: 'code',
       label: 'Body',
-      description: 'Request body. Only used for POST, PUT, PATCH.',
-    },
-    retryLimit: {
-      type: 'number',
-      label: 'Retry Limit',
-      default: 5,
-      placeholder: '5',
-      validation: { min: 0 },
-    },
-    timeout: {
-      type: 'string',
-      label: 'Timeout',
-      placeholder: '10 minutes',
-      validation: { format: 'duration' },
+      fields: {
+        body: {
+          type: 'code',
+          label: 'Body',
+          description: 'Request body. Only used for POST, PUT, PATCH and DELETE.',
+          showWhen: { field: 'method', in: [...HTTP_BODY_METHODS] },
+        },
+      },
     },
   },
-  outputSchema: {
-    status: { type: 'number', description: 'HTTP status code' },
-    body: { type: 'string', description: 'Response body as text' },
-    headers: { type: 'object', description: 'Response headers' },
-  },
+  // The value is the reply's body itself (parsed when JSON, text otherwise,
+  // null when empty): its shape is the API's, so no field is declared.
+  outputSchema: {},
   providers: ['cloudflare', 'inngest', 'temporal', 'stepfunctions'],
 }

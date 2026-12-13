@@ -1,23 +1,31 @@
 {
   "name": "@awaitstep/www",
   "version": "0.0.1",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev --port 4100",
+    "dev": "astro dev --port 4100 --host",
     "build": "astro build",
-    "preview": "astro preview --port 4100"
+    "preview": "astro preview --port 4100",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src/"
   },
   "dependencies": {
-    "astro": "^6.1.10"
+    "@astrojs/sitemap": "^3.7.6",
+    "@awaitstep/ir": "workspace:*",
+    "@awaitstep/release-notes": "workspace:*",
+    "@awaitstep/templates": "workspace:*",
+    "@awaitstep/theme": "workspace:*",
+    "astro": "^7.4.12",
+    "three": "0.187.0"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.2.2",
-    "tailwindcss": "^4.2.2"
-  },
-  "pnpm": {
-    "overrides": {
-      "vite": "^7"
-    }
+    "@types/three": "0.187.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "puppeteer-core": "26.0.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.3.8",
+    "wrangler": "4.166.0"
   }
 }

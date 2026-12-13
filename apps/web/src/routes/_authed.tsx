@@ -1,40 +1,28 @@
-import { createFileRoute, Outlet, redirect, useMatches } from '@tanstack/react-router'
+import { createFileRoute, Navigate, Outlet, redirect, useMatches } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setCookie } from '@tanstack/react-start/server'
+import { welcomeGate } from '../components/onboarding/onboarding-steps'
+import { ConfirmItsYou } from '../components/second-step/confirm-its-you'
+import { safeRedirectPath } from '../lib/auth-redirect'
 import { apiFetch } from '../lib/cf-context'
-import { useAuthStore, type SessionData } from '../stores/auth-store'
-import { type Organization } from '../stores/org-store'
+import { sendsToDashboard } from '../lib/shell-routes'
+import { useAuthStore } from '../stores/auth-store'
+import { useInstanceStore } from '../stores/instance-store'
+import { loadAuthData, welcomeNeeds, type AuthData } from '../lib/auth-data'
+import { useOrgStore } from '../stores/org-store'
 import OrgWrapper from '../wrappers/org'
-import { Dock } from '../components/nav/dock'
-
-interface LoaderData {
-  sessionData: SessionData
-  organizations: Organization[]
-}
 
 const getAuthData = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<LoaderData | null> => {
+  async (): Promise<AuthData | null> => {
     const cookie = getRequestHeader('cookie')
     if (!cookie) return null
-
-    const headers = { cookie }
-
-    const sessionRes = await apiFetch('/api/auth/get-session', { headers })
-    if (!sessionRes.ok) return null
-
-    const sessionData = (await sessionRes.json()) as { session?: unknown }
-    if (!sessionData?.session) return null
-
-    const orgsRes = await apiFetch('/api/auth/organization/list', { headers })
-    const orgsBody = orgsRes.ok ? await orgsRes.json() : []
-    const organizations: Organization[] = Array.isArray(orgsBody) ? orgsBody : []
-
-    return { sessionData: sessionData as SessionData, organizations }
+    return loadAuthData(apiFetch, cookie)
   },
 )
 
 const saveRedirectPath = createServerFn({ method: 'POST' })
-  .inputValidator((data: string) => data)
+  // Only an app path is ever saved, whoever calls this.
+  .validator((data: string) => safeRedirectPath(data) ?? '/dashboard')
   .handler(async ({ data: path }) => {
     setCookie('auth_redirect', path, {
       path: '/',
@@ -51,6 +39,9 @@ export const Route = createFileRoute('/_authed')({
       await saveRedirectPath({ data: location.href })
       throw redirect({ to: '/sign-in' })
     }
+    // A new account goes through the first-run screens before anything else.
+    const welcome = welcomeGate(data.sessionData.user, location, welcomeNeeds(data))
+    if (welcome) throw redirect({ to: '/welcome', search: welcome, replace: true })
     return data
   },
   staleTime: 5 * 60 * 1000,
@@ -60,31 +51,22 @@ export const Route = createFileRoute('/_authed')({
 function AuthedLayout() {
   const loaderData = Route.useLoaderData()
   const matches = useMatches()
-  const isCanvasPage = matches.some((m) => m.routeId === '/_authed/workflows/$workflowId/canvas')
+  // An org created on /dashboard joins the store; the loader's list is up to 5 minutes old.
+  const addedOrgs = useOrgStore((s) => s.organizations.length)
 
   useAuthStore.getState().setSession(loaderData.sessionData)
+  useInstanceStore.getState().setInstance(loaderData)
 
-  if (isCanvasPage) {
-    return (
-      <>
-        <OrgWrapper organizations={loaderData.organizations} />
-
-        <Outlet />
-      </>
-    )
+  // The old pages need an organization: with none, /dashboard offers to make one (D-DB-7).
+  if (sendsToDashboard(loaderData.organizations.length, addedOrgs, matches)) {
+    return <Navigate to="/dashboard" replace />
   }
 
   return (
     <>
       <OrgWrapper organizations={loaderData.organizations} />
-      <div className="flex min-h-screen flex-col">
-        <main className="mx-auto w-full max-w-screen-lg flex-1 px-8 py-6 pb-24">
-          <Outlet />
-        </main>
-        {loaderData.organizations.length !== 0 && (
-          <Dock email={loaderData.sessionData.user.email} />
-        )}
-      </div>
+      <Outlet />
+      <ConfirmItsYou />
     </>
   )
 }

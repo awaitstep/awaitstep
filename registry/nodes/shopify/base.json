@@ -1,0 +1,131 @@
+{
+  "id": "shopify",
+  "name": "Shopify",
+  "category": "E-commerce",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/shopify/icon.svg",
+  "tags": ["shopify", "ecommerce", "products", "orders"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "product": {
+      "label": "Product",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Get Product", "List Products", "Create Product", "Get Order", "List Orders"],
+          "description": "The Shopify action to perform."
+        },
+        "productId": {
+          "type": "string",
+          "label": "Product ID",
+          "description": "Product ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Product"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "description": "Product title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Product"]
+          }
+        },
+        "bodyHtml": {
+          "type": "textarea",
+          "label": "Body HTML",
+          "description": "Product description HTML.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Product"]
+          }
+        },
+        "vendor": {
+          "type": "string",
+          "label": "Vendor",
+          "description": "Product vendor.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Product"]
+          }
+        },
+        "productType": {
+          "type": "string",
+          "label": "Product Type",
+          "description": "Product type.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Product"]
+          }
+        }
+      }
+    },
+    "order": {
+      "label": "Order",
+      "fields": {
+        "orderId": {
+          "type": "string",
+          "label": "Order ID",
+          "description": "Order ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Order"]
+          }
+        }
+      }
+    },
+    "customer": {
+      "label": "Customer",
+      "fields": {
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 50,
+          "description": "Number of results to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Products", "List Orders"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "store": {
+          "type": "string",
+          "label": "Store",
+          "required": true,
+          "placeholder": "mystore",
+          "description": "Shopify store name (without .myshopify.com)."
+        },
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "SHOPIFY_ACCESS_TOKEN",
+          "description": "Shopify Admin API access token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

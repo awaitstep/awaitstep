@@ -1,0 +1,46 @@
+{
+  "version": "2.0.0",
+  "description": "Manage Trello cards, comments, lists, and boards",
+  "tags": ["trello", "project-management", "cards", "boards"],
+  "configSchema": {
+    "card": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Card",
+            "Get Card",
+            "Update Card",
+            "List Cards",
+            "Move Card",
+            "Delete Card",
+            "Add Comment",
+            "List Boards"
+          ]
+        },
+        "cardId": {
+          "showWhen": {
+            "in": ["Get Card", "Update Card", "Move Card", "Delete Card", "Add Comment"]
+          }
+        },
+        "comment": {
+          "type": "textarea",
+          "label": "Comment",
+          "description": "Comment text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Comment"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "nullable": true
+    }
+  },
+  "docsUrl": "https://developer.atlassian.com/cloud/trello/rest/",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

@@ -1,0 +1,223 @@
+---
+/**
+ * A product page, in the home page's ruled frame: the space opening, a tour of its screens (tabs
+ * over tinted panels, as on How it works), one section per topic (with the id the nav's Product
+ * menu links to: its name and text, then a rail-to-rail panel of its screenshot, points and
+ * parts), the docs that go deeper, its questions, and the other product pages. The page file
+ * passes the copy and the screenshots its copy names by key.
+ */
+import type { ImageMetadata } from 'astro'
+import { Image } from 'astro:assets'
+import Base from '../../layouts/Base.astro'
+import SpaceHead from '../site/SpaceHead.astro'
+import Questions from '../site/Questions.astro'
+import Snippet from './Snippet.astro'
+import Tour from './Tour.astro'
+import '../../styles/frame.css'
+import '../../styles/product.css'
+import type { ProductPageCopy, ProductShot } from '../../content/product/page'
+import { ALL_PRODUCT_PAGES } from '../../content/product/menu'
+import { SELF_HOST } from '../../content/product/self-host'
+import { DOCS_URL, INSTALL_URL } from '../../content/site'
+import { faqPage, productWebPage, softwareApplication } from '../../content/structured-data'
+import { cellGrid } from '../../lib/cells'
+
+interface Props {
+  page: ProductPageCopy
+  shots: Record<string, ImageMetadata>
+  /** The share card in /og/, by name. */
+  image: string
+}
+
+const { page, shots, image } = Astro.props
+const site = Astro.site ?? new URL('https://awaitstep.dev')
+// The product's own entity sits on the home page and the self-host page (it carries the free
+// offer); the other pages describe themselves.
+const jsonLd = [
+  productWebPage(site, page),
+  ...(page.path === SELF_HOST.path ? [softwareApplication(site)] : []),
+  faqPage(page.faq),
+]
+const others = ALL_PRODUCT_PAGES.filter((p) => p.path !== page.path)
+const tones = ['lime', 'blue', 'violet', 'amber'] as const
+
+/** Where a docs link goes, shown under its title: the path on the docs site, without slashes. */
+function docsPath(href: string): string {
+  return new URL(href).pathname.replace(/^\/|\/$/g, '')
+}
+
+function shotOf(shot: ProductShot): ImageMetadata {
+  const src = shots[shot.key]
+  if (!src) throw new Error(`${page.path}: no screenshot for key "${shot.key}"`)
+  return src
+}
+
+/** The style that lays out a ruled row of `count` cells, and the span of its last cell. */
+function grid(count: number, max = 3) {
+  const { columns, lastSpan } = cellGrid(count, max)
+  return { style: `--cols: ${columns}`, last: `--span: ${lastSpan}` }
+}
+
+const beats = page.tour.beats.map((b) => ({ ...b, src: shotOf(b) }))
+const docs = grid(page.docs.length, 2)
+const more = grid(others.length)
+---
+
+<Base
+  title={page.title}
+  description={page.description}
+  crumb={page.name}
+  image={image}
+  jsonLd={jsonLd}
+  closing={page.closing}
+>
+  <div class="frame">
+    <SpaceHead title={page.heading} line={page.line}>
+      <div class="actions">
+        <a class="btn" href={INSTALL_URL}>Get started</a>
+        {page.docs[0] && <a class="btn btn--quiet" href={page.docs[0].href}>Read the docs</a>}
+      </div>
+    </SpaceHead>
+
+    <Tour title={page.tour.title} beats={beats} />
+
+    {
+      page.topics.map((t, ti) => {
+        const points = t.points ? grid(t.points.length) : null
+        const parts = t.parts ? grid(t.parts.length, t.parts.some((p) => p.code) ? 2 : 3) : null
+        const panel = Boolean(t.shot || points || parts)
+        return (
+          <section
+            class:list={['section', 'topic', panel && 'section--panel']}
+            id={t.id}
+            aria-labelledby={`${t.id}-title`}
+          >
+            <div class="container">
+              <div class="topic__head">
+                <h2 id={`${t.id}-title`}>{t.name}</h2>
+                <div class="topic__text">
+                  <p class="lead">
+                    {t.claim} {t.body}
+                  </p>
+                  {t.code && <Snippet code={t.code} />}
+                </div>
+              </div>
+              {panel && (
+                <div class="cells">
+                  {t.shot && (
+                    <figure class:list={['cells__stage', `tone--${tones[ti % tones.length]}`]}>
+                      <Image
+                        src={shotOf(t.shot)}
+                        alt={t.shot.alt}
+                        widths={[640, 960, 1360, 1920].filter((w) => w <= shotOf(t.shot!).width)}
+                        sizes="(min-width: 1360px) 1200px, 100vw"
+                        format="webp"
+                        quality={60}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                      <figcaption>{t.shot.caption}</figcaption>
+                    </figure>
+                  )}
+                  {t.points && points && (
+                    <dl class="cells__row" style={points.style}>
+                      {t.points.map((pt, i) => (
+                        <div
+                          class="cell"
+                          style={i === t.points!.length - 1 ? points.last : undefined}
+                        >
+                          <dt>{pt.title}</dt>
+                          <dd>{pt.body}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {t.parts && parts && (
+                    <div class="cells__row" style={parts.style}>
+                      {t.parts.map((part, i) => (
+                        <div
+                          class="cell cell--part"
+                          id={part.id}
+                          style={i === t.parts!.length - 1 ? parts.last : undefined}
+                        >
+                          <h3>{part.title}</h3>
+                          <p>{part.body}</p>
+                          {part.points && (
+                            <ul class="cell__points">
+                              {part.points.map((pt) => (
+                                <li>
+                                  <span>
+                                    <strong>{pt.title}</strong> {pt.body}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {part.code && <Snippet code={part.code} />}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        )
+      })
+    }
+
+    <section class="section section--panel docs" aria-labelledby="docs-title">
+      <div class="container">
+        <div class="head head--row">
+          <h2 id="docs-title">Go deeper in the docs</h2>
+          <a class="head-link" href={DOCS_URL}>All docs</a>
+        </div>
+        <ul class="cells cells__row" style={docs.style} role="list">
+          {
+            page.docs.map((d, i) => (
+              <li style={i === page.docs.length - 1 ? docs.last : undefined}>
+                <a class="cell cell--link" href={d.href}>
+                  <span class="cell__label">{d.label}</span>
+                  <span class="cell__path">{docsPath(d.href)}</span>
+                  <svg class="cell__arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path d="M3 8h10M9 4l4 4-4 4" />
+                  </svg>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
+    <Questions items={page.faq} more={{ href: page.docs[0]?.href ?? DOCS_URL, label: 'Read the docs' }} />
+
+    <nav class="section more" aria-labelledby="more-title">
+      <div class="container">
+        <h2 id="more-title">More of AwaitStep</h2>
+        <ul class="cells cells__row cells--closed" style={more.style} role="list">
+          {
+            others.map((p, i) => (
+              <li style={i === others.length - 1 ? more.last : undefined}>
+                <a class="cell cell--link cell--page" href={p.path}>
+                  <span class="cell__label">{p.name}</span>
+                  <span class="cell__line">{p.menuLine}</span>
+                  <svg class="cell__arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path d="M3 8h10M9 4l4 4-4 4" />
+                  </svg>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </nav>
+  </div>
+</Base>
+
+<script>
+  import { initHowTabs } from '../../scripts/how-tabs'
+
+  const tour = document.querySelector<HTMLElement>('[data-how]')
+  if (tour) initHowTabs(tour)
+</script>

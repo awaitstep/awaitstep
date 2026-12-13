@@ -1,0 +1,37 @@
+{
+  "version": "2.0.0",
+  "description": "Manage Asana tasks, comments, and projects",
+  "tags": ["asana", "project-management", "tasks", "projects"],
+  "configSchema": {
+    "task": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Task",
+            "Get Task",
+            "Update Task",
+            "List Tasks",
+            "Add Comment",
+            "Delete Task",
+            "Complete Task",
+            "List Projects"
+          ]
+        },
+        "taskId": {
+          "showWhen": {
+            "in": ["Get Task", "Update Task", "Add Comment", "Delete Task", "Complete Task"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "nullable": true
+    }
+  },
+  "docsUrl": "https://developers.asana.com/reference",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

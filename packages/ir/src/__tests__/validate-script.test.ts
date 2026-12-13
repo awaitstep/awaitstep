@@ -27,7 +27,6 @@ function makeScript(nodes: ReturnType<typeof node>[], entryNodeId?: string): Scr
     nodes,
     edges: [],
     entryNodeId: entryNodeId ?? nodes[0]!.id,
-    trigger: { type: 'http' },
   }
 }
 
@@ -39,13 +38,6 @@ describe('validateScript', () => {
 
   it('rejects a script that is missing its kind discriminator', () => {
     const result = validateScript({ ...makeScript([node('transform')]), kind: undefined })
-    expect(result.ok).toBe(false)
-  })
-
-  it('rejects a script that omits its http trigger', () => {
-    const ir = makeScript([node('transform')]) as Partial<ScriptIR>
-    delete ir.trigger
-    const result = validateScript(ir)
     expect(result.ok).toBe(false)
   })
 

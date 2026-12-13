@@ -1,0 +1,20 @@
+---
+/** Code or a command as text: a head with the file or what the command does, highlighted at build time. */
+import { Code } from 'astro:components'
+import type { ProductCode } from '../../content/product/page'
+import { CODE_THEME } from '../../lib/code-theme'
+
+interface Props {
+  code: ProductCode
+}
+
+const { code } = Astro.props
+---
+
+<figure class="snippet">
+  <figcaption class="snippet__head">
+    <span>{code.label}</span>
+    <span class="snippet__lang">{code.lang === 'ts' ? 'TypeScript' : 'Terminal'}</span>
+  </figcaption>
+  <Code code={code.text} lang={code.lang} theme={CODE_THEME} />
+</figure>

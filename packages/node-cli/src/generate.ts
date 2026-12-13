@@ -1,18 +1,13 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { nodeDefinitionSchema } from '@awaitstep/ir'
+import {
+  configFields,
+  isBuiltinNodeType,
+  nodeBundleChecksumInput,
+  authoredNodeDefinitionSchema,
+} from '@awaitstep/ir'
 import type { NodeBundle, NodeDefinition } from '@awaitstep/ir'
-
-const BUILTIN_IDS = new Set([
-  'step',
-  'sleep',
-  'sleep_until',
-  'branch',
-  'parallel',
-  'http_request',
-  'wait_for_event',
-])
 
 interface GenerateResult {
   bundles: NodeBundle[]
@@ -89,7 +84,7 @@ async function processNode(
   }
 
   // Validate against schema
-  const result = nodeDefinitionSchema.safeParse(data)
+  const result = authoredNodeDefinitionSchema.safeParse(data)
   if (!result.success) {
     const messages = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)
     return { error: `Validation failed:\n  ${messages.join('\n  ')}` }
@@ -103,12 +98,12 @@ async function processNode(
   }
 
   // Check not a builtin
-  if (BUILTIN_IDS.has(definition.id)) {
+  if (isBuiltinNodeType(definition.id)) {
     return { error: `"${definition.id}" conflicts with a builtin node type` }
   }
 
   // Validate secret fields have envVarName
-  for (const [fieldName, field] of Object.entries(definition.configSchema)) {
+  for (const [fieldName, field] of Object.entries(configFields(definition))) {
     if (field.type === 'secret' && !field.envVarName) {
       return { error: `configSchema.${fieldName}: secret field must have envVarName` }
     }
@@ -145,7 +140,7 @@ async function processNode(
   }
 
   // Compute checksum over definition + templates
-  const checksumInput = JSON.stringify({ definition, templates })
+  const checksumInput = nodeBundleChecksumInput(definition, templates)
   const hash = createHash('sha256').update(checksumInput).digest('hex')
 
   const bundle: NodeBundle = {

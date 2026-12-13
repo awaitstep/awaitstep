@@ -4,92 +4,156 @@ title: Coolify
 
 # Coolify
 
-[Coolify](https://coolify.io) is a self-hosted Heroku/Netlify alternative that can deploy Docker Compose applications.
+[Coolify](https://coolify.io) runs AwaitStep from a Docker Compose file, behind Coolify's own Traefik proxy. AwaitStep needs one port, 3000, which serves the dashboard and `/api` together. No second proxy is needed.
 
-## Steps
+## 1. Create the resource
 
-### 1. Create a Docker Compose resource
-
-In Coolify, click **New Resource → Docker Compose**.
-
-Paste the following `docker-compose.yml`:
+In Coolify, click **New Resource → Docker Compose Empty** and paste:
 
 ```yaml
 services:
   awaitstep:
     image: ghcr.io/awaitstep/awaitstep:latest
     restart: unless-stopped
-    expose:
-      - '8080'
-      - '3000'
-    env_file:
-      - .env
+    environment:
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET}
+      INSTANCE_OWNER_EMAIL: ${INSTANCE_OWNER_EMAIL}
+      LOG_EMAIL_LINKS: ${LOG_EMAIL_LINKS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - awaitstep-data:/app/data
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - '80:80'
-    configs:
-      - source: caddyfile
-        target: /etc/caddy/Caddyfile
-
-configs:
-  caddyfile:
-    content: |
-      :80 {
-        handle /api/* {
-          reverse_proxy awaitstep:8080
-        }
-        handle {
-          reverse_proxy awaitstep:3000
-        }
-      }
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:3000/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    labels:
+      # Proves to AwaitStep that a request came through Traefik, and drops a
+      # client-sent X-AwaitStep-Client (an empty value removes the header).
+      - traefik.http.middlewares.awaitstep-proxy.headers.customrequestheaders.X-AwaitStep-Proxy=${TRUSTED_PROXY_SECRET}
+      - traefik.http.middlewares.awaitstep-proxy.headers.customrequestheaders.X-AwaitStep-Client=
+      - coolify.traefik.middlewares=awaitstep-proxy
 
 volumes:
   awaitstep-data:
 ```
 
-Caddy routes `/api/*` to the API server and everything else to the web UI. Coolify's Traefik handles TLS on top of this.
+::: warning No ports section
+There is no `ports:` section. Coolify's Traefik reaches the container on Coolify's network, and publishing a port would let anyone skip it.
+:::
 
-### 2. Set environment variables
+**Check:** the pasted file has no `ports:` section and names the `awaitstep-data` volume.
 
-First, generate two secret keys on your local machine:
+## 2. Domain
+
+In the resource's **Domains** field for `awaitstep`, enter your domain with the container port: `https://workflows.example.com:3000`. Visitors use 443; `:3000` tells Traefik where to send them.
+
+**Check:** the field reads `https://workflows.example.com:3000`, with the port, and DNS for the domain points at the Coolify server.
+
+## 3. Environment variables
+
+Generate three keys on your machine:
 
 ```bash
-openssl rand -hex 32   # use as TOKEN_ENCRYPTION_KEY
-openssl rand -hex 32   # use as BETTER_AUTH_SECRET
+openssl rand -hex 32   # TOKEN_ENCRYPTION_KEY
+openssl rand -hex 32   # BETTER_AUTH_SECRET
+openssl rand -hex 32   # TRUSTED_PROXY_SECRET
 ```
 
-Then go to **Environment Variables** and add:
+Then, under **Environment Variables**, set:
 
 ```bash
-TOKEN_ENCRYPTION_KEY=your-first-generated-key
-BETTER_AUTH_SECRET=your-second-generated-key
+TOKEN_ENCRYPTION_KEY=the-first-key
+BETTER_AUTH_SECRET=the-second-key
+TRUSTED_PROXY_SECRET=the-third-key
 BETTER_AUTH_URL=https://workflows.example.com
-
-# Auth — configure at least one
-# GITHUB_CLIENT_ID=
-# GITHUB_CLIENT_SECRET=
-# GOOGLE_CLIENT_ID=
-# GOOGLE_CLIENT_SECRET=
-RESEND_API_KEY=
+INSTANCE_OWNER_EMAIL=you@example.com
 ```
 
-Set `BETTER_AUTH_URL` to the public domain Coolify assigns to the service.
+and, for sign-in, Resend (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`), an OAuth app, or `LOG_EMAIL_LINKS=1` (see below).
 
-### 3. Configure storage
+- `BETTER_AUTH_URL` is the domain from step 2, without the port. Sign-in links and OAuth callbacks use it.
+- `INSTANCE_OWNER_EMAIL` makes you the instance owner when you sign in. Without it, the first account to sign up becomes the owner.
 
-Under **Storage**, add a persistent volume mapped to `/app/data`.
+To use a PostgreSQL database from Coolify, add `DATABASE_URL: ${DATABASE_URL}` to the `environment` block and set it to the database's internal URL.
 
-### 4. Deploy
+Then click **Deploy**.
 
-Click **Deploy**.
+**Check:** the `awaitstep-data` volume shows under **Persistent Storage** (it holds the SQLite database and uploaded images), and `https://workflows.example.com/api/health` answers `{"status":"ok","runtime":"node"}`.
 
-## Notes
+## Sign in
 
-- Coolify handles TLS automatically if you configure a domain. Caddy runs on port 80 internally and Coolify's Traefik terminates TLS in front of it.
-- The health check endpoint is `GET /api/health`. Configure this in Coolify's **Health Check** settings.
-- If you use Coolify's built-in PostgreSQL service, set `DATABASE_URL` to the internal connection string Coolify provides.
+Without Resend or an OAuth app, you can sign in on a new install with links printed to the log:
+
+1. Set `LOG_EMAIL_LINKS=1` and redeploy.
+2. Open your domain, enter the `INSTANCE_OWNER_EMAIL` address and click **Email me a sign-in link**.
+3. In the resource's **Logs**, find the line starting `Magic link for`, and open its link. It works once and expires in 5 minutes.
+4. Clear `LOG_EMAIL_LINKS` and redeploy. Anyone who can read the logs can sign in with these links.
+
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](../instance-settings). By default anyone who can open the address can sign up.
+
+## Visitor addresses
+
+With the middleware above, Traefik adds `X-AwaitStep-Proxy` with your `TRUSTED_PROXY_SECRET` to every request, and AwaitStep takes the visitor's address from the `X-Real-IP` header Traefik sets. A request without the secret is never believed about its address.
+
+**Check:** sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address, not a `10.` or `172.` address. Then check that a visitor can't pick their own address, with the six requests in [Visitor Addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused.
+
+::: info If the audit log still shows a `172.` address
+The proof did not reach AwaitStep, and the log says which: a line about `X-AwaitStep-Proxy` matching no `TRUSTED_PROXY_SECRET` means the two values differ, while a line about forwarding headers being ignored means no proof arrived: the middleware is not attached, or its label sends an empty value. To see what Traefik attached:
+
+```bash
+docker inspect <container> --format '{{json .Config.Labels}}' | grep awaitstep-proxy
+```
+
+A label ending in `=` sends no header. Older Coolify versions did not attach `traefik.http.middlewares.*` labels; update Coolify.
+:::
+
+Leave Traefik's `forwardedHeaders.insecure` and `forwardedHeaders.trustedIPs` off for this setup. With either on, Traefik keeps an `X-Real-IP` the visitor sent, and visitors pick their own address.
+
+That `X-Real-IP` is the address Traefik saw. Behind Cloudflare's proxy it is a Cloudflare server, not the visitor; the section below fixes that.
+
+## Behind Cloudflare
+
+With Cloudflare's proxy in front (the orange cloud), Traefik's peer is a Cloudflare server, so `X-Real-IP` holds that address and every visitor shares its limits. Cloudflare puts the visitor's address in `CF-Connecting-IP`, which it sets on every request to your domain, and Traefik passes it on unchanged.
+
+**1. Only Cloudflare can reach the server.** Either:
+
+- use a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) that points at Coolify's Traefik — the same address the domain used before, so Traefik and its middleware stay in the path — and keep ports 80 and 443 closed to the public in the server's firewall. cloudflared dials out, so nothing has to listen publicly; or
+- keep Cloudflare's proxy (the orange cloud), set its SSL mode to **Full (strict)**, and allow ports 80 and 443 only from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) in the server's firewall. Those ranges are shared by every Cloudflare account, so add [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain, and have Traefik require that client certificate: turning it on in Cloudflare alone checks nothing.
+
+A client that reaches Traefik directly can send `CF-Connecting-IP` itself, and Traefik passes it on — which is why Cloudflare has to be the only way in.
+
+**2. AwaitStep reads that header.** Keep the middleware and `TRUSTED_PROXY_SECRET` from steps 1 and 3 — the header is only read from a request Traefik proved — and add the header's name to the compose file's `environment:` block:
+
+```yaml
+environment:
+  TRUSTED_CLIENT_IP_HEADER: CF-Connecting-IP
+```
+
+Then redeploy. Do not set `TRUSTED_PROXY_HOPS`: another container on Coolify's network can then reach `awaitstep:3000` and name any address.
+
+**Check:**
+
+1. Sign in from a phone on mobile data, then open **Audit log**. The sign-in shows your public address, not a `172.` address and not a Cloudflare one (`162.159.` or `2a06:98c0:`).
+2. From your machine, try the origin directly, around Cloudflare, with a made-up header:
+
+   ```sh
+   curl -sS -o /dev/null -w '%{http_code}\n' --resolve workflows.example.com:443:<server-ip> \
+     -H 'CF-Connecting-IP: 198.51.100.7' https://workflows.example.com/api/health
+   ```
+
+   It must not connect: the origin's ports are closed to the public, and only Cloudflare reaches it. An answer means the origin is reachable directly, and a visitor there can name any address.
+
+## Upgrades and backups
+
+- To upgrade, click **Advanced → Pull Latest Images & Restart**; a plain restart doesn't pull. With a pinned tag, change the tag in the compose file first. Read [Upgrading](../upgrading) first.
+- Back up the volume as in [Database → Backups](../database#backups), on the Coolify server: find its name with `docker volume ls | grep awaitstep-data`, and stop the `awaitstep` container in Coolify before copying.
+- Keep `TOKEN_ENCRYPTION_KEY` somewhere safe. A restored database needs it to read stored credentials.

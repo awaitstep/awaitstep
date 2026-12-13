@@ -3,6 +3,8 @@ name: version-node
 description: Add a new version of an existing AwaitStep registry node using the overrides method (no file duplication)
 disable-model-invocation: true
 argument-hint: '[node_id] [new_version]'
+metadata:
+  internal: true
 ---
 
 You are bumping an existing registry node to a new version. Use the **overrides method** — the node config lives in `base.json` at the node root, and each version contributes a small `overrides.json` with only what changes. **Do not duplicate the full schema.**
@@ -45,8 +47,12 @@ Create exactly these files (no others):
   "version": "<new_version>",
   "description": "<updated one-line description>",
   "configSchema": {
-    "<newOrChangedField>": {
-      ...
+    "<tabId>": {
+      "fields": {
+        "<newOrChangedField>": {
+          ...
+        }
+      }
     }
   }
 }
@@ -54,9 +60,11 @@ Create exactly these files (no others):
 
 Rules for `overrides.json`:
 
-- Always include `version` and `description`.
+- Always include `version` and `description`; include `docsUrl` and the current retry metadata on the new latest version.
 - Include only the fields that **change** or are **added**. Do NOT re-list unchanged config fields — `deepMerge` (see `registry/scripts/merge.ts`) layers overrides on top of `base.json` recursively.
-- For nested objects (e.g. `configSchema.<field>`), include only the keys that differ; the rest are inherited from base.
+- Older versions stay byte-identical: keep their original runtime/docsUrl values out of the new version only. Do not change `base.json` in a way that rewrites an already-published version.
+- For nested objects (e.g. `configSchema.<tab>.fields.<field>`), include only the keys that differ; the rest are inherited from base.
+- A `null` removes a key, so a field can move to another tab: set `configSchema.<oldTab>.fields.<field>` to `null` and add it under the new tab. This also means an override cannot set a field's own `default` to `null`; omit the key instead.
 - To override an array (e.g. `tags`, `configSchema.action.options`), supply the full replacement array — arrays are not merged element-wise.
 
 ### `registry/nodes/<node_id>/<new_version>/template.ts`
@@ -71,14 +79,14 @@ The CI workflow `.github/workflows/registry-index.yml` runs `registry/scripts/bu
 2. Computes checksums and rewrites `registry/index.json`.
 3. Opens an auto-merge PR with the regenerated files.
 
-If you generate these locally, checksums will diverge from CI's output and cache-invalidation issues follow. Just commit `base.json`, `overrides.json`, and `template.ts`.
+Do not generate these locally: CI owns the generated files and the auto-merge PR. Commit only `base.json`, `overrides.json`, and `template.ts`.
 
 ## Step 5: Validate locally without building
 
-- Confirm the JSON files parse: `node -e "require('./registry/nodes/<id>/base.json'); require('./registry/nodes/<id>/<new_version>/overrides.json')"`.
+- Run the registry validator: `pnpm --filter @awaitstep/registry validate`. It merges base/overrides, checks semver/order, the definition schema, action↔case, config/env, imports, forbidden APIs and output shapes.
 - Diff your file tree against `registry/nodes/google-gemini/` — same shape, minus the CI-generated `<new_version>/node.json`.
 
-Do NOT run `npx tsx registry/scripts/build-index.ts`.
+Do NOT run `pnpm --filter @awaitstep/registry build-index` (or `npx tsx registry/scripts/build-index.ts`).
 
 ## Step 6: Branch, commit, PR
 

@@ -6,8 +6,8 @@ Thank you for your interest in contributing! This guide will help you get starte
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) >= 20
-- [pnpm](https://pnpm.io/) >= 9
+- [Node.js](https://nodejs.org/) >= 22.23.4
+- [pnpm](https://pnpm.io/) 12.25.1, through corepack (`corepack enable`)
 
 ### Getting Started
 
@@ -16,20 +16,21 @@ git clone https://github.com/awaitstep/awaitstep.git
 cd awaitstep
 pnpm install
 cp .env.example .env
-# Edit .env — generate TOKEN_ENCRYPTION_KEY with: openssl rand -hex 32
-# Optionally set APP_NAME to customize the deployed worker package name (default: awaitstep-worker)
+# Edit .env — set TOKEN_ENCRYPTION_KEY to the output of: openssl rand -hex 32
 pnpm build
-pnpm test
+pnpm dev
 ```
+
+Open `http://localhost:3000` and sign in with any email: the sign-in link is printed in the `pnpm dev` output. [Local Setup](apps/docs/contributing/local-setup.md) has the details.
 
 ### Development
 
 ```bash
-pnpm dev        # Start all apps in dev mode
-pnpm build      # Build all packages and apps
-pnpm test       # Run all tests
-pnpm lint       # Lint all packages
-pnpm type-check # Type-check all packages
+pnpm dev            # Start all apps in dev mode
+pnpm build          # Build all packages and apps
+pnpm test:affected  # Run the tests your changes reach (CI runs the full suite)
+pnpm lint           # Lint all packages
+pnpm type-check     # Type-check all packages
 ```
 
 ### Custom Nodes
@@ -44,9 +45,9 @@ See [`packages/node-cli/README.md`](packages/node-cli/README.md) for the full au
 
 ## Pull Request Guidelines
 
-1. Fork the repo and create your branch from `main`.
+1. Fork the repo and create your branch from `dev`. Pull requests target `dev`.
 2. If you've added code that should be tested, add tests.
-3. Ensure `pnpm build`, `pnpm test`, and `pnpm lint` pass.
+3. Ensure `pnpm build`, `pnpm test:affected`, `pnpm lint` and `pnpm type-check` pass.
 4. Write a clear PR description explaining what changed and why.
 
 ## Code Style
@@ -85,4 +86,10 @@ This project uses AI-assisted development. See [AI_USE.md](AI_USE.md) for our AI
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the Apache License 2.0.
+AwaitStep is licensed under AGPL-3.0-only, except `packages/sdk`, `packages/templates`, `registry/` and `skills/`, which are licensed under Apache 2.0. See the License section of the [README](README.md).
+
+By contributing, you agree that:
+
+- your contribution is licensed under the licence of the part of the repository it changes (AGPL-3.0-only or Apache-2.0);
+- you also grant AwaitStep a perpetual, worldwide, non-exclusive, royalty-free, irrevocable licence to use, reproduce, modify, sublicense and distribute your contribution under the Apache License 2.0, including in AwaitStep's commercial and closed-source offerings; and
+- you have the right to submit it under these terms.

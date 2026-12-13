@@ -1,0 +1,106 @@
+{
+  "id": "trello",
+  "name": "Trello",
+  "category": "Project Management",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/trello/icon.svg",
+  "tags": ["trello", "project-management", "boards", "cards"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "card": {
+      "label": "Card",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Create Card", "Get Card", "Update Card", "List Cards", "Move Card"],
+          "description": "The Trello action to perform."
+        },
+        "listId": {
+          "type": "string",
+          "label": "List ID",
+          "description": "Trello list ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Card", "List Cards"]
+          }
+        },
+        "cardId": {
+          "type": "string",
+          "label": "Card ID",
+          "description": "Trello card ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Card", "Update Card", "Move Card"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "description": "Card name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Card", "Update Card"]
+          }
+        },
+        "description": {
+          "type": "textarea",
+          "label": "Description",
+          "description": "Card description.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Card", "Update Card"]
+          }
+        },
+        "targetListId": {
+          "type": "string",
+          "label": "Target List ID",
+          "description": "Target list ID to move the card to.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Move Card"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "TRELLO_API_KEY",
+          "description": "Trello API key."
+        },
+        "apiToken": {
+          "type": "secret",
+          "label": "API Token",
+          "required": true,
+          "envVarName": "TRELLO_API_TOKEN",
+          "description": "Trello API token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Card ID"
+    },
+    "status": {
+      "type": "string",
+      "description": "Action status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

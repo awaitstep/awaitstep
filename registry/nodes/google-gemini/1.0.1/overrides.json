@@ -3,16 +3,41 @@
   "description": "Generate content, extract structured JSON, embed text, search the web, and count tokens with Google Gemini",
   "tags": ["google", "gemini", "ai", "llm", "embedding", "search"],
   "configSchema": {
-    "action": {
-      "options": ["Generate Content", "Generate JSON", "Embed Text", "Search Web", "Count Tokens"]
-    },
-    "model": {
-      "default": "gemini-2.5-flash-lite"
-    },
-    "jsonSchema": {
-      "type": "textarea",
-      "label": "JSON Schema",
-      "description": "JSON Schema for structured output. Used by: Generate JSON."
+    "prompt": {
+      "fields": {
+        "action": {
+          "options": [
+            "Generate Content",
+            "Generate JSON",
+            "Embed Text",
+            "Search Web",
+            "Count Tokens"
+          ]
+        },
+        "model": {
+          "default": "gemini-2.5-flash-lite"
+        },
+        "systemInstruction": {
+          "showWhen": {
+            "in": ["Generate Content", "Generate JSON", "Search Web"]
+          }
+        },
+        "temperature": {
+          "showWhen": null
+        },
+        "maxOutputTokens": {
+          "showWhen": null
+        },
+        "jsonSchema": {
+          "type": "textarea",
+          "label": "JSON Schema",
+          "description": "JSON Schema for structured output.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Generate JSON"]
+          }
+        }
+      }
     }
   }
 }

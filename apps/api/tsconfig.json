@@ -1,5 +1,14 @@
 {
   "extends": "../../tooling/tsconfig/base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
   "include": ["src"],
-  "exclude": ["node_modules", "dist", "src/__tests__", "src/entry"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src/entry",
+    "src/__tests__/worker-app.test.ts",
+    "src/__tests__/worker-database.test.ts"
+  ]
 }

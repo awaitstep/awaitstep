@@ -1,0 +1,120 @@
+{
+  "id": "hubspot",
+  "name": "HubSpot",
+  "category": "Data",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/hubspot/icon.svg",
+  "tags": ["hubspot", "crm", "contacts", "sales"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "contact": {
+      "label": "Contact",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Create Contact", "Get Contact", "Update Contact", "Search Contacts"],
+          "description": "The HubSpot CRM action to perform."
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "contact@example.com",
+          "description": "Contact email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "firstName": {
+          "type": "string",
+          "label": "First Name",
+          "description": "Contact first name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "lastName": {
+          "type": "string",
+          "label": "Last Name",
+          "description": "Contact last name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "contactId": {
+          "type": "string",
+          "label": "Contact ID",
+          "description": "HubSpot contact ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Contact", "Update Contact"]
+          }
+        },
+        "properties": {
+          "type": "json",
+          "label": "Properties",
+          "description": "Contact properties object.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Contact"]
+          }
+        },
+        "query": {
+          "type": "string",
+          "label": "Query",
+          "description": "Search query string.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Contacts"]
+          }
+        },
+        "searchFilters": {
+          "type": "json",
+          "label": "Search Filters",
+          "description": "Filter groups for advanced search.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Contacts"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "HUBSPOT_ACCESS_TOKEN",
+          "description": "HubSpot private app access token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Contact ID"
+    },
+    "properties": {
+      "type": "object",
+      "description": "Contact properties"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

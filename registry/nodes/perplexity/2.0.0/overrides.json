@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "description": "Ask Perplexity through the Agent API with configurable effort levels",
+  "tags": ["perplexity", "ai", "search", "research", "agent"],
+  "configSchema": {
+    "request": {
+      "fields": {
+        "action": {
+          "options": ["Agent Request"],
+          "description": "The Perplexity Agent API action to perform."
+        },
+        "prompt": {
+          "description": "Input text."
+        },
+        "systemPrompt": {
+          "description": "Instructions for the agent."
+        },
+        "maxTokens": {
+          "description": "Maximum output tokens."
+        },
+        "effort": {
+          "type": "select",
+          "label": "Effort",
+          "default": "fast",
+          "options": ["fast", "low", "medium", "high", "xhigh"],
+          "description": "Research effort level."
+        },
+        "model": null
+      }
+    }
+  },
+  "docsUrl": "https://docs.perplexity.ai/docs/agent-api/quickstart",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

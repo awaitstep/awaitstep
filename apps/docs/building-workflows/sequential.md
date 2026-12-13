@@ -4,88 +4,99 @@ title: Sequential Steps
 
 # Sequential Steps
 
-The most common workflow pattern is a series of steps that run one after another. Each step receives the outputs of all previous steps via the expression system.
+The most common workflow pattern is a series of steps that run one after another. Each step can read the values the steps before it returned.
 
 ## How it works
 
-Every node on the canvas is compiled to a `step.do()` call inside a Cloudflare `WorkflowEntrypoint`. Steps execute in the order determined by the edges connecting them. If a step throws, execution stops and the platform retries according to the step's retry configuration.
+Steps run in the order the edges connect them. A Step node becomes a `flow.step()` call in a provider-neutral module. Sleep, Sleep Until and Wait for Event use their own calls, and Branch, Loop and the other control-flow nodes become plain control flow around the steps. A durable HTTP node is a step too, and a step marked **Inline** emits no step at all. See [Node Types](../concepts/node-types.md) for each node's output.
 
-## Example: Validate and send email
+If a step throws, the platform retries it as the step's retry settings say. When it runs out of retries, the workflow stops and the run is marked `errored`. On Cloudflare, the adapter wraps the module in a `WorkflowEntrypoint` class. <Badge type="warning" text="Cloudflare Only" />
 
-The workflow below has two steps:
+Code shows each step as its own file, `steps/<id>.ts`.
 
-1. **Validate Input** — checks that a user ID was provided
-2. **Send Email** — uses the result from step 1 to send a confirmation
+## Example: look up a user and email them
+
+The workflow has two steps:
+
+1. **Get user** reads `userId` from the trigger payload and returns the user.
+2. **Send email** uses the user from step 1.
 
 ### Canvas nodes
 
-| Order | Node name      | Node type          | Key config                                      |
-| ----- | -------------- | ------------------ | ----------------------------------------------- |
-| 1     | Validate Input | Step               | Custom TypeScript                               |
-| 2     | Send Email     | Resend: Send Email | to: <code v-pre>{{validate_input.email}}</code> |
+| Order | Node name  | Node type | Key config                                                    |
+| ----- | ---------- | --------- | ------------------------------------------------------------- |
+| 1     | Get user   | Step      | Code that returns `{ id, email }`                             |
+| 2     | Send email | Resend    | Action: Send Email, To: <code v-pre>{{Get_user.email}}</code> |
 
-### Generated TypeScript
+### Generated code
+
+Step 1 reads the payload from `event`:
 
 ```typescript
-import { WorkflowEntrypoint, WorkflowEvent, WorkflowStep } from 'cloudflare:workers'
-
-export class MyWorkflow extends WorkflowEntrypoint<Env, Params> {
-  async run(event: WorkflowEvent<Params>, step: WorkflowStep) {
-    const validate_input = await step.do('Validate Input', async () => {
-      const userId = event.payload?.userId
-      if (!userId) throw new Error('userId is required')
-      return { userId, email: `user-${userId}@example.com` }
-    })
-
-    await step.do('Send Email', async () => {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: 'noreply@example.com',
-          to: validate_input.email,
-          subject: 'Welcome',
-          text: `Hello user ${validate_input.userId}`,
-        }),
-      })
-      if (!res.ok) throw new Error(`Resend error: ${res.status}`)
-    })
-  }
+// steps/get_user.ts
+export default async function Get_user({ env, event, inputs, ctx }) {
+  const userId = event.payload?.userId
+  if (!userId) throw new Error('userId is required')
+  return { id: userId, email: `user-${userId}@example.com` }
 }
 ```
 
-## Key points
-
-- Steps execute **serially** — the second step does not start until the first completes.
-- The return value of a step is available to all downstream steps as a variable named after the step's node ID.
-- If a step fails after exhausting its retries, the workflow halts and the run is marked `errored`.
-- You can add as many sequential steps as needed — there is no hard limit.
-
-## Adding retries to a step
-
-Open the step's config drawer and set **Retry Limit**, **Retry Delay**, and optionally **Backoff**.
+The workflow calls each step module. Because **Send email** reads `Get_user`, step 1 is stored in a variable and passed in as an input:
 
 ```typescript
-const my_step = await step.do(
-  'My Step',
-  {
-    retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' },
-  },
-  async () => {
-    // ...
+// awaitstep/workflow.ts
+const Get_user = await flow.step(
+  'Get user (get_user)',
+  { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+  (ctx) => $Get_user(stepArgs({ env, event, inputs: {}, ctx })),
+)
+
+await flow.step(
+  'Send email (send_email)',
+  { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+  async (ctx) => {
+    await $Send_email(stepArgs({ env, event, inputs: { Get_user }, ctx }))
   },
 )
 ```
 
-## Accessing trigger payload
+A Resend node's code comes from its registry template, not from your workflow. Its fields include **From**, **To**, **Subject** and **HTML Body**, and it reads its key from the `RESEND_API_KEY` variable.
 
-The trigger payload is available on `event.payload` inside any step:
+## Key points
+
+- Steps run one at a time. The second step does not start until the first completes.
+- A step's return value is stored in a variable named after the step's display name, with spaces turned into `_`. A step named **Validate Input** is `Validate_Input`, and a step named **Get user** is `Get_user`. The case is kept. Two steps with the same name get `_2`, `_3` and so on.
+- A step reads an upstream value as `inputs.<Name>`, for example `inputs.Get_user.email`. A step whose value nothing reads is emitted without a variable.
+- If a step fails after its retries, the workflow stops and the run is marked `errored`. Put the step in a [Try/Catch](./error-handling.md#try-catch-node) to handle the error.
+- AwaitStep sets no limit on the number of steps. Cloudflare limits the steps in one instance, and sleeps do not count. See [Cloudflare Limits](../concepts/cloudflare-limits.md).
+
+## Adding retries to a step
+
+Open the step's settings on the canvas, or select the step in Code's **Steps** list, and on the **Retries** tab set **Retries**, **Retry delay**, **Backoff** and optionally **Timeout**. The defaults are a limit of 2, a delay of `5 seconds` and `exponential` backoff, and they are emitted even when you leave them unset. The timeout applies to each attempt: Cloudflare's default is 10 minutes, and AwaitStep refuses one over 30 minutes. To wait longer, use **Wait for Event**, or check in a loop with a **Sleep**.
 
 ```typescript
-const my_step = await step.do('Read Payload', async () => {
-  return { orderId: event.payload?.orderId }
-})
+const My_step = await flow.step(
+  'My step (my_step)',
+  { retries: { limit: 3, delay: '10 seconds', backoff: 'linear' }, timeout: '30 seconds' },
+  (ctx) => $My_step(stepArgs({ env, event, inputs: {}, ctx })),
+)
 ```
+
+Retry settings exist on Step, durable HTTP, Call Function and registry nodes. See [Error Handling](./error-handling.md).
+
+## Inline steps
+
+A step normally runs as a durable step: retried, timed out and saved by the runtime. Turn on **Inline, no step** on the **Retries** tab of the node's settings on the canvas, in the step's details in Code, or in Code's **Add** dialog to run it in the workflow's body instead. It has no retries, timeout or durability, and adds no step to the run.
+
+## Reading the trigger payload
+
+A step reads the payload the run was started with as `event.payload`:
+
+```typescript
+// steps/read_order.ts
+export default async function Read_order({ env, event, inputs, ctx }) {
+  return { orderId: event.payload?.orderId }
+}
+```
+
+Settings fields can read it too, with <code v-pre>{{event.payload.orderId}}</code>. See [Expressions](./expressions.md).

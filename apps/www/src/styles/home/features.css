@@ -1,0 +1,62 @@
+/* ---- the features grid: cards on one ruled grid, each with a drawing of the product ---- */
+.features__grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  /* Rail to rail: the cells meet the page's side lines; the next section's rule closes the grid. */
+  margin-inline: calc(-1 * var(--rail-pad));
+  border: 1px solid var(--color-rule);
+  border-bottom: 0;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+.feature {
+  grid-column: span 2;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  gap: var(--space-xs);
+  min-width: 0;
+  padding: var(--space-lg) var(--rail-pad) var(--space-xl);
+  background: var(--card-ground);
+}
+.feature--wide {
+  grid-column: span 4;
+}
+.feature:nth-child(5),
+.feature:nth-child(6) {
+  grid-column: span 3;
+}
+.feature h3 {
+  margin-top: var(--space-lg);
+  font-size: var(--text-lg);
+}
+.feature p {
+  max-width: 46ch;
+  color: var(--color-ink-2);
+}
+@media (max-width: 60rem) {
+  .feature,
+  .feature--wide,
+  .feature:nth-child(5),
+  .feature:nth-child(6) {
+    grid-column: span 3;
+  }
+  .feature--wide {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 40rem) {
+  .features__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .feature,
+  .feature--wide,
+  .feature:nth-child(5),
+  .feature:nth-child(6) {
+    grid-column: auto;
+  }
+}
+/* A drawing starts at its cell's top rule, with no strip of padding above it. */
+.feature > .art {
+  margin-top: calc(-1 * var(--space-lg));
+}

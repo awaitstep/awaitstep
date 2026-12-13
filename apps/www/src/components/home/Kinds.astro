@@ -1,0 +1,78 @@
+---
+import '../../styles/home/drawings.css'
+import '../../styles/home/kinds.css'
+import { KINDS } from '../../content/home'
+import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from '../../content/integrations'
+
+---
+
+<!-- One ruled panel: workflows and functions side by side, each with a card from the dashboard,
+     and the node counts along its foot. -->
+<section class="section kinds" aria-labelledby="kinds-title">
+  <div class="container">
+    <h2 id="kinds-title">{KINDS.title}</h2>
+    <div class="kinds__grid">
+      <article class="kind">
+        <div class="art" aria-hidden="true">
+          <div class="app-card">
+            <div class="app-card__head"><b>Runs</b><span class="app-card__meta">Abandoned Cart</span></div>
+            <ul class="app-runs">
+              <li>
+                <b class="app-mono">a91f02c4</b><span class="app-status app-status--live"><i></i>Running</span>
+                <span class="app-runs__at">read_cart</span><em>12s</em>
+              </li>
+              <li>
+                <b class="app-mono">7f3c91a0</b><span class="app-status app-status--live">Waiting</span>
+                <span class="app-runs__at">cool_off · 3 days</span><em>2d 4h</em>
+              </li>
+              <li>
+                <b class="app-mono">3a2fbe05</b><span class="app-status">Complete</span>
+                <span class="app-runs__at">4 steps</span><em>2h 0m</em>
+              </li>
+              <li>
+                <b class="app-mono">c0e17b9d</b><span class="app-status">Complete</span>
+                <span class="app-runs__at">4 steps</span><em>3d 1h</em>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <h3>{KINDS.workflows.title}</h3>
+        <p>{KINDS.workflows.body}</p>
+        <ul class="kind__points">{KINDS.workflows.points.map((pt) => <li>{pt}</li>)}</ul>
+      </article>
+
+      <article class="kind">
+        <div class="art" aria-hidden="true">
+          <div class="app-card">
+            <div class="app-card__head">
+              <span class="app-method">POST</span>
+              <b class="app-mono">/quote</b>
+              <span class="app-card__meta"></span>
+              <span class="app-badge app-badge--ok">200</span>
+              <span class="app-card__end">38ms</span>
+            </div>
+            <div class="app-detail">
+              <div class="app-section">
+                <span>Request</span>
+                <pre>{`{ "items": 3, "country": "DE" }`}</pre>
+              </div>
+              <div class="app-section">
+                <span>Response</span>
+                <pre>{`{ "total": 4900, "currency": "EUR" }`}</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h3>{KINDS.functions.title}</h3>
+        <p>{KINDS.functions.body}</p>
+        <ul class="kind__points">{KINDS.functions.points.map((pt) => <li>{pt}</li>)}</ul>
+      </article>
+
+      <div class="kinds__foot">
+        <p><strong>{BUILTIN_NODE_COUNT}</strong> built-in nodes</p>
+        <p><strong>{INTEGRATION_COUNT}</strong> integrations</p>
+        <p class="kinds__more">{KINDS.more}</p>
+      </div>
+    </div>
+  </div>
+</section>

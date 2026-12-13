@@ -1,0 +1,111 @@
+{
+  "id": "supabase",
+  "name": "Supabase",
+  "category": "Database",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/supabase/icon.svg",
+  "tags": ["supabase", "database", "postgres", "rows"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@supabase/supabase-js": "^2"
+  },
+  "configSchema": {
+    "rows": {
+      "label": "Rows",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Insert Row", "Select Rows", "Update Rows", "Delete Rows"],
+          "description": "The Supabase action to perform."
+        },
+        "table": {
+          "type": "string",
+          "label": "Table",
+          "required": true,
+          "placeholder": "my_table",
+          "description": "Table name."
+        },
+        "data": {
+          "type": "json",
+          "label": "Data",
+          "description": "Row data as key-value pairs.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Insert Row", "Update Rows"]
+          }
+        },
+        "filter": {
+          "type": "json",
+          "label": "Filter",
+          "description": "Filter object, e.g. {\"column\": \"id\", \"op\": \"eq\", \"value\": 1}.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Select Rows", "Update Rows", "Delete Rows"]
+          }
+        },
+        "columns": {
+          "type": "string",
+          "label": "Columns",
+          "placeholder": "id, name, email",
+          "description": "Comma-separated columns to select.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Select Rows"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 100,
+          "description": "Maximum number of rows to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Select Rows"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "supabaseUrl": {
+          "type": "string",
+          "label": "Supabase URL",
+          "required": true,
+          "placeholder": "https://xyz.supabase.co",
+          "description": "Supabase project URL."
+        },
+        "supabaseAnonKey": {
+          "type": "secret",
+          "label": "Supabase Anon Key",
+          "required": true,
+          "envVarName": "SUPABASE_ANON_KEY",
+          "description": "Supabase anonymous/public key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "rows": {
+      "type": "array",
+      "description": "Returned rows"
+    },
+    "count": {
+      "type": "number",
+      "description": "Number of affected rows"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

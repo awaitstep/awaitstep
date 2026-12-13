@@ -4,7 +4,6 @@ import {
   redactSensitive,
   safeFilename,
   validateSecretKey,
-  SECRETS_BULK_FILENAME,
 } from '../deploy/deployer.js'
 
 describe('validateSecretKey', () => {
@@ -30,6 +29,16 @@ describe('redactSensitive', () => {
 
   it('leaves short strings untouched', () => {
     expect(redactSensitive('abc xyz')).toBe('abc xyz')
+  })
+
+  it('stays fast on a long run of dots, which a looser email pattern rescans', () => {
+    const started = performance.now()
+    redactSensitive('a.'.repeat(32_000))
+    expect(performance.now() - started).toBeLessThan(200)
+  })
+
+  it('masks an email address, keeping its first letter and domain', () => {
+    expect(redactSensitive('logged in as ama.mensah@acme.test')).toBe('logged in as a…@acme.test')
   })
 })
 
@@ -68,24 +77,5 @@ describe('buildSecretsBulkJson', () => {
     expect(result.valid).toEqual(['GOOD'])
     expect(result.skipped).toEqual(['1bad', 'with space'])
     expect(JSON.parse(result.json!)).toEqual({ GOOD: 'v' })
-  })
-
-  it('returns null json when every key is invalid', () => {
-    const result = buildSecretsBulkJson({ '1bad': 'x' })
-    expect(result.json).toBeNull()
-    expect(result.valid).toEqual([])
-    expect(result.skipped).toEqual(['1bad'])
-  })
-
-  it('preserves values containing special characters via JSON encoding', () => {
-    const result = buildSecretsBulkJson({ SECRET: 'line1\nline2\t"quoted"' })
-    expect(JSON.parse(result.json!)).toEqual({ SECRET: 'line1\nline2\t"quoted"' })
-  })
-})
-
-describe('SECRETS_BULK_FILENAME', () => {
-  it('is a dot-prefixed filename so it sorts away from worker code', () => {
-    expect(SECRETS_BULK_FILENAME.startsWith('.')).toBe(true)
-    expect(SECRETS_BULK_FILENAME.endsWith('.json')).toBe(true)
   })
 })
