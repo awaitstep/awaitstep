@@ -251,7 +251,7 @@ A function bundle has `awaitstep/function.ts`, which exports `runGraph`. The fet
 
 ```typescript
 // awaitstep/function.ts
-export async function runGraph(env: Env, event: { payload: unknown }) {
+export async function runGraph(env: Env, event: { payload: any }) {
   const flow = createWorkflowContext({
     env,
     event: {
