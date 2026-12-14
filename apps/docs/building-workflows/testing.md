@@ -91,7 +91,7 @@ Running or triggering with unsaved files asks "Save before running?" first. **Sa
 
 ### Limits
 
-A session ends when it has been idle too long or has lived its longest. By default that is 10 minutes idle and 60 minutes in all. By default a person can hold one session at a time. Starting a session on one workflow stops the one you left running on another. An API key cannot do that, and has to stop the older session first.
+A session ends when it has been idle too long or has lived its longest. By default that is 5 minutes idle and 30 minutes in all. By default a person can hold one session at a time. Starting a session on one workflow stops the one you left running on another. An API key cannot do that, and has to stop the older session first.
 
 The operator can change the limits, or turn test sessions off. On a self-hosted install, see [Test sessions](../installation/environment-variables.md#test-sessions) for the variables.
 
