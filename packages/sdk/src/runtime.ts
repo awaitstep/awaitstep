@@ -38,8 +38,18 @@ export interface StepAttempt {
   attempt: number
 }
 
+/**
+ * A value whose shape AwaitStep cannot know: a trigger's payload, an HTTP
+ * reply, a waited event, a call's answer. `any`, not `unknown`, as
+ * `Response.json()` is: generated code reads fields of these with no type
+ * argument, and under `unknown` every such read is an error in a file nobody
+ * can edit. Pass a type argument where there is one to check against.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the point of the type, as said above
+export type Untyped = any
+
 /** The event a workflow run was started with. */
-export interface WorkflowEvent<T = unknown> {
+export interface WorkflowEvent<T = Untyped> {
   /** Trigger payload. */
   readonly payload: T
   /** When the run was created. */
@@ -137,7 +147,7 @@ export class HttpError extends Error {
  * state and is not durable on its own — wrap it in a step to get retries, a
  * timeout and (in a workflow) persistence.
  */
-export async function httpRequest<T = unknown>(options: HttpRequestOptions): Promise<T> {
+export async function httpRequest<T = Untyped>(options: HttpRequestOptions): Promise<T> {
   const url = new URL(options.url)
   for (const [key, value] of Object.entries(options.queryParams ?? {})) {
     url.searchParams.set(key, value)
@@ -262,7 +272,7 @@ export async function sendInstanceEvent(
 export interface WorkflowStatus {
   /** Provider status word (`running`, `complete`, `errored`, …). */
   readonly status: string
-  readonly output?: unknown
+  readonly output?: Untyped
   readonly error?: { readonly message?: string }
 }
 
@@ -294,15 +304,15 @@ export interface PlatformHost {
  *   `callScript` are provider calls to other deployed artifacts; the provider
  *   adapter supplies them.
  */
-export interface WorkflowContext<Env = Record<string, unknown>, Payload = unknown> {
+export interface WorkflowContext<Env = Record<string, unknown>, Payload = Untyped> {
   readonly env: Env
   readonly event: WorkflowEvent<Payload>
   step<T>(name: string, fn: StepCallback<T>): Promise<T>
   step<T>(name: string, config: StepConfig, fn: StepCallback<T>): Promise<T>
   sleep(name: string, duration: Duration): Promise<void>
   sleepUntil(name: string, at: Date | number | string): Promise<void>
-  waitForEvent<T = unknown>(name: string, options: WaitForEventOptions): Promise<T>
-  http<T = unknown>(options: HttpRequestOptions): Promise<T>
+  waitForEvent<T = Untyped>(name: string, options: WaitForEventOptions): Promise<T>
+  http<T = Untyped>(options: HttpRequestOptions): Promise<T>
   startWorkflow(options: WorkflowCallOptions): Promise<WorkflowInstance>
   workflowStatus(instanceId: string, options: WorkflowCallOptions): Promise<WorkflowStatus>
   /**
@@ -326,7 +336,7 @@ export interface WorkflowContext<Env = Record<string, unknown>, Payload = unknow
     event: { type: string; payload?: unknown },
     options: WorkflowCallOptions,
   ): Promise<void>
-  callScript(options: ScriptCallOptions): Promise<unknown>
+  callScript(options: ScriptCallOptions): Promise<Untyped>
   /**
    * Notes where a stretch of the run's own code that is not a step (an inline
    * node) begins and ends, so the run's page can show it. Generated code calls
@@ -349,7 +359,7 @@ export interface WorkflowContext<Env = Record<string, unknown>, Payload = unknow
 }
 
 /** One generated workflow. */
-export interface WorkflowDefinition<Env = Record<string, unknown>, Payload = unknown> {
+export interface WorkflowDefinition<Env = Record<string, unknown>, Payload = Untyped> {
   /**
    * Stable identity: the provider's workflow name and the deploy's class name.
    * Keep it stable across renames — it is how a provider recognises the
@@ -522,7 +532,7 @@ export function isWorkflowTimeoutError(error: unknown): boolean {
  * rather than around the await in generated code, which keeps the wait a
  * plain `const` with no binding outside it.
  */
-export async function waitForEventOrTimeout<T = unknown>(
+export async function waitForEventOrTimeout<T = Untyped>(
   flow: Pick<WorkflowContext, 'waitForEvent'>,
   name: string,
   options: WaitForEventOptions,
@@ -702,7 +712,7 @@ function durationMs(name: string, value: Duration): number {
  * Declares a workflow. Identity at the moment — it exists so the authoring
  * surface has one entry point to type, generate, and later read IR from.
  */
-export function defineWorkflow<Env = Record<string, unknown>, Payload = unknown>(
+export function defineWorkflow<Env = Record<string, unknown>, Payload = Untyped>(
   definition: WorkflowDefinition<Env, Payload>,
 ): WorkflowDefinition<Env, Payload> {
   return definition

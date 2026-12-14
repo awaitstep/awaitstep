@@ -26,7 +26,7 @@ declare module '#awaitstep/function' {
   /** The function's bindings and declared env vars. */
   export interface Env {}
   /** Runs the node graph with the request's payload; resolves to the returned steps by key. */
-  export function runGraph(env: Env, event: { payload: unknown }): Promise<Record<string, unknown>>
+  export function runGraph(env: Env, event: { payload: any }): Promise<Record<string, unknown>>
 }
 
 declare module '#awaitstep/workflow' {
