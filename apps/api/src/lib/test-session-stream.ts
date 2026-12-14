@@ -4,18 +4,27 @@ import {
   type TestInstanceSteps,
 } from '@awaitstep/codegen'
 import type { TestSession } from '@awaitstep/db'
-import { testSessionCutoffs } from './test-session-policy.js'
+import { testSessionCutoffs, type TestSessionLimits } from './test-session-policy.js'
 import { stopTestSession, type TestSessionDeps } from './test-sessions.js'
 
 /** How long one stream stays open before the client reconnects. */
 export const STREAM_MAX_MS = 5 * 60_000
 export const STREAM_TICK_MS = 1_000
 /**
- * How often an open stream marks the session used. The reaper's idle window
- * is ten minutes, so once a minute keeps a watched run alive at a sixtieth of
- * the writes a touch per tick made.
+ * How often, at most, an open stream marks the session used: once a minute,
+ * a sixtieth of the writes a touch per tick made. Sooner when the idle window
+ * is short: see {@link streamTouchMs}.
  */
 export const STREAM_TOUCH_MS = 60_000
+
+/**
+ * How often an open stream marks this session used: twice within its idle
+ * window, so a watched run is never reaped between two marks, and never
+ * more often than once a minute needs.
+ */
+export function streamTouchMs(limits: TestSessionLimits): number {
+  return Math.min(STREAM_TOUCH_MS, limits.idleMs / 2)
+}
 
 /** Statuses an instance does not leave: the stream stops reading it. */
 const SETTLED = new Set(['complete', 'errored', 'terminated'])
@@ -76,8 +85,8 @@ function instanceEvent(body: unknown, steps: TestInstanceSteps | null | undefine
  * Logs, and one instance's status and steps when the client names it, until
  * the client leaves, the stream's time is up, or the session ends.
  *
- * The session is marked used at most once a minute: an open stream is a
- * session in use, and an active run must not be reaped mid-flight. Between
+ * The session is marked used at most once a minute, and twice within its
+ * idle window: an open stream is a session in use, and an active run must not be reaped mid-flight. Between
  * touches, a session that has ended shows as the runner's 410.
  */
 export async function followTestSession(input: FollowTestSessionInput): Promise<void> {
@@ -89,6 +98,7 @@ export async function followTestSession(input: FollowTestSessionInput): Promise<
   let settledReads = 0
   let instanceDone = false
   let lastTouch = Number.NEGATIVE_INFINITY
+  const touchEvery = streamTouchMs(deps.limits)
 
   const end = async (reason: string) => {
     // `final` is what a client acts on: the wording is for people.
@@ -100,7 +110,7 @@ export async function followTestSession(input: FollowTestSessionInput): Promise<
   }
 
   while (isOpen() && clock.now() - startedAt < STREAM_MAX_MS) {
-    if (clock.now() - lastTouch >= STREAM_TOUCH_MS) {
+    if (clock.now() - lastTouch >= touchEvery) {
       lastTouch = clock.now()
       const alive = await deps.db.touchTestSession(
         session.id,

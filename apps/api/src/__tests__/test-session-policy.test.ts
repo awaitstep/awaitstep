@@ -20,6 +20,16 @@ const limits: TestSessionLimits = {
 }
 
 describe('resolveTestSessionLimits', () => {
+  it('stops a session after 5 minutes idle, 30 in all, or 2 of starting, and holds 5 at once, when nothing is set', () => {
+    // Each container is paid for by whoever hosts this: longer or wider defaults are a cost.
+    expect(resolveTestSessionLimits()).toMatchObject({
+      idleMs: 5 * 60_000,
+      maxLifetimeMs: 30 * 60_000,
+      startTimeoutMs: 2 * 60_000,
+      maxConcurrentTotal: 5,
+    })
+  })
+
   it('returns the defaults when there is nothing to override', () => {
     expect(resolveTestSessionLimits()).toEqual(DEFAULT_TEST_SESSION_LIMITS)
     expect(resolveTestSessionLimits({})).toEqual(DEFAULT_TEST_SESSION_LIMITS)
@@ -40,7 +50,7 @@ describe('resolveTestSessionLimits', () => {
 
   it('clamps a too-small positive value instead of discarding it', () => {
     // Substituting the default for "5 seconds" would leave an operator with
-    // ten minutes and no sign their setting did nothing.
+    // five minutes and no sign their setting did nothing.
     const resolved = resolveTestSessionLimits({ idleMs: 5_000 })
     expect(resolved.idleMs).toBe(60_000)
   })

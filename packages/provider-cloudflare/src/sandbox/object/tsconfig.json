@@ -1,0 +1,11 @@
+{
+  // The sandbox's Durable Object, as a Worker runs it: checked against the Workers runtime's own types.
+  "extends": "../../../../../tooling/tsconfig/base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ESNext"],
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": [".", "../container-sandbox.ts", "../handle.ts"]
+}

@@ -20,6 +20,10 @@
     "./run-tracker": {
       "types": "./dist/run-tracker.d.ts",
       "import": "./dist/run-tracker.js"
+    },
+    "./sandbox-object": {
+      "types": "./dist/sandbox-object.d.ts",
+      "import": "./dist/sandbox-object.js"
     }
   },
   "imports": {
@@ -29,7 +33,7 @@
     "build": "node scripts/emit-runtime-source.mjs && rm -rf dist && tsup",
     "dev": "node scripts/emit-runtime-source.mjs && tsup --watch",
     "test": "vitest run --passWithNoTests",
-    "type-check": "node scripts/emit-runtime-source.mjs && tsc --noEmit && tsc --noEmit -p src/runtime/tracker",
+    "type-check": "node scripts/emit-runtime-source.mjs && tsc --noEmit && tsc --noEmit -p src/runtime/tracker && tsc --noEmit -p src/sandbox/object",
     "lint": "eslint src/"
   },
   "devDependencies": {
@@ -47,6 +51,7 @@
     "@awaitstep/codegen": "workspace:*",
     "@awaitstep/ir": "workspace:*",
     "@awaitstep/sdk": "workspace:*",
+    "@cloudflare/sandbox": "1.0.3",
     "wrangler": "4.166.0",
     "zod": "^4.6.7"
   }

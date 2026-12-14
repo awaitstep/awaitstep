@@ -78,6 +78,14 @@ describe('followTestSession', () => {
     expect(touches).toBeGreaterThanOrEqual(3)
   })
 
+  it('marks a session with a short idle window used twice within it', async () => {
+    // At once a minute, a session allowed one idle minute was reaped while watched.
+    deps.limits = resolveTestSessionLimits({ idleMs: 60_000 })
+    await follow({ until: 3 * 60_000 })
+    expect(touches).toBeGreaterThanOrEqual(6)
+    expect(touches).toBeLessThanOrEqual(7)
+  })
+
   it('ends for good when the touch finds the session gone', async () => {
     alive = false
     await follow()

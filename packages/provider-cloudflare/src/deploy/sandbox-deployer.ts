@@ -26,19 +26,28 @@ import {
 import { generateWranglerConfig } from '../wrangler-config.js'
 import { workerName } from '../naming.js'
 import { deployedWorkerUrl } from './worker-url.js'
+import type { SandboxHandle, SandboxInstance } from '../sandbox/handle.js'
 import { posix } from 'node:path'
 
-// The Sandbox instance is injected from the Worker entry point via a factory
-// function. We use `any` to avoid importing @cloudflare/sandbox directly so
-// this package stays runtime-agnostic. The Sandbox SDK exposes writeFile(),
-// exec(), and destroy() methods — see https://developers.cloudflare.com/sandbox/api/
+// The sandbox is handed in by the Worker entry as a factory, so this module
+// names no runtime.
 
 export interface SandboxDeployerOptions {
   /** Maximum wall-clock time (ms) for the entire deploy operation. Default: 5 minutes. */
   maxDeployMs?: number
+  /**
+   * How long a run's container keeps running once nothing calls it. What stops
+   * a container whose run never reached its own clean-up. Default: 5 minutes.
+   */
+  inactivityTimeoutMs?: number
+  /** The container's size. Default: the sandbox's own. */
+  instance?: SandboxInstance
 }
 
 const DEFAULT_MAX_DEPLOY_MS = 5 * 60 * 1000
+/** The characters of a Worker's name: none a command line reads as anything else. */
+const WORKER_NAME = /^[A-Za-z0-9_-]+$/
+const DEFAULT_INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000
 
 /**
  * A progress line as the page may see it: the worker's workers.dev address
@@ -50,8 +59,8 @@ export function withoutWorkerUrl(line: string): string {
 
 /**
  * A fresh container per run: unique, so two runs in the same millisecond never
- * share one, and within the SDK's 63-character limit whatever the workflow's
- * name (an id built from it could pass the limit, and `getSandbox` throws).
+ * share one, and short whatever the workflow's name (the platform holds a
+ * container's name to 63 characters, which an id built from it could pass).
  */
 function sandboxIdFor(purpose: 'build' | 'deploy' | 'delete'): string {
   return `${purpose}-${crypto.randomUUID()}`
@@ -77,56 +86,69 @@ function bundledEntry(metafileSource: string): string {
   return entries[0]!.slice(BUILD_DIR.length + 1)
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function readText(sandbox: any, path: string): Promise<string> {
-  return new TextDecoder().decode(await readBytes(sandbox, path))
-}
-
-/** A file's bytes; binary files come back base64-encoded. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function readBytes(sandbox: any, path: string): Promise<Uint8Array> {
-  const result = await sandbox.readFile(path, { encoding: 'base64' })
-  if (!result.success) throw new Error(`Could not read ${path} from the build`)
-  if (result.encoding === 'utf-8') return new TextEncoder().encode(result.content as string)
-  return Uint8Array.from(atob(result.content as string), (c) => c.charCodeAt(0))
+async function readText(sandbox: SandboxHandle, path: string): Promise<string> {
+  return new TextDecoder().decode(await sandbox.readFile(path))
 }
 
 export class SandboxWranglerDeployer implements WranglerDeployer {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private getSandbox: (id: string) => any
+  private getSandbox: (id: string) => SandboxHandle
   private maxDeployMs: number
+  private inactivityTimeoutMs: number
+  private instance: SandboxInstance | undefined
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  constructor(getSandbox: (id: string) => any, options?: SandboxDeployerOptions) {
+  constructor(getSandbox: (id: string) => SandboxHandle, options?: SandboxDeployerOptions) {
     this.getSandbox = getSandbox
     this.maxDeployMs = options?.maxDeployMs ?? DEFAULT_MAX_DEPLOY_MS
+    this.inactivityTimeoutMs = options?.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS
+    this.instance = options?.instance
+  }
+
+  /** What a run the timer stopped is said to have failed with, not the step it stopped. */
+  private tookTooLong(what: 'Build' | 'Deploy'): string {
+    return `${what} took longer than ${Math.round(this.maxDeployMs / 1000)}s and was stopped`
+  }
+
+  /** Starts a run's container: the only call that does. */
+  private start(sandbox: SandboxHandle): Promise<void> {
+    return sandbox.start({
+      inactivityTimeoutMs: this.inactivityTimeoutMs,
+      ...(this.instance !== undefined && { instance: this.instance }),
+    })
   }
 
   /**
    * Runs `work` in a fresh sandbox that a hard timer, or a cancel, destroys.
    * `keepRunning` detaches the cancel: past it the work runs to its end.
+   * `work` starts the container itself, inside its own error handling, where
+   * `timedOut` says whether a step failed because the timer got there first.
    */
   private async inSandbox<T>(
     id: string,
     signal: AbortSignal | undefined,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    work: (sandbox: any, keepRunning: () => void) => Promise<T>,
+    work: (sandbox: SandboxHandle, keepRunning: () => void, timedOut: () => boolean) => Promise<T>,
   ): Promise<T> {
     const sandbox = this.getSandbox(id)
+    let ranOut = false
     // Hard kill timer — destroy the container after 5 minutes regardless
     // of whether processes are still running.
     const killTimer = setTimeout(() => {
+      ranOut = true
       sandbox.destroy().catch(() => {})
     }, this.maxDeployMs)
     // A cancel destroys the container the same way: whatever runs in it stops,
-    // and the step waiting on it fails. Each step's result is read only after
-    // checking the signal, so a cancel never reads as a failure.
+    // and the step waiting on it fails, as does every step after it: nothing
+    // but `start` brings a container back. Each step's result is read only
+    // after checking the signal, so a cancel never reads as a failure.
     const stopOnCancel = () => {
       sandbox.destroy().catch(() => {})
     }
     signal?.addEventListener('abort', stopOnCancel, { once: true })
     try {
-      return await work(sandbox, () => signal?.removeEventListener('abort', stopOnCancel))
+      return await work(
+        sandbox,
+        () => signal?.removeEventListener('abort', stopOnCancel),
+        () => ranOut,
+      )
     } finally {
       clearTimeout(killTimer)
       signal?.removeEventListener('abort', stopOnCancel)
@@ -140,8 +162,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
    * `'cancelled'` when the signal aborted between steps.
    */
   private async stage(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    sandbox: any,
+    sandbox: SandboxHandle,
     bundle: GeneratedBundle,
     options: BuildOptions,
     className: string | undefined,
@@ -152,6 +173,8 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
 
     // 1. Write generated code (entry + any per-node modules).
     onProgress?.('WRITING_FILES', 'Preparing worker files...')
+    await this.start(sandbox)
+    if (signal?.aborted) return 'cancelled'
     const entryPath = assertSafeBundlePath(bundle.entry)
     const deployFiles = bundleDeployFiles(bundle)
     const nestedDirs = [
@@ -163,12 +186,12 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
       ),
     ]
     if (nestedDirs.length > 0) {
-      // The sandbox SDK does not auto-create parent directories.
+      // A write does not create parent directories.
       await sandbox.exec(`mkdir -p ${nestedDirs.join(' ')}`, { cwd: '/workspace' })
     }
     for (const file of deployFiles) {
-      // After a cancel's destroy the next call may start a fresh container:
-      // stop between steps instead of carrying on in it.
+      // After a cancel's destroy every call fails: stop between steps
+      // instead, so the cancel is what the run reports.
       if (signal?.aborted) return 'cancelled'
       await sandbox.writeFile(`/workspace/${file.path}`, file.compiled ?? file.source)
     }
@@ -244,7 +267,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
     const signal = control?.signal
     if (signal?.aborted) throw new DeployCancelledError()
     const sandboxId = sandboxIdFor('build')
-    return this.inSandbox(sandboxId, signal, async (sandbox) => {
+    return this.inSandbox(sandboxId, signal, async (sandbox, _keepRunning, timedOut) => {
       try {
         const staged = await this.stage(sandbox, bundle, options, className, onProgress, signal)
         if (staged === 'cancelled') throw new DeployCancelledError()
@@ -265,7 +288,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
         const listed = await sandbox.exec(`find ${BUILD_DIR} -type f`, { cwd: '/workspace' })
         if (signal?.aborted) throw new DeployCancelledError()
         if (!listed.success) throw new Error(redactSensitive(listed.stderr))
-        const names = (listed.stdout as string)
+        const names = listed.stdout
           .split('\n')
           .map((line) => line.trim())
           .filter((line) => line.startsWith(`${BUILD_DIR}/`))
@@ -277,7 +300,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
           {
             name: mainModule,
             type: 'esm',
-            content: await readBytes(sandbox, `${BUILD_DIR}/${mainModule}`),
+            content: await sandbox.readFile(`${BUILD_DIR}/${mainModule}`),
           },
         ]
         for (const file of names) {
@@ -285,7 +308,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
           modules.push({
             name: file,
             type: attachedModuleType(file)!,
-            content: await readBytes(sandbox, `${BUILD_DIR}/${file}`),
+            content: await sandbox.readFile(`${BUILD_DIR}/${file}`),
           })
         }
         return {
@@ -299,6 +322,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
         if (err instanceof DeployCancelledError || signal?.aborted) {
           throw new DeployCancelledError()
         }
+        if (timedOut()) throw new Error(this.tookTooLong('Build'), { cause: err })
         // eslint-disable-next-line preserve-caught-error -- the cause carries the unredacted output
         throw new Error(redactSensitive((err as Error).message))
       }
@@ -319,7 +343,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
     if (signal?.aborted) return cancelled
     const sandboxId = sandboxIdFor('deploy')
 
-    return this.inSandbox(sandboxId, signal, async (sandbox, keepRunning) => {
+    return this.inSandbox(sandboxId, signal, async (sandbox, keepRunning, timedOut) => {
       try {
         // Path checks run inside the try so an invalid path still returns a
         // WranglerDeployResult instead of escaping as an exception.
@@ -358,8 +382,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
               CLOUDFLARE_ACCOUNT_ID: options.accountId,
               CLOUDFLARE_API_TOKEN: options.apiToken,
             },
-            stream: true,
-            onOutput: (_stream: string, data: string) => {
+            onOutput: (_stream, data) => {
               const trimmed = withoutWorkerUrl(data.trim())
               if (trimmed) onProgress?.('DEPLOYING', trimmed)
             },
@@ -380,6 +403,8 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
       } catch (err) {
         // A step cut short by the cancel's destroy fails; that is the cancel.
         if (signal?.aborted) return cancelled
+        if (timedOut())
+          return { success: false, workerName: name, error: this.tookTooLong('Deploy') }
         return { success: false, workerName: name, error: redactSensitive((err as Error).message) }
       }
     })
@@ -389,9 +414,14 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
     workerNameToDelete: string,
     options: { accountId: string; apiToken: string },
   ): Promise<{ success: boolean; error?: string }> {
+    // The name goes into a command line that runs beside the account's token.
+    if (!WORKER_NAME.test(workerNameToDelete)) {
+      return { success: false, error: 'Not a Worker name' }
+    }
     const sandboxId = sandboxIdFor('delete')
     const sandbox = this.getSandbox(sandboxId)
     try {
+      await this.start(sandbox)
       const result = await sandbox.exec(`wrangler delete --name ${workerNameToDelete} --force`, {
         cwd: '/workspace',
         env: {

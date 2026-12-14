@@ -1,8 +1,5 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import type { ExtensionsPackage } from '../types.js'
-
-// The Sandbox SDK imports `cloudflare:workers`, which only workerd provides.
-vi.mock('@cloudflare/sandbox', () => ({ getSandbox: vi.fn(), Sandbox: class {} }))
 
 const { createWorker, publicRunUrlFrom, workerAppOptions } = await import('../entry/worker-app.js')
 const { hasProvider, providerIds, useExtensionProviders } =

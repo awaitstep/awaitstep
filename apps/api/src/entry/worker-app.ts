@@ -46,14 +46,23 @@ import {
   type RecordedRun,
 } from '../lib/run-settle.js'
 import type { TestSessionRunner } from '@awaitstep/codegen'
-import { SandboxWranglerDeployer, SandboxTestSessionRunner } from '@awaitstep/provider-cloudflare'
+import {
+  SandboxWranglerDeployer,
+  SandboxTestSessionRunner,
+  durationMs,
+  sandboxInstance,
+  type SandboxHandle,
+} from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { nodeLimitFromEnv } from '../lib/node-limit.js'
 import { reapTestSessions } from '../lib/test-sessions.js'
-import { containerSleepAfter, resolveTestSessionLimits } from '../lib/test-session-policy.js'
+import {
+  containerInactivityMs,
+  resolveTestSessionLimits,
+  type TestSessionLimits,
+} from '../lib/test-session-policy.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
-import { getSandbox, type Sandbox } from '@cloudflare/sandbox'
 import registryData from '../../../../nodes/registry.json' with { type: 'json' }
 
 const DEFAULT_REGISTRY_URL = 'https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry'
@@ -79,7 +88,8 @@ function sharedLimitOf(binding: RateLimitBinding | undefined): SharedLimit | und
 }
 
 export interface Env extends WorkerDatabaseBindings {
-  SANDBOX: DurableObjectNamespace<Sandbox>
+  /** The sandbox's Durable Object: the class `@awaitstep/provider-cloudflare/sandbox-object` exports. */
+  SANDBOX: DurableObjectNamespace
   /** Requests for a sign-in link, a minute, from one address. */
   SIGN_IN_LIMIT?: RateLimitBinding
   /** Sign-in links, a minute, to one email address. */
@@ -124,7 +134,10 @@ export interface Env extends WorkerDatabaseBindings {
   CLOUDFLARE_OAUTH_SCOPES?: string
   REGISTRY_URL?: string
   SANDBOX_DEPLOY_TIMEOUT?: string
+  /** How long a deploy's container may go unused before the platform stops it: `90s`, `5m`, `1h`. */
   SANDBOX_SLEEP_AFTER?: string
+  /** The size of every sandbox container: `lite`, `basic` or `standard-1` to `standard-4`. */
+  SANDBOX_INSTANCE_TYPE?: string
   /**
    * `s3` keeps uploaded photos and logos in R2 through its S3 API (the
    * cloud's setting); unset, D1 keeps them in the image rows.
@@ -299,20 +312,19 @@ export async function buildWorkerDeps(
     override: () => policy.registryUrl(),
   })
 
-  const sleepAfter = env.SANDBOX_SLEEP_AFTER ?? '5m'
   const maxDeployMs = env.SANDBOX_DEPLOY_TIMEOUT
     ? parseInt(env.SANDBOX_DEPLOY_TIMEOUT, 10) * 1000
     : undefined
 
-  const deployer = new SandboxWranglerDeployer(
-    (id: string) => getSandbox(env.SANDBOX, id, { sleepAfter }),
-    maxDeployMs ? { maxDeployMs } : undefined,
-  )
+  const deployer = new SandboxWranglerDeployer((id) => sandboxOf(env, id), {
+    ...(maxDeployMs && { maxDeployMs }),
+    inactivityTimeoutMs: durationMs(env.SANDBOX_SLEEP_AFTER, DEPLOY_INACTIVITY_MS),
+    instance: sandboxInstance(env.SANDBOX_INSTANCE_TYPE),
+  })
 
   const testSessionLimits = testSessionLimitsFromEnv(
     env as unknown as Record<string, string | undefined>,
   )
-  const sessionSleepAfter = containerSleepAfter(resolveTestSessionLimits(testSessionLimits))
 
   const appOrigins = parseAppOrigins(env.CORS_ORIGIN)
 
@@ -337,7 +349,7 @@ export async function buildWorkerDeps(
     remoteNodeRegistry,
     appName: env.APP_NAME,
     deployer,
-    testSessionRunner: testSessionRunnerFor(env, sessionSleepAfter),
+    testSessionRunner: testSessionRunnerFor(env, resolveTestSessionLimits(testSessionLimits)),
     testSessionLimits,
     nodeLimit: nodeLimitFromEnv(env as unknown as Record<string, string | undefined>),
     emails,
@@ -356,17 +368,27 @@ export async function buildWorkerDeps(
   return { deps, database }
 }
 
-// A test session's container must outlast the session's idle window, so the
-// runner asks for its own sleepAfter rather than the deploy's. Every call takes
-// the session's own window: falling back to the deploy's five minutes on any
-// call without options reset the container to sleep long before the session
-// expired. The request path and the cron reaper both build the runner here so
-// their container lifetimes cannot drift apart.
-function testSessionRunnerFor(env: Env, sleepAfter: string): SandboxTestSessionRunner {
-  return new SandboxTestSessionRunner(
-    (id, options) => getSandbox(env.SANDBOX, id, { sleepAfter: options?.sleepAfter ?? sleepAfter }),
-    { sleepAfter },
-  )
+/** How long a deploy's container may go unused when `SANDBOX_SLEEP_AFTER` does not say. */
+const DEPLOY_INACTIVITY_MS = 5 * 60_000
+
+/**
+ * A sandbox by name. The stub carries the methods of the class the binding
+ * names, which the platform types as its own RPC shapes: they are the
+ * sandbox's, so it is read as one.
+ */
+function sandboxOf(env: Env, id: string): SandboxHandle {
+  return env.SANDBOX.getByName(id) as unknown as SandboxHandle
+}
+
+// A test session's container is given the session's own idle time and start
+// limit, not the deploy's. The request path and the cron reaper both build the
+// runner here so their container lifetimes cannot drift apart.
+function testSessionRunnerFor(env: Env, limits: TestSessionLimits): SandboxTestSessionRunner {
+  return new SandboxTestSessionRunner((id) => sandboxOf(env, id), {
+    inactivityTimeoutMs: containerInactivityMs(limits),
+    startTimeoutMs: limits.startTimeoutMs,
+    instance: sandboxInstance(env.SANDBOX_INSTANCE_TYPE),
+  })
 }
 
 /** The database for work no request started (the cron, a queue). */
@@ -491,7 +513,8 @@ export function publicRunUrlFrom(env: Pick<Env, 'PUBLIC_RUN_URL'>): { publicRunU
 /**
  * The Worker's handlers. The public Worker is `createWorker()`; an entry that
  * plugs features in exports `createWorker(extensionsPackage)` as its default
- * instead, and must also `export { Sandbox } from '@cloudflare/sandbox'`, as
+ * instead, and must also
+ * `export { Sandbox } from '@awaitstep/provider-cloudflare/sandbox-object'`, as
  * `worker.ts` does — wrangler refuses the containers config without it.
  * A malformed set of extensions, an unknown switch or a return path that could
  * leave the web app throws here, at module load.
@@ -541,7 +564,6 @@ export function createWorker(
       const limits = resolveTestSessionLimits(
         testSessionLimitsFromEnv(env as unknown as Record<string, string | undefined>),
       )
-      const sleepAfter = containerSleepAfter(limits)
       // allSettled, not all: one task rejecting would otherwise end the others'
       // waitUntil partway through, leaving sessions unreaped.
       ctx.waitUntil(
@@ -559,7 +581,7 @@ export function createWorker(
             reapTestSessions({
               db,
               // The entry's own runner when it brings one: it is what started them.
-              runner: appOptions.testSessionRunner ?? testSessionRunnerFor(env, sleepAfter),
+              runner: appOptions.testSessionRunner ?? testSessionRunnerFor(env, limits),
               limits,
             }),
           ]),

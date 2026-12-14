@@ -127,6 +127,62 @@ describe('test session routes', () => {
       })
     })
 
+    it.each([
+      ['its runner then fails on the container that went with it', true],
+      ['its worker comes up all the same', false],
+    ])('answers a start stopped while it was starting with the stop, when %s', async (_, fails) => {
+      // Told "the sandbox is not running" (502), a user who pressed Stop
+      // reads their own stop as the runner breaking.
+      const begin = runner.start.bind(runner)
+      runner.start = async (bundle, target) => {
+        await mockDb.markTestSessionStopped(target.sessionId, 'stopped', {
+          error: 'Stopped: you started another test session',
+        })
+        if (fails) throw new Error('Sandbox container is not running')
+        return begin(bundle, target)
+      }
+      const res = await start(app)
+
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'Stopped: you started another test session' })
+      // The container is disposed either way; the record keeps the stop.
+      expect(runner.stopped).toHaveLength(1)
+      expect(getTestSession(runner.stopped[0]!)).toMatchObject({
+        status: 'stopped',
+        error: 'Stopped: you started another test session',
+      })
+    })
+
+    it('says a runner that could not start failed, while nothing else ended the session', async () => {
+      runner.failStart = 'Dependency install failed: boom'
+      const res = await start(app)
+      expect(res.status).toBe(502)
+      expect(await res.json()).toEqual({ error: 'Dependency install failed: boom' })
+    })
+
+    it('starts afresh, and stops the old one, when the session it would reuse has lost its worker', async () => {
+      // A container the platform stopped leaves its record live. Handing that
+      // back gave the user a session nothing answered for.
+      const first = (await (await start(app)).json()) as { session: { id: string } }
+      const asked: string[] = []
+      runner.isLive = async (handle) => {
+        asked.push(handle.sessionId)
+        return false
+      }
+      const second = await start(app)
+
+      expect(second.status).toBe(201)
+      const body = (await second.json()) as { session: { id: string }; reused: boolean }
+      expect(body.reused).toBe(false)
+      expect(body.session.id).not.toBe(first.session.id)
+      expect(asked).toEqual([first.session.id])
+      expect(runner.stopped).toEqual([first.session.id])
+      expect(getTestSession(first.session.id)).toMatchObject({
+        status: 'stopped',
+        error: 'Test session has stopped',
+      })
+    })
+
     it('reuses the session a user already has instead of refusing', async () => {
       const first = (await (await start(app)).json()) as { session: { id: string } }
       const second = await start(app)
