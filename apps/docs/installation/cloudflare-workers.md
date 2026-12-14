@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 - **The web Worker** is the address people open. It serves the dashboard and passes `/api` to the API Worker over a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
-- **The API Worker** has no public address of its own (`workers_dev: false`). It holds the D1 database bindings and a **Sandbox** container, which runs `wrangler` to deploy workflows and runs test sessions. Deploys and test sessions share the container's `max_instances`.
+- **The API Worker** has no public address of its own (`workers_dev: false`). It holds the D1 database bindings and a **Sandbox** container, which runs `wrangler` to deploy workflows and runs test sessions. Each deploy and each test session gets a container of its own, started when it begins and stopped when it ends.
 - **A cron trigger** runs the API Worker every minute: it stops expired test sessions, and once an hour does maintenance (purges and expiry checks). Keep it in the config.
 - **Images** (photos and logos) are kept in the database unless you set up R2 (below).
 - **Visitor addresses** come from `CF-Connecting-IP`, which Cloudflare sets. `TRUSTED_PROXY_*` settings are for the Node image only.
@@ -124,10 +124,9 @@ Set these under **Variables**:
 | `CF_WEB_ROUTE`               | (none)                        | A route instead, such as `app.example.com/*`. Wins over `CF_WEB_CUSTOM_DOMAIN`                                                                                                   |
 | `CF_WEB_ROUTE_ZONE`          | (none)                        | The zone for `CF_WEB_ROUTE`, such as `example.com`                                                                                                                               |
 | `CF_CORS_ORIGIN`             | `CF_PUBLIC_URL`               | Allowed origins, comma-separated                                                                                                                                                 |
-| `CF_CONTAINER_INSTANCE_TYPE` | `basic`                       | The Sandbox's size: `lite`, `basic`, or `standard-1` to `standard-4`                                                                                                             |
-| `CF_CONTAINER_MAX_INSTANCES` | `20`                          | How many deploys and test sessions can run at once                                                                                                                               |
+| `CF_CONTAINER_INSTANCE_TYPE` | `basic`                       | The size of each Sandbox container: `lite`, `basic`, or `standard-1` to `standard-4`                                                                                             |
 | `CF_SANDBOX_DEPLOY_TIMEOUT`  | `300`                         | Seconds a workflow deploy may take                                                                                                                                               |
-| `CF_SANDBOX_SLEEP_AFTER`     | `5m`                          | How long an idle Sandbox stays up                                                                                                                                                |
+| `CF_SANDBOX_SLEEP_AFTER`     | `5m`                          | How long a deploy's container may go unused before Cloudflare stops it. A test session's follows `TEST_SESSION_IDLE_MINUTES`                                                     |
 | `CF_COMPATIBILITY_DATE`      | the committed one             |                                                                                                                                                                                  |
 | `CF_REGISTRY_URL`            | the public registry           | A custom node registry                                                                                                                                                           |
 | `CF_LOGS_PERSIST`            | `true`                        | Keep the two Workers' logs in the Cloudflare dashboard, where Cloudflare bills for them. `false` records them without keeping them                                               |
@@ -232,10 +231,25 @@ For every other limit, add [Cloudflare rate limiting rules](https://developers.c
 - **`no such table: instance_settings`:** the `INSTANCE_DB` migrations were not applied. Run `pnpm --dir apps/api exec wrangler d1 migrations apply INSTANCE_DB --remote --config wrangler.json`.
 - **Workflow deploys time out:** raise `CF_SANDBOX_DEPLOY_TIMEOUT`, or use a bigger `CF_CONTAINER_INSTANCE_TYPE`.
 
+## Upgrading an install from before the Sandbox change
+
+Installs deployed before this version ran the Sandbox on Cloudflare's earlier container setup. The first deploy of this version creates a new container application, `awaitstep-api-sandbox-v2`, and leaves the old one in place, still billed while anything runs in it.
+
+- **The deploy cannot be undone.** Once the `Sandbox` class has moved to the new setup, rolling the API Worker back to an earlier version fails. Deploys and test sessions in flight during the deploy stop.
+- **Delete the old container application afterwards.** List them and remove the one that is not `awaitstep-api-sandbox-v2`:
+
+  ```bash
+  pnpm --dir apps/api exec wrangler containers list
+  pnpm --dir apps/api exec wrangler containers delete <OLD_APPLICATION_ID>
+  ```
+
+- `CF_CONTAINER_MAX_INSTANCES` is no longer read; remove the variable.
+
 ## Known limits
 
 - Every `/api` request body is capped at 1 MB.
 - Most rate limits are per isolate (above).
+- Test sessions are capped by `TEST_SESSION_MAX_TOTAL` (5 by default); nothing caps how many deploys run at once. Each Sandbox container is billed while it runs, up to Cloudflare's [account limits](https://developers.cloudflare.com/containers/platform/limits/#account-limits).
 - The first deploy can take several minutes while Cloudflare provisions the Sandbox image.
 
 For running AwaitStep locally while you work on it, see [Local Setup](../contributing/local-setup).

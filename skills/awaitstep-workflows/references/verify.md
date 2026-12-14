@@ -112,7 +112,7 @@ stop it before starting another"`. That session may be the user's own
   you did not start. `GET /workflows/:id/test-sessions`
   (`{ "session": { "id", … } | null }`) shows only that workflow's session;
   `DELETE /test-sessions/:id` stops one. If you cannot find it, ask the user to
-  stop it in the dashboard. An idle session is also stopped after about ten
+  stop it in the dashboard. An idle session is also stopped after about five
   minutes.
 - Other start refusals: `409 "…Start it again."` or `409 "Could not start a
 test session — try again"` mean another start overlapped; start once more.

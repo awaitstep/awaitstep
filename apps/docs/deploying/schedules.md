@@ -67,7 +67,7 @@ A deploy is refused when `handlers/scheduled.ts` is one you changed and the node
 A test session can fire the node's schedules before you deploy. When the session's saved code has schedules, its header shows **Start schedule**. Click it and the session fires each schedule at its cron time, in its own timezone and with its own inputs, until you click **Stop schedule** or the session ends. While it is on, the header shows the next one, such as "Next run 09:00". What `handlers/scheduled.ts` returns shows in **Output**.
 
 - A session fires what it was built with. After you change a schedule, save and start a new session. A new session starts with schedules off.
-- A schedule that does not fire while the session can live, 60 minutes by default, cannot be started.
+- A schedule that does not fire while the session can live, 30 minutes by default, cannot be started.
 - The button is shown only when the session's runner can fire schedules.
 
 See [Testing](../building-workflows/testing.md#test-sessions) for sessions, and [Test sessions](../api/rest.md#test-sessions) for the endpoints.
