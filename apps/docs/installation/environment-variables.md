@@ -145,6 +145,8 @@ A test session is a short-lived Worker started with **Start test run** on the ca
 | `TEST_SESSION_MAX_TOTAL`             | `5`     | 0 – 50    | Sessions everyone may hold at once. `0` stops all new sessions.                     |
 | `TEST_SESSION_MAX_PER_PROJECT`       | `50`    | 0 – 10000 | Sessions one project may start in 24 hours. `0` stops all new sessions, everywhere. |
 
+On Cloudflare Workers, test sessions and deploys share the containers `CF_CONTAINER_MAX_INSTANCES` allows, and sessions leave one for a deploy: `TEST_SESSION_MAX_TOTAL` is held to one less than that number.
+
 ## Local dev routes
 
 | Variable           | Default | Description                                                                                                                                                                                                                                                                                               |
