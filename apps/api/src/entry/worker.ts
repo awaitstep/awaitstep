@@ -1,9 +1,8 @@
 import { createWorker, type Env } from './worker-app.js'
 import { createSelfHostExtension } from '../self-host/index.js'
 
-// Re-export Sandbox DO class — required by wrangler when containers config is enabled.
-// If the SANDBOX binding is not configured, this export is unused and harmless.
-export { Sandbox } from '@cloudflare/sandbox'
+// The sandbox's Durable Object: the class the SANDBOX binding and the containers config name.
+export { Sandbox } from '@awaitstep/provider-cloudflare/sandbox-object'
 
 /** The self-hosted Worker's own variable: addresses that own the install, comma-separated. */
 type SelfHostEnv = Env & { INSTANCE_OWNER_EMAIL?: string }

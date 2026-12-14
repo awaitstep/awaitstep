@@ -158,16 +158,12 @@ function patchApiConfig() {
     config.compatibility_date = compatDate
   }
 
-  // Container instance type (lite, basic, standard)
+  // The size of a sandbox container (lite, basic, standard-1 … standard-4). The
+  // Worker passes it when it starts one: the configuration holds no size.
   const instanceType = env('CF_CONTAINER_INSTANCE_TYPE')
-  if (instanceType && config.containers?.[0]) {
-    config.containers[0].instance_type = instanceType
-  }
-
-  // Max container instances
-  const maxInstances = env('CF_CONTAINER_MAX_INSTANCES')
-  if (maxInstances && config.containers?.[0]) {
-    config.containers[0].max_instances = parseInt(maxInstances, 10)
+  if (instanceType) {
+    config.vars = config.vars || {}
+    config.vars.SANDBOX_INSTANCE_TYPE = instanceType
   }
 
   // Custom vars

@@ -4,5 +4,5 @@
     "types": ["node"]
   },
   "include": ["src"],
-  "exclude": ["node_modules", "dist", "src/__tests__", "src/runtime/tracker"]
+  "exclude": ["node_modules", "dist", "src/__tests__", "src/runtime/tracker", "src/sandbox/object"]
 }

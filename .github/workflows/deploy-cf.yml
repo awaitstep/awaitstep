@@ -93,7 +93,6 @@ on:
 #
 #   Optional — containers:
 #     CF_CONTAINER_INSTANCE_TYPE    lite | basic | standard-1 … standard-4 (default: basic)
-#     CF_CONTAINER_MAX_INSTANCES    Max sandbox containers (default: 20)
 #
 #   Optional — sandbox timeouts:
 #     CF_SANDBOX_DEPLOY_TIMEOUT     Max deploy time in seconds (default: 300)
@@ -214,7 +213,6 @@ jobs:
           CF_WEB_ROUTE: ${{ vars.CF_WEB_ROUTE }}
           CF_WEB_ROUTE_ZONE: ${{ vars.CF_WEB_ROUTE_ZONE }}
           CF_CONTAINER_INSTANCE_TYPE: ${{ vars.CF_CONTAINER_INSTANCE_TYPE }}
-          CF_CONTAINER_MAX_INSTANCES: ${{ vars.CF_CONTAINER_MAX_INSTANCES }}
           CF_LOGS_PERSIST: ${{ vars.CF_LOGS_PERSIST }}
           CF_TRACES_PERSIST: ${{ vars.CF_TRACES_PERSIST }}
           CF_INVOCATION_LOGS: ${{ vars.CF_INVOCATION_LOGS }}

@@ -45,12 +45,16 @@
   "durable_objects": {
     "bindings": [{ "class_name": "Sandbox", "name": "SANDBOX" }],
   },
+  // The Sandbox class starts and stops its own container (`scheduling_policy: durable_object`), from the
+  // image named here. A container's size is the SANDBOX_INSTANCE_TYPE variable; nothing here caps how many
+  // run at once. `name` is the container application's: one that used another scheduling policy cannot be
+  // changed to this one, so this is a new application beside it.
   "containers": [
     {
       "class_name": "Sandbox",
-      "image": "./Dockerfile.sandbox",
-      "instance_type": "basic",
-      "max_instances": 20,
+      "name": "awaitstep-api-sandbox-v2",
+      "scheduling_policy": "durable_object",
+      "images": { "sandbox": { "dockerfile": "./Dockerfile.sandbox" } },
     },
   ],
   "migrations": [{ "new_sqlite_classes": ["Sandbox"], "tag": "v1" }],
@@ -83,8 +87,7 @@
   //   CF_RUN_REPORT_URL            → vars.RUN_REPORT_URL
   //   CF_PUBLIC_URL                → vars.BETTER_AUTH_URL  (required: the web Worker's address)
   //   CF_COMPATIBILITY_DATE        → compatibility_date
-  //   CF_CONTAINER_INSTANCE_TYPE   → containers[0].instance_type
-  //   CF_CONTAINER_MAX_INSTANCES   → containers[0].max_instances
+  //   CF_CONTAINER_INSTANCE_TYPE   → vars.SANDBOX_INSTANCE_TYPE  (default basic)
   //   CF_LOGS_PERSIST              → observability.logs.persist  (default true: kept, and billed)
   //   CF_TRACES_PERSIST            → observability.traces.persist  (default true)
   //   CF_INVOCATION_LOGS           → observability.logs.invocation_logs  (default false)

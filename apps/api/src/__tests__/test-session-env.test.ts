@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
-import { resolveTestSessionLimits, containerSleepAfter } from '../lib/test-session-policy.js'
+import { resolveTestSessionLimits, containerInactivityMs } from '../lib/test-session-policy.js'
 
 describe('testSessionLimitsFromEnv', () => {
   it('reads nothing from an empty environment', () => {
@@ -56,15 +56,12 @@ describe('testSessionLimitsFromEnv', () => {
   })
 })
 
-describe('containerSleepAfter', () => {
-  it('outlasts the longest window a session can use', () => {
-    // A container asleep behind a live session leaves the API proxying into
-    // nothing, so this has to follow the limits rather than be a constant.
-    const limits = resolveTestSessionLimits({ idleMs: 60 * 60_000 })
-    expect(containerSleepAfter(limits)).toBe('65m')
-  })
-
-  it('follows the default limits', () => {
-    expect(containerSleepAfter(resolveTestSessionLimits())).toBe('65m')
+describe('containerInactivityMs', () => {
+  it('is the idle window and one turn of the reaper, whatever the other limits are', () => {
+    // Shorter, and a container stops behind a live session; much longer, and
+    // one nothing stops is paid for after its session has ended.
+    const limits = resolveTestSessionLimits({ idleMs: 15 * 60_000, maxLifetimeMs: 120 * 60_000 })
+    expect(containerInactivityMs(limits)).toBe(16 * 60_000)
+    expect(containerInactivityMs(resolveTestSessionLimits())).toBe(6 * 60_000)
   })
 })

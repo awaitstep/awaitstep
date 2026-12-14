@@ -4,33 +4,22 @@ import { toBundle } from '@awaitstep/codegen'
 import { AWAITSTEP_IMPORTS_FIELD } from '@awaitstep/codegen'
 import { PROJECT_IMPORTS_FIELD } from '@awaitstep/ir'
 import { SandboxWranglerDeployer } from '../deploy/sandbox-deployer.js'
+import { execResult, fakeSandbox } from './fixtures/fake-sandbox.js'
 
-interface FakeSandbox {
-  files: Map<string, string>
-  commands: string[]
-  writeFile(path: string, content: string): Promise<void>
-  exec(
-    command: string,
-    options?: Record<string, unknown>,
-  ): Promise<{ success: boolean; stdout: string; stderr: string; exitCode: number }>
-  destroy(): Promise<void>
-}
-
-function makeFakeSandbox(): FakeSandbox {
-  const fake: FakeSandbox = {
-    files: new Map(),
-    commands: [],
+function makeFakeSandbox() {
+  const files = new Map<string, string>()
+  const commands: string[] = []
+  const sandbox = fakeSandbox({
     async writeFile(path, content) {
-      fake.files.set(path, content)
+      files.set(path, content)
     },
     async exec(command) {
-      fake.commands.push(command)
+      commands.push(command)
       const stdout = command.includes('wrangler deploy') ? 'https://w.example.workers.dev' : ''
-      return { success: true, stdout, stderr: '', exitCode: 0 }
+      return execResult({ stdout })
     },
-    async destroy() {},
-  }
-  return fake
+  })
+  return Object.assign(sandbox, { files, commands })
 }
 
 const bundle = toBundle({ filename: 'worker.js', source: 'export default {}' })

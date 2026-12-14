@@ -23,4 +23,15 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
   },
+  {
+    // The sandbox's Durable Object, for the entry of a Worker that has a sandbox binding. It loads on Workers
+    // only, so it is a module of its own: the main entry stays one any runtime can import.
+    entry: { 'sandbox-object': 'src/sandbox/object/sandbox-object.ts' },
+    format: ['esm'],
+    tsconfig: 'src/sandbox/object/tsconfig.json',
+    dts: !process.env.NO_DTS,
+    external: ['cloudflare:workers'],
+    clean: false,
+    sourcemap: true,
+  },
 ])

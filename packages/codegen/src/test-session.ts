@@ -224,6 +224,17 @@ export interface TestSessionRunner {
   logs(handle: StartedTestSessionHandle, after?: string): Promise<TestSessionLogPage>
 
   /**
+   * Whether a started session's worker is still there to take a trigger. The
+   * API asks before it hands a running session back instead of starting one:
+   * the record can outlive what it describes. Asking counts as a use of the
+   * session, wherever the runner keeps an idle clock of its own. `false` only
+   * when the worker is known to be gone; a runner that could not find out
+   * answers `true`, and never throws. Optional: a runner without it is taken
+   * at its record's word.
+   */
+  isLive?(handle: StartedTestSessionHandle): Promise<boolean>
+
+  /**
    * Fires the session's schedules at these times, in order, as the platform
    * would after a deploy, until `stopSchedules` or the session stops.
    * Replaces fires set before. Optional, with `stopSchedules`: a runner
