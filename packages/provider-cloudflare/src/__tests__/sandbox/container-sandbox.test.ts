@@ -8,7 +8,7 @@ import {
   SANDBOX_NOT_RUNNING,
   durationMs,
   isSandboxNotRunning,
-  sandboxInstance,
+  isSandboxNotStarted,
 } from '../../sandbox/handle.js'
 
 const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer
@@ -28,13 +28,19 @@ type Reply = { exitCode?: number; stdout?: string; stderr?: string }
 function makeContainer(reply: (argv: string[]) => Reply = () => ({})) {
   const fake = {
     running: false,
-    images: { sandbox: 'registry/sandbox@sha256:abc' } as Record<string, string>,
+    /** Unset, as with a configuration that holds the one image and size itself. */
+    images: undefined as Record<string, string> | undefined,
     starts: [] as unknown[],
     timeouts: [] as number[],
     execs: [] as { argv: string[]; options?: SandboxContainerExecOptions }[],
     destroyed: 0,
     failTimeout: false,
+    /** Why the platform brings no container up, when it does not. */
+    refused: '',
+    failStart: '',
+    failDestroy: false,
     start(options: unknown) {
+      if (fake.failStart) throw new Error(fake.failStart)
       if (fake.running) throw new Error('already running')
       fake.starts.push(options)
       fake.running = true
@@ -44,8 +50,14 @@ function makeContainer(reply: (argv: string[]) => Reply = () => ({})) {
       fake.timeouts.push(ms)
     },
     async exec(argv: string[], options?: SandboxContainerExecOptions) {
-      fake.execs.push({ argv, options })
-      const { exitCode = 0, stdout = '', stderr = '' } = reply(argv)
+      // The first command of a start, which only waits for the container.
+      const probe = argv.join(' ') === 'true'
+      if (probe && fake.refused) {
+        fake.running = false
+        throw new Error(fake.refused)
+      }
+      if (!probe) fake.execs.push({ argv, options })
+      const { exitCode = 0, stdout = '', stderr = '' } = probe ? {} : reply(argv)
       return {
         stdout: streamOf(stdout),
         stderr: streamOf(stderr),
@@ -55,6 +67,7 @@ function makeContainer(reply: (argv: string[]) => Reply = () => ({})) {
     },
     async destroy() {
       fake.destroyed += 1
+      if (fake.failDestroy) throw new Error('destroy refused')
       fake.running = false
     },
     getTcpPort(port: number) {
@@ -105,30 +118,86 @@ describe('ContainerSandbox', () => {
     expect(container.running).toBe(true)
   })
 
-  it('starts the container once, with its image, its size and Internet access, then sets the time it may go unused', async () => {
+  it('starts the container once, with Internet access, then sets the time it may go unused', async () => {
     const container = makeContainer()
     const sandbox = sandboxOn(container)
-    await sandbox.start({ inactivityTimeoutMs: 300_000, instance: 'standard-1' })
     await sandbox.start({ inactivityTimeoutMs: 300_000 })
-    expect(container.starts).toEqual([
-      { image: 'registry/sandbox@sha256:abc', instance: 'standard-1', enableInternet: true },
-    ])
+    await sandbox.start({ inactivityTimeoutMs: 300_000 })
+    expect(container.starts).toEqual([{ enableInternet: true }])
     expect(container.timeouts).toEqual([300_000, 300_000])
   })
 
-  it('starts a basic container when no size is asked for', async () => {
-    const container = makeContainer()
-    await sandboxOn(container).start({ inactivityTimeoutMs: 1000 })
-    expect(container.starts).toMatchObject([{ instance: 'basic' }])
+  describe('where the configuration names images for each start to pick from', () => {
+    it('starts the image and the size it is asked for', async () => {
+      const container = makeContainer()
+      container.images = { sandbox: 'registry/sandbox@sha256:abc' }
+      await sandboxOn(container).start({ inactivityTimeoutMs: 1000, instance: 'standard-1' })
+      expect(container.starts).toEqual([
+        { image: 'registry/sandbox@sha256:abc', instance: 'standard-1', enableInternet: true },
+      ])
+    })
+
+    it('starts a basic container when no size is asked for', async () => {
+      const container = makeContainer()
+      container.images = { sandbox: 'registry/sandbox@sha256:abc' }
+      await sandboxOn(container).start({ inactivityTimeoutMs: 1000 })
+      expect(container.starts).toMatchObject([{ instance: 'basic' }])
+    })
   })
 
-  it('starts nothing when the image it is asked for is not configured', async () => {
+  it('starts nothing when the image it is asked for is not among the configured ones', async () => {
     const container = makeContainer()
-    container.images = {}
-    await expect(sandboxOn(container).start({ inactivityTimeoutMs: 1000 })).rejects.toThrow(
-      'No "sandbox" image is configured',
-    )
+    container.images = { sandbox: 'registry/sandbox@sha256:abc' }
+    await expect(
+      sandboxOn(container).start({ inactivityTimeoutMs: 1000, image: 'other' }),
+    ).rejects.toThrow('No "other" image is configured')
     expect(container.starts).toEqual([])
+  })
+
+  it.each([[undefined], [{}]])(
+    'leaves the image and the size to a configuration that holds them (images: %j)',
+    async (images) => {
+      // Such a configuration also holds how many containers may run at once.
+      const container = makeContainer()
+      container.images = images
+      await sandboxOn(container).start({ inactivityTimeoutMs: 1000, instance: 'standard-1' })
+      expect(container.starts).toEqual([{ enableInternet: true }])
+      expect(container.timeouts).toEqual([1000])
+    },
+  )
+
+  it('reads a start the platform refuses outright the same way', async () => {
+    // Which of a start's steps the platform refuses at is its own business.
+    const container = makeContainer()
+    container.failStart = 'no capacity'
+    const storage = makeStorage()
+    const failure = await sandboxOn(container, storage)
+      .start({ inactivityTimeoutMs: 1000 })
+      .catch((err: unknown) => err)
+    expect(isSandboxNotStarted(failure)).toBe(true)
+    expect(storage.values.size).toBe(0)
+  })
+
+  it('reports a running container it could not give a new timeout as that, not as one that did not start', async () => {
+    const container = makeContainer()
+    const sandbox = sandboxOn(container)
+    await sandbox.start({ inactivityTimeoutMs: 1000 })
+    container.failTimeout = true
+    const failure = await sandbox.start({ inactivityTimeoutMs: 2000 }).catch((err: unknown) => err)
+    expect(failure).toMatchObject({ message: 'timeout refused' })
+    expect(isSandboxNotStarted(failure)).toBe(false)
+    // Still not one to leave running without its timeout.
+    expect(container.running).toBe(false)
+  })
+
+  it('fails a start the platform brings no container up for, and leaves nothing behind', async () => {
+    // Past the number of containers allowed at once the platform refuses, after `start()` returned.
+    const container = makeContainer()
+    container.refused = 'Maximum number of running container instances exceeded'
+    const start = sandboxOn(container).start({ inactivityTimeoutMs: 1000 })
+    await expect(start).rejects.toThrow(/^Sandbox container could not start: Maximum number/)
+    expect(isSandboxNotStarted(await start.catch((err: unknown) => err))).toBe(true)
+    expect(container.running).toBe(false)
   })
 
   it('never leaves a container running that it could not give a timeout', async () => {
@@ -136,7 +205,7 @@ describe('ContainerSandbox', () => {
     const container = makeContainer()
     container.failTimeout = true
     await expect(sandboxOn(container).start({ inactivityTimeoutMs: 1000 })).rejects.toThrow(
-      'timeout refused',
+      'Sandbox container could not start: timeout refused',
     )
     expect(container.running).toBe(false)
     expect(container.destroyed).toBe(1)
@@ -186,6 +255,16 @@ describe('ContainerSandbox', () => {
     await sandbox.destroy()
     await sandbox.destroy()
     expect(container.destroyed).toBe(1)
+    expect(storage.values.size).toBe(0)
+  })
+
+  it('forgets the sandbox even when the container will not confirm it stopped', async () => {
+    const container = makeContainer()
+    const storage = makeStorage()
+    const sandbox = sandboxOn(container, storage)
+    await sandbox.start({ inactivityTimeoutMs: 1000 })
+    container.failDestroy = true
+    await expect(sandbox.destroy()).rejects.toThrow('destroy refused')
     expect(storage.values.size).toBe(0)
   })
 
@@ -417,16 +496,5 @@ describe('sandbox settings', () => {
     [undefined, 7],
   ])('reads %j as a duration', (value, expected) => {
     expect(durationMs(value, 7)).toBe(expected)
-  })
-
-  it.each([
-    ['standard-2', 'standard-2'],
-    ['lite', 'lite'],
-    ['standard', 'standard-1'],
-    ['dev', 'lite'],
-    ['huge', 'basic'],
-    [undefined, 'basic'],
-  ])('reads %j as an instance type', (value, expected) => {
-    expect(sandboxInstance(value)).toBe(expected)
   })
 })

@@ -416,6 +416,19 @@ export class TestSessionsAdapter {
   }
 
   /**
+   * Takes back a reservation whose start never happened: the row goes, so it
+   * holds no place and counts toward no quota. Only one still starting; a
+   * session that ran, or that something already ended, stays on record.
+   */
+  async release(id: string): Promise<boolean> {
+    const rows = await this.db
+      .delete(this.table)
+      .where(and(eq(this.table.id, id), eq(this.table.status, 'starting')))
+      .returning({ id: this.table.id })
+    return rows.length > 0
+  }
+
+  /**
    * Sessions past one of their cut-offs — idle, over their lifetime, or stuck
    * starting — oldest first, each with its reason. Cut-offs come from the
    * caller's policy, so a TTL change needs no migration and no backfill.

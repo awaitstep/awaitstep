@@ -1,6 +1,7 @@
 import {
   DEFAULT_SANDBOX_INSTANCE,
   SANDBOX_NOT_RUNNING,
+  SANDBOX_NOT_STARTED,
   type SandboxExecOptions,
   type SandboxExecResult,
   type SandboxFetchInit,
@@ -16,13 +17,23 @@ import {
 /** The part of the platform's container (`ctx.container` in a Durable Object) a sandbox uses. */
 export interface SandboxContainer {
   readonly running: boolean
-  /** The images the Worker's configuration names, by their key. */
+  /**
+   * The images the Worker's configuration names, by their key, where each
+   * start picks one. Absent or empty where the configuration holds the one
+   * image and size every container gets.
+   */
   readonly images?: Record<string, string>
-  start(options: { image: string; instance: SandboxInstance; enableInternet: boolean }): void
+  start(options: SandboxContainerStartOptions): void
   exec(argv: string[], options?: SandboxContainerExecOptions): Promise<SandboxContainerProcess>
   destroy(): Promise<void>
   getTcpPort(port: number): { fetch(url: string, init?: SandboxFetchInit): Promise<Response> }
   setInactivityTimeout(durationMs: number): Promise<void>
+}
+
+export interface SandboxContainerStartOptions {
+  enableInternet: boolean
+  image?: string
+  instance?: SandboxInstance
 }
 
 export interface SandboxContainerExecOptions {
@@ -213,24 +224,46 @@ export class ContainerSandbox implements SandboxHandle {
     const inactivityTimeoutMs = Math.min(options.inactivityTimeoutMs, MAX_INACTIVITY_MS)
     // Before the container: a restart between the two still finds the timeout.
     await this.storage.put(INACTIVITY_KEY, inactivityTimeoutMs)
-    if (!this.container.running) {
-      const name = options.image ?? DEFAULT_IMAGE
-      const image = this.container.images?.[name]
-      if (!image) throw new Error(`No "${name}" image is configured for the sandbox`)
-      this.container.start({
-        image,
-        instance: options.instance ?? DEFAULT_SANDBOX_INSTANCE,
-        // npm installs and wrangler's uploads both leave the container.
-        enableInternet: true,
-      })
-    }
+    const starting = !this.container.running
+    // A configuration that cannot start one is not the platform turning one away.
+    const startOptions = starting ? this.startOptions(options) : undefined
     try {
+      // The platform refuses a start past the number of containers the
+      // configuration allows at once: here, or once the container is waited for.
+      if (startOptions) this.container.start(startOptions)
       await this.container.setInactivityTimeout(inactivityTimeoutMs)
+      // `start` returns before the container is up. A first command waits for
+      // it, and fails without it.
+      if (starting) await this.cameUp()
     } catch (err) {
-      // Without its timeout a container is not one to leave running.
+      // Without its timeout, or half up, a container is not one to leave running.
       await this.destroy().catch(() => {})
-      throw err
+      if (!starting) throw err
+      const reason = err instanceof Error ? err.message : String(err)
+      throw new Error(`${SANDBOX_NOT_STARTED}: ${reason}`, { cause: err })
     }
+  }
+
+  /**
+   * What the platform is asked to start. A configuration that names images
+   * leaves the image and the size to each start; one that holds a single
+   * image and size takes neither here.
+   */
+  private startOptions(options: SandboxStartOptions): SandboxContainerStartOptions {
+    // npm installs and wrangler's uploads both leave the container.
+    const enableInternet = true
+    const images = this.container.images ?? {}
+    if (Object.keys(images).length === 0) return { enableInternet }
+    const name = options.image ?? DEFAULT_IMAGE
+    const image = images[name]
+    if (!image) throw new Error(`No "${name}" image is configured for the sandbox`)
+    return { enableInternet, image, instance: options.instance ?? DEFAULT_SANDBOX_INSTANCE }
+  }
+
+  private async cameUp(): Promise<void> {
+    const probe = await this.container.exec(['true'], { stdout: 'ignore', stderr: 'ignore' })
+    const exitCode = await probe.exitCode
+    if (exitCode !== 0) throw new Error(`the container's first command exited ${exitCode}`)
   }
 
   async exec(command: string, options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
@@ -347,8 +380,12 @@ export class ContainerSandbox implements SandboxHandle {
   }
 
   async destroy(): Promise<void> {
-    if (this.container.running) await this.container.destroy()
-    await this.storage.deleteAll()
+    try {
+      if (this.container.running) await this.container.destroy()
+    } finally {
+      // Whatever the container answered, the sandbox's record goes.
+      await this.storage.deleteAll()
+    }
   }
 
   /** Runs one program to its end. Not through a shell: `argv` is what runs. */

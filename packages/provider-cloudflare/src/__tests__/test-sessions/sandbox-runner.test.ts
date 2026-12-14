@@ -1,11 +1,11 @@
 import { scheduleMarker } from '../../test-sessions/schedule-records.js'
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { toBundle } from '@awaitstep/codegen'
-import type { TestSessionTarget } from '@awaitstep/codegen'
+import { TestSessionRefusal, toBundle, type TestSessionTarget } from '@awaitstep/codegen'
 import { SandboxTestSessionRunner } from '../../test-sessions/sandbox-runner.js'
 import { stepMarker } from '../../test-sessions/step-records.js'
 import {
   SANDBOX_NOT_RUNNING,
+  SANDBOX_NOT_STARTED,
   type SandboxFetchInit,
   type SandboxHandle,
   type SandboxProcess,
@@ -323,6 +323,24 @@ describe('SandboxTestSessionRunner', () => {
     })
     const runner = new SandboxTestSessionRunner(() => sandbox, { readyTimeoutMs: 2_000 })
     await expect(runner.start(bundle, target())).rejects.toThrow(/no such binding/)
+  })
+
+  it('asks to try again when no container comes up, and leaves none behind', async () => {
+    // The platform refuses a start past the number of containers allowed at once.
+    const sandbox = makeFakeSandbox()
+    sandbox.start = async () => {
+      throw new Error(`${SANDBOX_NOT_STARTED}: too many running`)
+    }
+    const runner = new SandboxTestSessionRunner(() => sandbox)
+    const refusal = await runner.start(bundle, target()).catch((err: unknown) => err)
+    expect(refusal).toBeInstanceOf(TestSessionRefusal)
+    expect(refusal).toMatchObject({
+      status: 429,
+      retryAfterSeconds: 30,
+      message:
+        'No container could be started. The install may be at its container limit: try again in a moment.',
+    })
+    expect(sandbox.destroyed).toBe(1)
   })
 
   it('disposes the container when the start fails', async () => {

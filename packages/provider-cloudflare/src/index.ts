@@ -147,10 +147,12 @@ export {
 } from './bundle-containment.js'
 export {
   DEFAULT_SANDBOX_INSTANCE,
+  NO_SANDBOX_CONTAINER,
   SANDBOX_NOT_RUNNING,
+  SANDBOX_NOT_STARTED,
   durationMs,
   isSandboxNotRunning,
-  sandboxInstance,
+  isSandboxNotStarted,
 } from './sandbox/handle.js'
 export type {
   SandboxExecOptions,
@@ -169,6 +171,7 @@ export type {
   SandboxContainer,
   SandboxContainerExecOptions,
   SandboxContainerProcess,
+  SandboxContainerStartOptions,
   SandboxFiles,
   SandboxStorage,
 } from './sandbox/container-sandbox.js'

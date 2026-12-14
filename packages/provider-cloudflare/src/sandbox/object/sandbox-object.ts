@@ -35,8 +35,14 @@ export class Sandbox extends DurableObject<object> implements SandboxHandle {
   /** An alarm an earlier version of this class left set. There is nothing to do. */
   async alarm(): Promise<void> {}
 
-  start(options: SandboxStartOptions): Promise<void> {
-    return this.sandbox.start(options)
+  async start(options: SandboxStartOptions): Promise<void> {
+    try {
+      await this.sandbox.start(options)
+    } catch (err) {
+      // A person is told only that no container came up; why is kept here.
+      console.error('sandbox: start', err instanceof Error ? err.message : String(err))
+      throw err
+    }
   }
 
   exec(command: string, options?: SandboxExecOptions): Promise<SandboxExecResult> {

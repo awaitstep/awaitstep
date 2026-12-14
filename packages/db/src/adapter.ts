@@ -1403,6 +1403,11 @@ export interface DatabaseAdapter
     status: Extract<TestSessionStatus, 'stopped' | 'failed'>,
     options?: { userId?: string; error?: string },
   ): Promise<boolean>
+  /**
+   * Removes a reservation whose start never happened, so it counts toward no
+   * cap or quota. False when it is no longer starting (it ran, or was ended).
+   */
+  releaseTestSession(id: string): Promise<boolean>
   /** Sessions past a cut-off, oldest first, with reasons; one user's when given. */
   listExpiredTestSessions(
     cutoffs: TestSessionCutoffs,

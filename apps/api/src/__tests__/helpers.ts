@@ -2586,6 +2586,10 @@ const mockDb: DatabaseAdapter = {
     store.testSessions.set(id, updated)
     return updated
   },
+  async releaseTestSession(id) {
+    if (store.testSessions.get(id)?.status !== 'starting') return false
+    return store.testSessions.delete(id)
+  },
   async markTestSessionStopped(id, status, options) {
     const session = store.testSessions.get(id)
     if (!session || (session.status !== 'running' && session.status !== 'starting')) return false

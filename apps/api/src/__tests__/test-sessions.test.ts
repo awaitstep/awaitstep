@@ -424,6 +424,27 @@ describe('test session routes', () => {
       expect(res.status).toBe(501)
     })
 
+    it('answers a start the runner had no room for as capacity, with when to retry', async () => {
+      // 429 and not a server failure: the dashboard shows a 4xx's own reason.
+      runner.failStart = new TestSessionRefusal('No container could be started.', 429, {
+        retryAfterSeconds: 30,
+      })
+      const res = await start(app)
+
+      expect(res.status).toBe(429)
+      expect(res.headers.get('Retry-After')).toBe('30')
+      expect(await res.json()).toEqual({ error: 'No container could be started.' })
+      // Nothing started, so nothing is left: no place held, and no failed
+      // session counted toward the project's quota.
+      expect(runner.stopped).toHaveLength(1)
+      const usage = await mockDb.getTestSessionUsage(
+        TEST_PROJECT_ID,
+        '',
+        '2000-01-01T00:00:00.000Z',
+      )
+      expect(usage).toMatchObject({ activeEverywhere: 0, createdInWindow: 0 })
+    })
+
     it('disposes the worker and records the failure when a start fails', async () => {
       runner.failStart = 'wrangler dev exited with code 1: bad binding'
       const res = await start(app)

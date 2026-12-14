@@ -33,7 +33,9 @@ import {
 } from './schedule-loop.js'
 
 import {
+  NO_SANDBOX_CONTAINER,
   isSandboxNotRunning,
+  isSandboxNotStarted,
   type SandboxFetchInit,
   type SandboxHandle,
   type SandboxInstance,
@@ -85,7 +87,7 @@ export interface SandboxTestSessionRunnerOptions {
    * Default: 5 minutes.
    */
   inactivityTimeoutMs?: number
-  /** The container's size. Default: the sandbox's own. */
+  /** The container's size, where each start picks one. A configuration that holds one size for all ignores it. */
   instance?: SandboxInstance
   /**
    * How long a start may take in all. The install and the wait for the worker
@@ -151,10 +153,21 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
     }
     try {
       // The one place a session's container starts, with the time it may go unused.
-      await sandbox.start({
-        inactivityTimeoutMs: this.inactivityTimeoutMs,
-        ...(this.instance !== undefined && { instance: this.instance }),
-      })
+      await sandbox
+        .start({
+          inactivityTimeoutMs: this.inactivityTimeoutMs,
+          ...(this.instance !== undefined && { instance: this.instance }),
+        })
+        .catch((err: unknown) => {
+          // No container came up: capacity, as a session past the install's
+          // own count is, and nothing of this session's to report. Read here
+          // only: what the worker prints later is its own to say.
+          if (!isSandboxNotStarted(err)) throw err
+          throw new TestSessionRefusal(NO_SANDBOX_CONTAINER, 429, {
+            retryAfterSeconds: 30,
+            cause: err,
+          })
+        })
       const files = await buildDevWorkspaceFiles(bundle, target, { token: processId })
       const nestedDirs = [
         ...new Set(

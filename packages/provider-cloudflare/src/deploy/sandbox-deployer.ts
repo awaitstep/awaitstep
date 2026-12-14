@@ -26,7 +26,12 @@ import {
 import { generateWranglerConfig } from '../wrangler-config.js'
 import { workerName } from '../naming.js'
 import { deployedWorkerUrl } from './worker-url.js'
-import type { SandboxHandle, SandboxInstance } from '../sandbox/handle.js'
+import {
+  NO_SANDBOX_CONTAINER,
+  isSandboxNotStarted,
+  type SandboxHandle,
+  type SandboxInstance,
+} from '../sandbox/handle.js'
 import { posix } from 'node:path'
 
 // The sandbox is handed in by the Worker entry as a factory, so this module
@@ -40,7 +45,7 @@ export interface SandboxDeployerOptions {
    * a container whose run never reached its own clean-up. Default: 5 minutes.
    */
   inactivityTimeoutMs?: number
-  /** The container's size. Default: the sandbox's own. */
+  /** The container's size, where each start picks one. A configuration that holds one size for all ignores it. */
   instance?: SandboxInstance
 }
 
@@ -109,11 +114,17 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
   }
 
   /** Starts a run's container: the only call that does. */
-  private start(sandbox: SandboxHandle): Promise<void> {
-    return sandbox.start({
-      inactivityTimeoutMs: this.inactivityTimeoutMs,
-      ...(this.instance !== undefined && { instance: this.instance }),
-    })
+  private async start(sandbox: SandboxHandle): Promise<void> {
+    try {
+      await sandbox.start({
+        inactivityTimeoutMs: this.inactivityTimeoutMs,
+        ...(this.instance !== undefined && { instance: this.instance }),
+      })
+    } catch (err) {
+      // The platform's reason stays in the cause; the person gets what to do.
+      if (isSandboxNotStarted(err)) throw new Error(NO_SANDBOX_CONTAINER, { cause: err })
+      throw err
+    }
   }
 
   /**
