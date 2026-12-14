@@ -491,10 +491,10 @@ function generateFunction(
   const runGraphBody =
     graphBody.trim().length > 0 ? indent(graphBody, 2) + (bodyAlreadyReturns ? '' : '\n') : ''
   const runGraphBlock = hasSubCalls
-    ? `export async function runGraph(env: Env, event: { payload: unknown }, platform?: PlatformHost) {
+    ? `export async function runGraph(env: Env, event: { payload: any }, platform?: PlatformHost) {
 ${contextLines}${declStatement}${runGraphBody}${returnStatement}
 }`
-    : `export async function runGraph(env: Env, event: { payload: unknown }) {
+    : `export async function runGraph(env: Env, event: { payload: any }) {
 ${contextLines}${declStatement}${runGraphBody}${returnStatement}
 }`
 

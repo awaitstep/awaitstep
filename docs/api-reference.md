@@ -369,7 +369,7 @@ A function's steps are steps: every `step` node — top level or inside a branch
 import { createInlineHost, createWorkflowContext, stepArgs } from "#awaitstep/runtime";
 import $Fetch_user from "#app/steps/k3j9x_a1b2c3.js";
 
-export async function runGraph(env: Env, event: { payload: unknown }) {
+export async function runGraph(env: Env, event: { payload: any }) {
   const flow = createWorkflowContext({
     env,
     event: {
