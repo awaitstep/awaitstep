@@ -75,6 +75,25 @@ const CAP_KEYS = new Set<keyof TestSessionLimits>([
  * back to the default rather than taking the API down at boot. A cap of zero
  * is honoured — that is the kill-switch.
  */
+/**
+ * The limits of an install whose test sessions and deploys share a fixed
+ * number of containers. Sessions never hold the last one: with every
+ * container in a session, no deploy could start until one ended. An install
+ * with a single container has none to keep back.
+ */
+export function sharingContainers(
+  overrides: Partial<Record<keyof TestSessionLimits, number | undefined>>,
+  /** Unset where sessions share no fixed pool. */
+  containersAtOnce: number | undefined,
+): Partial<Record<keyof TestSessionLimits, number | undefined>> {
+  if (containersAtOnce === undefined) return overrides
+  // A count that cannot be read is taken as the smallest pool: the side that
+  // keeps sessions from crowding deploys out.
+  const containers = Number.isInteger(containersAtOnce) ? Math.max(1, containersAtOnce) : 1
+  const asked = resolveTestSessionLimits(overrides).maxConcurrentTotal
+  return { ...overrides, maxConcurrentTotal: Math.min(asked, Math.max(1, containers - 1)) }
+}
+
 export function resolveTestSessionLimits(
   overrides?: Partial<Record<keyof TestSessionLimits, number | undefined>>,
 ): TestSessionLimits {

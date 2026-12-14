@@ -50,7 +50,6 @@ import {
   SandboxWranglerDeployer,
   SandboxTestSessionRunner,
   durationMs,
-  sandboxInstance,
   type SandboxHandle,
 } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
@@ -59,6 +58,7 @@ import { reapTestSessions } from '../lib/test-sessions.js'
 import {
   containerInactivityMs,
   resolveTestSessionLimits,
+  sharingContainers,
   type TestSessionLimits,
 } from '../lib/test-session-policy.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
@@ -134,10 +134,14 @@ export interface Env extends WorkerDatabaseBindings {
   CLOUDFLARE_OAUTH_SCOPES?: string
   REGISTRY_URL?: string
   SANDBOX_DEPLOY_TIMEOUT?: string
+  /**
+   * How many sandbox containers the platform runs at once, deploys and test
+   * sessions together: the containers configuration's own number, repeated
+   * here because a Worker cannot read that configuration.
+   */
+  SANDBOX_MAX_INSTANCES?: string
   /** How long a deploy's container may go unused before the platform stops it: `90s`, `5m`, `1h`. */
   SANDBOX_SLEEP_AFTER?: string
-  /** The size of every sandbox container: `lite`, `basic` or `standard-1` to `standard-4`. */
-  SANDBOX_INSTANCE_TYPE?: string
   /**
    * `s3` keeps uploaded photos and logos in R2 through its S3 API (the
    * cloud's setting); unset, D1 keeps them in the image rows.
@@ -319,12 +323,9 @@ export async function buildWorkerDeps(
   const deployer = new SandboxWranglerDeployer((id) => sandboxOf(env, id), {
     ...(maxDeployMs && { maxDeployMs }),
     inactivityTimeoutMs: durationMs(env.SANDBOX_SLEEP_AFTER, DEPLOY_INACTIVITY_MS),
-    instance: sandboxInstance(env.SANDBOX_INSTANCE_TYPE),
   })
 
-  const testSessionLimits = testSessionLimitsFromEnv(
-    env as unknown as Record<string, string | undefined>,
-  )
+  const testSessionLimits = testSessionLimitsOf(env)
 
   const appOrigins = parseAppOrigins(env.CORS_ORIGIN)
 
@@ -368,6 +369,19 @@ export async function buildWorkerDeps(
   return { deps, database }
 }
 
+/**
+ * The test-session limits the settings ask for, held under the containers the
+ * platform runs at once: the request path and the cron read them the same way.
+ */
+function testSessionLimitsOf(env: Env) {
+  const set = env.SANDBOX_MAX_INSTANCES?.trim()
+  return sharingContainers(
+    testSessionLimitsFromEnv(env as unknown as Record<string, string | undefined>),
+    // Set but not a count reads as not a number, which is held to the smallest pool.
+    set ? (/^\d+$/.test(set) ? Number(set) : Number.NaN) : undefined,
+  )
+}
+
 /** How long a deploy's container may go unused when `SANDBOX_SLEEP_AFTER` does not say. */
 const DEPLOY_INACTIVITY_MS = 5 * 60_000
 
@@ -387,7 +401,6 @@ function testSessionRunnerFor(env: Env, limits: TestSessionLimits): SandboxTestS
   return new SandboxTestSessionRunner((id) => sandboxOf(env, id), {
     inactivityTimeoutMs: containerInactivityMs(limits),
     startTimeoutMs: limits.startTimeoutMs,
-    instance: sandboxInstance(env.SANDBOX_INSTANCE_TYPE),
   })
 }
 
@@ -561,9 +574,7 @@ export function createWorker(
       const db = database.db
       // Nothing in a Worker survives between requests, so the cron is where
       // expired sessions get stopped.
-      const limits = resolveTestSessionLimits(
-        testSessionLimitsFromEnv(env as unknown as Record<string, string | undefined>),
-      )
+      const limits = resolveTestSessionLimits(testSessionLimitsOf(env))
       // allSettled, not all: one task rejecting would otherwise end the others'
       // waitUntil partway through, leaving sessions unreaped.
       ctx.waitUntil(

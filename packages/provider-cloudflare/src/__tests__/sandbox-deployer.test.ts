@@ -443,6 +443,21 @@ describe('SandboxWranglerDeployer containers', () => {
     },
   )
 
+  it('asks to try again when no container comes up, in place of the platform’s reason', async () => {
+    const sandbox = quiet()
+    sandbox.start = async () => {
+      throw new Error('Sandbox container could not start: too many running')
+    }
+    const result = await new SandboxWranglerDeployer(() => sandbox).deploy(bundle, baseOptions)
+    expect(result).toEqual({
+      success: false,
+      workerName: 'awaitstep-my-workflow',
+      error:
+        'No container could be started. The install may be at its container limit: try again in a moment.',
+    })
+    expect(sandbox.execCalls).toEqual([])
+  })
+
   it('says a run the timer stopped took too long, not what the stopped step met', async () => {
     vi.useFakeTimers()
     try {

@@ -73,8 +73,12 @@ export class TestSessionRefusal extends Error {
   /** Seconds until asking again can succeed, when the runner knows. */
   readonly retryAfterSeconds?: number
 
-  constructor(message: string, status: number, options?: { retryAfterSeconds?: number }) {
-    super(message)
+  constructor(
+    message: string,
+    status: number,
+    options?: { retryAfterSeconds?: number; cause?: unknown },
+  ) {
+    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined)
     this.name = 'TestSessionRefusal'
     this.status = status
     if (options?.retryAfterSeconds !== undefined) {

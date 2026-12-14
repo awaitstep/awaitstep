@@ -177,6 +177,9 @@ workflowTestSessions.post(
       ...(c.get('nodeRegistry') && { nodeRegistry: c.get('nodeRegistry') }),
     })
     if (!result.ok) {
+      if (result.retryAfterSeconds !== undefined) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterSeconds))))
+      }
       return c.json(
         { error: result.error, ...(result.details !== undefined && { details: result.details }) },
         result.status as 400,

@@ -40,43 +40,34 @@ export interface SandboxStartOptions {
    * platform stops it after that, whatever still runs inside.
    */
   inactivityTimeoutMs: number
-  /** The container's size: a named instance type, or its own measures. Default: {@link DEFAULT_SANDBOX_INSTANCE}. */
+  /**
+   * The container's size: a named instance type, or its own measures. Default:
+   * {@link DEFAULT_SANDBOX_INSTANCE}. Read only where the sandbox picks among
+   * configured images; otherwise the configuration holds the one size.
+   */
   instance?: SandboxInstance
-  /** Which of the configured images to start. Default: `sandbox`. */
+  /**
+   * Which of the configured images to start, where the configuration names
+   * several for the sandbox to pick from. Default: `sandbox`.
+   */
   image?: string
 }
 
-const NAMED_INSTANCES = [
-  'lite',
-  'basic',
-  'standard-1',
-  'standard-2',
-  'standard-3',
-  'standard-4',
-] as const
-
 /** A container's size, as the platform's `start()` takes it. */
 export type SandboxInstance =
-  (typeof NAMED_INSTANCES)[number] | { vcpu: number; memoryMib: number; diskMb: number }
+  | 'lite'
+  | 'basic'
+  | 'standard-1'
+  | 'standard-2'
+  | 'standard-3'
+  | 'standard-4'
+  | { vcpu: number; memoryMib: number; diskMb: number }
 
 /**
  * A quarter of a CPU, 1 GiB of memory and 4 GB of disk: the least that holds
  * wrangler, an npm install and esbuild together.
  */
 export const DEFAULT_SANDBOX_INSTANCE: SandboxInstance = 'basic'
-
-/**
- * The size a setting names: one of the platform's instance types, by its
- * name now or its earlier one. Anything unknown or unset is the default.
- */
-export function sandboxInstance(name: string | undefined): SandboxInstance {
-  const asked = name?.trim() ?? ''
-  const current = INSTANCE_ALIASES[asked] ?? asked
-  return NAMED_INSTANCES.find((instance) => instance === current) ?? DEFAULT_SANDBOX_INSTANCE
-}
-
-/** The platform's earlier names for two of its types. */
-const INSTANCE_ALIASES: Record<string, string> = { dev: 'lite', standard: 'standard-1' }
 
 export interface SandboxExecOptions {
   cwd?: string
@@ -130,6 +121,22 @@ export interface SandboxFetchInit {
 
 /** The message of the error a call on a sandbox with no running container fails with. */
 export const SANDBOX_NOT_RUNNING = 'Sandbox container is not running'
+
+/** How the message of the error a `start` that brought up no container fails with begins. */
+export const SANDBOX_NOT_STARTED = 'Sandbox container could not start'
+
+/**
+ * What a person is told when no container came up. The platform refuses a
+ * start past the number of containers the configuration allows at once, which
+ * is the usual reason, and one that passes by itself.
+ */
+export const NO_SANDBOX_CONTAINER =
+  'No container could be started. The install may be at its container limit: try again in a moment.'
+
+/** Whether a `start` failed because no container came up. Read from the message, as {@link isSandboxNotRunning}. */
+export function isSandboxNotStarted(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(SANDBOX_NOT_STARTED)
+}
 
 /**
  * Whether a call failed because the sandbox has no running container. Read

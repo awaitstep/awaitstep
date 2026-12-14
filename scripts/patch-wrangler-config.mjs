@@ -158,12 +158,27 @@ function patchApiConfig() {
     config.compatibility_date = compatDate
   }
 
-  // The size of a sandbox container (lite, basic, standard-1 … standard-4). The
-  // Worker passes it when it starts one: the configuration holds no size.
+  // Container instance type (lite, basic, standard-1 … standard-4)
   const instanceType = env('CF_CONTAINER_INSTANCE_TYPE')
-  if (instanceType) {
+  if (instanceType && config.containers?.[0]) {
+    config.containers[0].instance_type = instanceType
+  }
+
+  // How many sandbox containers may run at once, deploys and test sessions together
+  const maxInstances = env('CF_CONTAINER_MAX_INSTANCES')
+  if (maxInstances && config.containers?.[0]) {
+    // Anything but a count would deploy with no limit of ours at all.
+    if (!/^[1-9]\d*$/.test(maxInstances)) {
+      throw new Error(
+        `CF_CONTAINER_MAX_INSTANCES must be a whole number of 1 or more (got "${maxInstances}")`,
+      )
+    }
+    config.containers[0].max_instances = parseInt(maxInstances, 10)
+  }
+  // The Worker holds its test sessions under this number, and cannot read it from here.
+  if (config.containers?.[0]?.max_instances) {
     config.vars = config.vars || {}
-    config.vars.SANDBOX_INSTANCE_TYPE = instanceType
+    config.vars.SANDBOX_MAX_INSTANCES = String(config.containers[0].max_instances)
   }
 
   // Custom vars

@@ -46,7 +46,19 @@ export interface StartTestSessionInput extends TestSessionDeps {
 
 export type StartTestSessionResult =
   | { ok: true; session: TestSession; reused: boolean }
-  | { ok: false; status: number; error: string; details?: unknown }
+  | {
+      ok: false
+      status: number
+      error: string
+      details?: unknown
+      /** When the same start may work: the response's `Retry-After`. */
+      retryAfterSeconds?: number
+    }
+
+/** A runner turning a start away for lack of room: capacity, with nothing of the session's started. */
+function hadNoRoom(err: unknown): boolean {
+  return err instanceof TestSessionRefusal && err.status === 429
+}
 
 /** As good as no cap, and still a number the reservation's query can compare with. */
 const NO_TOTAL_CAP = 1_000_000
@@ -378,12 +390,26 @@ export async function startTestSession(
     const ended = await endedWhileStarting(db, id, userId, projectId, limits)
     const message =
       ended?.error ?? (err instanceof Error ? err.message : 'Could not start the test session')
-    await stopTestSession({ db, runner, limits }, reserved, 'failed', { error: message })
+    if (!ended && hadNoRoom(err)) {
+      // Nothing started, so nothing is recorded: a failed session would count
+      // toward the project's quota for a start that was never the caller's fault.
+      await runner.stop(sessionHandle(reserved)).catch(() => {})
+      await db.releaseTestSession(id)
+    } else {
+      await stopTestSession({ db, runner, limits }, reserved, 'failed', { error: message })
+    }
     if (ended) return { ok: false, ...ended }
     // The runner turning the start away says how itself. The workflow refused
     // (its imports reach outside it) is the caller's to fix; anything else is
     // the runner failing.
-    if (err instanceof TestSessionRefusal) return { ok: false, status: err.status, error: message }
+    if (err instanceof TestSessionRefusal) {
+      return {
+        ok: false,
+        status: err.status,
+        error: message,
+        ...(err.retryAfterSeconds !== undefined && { retryAfterSeconds: err.retryAfterSeconds }),
+      }
+    }
     return { ok: false, status: err instanceof GenerateInputError ? 422 : 502, error: message }
   }
 
