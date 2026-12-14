@@ -1,9 +1,17 @@
 import { scheduleMarker } from '../../test-sessions/schedule-records.js'
-import { describe, it, expect } from 'vitest'
-import { toBundle } from '@awaitstep/codegen'
-import type { TestSessionTarget } from '@awaitstep/codegen'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { TestSessionRefusal, toBundle, type TestSessionTarget } from '@awaitstep/codegen'
 import { SandboxTestSessionRunner } from '../../test-sessions/sandbox-runner.js'
 import { stepMarker } from '../../test-sessions/step-records.js'
+import {
+  SANDBOX_NOT_RUNNING,
+  SANDBOX_NOT_STARTED,
+  type SandboxFetchInit,
+  type SandboxHandle,
+  type SandboxProcess,
+  type SandboxProcessOptions,
+  type SandboxStartOptions,
+} from '../../sandbox/handle.js'
 import {
   TEST_ACTION_HEADER,
   TEST_ENTRY_PATH,
@@ -12,45 +20,74 @@ import {
 
 interface FetchCall {
   url: string
-  init: RequestInit
+  init: SandboxFetchInit
   port?: number
 }
 
+/** A sandbox as the runner sees one: nothing runs in it until `start`. */
 function makeFakeSandbox(
   options: {
     execSucceeds?: boolean
     portNeverOpens?: boolean
-    logs?: { stdout?: string; stderr?: string }
+    logs?: { stdout?: string; stderr?: string; truncated?: boolean }
+    /** A sandbox whose container is gone: every call but `start` and `destroy` fails as the real one's does. */
+    notRunning?: boolean
   } = {},
 ) {
+  const gone = () => {
+    if (options.notRunning) throw new Error(SANDBOX_NOT_RUNNING)
+  }
   const fake = {
     files: new Map<string, string>(),
     execs: [] as string[],
-    started: [] as { command: string; options?: { processId?: string; cwd?: string } }[],
+    started: [] as { command: string; options: SandboxProcessOptions }[],
     fetchCalls: [] as FetchCall[],
-    waitedForPort: [] as { port: number; mode?: string }[],
-    sleepAfter: [] as (string | undefined)[],
+    waitedForPort: [] as { port: number; processId?: string }[],
+    /** The time each wait was given: the install's, then the port's. */
+    timeouts: [] as (number | undefined)[],
+    /** Called as the install runs: a test moves the clock here. */
+    onInstall: () => {},
+    containerStarts: [] as SandboxStartOptions[],
+    /** Every call in order, by name: what proves the container starts first. */
+    calls: [] as string[],
     destroyed: 0,
-    processes: [] as { id: string }[],
+    processes: [] as SandboxProcess[],
     killed: [] as string[],
     failWrites: false,
+    async start(startOptions: SandboxStartOptions) {
+      fake.calls.push('start')
+      fake.containerStarts.push(startOptions)
+    },
     async listProcesses() {
+      gone()
       return fake.processes
     },
     async getProcess(id: string) {
-      const found = fake.processes.find((process) => process.id === id)
-      return found ? { ...found, status: 'running' } : null
+      gone()
+      return fake.processes.find((process) => process.id === id) ?? null
     },
     async killProcess(id: string) {
+      gone()
       fake.killed.push(id)
       fake.processes = fake.processes.filter((process) => process.id !== id)
     },
     async writeFile(path: string, content: string) {
+      gone()
+      fake.calls.push('writeFile')
       if (fake.failWrites) throw new Error('internal: container /var/run/x refused')
       fake.files.set(path, content)
     },
-    async exec(command: string) {
+    async readFile(): Promise<Uint8Array> {
+      throw new Error('not used by the runner')
+    },
+    async exec(command: string, execOptions?: { timeout?: number }) {
+      gone()
+      fake.calls.push('exec')
       fake.execs.push(command)
+      if (command.startsWith('npm install')) {
+        fake.timeouts.push(execOptions?.timeout)
+        fake.onInstall()
+      }
       return {
         success: options.execSucceeds ?? true,
         stdout: '',
@@ -58,36 +95,34 @@ function makeFakeSandbox(
         exitCode: 0,
       }
     },
-    async startProcess(
-      command: string,
-      opts?: { processId?: string; cwd?: string; autoCleanup?: boolean },
-    ) {
+    async startProcess(command: string, opts: SandboxProcessOptions) {
+      gone()
       fake.started.push({ command, options: opts })
-      if (opts?.processId) fake.processes.push({ id: opts.processId })
-      return {
-        id: opts?.processId ?? 'generated-id',
-        async waitForPort(port: number, waitOptions?: { mode?: string; timeout?: number }) {
-          fake.waitedForPort.push({ port, mode: waitOptions?.mode })
-          if (options.portNeverOpens) throw new Error('timed out waiting for port')
-        },
-      }
+      fake.processes.push({ id: opts.processId, status: 'running' })
+    },
+    async waitForPort(port: number, waitOptions: { timeout: number; processId?: string }) {
+      gone()
+      fake.waitedForPort.push({ port, processId: waitOptions.processId })
+      fake.timeouts.push(waitOptions.timeout)
+      if (options.portNeverOpens) throw new Error('timed out waiting for port')
     },
     async getProcessLogs() {
-      return options.logs ?? { stdout: '', stderr: '' }
-    },
-    async containerFetch(url: string, init: RequestInit, port?: number) {
-      fake.fetchCalls.push({ url, init, port })
-      // The SDK answers for a port with nothing behind it rather than
-      // throwing, which is why readiness cannot be a response check.
-      if (options.portNeverOpens) {
-        return new Response('no service', { status: 503 })
+      gone()
+      return {
+        stdout: options.logs?.stdout ?? '',
+        stderr: options.logs?.stderr ?? '',
+        truncated: options.logs?.truncated ?? false,
       }
+    },
+    async containerFetch(url: string, init: SandboxFetchInit, port: number) {
+      gone()
+      fake.fetchCalls.push({ url, init, port })
       return new Response(JSON.stringify({ instanceId: 'inst-1' }), { status: 200 })
     },
     async destroy() {
       fake.destroyed += 1
     },
-  }
+  } satisfies SandboxHandle & Record<string, unknown>
   return fake
 }
 
@@ -119,10 +154,7 @@ describe('SandboxTestSessionRunner', () => {
 
   it('writes compiled code and starts wrangler as a named process', async () => {
     const sandbox = makeFakeSandbox()
-    const runner = new SandboxTestSessionRunner((id, opts) => {
-      sandbox.sleepAfter.push(opts?.sleepAfter)
-      return sandbox
-    })
+    const runner = new SandboxTestSessionRunner(() => sandbox)
 
     const started = await runner.start(bundle, target())
 
@@ -140,22 +172,45 @@ describe('SandboxTestSessionRunner', () => {
     // A fixed process id is what lets a later request re-attach to the logs.
     const processId = sandbox.started[0]!.options?.processId
     expect(processId).toMatch(/^wrangler-dev-[0-9a-f]{32}$/)
-    // Keeping the record is what preserves a crash's output.
-    expect(sandbox.started[0]!.options?.autoCleanup).toBe(false)
     expect(started).toEqual({ processId, port: 8787 })
   })
 
-  it('asks for a container that outlives the session idle window', async () => {
+  it('starts the container itself, first, with the time it may go unused', async () => {
     const sandbox = makeFakeSandbox()
-    const asked: (string | undefined)[] = []
-    const runner = new SandboxTestSessionRunner((id, opts) => {
-      asked.push(opts?.sleepAfter)
-      return sandbox
-    })
-    await runner.start(bundle, target())
-    // A container that sleeps before the session expires leaves the API
-    // believing a worker is live when wrangler is already gone.
-    expect(asked[0]).toBe('30m')
+    await new SandboxTestSessionRunner(() => sandbox, {
+      inactivityTimeoutMs: 6 * 60_000,
+      instance: 'standard-1',
+    }).start(bundle, target())
+    // Whatever stops a session, this is what stops its container when
+    // nothing else does: a container without it runs, and bills, for hours.
+    expect(sandbox.containerStarts).toEqual([
+      { inactivityTimeoutMs: 6 * 60_000, instance: 'standard-1' },
+    ])
+    expect(sandbox.calls[0]).toBe('start')
+  })
+
+  it('gives a container five minutes unused when nothing says otherwise', async () => {
+    const sandbox = makeFakeSandbox()
+    await new SandboxTestSessionRunner(() => sandbox).start(bundle, target())
+    expect(sandbox.containerStarts).toEqual([{ inactivityTimeoutMs: 5 * 60_000 }])
+  })
+
+  it('refuses every call on a session whose container is gone, and starts none', async () => {
+    // A stream still open reads the logs after a stop. That read once
+    // started a fresh, empty container that nothing stopped.
+    const sandbox = makeFakeSandbox({ notRunning: true })
+    const runner = new SandboxTestSessionRunner(() => sandbox)
+    const handle = { sessionId: 's', containerId: 'test-s', processId: 'p', port: 8787 }
+    const stopped = { status: 410, message: 'Test session has stopped' }
+
+    await expect(runner.logs(handle)).rejects.toMatchObject(stopped)
+    await expect(runner.instanceSteps(handle, 'i-1')).rejects.toMatchObject(stopped)
+    await expect(runner.trigger(handle, {})).rejects.toMatchObject(stopped)
+    await expect(runner.instanceStatus(handle, 'i-1')).rejects.toMatchObject(stopped)
+    await expect(runner.terminate(handle, 'i-1')).rejects.toMatchObject(stopped)
+    await expect(runner.startSchedules(handle, [])).rejects.toMatchObject(stopped)
+    await expect(runner.stopSchedules(handle)).rejects.toMatchObject(stopped)
+    expect(sandbox.containerStarts).toEqual([])
   })
 
   it('writes secrets as .dev.vars and leaves the file out when there are none', async () => {
@@ -194,21 +249,98 @@ describe('SandboxTestSessionRunner', () => {
     ).rejects.toThrow(/Dependency install failed/)
   })
 
-  it('waits on the port itself, not on a response', async () => {
+  it('waits on the port itself, and stops waiting when the worker’s process has ended', async () => {
     const sandbox = makeFakeSandbox()
-    await new SandboxTestSessionRunner(() => sandbox).start(bundle, target())
-    expect(sandbox.waitedForPort).toEqual([{ port: 8787, mode: 'tcp' }])
+    const started = await new SandboxTestSessionRunner(() => sandbox).start(bundle, target())
+    expect(sandbox.waitedForPort).toEqual([{ port: 8787, processId: started.processId }])
+  })
+
+  describe('a start with a time limit', () => {
+    const slow = target({ dependencies: { 'left-pad': '1.3.0' } })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('gives each wait what is left of it, never more than the wait’s own limit', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const sandbox = makeFakeSandbox()
+      sandbox.onInstall = () => vi.advanceTimersByTime(50_000)
+      await new SandboxTestSessionRunner(() => sandbox, { startTimeoutMs: 110_000 }).start(
+        bundle,
+        slow,
+      )
+      // 110s for the install (its own limit is 120s), then the 60s left for the worker.
+      expect(sandbox.timeouts).toEqual([110_000, 60_000])
+    })
+
+    it('ends a start that has used its time, and disposes the container', async () => {
+      // The caller has given up on it by then: a worker started after that
+      // would run with no session to its name.
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const sandbox = makeFakeSandbox()
+      sandbox.onInstall = () => vi.advanceTimersByTime(120_000)
+      const runner = new SandboxTestSessionRunner(() => sandbox, { startTimeoutMs: 120_000 })
+      await expect(runner.start(bundle, slow)).rejects.toMatchObject({
+        status: 504,
+        message: 'Test session took too long to start',
+      })
+      expect(sandbox.started).toEqual([])
+      expect(sandbox.destroyed).toBe(1)
+    })
+  })
+
+  it('says a session is live only while its worker runs in its container', async () => {
+    const handle = { sessionId: 's', containerId: 'test-s', processId: 'p', port: 8787 }
+    const running = makeFakeSandbox()
+    running.processes.push({ id: 'p', status: 'running' })
+    expect(await new SandboxTestSessionRunner(() => running).isLive(handle)).toBe(true)
+
+    const exited = makeFakeSandbox()
+    exited.processes.push({ id: 'p', status: 'exited' })
+    expect(await new SandboxTestSessionRunner(() => exited).isLive(handle)).toBe(false)
+
+    const stopped = makeFakeSandbox({ notRunning: true })
+    expect(await new SandboxTestSessionRunner(() => stopped).isLive(handle)).toBe(false)
+    expect(stopped.containerStarts).toEqual([])
+  })
+
+  it('does not write a session off over a check it could not make', async () => {
+    // A platform error for a moment is not a worker that has ended: the
+    // session would be destroyed, with its runs, to be started again.
+    const handle = { sessionId: 's', containerId: 'test-s', processId: 'p', port: 8787 }
+    const flaky = makeFakeSandbox()
+    flaky.getProcess = async () => {
+      throw new Error('Durable Object is overloaded')
+    }
+    expect(await new SandboxTestSessionRunner(() => flaky).isLive(handle)).toBe(true)
   })
 
   it('fails the start when the port never opens, and reports the log tail', async () => {
-    // With nothing listening the SDK returns 503 rather than throwing, so a
-    // response check would have called this a healthy start.
     const sandbox = makeFakeSandbox({
       portNeverOpens: true,
       logs: { stderr: 'Error: no such binding\n' },
     })
     const runner = new SandboxTestSessionRunner(() => sandbox, { readyTimeoutMs: 2_000 })
     await expect(runner.start(bundle, target())).rejects.toThrow(/no such binding/)
+  })
+
+  it('asks to try again when no container comes up, and leaves none behind', async () => {
+    // The platform refuses a start past the number of containers allowed at once.
+    const sandbox = makeFakeSandbox()
+    sandbox.start = async () => {
+      throw new Error(`${SANDBOX_NOT_STARTED}: too many running`)
+    }
+    const runner = new SandboxTestSessionRunner(() => sandbox)
+    const refusal = await runner.start(bundle, target()).catch((err: unknown) => err)
+    expect(refusal).toBeInstanceOf(TestSessionRefusal)
+    expect(refusal).toMatchObject({
+      status: 429,
+      retryAfterSeconds: 30,
+      message:
+        'No container could be started. The install may be at its container limit: try again in a moment.',
+    })
+    expect(sandbox.destroyed).toBe(1)
   })
 
   it('disposes the container when the start fails', async () => {
@@ -280,6 +412,20 @@ describe('SandboxTestSessionRunner', () => {
     expect(second.entries.map((e) => e.text)).toEqual(['two'])
   })
 
+  it('says once, in Output, when a session has written more than is read', async () => {
+    const logs = { stdout: 'one\n', stderr: '', truncated: true }
+    const sandbox = makeFakeSandbox({ logs })
+    const runner = new SandboxTestSessionRunner(() => sandbox)
+    const handle = { sessionId: 's', containerId: 'test-s', processId: 'p', port: 8787 }
+
+    const first = await runner.logs(handle)
+    expect(first.entries.map((e) => e.text)).toEqual([
+      'one',
+      'Output is too long: the rest is not shown. Stop and start the session to see new output.',
+    ])
+    expect((await runner.logs(handle, first.cursor)).entries).toEqual([])
+  })
+
   it('disposes the container, including one that never started', async () => {
     const sandbox = makeFakeSandbox()
     const runner = new SandboxTestSessionRunner(() => sandbox)
@@ -290,11 +436,11 @@ describe('SandboxTestSessionRunner', () => {
   })
 
   it('never lets a failed disposal escape', async () => {
-    const runner = new SandboxTestSessionRunner(() => ({
-      async destroy() {
-        throw new Error('already gone')
-      },
-    }))
+    const sandbox = makeFakeSandbox()
+    sandbox.destroy = async () => {
+      throw new Error('already gone')
+    }
+    const runner = new SandboxTestSessionRunner(() => sandbox)
     await expect(runner.stop({ sessionId: 's', containerId: 'test-s' })).resolves.toBeUndefined()
   })
 
@@ -400,7 +546,7 @@ describe('SandboxTestSessionRunner', () => {
 
     it('writes the fires and its Start’s id, and runs the loop beside the worker', async () => {
       const sandbox = makeFakeSandbox()
-      sandbox.processes.push({ id: 'wrangler-dev-token' })
+      sandbox.processes.push({ id: 'wrangler-dev-token', status: 'running' })
       const runner = new SandboxTestSessionRunner(() => sandbox)
       await runner.startSchedules(handle, [
         { at: 60_000, cron: '0 9 * * *', timezone: 'Europe/Berlin' },
@@ -430,7 +576,7 @@ describe('SandboxTestSessionRunner', () => {
 
     it('keeps the platform’s own error out of what the client is told', async () => {
       const sandbox = makeFakeSandbox()
-      sandbox.processes.push({ id: 'wrangler-dev-token' })
+      sandbox.processes.push({ id: 'wrangler-dev-token', status: 'running' })
       sandbox.failWrites = true
       const runner = new SandboxTestSessionRunner(() => sandbox)
       await expect(runner.startSchedules(handle, [])).rejects.toThrow(
@@ -440,7 +586,7 @@ describe('SandboxTestSessionRunner', () => {
 
     it('ends the running loop on stop and before a new start, never the worker', async () => {
       const sandbox = makeFakeSandbox()
-      sandbox.processes.push({ id: 'wrangler-dev-token' })
+      sandbox.processes.push({ id: 'wrangler-dev-token', status: 'running' })
       const runner = new SandboxTestSessionRunner(() => sandbox)
       await runner.startSchedules(handle, [])
       const first = sandbox.started.at(-1)!.options!.processId!
@@ -448,7 +594,7 @@ describe('SandboxTestSessionRunner', () => {
       expect(sandbox.killed).toEqual([first])
       await runner.stopSchedules(handle)
       expect(sandbox.killed).toHaveLength(2)
-      expect(sandbox.processes).toEqual([{ id: 'wrangler-dev-token' }])
+      expect(sandbox.processes).toEqual([{ id: 'wrangler-dev-token', status: 'running' }])
       // A loop the kill missed finds no Start of its own and fires nothing.
       expect(sandbox.files.get('/workspace/.awaitstep-schedules/current')).toBe('')
     })

@@ -93,7 +93,7 @@ on:
 #
 #   Optional — containers:
 #     CF_CONTAINER_INSTANCE_TYPE    lite | basic | standard-1 … standard-4 (default: basic)
-#     CF_CONTAINER_MAX_INSTANCES    Max sandbox containers (default: 20)
+#     CF_CONTAINER_MAX_INSTANCES    Sandbox containers running at once, deploys and test sessions together (default: 2)
 #
 #   Optional — sandbox timeouts:
 #     CF_SANDBOX_DEPLOY_TIMEOUT     Max deploy time in seconds (default: 300)

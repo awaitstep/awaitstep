@@ -2260,6 +2260,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<boolean> {
     return this._testSessions.markStopped(id, status, options)
   }
+  releaseTestSession(id: string): Promise<boolean> {
+    return this._testSessions.release(id)
+  }
   listExpiredTestSessions(
     cutoffs: TestSessionCutoffs,
     limit: number,

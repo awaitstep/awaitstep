@@ -2586,6 +2586,10 @@ const mockDb: DatabaseAdapter = {
     store.testSessions.set(id, updated)
     return updated
   },
+  async releaseTestSession(id) {
+    if (store.testSessions.get(id)?.status !== 'starting') return false
+    return store.testSessions.delete(id)
+  },
   async markTestSessionStopped(id, status, options) {
     const session = store.testSessions.get(id)
     if (!session || (session.status !== 'running' && session.status !== 'starting')) return false
@@ -3634,6 +3638,8 @@ export class FakeTestSessionRunner implements TestSessionRunner {
   failTrigger: Error | null = null
   /** What a start reports back; a runner with no process or port reports nothing. */
   startResult: ((sessionId: string) => { processId?: string; port?: number }) | null = null
+  /** Set for a runner that can say whether a session's worker is still there. */
+  isLive?: (handle: StartedTestSessionHandle) => Promise<boolean>
   logs_: ProcessLogEntry[] = []
 
   containerId(sessionId: string) {

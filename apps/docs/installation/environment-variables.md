@@ -138,12 +138,14 @@ A test session is a short-lived Worker started with **Start test run** on the ca
 | Variable                             | Default | Allowed   | Description                                                                         |
 | ------------------------------------ | ------- | --------- | ----------------------------------------------------------------------------------- |
 | `ENABLE_TEST_SESSIONS`               | on      |           | `false`, `0`, `no`, `off` or `disabled`, in any case, stops all new sessions.       |
-| `TEST_SESSION_IDLE_MINUTES`          | `10`    | 1 – 60    | Minutes without activity before a session is stopped.                               |
-| `TEST_SESSION_MAX_MINUTES`           | `60`    | 5 – 480   | The longest a session may live.                                                     |
-| `TEST_SESSION_START_TIMEOUT_MINUTES` | `5`     | 0.5 – 30  | How long a session may take to start.                                               |
+| `TEST_SESSION_IDLE_MINUTES`          | `5`     | 1 – 60    | Minutes without activity before a session is stopped.                               |
+| `TEST_SESSION_MAX_MINUTES`           | `30`    | 5 – 480   | The longest a session may live.                                                     |
+| `TEST_SESSION_START_TIMEOUT_MINUTES` | `2`     | 0.5 – 30  | How long a session may take to start.                                               |
 | `TEST_SESSION_MAX_PER_USER`          | `1`     | 0 – 10    | Sessions one person may hold at once. `0` stops all new sessions, for everyone.     |
-| `TEST_SESSION_MAX_TOTAL`             | `10`    | 0 – 50    | Sessions everyone may hold at once. `0` stops all new sessions.                     |
+| `TEST_SESSION_MAX_TOTAL`             | `5`     | 0 – 50    | Sessions everyone may hold at once. `0` stops all new sessions.                     |
 | `TEST_SESSION_MAX_PER_PROJECT`       | `50`    | 0 – 10000 | Sessions one project may start in 24 hours. `0` stops all new sessions, everywhere. |
+
+On Cloudflare Workers, test sessions and deploys share the containers `CF_CONTAINER_MAX_INSTANCES` allows, and sessions leave one for a deploy: `TEST_SESSION_MAX_TOTAL` is held to one less than that number.
 
 ## Local dev routes
 

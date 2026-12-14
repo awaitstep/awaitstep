@@ -145,6 +145,36 @@ export {
   buildContainedBundle,
   BundleEscapeError,
 } from './bundle-containment.js'
+export {
+  DEFAULT_SANDBOX_INSTANCE,
+  NO_SANDBOX_CONTAINER,
+  SANDBOX_NOT_RUNNING,
+  SANDBOX_NOT_STARTED,
+  durationMs,
+  isSandboxNotRunning,
+  isSandboxNotStarted,
+} from './sandbox/handle.js'
+export type {
+  SandboxExecOptions,
+  SandboxExecResult,
+  SandboxFetchInit,
+  SandboxHandle,
+  SandboxInstance,
+  SandboxProcess,
+  SandboxProcessLogs,
+  SandboxProcessOptions,
+  SandboxStartOptions,
+  SandboxWaitForPortOptions,
+} from './sandbox/handle.js'
+export { ContainerSandbox } from './sandbox/container-sandbox.js'
+export type {
+  SandboxContainer,
+  SandboxContainerExecOptions,
+  SandboxContainerProcess,
+  SandboxContainerStartOptions,
+  SandboxFiles,
+  SandboxStorage,
+} from './sandbox/container-sandbox.js'
 export { SandboxTestSessionRunner } from './test-sessions/sandbox-runner.js'
 export type { SandboxTestSessionRunnerOptions } from './test-sessions/sandbox-runner.js'
 export {

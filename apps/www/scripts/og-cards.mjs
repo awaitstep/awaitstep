@@ -1,7 +1,8 @@
 /**
  * Renders the site's share cards (public/og/<name>.png, 1200x630) as text cards: the wordmark,
  * the page's name (the home card: the hero's two lines) and one line, over the canvas dot grid.
- * The home card is also the README banner: copy it to docs/images/banner.png.
+ * The README banner (docs/images/banner.png) is not one of these: it is the promo picture made
+ * with the product video.
  *
  *   BROWSER=/path/to/chrome node apps/www/scripts/og-cards.mjs
  */

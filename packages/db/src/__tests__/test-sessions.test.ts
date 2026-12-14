@@ -245,6 +245,26 @@ describe('test sessions adapter', () => {
       expect(await db.adapter.reserveTestSession(reservation(), limits())).toBeNull()
     })
 
+    it('takes back a reservation whose start never happened: no place held, nothing spent', async () => {
+      // A start turned away for lack of a container is nobody's use of the quota.
+      const one = limits({ maxPerWindowPerProject: 1 })
+      const reserved = await db.adapter.reserveTestSession(reservation(), one)
+      expect(await db.adapter.reserveTestSession(reservation({ id: 'ts-again' }), one)).toBeNull()
+
+      expect(await db.adapter.releaseTestSession(reserved!.id)).toBe(true)
+      expect(
+        await db.adapter.reserveTestSession(reservation({ id: 'ts-again' }), one),
+      ).not.toBeNull()
+    })
+
+    it('keeps a session that ran, or was ended, on record', async () => {
+      for (const status of ['running', 'stopped', 'failed'] as const) {
+        const fresh = createTestDb()
+        seed(fresh.sqlite, { id: `kept-${status}`, status, createdAt: '2026-10-19T11:30:00.000Z' })
+        expect(await fresh.adapter.releaseTestSession(`kept-${status}`), status).toBe(false)
+      }
+    })
+
     it('does not count sessions outside the window or outside the project', async () => {
       seed(db.sqlite, { id: 'old', status: 'stopped', createdAt: '2026-10-17T08:00:00.000Z' })
       seed(db.sqlite, {

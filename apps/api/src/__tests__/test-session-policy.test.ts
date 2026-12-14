@@ -3,6 +3,7 @@ import {
   DEFAULT_TEST_SESSION_LIMITS,
   quotaWindowStart,
   resolveTestSessionLimits,
+  sharingContainers,
   testSessionCutoffs,
   testSessionStartRefusal,
   type TestSessionLimits,
@@ -20,6 +21,16 @@ const limits: TestSessionLimits = {
 }
 
 describe('resolveTestSessionLimits', () => {
+  it('stops a session after 5 minutes idle, 30 in all, or 2 of starting, and holds 5 at once, when nothing is set', () => {
+    // Each container is paid for by whoever hosts this: longer or wider defaults are a cost.
+    expect(resolveTestSessionLimits()).toMatchObject({
+      idleMs: 5 * 60_000,
+      maxLifetimeMs: 30 * 60_000,
+      startTimeoutMs: 2 * 60_000,
+      maxConcurrentTotal: 5,
+    })
+  })
+
   it('returns the defaults when there is nothing to override', () => {
     expect(resolveTestSessionLimits()).toEqual(DEFAULT_TEST_SESSION_LIMITS)
     expect(resolveTestSessionLimits({})).toEqual(DEFAULT_TEST_SESSION_LIMITS)
@@ -40,7 +51,7 @@ describe('resolveTestSessionLimits', () => {
 
   it('clamps a too-small positive value instead of discarding it', () => {
     // Substituting the default for "5 seconds" would leave an operator with
-    // ten minutes and no sign their setting did nothing.
+    // five minutes and no sign their setting did nothing.
     const resolved = resolveTestSessionLimits({ idleMs: 5_000 })
     expect(resolved.idleMs).toBe(60_000)
   })
@@ -97,6 +108,30 @@ describe('resolveTestSessionLimits', () => {
   it('never leaves a lifetime shorter than the idle window', () => {
     const resolved = resolveTestSessionLimits({ idleMs: 30 * 60_000, maxLifetimeMs: 5 * 60_000 })
     expect(resolved.maxLifetimeMs).toBe(resolved.idleMs)
+  })
+})
+
+describe('sharingContainers', () => {
+  // Deploys and test sessions take from the same containers: with every one
+  // in a session, no deploy could start until a session ended.
+  it.each([
+    ['the default five, two containers', {}, 2, 1],
+    ['the default five, twenty containers', {}, 20, 5],
+    ['ten asked for, four containers', { maxConcurrentTotal: 10 }, 4, 3],
+    ['two asked for, ten containers', { maxConcurrentTotal: 2 }, 10, 2],
+    ['a single container', {}, 1, 1],
+    ['sessions switched off', { maxConcurrentTotal: 0 }, 2, 0],
+    ['no shared containers', {}, undefined, 5],
+    ['a count that cannot be read', {}, Number.NaN, 1],
+    ['a count of none', {}, 0, 1],
+  ])('holds sessions one container under the limit (%s)', (_, overrides, containers, total) => {
+    const limits = resolveTestSessionLimits(sharingContainers(overrides, containers))
+    expect(limits.maxConcurrentTotal).toBe(total)
+  })
+
+  it('leaves every other limit as it was asked for', () => {
+    const asked = { idleMs: 7 * 60_000, maxConcurrentPerUser: 2 }
+    expect(sharingContainers(asked, 2)).toEqual({ ...asked, maxConcurrentTotal: 1 })
   })
 })
 

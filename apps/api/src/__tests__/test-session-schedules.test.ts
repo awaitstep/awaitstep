@@ -119,8 +119,8 @@ describe('test session schedules', () => {
       cron: '*/1 * * * *',
       timezone: 'UTC',
     })
-    // Never past the session's longest life (an hour by default).
-    expect(fires.at(-1)!.at).toBeLessThanOrEqual(before + 60 * MINUTE + MINUTE)
+    // Never past the session's longest life (30 minutes by default).
+    expect(fires.at(-1)!.at).toBeLessThanOrEqual(before + 30 * MINUTE + MINUTE)
     expect(getTestSession(session.id)!.schedulesUntil).toBe(fires.at(-1)!.at)
     expect(fires.every((fire, i) => i === 0 || fire.at >= fires[i - 1]!.at)).toBe(true)
     expect(started.schedules).toEqual({

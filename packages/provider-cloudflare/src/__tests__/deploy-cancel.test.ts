@@ -6,6 +6,8 @@ import { CloudflareWorkflowsAdapter } from '../adapter.js'
 import type { DeployControl, WranglerDeployer } from '../deploy/deployer.js'
 import { SandboxWranglerDeployer } from '../deploy/sandbox-deployer.js'
 import { DeployCancelledError, killTrackedGroups, runToEnd } from '../deploy/run-to-end.js'
+import { execResult, fakeSandbox } from './fixtures/fake-sandbox.js'
+import { SANDBOX_NOT_RUNNING } from '../sandbox/handle.js'
 
 // A deploy can be cancelled until it uploads: every layer stops what it runs
 // and answers `cancelled`, never a failure, and past the upload nothing stops it.
@@ -112,37 +114,26 @@ describe('the adapter', () => {
   })
 })
 
-interface FakeSandbox {
-  commands: string[]
-  destroyed: boolean
-  writeFile(path: string, content: string): Promise<void>
-  exec(command: string): Promise<{ success: boolean; stdout: string; stderr: string }>
-  destroy(): Promise<void>
-}
-
-/** A sandbox whose npm install runs until the container is destroyed. */
-function slowInstallSandbox(): FakeSandbox {
-  let release: (() => void) | undefined
-  const fake: FakeSandbox = {
-    commands: [],
-    destroyed: false,
-    async writeFile() {},
+/** A sandbox whose npm install runs until the container is destroyed, and fails as a real one's then does. */
+function slowInstallSandbox() {
+  let stop: ((err: Error) => void) | undefined
+  const seen = { commands: [] as string[], destroyed: false }
+  const sandbox = fakeSandbox({
     async exec(command) {
-      fake.commands.push(command)
+      seen.commands.push(command)
       if (command.startsWith('npm install')) {
-        await new Promise<void>((resolve) => {
-          release = resolve
+        return new Promise<never>((_resolve, reject) => {
+          stop = reject
         })
-        return { success: false, stdout: '', stderr: 'container destroyed' }
       }
-      return { success: true, stdout: '', stderr: '' }
+      return execResult()
     },
     async destroy() {
-      fake.destroyed = true
-      release?.()
+      seen.destroyed = true
+      stop?.(new Error(SANDBOX_NOT_RUNNING))
     },
-  }
-  return fake
+  })
+  return Object.assign(sandbox, { seen })
 }
 
 const sandboxBundle = toBundle({
@@ -168,31 +159,31 @@ describe('the sandbox deployer', () => {
       signal: controller.signal,
     })
     await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(sandbox.commands.some((c) => c.startsWith('npm install'))).toBe(true)
+    expect(sandbox.seen.commands.some((c) => c.startsWith('npm install'))).toBe(true)
     controller.abort()
     const result = await running
     expect(result).toMatchObject({ success: false, cancelled: true })
     expect(result.error).toBeUndefined()
-    expect(sandbox.destroyed).toBe(true)
-    expect(sandbox.commands.some((c) => c.includes('wrangler deploy'))).toBe(false)
+    expect(sandbox.seen.destroyed).toBe(true)
+    expect(sandbox.seen.commands.some((c) => c.includes('wrangler deploy'))).toBe(false)
   })
 
   it('stops during the file writes without going on to install', async () => {
     const controller = new AbortController()
     const commands: string[] = []
     let writes = 0
-    // A destroyed container comes back fresh on the next call, as the SDK's does.
-    const deployer = new SandboxWranglerDeployer(() => ({
-      async writeFile() {
-        writes++
-        if (writes === 1) controller.abort()
-      },
-      async exec(command: string) {
-        commands.push(command)
-        return { success: true, stdout: '', stderr: '' }
-      },
-      async destroy() {},
-    }))
+    const deployer = new SandboxWranglerDeployer(() =>
+      fakeSandbox({
+        async writeFile() {
+          writes++
+          if (writes === 1) controller.abort()
+        },
+        async exec(command) {
+          commands.push(command)
+          return execResult()
+        },
+      }),
+    )
     const result = await deployer.deploy(sandboxBundle, sandboxOptions, undefined, {
       signal: controller.signal,
     })
@@ -202,14 +193,14 @@ describe('the sandbox deployer', () => {
 
   it('uploads nothing when the upload is refused', async () => {
     const commands: string[] = []
-    const deployer = new SandboxWranglerDeployer(() => ({
-      async writeFile() {},
-      async exec(command: string) {
-        commands.push(command)
-        return { success: true, stdout: '', stderr: '' }
-      },
-      async destroy() {},
-    }))
+    const deployer = new SandboxWranglerDeployer(() =>
+      fakeSandbox({
+        async exec(command) {
+          commands.push(command)
+          return execResult()
+        },
+      }),
+    )
     const result = await deployer.deploy(
       sandboxBundle,
       { ...sandboxOptions, dependencies: undefined },
@@ -224,22 +215,23 @@ describe('the sandbox deployer', () => {
     const controller = new AbortController()
     let destroyedDuringUpload = false
     let uploading = false
-    const deployer = new SandboxWranglerDeployer(() => ({
-      async writeFile() {},
-      async exec(command: string) {
-        if (command.includes('wrangler deploy')) {
-          uploading = true
-          controller.abort()
-          await new Promise((resolve) => setTimeout(resolve, 5))
-          uploading = false
-          return { success: true, stdout: 'https://w.example.workers.dev', stderr: '' }
-        }
-        return { success: true, stdout: '', stderr: '' }
-      },
-      async destroy() {
-        if (uploading) destroyedDuringUpload = true
-      },
-    }))
+    const deployer = new SandboxWranglerDeployer(() =>
+      fakeSandbox({
+        async exec(command) {
+          if (command.includes('wrangler deploy')) {
+            uploading = true
+            controller.abort()
+            await new Promise((resolve) => setTimeout(resolve, 5))
+            uploading = false
+            return execResult({ stdout: 'https://w.example.workers.dev' })
+          }
+          return execResult()
+        },
+        async destroy() {
+          if (uploading) destroyedDuringUpload = true
+        },
+      }),
+    )
     const result = await deployer.deploy(
       sandboxBundle,
       { ...sandboxOptions, dependencies: undefined },

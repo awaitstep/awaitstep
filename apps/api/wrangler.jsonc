@@ -41,16 +41,23 @@
   "vars": {
     "REGISTRY_URL": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry",
     "APP_NAME": "AwaitStep",
+    // containers[0].max_instances, for the Worker: test sessions leave one container for a deploy.
+    "SANDBOX_MAX_INSTANCES": "2",
   },
   "durable_objects": {
     "bindings": [{ "class_name": "Sandbox", "name": "SANDBOX" }],
   },
+  // One container per deploy and per test session, started and stopped by the Sandbox class.
+  // `max_instances` is how many may run at once, deploys and test sessions together: Cloudflare refuses
+  // the start past it, so a container the app lost track of can never become many. The image and the
+  // Worker change together, so a deploy replaces the image in one step.
   "containers": [
     {
       "class_name": "Sandbox",
       "image": "./Dockerfile.sandbox",
       "instance_type": "basic",
-      "max_instances": 20,
+      "max_instances": 2,
+      "rollout_step_percentage": 100,
     },
   ],
   "migrations": [{ "new_sqlite_classes": ["Sandbox"], "tag": "v1" }],
@@ -84,7 +91,7 @@
   //   CF_PUBLIC_URL                → vars.BETTER_AUTH_URL  (required: the web Worker's address)
   //   CF_COMPATIBILITY_DATE        → compatibility_date
   //   CF_CONTAINER_INSTANCE_TYPE   → containers[0].instance_type
-  //   CF_CONTAINER_MAX_INSTANCES   → containers[0].max_instances
+  //   CF_CONTAINER_MAX_INSTANCES   → containers[0].max_instances, vars.SANDBOX_MAX_INSTANCES
   //   CF_LOGS_PERSIST              → observability.logs.persist  (default true: kept, and billed)
   //   CF_TRACES_PERSIST            → observability.traces.persist  (default true)
   //   CF_INVOCATION_LOGS           → observability.logs.invocation_logs  (default false)

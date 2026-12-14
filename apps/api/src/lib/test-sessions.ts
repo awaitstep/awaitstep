@@ -4,6 +4,7 @@ import type { DatabaseAdapter, TestSession, WorkflowScope } from '@awaitstep/db'
 import {
   GenerateInputError,
   TestSessionRefusal,
+  type StartedTestSessionHandle,
   type TestSessionHandle,
   type TestSessionRunner,
   type TestSessionStart,
@@ -45,7 +46,19 @@ export interface StartTestSessionInput extends TestSessionDeps {
 
 export type StartTestSessionResult =
   | { ok: true; session: TestSession; reused: boolean }
-  | { ok: false; status: number; error: string; details?: unknown }
+  | {
+      ok: false
+      status: number
+      error: string
+      details?: unknown
+      /** When the same start may work: the response's `Retry-After`. */
+      retryAfterSeconds?: number
+    }
+
+/** A runner turning a start away for lack of room: capacity, with nothing of the session's started. */
+function hadNoRoom(err: unknown): boolean {
+  return err instanceof TestSessionRefusal && err.status === 429
+}
 
 /** As good as no cap, and still a number the reservation's query can compare with. */
 const NO_TOTAL_CAP = 1_000_000
@@ -149,6 +162,39 @@ export async function stopWorkflowTestSessions(
   return sessions.length
 }
 
+const SESSION_GONE = 'Test session has stopped'
+
+/**
+ * Whether a session about to be handed back still has its worker. One that is
+ * still starting has none to ask about yet, and a runner that cannot say is
+ * taken at the record's word.
+ */
+async function workerIsLive(runner: TestSessionRunner, session: TestSession): Promise<boolean> {
+  if (!runner.isLive || session.processId === null || session.port === null) return true
+  return runner.isLive(sessionHandle(session) as StartedTestSessionHandle)
+}
+
+const TOO_SLOW = { status: 504, error: 'Test session took too long to start' }
+
+/**
+ * How a reservation that is no longer starting ended, as the answer to the
+ * start that made it; null while it is still starting. It matters which: a
+ * user who pressed Stop, or deleted the workflow, should not be told their
+ * session was slow, or that the runner failed.
+ */
+async function endedWhileStarting(
+  db: DatabaseAdapter,
+  id: string,
+  userId: string,
+  projectId: string,
+  limits: TestSessionLimits,
+): Promise<{ status: number; error: string } | null> {
+  const current = await db.getOwnedTestSession(id, userId, projectId, testSessionCutoffs(limits))
+  if (!current || current.session.status === 'starting') return null
+  if (current.session.status !== 'stopped') return TOO_SLOW
+  return { status: 409, error: current.session.error ?? 'Test session was stopped while starting' }
+}
+
 /**
  * Starts a session: reap, reserve, run, publish.
  *
@@ -237,18 +283,20 @@ export async function startTestSession(
       // which compares against what is stored then.
       return { ok: false, status: 409, error: OVERLAPPING_START }
     }
-    if (current) {
+    // The record can outlive the worker (a container the platform stopped):
+    // only one that is still there is handed back.
+    if (current && (await workerIsLive(runner, existing))) {
       // Reuse is use: without this the session handed back can expire a
       // moment later.
       const usedAt = new Date().toISOString()
       await db.touchTestSession(existing.id, userId, testSessionCutoffs(limits))
       return { ok: true, session: { ...existing, lastUsedAt: usedAt }, reused: true }
     }
-    const replaced = { error: 'Replaced by newer code', userId }
+    const ended = { error: current ? SESSION_GONE : 'Replaced by newer code', userId }
     // A runner that replaces a workflow's session at start is left to: what
     // the old one built may be what the new one runs.
-    if (runner.replaces) await db.markTestSessionStopped(existing.id, 'stopped', replaced)
-    else await stopTestSession({ db, runner, limits }, existing, 'stopped', replaced)
+    if (runner.replaces) await db.markTestSessionStopped(existing.id, 'stopped', ended)
+    else await stopTestSession({ db, runner, limits }, existing, 'stopped', ended)
   }
 
   // Asked to, whatever else the user still has open (a tab closed on another
@@ -336,12 +384,32 @@ export async function startTestSession(
       ...(Object.keys(secrets).length > 0 && { secrets }),
     })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Could not start the test session'
-    await stopTestSession({ db, runner, limits }, reserved, 'failed', { error: message })
+    // A reservation something ended while the worker was coming up takes its
+    // container with it, and the runner fails on whatever it tried next. The
+    // answer is what ended it, not what the runner met.
+    const ended = await endedWhileStarting(db, id, userId, projectId, limits)
+    const message =
+      ended?.error ?? (err instanceof Error ? err.message : 'Could not start the test session')
+    if (!ended && hadNoRoom(err)) {
+      // Nothing started, so nothing is recorded: a failed session would count
+      // toward the project's quota for a start that was never the caller's fault.
+      await runner.stop(sessionHandle(reserved)).catch(() => {})
+      await db.releaseTestSession(id)
+    } else {
+      await stopTestSession({ db, runner, limits }, reserved, 'failed', { error: message })
+    }
+    if (ended) return { ok: false, ...ended }
     // The runner turning the start away says how itself. The workflow refused
     // (its imports reach outside it) is the caller's to fix; anything else is
     // the runner failing.
-    if (err instanceof TestSessionRefusal) return { ok: false, status: err.status, error: message }
+    if (err instanceof TestSessionRefusal) {
+      return {
+        ok: false,
+        status: err.status,
+        error: message,
+        ...(err.retryAfterSeconds !== undefined && { retryAfterSeconds: err.retryAfterSeconds }),
+      }
+    }
     return { ok: false, status: err instanceof GenerateInputError ? 422 : 502, error: message }
   }
 
@@ -353,19 +421,12 @@ export async function startTestSession(
     testSessionCutoffs(limits),
   )
   if (!session) {
-    // Something ended the reservation while the worker was coming up. It
-    // matters which: a user who pressed Stop, or deleted the workflow,
-    // should not be told their session was slow.
-    const current = await db.getOwnedTestSession(id, userId, projectId, testSessionCutoffs(limits))
-    const stoppedMeanwhile = current?.session.status === 'stopped'
-    const reason = stoppedMeanwhile
-      ? (current?.session.error ?? 'Test session was stopped while starting')
-      : 'Test session took too long to start'
-
+    // Something ended the reservation while the worker was coming up.
+    const ended = (await endedWhileStarting(db, id, userId, projectId, limits)) ?? TOO_SLOW
     await stopTestSession({ db, runner, limits }, { ...reserved, ...started }, 'failed', {
-      error: reason,
+      error: ended.error,
     })
-    return { ok: false, status: stoppedMeanwhile ? 409 : 504, error: reason }
+    return { ok: false, ...ended }
   }
 
   return { ok: true, session, reused: false }

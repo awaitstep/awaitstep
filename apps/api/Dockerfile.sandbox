@@ -1,14 +1,26 @@
-# Image tag must match the @cloudflare/sandbox SDK version in apps/api/package.json.
-FROM docker.io/cloudflare/sandbox:0.12.7
+# The container every sandbox runs: deploys, builds and test sessions.
+#
+# The sandbox-shim serves the Sandbox SDK's file calls. Its image tag must match
+# the @cloudflare/sandbox version in packages/provider-cloudflare/package.json.
+FROM docker.io/cloudflare/sandbox:1.0.3@sha256:fc1740c3cba26461f0ab1771287c84018ab2cca43a70ebb823087c85d780aaec AS sandbox
+
+FROM node:24-trixie-slim
+
+COPY --from=sandbox /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
+
+# What wrangler and npm reach for: certificates for their uploads and installs,
+# git for dependencies named by repository. tini is the container's first
+# process (below). setsid and timeout, which the sandbox runs commands with,
+# are in the base image (util-linux, coreutils).
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates git tini \
+  && rm -rf /var/lib/apt/lists/*
 
 # Pre-install wrangler globally so deploys don't pay ~30s npm install cost.
-# The sandbox is ephemeral (created + destroyed per deploy), but the Docker
-# image is cached across runs.
+# A sandbox lasts one deploy or one test session, but the image is cached
+# across them. Pinned to the workspace wrangler version.
 #
-# Pinned to the workspace wrangler version (base image ships Node 24, which
-# satisfies wrangler's ">=22" engines requirement).
-#
-# Instance type should be at least "basic" (1/4 vCPU, 1 GiB memory, 4 GB disk).
+# The instance should be at least "basic" (1/4 vCPU, 1 GiB memory, 4 GB disk).
 # "lite" (256 MiB) is not enough for wrangler + npm install + esbuild.
 RUN npm install -g wrangler@4.166.0
 
@@ -16,4 +28,8 @@ RUN npm install -g wrangler@4.166.0
 RUN mkdir -p /workspace
 WORKDIR /workspace
 
-EXPOSE 8787
+# Nothing runs until the sandbox starts a command; this keeps the container up.
+# Under tini, which collects the processes a command leaves behind: uncollected,
+# an ended process still looks alive to whoever checks on it.
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["sleep", "infinity"]

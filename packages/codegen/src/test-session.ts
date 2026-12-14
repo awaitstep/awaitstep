@@ -73,8 +73,12 @@ export class TestSessionRefusal extends Error {
   /** Seconds until asking again can succeed, when the runner knows. */
   readonly retryAfterSeconds?: number
 
-  constructor(message: string, status: number, options?: { retryAfterSeconds?: number }) {
-    super(message)
+  constructor(
+    message: string,
+    status: number,
+    options?: { retryAfterSeconds?: number; cause?: unknown },
+  ) {
+    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined)
     this.name = 'TestSessionRefusal'
     this.status = status
     if (options?.retryAfterSeconds !== undefined) {
@@ -222,6 +226,17 @@ export interface TestSessionRunner {
 
   /** Worker output after the given cursor, oldest first. */
   logs(handle: StartedTestSessionHandle, after?: string): Promise<TestSessionLogPage>
+
+  /**
+   * Whether a started session's worker is still there to take a trigger. The
+   * API asks before it hands a running session back instead of starting one:
+   * the record can outlive what it describes. Asking counts as a use of the
+   * session, wherever the runner keeps an idle clock of its own. `false` only
+   * when the worker is known to be gone; a runner that could not find out
+   * answers `true`, and never throws. Optional: a runner without it is taken
+   * at its record's word.
+   */
+  isLive?(handle: StartedTestSessionHandle): Promise<boolean>
 
   /**
    * Fires the session's schedules at these times, in order, as the platform

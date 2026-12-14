@@ -14,9 +14,9 @@ const CONTEXT = 'https://schema.org'
 const DEMO_VIDEO = {
   name: 'AwaitStep in one minute',
   description:
-    'Open a project, a workspace and a workflow, look through its runs, read its TypeScript, switch to the canvas, and deploy it live.',
-  uploadDate: '2026-11-22',
-  duration: 'PT1M13S',
+    'Build a workflow on the canvas, edit it in code, deploy it to your own Cloudflare account, start a run with an API call, and send the event it waits for.',
+  uploadDate: '2026-12-14',
+  duration: 'PT56S',
 }
 
 /** The product, as one SoftwareApplication: free and open source. */

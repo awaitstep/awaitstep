@@ -14,9 +14,9 @@ export interface TestSessionLimits {
   /** Live sessions one user may hold across every project. Zero disables starts. */
   maxConcurrentPerUser: number
   /**
-   * Live sessions everyone may hold together. Containers come from a fixed
-   * pool shared with deploys, so without this a few users each holding one
-   * can leave nothing to deploy with.
+   * Live sessions everyone may hold together. Each holds a container that is
+   * paid for while it runs, so this is what the install can cost at once.
+   * Zero disables starts.
    */
   maxConcurrentTotal: number
   /** Sessions a project may start inside `quotaWindowMs`. Zero disables starts. */
@@ -25,11 +25,11 @@ export interface TestSessionLimits {
 }
 
 export const DEFAULT_TEST_SESSION_LIMITS: TestSessionLimits = {
-  idleMs: 10 * 60_000,
-  maxLifetimeMs: 60 * 60_000,
-  startTimeoutMs: 5 * 60_000,
+  idleMs: 5 * 60_000,
+  maxLifetimeMs: 30 * 60_000,
+  startTimeoutMs: 2 * 60_000,
   maxConcurrentPerUser: 1,
-  maxConcurrentTotal: 10,
+  maxConcurrentTotal: 5,
   maxPerWindowPerProject: 50,
   quotaWindowMs: 24 * 60 * 60_000,
 }
@@ -75,6 +75,25 @@ const CAP_KEYS = new Set<keyof TestSessionLimits>([
  * back to the default rather than taking the API down at boot. A cap of zero
  * is honoured — that is the kill-switch.
  */
+/**
+ * The limits of an install whose test sessions and deploys share a fixed
+ * number of containers. Sessions never hold the last one: with every
+ * container in a session, no deploy could start until one ended. An install
+ * with a single container has none to keep back.
+ */
+export function sharingContainers(
+  overrides: Partial<Record<keyof TestSessionLimits, number | undefined>>,
+  /** Unset where sessions share no fixed pool. */
+  containersAtOnce: number | undefined,
+): Partial<Record<keyof TestSessionLimits, number | undefined>> {
+  if (containersAtOnce === undefined) return overrides
+  // A count that cannot be read is taken as the smallest pool: the side that
+  // keeps sessions from crowding deploys out.
+  const containers = Number.isInteger(containersAtOnce) ? Math.max(1, containersAtOnce) : 1
+  const asked = resolveTestSessionLimits(overrides).maxConcurrentTotal
+  return { ...overrides, maxConcurrentTotal: Math.min(asked, Math.max(1, containers - 1)) }
+}
+
 export function resolveTestSessionLimits(
   overrides?: Partial<Record<keyof TestSessionLimits, number | undefined>>,
 ): TestSessionLimits {
@@ -84,7 +103,7 @@ export function resolveTestSessionLimits(
     const value = overrides[key]
     if (typeof value !== 'number' || !Number.isFinite(value)) continue
     // In-range values are clamped rather than discarded: silently
-    // substituting the default for "5 seconds" leaves an operator with ten
+    // substituting the default for "5 seconds" leaves an operator with five
     // minutes and no indication the setting did nothing. A value that cannot
     // be honoured at all falls back to the default instead of to zero.
     const applied = CAP_KEYS.has(key)
@@ -129,15 +148,19 @@ export function testSessionCutoffs(
   }
 }
 
+/** The reaper's interval: how late it may be in stopping a session past its cut-off. */
+const REAP_INTERVAL_MS = 60_000
+
 /**
- * How long a session's container may idle before the platform sleeps it.
- * It has to outlast the session itself — a container asleep behind a live
- * session leaves the API proxying into nothing — so it follows the limits
- * rather than being a constant that quietly stops matching them.
+ * How long a session's container keeps running once nothing calls it, after
+ * which the platform stops it: the session's idle window and one turn of the
+ * reaper. So a container nothing stops is gone about when its session is,
+ * and never before: the reaper ends a session up to one turn after its
+ * cut-off, and a container that stopped first would leave a session still
+ * on record as running with nothing behind it.
  */
-export function containerSleepAfter(limits: TestSessionLimits): string {
-  const longest = Math.max(limits.idleMs, limits.maxLifetimeMs, limits.startTimeoutMs)
-  return `${Math.ceil(longest / 60_000) + 5}m`
+export function containerInactivityMs(limits: TestSessionLimits): number {
+  return limits.idleMs + REAP_INTERVAL_MS
 }
 
 /** When the quota window opened — the lower bound for a usage count. */

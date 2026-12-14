@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="AwaitStep: Build & Run durable workflows" width="100%" />
+<img src="docs/images/banner.png" alt="AwaitStep: Durable workflows made easy. The canvas, the Code view and a finished run" width="100%" />
 
 Draw them on a canvas or write them in TypeScript. AwaitStep retries what fails, shows every step, and deploys the code it generates — code you can read in full.
 Use AwaitStep Cloud, or self-host the open-source edition.
@@ -17,10 +17,10 @@ Use AwaitStep Cloud, or self-host the open-source edition.
 ## Demo
 
 <a href="https://awaitstep.dev/video/demo.mp4">
-  <img src="apps/www/public/video/demo-poster.jpg" alt="AwaitStep in one minute: open a project and workspace, open a workflow, read its TypeScript, switch to the canvas, deploy it and open a run" width="100%" />
+  <img src="apps/www/public/video/demo-poster.jpg" alt="AwaitStep in one minute: build a workflow on the canvas, edit it in code, deploy it to Cloudflare, start a run with an API call and send the event it waits for" width="100%" />
 </a>
 
-<p align="center"><sub>▶ <a href="https://awaitstep.dev/video/demo.mp4">Watch AwaitStep in one minute</a> — open a project, a workflow and its code, switch to the canvas, deploy, and follow a run.</sub></p>
+<p align="center"><sub>▶ <a href="https://awaitstep.dev/video/demo.mp4">Watch AwaitStep in one minute</a> — build a workflow on the canvas, edit it in code, deploy it, start a run and send the event it waits for.</sub></p>
 
 ---
 
