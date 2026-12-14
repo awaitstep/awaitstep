@@ -3782,7 +3782,8 @@ version's id and changes this.
 
 Refusals: `400` no saved version to run, `409` the user already has a session
 running (stop it first, or sign in and pass `stopOthers=true`; a key counts as the person who made it), another start
-overlapped (start again) or the session was stopped while starting, `429` the instance's capacity or the project's quota, `503`
+overlapped (start again) or the session was stopped while starting, `429` the instance's capacity or the project's quota, or no container
+could be started for the session (with `Retry-After`), `503`
 sessions switched off, `502` the worker could not start (the message carries the
 worker's own output), `504` the start took longer than the start timeout.
 
