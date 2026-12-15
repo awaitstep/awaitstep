@@ -16,6 +16,7 @@
     "awaitstep-modules",
     "awaitstep-custom-nodes",
     "awaitstep-canvas",
-    "awaitstep-ide"
+    "awaitstep-ide",
+    "awaitstep-n8n"
   ]
 }

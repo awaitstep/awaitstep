@@ -13,6 +13,7 @@
 - [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md): create, publish and place a custom node in the palette.
 - [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md): work on the graph in Canvas mode, including layout, arm labels and conflicts.
 - [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md): work in Code mode: handlers, package.json, #app imports, step sources and checks.
+- [awaitstep-n8n](https://docs.awaitstep.dev/skills/awaitstep-n8n/SKILL.md): convert an n8n workflow export into an AwaitStep workflow or Function: triggers, nodes, expressions and credentials.
 - [skills/manifest.json](https://docs.awaitstep.dev/skills/manifest.json): the pack index, version and API contract.
 
 ## Documentation

@@ -164,6 +164,7 @@ run time, each with what to build instead. It applies to Functions too.
 | A reusable integration or step type in the canvas palette                        | `awaitstep-custom-nodes` |
 | To work on the graph the way the canvas does (layout, edges, arms)               | `awaitstep-canvas`       |
 | Files, handlers, `package.json`, `#app` imports, Code/IDE mode                   | `awaitstep-ide`          |
+| To convert an n8n workflow export                                                | `awaitstep-n8n`          |
 
 The word **script** is overloaded. Ask which one the user means when the request
 does not make it clear:

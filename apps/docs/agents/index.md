@@ -16,7 +16,7 @@ client that reads `SKILL.md`. It is not an in-product chat assistant.
 There is no in-product AI chat and no one-click import from Inngest, Temporal,
 Trigger.dev, n8n or a raw Cloudflare Worker. The skills teach an agent to build
 the graph and the files with the API; converting another engine's code is a
-guided rebuild.
+guided rebuild. For an n8n export, the `awaitstep-n8n` skill is that guide.
 :::
 
 ## What the pack covers
@@ -31,6 +31,7 @@ guided rebuild.
 | [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md) | A reusable palette node: `node.json`, a template, versions and placement                |
 | [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md)             | Working on a graph the user is looking at: layout, arm labels, conflicts, handoff       |
 | [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md)                   | Code mode: handlers, `package.json`, `#app` imports, step sources, check and deploy     |
+| [awaitstep-n8n](https://docs.awaitstep.dev/skills/awaitstep-n8n/SKILL.md)                   | Converting an n8n workflow export: triggers, nodes, expressions and credentials         |
 
 The word **script** is overloaded. The `awaitstep` skill asks which one is meant:
 a Function, a module, or a project file.
@@ -68,6 +69,7 @@ Every skill is plain Markdown:
 - [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md)
 - [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md)
 - [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md)
+- [awaitstep-n8n](https://docs.awaitstep.dev/skills/awaitstep-n8n/SKILL.md)
 - [manifest.json](https://docs.awaitstep.dev/skills/manifest.json)
 
 `/llms.txt` lists the same entry points for an agent that discovers sites.

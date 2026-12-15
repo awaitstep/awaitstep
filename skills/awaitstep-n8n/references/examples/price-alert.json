@@ -1,0 +1,126 @@
+{
+  "kind": "workflow",
+  "irVersion": 3,
+  "metadata": {
+    "name": "Price alert",
+    "description": "Telegram alert when the price moves 5% in a day",
+    "version": 1,
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z"
+  },
+  "entryNodeId": "get_price",
+  "trigger": {
+    "inputs": [],
+    "schedules": ["*/15 * * * *"]
+  },
+  "nodes": [
+    {
+      "id": "get_price",
+      "type": "http_request",
+      "name": "get_price",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "method": "GET",
+        "url": "https://api.example.com/v1/tickers/btc",
+        "durable": true,
+        "retryLimit": 2,
+        "timeout": "30 seconds"
+      }
+    },
+    {
+      "id": "is_big_move",
+      "type": "branch",
+      "name": "is_big_move",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "branches": [
+          {
+            "label": "big_move",
+            "condition": "Math.abs(get_price.change24h) >= 5"
+          },
+          {
+            "label": "otherwise",
+            "condition": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "format_alert",
+      "type": "step",
+      "name": "format_alert",
+      "position": {
+        "x": 300,
+        "y": 180
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "// Rounds the numbers for the alert text: an expression cannot call toFixed.\nexport default async function format_alert({\n  inputs,\n}: {\n  inputs: { get_price: { price: number; change24h: number } }\n}): Promise<{ price: string; change24h: string }> {\n  const ticker = inputs.get_price\n  return { price: ticker.price.toFixed(2), change24h: ticker.change24h.toFixed(2) }\n}\n",
+        "timeout": "30 seconds"
+      }
+    },
+    {
+      "id": "send_alert",
+      "type": "telegram",
+      "name": "send_alert",
+      "position": {
+        "x": 600,
+        "y": 180
+      },
+      "version": "1.1.0",
+      "provider": "cloudflare",
+      "data": {
+        "action": "Send Message",
+        "chatId": "{{env.TELEGRAM_CHAT_ID}}",
+        "text": "Price alert\n\nPrice: ${{format_alert.price}}\n24h change: {{format_alert.change24h}}%"
+      },
+      "config": {
+        "retries": {
+          "limit": 0,
+          "delay": "1 second"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "get_price",
+      "target": "is_big_move"
+    },
+    {
+      "id": "e2",
+      "source": "is_big_move",
+      "target": "format_alert",
+      "label": "big_move"
+    },
+    {
+      "id": "e3",
+      "source": "format_alert",
+      "target": "send_alert"
+    }
+  ],
+  "runtime": {
+    "provider": "cloudflare",
+    "env": [
+      {
+        "name": "TELEGRAM_BOT_TOKEN",
+        "secret": true
+      },
+      {
+        "name": "TELEGRAM_CHAT_ID"
+      }
+    ]
+  }
+}
