@@ -21,12 +21,19 @@ export class GenerateInputError extends Error {
    * to point at, and the editor cannot put it on a line.
    */
   readonly path?: string
+  /** The node it is about, when it is about one, so the editor can select it. */
+  readonly nodeId?: string
 
-  constructor(message: string, source: DiagnosticSource = 'ir', options?: { path?: string }) {
+  constructor(
+    message: string,
+    source: DiagnosticSource = 'ir',
+    options?: { path?: string; nodeId?: string },
+  ) {
     super(message)
     this.name = 'GenerateInputError'
     this.source = source
     if (options?.path !== undefined) this.path = options.path
+    if (options?.nodeId !== undefined) this.nodeId = options.nodeId
   }
 }
 

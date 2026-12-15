@@ -15,7 +15,10 @@ export function useSwitchView(workflowId: string) {
   const navigate = useNavigate()
   const scope = useItemSlugs()
   return useCallback(
-    (view: WorkspaceSurface, extra?: { version?: string; file?: string; node?: string }) =>
+    (
+      view: WorkspaceSurface,
+      extra?: { version?: string; file?: string; node?: string; open?: 'marketplace' },
+    ) =>
       navigate({
         to: '/$org/$project/$workspace/workflows/$id',
         params: { ...scope, id: workflowId },
