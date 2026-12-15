@@ -124,6 +124,8 @@ volumes:
   # minio-data:
 ```
 
+The `latest` image is the production channel. To follow the beta or alpha builds instead, use `ghcr.io/awaitstep/awaitstep:beta` or `:alpha`; see [Choosing a version](./upgrading#choosing-a-version) and [Verifying an image](./upgrading#verifying-an-image).
+
 AwaitStep serves the API on port `8080` and the web UI on port `3000`. Caddy sends `/api/*` to the API and everything else to the web UI, so people only use one address.
 
 To serve on another port, change the left side of `'8080:80'`, and set `BETTER_AUTH_URL` in `.env` to the new address, such as `http://localhost:9000`. Sign-in only accepts requests from that address. Which variable moves which port is on [Environment Variables](./environment-variables#address-and-ports).

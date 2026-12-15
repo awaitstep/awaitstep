@@ -8,86 +8,233 @@ on:
 # Each job states what it needs.
 permissions: {}
 
-# One at a time: two runs together would both try to create the stable tag. The group is per
-# branch, so a run started by hand from another branch, which is refused below, cannot take the
-# place of a promotion waiting its turn.
+# One promotion at a time on a branch. The promote job below also joins release.yml's
+# `release` group, so a beta release and a stable promotion never interleave: the stable
+# tag must point at a commit a beta actually tested.
 concurrency:
   group: promote-release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: awaitstep/awaitstep
+
 jobs:
-  promote:
+  # The schedule always runs on main. A run started by hand can name any branch, and would
+  # promote that branch's version from its image.
+  guard:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    outputs:
-      version: ${{ steps.version.outputs.stable }}
-      skipped: ${{ steps.version.outputs.skipped }}
+    timeout-minutes: 2
     steps:
-      # The schedule always runs on main. A run started by hand can name any branch, and would
-      # tag that branch as the stable release and deploy it.
       - name: Refuse to promote from a branch other than main
         if: github.event_name != 'schedule' && github.ref != 'refs/heads/main'
         run: |
           echo "::error::A release is promoted from main only; this run is on $GITHUB_REF_NAME."
           exit 1
 
+  promote:
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # release.yml holds the same group while it cuts a beta. A promotion must not overlap a
+    # beta release: the stable tag has to point at the commit the beta tested.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: write
+    outputs:
+      version: ${{ steps.version.outputs.stable }}
+      commit: ${{ steps.version.outputs.commit }}
+      skipped: ${{ steps.version.outputs.skipped }}
+    steps:
       # Pinned to a commit (the release in the comment). The token stays in .git/config: this
-      # job pushes the tag.
+      # job pushes the stable tag and the release-please state commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Compute stable version
         id: version
+        env:
+          TRIGGER: ${{ github.event_name }}
         run: |
-          CURRENT=$(node -p "require('./package.json').version")
-
-          if [[ "$CURRENT" != *-beta* ]]; then
-            echo "Current version $CURRENT is not a beta — nothing to promote"
-            echo "skipped=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          STABLE="${CURRENT%%-beta.*}"
-
-          if git rev-parse "v${STABLE}" >/dev/null 2>&1; then
-            echo "Stable tag v${STABLE} already exists — nothing to promote"
-            echo "skipped=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "stable=$STABLE" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
           echo "skipped=false" >> "$GITHUB_OUTPUT"
-          echo "Promoting $CURRENT → $STABLE"
+
+          BETA_TAG=$(git tag --list 'v*-beta.*' | sort -V | tail -n 1)
+          if [ -z "$BETA_TAG" ]; then
+            echo "No beta release has been tagged — nothing to promote"
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BETA="${BETA_TAG#v}"
+          STABLE="${BETA%%-beta.*}"
+          STABLE_TAG="v$STABLE"
+          MANIFEST=$(node -p "require('./.release-please-manifest.json')['.']")
+
+          if git rev-parse -q --verify "refs/tags/$STABLE_TAG" >/dev/null; then
+            if [ "$MANIFEST" = "$STABLE" ]; then
+              echo "$STABLE_TAG is already promoted — nothing to promote"
+              echo "skipped=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # A run tagged the stable version but stopped before writing the release state.
+            # The stable tag still points at the beta commit, so its package version names
+            # the image to promote.
+            BETA=$(git show "$STABLE_TAG:package.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+            echo "Resuming the promotion of $STABLE from $BETA"
+          else
+            CREATED=$(git for-each-ref --format='%(creatordate:unix)' "refs/tags/$BETA_TAG")
+            [ -n "$CREATED" ] || CREATED=$(git log -1 --format=%ct "v$BETA")
+            AGE=$(( $(date +%s) - CREATED ))
+            # A manual run is a person deciding to promote now. The schedule waits for the
+            # beta to have spent 72 hours in the channel.
+            if [ "$TRIGGER" = "schedule" ] && [ "$AGE" -lt 259200 ]; then
+              echo "The latest beta, $BETA, is $((AGE / 3600)) hours old; waiting for 72 hours"
+              echo "skipped=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          if [[ "$BETA" != "${STABLE}-beta."* ]]; then
+            echo "::error::$STABLE_TAG is not built from a beta of $STABLE (found $BETA)."
+            exit 1
+          fi
+          if ! git rev-parse -q --verify "refs/tags/v$BETA" >/dev/null; then
+            echo "::error::The beta tag v$BETA is missing; cannot find the image to promote."
+            exit 1
+          fi
+
+          if git rev-parse -q --verify "refs/tags/$STABLE_TAG" >/dev/null; then
+            COMMIT=$(git rev-parse "$STABLE_TAG^{commit}")
+          else
+            COMMIT=$(git rev-parse "v$BETA^{commit}")
+          fi
+
+          PREVIOUS_STABLE=$(git tag --list 'v*' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | grep -vx "$STABLE_TAG" \
+            | sort -V | tail -n 1 || true)
+
+          {
+            echo "stable=$STABLE"
+            echo "beta=$BETA"
+            echo "tag=$STABLE_TAG"
+            echo "commit=$COMMIT"
+            echo "previous_stable=$PREVIOUS_STABLE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Configure git
+        if: steps.version.outputs.skipped == 'false'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Create stable git tag
         if: steps.version.outputs.skipped == 'false'
         env:
           STABLE: ${{ steps.version.outputs.stable }}
+          STABLE_TAG: ${{ steps.version.outputs.tag }}
+          COMMIT: ${{ steps.version.outputs.commit }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$STABLE" -m "Release $STABLE"
-          git push origin "v$STABLE"
+          if git rev-parse -q --verify "refs/tags/$STABLE_TAG" >/dev/null; then
+            echo "$STABLE_TAG already exists"
+          else
+            git tag -a "$STABLE_TAG" "$COMMIT" -m "Release $STABLE"
+            git push origin "$STABLE_TAG"
+          fi
 
-      - name: Extract changelog notes
+      - name: Install cosign
         if: steps.version.outputs.skipped == 'false'
-        id: notes
-        env:
-          STABLE: ${{ steps.version.outputs.stable }}
-        run: |
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: 'v3.1.6'
 
-          # Extract all beta sections for this stable version from CHANGELOG.md
-          # e.g. for STABLE=1.4.4, matches ## [1.4.4-beta.0], ## [1.4.4-beta.1], etc.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: steps.version.outputs.skipped == 'false'
+
+      - name: Log in to GitHub Container Registry
+        if: steps.version.outputs.skipped == 'false'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify the beta image signature
+        id: verify
+        if: steps.version.outputs.skipped == 'false'
+        env:
+          BETA: ${{ steps.version.outputs.beta }}
+        run: |
+          image="${REGISTRY}/${IMAGE_NAME}"
+          if ! docker buildx imagetools inspect "$image:$BETA" >/dev/null 2>&1; then
+            echo "::error::No image was published for $BETA. Run Docker Publish for that beta, then promote again."
+            exit 1
+          fi
+          digest=$(docker buildx imagetools inspect "$image:$BETA" | awk '/^Digest:/ { print $2; exit }')
+          if [ -z "$digest" ]; then
+            echo "::error::Could not read the digest of $image:$BETA"
+            exit 1
+          fi
+          cosign verify \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/docker-publish.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$image@$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Promote the beta image
+        if: steps.version.outputs.skipped == 'false'
+        env:
+          BETA: ${{ steps.version.outputs.beta }}
+          STABLE: ${{ steps.version.outputs.stable }}
+          DIGEST: ${{ steps.verify.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image="${REGISTRY}/${IMAGE_NAME}"
+          docker buildx imagetools create \
+            --tag "$image:$STABLE" \
+            --tag "$image:latest" \
+            --tag "$image:stable" \
+            "$image@$DIGEST"
+          digest() {
+            docker buildx imagetools inspect "$1" | awk '/^Digest:/ { print $2; exit }'
+          }
+          stable_digest=$(digest "$image:$STABLE")
+          if [ "$DIGEST" != "$stable_digest" ]; then
+            echo "::error::Tagging $STABLE changed the image digest ($DIGEST -> $stable_digest)."
+            exit 1
+          fi
+          {
+            echo "### Docker image promoted"
+            echo
+            echo "- \`${BETA}\` → \`${STABLE}\`, \`latest\`, \`stable\`"
+            echo "- Digest: \`${stable_digest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create GitHub Release
+        if: steps.version.outputs.skipped == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STABLE: ${{ steps.version.outputs.stable }}
+          STABLE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$STABLE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "The release for $STABLE_TAG already exists"
+            exit 0
+          fi
+
           NOTES=$(awk -v ver="$STABLE" '
             /^## \[/ {
               if ($0 ~ "## \\[" ver "-") {
                 capture = 1
                 next
               } else if (capture) {
-                # Hit a different version section — stop
                 exit
               }
             }
@@ -95,46 +242,53 @@ jobs:
           ' CHANGELOG.md)
 
           if [ -z "$NOTES" ]; then
-            echo "No changelog entries found — falling back to generated notes"
-            echo "fallback=true" >> "$GITHUB_OUTPUT"
+            echo "No changelog entries found for $STABLE — using generated notes"
+            gh release create "$STABLE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$STABLE" --generate-notes --latest
           else
-            # Write notes to a temp file to avoid shell escaping issues
-            echo "$NOTES" > /tmp/release-notes.md
-            echo "fallback=false" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "$NOTES" > "$RUNNER_TEMP/release-notes.md"
+            gh release create "$STABLE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$STABLE" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
           fi
 
-      - name: Create GitHub Release
+      - name: Close stale release pull requests
         if: steps.version.outputs.skipped == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STABLE: ${{ steps.version.outputs.stable }}
-          FALLBACK: ${{ steps.notes.outputs.fallback }}
         run: |
-          if [ "$FALLBACK" = "true" ]; then
-            gh release create "v$STABLE" \
-              --title "$STABLE" \
-              --generate-notes \
-              --latest
+          stale=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main \
+            --author 'app/github-actions' --label 'autorelease: pending' \
+            --json number,headRefName,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false and (.headRefName | startswith("release-please--"))) | .number')
+          for number in $stale; do
+            gh pr close "$number" --repo "$GITHUB_REPOSITORY" --delete-branch
+            echo "Closed release pull request #$number; the next beta release opens a fresh one."
+          done
+
+      - name: Update release-please state
+        if: steps.version.outputs.skipped == 'false'
+        env:
+          STABLE: ${{ steps.version.outputs.stable }}
+          BETA: ${{ steps.version.outputs.beta }}
+          PREVIOUS_STABLE: ${{ steps.version.outputs.previous_stable }}
+        run: |
+          set -euo pipefail
+          betas=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            betas+=("$tag")
+            [ "$tag" = "v$BETA" ] && break
+          done < <(git tag --list "v${STABLE}-beta.*" | sort -V)
+          node scripts/update-release-state.mjs "$STABLE" "$PREVIOUS_STABLE" "${betas[@]}"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The repository already holds the $STABLE release state"
           else
-            gh release create "v$STABLE" \
-              --title "$STABLE" \
-              --notes-file /tmp/release-notes.md \
-              --latest
+            git commit -m "ci: promote v$STABLE to stable"
+            git pull --rebase origin main
+            git push origin HEAD:main
           fi
 
-  docker-publish:
-    needs: promote
-    if: ${{ needs.promote.outputs.skipped == 'false' }}
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/docker-publish.yml
-    with:
-      version: ${{ needs.promote.outputs.version }}
-      promoted: true
-
-  # Called with no `target`: deploy-cf.yml reads a set target as someone running
-  # it directly, which deploys with CF_DEPLOY_ENABLED off. Keep it unset here.
   cf-deploy:
     needs: promote
     if: ${{ needs.promote.outputs.skipped == 'false' }}
@@ -142,3 +296,5 @@ jobs:
       contents: read
     uses: ./.github/workflows/deploy-cf.yml
     secrets: inherit
+    with:
+      ref: ${{ needs.promote.outputs.commit }}

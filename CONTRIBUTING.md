@@ -68,6 +68,16 @@ Use clear, descriptive commit messages. We follow conventional-ish commits:
 - `test: add or update tests`
 - `chore: maintenance tasks`
 
+## Releasing
+
+Maintainers release from GitHub Actions; nothing is published from a pull request.
+
+- Pull requests land on `dev`. Running the **Pre-release** workflow on `dev` tags an alpha and publishes its image with the `alpha` channel tag.
+- `main` is the release branch. release-please opens a pull request for the next beta when `feat:`, `fix:` or breaking commits reach `main`. Merging it tags the beta, writes its changelog and GitHub Release, and publishes its image with the `beta` channel tag.
+- **Promote to Latest Release** runs every Monday for the newest beta, once that beta has been in the channel for at least 72 hours. Run it by hand on `main` to promote immediately. Promotion tags the beta's commit as stable, retags the same beta image digest as the stable version, `latest` and `stable`, creates the stable GitHub Release, and updates the release-please state and changelog. No version file is bumped by hand and there is no follow-up commit.
+- Stable images are never rebuilt. Promotion requires the beta image's signature, and is rejected if retagging changes the image digest.
+- The images carry build provenance and an SBOM and are signed with [cosign](https://docs.sigstore.dev/cosign/). See [Choosing a version](apps/docs/installation/upgrading.md#choosing-a-version) and [Verifying an image](apps/docs/installation/upgrading.md#verifying-an-image) for the user-facing side.
+
 ## Reporting Issues
 
 Use GitHub Issues. Include:
