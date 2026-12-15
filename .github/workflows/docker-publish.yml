@@ -6,15 +6,10 @@ on:
       version:
         required: true
         type: string
-      # Set by promote-release.yml only. A run started by hand cannot set it, so it cannot
-      # publish a stable version.
-      promoted:
-        type: boolean
-        default: false
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to publish (e.g., 1.1.0)'
+        description: 'Version to publish (e.g., 2.0.0-beta.1)'
         required: true
         type: string
 
@@ -36,15 +31,15 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
-      # A run started by hand can name any branch and any version. A stable version also moves
-      # `latest`, which self-hosted installs pull, so only a promotion publishes one, from main;
-      # pre-releases come from main or dev. Called from another workflow, the branch is the
-      # caller's.
+      # A run started by hand can name any branch and any version. Stable images are not built
+      # here: promote-release.yml retags the digest of a beta image, so the stable image is the
+      # one the beta tested. Pre-releases come from main (beta) or dev (alpha). Called from
+      # another workflow, the branch is the caller's.
       - name: Check the version and the branch
         env:
           VERSION: ${{ inputs.version }}
-          PROMOTED: ${{ inputs.promoted }}
         run: |
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]]; then
             echo "::error::'$VERSION' is not a version like 2.0.0 or 2.0.0-beta.1."
@@ -57,8 +52,8 @@ jobs:
               exit 1
               ;;
           esac
-          if [[ "$VERSION" != *-* ]] && { [ "$PROMOTED" != true ] || [ "$GITHUB_REF" != refs/heads/main ]; }; then
-            echo "::error::$VERSION is a stable version, which also moves 'latest'. Promote to Latest Release publishes those, from main."
+          if [[ "$VERSION" != *-* ]]; then
+            echo "::error::$VERSION is a stable version. Stable images are the beta image promoted by Promote to Latest Release; this workflow publishes prereleases only."
             exit 1
           fi
 
@@ -79,10 +74,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Version tags never move. Channel tags do: latest and stable are the
-      # production promotion from main, beta is a beta release from main, and
-      # alpha is an alpha release from dev. Other prereleases get only their
-      # version tag.
+      # Version tags never move. Channel tags do: beta is a beta release from main and
+      # alpha an alpha release from dev. Other prereleases get only their version tag;
+      # latest and stable are moved by promote-release.yml when it retags a beta digest.
       - name: Compute Docker tags
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -90,12 +84,11 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=${{ inputs.version }}
-            type=raw,value=latest,enable=${{ !contains(inputs.version, '-') && inputs.promoted == true && github.ref == 'refs/heads/main' }}
-            type=raw,value=stable,enable=${{ !contains(inputs.version, '-') && inputs.promoted == true && github.ref == 'refs/heads/main' }}
             type=raw,value=beta,enable=${{ contains(inputs.version, '-beta.') && github.ref == 'refs/heads/main' }}
             type=raw,value=alpha,enable=${{ contains(inputs.version, '-alpha.') && github.ref == 'refs/heads/dev' }}
 
       - name: Build and push
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -103,5 +96,18 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: 'v3.1.6'
+
+      # Signs the image index by digest, which is what promote-release.yml retags for stable.
+      - name: Sign the image
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        run: cosign sign --yes "${IMAGE}@${{ steps.build.outputs.digest }}"

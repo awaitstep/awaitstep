@@ -1,7 +1,13 @@
 name: Deploy to Cloudflare Workers
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Commit or tag to deploy; a promotion passes the stable tag commit'
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       target:
@@ -147,6 +153,9 @@ jobs:
         with:
           # Nothing here pushes; don't leave the token in .git/config for the build to read.
           persist-credentials: false
+          # A promotion deploys the stable tag's commit, which is the beta commit it tested,
+          # not whatever main has moved on to. Other runs use the ref they started on.
+          ref: ${{ inputs.ref || github.ref }}
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
