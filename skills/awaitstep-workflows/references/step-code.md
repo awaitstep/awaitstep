@@ -107,9 +107,9 @@ export default async function notify({
   inputs,
 }: {
   env: Env
-  inputs: Record<string, unknown>
+  inputs: { fetch_order: { id: string; total: number } }
 }) {
-  const order = inputs.fetch_order as { id: string; total: number }
+  const order = inputs.fetch_order
   const response = await fetch('https://api.example.com/notify', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.NOTIFY_TOKEN}`, 'Content-Type': 'application/json' },
@@ -197,7 +197,13 @@ question is never "how little code", it is "what would a retry rerun".
 Two GETs where the second needs the first's id are one step, not two:
 
 ```ts
-export default async function load_account({ env, inputs }) {
+export default async function load_account({
+  env,
+  inputs,
+}: {
+  env: Env
+  inputs: { parse: { id: string } }
+}) {
   const account = await (await fetch(`${env.CRM_URL}/accounts/${inputs.parse.id}`)).json()
   const seats = await (await fetch(`${env.CRM_URL}/accounts/${account.id}/seats`)).json()
   return { account, seats }
