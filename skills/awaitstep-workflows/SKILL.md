@@ -104,6 +104,8 @@ Rules that matter:
 - A step that reads `env.NAME` needs a workflow variable of that name; nothing
   checks it. See the entry skill's
   [variables reference](https://docs.awaitstep.dev/skills/awaitstep/references/variables.md).
+- A Cloudflare resource on `env.NAME` is a binding, not a variable: see the
+  `awaitstep-bindings` skill.
 
 Deep references:
 

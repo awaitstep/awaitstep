@@ -1,7 +1,7 @@
 ---
 name: awaitstep
 description: >-
-  Entry point for building on AwaitStep with an AI agent. Covers instance setup, API key scopes, the read-before-write rules, and which skill to use for workflows, Functions, Library modules, custom nodes, Canvas mode or Code mode. Use for any request to create, change, deploy, run or inspect something in AwaitStep.
+  Entry point for building on AwaitStep with an AI agent. Covers instance setup, API key scopes, the read-before-write rules, and which skill to use for workflows, Cloudflare bindings, Functions, Library modules, custom nodes, Canvas mode or Code mode. Use for any request to create, change, deploy, run or inspect something in AwaitStep.
 license: Apache-2.0
 compatibility: Needs an AwaitStep instance (cloud or self-hosted) and an API key with workflows and library permissions. The REST API and IR v3 are the contract; read GET /workflows/:id/project and GET /nodes at runtime for the live rules.
 ---
@@ -105,7 +105,11 @@ printed in a skill:
    first: stop, re-read, show the user what changed, and ask.
 4. **Check before deploy.** `POST /workflows/:id/source/check` after the last
    write. An empty `diagnostics` means nothing was found by the checks that ran;
-   it is not a type check.
+   it is not a type check. Type checking happens only in the editor — see the
+   IDE skill's
+   [type-checking reference](https://docs.awaitstep.dev/skills/awaitstep-ide/references/type-checking.md).
+   `GET /source` is a presentation read; when its diagnostics disagree with
+   `source/check`, trust the check.
 5. **Deploy, take-down, delete, terminate, publish and secret changes are the
    user's call, and so is a test run that reaches outside services** (a test
    session runs real code with real secrets). Do not do any of them until the user explicitly asks. A deploy needs a connection and a
@@ -125,6 +129,9 @@ reference are (`source/check`, `source: "env"`). You may add a reference to a
 workflow; shared values, above all secrets, are the user's to set. See
 `references/variables.md`.
 
+Cloudflare resources (KV, D1, R2, queues, AI, …) are bindings, not variables.
+See `awaitstep-bindings`.
+
 ## Before you design
 
 The checks are not a design review. Read
@@ -137,6 +144,7 @@ run time, each with what to build instead. It applies to Functions too.
 | The user wants                                                                   | Skill                    |
 | -------------------------------------------------------------------------------- | ------------------------ |
 | A durable workflow: steps, branches, loops, waits, retries, runs                 | `awaitstep-workflows`    |
+| A Cloudflare resource read from `env`: KV, D1, R2, queues, AI and the rest       | `awaitstep-bindings`     |
 | An HTTP endpoint, webhook, proxy or transform (no sleeping, no durable instance) | `awaitstep-functions`    |
 | Shared code imported by workflows, Functions or nodes                            | `awaitstep-modules`      |
 | A reusable integration or step type in the canvas palette                        | `awaitstep-custom-nodes` |

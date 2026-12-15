@@ -12,7 +12,7 @@ changes; do not edit it by hand.
 | --- | --- |
 | Required | fields marked `*` must be set; an `action` field also lists its exact options |
 | Optional | other fields the schema accepts; anything else is passed to the node and ignored |
-| Env | the variable the secret field reads at deploy (declare it in `runtime.env`) |
+| Env | the variable the secret field reads at deploy (a workflow variable; the canvas declares it in `runtime.env`) |
 | Output | what downstream `{{nodeId.field}}` can read |
 
 Rules that bite:
@@ -22,9 +22,10 @@ Rules that bite:
   apply to the chosen action is hidden and is not sent to the node.
 - **`action` options are exact labels** (`Send Message`, not `send_message`).
 - **A secret field carries no value.** Leave it out of `data`: the node reads the env
-  var in the Env column itself. Declare that name in `runtime.env`; a required
-  secret left out saves with a warning (`Node: Field is required`), never an error.
-  Never paste a key into `data`.
+  var in the Env column itself. Add that name to the workflow's variables
+  (`PATCH /workflows/:id` `envVars`; the canvas mirrors it into `runtime.env`)
+  so it has a value in the Worker; a required secret left out saves with a warning
+  (`Node: Field is required`), never an error. Never paste a key into `data`.
 - **`version` must be one the instance has installed.** `GET /nodes` lists them;
   a save against an uninstalled version is refused.
 - **Some fields are picky in a way the type does not show.** Slack `channel` is a

@@ -386,7 +386,7 @@ export async function runGraph(env: Env, event: { payload: any }) {
 }
 ```
 
-The host is the in-request one: a step's body runs right there, in the request, with `ctx.attempt`, the node's retries (`retryLimit` counts retries after the first attempt, as on Cloudflare; delay and backoff between them) and its per-attempt timeout — but nothing is persisted, and **nothing retries or times out unless the node sets it** (a durable workflow step retries by default; a request cannot wait minutes). The host caps what a node can ask for: at most 10 attempts, and at most 30 seconds for any one backoff pause or attempt timeout. A timed-out attempt is abandoned, not aborted: with retries, the next attempt may run while it still does, so a body that is not idempotent should not combine the two. The body's `return` is the step's value; a later step that names it receives it as an input, and the node's **Return this value** switch (`data.export`) puts it in the response (below). A step's code is handed no `step` object, in a function as in a workflow: it already runs inside a step, and a step does not start another (Cloudflare's rules of Workflows: avoid nested steps). Code that calls `step.do`, `step.sleep`, `step.sleepUntil` or `step.waitForEvent`, as a module or inline, is refused on save (`400 Invalid IR`, on the step) and on deploy or test start, with ``\`step.do\` cannot be called from a step’s code: a step does not start another step. Move it into its own node.`` A module saved with the older `({ env, event, inputs, step, ctx })` signature still runs (its `step` is `undefined`) and loses the parameter on its next save. The names the generated body binds or uses — `flow`, `step`, `env`, `event`, `ctx`, `inputs`, `runGraph`, `workflow`, `_results`, `_round`, `err`, the runtime's own exports — and the runtime's globals (`fetch`, `console`, `crypto`, `Date`, `Response`, `JSON`, `URL`, …) are reserved: a node called one of them gets a `_node` suffix in generated code. A step marked `inline` is the exception: its code is pasted raw into `runGraph`, owns the surrounding scope, and has no retries or timeout. A `return` in it (outside a function it defines) leaves the function it lands in, so it is allowed only where nothing runs after it: the last step of the run, which gives the output, or the last of a parallel's path. Anywhere else, and straight in a loop's body (a parallel's path inside a loop is still a path), a save answers `400 Invalid IR` naming the step, Check lists it and a deploy answers `400`, with `Inline step "<name>" returns while more is still to run: …`. In a Function it may not return the response while any node has **Return this value** on.
+The host is the in-request one: a step's body runs right there, in the request, with `ctx.attempt`, the node's retries (`retryLimit` counts retries after the first attempt, as on Cloudflare; delay and backoff between them) and its per-attempt timeout — but nothing is persisted. A step retries by default as in a workflow (2 retries, 5 seconds apart, exponential) unless the node sets `retryLimit` (`0` disables retries), and times out only when the node sets `timeout`. The host caps what a node can ask for: at most 10 attempts, and at most 30 seconds for any one backoff pause or attempt timeout. A timed-out attempt is abandoned, not aborted: with retries, the next attempt may run while it still does, so a body that is not idempotent should not combine the two. The body's `return` is the step's value; a later step that names it receives it as an input, and the node's **Return this value** switch (`data.export`) puts it in the response (below). A step's code is handed no `step` object, in a function as in a workflow: it already runs inside a step, and a step does not start another (Cloudflare's rules of Workflows: avoid nested steps). Code that calls `step.do`, `step.sleep`, `step.sleepUntil` or `step.waitForEvent`, as a module or inline, is refused on save (`400 Invalid IR`, on the step) and on deploy or test start, with ``\`step.do\` cannot be called from a step’s code: a step does not start another step. Move it into its own node.`` A module saved with the older `({ env, event, inputs, step, ctx })` signature still runs (its `step` is `undefined`) and loses the parameter on its next save. The names the generated body binds or uses — `flow`, `step`, `env`, `event`, `ctx`, `inputs`, `runGraph`, `workflow`, `_results`, `_round`, `err`, the runtime's own exports — and the runtime's globals (`fetch`, `console`, `crypto`, `Date`, `Response`, `JSON`, `URL`, …) are reserved: a node called one of them gets a `_node` suffix in generated code. A step marked `inline` is the exception: its code is pasted raw into `runGraph`, owns the surrounding scope, and has no retries or timeout. A `return` in it (outside a function it defines) leaves the function it lands in, so it is allowed only where nothing runs after it: the last step of the run, which gives the output, or the last of a parallel's path. Anywhere else, and straight in a loop's body (a parallel's path inside a loop is still a path), a save answers `400 Invalid IR` naming the step, Check lists it and a deploy answers `400`, with `Inline step "<name>" returns while more is still to run: …`. In a Function it may not return the response while any node has **Return this value** on.
 
 `GET /source` therefore lists a function's `steps/*.ts` modules and `awaitstep/runtime.ts` beside `worker.ts`, and its `manifest.steps` names each top-level node and each step inside a container, with `filePath` for every step module. Other node kinds (`http_request`, `sub_script`, custom nodes, containers) run in a function without a step boundary, as before.
 
@@ -1364,8 +1364,13 @@ are not the workflow's to write.
 
 ### `GET /workflows/:workflowId/source`
 
-Generate the deployable source for a version and return it read-only;
-nothing is persisted. Env vars only need to be declared, not set: a workflow whose secrets are
+Generate the provider-neutral presentation source for a version and return it
+read-only; nothing is persisted. It is the portable graph, its modules and the
+project files, without the provider entry or platform adapters, so it can omit
+`#awaitstep/cloudflare`, the workflow helper exports and provider-derived
+`requirements` that the deploy bundle has; its import diagnostics can therefore
+differ from `POST /source/check`, which checks the deployable bundle. Env vars
+only need to be declared, not set: a workflow whose secrets are
 still missing can be viewed and edited, and the deploy is what refuses
 until they resolve. A read does attempt the resolution and reports what it
 could not satisfy as an `env` diagnostic — names only, never values — so
@@ -1544,8 +1549,10 @@ curl -X POST "$API/workflows/$WF/source/check" -H "Authorization: Bearer $KEY"
 `checked` lists what actually ran, in order. It never contains a type
 check — there isn't one yet, and an agent should not have to guess that.
 `diagnostics` uses the same shape and the same `source` values as
-`GET /source` (table above). `requirements` is the same list `GET /source`
-returns, so an agent can tell a workflow needs Cloudflare before trying a
+`GET /source` (table above). `requirements` includes the provider's own
+requirements as well as the shared ones, so it can name bindings declared in
+the provider profile or accessors that the `GET /source` presentation bundle
+does not list; it tells an agent the workflow needs Cloudflare before trying a
 deploy.
 
 **A broken workflow is an answer, not an error.** A cycle, a file that will
@@ -2263,9 +2270,10 @@ legacy one), with any `config` sent with it laid over that, all on these
 defaults, so a setting none of them names deploys as the default says. A workflow deployed before this default changed has
 `workersDev: true` stored and keeps it until it is turned off.
 
-`deployedWith[].callable` says whether AwaitStep can call a function there (its
-`workers.dev` URL; a route's or custom domain's address isn't called from the
-server). The worker's URL itself is never in a response.
+`deployedWith[].callable` says whether AwaitStep can call a function there at
+its deployment URL (a custom domain, a route's URL or its `workers.dev`
+address, as the provider judges it). The worker's URL itself is never in a
+response.
 
 **Permission:** `workflows:read`
 
@@ -2714,9 +2722,10 @@ answer (first 64 KB) as its `output`. A failed call tells the function's watcher
 as a failed run does. Requests sent straight to the function's URL don't pass
 through AwaitStep and aren't recorded.
 
-Only the function's own `https://<name>.workers.dev` address is called — a
-route or custom-domain URL answers `400`
-`{ "error": "Only a workers.dev URL can be called from here." }`. Redirects are answered as they come, never followed. The call gives up
+The function is called at the URL its deployment has: a custom domain, else a
+route's URL, else its `https://<name>.workers.dev` address. A deployment with
+no URL answers `400` `{ "error": "This deployment has no URL to call" }`.
+Redirects are answered as they come, never followed. The call gives up
 after 30 s and reads at most 100 KB of the answer (`truncated: true` past that).
 The body is capped at 100 KB (`422`). Calls share the per-user write limit
 (30 a minute, `429` past it), as triggers do.

@@ -167,7 +167,8 @@ All of these are Publish Check errors, so an imported document fails on them:
   are warnings in the editor and a refusal at deploy and `source/check`. A
   field whose `showWhen` condition does not hold is hidden, so it never counts
   as missing, and its value is not sent to the node. A secret field is left out
-  of `data` and declared in `runtime.env`.
+  of `data`; its env var is one of the workflow's variables (mirrored in
+  `runtime.env`).
 - A select holds one of its exact options. Any other value (`send_message`
   for `Send Message`) hides the fields that depend on it, so it is a warning in
   the editor and at deploy ("Action isn't one of its options").
