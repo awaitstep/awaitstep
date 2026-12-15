@@ -25,6 +25,7 @@ import { configSchedules, scheduleCrons, schedulesProblem } from './codegen/sche
 import type {
   BindingProfile,
   EnvBinding,
+  GeneratedFile,
   FunctionCallRequest,
   RunFlushRequest,
   FunctionCallResult,
@@ -36,6 +37,10 @@ import { callFunction, isCallableUrl } from './call-function.js'
 import { flushRun } from './run-flush.js'
 import { deployedWorkerUrl } from './deploy/worker-url.js'
 import { compileBundle } from './compile-bundle.js'
+import {
+  CLOUDFLARE_PRIMITIVES_IMPORT,
+  cloudflarePrimitivesModuleFile,
+} from './codegen/runtime-module.js'
 import {
   bindingEnvClashes,
   cloudflareEnvBindings,
@@ -404,6 +409,17 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
   bindingEnvConflicts(ir: ArtifactIR, envNames: readonly string[]): string[] {
     return bindingEnvClashes(ir, envNames)
+  }
+
+  providerModules(sources: readonly string[]): GeneratedFile[] {
+    const imported = sources.some((source) =>
+      importSpecifiers(withoutComments(source)).some(
+        (specifier) =>
+          specifier === CLOUDFLARE_PRIMITIVES_IMPORT ||
+          specifier.startsWith(`${CLOUDFLARE_PRIMITIVES_IMPORT}/`),
+      ),
+    )
+    return imported ? [cloudflarePrimitivesModuleFile()] : []
   }
 
   /**

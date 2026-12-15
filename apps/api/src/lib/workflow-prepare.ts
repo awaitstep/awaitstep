@@ -666,6 +666,17 @@ export async function prepareWorkflow(
     }
   }
 
+  // The neutral bundle Code shows lacks the provider's own modules
+  // (`#awaitstep/cloudflare`): without them its imports read as unresolved.
+  if (input.presentation) {
+    const present = new Set(bundle.files.map((file) => file.path))
+    const sources = [...bundle.files, ...(ir.runtime?.files ?? [])].map((file) => file.source)
+    const extra = (adapter.providerModules?.(sources) ?? []).filter(
+      (file) => !present.has(file.path),
+    )
+    if (extra.length > 0) bundle = { ...bundle, files: [...bundle.files, ...extra] }
+  }
+
   // The modules folded in travel with the bundle, so every deployer maps
   // exactly those as `#modules/<slug>`, never a workflow file under modules/.
   if (libraryFold.moduleSlugs.length > 0) {
