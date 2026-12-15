@@ -54,6 +54,10 @@ function baseCompilerOptions() {
     // `imports` resolve, extensionless relative imports resolve.
     moduleResolution: 100,
     resolveJsonModule: true,
+    // JSON project files are laid in as `<name>.d.json.ts` declarations
+    // (project-libs.ts); a `.json` import resolves to that declaration only
+    // when TypeScript's arbitrary-extension check is on (otherwise TS6263).
+    allowArbitraryExtensions: true,
     allowJs: true,
     checkJs: false,
     strict: false,
