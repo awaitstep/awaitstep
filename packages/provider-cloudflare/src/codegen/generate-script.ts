@@ -19,6 +19,7 @@ import {
   computeVarNames,
   contentHash,
   FUNCTION_MODULE_PATH,
+  UNIVERSAL_ENV_PATH,
   createGenerationContext,
   importSpecifiers,
   indent,
@@ -345,6 +346,9 @@ function generateScriptInternal(
   }
 
   const allEnvNames = new Set(envVarNames ?? [])
+  // runtime.env declarations include names only a handler reads; handlers are
+  // not in the graph's code scan.
+  for (const declaration of ir.runtime?.env ?? []) allEnvNames.add(declaration.name)
   for (const name of collectEnvRefNames(ir.nodes)) {
     allEnvNames.add(name)
   }
@@ -554,6 +558,11 @@ ${contextLines}${declStatement}${runGraphBody}${returnStatement}
   const cleanedModuleCode = collapseBlankLines(moduleCode).trim()
   const moduleCodeBlock = cleanedModuleCode.length > 0 ? '\n' + cleanedModuleCode + '\n' : ''
   const envBlock = envFields.length > 0 ? `\n${envFields.join('\n')}\n` : ''
+  // The trigger module and handler scaffolds import `Env` from
+  // `#awaitstep/env`; a Function's deploy bundle needs that module too.
+  const envSource = `// Generated from the workflow's declared env vars and bindings.
+export interface Env {${envBlock}}
+`
 
   // Build the export default object — fetch handler is omitted entirely for
   // queue-only workers; queue handler is omitted when no @queue annotations.
@@ -695,6 +704,7 @@ export { default } from "#awaitstep/entry";
     worker: workerSource,
     files: [
       { path: FUNCTION_MODULE_PATH, source: functionSource, role: 'module' },
+      { path: UNIVERSAL_ENV_PATH, source: envSource, role: 'module' },
       { path: 'awaitstep/entry.ts', source: entrySource, role: 'module' },
       ...(hasSubCalls
         ? [platformModuleFile(retentionLiteral(retention), '#awaitstep/function')]

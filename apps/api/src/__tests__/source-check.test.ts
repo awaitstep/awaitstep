@@ -294,6 +294,19 @@ describe('POST /api/workflows/:workflowId/source/check', () => {
       expect(body.ok).toBe(true)
     })
 
+    it('resolves the Env import in a Function with a Trigger node', async () => {
+      setWorkflowKind('wf-1', 'script')
+      await saveVersion({
+        ...validIR,
+        kind: 'script',
+        trigger: { inputs: [], http: { method: 'POST' } },
+      })
+      const { status, body } = await check()
+      expect(status).toBe(200)
+      expect(body.ok).toBe(true)
+      expect(body.diagnostics.filter((d) => d.source === 'import')).toEqual([])
+    })
+
     it('answers ok:false with the no-saved-version finding, not a refusal, when there is no version yet', async () => {
       const { status, body } = await check()
       expect(status).toBe(200)
