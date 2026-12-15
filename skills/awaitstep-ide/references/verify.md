@@ -32,7 +32,7 @@ delete, or a pair of files that are only valid together.
 curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/source/check$SCOPE" -H "$AUTH"
 ```
 
-- `diagnostics[].source` names `ir`, `library`, `provider`, `env`, `compile` or
+- `diagnostics[].source` names `ir`, `library`, `node`, `provider`, `env`, `compile` or
   `import`; `path` names the file where one applies.
 - `ok: false` is a `200` answer, not a server error.
 - `checked` says what ran. There is no type check; do not claim one
