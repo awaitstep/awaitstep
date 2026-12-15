@@ -199,8 +199,8 @@ artifact is a plain Worker and drop the trigger.
 `"apiKey": "sk-live-..."` in the IR is a key in the version history forever.
 
 **Instead:** leave the field out; the definition names the env var
-(`RESEND_API_KEY`), and the artifact declares it in `runtime.env`. A required
-secret left out warns, it does not block.
+(`RESEND_API_KEY`), and the workflow has a variable of that name (declared in
+`runtime.env`). A required secret left out warns, it does not block.
 
 ### `data.retryLimit` on a registry node
 

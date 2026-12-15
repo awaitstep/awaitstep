@@ -99,6 +99,7 @@ describe('project files in generated bundles', () => {
     expect(scriptBundle.files.map((f) => `${f.role}:${f.path}`)).toEqual([
       'entry:worker.ts',
       'module:awaitstep/function.ts',
+      'module:awaitstep/env.ts',
       'module:awaitstep/entry.ts',
       'module:steps/fetch.ts',
       'module:awaitstep/runtime.ts',

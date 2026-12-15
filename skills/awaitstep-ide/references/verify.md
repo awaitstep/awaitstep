@@ -35,7 +35,11 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/source/check$SCOPE" -H "$AUTH
 - `diagnostics[].source` names `ir`, `library`, `provider`, `env`, `compile` or
   `import`; `path` names the file where one applies.
 - `ok: false` is a `200` answer, not a server error.
-- `checked` says what ran. There is no type check; do not claim one.
+- `checked` says what ran. There is no type check; do not claim one
+  (`references/type-checking.md`).
+- `GET /source` is the presentation bundle; it can omit provider modules and
+  helper exports the deploy bundle has, so its import diagnostics can differ
+  from the check. Trust `source/check`.
 
 ## 4. Test session
 
@@ -58,6 +62,11 @@ live one is handed back (`reused: true`) only while it runs the current code,
 and replaced otherwise. What the run returned and logged is in
 the trigger's answer and the stream; the workflow skill's verify reference
 (step 2) lists the stream's events.
+
+The test trigger is always a `POST` with a JSON body and only
+`Content-Type: application/json`: it cannot set other headers or a method. A
+handler that requires an auth header answers `401`/`403` there, so check that
+path separately or deploy. One trigger a second per user; faster answers `429`.
 
 ## 5. Deploy — only when asked
 

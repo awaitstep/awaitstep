@@ -6,8 +6,8 @@ title: Agent skills
 
 AwaitStep ships a pack of [Agent Skills](https://agentskills.io) that teaches a
 coding agent to build and change AwaitStep artifacts through the REST API: durable
-workflows, Functions (`kind: "script"`), Library modules, custom nodes, and the
-project files behind Code mode.
+workflows, their Cloudflare bindings, Functions (`kind: "script"`), Library
+modules, custom nodes, and the project files behind Code mode.
 
 The pack is for **your** coding agent — Claude Code, Cursor, Codex or any other
 client that reads `SKILL.md`. It is not an in-product chat assistant.
@@ -25,6 +25,7 @@ guided rebuild.
 | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | [awaitstep](https://docs.awaitstep.dev/skills/awaitstep/SKILL.md)                           | Start here: instance setup, API key scopes, read-before-write rules, which skill to use |
 | [awaitstep-workflows](https://docs.awaitstep.dev/skills/awaitstep-workflows/SKILL.md)       | Durable workflows: build, test, deploy, schedule, control runs, roll back, take down    |
+| [awaitstep-bindings](https://docs.awaitstep.dev/skills/awaitstep-bindings/SKILL.md)         | Cloudflare KV, D1, R2, queues and other bindings: declare, map and read as `env.NAME`   |
 | [awaitstep-functions](https://docs.awaitstep.dev/skills/awaitstep-functions/SKILL.md)       | A Function (`kind: "script"`): HTTP-only, request-scoped; calls are recorded as runs    |
 | [awaitstep-modules](https://docs.awaitstep.dev/skills/awaitstep-modules/SKILL.md)           | Reusable Library code imported as `#modules/<slug>`                                     |
 | [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md) | A reusable palette node: `node.json`, a template, versions and placement                |
@@ -61,6 +62,7 @@ Every skill is plain Markdown:
 
 - [awaitstep](https://docs.awaitstep.dev/skills/awaitstep/SKILL.md)
 - [awaitstep-workflows](https://docs.awaitstep.dev/skills/awaitstep-workflows/SKILL.md)
+- [awaitstep-bindings](https://docs.awaitstep.dev/skills/awaitstep-bindings/SKILL.md)
 - [awaitstep-functions](https://docs.awaitstep.dev/skills/awaitstep-functions/SKILL.md)
 - [awaitstep-modules](https://docs.awaitstep.dev/skills/awaitstep-modules/SKILL.md)
 - [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md)

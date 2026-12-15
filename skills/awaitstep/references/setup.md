@@ -93,6 +93,7 @@ catalogs are bare arrays; see `errors.md`). `limit` is
 | Global                   | 200 requests/minute per IP                                                             |
 | Writes                   | 30/minute per user                                                                     |
 | Deploys                  | 10/minute per user                                                                     |
+| Test-session triggers    | 1/second per user; refused triggers do not count                                       |
 | Project files            | from `GET /workflows/:id/project` (`limits.maxFiles`, `maxFileBytes`, `maxTotalBytes`) |
 | Library items per owner  | 200                                                                                    |
 | Library versions kept    | 3                                                                                      |

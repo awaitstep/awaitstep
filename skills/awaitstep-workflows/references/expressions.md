@@ -50,6 +50,10 @@ and `crypto.randomUUID()` are refused in them; compute those in a step.
 - `event`, `env` and `trigger` are always in scope. `event.payload` is the
   trigger body. The reliable way to pass trigger data downstream is a step that
   returns the fields you need, then reference that step.
+- Expressions are resolved for references, not type-checked: `event.payload`
+  has no inferred fields here. For typed trigger data, write a step whose
+  `event` is typed with the generated `Inputs` from `#awaitstep/trigger` (or a
+  local payload type), narrow it, and return the fields downstream.
 - Only upstream nodes appear in autocomplete.
 
 ## What it becomes

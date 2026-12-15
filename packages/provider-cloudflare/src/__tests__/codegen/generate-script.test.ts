@@ -685,6 +685,7 @@ describe('generateScript', () => {
     expect(bundle.files.map((f) => f.path)).toEqual([
       'worker.ts',
       'awaitstep/function.ts',
+      'awaitstep/env.ts',
       'awaitstep/entry.ts',
     ])
     expect(bundle.manifest?.steps).toEqual([{ nodeId: 'pick', varName: 'Pick' }])
@@ -778,6 +779,22 @@ describe('generateScript', () => {
       envVarNames: ['STRIPE_KEY'],
     })
     expect(code).toMatch(/interface Env \{[\s\S]*STRIPE_KEY: string;[\s\S]*\}/)
+  })
+
+  it('declares runtime.env names even when no node reads them', () => {
+    const ir = makeScript([stepNode('s', 'return 1;')])
+    ir.runtime = { env: [{ name: 'HANDLER_TOKEN', secret: true }] }
+    expect(generateScript(ir)).toMatch(/interface Env \{[\s\S]*HANDLER_TOKEN: string;[\s\S]*\}/)
+  })
+
+  it('emits the Env module a function with a Trigger node imports', () => {
+    const ir = makeScript([stepNode('s', 'return 1;')])
+    ir.trigger = { inputs: [], http: { method: 'POST' } }
+    const bundle = generateScriptBundle(ir)
+    expect(bundle.files.map((f) => f.path)).toContain('awaitstep/env.ts')
+    expect(bundle.files.find((f) => f.path === 'awaitstep/trigger.ts')?.source).toContain(
+      'from "#awaitstep/env"',
+    )
   })
 
   it('omits the WORKFLOW self-binding', () => {

@@ -193,7 +193,10 @@ The body is sent on as-is and exposed as `event.payload`; the response is the
 Function's own (by default `Response.json(graph)` of exported nodes, unless the
 handler overrides it). The run id is in `X-AwaitStep-Run-Id`. Deploying needs a
 Cloudflare connection; Functions are Cloudflare-only today. The Worker URL is
-never returned by the API, and a route has no callable `workers.dev` address.
+never returned by the API. For a browser, deploy with a public URL (`workersDev`
+is on by default; set `customDomains` or `routes` in the deploy config) and
+call that URL directly — `/run` needs an API key and takes at most 100 KB; see
+`references/verify.md`.
 
 ## Import a Function from a file
 
@@ -252,11 +255,13 @@ rules plus the ones above.
   legacy `EXPORT_` name prefix) the response is `{}`.
 - **No `POST /trigger`.** That route is session-only (`403` for a key); call
   `POST /run/:workflowId` for a recorded invocation.
-- **No durable retry across requests.** A retry inside a step lasts one
-  request; anything longer needs a workflow.
+- **No durable retry across requests.** A step has at most 10 attempts and
+  each pause or timeout is cut to 30 s; `retryLimit: 0` disables retries.
+  Anything longer needs a workflow (`references/script-ir.md`).
 - **Do not edit generated files.** The handler is a project file; the graph
   modules are generated.
 
-Read `references/script-ir.md` for the type split and export rules, and
-`references/verify.md` for the request/response walkthrough. The complete
+Read `references/script-ir.md` for the type split and export rules,
+`references/verify.md` for the request/response walkthrough and
+`references/porting-a-worker.md` when porting an existing Worker. The complete
 example is `references/examples/http-function.json`.

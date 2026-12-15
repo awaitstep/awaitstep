@@ -64,6 +64,17 @@ describe('interface Env collection', () => {
     expect(code).toContain('(env.MY_KEY ?? "none")')
   })
 
+  it('declares runtime.env names even when no node reads them', () => {
+    const ir: WorkflowIR = {
+      metadata: { name: 'EnvRuntime', version: 1, createdAt: '', updatedAt: '' },
+      entryNodeId: 's1',
+      nodes: [node('s1', { code: 'return 1' })],
+      edges: [],
+      runtime: { env: [{ name: 'HANDLER_TOKEN', secret: true }] },
+    }
+    expect(programOf(ir)).toContain('HANDLER_TOKEN: string;')
+  })
+
   it('declares quoted Env fields for non-identifier names', () => {
     const ir: WorkflowIR = {
       metadata: { name: 'EnvQuoted', version: 1, createdAt: '', updatedAt: '' },

@@ -350,7 +350,17 @@ export function validateCallBindings(ir: ArtifactIR): ValidationError[] {
  */
 export function validateBindingDeclarations(ir: WorkflowIR): ValidationError[] {
   const errors: ValidationError[] = []
+  const kinds = new Map<string, string>()
   for (const declaration of ir.runtime?.resources ?? []) {
+    const declaredKind = kinds.get(declaration.name)
+    if (declaredKind !== undefined && declaredKind !== declaration.kind) {
+      errors.push({
+        path: 'runtime.resources',
+        message: `Resource "${declaration.name}" is declared as ${declaredKind} and as ${declaration.kind}; a binding name has one kind`,
+      })
+    } else if (declaredKind === undefined) {
+      kinds.set(declaration.name, declaration.kind)
+    }
     if (!BINDING_NAME_PATTERN.test(declaration.name)) {
       errors.push({
         path: 'runtime.resources',

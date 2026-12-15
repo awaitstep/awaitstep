@@ -246,7 +246,11 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
   levels. A pattern holds up to 500 characters, and a trigger's patterns up
   to 1000 in all. A value checked against a pattern holds up to 1000
   characters; one check matches up to 10000 in all.
-  An optional input sent as `null` counts as not sent and gets its default.
+  `null` counts as not sent at every depth: an optional or defaulted field
+  inside an `object` or an `items` element included, and it gets its default or
+  is absent. Undeclared keys are dropped at every object level whose `fields`
+  are declared. A trigger with no inputs passes the payload through untouched;
+  an `object` input with no `fields` keeps any keys.
 - A trigger needs `http` or at least one schedule; save refuses one with
   neither. A workflow that needs no trigger leaves `trigger` out.
 - With `http`, the deployed URL takes that one method. POST, PUT and PATCH read
@@ -265,7 +269,10 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
   deploy. Each schedule's `params` must pass the inputs.
 - The generated `awaitstep/trigger.ts` (read-only) exports `type Inputs`,
   `readInputs(request)`, `runTrigger(env, params)`, `runInputs(params)` and the
-  default handler.
+  default handler. Import `type Inputs` to type `event.payload` in a step: a
+  workflow step takes `event: WorkflowEvent<Inputs>` (from `#awaitstep/runtime`),
+  a function step `event: { payload: Inputs }`. It types the trigger payload,
+  not the step's `inputs`.
 - A workflow checks every run's payload against the inputs in a first durable
   step, `Check inputs`, defaults filled in, however the run starts: a Call Workflow node,
   `env.WORKFLOW.create` in a handler, the API. A payload that breaks them fails
@@ -286,6 +293,16 @@ The canvas writes only what it owns:
 ```
 
 `runtime.env` declares **names and secrecy only**; values live in the dashboard.
+It mirrors the workflow's own variables (the `envVars` column; the canvas writes
+it on save). Add a handler-only variable to the workflow's variables with
+`PATCH /workflows/:id` (`envVars`; see the
+[variables reference](https://docs.awaitstep.dev/skills/awaitstep/references/variables.md))
+so it has a value in the Worker; a name added only to `runtime.env` gets an
+`Env` field but no value and is replaced when the variables are saved. The
+generated `Env` includes every workflow variable, every `runtime.env` name and
+the declared bindings, even when only a handler reads one; env reads in handler
+or project files are not otherwise scanned. The editor type-checks this
+interface; `source/check` does not.
 `runtime.resources` declares provider resources by name; physical IDs belong to
 the deployment connection.
 

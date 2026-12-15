@@ -100,6 +100,17 @@ describe('generateUniversalWorkflowBundle', () => {
     expect(env).not.toMatch(/KVNamespace|D1Database|R2Bucket|Fetcher|Workflow/)
   })
 
+  it('declares runtime.env names even when no node reads them', () => {
+    const bundle = generateUniversalWorkflowBundle(
+      ir([node('s1', 'step', 'Call API', { code: 'return 1' })], {
+        runtime: { env: [{ name: 'HANDLER_TOKEN', secret: true }] },
+      }),
+    )
+
+    const env = bundle.files.find((file) => file.path === UNIVERSAL_ENV_PATH)!.source
+    expect(env).toContain('HANDLER_TOKEN: string;')
+  })
+
   it('keeps the portable step syntax for branches and parallel paths', () => {
     const code = generateUniversalWorkflow(
       ir(

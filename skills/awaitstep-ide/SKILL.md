@@ -106,6 +106,11 @@ deploy is refused (`422`).
 Library code is `#modules/<slug>`; it is read-only here. See
 `awaitstep-modules`.
 
+The generated modules you may import (`#awaitstep/runtime`,
+`#awaitstep/workflow` or `#awaitstep/function`, `#awaitstep/trigger`,
+`#awaitstep/inputs`, `#awaitstep/env`, `#awaitstep/cloudflare`) are listed in
+`references/generated-modules.md`.
+
 ## 4. Handlers
 
 The handler module is what starts the work; the trigger configuration (cron,
@@ -147,6 +152,9 @@ See `references/handlers.md` for the scaffolds and contexts.
   workspace so generated modules and Workers types stay in the program; those
   editor settings are not taken from the file.
 - Do not add a `#modules` key to `imports`; the deploy writes the import map.
+- Type checking is the editor's, not the API's: `source/check` has no type
+  check. The compiler options, the `tsconfig` switches it honours and what the
+  editor sees are in `references/type-checking.md`.
 
 ## 6. Step sources are not files
 
@@ -188,6 +196,10 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/source/check$SCOPE" -H "$AUTH
 No type check is included. To test candidates before writing, send
 `{ "files": [{ "path": …, "source": … }] }`; nothing is stored.
 
+`GET /source` is a presentation bundle and can omit provider modules or helper
+exports the deploy includes; when it and `source/check` disagree, the check is
+authoritative (`references/generated-modules.md`).
+
 Then a test session and deploy, as in `awaitstep-workflows`. A deploy needs a
 connection; ask first.
 
@@ -205,5 +217,7 @@ connection; ask first.
 - **No imports outside the project.** Relative escapes are refused.
 
 Read `references/files.md` for the path rules, `references/handlers.md` for the
-handler contracts, `references/step-sources.md` for the `steps/` view, and
+handler contracts, `references/step-sources.md` for the `steps/` view,
+`references/type-checking.md` for the editor's type program,
+`references/generated-modules.md` for the `#awaitstep/*` list, and
 `references/verify.md` for the check/test/deploy flow.
