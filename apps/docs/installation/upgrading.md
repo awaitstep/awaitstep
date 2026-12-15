@@ -68,7 +68,7 @@ The database changes between 1.x and 2.x run once at startup and can't be undone
 
 ## Choosing a version
 
-The compose file names the image tag. Check the [GitHub Container Registry](https://github.com/awaitstep/awaitstep/pkgs/container/awaitstep) for the tags that exist.
+The compose file names the image tag. [GitHub Releases](https://github.com/awaitstep/awaitstep/releases) shows the current stable and pre-release versions, and the [GitHub Container Registry](https://github.com/awaitstep/awaitstep/pkgs/container/awaitstep) lists the tags that exist.
 
 | Tag                                          | Moves to                                            |
 | -------------------------------------------- | --------------------------------------------------- |
