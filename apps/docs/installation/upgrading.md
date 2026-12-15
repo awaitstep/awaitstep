@@ -92,6 +92,26 @@ With `latest`, the command under [Pull and recreate](#pull-and-recreate) is the 
 docker compose pull && docker compose up -d
 ```
 
+## Verifying an image
+
+Images are signed with [cosign](https://docs.sigstore.dev/cosign/) without a long-lived key when the Docker Publish workflow builds them, and each carries build provenance and an SBOM. The signatures use the cosign v3 bundle format, so use cosign 3.1.1 or later. To check that an image was published by this repository's workflow:
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/awaitstep/awaitstep/.github/workflows/docker-publish.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/awaitstep/awaitstep:latest
+```
+
+Use `@refs/heads/dev` in the identity for an alpha image. The stable image is the beta image the release was tested as, so the signature made for the beta verifies the stable tag too. To read the provenance and SBOM attached to an image:
+
+```bash
+docker buildx imagetools inspect ghcr.io/awaitstep/awaitstep:latest --format '{{ json .Provenance }}'
+docker buildx imagetools inspect ghcr.io/awaitstep/awaitstep:latest --format '{{ json .SBOM }}'
+```
+
+Images published before these checks were added do not carry them.
+
 ## Rollback
 
 If the new version has a problem, set `image:` in the compose file to the image you noted before upgrading, or the tag you had pinned, and run the same command.
