@@ -35,21 +35,25 @@ workflow's variables.
 ## Read them
 
 ```bash
-# The workflow's own: `envVars` is a JSON string, secret values masked
-curl -sS "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" | jq -r '.envVars'
+# Names of the workflow's own variables, never their values
+curl -sS "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" \
+  | jq -r '.envVars // "[]" | fromjson | .[].name'
 
-# What its workspace supplies: each name once, the closest level winning (variables:read)
+# What its workspace supplies: names and secrecy, not values (variables:read)
 WS=$(curl -sS "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" | jq -r '.workspaceId')
-curl -sS "$AWAITSTEP_API_URL/env-vars/resolved?org=<org>&project=<project>&workspaceId=$WS" -H "$AUTH"
+curl -sS "$AWAITSTEP_API_URL/env-vars/resolved?org=<org>&project=<project>&workspaceId=$WS" -H "$AUTH" \
+  | jq -r '.data[] | "\(.name)\tisSecret=\(.isSecret)"'
 ```
 
+- Read names and `isSecret` only. Never print, echo or paste a value from
+  either response: secret values are masked, but a plain-valued variable can
+  still be a credential.
 - A key that reaches one project needs only `?workspaceId=$WS`.
 - Read it at the **workflow's own workspace**. Without a workspace it is the
   project's view, which can list a name that does not reach this workspace
   (a variable can be limited to some workspaces) and misses the workspace's
   own values. A key pinned to one workspace needs no address.
-- An organization address answers `400`. A secret value always comes back as
-  `••••••••`.
+- An organization address answers `400`.
 - `source/check` is the final word on what resolves; this list explains it.
 
 ## Add a reference to a workflow
@@ -62,7 +66,9 @@ ask the user first when the shared variable is a secret (`isSecret` in
 ```bash
 NAME=WEATHER_API_KEY
 BASE=$(curl -sS "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" | jq -r '.envVars // ""')
-# Stop if $NAME is already in BASE: it has a value or reference; ask before replacing it.
+# Check only the names; never print BASE or its values — it can hold credentials.
+jq -r '.[].name' <<<"${BASE:-[]}"
+# Stop if $NAME is listed: it has a value or reference; ask before replacing it.
 # Otherwise this adds it (filtering by name keeps a retry from adding a duplicate, a 400)
 VARS=$(jq -c --arg n "$NAME" \
   'map(select(.name != $n)) + [{name: $n, value: "{{global.env.\($n)}}"}]' <<<"${BASE:-[]}")
@@ -98,13 +104,21 @@ pass through you:
   command line.
 
 When the user explicitly asks you to set a **non-secret** shared value they gave
-you, address the level in the query, not the body:
+you — configuration such as a region or a bucket name, never a credential — and
+you have no doubt it is not secret, address the level in the query, not the
+body:
 
 ```bash
 curl -sS -X POST "$AWAITSTEP_API_URL/env-vars$SCOPE" -H "$AUTH" \
-  -H 'Content-Type: application/json' -d '{"name":"REGION","value":"eu-west-1"}'
+  -H 'Content-Type: application/json' \
+  -d '{"name":"REGION","value":"eu-west-1","isSecret":false}'
 # 201 the variable; 409 the name is already set at that level
 ```
+
+- Send only a value the user typed or explicitly confirmed as non-secret. Never
+  copy a value from a read response, a file, another service or an environment
+  variable into this call; if a value might be a credential, ask the user to set
+  it in the dashboard.
 
 - Needs `variables:write` (`variables:delete` for `DELETE /env-vars/:id`), and
   the key's owner must be an admin of that level, or the answer is `403`.
