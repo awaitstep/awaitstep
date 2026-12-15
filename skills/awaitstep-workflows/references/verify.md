@@ -79,6 +79,22 @@ curl -sS -X DELETE "$AWAITSTEP_API_URL/test-sessions/$SESSION$SCOPE" -H "$AUTH"
   path separately or deploy.
 - One trigger a second per user; faster answers `429` "Too many requests. Try
   again within a second." Only triggers that went through count.
+- **A workflow with schedules and no HTTP entry is not started by a trigger.**
+  The trigger calls the `fetch` handler, which answers `404` while the Trigger
+  node's HTTP is off. Start the session's schedules instead (`workflows:run`):
+
+  ```bash
+  curl -sS -X POST "$AWAITSTEP_API_URL/test-sessions/$SESSION/schedules$SCOPE" -H "$AUTH"
+  # { "session": { …, "schedules": { "running": true, "upcoming": ["…"] } } }
+  curl -sS -X DELETE "$AWAITSTEP_API_URL/test-sessions/$SESSION/schedules$SCOPE" -H "$AUTH"
+  ```
+
+  The session then fires each schedule at its cron time, with its params, as a
+  deploy would; `upcoming` lists the next fires and the request has no body.
+  `409` means the session's code has no schedule, or none fires while a session
+  can live; `501` that its runner cannot run schedules (`capabilities.schedules`
+  is `false`). Each fire runs the real code: ask first, as for a trigger.
+
 - The stream is Server-Sent Events and stays open; give curl `--max-time`.
   - `logs`: `{ entries, cursor }`, the runtime's console output, so a
     `console.log` in a step shows here. The runtime also logs a `GET / 200`

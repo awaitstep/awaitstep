@@ -40,6 +40,8 @@ Set `trigger.schedules` and save a version like any other change:
 - What runs on each tick is `handlers/scheduled.ts` when the project has one
   (its `cron` tells the schedules apart); otherwise each tick starts a run with
   the schedule's `params`.
+- To watch a schedule fire before a deploy, start the test session's schedules
+  (`verify.md`). A test trigger does not start a workflow whose HTTP entry is off.
 
 ## Runs
 
