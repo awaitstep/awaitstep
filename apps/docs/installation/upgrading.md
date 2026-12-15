@@ -70,8 +70,14 @@ The database changes between 1.x and 2.x run once at startup and can't be undone
 
 The compose file names the image tag. Check the [GitHub Container Registry](https://github.com/awaitstep/awaitstep/pkgs/container/awaitstep) for the tags that exist.
 
-- `latest` follows stable releases only. A beta is never `latest`.
-- Pinning an exact tag, such as `ghcr.io/awaitstep/awaitstep:2.0.0`, keeps upgrades under your control: nothing changes until you edit the tag.
+| Tag                                          | Moves to                                            |
+| -------------------------------------------- | --------------------------------------------------- |
+| `latest`, `stable`                           | The newest production release, for example `1.1.14` |
+| `beta`                                       | The newest beta, for example `2.0.0-beta.3`         |
+| `alpha`                                      | The newest alpha                                    |
+| An exact version, for example `2.0.0-beta.3` | Never moves                                         |
+
+`latest` and `stable` are the production channel; a beta or alpha never becomes `latest`. `beta` and `alpha` move as new prereleases are published, so pin an exact version when you need the image to stay put.
 
 ```yaml
 # docker-compose.yml

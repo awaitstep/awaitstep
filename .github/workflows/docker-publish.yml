@@ -79,6 +79,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Version tags never move. Channel tags do: latest and stable are the
+      # production promotion from main, beta is a beta release from main, and
+      # alpha is an alpha release from dev. Other prereleases get only their
+      # version tag.
       - name: Compute Docker tags
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -87,6 +91,9 @@ jobs:
           tags: |
             type=raw,value=${{ inputs.version }}
             type=raw,value=latest,enable=${{ !contains(inputs.version, '-') && inputs.promoted == true && github.ref == 'refs/heads/main' }}
+            type=raw,value=stable,enable=${{ !contains(inputs.version, '-') && inputs.promoted == true && github.ref == 'refs/heads/main' }}
+            type=raw,value=beta,enable=${{ contains(inputs.version, '-beta.') && github.ref == 'refs/heads/main' }}
+            type=raw,value=alpha,enable=${{ contains(inputs.version, '-alpha.') && github.ref == 'refs/heads/dev' }}
 
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
