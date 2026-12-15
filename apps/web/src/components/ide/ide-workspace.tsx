@@ -9,7 +9,7 @@ import { useMinWidth } from '../../hooks/use-min-width'
 import { useProjectFiles } from '../../hooks/use-project-files'
 import { useSearchActions } from '../../hooks/use-search-actions'
 import { useSwitchView } from '../../hooks/use-switch-view'
-import { missingLibraryNode, type MissingNode } from '../../lib/ide/missing-node'
+import { missingNode as findMissingNode, type MissingNode } from '../../lib/ide/missing-node'
 import { useWorkspaceActions } from '../../hooks/use-workspace-actions'
 import { useWorkspaceData } from '../../hooks/use-workspace-data'
 import { useWorkspaceDraftSync, useWorkspaceLifecycle } from '../../hooks/use-workspace-lifecycle'
@@ -90,7 +90,7 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
   const missingNode = useMemo(
     () =>
       source === undefined
-        ? missingLibraryNode(sourceQuery.error, data.savedVersion?.doc.nodes)
+        ? findMissingNode(sourceQuery.error, data.savedVersion?.doc.nodes)
         : null,
     [source, sourceQuery.error, data.savedVersion],
   )
@@ -100,7 +100,9 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
       // Pinned only for a history version: a pinned current version opens
       // read-only once a newer one exists.
       const version = data.isHistorical ? versionParam : undefined
-      void switchView('canvas', { version, node: node.nodeId })
+      // A marketplace node opens the marketplace over the canvas to install it.
+      const open = node.kind === 'registry' ? ('marketplace' as const) : undefined
+      void switchView('canvas', { version, node: node.nodeId, open })
     },
     [switchView, versionParam, data.isHistorical],
   )

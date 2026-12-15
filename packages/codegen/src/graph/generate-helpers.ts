@@ -182,9 +182,12 @@ function templateNodeCode(
       return generateCustomNode(node, template, ctx, mode, options)
     }
   }
+  // Named, so the editor can select the node: an uninstalled marketplace
+  // node, or one installed with no code for this provider, ends up here.
   throw new GenerateInputError(
-    `Codegen not yet implemented for node type: ${node.type}`,
-    'provider',
+    `Codegen not yet implemented for node type: ${node.type} (node “${node.name}”)`,
+    'node',
+    { nodeId: node.id },
   )
 }
 
