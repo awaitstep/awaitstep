@@ -70,8 +70,14 @@ The database changes between 1.x and 2.x run once at startup and can't be undone
 
 The compose file names the image tag. Check the [GitHub Container Registry](https://github.com/awaitstep/awaitstep/pkgs/container/awaitstep) for the tags that exist.
 
-- `latest` follows stable releases only. A beta is never `latest`.
-- Pinning an exact tag, such as `ghcr.io/awaitstep/awaitstep:2.0.0`, keeps upgrades under your control: nothing changes until you edit the tag.
+| Tag                                          | Moves to                                            |
+| -------------------------------------------- | --------------------------------------------------- |
+| `latest`, `stable`                           | The newest production release, for example `1.1.14` |
+| `beta`                                       | The newest beta, for example `2.0.0-beta.3`         |
+| `alpha`                                      | The newest alpha                                    |
+| An exact version, for example `2.0.0-beta.3` | Never moves                                         |
+
+`latest` and `stable` are the production channel; a beta or alpha never becomes `latest`. `beta` and `alpha` move as new prereleases are published, so pin an exact version when you need the image to stay put.
 
 ```yaml
 # docker-compose.yml
@@ -85,6 +91,26 @@ With `latest`, the command under [Pull and recreate](#pull-and-recreate) is the 
 ```bash
 docker compose pull && docker compose up -d
 ```
+
+## Verifying an image
+
+Images are signed with [cosign](https://docs.sigstore.dev/cosign/) without a long-lived key when the Docker Publish workflow builds them, and each carries build provenance and an SBOM. The signatures use the cosign v3 bundle format, so use cosign 3.1.1 or later. To check that an image was published by this repository's workflow:
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/awaitstep/awaitstep/.github/workflows/docker-publish.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/awaitstep/awaitstep:latest
+```
+
+Use `@refs/heads/dev` in the identity for an alpha image. The stable image is the beta image the release was tested as, so the signature made for the beta verifies the stable tag too. To read the provenance and SBOM attached to an image:
+
+```bash
+docker buildx imagetools inspect ghcr.io/awaitstep/awaitstep:latest --format '{{ json .Provenance }}'
+docker buildx imagetools inspect ghcr.io/awaitstep/awaitstep:latest --format '{{ json .SBOM }}'
+```
+
+Images published before these checks were added do not carry them.
 
 ## Rollback
 

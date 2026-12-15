@@ -119,8 +119,12 @@ async function mount() {
       </EditorScopeProvider>
     </QueryClientProvider>,
   )
-  await waitFor(() => expect(useWorkflowStore.getState().graphHash).toBe('g2'))
-  await screen.findByTestId('conflict')
+  // The toolbar sits behind lazy modules; a busy CI runner can take more than testing-library's
+  // default second to show it.
+  await waitFor(() => expect(useWorkflowStore.getState().graphHash).toBe('g2'), {
+    timeout: 5000,
+  })
+  await screen.findByTestId('conflict', undefined, { timeout: 5000 })
 }
 
 /** A refused canvas save: Code has moved the workflow to v3/g3 meanwhile. */
@@ -133,8 +137,8 @@ async function refuse() {
   await waitFor(() => expect(screen.getByTestId('conflict')).toHaveTextContent('true'))
 }
 
-// The view loads React Flow lazily. Loading it here keeps that out of the first case's one-second
-// wait for the toolbar, which a busy CI runner overran.
+// The view loads React Flow lazily. Loading it here keeps that out of the first case's wait for
+// the toolbar, which can be slow on a busy CI runner.
 beforeAll(async () => {
   await import('@xyflow/react')
 })

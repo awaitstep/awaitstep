@@ -22,6 +22,7 @@
         "packages/node-cli/package.json",
         "packages/provider-cloudflare/package.json",
         "packages/theme/package.json",
+        "packages/storage/package.json",
         "packages/release-notes/package.json"
       ]
     }
