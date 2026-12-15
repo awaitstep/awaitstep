@@ -24,6 +24,7 @@ import {
 import { configSchedules, scheduleCrons, schedulesProblem } from './codegen/schedules.js'
 import type {
   BindingProfile,
+  EnvBinding,
   FunctionCallRequest,
   RunFlushRequest,
   FunctionCallResult,
@@ -35,6 +36,12 @@ import { callFunction, isCallableUrl } from './call-function.js'
 import { flushRun } from './run-flush.js'
 import { deployedWorkerUrl } from './deploy/worker-url.js'
 import { compileBundle } from './compile-bundle.js'
+import {
+  bindingEnvClashes,
+  cloudflareEnvBindings,
+  isReservedBindingName,
+  withoutGuessedVariables,
+} from './binding-env.js'
 import { generateScriptBundle, generateWorkflowBundle } from './codegen/generate.js'
 import {
   describeProvider,
@@ -265,9 +272,27 @@ function cloudflareBindingConflicts(ir: ArtifactIR): ValidationError[] {
     (ir.runtime?.resources ?? []).map((resource) => [resource.name, resource.kind]),
   )
   const errors: ValidationError[] = []
+  // A declaration or an accessor call that would bind a reserved name is
+  // refused; reading AwaitStep's own workflow binding
+  // (`workflow(env, 'WORKFLOW')`) binds nothing and stays allowed.
+  const reserved = new Set<string>()
+  const refuseReserved = (name: string, where: { path?: string; nodeId?: string } = {}) => {
+    if (!isReservedBindingName(name) || reserved.has(name)) return
+    reserved.add(name)
+    errors.push({
+      path: where.path ?? `runtime.resources.${name}`,
+      message: `Binding "${name}" uses a name AwaitStep keeps for itself (WORKFLOW and names starting with AWAITSTEP_); rename it`,
+      ...(where.nodeId && { nodeId: where.nodeId }),
+    })
+  }
+  for (const name of declared.keys()) refuseReserved(name)
   const seen = new Map<string, string>(declared)
   for (const source of cloudflareProfileSources(ir)) {
     const extracted = extractCloudflareSource(source.source)
+    for (const binding of extracted.profile?.bindings ?? []) refuseReserved(binding.name, source)
+    for (const binding of extracted.usage) {
+      if (binding.kind !== 'workflow') refuseReserved(binding.name, source)
+    }
     for (const binding of [...(extracted.profile?.bindings ?? []), ...extracted.usage]) {
       const kind = seen.get(binding.name)
       if (kind && kind !== binding.kind) {
@@ -371,6 +396,14 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     if (!isObservabilityDefault(config.observability, this.deployLogging)) return config
     const { observability: _default, ...own } = config
     return own
+  }
+
+  envBindings(ir: ArtifactIR): EnvBinding[] {
+    return cloudflareEnvBindings(ir)
+  }
+
+  bindingEnvConflicts(ir: ArtifactIR, envNames: readonly string[]): string[] {
+    return bindingEnvClashes(ir, envNames)
   }
 
   /**
@@ -663,7 +696,10 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const kind: 'workflow' | 'script' = ir?.kind === 'script' ? 'script' : 'workflow'
     let resolvedBindings: BindingRequirement[] | undefined
     if (ir) {
-      const detected = detectBindings(ir as unknown as WorkflowIR)
+      const detected = withoutGuessedVariables(
+        detectBindings(ir as unknown as WorkflowIR),
+        Object.keys(config.envVars ?? {}),
+      )
       const mappings =
         (config.options?.['deploymentConfig'] as CloudflareDeploymentConfig | undefined)
           ?.bindings ?? {}
@@ -677,6 +713,9 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
           d1: 'D1 database',
           hyperdrive: 'Hyperdrive config',
         }
+        // Variables and bindings share the Worker's one `env`. Prepare
+        // refuses this first; a caller deploying without it still gets it.
+        missing.push(...bindingEnvClashes(ir, Object.keys(config.envVars ?? {})))
         for (const b of detected) {
           const mapping = mappings[b.name]
           if (!mapping) continue

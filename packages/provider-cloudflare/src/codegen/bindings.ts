@@ -276,10 +276,10 @@ function calledName(node: { type: string; data: Record<string, unknown> }): stri
 }
 
 /** The deployed workflow's own binding: no call may take it. */
-const SELF_BINDING = 'WORKFLOW'
+export const SELF_BINDING = 'WORKFLOW'
 
 /** AwaitStep's own names (its run tracker, report variables, the bindings it derives for picked targets). */
-const RESERVED_PREFIX = 'AWAITSTEP_'
+export const RESERVED_PREFIX = 'AWAITSTEP_'
 
 /**
  * Every call node's Env binding: one there must be (a typed class or Worker

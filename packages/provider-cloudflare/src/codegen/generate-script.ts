@@ -385,7 +385,7 @@ function generateScriptInternal(
   const bindingNames = new Set<string>(structuralBindings)
   for (const b of detectedBindings) {
     if (structuralBindings.has(b.name)) continue
-    const cfType = CF_ENV_TYPE[b.type]
+    const cfType = Object.hasOwn(CF_ENV_TYPE, b.type) ? CF_ENV_TYPE[b.type] : null
     if (cfType) {
       envFields.push(`  ${envFieldName(b.name)}: ${cfType};`)
       bindingNames.add(b.name)
