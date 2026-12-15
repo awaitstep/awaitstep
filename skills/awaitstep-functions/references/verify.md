@@ -16,7 +16,9 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/source/check$SCOPE" -H "$AUTH
 ```
 
 Read `ok`, `checked` and each diagnostic. A missing export is not a diagnostic:
-the response will simply not carry that key.
+the response will simply not carry that key. `checked` has no type check;
+`GET /source` is the presentation bundle and can omit provider modules or
+helper exports the deploy has, so when the two disagree trust `source/check`.
 
 ## 3. Test session
 
@@ -39,6 +41,12 @@ The trigger body is `{ "payload": … }`; the handler sees it as
 response, so `body` holds the exported values. That answer is the result; a
 test call never appears under `/runs`. The default handler POSTs only; a GET
 returns `200` with an empty body.
+
+The test trigger is always a `POST` with a JSON body and only
+`Content-Type: application/json`: it cannot set other headers or a method. A
+handler that requires an auth header answers `401`/`403` there, so check that
+path separately or deploy. One trigger a second per user; faster answers `429`.
+Console output is in the stream's `logs` events (`GET /test-sessions/$SESSION/stream`).
 
 Start the session again after a save or a file write: the live one is handed
 back (`reused: true`) only while it runs the current code, and replaced
@@ -74,17 +82,27 @@ curl -sS -X POST "$AWAITSTEP_API_URL/run/$WF" -H "$AUTH" \
   `undefined` (the default handler catches the parse failure).
 - The response is your handler's; the default is
   `Response.json(graph)` of exported nodes.
-- A thrown step becomes `{ "message": "…" }` with status `500` in the default
-  handler.
-- A deploy with only a route has no `workers.dev` address to call, so `/run`
-  answers `400`; a route or custom domain is public and calls there are not
-  recorded. The Worker URL is never returned by the API.
+- A thrown step becomes `{ "message": "…" }` with status `500` in the seeded
+  default handler; the Trigger node's `httpTrigger` answers `{ "error": "…" }`
+  instead (invalid inputs `{ "error", "fields" }` with `422`).
+- `/run` requires an API key with `workflows:run`; the body must be under
+  100 KB.
+- A Function is called at its deploy's URL: a custom domain, else a route's
+  URL, else its `workers.dev` address (`workersDev` is on by default). `/run`
+  answers `400` when the deployment has no URL; the URL is never returned by the
+  API. A route or custom domain is public, and calls made there directly are
+  not recorded.
+- To give a Function a URL of its own before deploying, set `customDomains` or
+  `routes` in the deploy config (`PUT /workflows/$WF/deploy-config/$CONNECTION`,
+  needs `workflows:deploy`). A browser should call that URL, not `/run` (never
+  ship an API key); the handler owns CORS headers and `OPTIONS`.
 - `POST /workflows/:id/trigger` is session-only and refuses a key with `403`.
 
 ## What passing means
 
 - `source/check` found no structural, import, provider or environment problem.
-  It is not a type check.
+  It is not a type check; the editor's type check is separate (see the IDE
+  skill's type-checking reference).
 - A test session returned a response; check the body, not just the status.
 - A deploy said `success: true`; the Worker answers at the reported name.
 

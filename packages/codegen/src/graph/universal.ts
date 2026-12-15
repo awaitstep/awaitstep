@@ -272,6 +272,9 @@ function generateEnvSource(
   classDefinitions: Map<string, string>,
 ): string {
   const names = new Set(envVarNames)
+  // A declaration in runtime.env is an env var of the workflow even when only
+  // a handler module reads it, and handlers are not in the graph's code scan.
+  for (const declaration of ir.runtime?.env ?? []) names.add(declaration.name)
   for (const name of collectEnvRefNames(ir.nodes)) names.add(name)
   const envVarPattern = /\benv\.([A-Z][A-Z0-9_]*)/g
   for (const definition of classDefinitions.values()) {

@@ -35,6 +35,42 @@ There is no `step`: the code already runs inside a step. Calling `step.do`,
 `step.sleep`, `step.sleepUntil` or `step.waitForEvent` is refused on save; give
 each its own node.
 
+## Typing the contract
+
+The editor type-checks this module; `source/check`, deploy and a test session do
+not (see the IDE skill's
+[type checking](https://docs.awaitstep.dev/skills/awaitstep-ide/references/type-checking.md)).
+
+- `env: Env` is the generated ambient interface (the workflow's variables,
+  `runtime.env` declarations and bindings). No import is needed; the deploy
+  strips the type.
+- With a Trigger node, import `type { Inputs } from '#awaitstep/trigger'` and
+  type `event` as `WorkflowEvent<Inputs>` (from `#awaitstep/runtime`). Without
+  one, `event.payload` has no generated type: declare your own payload type or
+  narrow `unknown` before reading fields.
+- `inputs` has no generated per-step type. Declare the upstream and container
+  values the module reads, e.g. `inputs: { fetch_order: { id: string; total: number } }`;
+  the generated call passes the names the module reads.
+- `ctx` is always `{ attempt: number }`.
+
+```ts
+import type { Inputs } from '#awaitstep/trigger'
+import type { WorkflowEvent } from '#awaitstep/runtime'
+
+export default async function send_invoice({
+  env,
+  event,
+  inputs,
+}: {
+  env: Env
+  event: WorkflowEvent<Inputs>
+  inputs: { fetch_order: { id: string; total: number } }
+}) {
+  const orderId = event.payload.orderId
+  // ...
+}
+```
+
 The function must be **named exactly the step's variable name**. That name is
 derived from the node's display `name`:
 
@@ -203,9 +239,16 @@ import { score } from '#modules/lead-scoring'
 ```
 
 `#app/` is the workflow project; `#modules/` is the Library. Imports are hoisted
-into the generated worker. Do not use `fs`, `path`, `process`, `Buffer`, or
-anything else Node-only. Use `fetch`, `crypto`, `URL`, `Response`, `TextEncoder`
-and the other Web APIs.
+into the generated worker. Prefer `fetch`, `crypto`, `URL`, `Response`,
+`TextEncoder` and the other Web APIs. Cloudflare enables `nodejs_compat`, so
+some `node:*` modules can work there, but another provider may not provide them;
+do not rely on `fs`, `eval` or `new Function`.
+
+The generated modules — `#awaitstep/runtime`, `#awaitstep/workflow`,
+`#awaitstep/function`, `#awaitstep/trigger`, `#awaitstep/inputs`,
+`#awaitstep/env` and `#awaitstep/cloudflare` — and their exports are listed in
+the IDE skill's
+[generated modules reference](https://docs.awaitstep.dev/skills/awaitstep-ide/references/generated-modules.md).
 
 ## Retries, timeouts and exports
 

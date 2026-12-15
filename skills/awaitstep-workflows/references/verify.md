@@ -27,6 +27,10 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/source/check$SCOPE" -H "$AUTH
 - `source` names the layer: `ir` (the graph), `library` (a module or custom
   node), `provider` (the target), `env` (declared variables/resources),
   `compile` (codegen), `import` (project files).
+- `GET /source` is the provider-neutral presentation bundle: it can omit
+  provider modules/helpers and provider-derived `requirements` that the deploy
+  bundle has. When its diagnostics disagree with this check, the check is
+  authoritative (`awaitstep-ide`'s generated-modules reference lists the modules).
 
 To test edits before writing them, send candidates; they are judged together in
 memory and discarded:
@@ -69,6 +73,12 @@ curl -sS -X DELETE "$AWAITSTEP_API_URL/test-sessions/$SESSION$SCOPE" -H "$AUTH"
 - The trigger body is `{ "payload": … }`; it becomes `event.payload`. The
   answer wraps the handler's reply: for a workflow, `body.instanceId` names the
   run.
+- The trigger is always a `POST` with a JSON body and only
+  `Content-Type: application/json`: it cannot set other headers or a method. A
+  handler that requires an auth header answers `401`/`403` here, so check that
+  path separately or deploy.
+- One trigger a second per user; faster answers `429` "Too many requests. Try
+  again within a second." Only triggers that went through count.
 - The stream is Server-Sent Events and stays open; give curl `--max-time`.
   - `logs`: `{ entries, cursor }`, the runtime's console output, so a
     `console.log` in a step shows here. The runtime also logs a `GET / 200`
@@ -176,6 +186,11 @@ The body is the run's params, capped at 100 KB, and becomes `event.payload`.
 `?account=<connection id>` names the account; without it, the newest live
 deploy's. Every call is recorded as a run. `POST /workflows/$WF/trigger` is
 session-only and answers `403` for an API key.
+
+A deployed run's `console.*` output is not on the run API: it goes to the
+Worker's Cloudflare logs. The deploy's observability settings decide whether
+Cloudflare keeps them (AwaitStep's default records logs but does not persist
+them). The run API and page show the steps, their outputs and their errors.
 
 ## What to report
 

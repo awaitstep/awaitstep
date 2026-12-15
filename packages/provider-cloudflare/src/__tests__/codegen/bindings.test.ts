@@ -332,6 +332,18 @@ describe('validateBindingDeclarations', () => {
     expect(errors).toHaveLength(1)
     expect(errors[0].message).toContain('unknown kind')
   })
+
+  it('rejects one binding name declared with two kinds', () => {
+    const errors = validateBindingDeclarations(
+      ir([
+        { name: 'KV_USERS', kind: 'kv' },
+        { name: 'KV_USERS', kind: 'd1' },
+      ]),
+    )
+    expect(errors).toHaveLength(1)
+    expect(errors[0].message).toContain('KV_USERS')
+    expect(errors[0].message).toContain('one kind')
+  })
 })
 
 describe('workerNameToBinding', () => {

@@ -98,8 +98,25 @@ place imports. Do not import `#app/worker` from a handler; that creates a cycle.
   `inputs` (one literal or `{{ }}` expression per input) is sent as the body
   in place of `body`; see `sub_workflow` in the workflows skill's node data.
 - **Retry scope is one request.** `retryLimit`/`timeout` still apply to a step,
-  but the request is the whole lifetime.
+  but the request is the whole lifetime. The in-request host caps a step at 10
+  attempts in all, and each backoff pause or per-attempt timeout at 30 seconds
+  (`INLINE_MAX_ATTEMPTS`, `INLINE_MAX_WAIT_MS` in `#awaitstep/runtime`). The
+  default is 2 retries, 5 seconds apart, exponential; `retryLimit: 0` on the
+  node turns retries off.
 - **Cloudflare only.** Deploying a Function needs the Cloudflare adapter.
+
+## Typing the step contract
+
+The editor type-checks; `source/check`, deploy and a test session do not (see the
+IDE skill's
+[type checking](https://docs.awaitstep.dev/skills/awaitstep-ide/references/type-checking.md)).
+`env: Env` is the generated ambient interface. With a Trigger node, import
+`type { Inputs } from '#awaitstep/trigger'` and type `event` as
+`{ payload: Inputs }`; without it `event.payload` is the raw body — declare a
+type or narrow `unknown` before reading fields. `inputs` has no generated
+per-step type: declare the fields the module reads. The workflow skill's
+[step-code reference](https://docs.awaitstep.dev/skills/awaitstep-workflows/references/step-code.md)
+has the pattern.
 
 ## Saving
 

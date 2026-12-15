@@ -28,6 +28,15 @@ a handler that answers itself. An entry that calls none of these answers
 instead of the node: the check (`POST /source/check`) warns that the node's
 settings don't apply.
 
+Handlers type their context as `FetchContext<Env>`, `QueueContext<Env>` or
+`ScheduledContext<Env>` (`#awaitstep/runtime`). `Env` is the generated workflow
+interface: its variables, `runtime.env` names and bindings are in it, but env
+reads inside handler files are not scanned. A variable that only a handler reads
+must still be one of the workflow's own variables to have a value in the Worker
+(add it with `PATCH /workflows/:id` `envVars`; see the
+[variables reference](https://docs.awaitstep.dev/skills/awaitstep/references/variables.md)).
+A name added only to `runtime.env` gets an `Env` field but no value.
+
 A save that changes this answers with `triggerNotices` (see the API reference): read them
 and tell the person what changed, e.g. that a removed node sends HTTP back to the default
 handler. Adding a node keeps a `handlers/fetch.ts` you changed unless the save sends
@@ -198,6 +207,15 @@ portable and is not exposed.
   `AWAITSTEP_RETENTION` when the graph calls a sub-workflow). A cycle through `#app/worker` does not resolve.
 - **Legacy `handlers.ts` never coexists** with `handlers/`. While it exists, a
   first handler-module write is refused; convert first.
+
+## Entry response shapes
+
+The seeded default `handlers/fetch.ts` (no Trigger node) answers a thrown step
+with `{ "message": … }` and status `500`. The Trigger node's `httpTrigger`
+answers `{ "error": … }` with status `500`; invalid inputs are
+`{ "error", "fields": [{ "path", "message" }] }` with `422`, a wrong method
+`{ "error": … }` with `405`, and HTTP off `{ "error": … }` with `404`. The
+handler owns the response: write one if callers need a fixed shape.
 
 ## Legacy `handlers.ts`
 

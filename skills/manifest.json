@@ -11,6 +11,7 @@
   "skills": [
     "awaitstep",
     "awaitstep-workflows",
+    "awaitstep-bindings",
     "awaitstep-functions",
     "awaitstep-modules",
     "awaitstep-custom-nodes",

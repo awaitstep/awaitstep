@@ -294,8 +294,10 @@ function generateWorkflowInternal(
   const stepModules = portable.files
 
   // Every env name the graph reads — declared variables, `{{env.X}}`
-  // expressions, custom-node template classes and step modules.
+  // expressions, custom-node template classes and step modules — plus every
+  // name runtime.env declares, which handlers read without the graph seeing it.
   const allEnvNames = new Set(envVarNames ?? [])
+  for (const declaration of ir.runtime?.env ?? []) allEnvNames.add(declaration.name)
   for (const name of collectEnvRefNames(ir.nodes)) allEnvNames.add(name)
   const envVarPattern = /\benv\.([A-Z][A-Z0-9_]*)/g
   for (const source of [portable.source, ...stepModules.map((file) => file.source)]) {
