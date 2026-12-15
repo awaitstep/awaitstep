@@ -5,10 +5,12 @@
 Draw them on a canvas or write them in TypeScript. AwaitStep retries what fails, shows every step, and deploys the code it generates — code you can read in full.
 Use AwaitStep Cloud, or self-host the open-source edition.
 
+[![Stable](https://img.shields.io/github/v/release/awaitstep/awaitstep?display_name=tag&label=stable)](https://github.com/awaitstep/awaitstep/releases/latest)
+[![Beta](https://img.shields.io/github/v/tag/awaitstep/awaitstep?sort=semver&filter=*-beta.*&label=beta)](https://github.com/awaitstep/awaitstep/releases)
 [![License](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Deploy on Cloudflare](https://img.shields.io/badge/Deploy%20on-Cloudflare-f6821f?logo=cloudflare&logoColor=white)](https://docs.awaitstep.dev/installation/cloudflare-workers)
 
-[Website](https://awaitstep.dev) &bull; [AwaitStep Cloud](https://app.awaitstep.dev) &bull; [Self-host](https://docs.awaitstep.dev/installation/docker-compose) &bull; [Documentation](https://docs.awaitstep.dev) &bull; [REST API](https://docs.awaitstep.dev/api/rest)
+[Website](https://awaitstep.dev) &bull; [AwaitStep Cloud](https://app.awaitstep.dev) &bull; [Self-host](https://docs.awaitstep.dev/installation/docker-compose) &bull; [Documentation](https://docs.awaitstep.dev) &bull; [REST API](https://docs.awaitstep.dev/api/rest) &bull; [Releases](https://github.com/awaitstep/awaitstep/releases)
 
 </div>
 
