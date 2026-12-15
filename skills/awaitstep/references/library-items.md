@@ -4,6 +4,10 @@ These work the same for a module and a custom node. Read the item first
 (`GET /library/items/$ITEM`), and use `GET /library/items/$ITEM/usages` to see
 who depends on it.
 
+These operations change items shared by workflows in a workspace or project.
+Do them only when the user explicitly asks for that item and operation, and
+never as a cleanup step or side effect of another change.
+
 ## Rename or describe
 
 ```bash
@@ -59,7 +63,11 @@ curl -sS -X POST "$AWAITSTEP_API_URL/library/items/$ITEM/move$SCOPE" -H "$AUTH" 
 
 ## Delete
 
-Only when the user asks, naming the item. It cannot be undone.
+Only when the user explicitly asks, naming the item. This removes a module or
+custom node for every workflow in its workspace or project that uses it, and it
+cannot be undone. Read its usages first and tell the user who depends on it; the
+API refuses with `409` while a consumer remains. Never delete as a side effect
+of another task.
 
 ```bash
 curl -sS -X DELETE "$AWAITSTEP_API_URL/library/items/$ITEM$SCOPE" -H "$AUTH"
