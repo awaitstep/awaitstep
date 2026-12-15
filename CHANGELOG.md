@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.3](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.2...v2.0.0-beta.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* type declared bindings in the generated Env and refuse binding name clashes ([ce04c64](https://github.com/awaitstep/awaitstep/commit/ce04c642d64451055d8972cf77a51463beeb3fe1))
+* type declared bindings in the generated Env and refuse binding name clashes ([#376](https://github.com/awaitstep/awaitstep/issues/376)) ([55a5b90](https://github.com/awaitstep/awaitstep/commit/55a5b904028062b0ef2c0c4f479e82135779ff5b))
+
 ## [2.0.0-beta.2](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.1...v2.0.0-beta.2) (2026-12-15)
 
 
