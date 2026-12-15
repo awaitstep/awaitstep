@@ -39,7 +39,10 @@ Refused by the Publish Check (the editor):
   `http_request` have a single way on. To go two ways, use a `branch` or
   `parallel`.
 - A node's `name` and a step's `code` are not empty.
-- A registry or custom node whose type is not installed.
+- A registry or custom node whose type is not installed:
+  `Node type "<id>" isn’t installed.` Save accepts it, and `source/check` then
+  reports `Codegen not yet implemented for node type: <id>`. For a registry
+  node this is the expected state until the user installs it (`node-data.md`).
 
 ## What the generated code cannot run
 

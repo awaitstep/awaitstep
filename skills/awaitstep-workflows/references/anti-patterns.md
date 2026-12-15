@@ -218,6 +218,16 @@ fails outright.
 
 **Instead:** take the label from `registry-nodes.md` verbatim.
 
+### A hand-written step for a service the registry covers
+
+A `step` that calls Telegram's or Slack's API with `fetch` while the registry
+has a node for it: the request, its errors and its secret are now code to
+maintain, and the canvas shows a code box where a form would do. The node not
+being installed is no reason to write the step; the user installs it on review.
+
+**Instead:** place the registry node (`node-data.md`), and keep a step for what
+the node's fields cannot express, such as rounding a number for its text.
+
 ## Before you save
 
 0. Does any step read a node from another arm, or from inside an arm after the block? Only the container's own value (`parallel`) crosses.
@@ -231,3 +241,4 @@ fails outright.
 8. Is any step only reshaping values for the next node?
 9. Merge the cheap idempotent reads; keep every side effect in its own step.
 10. Is any registry secret, or a node's retry setting, in the wrong field?
+11. Does any step call a service the registry has a node for?
