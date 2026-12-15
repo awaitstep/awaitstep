@@ -360,7 +360,8 @@ Function by default.
 ### Registry and custom nodes
 
 - **Registry / marketplace node** — `type` is the definition id (for example
-  `slack`), `version` its installed version, and `data` the fields its
+  `slack`), `version` its installed version (the registry's `latest` when it is
+  not installed yet), and `data` the fields its
   `configSchema` declares. `GET /nodes` returns them; `registry-nodes.md`
   (generated from the definitions) lists each node's required fields, `action`
   options, env vars and outputs so a file can be written without a live call.
@@ -373,6 +374,29 @@ Function by default.
   `GET /workflows/:id/custom-nodes`), `version` is the latest published
   definition's version, and `data` uses its `configSchema`. See
   `awaitstep-custom-nodes`.
+
+**Use a registry node before a hand-written step.** When the registry has a
+node for the service, place it, installed or not:
+
+1. `GET /marketplace` lists every registry node with `installed`,
+   `installedVersion` and `latest` (`GET /marketplace/:nodeId` for one). Both
+   need only `workflows:read`; neither returns a node's fields.
+2. Installed: read its `configSchema` from `GET /nodes` and use
+   `installedVersion`. Not installed: take the fields from `registry-nodes.md`
+   and use `latest`.
+3. Save. A node that is not installed saves without a warning. Until it is
+   installed, `source/check` answers `ok: false` with
+   `Codegen not yet implemented for node type: <id>`, the editor shows
+   `Node type "<id>" isn’t installed.`, and nothing can be tested or deployed.
+4. Report the node's id and version for the user to install when they review
+   the workflow, and that nothing runs before that. The install is theirs: it
+   needs an organization key (`resources:write`) held by an owner or admin, and
+   it runs the node's code for the whole organization.
+5. After the install, run `source/check` again and read `GET /source`: the
+   fields were written without the live schema.
+
+Write a step that calls the service yourself only when the registry has no node
+for it, or the node has no action for the call.
 
 A custom or registry node is exportable from a Function with `export: true` and
 `exportAs`; its own config never receives those two keys.

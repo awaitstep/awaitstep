@@ -1,9 +1,10 @@
 # Registry nodes: data fields
 
 A registry (marketplace) node is placed with `type` = the node id below and
-`version` = an installed version. This table is generated from the node
-definitions; `GET /nodes` is still the live answer, and it carries the full
-`configSchema` for anything this table abbreviates.
+`version` = its installed version, or the Ver column when it is not installed yet.
+This table is generated from the node definitions; for an installed node `GET /nodes`
+is still the live answer, and it carries the full `configSchema` for anything
+this table abbreviates.
 
 Regenerate it with `node scripts/build-registry-nodes.mjs` after a node
 changes; do not edit it by hand.
@@ -26,8 +27,10 @@ Rules that bite:
   (`PATCH /workflows/:id` `envVars`; the canvas mirrors it into `runtime.env`)
   so it has a value in the Worker; a required secret left out saves with a warning
   (`Node: Field is required`), never an error. Never paste a key into `data`.
-- **`version` must be one the instance has installed.** `GET /nodes` lists them;
-  a save against an uninstalled version is refused.
+- **A node the instance has not installed still saves.** `GET /marketplace` says
+  which are installed; `source/check`, a test session and a deploy refuse the
+  workflow until the user installs the node. Place it anyway and report it
+  (`node-data.md`).
 - **Some fields are picky in a way the type does not show.** Slack `channel` is a
   channel **ID** (`C01234ABCDE`), not `#name`.
 

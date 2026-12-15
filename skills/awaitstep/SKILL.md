@@ -84,6 +84,8 @@ printed in a skill:
 - `GET /workflows/:id/project` — the file tree and the conventions that govern
   it (imports, generated paths, extensions, limits).
 - `GET /nodes` — the built-in and installed node definitions the canvas offers.
+- `GET /marketplace` — every registry node, with `installed`, `installedVersion`
+  and `latest`. `GET /nodes` lists only the ones already installed.
 - `GET /workflows/:id/custom-nodes` — the Library custom nodes this workflow can
   place, with their `custom:<itemId>` types (also needs `library:read`).
 - `GET /library/summary` or `GET /library/tree` — Library items and files.
@@ -134,6 +136,15 @@ workflow; shared values, above all secrets, are the user's to set. See
 
 Cloudflare resources (KV, D1, R2, queues, AI, …) are bindings, not variables.
 See `awaitstep-bindings`.
+
+## Registry nodes first
+
+When the work calls a service the registry has a node for (Slack, Telegram,
+Stripe, …), place that node rather than a step that calls the service's API,
+whether or not it is installed. A node that is not installed still saves; the
+user installs it when they review the workflow, and nothing can be checked,
+tested or deployed before that. Report its id and version. See
+`awaitstep-workflows/references/node-data.md`.
 
 ## Before you design
 
