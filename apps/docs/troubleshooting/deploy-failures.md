@@ -149,6 +149,18 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 **Fix:** Change **Binding** on one of them, or clear it to use the default, which never clashes. See [Call Workflow](../building-workflows/sub-workflows.md).
 
+## `Binding 'DB' has the same name as a variable or secret`
+
+**Cause:** A binding and one of the workflow's variables or secrets have the same name. Both would be read as `env.DB`, so one would hide the other.
+
+**Fix:** Rename the binding (in Bindings, `providers/cloudflare.ts` or the accessor call) or the workflow's variable. See [Binding detection](../concepts/deploy-pipeline.md#binding-detection).
+
+## `Binding "…" uses a name AwaitStep keeps for itself`
+
+**Cause:** A binding declared on the canvas or in `providers/cloudflare.ts` is named `WORKFLOW` or starts with `AWAITSTEP_` (in any case). AwaitStep binds those names on the Worker itself.
+
+**Fix:** Rename the binding.
+
 ## `This calls "X", which is the one it is in`
 
 **Cause:** A Call Workflow or Call Function node names the workflow or function it sits in, by its id or by the name it is deployed as. Each run would start another run, with nothing to stop it. A save warns about it; a deploy, a test session and a local run refuse it.

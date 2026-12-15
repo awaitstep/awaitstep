@@ -55,10 +55,24 @@ export const UNIVERSAL_WORKFLOW_PATH = 'awaitstep/workflow.ts'
 /** The generated `Env` module the workflow module imports. */
 export const UNIVERSAL_ENV_PATH = 'awaitstep/env.ts'
 
+/** A binding as the generated `Env` lists it. */
+export interface EnvBinding {
+  name: string
+  /** The TypeScript type of the binding, as the provider's runtime names it. */
+  type: string
+}
+
 export interface UniversalGenerateOptions {
   templateResolver?: TemplateResolver
   /** Env names the workflow already declares (secrets and variables). */
   envVarNames?: string[]
+  /**
+   * Bindings the workflow declares, with the type each has in `Env`
+   * (`D1Database`, …). The provider supplies them: the names come from its
+   * own declarations and the types are its runtime's. A binding wins over an
+   * env name it shares.
+   */
+  envBindings?: readonly EnvBinding[]
   /**
    * Node emitters. Defaults to the provider-neutral builtin set; a graph
    * containing a provider-only node (a sub-workflow call, a service
@@ -131,7 +145,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
   assertStepPathsFree(ir)
   // Before any graph work: past these limits it would run out of stack or memory.
   assertGenerationLimits(ir)
-  const { templateResolver, envVarNames } = options
+  const { templateResolver, envVarNames, envBindings } = options
   const generators = options.generators ?? builtinGenerators
   const workflowId = sanitizeIdentifier(ir.metadata.name)
 
@@ -203,7 +217,13 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
     if (file.role === 'module') workflowImports.push({ statement: moduleImportFor(file) })
   }
 
-  const envSource = generateEnvSource(ir, envVarNames ?? [], ctx.files, classDefinitions)
+  const envSource = generateEnvSource(
+    ir,
+    envVarNames ?? [],
+    envBindings ?? [],
+    ctx.files,
+    classDefinitions,
+  )
   const classBlock =
     classDefinitions.size > 0 ? '\n' + [...classDefinitions.values()].join('\n\n') + '\n' : ''
   const hasWait = ir.nodes.some((node) => node.type === 'wait_for_event')
@@ -264,10 +284,11 @@ ${indent(bodyLines, 4)}
   return { source: workflowSource, envSource, files: ctx.files, manifest }
 }
 
-/** The env file a universal module reads: names and bindings, no provider types. */
+/** The env file a universal module reads: env names as strings, bindings typed as the provider names them. */
 function generateEnvSource(
   ir: WorkflowIR,
   envVarNames: readonly string[],
+  envBindings: readonly EnvBinding[],
   files: readonly GeneratedFile[],
   classDefinitions: Map<string, string>,
 ): string {
@@ -284,9 +305,11 @@ function generateEnvSource(
     if (file.role !== 'module') continue
     for (const match of file.source.matchAll(envVarPattern)) names.add(match[1]!)
   }
-  const fields = [...names]
+  const types = new Map<string, string>([...names].map((name) => [name, 'string']))
+  for (const binding of envBindings) types.set(binding.name, binding.type)
+  const fields = [...types.keys()]
     .sort()
-    .map((name) => `  ${identifierField(name)}: string;`)
+    .map((name) => `  ${identifierField(name)}: ${types.get(name)};`)
     .join('\n')
   return `// Generated from the workflow's declared env vars and bindings.
 export interface Env {
@@ -364,7 +387,7 @@ function generateFunction(
   assertStepPathsFree(ir)
   // Before any graph work: past these limits it would run out of stack or memory.
   assertGenerationLimits(ir as unknown as WorkflowIR)
-  const { templateResolver, envVarNames } = options
+  const { templateResolver, envVarNames, envBindings } = options
   const generators = options.generators ?? builtinGenerators
   // A Call Workflow / Call Function node, or code calling another artifact
   // through `flow`: either way the context needs the platform adapter.
@@ -524,7 +547,13 @@ ${contextLines}${declStatement}${runGraphBody}${returnStatement}
   ])
   const classBlock =
     classDefinitions.size > 0 ? '\n' + [...classDefinitions.values()].join('\n\n') + '\n' : ''
-  const envSource = generateEnvSource(irAsWorkflow, envVarNames ?? [], ctx.files, classDefinitions)
+  const envSource = generateEnvSource(
+    irAsWorkflow,
+    envVarNames ?? [],
+    envBindings ?? [],
+    ctx.files,
+    classDefinitions,
+  )
   const source = `${functionImports.join('\n')}
 ${classBlock}
 ${runGraphBlock}

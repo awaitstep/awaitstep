@@ -109,3 +109,15 @@ export function providerTypeHintFromBindings(
 ): ProviderTypeId {
   return bindings.some((binding) => CLOUDFLARE_BINDINGS.has(binding.kind)) ? 'cloudflare' : null
 }
+
+/**
+ * Call Workflow and Call Function nodes run through Cloudflare bindings, which
+ * the generated `Env` names with Cloudflare types.
+ */
+export function providerTypeHintFromCallNodes(
+  nodes: ReadonlyArray<{ type: string }>,
+): ProviderTypeId {
+  return nodes.some((node) => node.type === 'sub_workflow' || node.type === 'sub_script')
+    ? 'cloudflare'
+    : null
+}

@@ -246,3 +246,9 @@ export { CloudflareApiError, goneFrom } from './api-error.js'
 export { detachDroppedQueueConsumers, detachedQueueNote } from './queue-consumers.js'
 export type { QueueConsumerApi } from './queue-consumers.js'
 export { CLOUDFLARE_PERMISSIONS, DEFAULT_CLOUDFLARE_OAUTH_SCOPES } from './oauth-permissions.js'
+export {
+  bindingEnvClashes,
+  cloudflareEnvBindings,
+  isReservedBindingName,
+  withoutGuessedVariables,
+} from './binding-env.js'

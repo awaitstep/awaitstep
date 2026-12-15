@@ -79,7 +79,11 @@ curl -sS -X PUT "$AWAITSTEP_API_URL/workflows/$WF/files/providers/cloudflare.ts$
 The profile is read statically: it takes object literals only. A binding name
 is a JavaScript identifier (letters, digits and underscores, not starting with a
 digit). The profile parser also accepts `$`; `runtime.resources` rejects it, so
-use letters, digits and underscores in a name. `id`/`resourceId` in a profile is refused — account-specific IDs belong
+use letters, digits and underscores in a name. `WORKFLOW` and names starting
+with `AWAITSTEP_` are kept for AwaitStep: a declaration with one is refused.
+Bindings, variables and secrets all land on one `env`, so a binding cannot
+share its name with one of the workflow's variables or secrets: a check
+reports the pair, and a deploy or test session refuses it. `id`/`resourceId` in a profile is refused — account-specific IDs belong
 in the connection mapping in step 3. Only `r2` (`bucket`), `queue` (`queue`),
 `vectorize` (`index`) and `service` (`service`) take a resource name there; the
 other kinds take `kind` only. A `workflow` binding cannot be declared: a Call

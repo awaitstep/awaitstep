@@ -582,6 +582,12 @@ export async function prepareWorkflow(
     // variables, never values.
     diagnostics.push({ source: 'env', message: envResult.error })
   }
+  // A binding and a variable of one name would both be `env.<name>`.
+  const envClashes = adapter.bindingEnvConflicts?.(ir, Object.keys(envResult.envVars ?? {})) ?? []
+  if (envClashes.length > 0) {
+    if (!lenient) return { error: envClashes.join('; '), status: 400 }
+    for (const message of envClashes) diagnostics.push({ source: 'env', message })
+  }
 
   // Source resolution: the bundle is always generated from the IR. Config
   // artifacts (wrangler.json, bindings) derive from IR declarations at
@@ -624,10 +630,12 @@ export async function prepareWorkflow(
         ? generateUniversalFunctionBundle(ir, {
             templateResolver: nodeRegistry.templateResolver,
             envVarNames: Object.keys(envResult.envVars ?? {}),
+            envBindings: adapter.envBindings?.(ir),
           })
         : generateUniversalWorkflowBundle(ir, {
             templateResolver: nodeRegistry.templateResolver,
             envVarNames: Object.keys(envResult.envVars ?? {}),
+            envBindings: adapter.envBindings?.(ir),
           })
       : adapter.generate(ir, generateConfig)
   } catch (err) {

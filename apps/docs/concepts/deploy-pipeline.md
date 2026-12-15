@@ -72,6 +72,8 @@ A KV namespace, D1 database or Hyperdrive config also needs a resource ID. Map e
 
 If a binding has no resource ID, the deploy fails after `DETECTING_BINDINGS`, and the error names the binding: "map the KV namespace in Bindings or set 'KV_USERS_BINDING_ID'".
 
+Bindings, variables and secrets share the Worker's one `env`, so a declared binding cannot have the same name as one of the workflow's variables or secrets. A check reports it, and a deploy, test session or local run refuses it, naming both: "Binding 'DB' has the same name as a variable or secret — rename one". `WORKFLOW` and names starting with `AWAITSTEP_` are kept for AwaitStep: declaring a binding with one is refused, though code may read them.
+
 ## SSE stream
 
 The deploy page calls `POST /workflows/:workflowId/deploy-stream`. The response is a stream of named events with three kinds:

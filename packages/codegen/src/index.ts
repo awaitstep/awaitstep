@@ -318,7 +318,7 @@ export {
   UNIVERSAL_ENV_PATH,
   UNIVERSAL_WORKFLOW_PATH,
 } from './graph/universal.js'
-export type { UniversalGenerateOptions } from './graph/universal.js'
+export type { EnvBinding, UniversalGenerateOptions } from './graph/universal.js'
 
 export {
   generateUniversalFunction,

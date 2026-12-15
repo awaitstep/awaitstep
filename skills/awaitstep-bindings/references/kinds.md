@@ -65,3 +65,22 @@ adds "or set 'KV_USERS_BINDING_ID'"). A profile usage that disagrees with its
 declaration reports `Binding "KV_USERS" is declared as kv but used as d1`. A
 declaration in `runtime.resources` that disagrees with a profile reports
 `Binding "KV_USERS" is declared as kv but the provider profile uses d1`.
+
+A binding declared (in `runtime.resources` or a profile) as `WORKFLOW` or
+starting with `AWAITSTEP_`, in any case, reports `Binding
+"AWAITSTEP_DB" uses a name AwaitStep keeps for itself (WORKFLOW and names
+starting with AWAITSTEP_); rename it`. Code may still read those names. A declared binding that
+shares its name with one of the workflow's variables or secrets is reported
+by `source/check`, and a deploy, test session or local run refuses it with "Binding 'DB' has the same name as a
+variable or secret — rename one, both are read as env.DB". A name only the
+legacy `env.` prefix scan found is not checked: when one of the workflow's
+variables has that name it is the variable, and no binding is made for it.
+
+## Types in Code
+
+The generated `#awaitstep/env` module lists each declared binding with its
+Worker type (`DB: D1Database;`, `KV_USERS: KVNamespace;`), plus `WORKFLOW` and
+each Call Workflow or Call Function binding, so handler code
+typed with `Env` from it can call `d1(context.env, 'DB')`. A name only the
+legacy `env.` prefix scan finds stays a `string` there. A binding added but
+not yet saved appears there after Save.
