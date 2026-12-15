@@ -109,6 +109,9 @@ const providerConfig: ProviderConfig = {
   options: { workflowId: 'test-workflow', workflowName: 'test-workflow' },
 }
 
+const PROFILE_DB =
+  "import { defineCloudflare } from '#awaitstep/cloudflare'\nexport default defineCloudflare({ bindings: { DB: { kind: 'd1' } } })"
+
 describe('CloudflareWorkflowsAdapter', () => {
   const adapter = new CloudflareWorkflowsAdapter({ deployer: mockDeployer })
 
@@ -150,6 +153,75 @@ describe('CloudflareWorkflowsAdapter', () => {
           'Binding "SHARED" is declared as d1 but the provider profile uses kv',
         )
       }
+    })
+
+    it.each([
+      [
+        'a canvas declaration',
+        { resources: [{ name: 'WORKFLOW', kind: 'kv', provider: 'cloudflare' }] },
+        'WORKFLOW',
+      ],
+      [
+        'a provider profile',
+        {
+          files: [
+            {
+              path: 'providers/cloudflare.ts',
+              source:
+                "import { defineCloudflare } from '#awaitstep/cloudflare'\nexport default defineCloudflare({ bindings: { AWAITSTEP_DB: { kind: 'd1' } } })",
+            },
+          ],
+        },
+        'AWAITSTEP_DB',
+      ],
+      [
+        'a lower-case declaration',
+        { resources: [{ name: 'awaitstep_db', kind: 'd1', provider: 'cloudflare' }] },
+        'awaitstep_db',
+      ],
+    ])('refuses a reserved binding name in %s', (_where, runtime, name) => {
+      const result = adapter.validate({ ...simpleIR, runtime } as WorkflowIR)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.errors.map((e) => e.message).join('\n')).toContain(
+          `Binding "${name}" uses a name`,
+        )
+      }
+    })
+
+    it('refuses an accessor call that would bind a reserved name', () => {
+      const result = adapter.validate({
+        ...simpleIR,
+        nodes: [
+          {
+            ...simpleIR.nodes[0]!,
+            data: {
+              code: "import { kv } from '#awaitstep/cloudflare'; return kv(env, 'AWAITSTEP_RUN_TRACKER')",
+            },
+          },
+        ],
+      })
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.errors.map((e) => e.message).join('\n')).toContain(
+          'Binding "AWAITSTEP_RUN_TRACKER" uses a name',
+        )
+      }
+    })
+
+    it("lets code read AwaitStep's own workflow binding", () => {
+      const result = adapter.validate({
+        ...simpleIR,
+        nodes: [
+          {
+            ...simpleIR.nodes[0]!,
+            data: {
+              code: "import { workflow } from '#awaitstep/cloudflare'; return workflow(env, 'WORKFLOW')",
+            },
+          },
+        ],
+      })
+      expect(result.ok).toBe(true)
     })
 
     it('rejects invalid IR', () => {
@@ -559,6 +631,66 @@ describe('CloudflareWorkflowsAdapter', () => {
       expect(result.success).toBe(false)
       expect(result.error).toContain('KV_CACHE')
       expect(result.error).toContain('not mapped')
+    })
+
+    it.each([
+      [
+        'a canvas declaration',
+        {},
+        { resources: [{ name: 'DB', kind: 'd1', provider: 'cloudflare' }] },
+      ],
+      [
+        'a provider profile',
+        {},
+        { files: [{ path: 'providers/cloudflare.ts', source: PROFILE_DB }] },
+      ],
+      [
+        'an accessor call',
+        { code: "import { d1 } from '#awaitstep/cloudflare'; return d1(env, 'DB')" },
+        {},
+      ],
+    ])(
+      'refuses a binding from %s that shares its name with a variable',
+      async (_where, data, runtime) => {
+        const bindingIR = {
+          ...simpleIR,
+          nodes: [{ ...simpleIR.nodes[0]!, data: { ...simpleIR.nodes[0]!.data, ...data } }],
+          runtime,
+        } as WorkflowIR
+        const artifact = adapter.generate(bindingIR)
+        vi.mocked(mockDeployer.deploy).mockClear()
+        const result = await adapter.deploy(artifact, {
+          ...providerConfig,
+          envVars: { DB: { value: 'postgres://example', isSecret: false } },
+          options: {
+            ...providerConfig.options,
+            ir: bindingIR,
+            deploymentConfig: { bindings: { DB: { kind: 'd1', resourceId: 'db-id' } } },
+          },
+        })
+        expect(result.success).toBe(false)
+        expect(result.error).toContain("Binding 'DB' has the same name as a variable or secret")
+        expect(mockDeployer.deploy).not.toHaveBeenCalled()
+      },
+    )
+
+    it('deploys a variable whose name the legacy env scan only guesses is a binding', async () => {
+      const guessedIR: WorkflowIR = {
+        ...simpleIR,
+        nodes: [{ ...simpleIR.nodes[0]!, data: { code: 'return fetch(env.SERVICE_URL)' } }],
+      }
+      const artifact = adapter.generate(guessedIR)
+      const result = await adapter.deploy(artifact, {
+        ...providerConfig,
+        envVars: { SERVICE_URL: { value: 'https://example.com', isSecret: false } },
+        options: { ...providerConfig.options, ir: guessedIR },
+      })
+      expect(result.error ?? '').not.toContain('same name')
+      expect(result.success).toBe(true)
+      const call = vi.mocked(mockDeployer.deploy).mock.lastCall!
+      expect(call[1].bindings ?? []).not.toContainEqual(
+        expect.objectContaining({ name: 'SERVICE_URL' }),
+      )
     })
 
     it('excludes _BINDING_ID env vars from wrangler vars', async () => {
@@ -1024,5 +1156,76 @@ describe('Cloudflare script bundle modules', () => {
       },
     })
     expect(bundle.files.some((file) => file.path === 'awaitstep/cloudflare.ts')).toBe(true)
+  })
+})
+
+describe('generated Env bindings', () => {
+  const adapter = new CloudflareWorkflowsAdapter()
+
+  it('types declared bindings and adds the workflow binding beside them', () => {
+    const ir = {
+      ...simpleIR,
+      runtime: { resources: [{ name: 'DB', kind: 'd1', provider: 'cloudflare' }] },
+    } as WorkflowIR
+    expect(adapter.envBindings(ir)).toEqual(
+      expect.arrayContaining([
+        { name: 'DB', type: 'D1Database' },
+        { name: 'WORKFLOW', type: 'Workflow' },
+      ]),
+    )
+  })
+
+  it('leaves a workflow with only guessed env names provider-neutral', () => {
+    const ir: WorkflowIR = {
+      ...simpleIR,
+      nodes: [{ ...simpleIR.nodes[0]!, data: { code: 'return [env.DB_HOST, env.SERVICE_URL]' } }],
+    }
+    expect(adapter.envBindings(ir)).toEqual([])
+  })
+
+  it('types the binding a Call Workflow node creates', () => {
+    const ir = {
+      ...simpleIR,
+      nodes: [
+        ...simpleIR.nodes,
+        {
+          id: 'sub',
+          type: 'sub_workflow',
+          name: 'Child',
+          position: { x: 0, y: 200 },
+          version: '1.0.0',
+          provider: 'cloudflare',
+          data: { target: 'awaitstep', workflowId: 'wf-child' },
+        },
+      ],
+      edges: [{ id: 'e1', source: simpleIR.nodes[0]!.id, target: 'sub' }],
+    } as WorkflowIR
+    const types = adapter.envBindings(ir)
+    expect(types.filter((b) => b.type === 'Workflow').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it.each([
+    [
+      'a variable of the same name',
+      ['DB'],
+      [
+        "Binding 'DB' has the same name as a variable or secret — rename one, both are read as env.DB",
+      ],
+    ],
+    ['a <NAME>_BINDING_ID variable, never uploaded', ['DB_BINDING_ID'], []],
+  ])('reports %s', (_case, envNames, expected) => {
+    const ir = {
+      ...simpleIR,
+      runtime: { resources: [{ name: 'DB', kind: 'd1', provider: 'cloudflare' }] },
+    } as WorkflowIR
+    expect(adapter.bindingEnvConflicts(ir, envNames)).toEqual(expected)
+  })
+
+  it('does not count a declared secret as a binding that clashes with itself', () => {
+    const ir = {
+      ...simpleIR,
+      runtime: { resources: [{ name: 'API_KEY', kind: 'secret', provider: 'cloudflare' }] },
+    } as WorkflowIR
+    expect(adapter.bindingEnvConflicts(ir, ['API_KEY'])).toEqual([])
   })
 })

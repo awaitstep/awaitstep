@@ -100,6 +100,25 @@ describe('generateUniversalWorkflowBundle', () => {
     expect(env).not.toMatch(/KVNamespace|D1Database|R2Bucket|Fetcher|Workflow/)
   })
 
+  it('types the bindings the provider passes, a binding winning over an env name it shares', () => {
+    const bundle = generateUniversalWorkflowBundle(
+      ir([node('s1', 'step', 'Load', { code: 'return env.DB' })]),
+      {
+        envVarNames: ['API_KEY'],
+        envBindings: [
+          { name: 'DB', type: 'D1Database' },
+          { name: 'CACHE', type: 'KVNamespace' },
+        ],
+      },
+    )
+
+    const env = bundle.files.find((file) => file.path === UNIVERSAL_ENV_PATH)!.source
+    expect(env).toContain('DB: D1Database;')
+    expect(env).toContain('CACHE: KVNamespace;')
+    expect(env).toContain('API_KEY: string;')
+    expect(env).not.toContain('DB: string;')
+  })
+
   it('declares runtime.env names even when no node reads them', () => {
     const bundle = generateUniversalWorkflowBundle(
       ir([node('s1', 'step', 'Call API', { code: 'return 1' })], {

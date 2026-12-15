@@ -138,6 +138,41 @@ declare interface ServiceBinding {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 }
 
+/** A service or Browser Rendering binding, as the generated Env types it. */
+declare interface Fetcher {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+  [method: string]: any;
+}
+
+/** Workers AI. */
+declare interface Ai {
+  run(model: string, inputs: Record<string, any>, options?: Record<string, any>): Promise<any>;
+  [method: string]: any;
+}
+
+/** A Vectorize index. */
+declare interface VectorizeIndex {
+  query(vector: number[], options?: Record<string, any>): Promise<any>;
+  insert(vectors: { id: string; values: number[]; metadata?: Record<string, any> }[]): Promise<any>;
+  upsert(vectors: { id: string; values: number[]; metadata?: Record<string, any> }[]): Promise<any>;
+  [method: string]: any;
+}
+
+/** An Analytics Engine dataset. */
+declare interface AnalyticsEngineDataset {
+  writeDataPoint(point?: { indexes?: string[]; blobs?: (string | ArrayBuffer | null)[]; doubles?: number[] }): void;
+}
+
+/** A Hyperdrive config: connect a database driver with these. */
+declare interface Hyperdrive {
+  readonly connectionString: string;
+  readonly host: string;
+  readonly port: number;
+  readonly user: string;
+  readonly password: string;
+  readonly database: string;
+}
+
 declare interface Workflow<T = unknown> {
   /** Create a new workflow instance */
   create(options?: { id?: string; params?: T; retention?: { successRetention?: string | number; errorRetention?: string | number } }): Promise<WorkflowInstance>;

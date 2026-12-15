@@ -324,7 +324,7 @@ function generateWorkflowInternal(
   const bindingNames = new Set<string>(structuralBindings)
   for (const binding of detectBindings(ir)) {
     if (structuralBindings.has(binding.name)) continue
-    const cfType = CF_ENV_TYPE[binding.type]
+    const cfType = Object.hasOwn(CF_ENV_TYPE, binding.type) ? CF_ENV_TYPE[binding.type] : null
     if (cfType) {
       envFields.push(`  ${envFieldName(binding.name)}: ${cfType};`)
       bindingNames.add(binding.name)

@@ -7,6 +7,7 @@ import type {
   Result,
 } from '@awaitstep/ir'
 import type { RequirementSupport, RuntimeRequirement } from './requirements.js'
+import type { EnvBinding } from './graph/universal.js'
 import type {
   GeneratedBundle,
   DeployResult,
@@ -130,6 +131,20 @@ export interface WorkflowProvider {
    * `collectRuntimeRequirements`.
    */
   requirements?(ir: ArtifactIR): RuntimeRequirement[]
+
+  /**
+   * The bindings code can read on `env`, typed as this provider's runtime
+   * names them, for the `Env` the editor checks code against. Absent, the
+   * generated `Env` lists env names only.
+   */
+  envBindings?(ir: ArtifactIR): EnvBinding[]
+
+  /**
+   * Bindings that share a name with one of the workflow's variables or
+   * secrets, as messages. Checked wherever the variables are resolved, so a
+   * check, a test session and a deploy refuse the same workflow.
+   */
+  bindingEnvConflicts?(ir: ArtifactIR, envNames: readonly string[]): string[]
 
   /**
    * Whether this provider can satisfy one requirement. Default: a

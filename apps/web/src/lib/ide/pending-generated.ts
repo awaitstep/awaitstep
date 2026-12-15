@@ -24,8 +24,9 @@ export interface PendingGenerated {
  * between the two is taken from the browser, so every file the edits leave
  * alone stays exactly as the server generated it (its Library modules, its
  * paths). `awaitstep/env.ts` is always the server's: it lists the env names
- * resolved from the workspace, project and org, which the browser doesn't
- * have — a name a new node reads appears there after Save. Null when
+ * resolved from the workspace, project and org and the bindings typed by
+ * the provider, which the browser doesn't have — a name a new node reads,
+ * or a binding added since, appears there after Save. Null when
  * nothing differs or either side couldn't be generated.
  */
 export function diffGenerated(

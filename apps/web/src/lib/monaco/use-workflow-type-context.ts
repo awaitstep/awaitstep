@@ -12,6 +12,7 @@ import { buildWorkflowContextDts, setWorkflowTypeContext } from './context-dts'
 import {
   clearProviderTypePack,
   providerTypeHintFromBindings,
+  providerTypeHintFromCallNodes,
   providerTypeHintFromSources,
   setProviderTypePackFor,
 } from './provider-types'
@@ -70,7 +71,9 @@ export function useWorkflowTypeContext(): void {
         irNodes.flatMap((node) =>
           Object.values(node.data).flatMap((value) => (typeof value === 'string' ? [value] : [])),
         ),
-      ) ?? providerTypeHintFromBindings(runtimeResources),
+      ) ??
+      providerTypeHintFromBindings(runtimeResources) ??
+      providerTypeHintFromCallNodes(irNodes),
     [irNodes, runtimeResources],
   )
 
