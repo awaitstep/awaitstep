@@ -1420,14 +1420,15 @@ return `200`, with what was found listed in `diagnostics`:
 
 `source` is one of:
 
-|            |                                                                                                                  |
-| ---------- | ---------------------------------------------------------------------------------------------------------------- |
-| `ir`       | the workflow itself — fix it on the canvas                                                                       |
-| `provider` | the node cannot deploy here                                                                                      |
-| `compile`  | the file does not parse; `path` names it, and `nodeId` the step when it is a step's generated module             |
-| `import`   | an `#app/` or `#awaitstep/` specifier with no file behind it; `path` names the importing file                    |
-| `env`      | a variable with no value to resolve at deploy; names only, never values                                          |
-| `library`  | a library module or custom node the bundle cannot use as it is (see [Library in a deploy](#library-in-a-deploy)) |
+|            |                                                                                                                                                                                                       |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ir`       | the workflow itself — fix it on the canvas                                                                                                                                                            |
+| `provider` | the node cannot deploy here                                                                                                                                                                           |
+| `compile`  | the file does not parse; `path` names it, and `nodeId` the step when it is a step's generated module                                                                                                  |
+| `import`   | an `#app/` or `#awaitstep/` specifier with no file behind it; `path` names the importing file                                                                                                         |
+| `env`      | a variable with no value to resolve at deploy; names only, never values                                                                                                                               |
+| `library`  | a library module or custom node the bundle cannot use as it is (see [Library in a deploy](#library-in-a-deploy))                                                                                      |
+| `node`     | a marketplace node the organization hasn't installed; `nodeId` names it. The read answers `422` until it is installed (`POST /marketplace/install`, an organization-level key with `resources:write`) |
 
 The array is empty for a healthy workflow and always present. Only a
 failure that leaves no source to return — generation itself throwing — is
