@@ -63,6 +63,7 @@ import { graphHash } from './graph-hash.js'
 import { foldProjectFiles, foldProjectHandlers, foldWorkflowRuntime } from './runtime-fold.js'
 import { reconcileTriggerEntries } from './trigger-entry-files.js'
 import { withTriggerSchedules } from './schedule-config.js'
+import { kindMismatch, withItemKind } from './kind-lock.js'
 
 export interface WorkflowContext {
   adapter: WorkflowProvider
@@ -265,14 +266,19 @@ export async function prepareWorkflow(
       })),
     }
   }
-  const parsedIr = loaded.value
-  // Stamp kind from the workflow row when the stored IR predates the
-  // discriminator. Existing workflows have no `kind` in their stored IR.
-  // Stamp kind from the workflow row when the stored IR predates the
-  // discriminator. A script's kind is its HTTP entry; no trigger block.
-  let ir: ArtifactIR = parsedIr
-  if (ir.kind === undefined && workflow.kind === 'script') {
-    ir = { ...ir, kind: 'script' } as ArtifactIR
+  // A stored document with no kind (saved before the field existed) is the
+  // item's; one that declares the other kind is not built as it.
+  let ir: ArtifactIR = withItemKind(loaded.value, workflow.kind)
+  const wrongKind = kindMismatch(ir, workflow.kind)
+  if (wrongKind.length > 0) {
+    return {
+      error: 'IR validation failed',
+      status: 400,
+      details: wrongKind,
+      checked,
+      finding: true,
+      diagnostics: wrongKind.map((error) => ({ source: 'ir' as const, message: error.message })),
+    }
   }
   // A run (not a read) of the live files brings the Trigger node's entry
   // files in line first, as a save would have.

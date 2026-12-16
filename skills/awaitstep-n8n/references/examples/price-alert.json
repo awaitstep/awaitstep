@@ -1,5 +1,5 @@
 {
-  "kind": "workflow",
+  "kind": "script",
   "irVersion": 3,
   "metadata": {
     "name": "Price alert",

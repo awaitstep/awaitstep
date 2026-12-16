@@ -4,6 +4,7 @@ import { type WorkflowSummary } from '../../lib/api-client'
 import { workspacePath } from '../../lib/dashboard-paths'
 import { downloadJsonFile } from '../../lib/download-file'
 import { workflowLinks } from '../../lib/workflows/detail-links'
+import { exportedDocument } from '../../lib/workflows/import-file'
 import { useGoTo } from '../navigation/router-shell-link'
 import { useApi } from '../../contexts/api-client-context'
 
@@ -110,7 +111,11 @@ export function useWorkflowActions(workflow: WorkflowActionsItem) {
       const ver = await api.getVersion(workflow.id, workflow.currentVersionId)
       return ver.ir
     },
-    onSuccess: (irJson) => downloadJsonFile(irFileName(workflow.name), irJson),
+    onSuccess: (irJson) =>
+      downloadJsonFile(
+        irFileName(workflow.name),
+        exportedDocument(irJson, workflow.kind ?? 'workflow'),
+      ),
   })
 
   return { remove, takedown, duplicate, exportIr }

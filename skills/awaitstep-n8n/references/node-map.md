@@ -51,10 +51,19 @@ schedule is five cron fields, in UTC unless the entry is
 
 ### Webhooks
 
-- `responseMode` (default `onReceived`) decides the kind. `onReceived` answers
-  at once: a workflow, whose URL answers `202 { "instanceId" }`. `lastNode`,
-  `responseNode` and `streaming` answer with what the nodes produced: a
-  Function. A workflow cannot answer with a later node's value.
+- `responseMode` (default `onReceived`) decides what the caller expects; the
+  skill's step 2 picks the kind. `onReceived` answered at once: a Function
+  answers when its graph ends, a workflow at once with `202 { "instanceId" }`.
+  `lastNode`, `responseNode` and `streaming` answer with what the nodes
+  produced: always a Function. A workflow cannot answer with a later node's
+  value.
+- An `onReceived` Webhook built as a Function must still answer fast and
+  safely. Senders (payment, Git and shop providers) redeliver on a timeout or
+  a non-2xx answer, which reruns the graph from the top: keep it to a few
+  seconds and key every send, charge or write on the sender's event id, or
+  build a workflow. Its caller got no data from n8n, so export nothing
+  (`export: false` on call nodes, which are exported by default): the answer
+  is then `{}`.
 - A `respondToWebhook` node is the Function's response: set `export: true` on
   the node whose value it sends. **The body changes shape**: a Function answers
   an object keyed by each exported node (`{ "<exportAs>": value }`), and a call
@@ -230,6 +239,13 @@ The inventory for `examples/price-alert.n8n.json`, which becomes
 | `Send alert` (Telegram)               | node `send_alert`, registry node `telegram`, `action: "Send Message"`, no retries: n8n sent it once |
 | `Sticky Note`                         | dropped                                                                                             |
 
-The Telegram credential became the workflow variable `TELEGRAM_BOT_TOKEN`, a
+It is a Function (`kind: "script"`): a schedule, one call, a branch and a
+message, no Wait, done in seconds. The message is the last node, so a failed
+run sends nothing twice, and the next one comes 15 minutes later. Tell the
+user what changes: its ticks are not listed under Runs (a failed one shows in
+Cloudflare's logs), where n8n listed every execution. If they need that list,
+build a workflow instead.
+
+The Telegram credential became the Function's variable `TELEGRAM_BOT_TOKEN`, a
 reference to the shared variable of that name. `runtime.env` mirrors it, and
 the node's `data` does not hold it.

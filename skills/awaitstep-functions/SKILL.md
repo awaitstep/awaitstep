@@ -1,7 +1,7 @@
 ---
 name: awaitstep-functions
 description: >-
-  Create or change an AwaitStep Function (kind "script"), a stateless HTTP-only artifact with no sleeps or waits. Use for webhooks, HTTP proxies and transform-and-forward endpoints; covers its IR constraints, HTTP entry, exported response, verification, deploy and invocation.
+  Create or change an AwaitStep Function (kind "script"): one invocation, no sleeps or waits, cheaper than a workflow. Use for webhooks, HTTP endpoints, proxies and scheduled jobs nothing needs to resume. Covers when to pick one, limits, IR, HTTP and schedule entry, response, verification, deploy and invocation.
 license: Apache-2.0
 compatibility: Needs an AwaitStep instance and an API key with workflows:read (which also lists nodes) and workflows:write; deploy needs workflows:deploy. Cloudflare is the only provider. IR v3; read GET /workflows/:id/full and GET /nodes at runtime.
 ---
@@ -9,9 +9,17 @@ compatibility: Needs an AwaitStep instance and an API key with workflows:read (w
 # Build a Function
 
 A Function is an AwaitStep artifact with `kind: "script"`. It shares the canvas,
-the IR and the node graph with a workflow, but it runs inside one HTTP request:
-no durable instance, no sleeps, no waits. Calls are recorded as runs and listed
-under Runs. It compiles to a `runGraph` module plus a fetch handler.
+the IR and the node graph with a workflow, but it runs inside one invocation:
+no durable instance, no sleeps, no waits. Calls made through AwaitStep are
+listed under Runs. It compiles to a `runGraph` module plus a fetch handler, and a
+scheduled handler when it has schedules.
+
+## When to build one
+
+The cheaper kind: Cloudflare bills its request and CPU time, and a workflow's
+steps and state too. Build one when nothing sleeps or waits, the work fits in
+one invocation, and a re-run from the start is harmless.
+`references/limits.md` has the limits and what it gives up.
 
 ## Setup
 
@@ -37,8 +45,8 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows$SCOPE" -H "$AUTH" \
   -d '{"name":"lookup-order","description":"HTTP lookup + transform","kind":"script"}'
 ```
 
-`kind` is set at create time only. It cannot be changed by `PATCH`; create a new
-artifact to change the kind.
+`kind` is set at create only: `PATCH` with it is `422`, a version of the other
+kind `400`. Create a new artifact to change it.
 
 ## 2. Build the script IR
 
@@ -103,6 +111,11 @@ Rules:
   and `fields` for an object. A step then only derives what the graph reuses, and
   a bad request costs no step. There is no minimum-length rule for a list, so an
   empty-list check still belongs in a step.
+- **A Function runs on a schedule** with `trigger.schedules`, the same entries
+  as a workflow's (`"*/15 * * * *"`, or `{ "cron", "timezone" }`). Each tick
+  runs the graph once; the schedule's `params`, checked against
+  `trigger.inputs`, are its `event.payload`. With schedules and no `http`, the
+  Function's URL answers `404`.
 - Without a trigger, the artifact's HTTP entry is its handler module
   (`handlers/fetch.ts`), seeded on the first save, and nothing is validated:
   the body arrives as-is as `event.payload`.
@@ -171,8 +184,9 @@ The trigger's answer is the result: a test call is not recorded as a run. After 
 save or a file write, start the session again: the live one is handed back
 (`reused: true`) only while it runs the current code.
 
-A Function has no durable instance or lifecycle. Each call to a **deployed**
-Function is recorded as a run and appears under Runs. From an API key, call it with `POST /run/$WF`
+A Function has no durable instance or lifecycle. A call to a **deployed**
+Function through AwaitStep is a run under Runs; a scheduled tick or a call to
+its own URL is not. From an API key, call it with `POST /run/$WF`
 (permission `workflows:run`): the body is sent on as-is, the answer is the
 Function's own status and body, and the run id is in `X-AwaitStep-Run-Id`.
 `POST /workflows/$WF/trigger` is session-only (`403` for a key) and is not a
@@ -200,29 +214,12 @@ call that URL directly — `/run` needs an API key and takes at most 100 KB; see
 
 ## Import a Function from a file
 
-The dashboard's Import accepts the bare IR document and reads `kind` from it
-(`"script"`), so a Function file imports the same way a workflow does. From a
-key there is no upload route: create the artifact with `kind: "script"`, then
-save the document as its first version — the same call as any other save:
-
-```bash
-WF=$(curl -sS -X POST "$AWAITSTEP_API_URL/workflows$SCOPE" -H "$AUTH" \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"dunning-notifier","kind":"script"}' | jq -r '.id')
-
-curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/versions$SCOPE" -H "$AUTH" \
-  -H 'Content-Type: application/json' \
-  -d "$(jq -c '{ir: .}' dunning-notifier.function.json)"
-```
-
-A Function's id is generated: create it first, then point a caller's
-`sub_script` at it with `target: "awaitstep"` and `scriptId: "$WF"`. Deploy it
-before the caller, on the same account; a caller's deploy is refused while the
-Function isn't live there.
+The dashboard's Import reads `kind` from the file. Over the API, create the
+Function, then save the document as its first version: `references/import.md`.
 
 ## Anti-patterns - build it somewhere else
 
-A Function is one HTTP request. These belong in a workflow, and the shape below
+A Function is one invocation. These belong in a workflow, and the shape below
 is what goes wrong when they are not. The workflow skill's anti-patterns
 reference covers the step, container and I/O shapes, which apply here as well:
 
@@ -230,8 +227,8 @@ reference covers the step, container and I/O shapes, which apply here as well:
   hours, a sleep between steps: there is no durable instance, so the request is
   cut off and nothing resumes it.
 - **A loop over an unbounded list.** Every iteration runs inside the one request;
-  a hundred API calls is a timeout, not a batch. Paginate outside, or build a
-  workflow that loops.
+  a hundred API calls is a timeout, not a batch, and past 50 on Workers Free.
+  Paginate outside, or build a workflow that loops.
 - **Retries written in code.** A hand-rolled `for (let attempt = 0; attempt < 5; ...)`
   around a fetch holds the request open and dies with it. A step's retry is the
   only one that survives a restart - and in a Function even that lasts one request.

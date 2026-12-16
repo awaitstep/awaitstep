@@ -183,7 +183,7 @@ A function is a workflow with `kind: "script"`. It uses the same routes and vers
 
 - **No durable nodes.** Validation rejects `sleep`, `sleep_until` and `wait_for_event` in a function.
 - **No run lifecycle.** A function has no steps, and `pause`, `resume` and `terminate` do not apply to a call.
-- **`kind` is fixed.** Set it when you create the function. `PATCH` does not accept it.
+- **`kind` is fixed.** Set it when you create the function. `PATCH` with `kind` answers `422`, and saving or reverting to a document of the other kind answers `400 Invalid IR` on `kind`.
 - **HTTP entry.** The entry is `handlers/fetch.ts`. A new function has a Trigger node, and its `handlers/fetch.ts` calls the node, which answers `Response.json(graph)`, where `graph` holds the nodes marked **Return this value**. With HTTP off on the node, a function cannot be called.
 - **Calling it.** `POST /workflows/:id/trigger` answers `400` for a function: it is called, not triggered. Call it with [`POST /run/:workflowId`](./run) and a key, or send a request to its own URL. A call through `POST /run/:workflowId` is recorded as a run.
 

@@ -2,11 +2,13 @@ import { Share2, ShieldCheck } from 'lucide-react'
 import { useWorkspaceWelcome } from '../../data/dashboard/setup'
 import {
   projectPagePath,
+  withNewDialog,
   workspacePath,
   workspaceSettingsPath,
   type WorkspaceSlugs,
 } from '../../lib/dashboard-paths'
 import { plural } from '../../lib/plural'
+import type { ItemKind } from '../../types/dashboard/items'
 import { AvatarStack } from '../ui/avatar-stack'
 import { Badge } from '../ui/badge'
 import { buttonVariants } from '../ui/button'
@@ -15,6 +17,7 @@ import { SectionHeader } from '../ui/section-header'
 import { ShellLink } from '../ui/shell-link'
 import { ScopeChip } from '../ui/workspace-dot'
 import { NewItemButton } from '../items/item-actions'
+import { ITEM_KIND_PAGE } from '../items/item-kind'
 import { NewItemDialog } from '../items/new-item-dialog'
 import { useNewItem } from '../items/use-new-item'
 import { AvailableCard } from './parts/available-card'
@@ -22,6 +25,8 @@ import { FannedTiles } from './parts/fanned-tiles'
 
 interface EmptyWorkspaceProps {
   slugs: WorkspaceSlugs
+  /** The list page it shows on: Import opens its dialog there. */
+  kind: ItemKind
   workspaceName: string
   projectName: string
   readOnly: boolean
@@ -30,6 +35,7 @@ interface EmptyWorkspaceProps {
 /** The `EmptyWorkspace` board: nothing built yet, and what the workspace already has. */
 export function EmptyWorkspace({
   slugs,
+  kind,
   workspaceName,
   projectName,
   readOnly,
@@ -41,7 +47,7 @@ export function EmptyWorkspace({
   const admins = welcome?.projectAdmins
   const shared = welcome?.shared
   const moreShared = shared ? shared.count - shared.first.length : 0
-  const importHref = `${workspacePath(slugs, 'workflows')}?new=import`
+  const importHref = withNewDialog(workspacePath(slugs, ITEM_KIND_PAGE[kind]), 'import')
   const heroActions = readOnly ? null : (
     <>
       <NewItemButton slugs={slugs} kind="workflow" size="default" newItem={newItem} />

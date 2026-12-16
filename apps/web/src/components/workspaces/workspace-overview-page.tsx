@@ -1,15 +1,20 @@
 import { useWorkspaceOverview } from '../../data/dashboard/workspaces'
-import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
+import { workspacePath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
+import type { ItemKind } from '../../types/dashboard/items'
 import { Bone, ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { TopBarContent } from '../navigation/top-bar-slot'
-import { EditAccessRequest, NewItemButton } from '../items/item-actions'
+import { ImportItemDialog } from '../items/import-item-dialog'
+import { EditAccessRequest, ImportItemButton, NewItemButton } from '../items/item-actions'
 import { overviewLead } from './overview-lead'
 import { useWorkspaceScope } from './use-workspace-scope'
 import { WorkspaceLoadError } from './workspace-load-error'
 import { WorkspaceOverview } from './workspace-overview'
 import { WorkspaceStart } from './workspace-start'
 import { emptyViewFor } from './workspace-empty-view'
+
+/** Overview imports either kind: the card a file is picked on is its kind. */
+const BOTH_KINDS: readonly ItemKind[] = ['workflow', 'script']
 
 function OverviewSkeleton() {
   return (
@@ -27,6 +32,9 @@ function OverviewSkeleton() {
 
 interface WorkspaceOverviewPageProps {
   slugs: WorkspaceSlugs
+  /** `?new=import` opens the import dialog (the top bar's Import). */
+  dialog: string | undefined
+  onCloseDialog: () => void
 }
 
 /**
@@ -35,7 +43,11 @@ interface WorkspaceOverviewPageProps {
  * answers the counts, the people, the failing items, the latest runs and the
  * shares, and an empty workspace asks for nothing else.
  */
-export function WorkspaceOverviewPage({ slugs }: WorkspaceOverviewPageProps) {
+export function WorkspaceOverviewPage({
+  slugs,
+  dialog,
+  onCloseDialog,
+}: WorkspaceOverviewPageProps) {
   const scope = useWorkspaceScope(slugs)
   const overview = useWorkspaceOverview(slugs)
 
@@ -61,12 +73,19 @@ export function WorkspaceOverviewPage({ slugs }: WorkspaceOverviewPageProps) {
     void overview.refetch()
   }
 
+  function handleDialogChange(open: boolean) {
+    if (!open) onCloseDialog()
+  }
+
   const topBar = (
     <TopBarContent>
       {readOnly ? (
         <EditAccessRequest slugs={slugs} />
       ) : (
-        <NewItemButton slugs={slugs} kind="workflow" disabled={!overview.data} />
+        <>
+          {overview.data && <ImportItemButton pagePath={workspacePath(slugs, 'overview')} />}
+          <NewItemButton slugs={slugs} kind="workflow" disabled={!overview.data} />
+        </>
       )}
     </TopBarContent>
   )
@@ -110,6 +129,9 @@ export function WorkspaceOverviewPage({ slugs }: WorkspaceOverviewPageProps) {
   return (
     <>
       {topBar}
+      {dialog === 'import' && !readOnly && (
+        <ImportItemDialog open onOpenChange={handleDialogChange} slugs={slugs} kinds={BOTH_KINDS} />
+      )}
       <PageBody>
         <PageIntro title={workspace.name} description={lead} />
         {body}

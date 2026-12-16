@@ -10,8 +10,8 @@ compatibility: Needs an AwaitStep instance and an API key with workflows:read an
 
 A conversion is a rebuild. No route takes n8n JSON: you read the export, decide
 what each node becomes, write an AwaitStep document, and save it with
-`awaitstep-workflows` (or `awaitstep-functions`). Those skills own setup,
-saving, checking and deploying: read the one you build with before step 8.
+`awaitstep-functions` or `awaitstep-workflows`, by the kind step 2 picks. They
+own setup, saving, checking and deploying: read yours before step 8.
 
 Rules from the `awaitstep` skill apply even when it is not loaded: ask the user
 before any deploy, take-down, delete, terminate, publish or secret change, and
@@ -61,21 +61,30 @@ what it becomes. Steps 2 to 7 fill the last column.
 
 ## 2. Choose what to build
 
-| The n8n workflow                                                              | Build                                                                      |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Runs on a schedule, has a Wait node, or walks a long list                     | A workflow                                                                 |
-| A Webhook that answers at once (`responseMode` absent or `onReceived`)        | A workflow: its URL answers `202 { "instanceId" }`                         |
-| A Webhook whose caller reads the result (`lastNode`, `responseNode`), no Wait | A Function (`kind: "script"`, `awaitstep-functions`)                       |
-| Several triggers that lead into the same chain                                | One workflow with `http` and `schedules`                                   |
-| Several triggers with a chain each, or chains that never meet                 | One artifact per chain                                                     |
-| Started by another workflow (Execute Workflow Trigger)                        | Convert it first; its callers call it (`references/node-map.md`, Triggers) |
+Most n8n workflows are a few calls on a schedule or a webhook. Build those as
+**Functions** (`"script"`, `awaitstep-functions`): they cost less. Build
+a **workflow** when the chain has a Wait, walks a list with no fixed bound,
+may outlast one invocation (30 s through `POST /run`, 15 min on a schedule,
+50 calls on Workers Free), or sends or charges before a node that can fail: a
+Function retries for seconds, then starts again. The full rule: "Function or
+workflow" in the `awaitstep` skill.
 
-A Webhook whose caller reads the result **and** a Wait cannot be both: built as
-a workflow, the caller gets `202` instead of the result. Tell the user before
-you build.
+- Several triggers that lead into the same chain: one artifact with `http`
+  and `schedules`.
+- Several triggers with a chain each, or chains that never meet: one artifact
+  per chain, each with its own kind.
+- Started by another workflow (Execute Workflow Trigger): convert it first;
+  its callers call it (`references/node-map.md`, Triggers).
 
-**Done when** each chain has a kind, and the user knows of any reply that
-changes.
+A Function answers with the result when its graph ends; a workflow answers
+`202 { "instanceId" }` at once. A Webhook whose caller reads the result must
+be a Function, so it cannot keep a Wait: tell the user before building. A
+Webhook that answered at once (`onReceived`) and sends, charges or writes
+stays a workflow, unless the chain is short and each side effect is keyed on
+the sender's event id: a sender that times out sends again.
+
+**Done when** each chain has a kind and a one-line reason, and the user knows
+of any reply that changes.
 
 ## 3. Find the registry nodes
 
@@ -153,7 +162,7 @@ by a space, and no Code node body holds `$input`, `items` or a `json:` wrapper.
 - A node's `credentials` holds a type, an id and a name: never a value. Each
   becomes a **variable name**. A registry node reads the name in its Env column
   (`TELEGRAM_BOT_TOKEN`); for a step, choose one (`BILLING_API_KEY`). Once the
-  workflow exists, add it to the **workflow's variables** as a reference to the shared variable of that
+  Function or workflow exists, add it to **its variables** as a reference to the shared variable of that
   name, as the entry skill's
   [variables reference](https://docs.awaitstep.dev/skills/awaitstep/references/variables.md)
   says, asking first when it is a secret. A name written only in
@@ -170,14 +179,14 @@ variable names the user must set.
 
 ## 8. Build, save and check
 
-Follow `awaitstep-workflows` (create, build the document, save a version, run
-`source/check`) or `awaitstep-functions`. Two results are expected here:
+Follow the skill for the kind (create, build the document, save a version, run
+`source/check`). Two results are expected here:
 
 - A registry node that is not installed makes the check answer `ok: false`
   with `Codegen not yet implemented for node type: <id>`. Keep the node and
   report it.
-- A check that passes is not a run. A converted workflow sends real messages
-  and calls real services: ask before any test trigger. A workflow with
+- A check that passes is not a run. A conversion sends real messages and
+  calls real services: ask before any test trigger. An artifact with
   schedules and no HTTP entry is tested by starting the test session's
   schedules, not by a trigger.
 
@@ -185,15 +194,17 @@ Follow `awaitstep-workflows` (create, build the document, save a version, run
 
 ## 9. Report
 
-1. The inventory: every n8n node and what it became.
-2. Every behaviour that changed. Check each of these: retries (a step retries
+1. The kind you built and why, in one line.
+2. The inventory: each n8n node and what it became.
+3. Every behaviour that changed. Check each of these: retries (a step retries
    twice by default, an n8n node not at all), the webhook's URL and reply,
-   schedule time zones, error handling, a per-item run that became a loop, and
+   schedule time zones, error handling, a per-item run that became a loop,
+   run history (a Function's scheduled ticks are not listed under Runs), and
    every `no equivalent` row. `references/node-map.md` says what each becomes.
-3. What is left for the user: registry nodes to install (id and version),
+4. What is left for the user: registry nodes to install (id and version),
    variables to set, the deploy. **The n8n workflow is still active**: until
    they deactivate it, both will run and every message is sent twice.
-4. What you checked and what you did not. Nothing ran unless a test run did.
+5. What you checked and what you did not. Nothing ran unless a test run did.
 
 ## Worked example
 

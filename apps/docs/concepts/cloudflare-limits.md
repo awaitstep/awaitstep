@@ -72,6 +72,21 @@ export default async function Save_document({ env, event, inputs, ctx }) {
 
 Cloudflare allows up to 50,000 running instances on Workers Paid. Instances that are waiting (asleep, waiting for an event or between retries) or paused do not count, so a very large number of instances can sleep at once. If you expect a burst of new runs, spread the starts out, or rate-limit the code that starts them.
 
+## Functions
+
+A Function runs its whole graph in one Worker invocation, so [Cloudflare's Workers limits](https://developers.cloudflare.com/workers/platform/limits/) apply to the run as a whole, not to each step. The step, state and sleep limits above do not apply: a Function stores no state and cannot sleep.
+
+| Limit                             | Value                                                                      |
+| --------------------------------- | -------------------------------------------------------------------------- |
+| CPU time per run                  | 10 ms on Workers Free. On Workers Paid, 30 seconds by default, up to 5 min |
+| External calls per run            | 50 on Workers Free, 10,000 on Workers Paid                                 |
+| Outgoing connections open at once | 6                                                                          |
+| Memory                            | 128 MB                                                                     |
+| Run time on a schedule            | 15 minutes                                                                 |
+| Run time called at its own URL    | No limit while the caller stays connected                                  |
+
+Waiting on a call is not CPU time, so a few API calls use milliseconds of CPU even when they take seconds. A run called through `POST /run` gets 30 seconds (see below). A Function's retries last seconds, not hours: when they run out, the run fails and the next call starts again from the top. Only calls made through AwaitStep (`POST /run`, the dashboard) are listed under Runs; scheduled runs and calls to the Function's own URL are not.
+
 ## AwaitStep's own limits
 
 These are set by AwaitStep, not by Cloudflare.

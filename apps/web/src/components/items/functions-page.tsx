@@ -1,10 +1,18 @@
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
+import type { ItemKind } from '../../types/dashboard/items'
+import { ImportItemDialog } from './import-item-dialog'
 import { ItemListPage, type ItemListRowProps } from './item-list-page'
 import { FunctionRow } from './parts/function-row'
 
 interface FunctionsPageProps {
   slugs: WorkspaceSlugs
+  /** `?new=import` opens the import dialog (the top bar's Import). */
+  dialog: string | undefined
+  onCloseDialog: () => void
 }
+
+/** The one kind Import takes here. */
+const FUNCTION: readonly ItemKind[] = ['script']
 
 const DESCRIPTION = {
   editor:
@@ -21,7 +29,18 @@ function renderRow(props: ItemListRowProps) {
 }
 
 /** `/{org}/{project}/{workspace}/functions`: the same list as Workflows, for functions. */
-export function FunctionsPage({ slugs }: FunctionsPageProps) {
+export function FunctionsPage({ slugs, dialog, onCloseDialog }: FunctionsPageProps) {
+  function handleDialogChange(open: boolean) {
+    if (!open) onCloseDialog()
+  }
+
+  function renderDialog({ readOnly }: { readOnly: boolean }) {
+    if (dialog !== 'import' || readOnly) return null
+    return (
+      <ImportItemDialog open onOpenChange={handleDialogChange} slugs={slugs} kinds={FUNCTION} />
+    )
+  }
+
   return (
     <ItemListPage
       slugs={slugs}
@@ -30,6 +49,7 @@ export function FunctionsPage({ slugs }: FunctionsPageProps) {
       description={DESCRIPTION}
       phoneNote={PHONE_NOTE}
       renderRow={renderRow}
+      renderDialog={renderDialog}
     />
   )
 }

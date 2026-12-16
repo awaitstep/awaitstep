@@ -69,7 +69,12 @@ export function ItemListPage({
     return (
       <>
         <PageBody>
-          <WorkspaceWelcome slugs={slugs} project={scope.project} workspace={scope.workspace} />
+          <WorkspaceWelcome
+            slugs={slugs}
+            kind={kind}
+            project={scope.project}
+            workspace={scope.workspace}
+          />
         </PageBody>
         {dialog}
       </>

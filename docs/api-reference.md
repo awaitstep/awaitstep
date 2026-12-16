@@ -234,11 +234,11 @@ Create a new workflow or script.
 parameter, else the project's oldest workspace. One that is not the
 project's answers `404`.
 
-| Field         | Required | Description                                                                                                                                                                                                                                                                   |
-| ------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`        | yes      | Display name                                                                                                                                                                                                                                                                  |
-| `description` | no       | Optional description                                                                                                                                                                                                                                                          |
-| `kind`        | no       | `"workflow"` (default) or `"script"`. Scripts are fetch-only Cloudflare Workers — they have no durable runtime, no instance lifecycle, and no Runs. Set at create time only; cannot be changed via `PATCH`. See [Scripts](#scripts) for constraints and invocation semantics. |
+| Field         | Required | Description                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | yes      | Display name                                                                                                                                                                                                                                                                                                                                                                                 |
+| `description` | no       | Optional description                                                                                                                                                                                                                                                                                                                                                                         |
+| `kind`        | no       | `"workflow"` (default) or `"script"` (a Function). A Function runs its whole graph in one invocation, with no durable runtime or instance lifecycle; calls through `POST /run/:id` are recorded as runs. Set at create (or import) only: `PATCH` refuses it, and a version whose document is of the other kind is refused. See [Scripts](#scripts) for constraints and invocation semantics. |
 
 ### `PATCH /workflows/:id`
 
@@ -265,6 +265,8 @@ Update a workflow's name, description, environment variables, trigger code, depe
   }
 }
 ```
+
+`kind` cannot be sent: it is set when the workflow or function is created and never changes. A body with `kind`, whatever its value, answers `422` (`Validation failed`, on `kind`) and saves nothing.
 
 `envVars` replaces the whole list. A name is capital letters, digits and underscores and can appear once; a name starting with `SECRET_` must have `isSecret: true`. Secrets are read back as `••••••••`: send that mask unchanged, as a secret of the same name, to keep the stored value. A mask for any other name, or sent as a plain value, answers `400` and saves nothing.
 
@@ -348,7 +350,7 @@ POST /workflows
 { "name": "Webhook Forwarder", "kind": "script" }
 ```
 
-The `kind` field is immutable after creation.
+The `kind` field is immutable after creation: `PATCH /workflows/:id` answers `422` to a body with `kind`, and `POST /versions` or a revert answers `400 Invalid IR` to a document of the other kind. The dashboard's Import asks which kind a file is and refuses a file of the other kind.
 
 ### Constraints
 
@@ -356,7 +358,7 @@ Scripts run inside an `async fetch(request, env)` handler with no durable runtim
 
 | Constraint                 | Detail                                                                                                                                                                                                          |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trigger must be HTTP       | A script's `kind` is its HTTP entry; invocation is always an HTTP request to the deployed Worker URL.                                                                                                           |
+| One invocation per run     | A script runs on an HTTP request (its Worker URL, or `POST /run/:id`) or a Trigger node's schedule. Only calls through AwaitStep (`POST /run/:id`, the dashboard) are recorded as runs.                         |
 | No durable-runtime nodes   | `sleep`, `sleep_until`, and `wait_for_event` are rejected at validation time. They require a durable instance the script doesn't have. Use a workflow if you need any of these.                                 |
 | No `WORKFLOW` self-binding | The generated Worker has no Workflow binding to itself (it isn't a Workflow). Sub-workflow bindings (calls into other deployed workflows) and resource bindings (KV/D1/R2/etc.) are still detected and emitted. |
 | No instance lifecycle      | No pause/resume/terminate. `POST /workflows/:id/trigger` returns 400 for scripts. Each HTTP request is a fresh invocation; calls through `POST /run/:id` are recorded as runs.                                  |
@@ -1264,6 +1266,8 @@ With `baseGraphHash`, the save only goes through while the latest version's `gra
 
 A document's `runtime.files` seeds the project-file table only on a workflow's first version and only while the table is empty (an import); every path it would create is held to the path, handler and manifest rules a `PUT /files` write meets, so a generated path, one under `steps/`, a handler look-alike (`handlers/Fetch.ts`) or an invalid `package.json` answers `422` `{ error: "Invalid project file path", details: [{ path, message }] }` (or `400` where the IR schema catches it first) and nothing is saved. Inline `runtime.triggerCode` / `runtime.dependencies` are honoured on a workflow's first version and, after that, only while the latest stored version itself carries that setting (see [Project files](#project-files)); the same holds for a `runtime.files` snapshot. A field the latest stored version does not carry — one it dropped when the file that owns it was created, one deleted since, or one the workflow never had — is ignored, and a document that differs from the current version only by such a field is an unchanged save (`200`, nothing written). To add trigger code, a dependency or a file to an existing workflow, write `handlers/…`, `package.json` or the file with `PUT /files`.
 
+The document's `kind` must be the workflow's: a `"script"` document on a workflow, or a workflow document (`"workflow"` or no `kind`) on a function, answers `400` with `{ "error": "Invalid IR", "details": [{ "path": "kind", "message": "This is a function: kind is set when a workflow or function is created and cannot change" }] }` and writes nothing.
+
 How big a workflow or function may be is checked first:
 
 - **At most 300 nodes and 1,000 connections**, whatever the node limit: past either, `400 Invalid IR` with `details: [{ "path": "nodes", "message": "A workflow can have at most 300 nodes; this one has 301. Move part of it into a sub-workflow." }]` (or `"path": "edges"` and `…at most 1,000 connections…`). Branch conditions are capped at 1,000 across the document too (`…at most 1,000 branch conditions…`). Check and a deploy refuse the same. These ceilings are fixed.
@@ -1329,7 +1333,7 @@ A version that is not this workflow's answers `404`.
 
 Revert to a previous version. Creates a new version with the target version's IR and sets it as the current version.
 
-A revert is judged as a save of that IR: past the size ceilings it answers `400 Invalid IR`, and with more nodes than both the node limit and the current latest version `422 Too many nodes`, with the same `details` as [`POST /versions`](#post-workflowsworkflowidversions). Nothing is written then.
+A revert is judged as a save of that IR: a version whose document is of the other kind (stored before kinds were locked) answers `400 Invalid IR` on `kind`; past the size ceilings it answers `400 Invalid IR`, and with more nodes than both the node limit and the current latest version `422 Too many nodes`, with the same `details` as [`POST /versions`](#post-workflowsworkflowidversions). Nothing is written then.
 
 **Permission:** `workflows:write`
 

@@ -12,5 +12,14 @@ export const Route = createFileRoute('/_authed/$org/$project/$workspace/overview
 
 function OverviewRoute() {
   const slugs = Route.useParams()
-  return <WorkspaceOverviewPage slugs={slugs} />
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+
+  function handleCloseDialog() {
+    void navigate({ search: (prev) => ({ ...prev, new: undefined }), replace: true })
+  }
+
+  return (
+    <WorkspaceOverviewPage slugs={slugs} dialog={search.new} onCloseDialog={handleCloseDialog} />
+  )
 }
