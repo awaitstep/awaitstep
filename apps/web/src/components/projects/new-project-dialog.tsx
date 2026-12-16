@@ -8,6 +8,7 @@ import {
   workspacePath,
   projectWorkspacesPath,
   shownProjectAddress,
+  withNewDialog,
 } from '../../lib/dashboard-paths'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
@@ -52,7 +53,7 @@ export function NewProjectDialog({ open, onOpenChange, org, then }: NewProjectDi
           // A new project opens on its own page, where its welcome is; Import goes straight on.
           goTo(
             then === 'import'
-              ? `${workspacePath(slugs, 'workflows')}?new=import`
+              ? withNewDialog(workspacePath(slugs, 'overview'), 'import')
               : projectWorkspacesPath(slugs),
           )
         },

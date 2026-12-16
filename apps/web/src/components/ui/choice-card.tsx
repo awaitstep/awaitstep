@@ -3,10 +3,12 @@ import { cn } from '../../lib/utils'
 import { FieldGroup } from './form-field'
 import { hasContent } from './has-content'
 
-const CARD_CLASS =
+/** A choice card's frame: shared by the radio, checkbox and file cards. */
+export const CARD_CLASS =
   'flex cursor-pointer gap-3 rounded border px-4 py-3.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring'
 
-function cardTone(picked: boolean): string {
+/** A choice card's border and tint, picked or not. */
+export function cardTone(picked: boolean): string {
   return picked
     ? 'border-primary-ink bg-primary-ink/5'
     : 'border-input bg-background hover:border-foreground/60'

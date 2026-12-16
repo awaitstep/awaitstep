@@ -1,14 +1,18 @@
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
+import type { ItemKind } from '../../types/dashboard/items'
 import { ImportItemDialog } from './import-item-dialog'
 import { ItemListPage, type ItemListRowProps } from './item-list-page'
 import { WorkflowRow } from './parts/workflow-row'
 
 interface WorkflowsPageProps {
   slugs: WorkspaceSlugs
-  /** `?new=import` opens the import dialog (the top bar's Import, or P1's New project → Import). */
+  /** `?new=import` opens the import dialog (the top bar's Import, or an empty workspace's). */
   dialog: string | undefined
   onCloseDialog: () => void
 }
+
+/** The one kind Import takes here. */
+const WORKFLOW: readonly ItemKind[] = ['workflow']
 
 const DESCRIPTION = {
   editor:
@@ -32,7 +36,9 @@ export function WorkflowsPage({ slugs, dialog, onCloseDialog }: WorkflowsPagePro
 
   function renderDialog({ readOnly }: { readOnly: boolean }) {
     if (dialog !== 'import' || readOnly) return null
-    return <ImportItemDialog open onOpenChange={handleDialogChange} slugs={slugs} />
+    return (
+      <ImportItemDialog open onOpenChange={handleDialogChange} slugs={slugs} kinds={WORKFLOW} />
+    )
   }
 
   return (

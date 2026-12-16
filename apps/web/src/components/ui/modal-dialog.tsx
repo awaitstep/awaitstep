@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import type { DragEvent, ReactElement, ReactNode } from 'react'
 import { Dialog, DialogContent, DialogTrigger } from './dialog'
 import { OverlayBody, OverlayFooter, OverlayHeader } from './overlay-parts'
 import { hasContent } from './has-content'
@@ -25,6 +25,15 @@ export interface OverlayProps {
 }
 interface ModalDialogProps extends Omit<OverlayProps, 'size'> {
   size?: 'sm' | 'md' | 'lg' | 'xl'
+  /**
+   * For a dialog that takes dropped files: a file dropped anywhere on it but
+   * its drop targets is ignored, not opened by the browser in place of the app.
+   */
+  catchFileDrops?: boolean
+}
+
+function ignoreDrop(event: DragEvent) {
+  event.preventDefault()
 }
 
 /**
@@ -41,6 +50,7 @@ export function ModalDialog({
   footerStart,
   actions,
   size = 'lg',
+  catchFileDrops = false,
   children,
 }: ModalDialogProps) {
   return (
@@ -50,6 +60,7 @@ export function ModalDialog({
         layout="sectioned"
         size={size}
         {...(hasContent(description) ? {} : { 'aria-describedby': undefined })}
+        {...(catchFileDrops && { onDragOver: ignoreDrop, onDrop: ignoreDrop })}
       >
         <OverlayHeader leading={leading} title={title} description={description} />
         <OverlayBody>{children}</OverlayBody>

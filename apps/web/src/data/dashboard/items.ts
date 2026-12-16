@@ -247,11 +247,12 @@ function createdItem(row: Awaited<ReturnType<typeof dashboardApi.createWorkflow>
 }
 
 /**
- * Import: an exported workflow file becomes an item in this workspace, its
- * graph saved as the first version. A file that isn't a valid export is
- * refused before anything is created; if the version can't be saved, the
- * empty item is removed again (best effort). `onImported` runs from the
- * hook, so it still fires when the dialog has gone.
+ * Import: an exported workflow or function file becomes an item in this
+ * workspace, its graph saved as the first version. A file that isn't a valid
+ * export, or is of another kind than the one chosen, is refused before
+ * anything is created; if the version can't be saved, the empty item is
+ * removed again (best effort). `onImported` runs from the hook, so it still
+ * fires when the dialog has gone.
  */
 export function useImportItem(
   slugs: WorkspaceSlugs,
@@ -259,9 +260,9 @@ export function useImportItem(
 ) {
   const client = useQueryClient()
   return useMutation({
-    meta: { toast: { success: 'Workflow imported', error: 'Couldn’t import the workflow' } },
+    meta: { toast: { success: 'Imported', error: 'Couldn’t import the file' } },
     mutationFn: async (input: ImportItemInput): Promise<CreatedItem> => {
-      const file = parseImportFile(input.content, input.fileName)
+      const file = parseImportFile(input.content, input.fileName, input.kind)
       const row = await dashboardApi.createWorkflow(slugs, {
         name: file.name,
         description: file.description,

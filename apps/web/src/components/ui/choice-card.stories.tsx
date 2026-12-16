@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { Workflow } from 'lucide-react'
 import { CheckboxCard, RadioCardGroup, type RadioCardOption } from './choice-card'
+import { FileCard } from './file-card'
+import { Tile } from './tile'
 import { SwatchPicker } from './swatch-picker'
 import { WorkspaceDot } from './workspace-dot'
 import type { WorkspaceColour } from './workspace-colour'
@@ -109,6 +112,39 @@ export const Swatches: Story = {
       <SwatchDemo initial="amber" />
       <SwatchDemo initial="purple" />
       <SwatchDemo initial="rose" />
+    </>
+  ),
+}
+
+function FileDemo({ error, layout }: { error?: string; layout?: 'row' | 'stacked' }) {
+  const [file, setFile] = useState<File | null>(null)
+  function handleFiles(files: File[]) {
+    setFile(files[0] ?? null)
+  }
+  return (
+    <FileCard
+      title="Workflow"
+      description="Drop a workflow file here, or click to choose."
+      leading={
+        <Tile tone="ok" size="sm">
+          <Workflow />
+        </Tile>
+      }
+      accept=".json,application/json"
+      file={file}
+      onFiles={handleFiles}
+      error={error}
+      layout={layout}
+    />
+  )
+}
+
+export const FilePicker: Story = {
+  render: () => (
+    <>
+      <FileDemo />
+      <FileDemo error="That file is a function, not a workflow." />
+      <FileDemo layout="stacked" />
     </>
   ),
 }

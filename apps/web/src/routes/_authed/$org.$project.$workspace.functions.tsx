@@ -12,5 +12,12 @@ export const Route = createFileRoute('/_authed/$org/$project/$workspace/function
 
 function FunctionsRoute() {
   const slugs = Route.useParams()
-  return <FunctionsPage slugs={slugs} />
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+
+  function handleCloseDialog() {
+    void navigate({ search: (prev) => ({ ...prev, new: undefined }), replace: true })
+  }
+
+  return <FunctionsPage slugs={slugs} dialog={search.new} onCloseDialog={handleCloseDialog} />
 }
