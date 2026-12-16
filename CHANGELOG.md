@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.4](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.3...v2.0.0-beta.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* name nodes that aren't installed and send Code to the marketplace ([9215e19](https://github.com/awaitstep/awaitstep/commit/9215e1908b32a08e763166ff5af445ccd14fcde1))
+* resolve #awaitstep/cloudflare in the files Code shows ([3cf7b8a](https://github.com/awaitstep/awaitstep/commit/3cf7b8ad89f04910bae7b69cdfa9e8e489e82cba))
+
+## [2.0.0-beta.3](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.2...v2.0.0-beta.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* type declared bindings in the generated Env and refuse binding name clashes ([ce04c64](https://github.com/awaitstep/awaitstep/commit/ce04c642d64451055d8972cf77a51463beeb3fe1))
+* type declared bindings in the generated Env and refuse binding name clashes ([#376](https://github.com/awaitstep/awaitstep/issues/376)) ([55a5b90](https://github.com/awaitstep/awaitstep/commit/55a5b904028062b0ef2c0c4f479e82135779ff5b))
+
+## [2.0.0-beta.2](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.1...v2.0.0-beta.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* allow JSON imports in the editor type program ([b1cf4e6](https://github.com/awaitstep/awaitstep/commit/b1cf4e6903cc077c4aa17fc0fb5c7915ca30e5e6))
+* include declared env names and Env module in generated bundles ([aec85aa](https://github.com/awaitstep/awaitstep/commit/aec85aa1f77ae26f47605f7af2cee6430d5501ec))
+* let Cloudflare cap sandbox containers, two at once by default ([8194dca](https://github.com/awaitstep/awaitstep/commit/8194dca09eda07a8b5ed39c96de4b55810302ffd))
+* reject duplicate binding kinds in runtime resources ([03b3025](https://github.com/awaitstep/awaitstep/commit/03b3025076adf7a68101b3e742047b70cd55860c))
+* run the Sandbox on Cloudflare's 1.0 SDK so a stopped session leaves no container ([95a8058](https://github.com/awaitstep/awaitstep/commit/95a805851e0bf76f7921f81526a902292f363535))
+* **sdk:** stop typing values of unknown shape as unknown in generated code ([e974642](https://github.com/awaitstep/awaitstep/commit/e97464201d0b31941fa5487b30e93ace143e15b1))
+* **web:** drop api key content and dialog size based on state ([a1bb6fc](https://github.com/awaitstep/awaitstep/commit/a1bb6fc51fa29fcdc993735b99c5caeee07f50ef))
+* **web:** make no nonce while the web Worker loads ([e6ff625](https://github.com/awaitstep/awaitstep/commit/e6ff6257d63a0318d2e9d02d80cd2a1aa2c10577))
+
 ## [2.0.0-beta.1](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.0...v2.0.0-beta.1) (2026-12-13)
 
 
