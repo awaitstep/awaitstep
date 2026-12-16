@@ -335,15 +335,19 @@ export {
   INPUTS_MODULE_PATH,
   NO_HTTP_TRIGGER_MESSAGE,
   NO_HTTP_FUNCTION_TRIGGER_MESSAGE,
+  TRIGGER_ROOT,
   TRIGGER_RUN_IMPORT,
   TRIGGER_RUN_INPUTS_IMPORT,
   TRIGGER_MODULE_PATH,
+  TRIGGER_TURNED_AWAY,
+  TRIGGER_TURNED_AWAY_IMPORT,
   triggerBundleFiles,
   triggerFetchScaffold,
   triggerModuleSource,
   triggerScheduledScaffold,
   withTriggerFetch,
 } from './trigger-module.js'
+export type { TriggerModuleOptions } from './trigger-module.js'
 export type { HandlerTarget } from './handlers.js'
 export {
   callsTrigger,

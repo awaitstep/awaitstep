@@ -368,6 +368,58 @@ describe('prepareDeploy', () => {
     })
   })
 
+  // A function reports each call it answers, and one whose reports could not arrive is given nowhere to
+  // send them: the calls the app makes to it are recorded by the app either way.
+  describe('where a function’s calls are reported', () => {
+    const runReports = { url: 'https://api.example.com/api/run-reports', secret: 'a-test-secret' }
+    const functionIr = {
+      kind: 'script',
+      metadata: { name: 'digest', version: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }, // prettier-ignore
+      nodes: [
+        { id: 'count', type: 'step', name: 'count', position: { x: 0, y: 0 }, version: '1.0.0', provider: 'cloudflare', data: { code: 'return 1;' } }, // prettier-ignore
+      ],
+      edges: [],
+      entryNodeId: 'count',
+    }
+
+    beforeEach(async () => {
+      await mockDb.createWorkflow({ id: 'fn-1', projectId: TEST_PROJECT_ID, createdBy: TEST_USER_ID, name: 'Digest', kind: 'script' }) // prettier-ignore
+      const version = await mockDb.createVersion({ id: 'v-fn', workflowId: 'fn-1', ir: JSON.stringify(functionIr) }) // prettier-ignore
+      await mockDb.updateWorkflow('fn-1', { currentVersionId: version.id })
+    })
+
+    async function deployOf(reports: typeof runReports & { unreachable?: true }) {
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow: (await mockDb.getWorkflowById('fn-1'))!,
+        organizationId: TEST_ORG_ID,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+        runReports: reports,
+      })
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      return prepared
+    }
+
+    it('is given to its deploy, whose code then reports', async () => {
+      const prepared = await deployOf(runReports)
+      const { envVars } = prepared.providerConfig
+      expect(envVars!['AWAITSTEP_REPORT_URL']).toEqual({ value: runReports.url, isSecret: false })
+      expect(reportClaimsOf(envVars!['AWAITSTEP_REPORT_TOKEN']!.value.split('.')[0]!)).toMatchObject({ workflowId: 'fn-1', key: prepared.deploymentId }) // prettier-ignore
+      expect(prepared.reports).toBe(true)
+      expect(JSON.stringify(prepared.bundle)).toContain('awaitstepReportedHandlers(')
+    })
+
+    it('is not given where the platform could not reach it: no address, no token, no reporter', async () => {
+      const prepared = await deployOf({ ...runReports, unreachable: true })
+      expect(prepared.providerConfig.envVars ?? {}).toEqual({})
+      expect(prepared.reports).toBe(false)
+      expect(JSON.stringify(prepared.bundle)).not.toContain('awaitstepReported')
+      // Nor is the deploy warned that runs stay queued: a function has none that wait to be heard of.
+      expect(prepared.warnings).toEqual([])
+    })
+  })
+
   it('carries a v2 workflow cron into the deployment config', async () => {
     const legacy = {
       ...validIR,

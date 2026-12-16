@@ -1,6 +1,7 @@
 import { AWAITSTEP_MODULE_DIR, type GeneratedFile } from '@awaitstep/codegen'
 import { RUN_TRACKER_MODULE_SOURCES } from '@awaitstep/sdk/runtime-source'
 import {
+  CALL_REPORTER_SOURCE,
   PLATFORM_READER_SOURCE,
   RUN_STORAGE_SOURCE,
   RUN_TRACKER_OBJECT_SOURCE,
@@ -97,3 +98,32 @@ export const RUN_TRACKER_CLASS_EXPORT = `export const ${RUN_TRACKER_CLASS} = awa
 export function trackedDefaultExport(handlers: string): string {
   return `export default awaitstepTrackedHandlers(${handlers}, ${JSON.stringify(TRACKED_WORKFLOW)});`
 }
+
+/** The rules a function's call reports follow: the SDK's own modules, and none of the tracker's. */
+const CALL_REPORT_RULES = ['call-report.ts', 'signing.ts', 'wire.ts']
+
+/**
+ * The modules a function that reports its own calls carries: the report's rules and Cloudflare's reporter.
+ * No Durable Object: a call is over when it is reported, so there is nothing to keep between requests.
+ */
+export function callReporterFiles(): GeneratedFile[] {
+  return [
+    ...CALL_REPORT_RULES.map((file) => ({
+      path: `${RULES_DIR}${file}`,
+      source: `${SDK_HEADER}${RUN_TRACKER_MODULE_SOURCES[file]!}`,
+      role: 'module' as const,
+    })),
+    {
+      path: `${CLOUDFLARE_DIR}call-reporter.ts`,
+      source: `${CLOUDFLARE_HEADER}${CALL_REPORTER_SOURCE}`,
+      role: 'module' as const,
+    },
+  ]
+}
+
+/** The names a reporting function's entry calls the reporter by. */
+export const REPORTED_HANDLERS = 'awaitstepReportedHandlers'
+export const REPORTED_SCHEDULE = 'awaitstepReportedSchedule'
+
+/** The entry's import for the reporter. */
+export const CALL_REPORTER_ENTRY_IMPORT = `import { reportedHandlers as ${REPORTED_HANDLERS}, reportedSchedule as ${REPORTED_SCHEDULE} } from "#awaitstep/run-tracker-cloudflare/call-reporter";`

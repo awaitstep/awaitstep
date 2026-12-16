@@ -374,8 +374,11 @@ export interface WorkflowRuntime {
  */
 export interface WorkflowTrigger {
   inputs: TriggerInput[]
-  /** Absent: HTTP is off, and the worker starts nothing over HTTP. */
-  http?: { method: HttpMethod }
+  /**
+   * Absent: HTTP is off, and the worker starts nothing over HTTP. `path` is where on its address the
+   * trigger answers: the root, the only place it can be for now, and the default.
+   */
+  http?: { method: HttpMethod; path?: '/' }
   /** When the workflow runs on its own, each with the inputs it is given. */
   schedules?: ScheduleEntry[]
 }
