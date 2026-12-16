@@ -512,6 +512,8 @@ export interface RunPageRow extends Omit<RunDetail, 'workflowId' | 'versionId'> 
    * project's.
    */
   account: { name: string; accountSuffix: string | null } | null
+  /** What the run's account runs of it now has HTTP off on its Trigger node: nothing answers a request there. */
+  httpOff: boolean
 }
 
 /**

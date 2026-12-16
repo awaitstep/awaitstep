@@ -55,7 +55,7 @@ import {
 import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
 import { factColumns, factFields } from './connection-facts.js'
-import { liveOnItsAccount } from './live-deployment.js'
+import { liveOnItsAccount, triggerHttpOff } from './live-deployment.js'
 import { lockedLiveVersion } from './live-lock.js'
 import { mayBeRunning, stillDeployed, stillDeployedCount } from './still-deployed.js'
 import { latestDeployedName } from './deployment-snapshot.js'
@@ -675,6 +675,11 @@ export class ConnectionsAdapter {
     const newer = aliasedTable(this.t.deployments, 'rpdn')
     const ofProject = isProjectsAccount(this.dialect, this.t, c, projectId)
     const liveOn = sql`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${r.workflowId} and ${d.connectionId} = ${c.id} and ${liveOnItsAccount(d, newer)})`
+    // What the run's account runs now, not the version the run was of: that is what is called again.
+    const live = aliasedTable(this.t.deployments, 'rpl')
+    const liveNewer = aliasedTable(this.t.deployments, 'rpln')
+    const liveVersion = aliasedTable(this.t.workflowVersions, 'rplv')
+    const httpOff = sql`exists (select 1 from ${aliasedFrom(live)} inner join ${aliasedFrom(liveVersion)} on ${liveVersion.id} = ${live.versionId} where ${live.workflowId} = ${r.workflowId} and ${live.connectionId} = ${r.connectionId} and ${liveOnItsAccount(live, liveNewer)} and ${triggerHttpOff(this.dialect, liveVersion)})`
     const rows = await this.db
       .select({
         id: r.id,
@@ -686,6 +691,7 @@ export class ConnectionsAdapter {
         error: r.error,
         trigger: r.trigger,
         hasParams: sql<number>`case when ${r.params} is null then 0 else 1 end`,
+        httpOff: sql<number>`case when ${httpOff} then 1 else 0 end`,
         responseStatus: r.responseStatus,
         durationMs: r.durationMs,
         createdAt: r.createdAt,
@@ -699,10 +705,11 @@ export class ConnectionsAdapter {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { accountName, accountSuffix, hasParams, ...run } = row
+    const { accountName, accountSuffix, hasParams, httpOff: off, ...run } = row
     return {
       ...run,
       hasParams: Number(hasParams) === 1,
+      httpOff: Number(off) === 1,
       account: accountName === null ? null : { name: accountName, accountSuffix },
     }
   }

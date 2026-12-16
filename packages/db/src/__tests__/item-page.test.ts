@@ -87,8 +87,27 @@ describe.each([
         deployCount: 2,
         live: { versionId: 'v-enrich-2', version: 2, locked: false },
         deployBlocked: false,
+        httpOff: false,
         stamp: expect.any(String),
       })
+    })
+
+    it('has HTTP off only when no account’s live version answers a request', async () => {
+      const ir = (trigger: unknown) =>
+        h.db
+          .update(h.schema.workflowVersions)
+          .set({ ir: JSON.stringify({ trigger }) })
+          .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
+      await ir({ inputs: [], http: { method: 'POST' } })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+      await ir({ inputs: [], schedules: [{ cron: '0 9 * * *' }] })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(true)
+      // A second account runs v1, which has no Trigger node: that one answers.
+      await account('c-two', 'Second')
+      await deploy({ id: 'd-two', connectionId: 'c-two' })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+      await h.db.update(h.schema.deployments).set({ connectionId: null })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
     })
 
     it('is blocked only when every account runs a locked version', async () => {
