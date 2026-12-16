@@ -71,8 +71,9 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows$SCOPE" -H "$AUTH" \
   -d '{"name":"Order follow-up","description":"Fetch an order and notify","kind":"workflow"}'
 ```
 
-`kind` defaults to `"workflow"`; a Function is `"script"` and can only be set at
-create time. `workspaceId` is optional; without it the project's oldest
+`kind` defaults to `"workflow"` and is fixed at create. **Check first if it
+should be a Function** (`"script"`, cheaper): see "Function or workflow" in the
+`awaitstep` skill. `workspaceId` is optional; without it the project's oldest
 workspace is used. A workflow starts with no version — the first save creates
 one.
 
@@ -179,7 +180,6 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/deploy$SCOPE" -H "$AUTH" \
   -H 'Content-Type: application/json' -d '{"connectionId":"<connection id>"}'
 ```
 
-`GET /workflows/$WF/deploy-connections` lists what the instance can deploy to.
 A deploy is an external side effect: do it only when the user asks, and report
 `success`, `deploymentId` or the error. After deploy, runs are visible at
 `GET /workflows/$WF/runs` and `GET /workflows/$WF/runs/:runId`, with

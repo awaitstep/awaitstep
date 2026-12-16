@@ -82,6 +82,11 @@ place imports. Do not import `#app/worker` from a handler; that creates a cycle.
 
 ## Constraints that come from the kind
 
+- **Schedules work.** `trigger.schedules` deploys as Cloudflare cron triggers
+  and a scheduled handler, as in a workflow. Each tick runs the graph once
+  with the schedule's `params` as `event.payload`, inside one invocation
+  (15 minutes at most). With no `http`, the Function's URL answers `404`.
+
 - **No durable instance lifecycle.** A call is recorded as a run and listed
   under Runs, but there is no pause/resume/terminate and no
   `POST /workflows/:id/trigger` (that route is session-only anyway).
