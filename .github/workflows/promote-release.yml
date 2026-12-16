@@ -176,7 +176,7 @@ jobs:
             echo "::error::No image was published for $BETA. Run Docker Publish for that beta, then promote again."
             exit 1
           fi
-          digest=$(docker buildx imagetools inspect "$image:$BETA" | awk '/^Digest:/ { print $2; exit }')
+          digest=$(docker buildx imagetools inspect "$image:$BETA" | awk '/^Digest:/ && !found { print $2; found = 1 }')
           if [ -z "$digest" ]; then
             echo "::error::Could not read the digest of $image:$BETA"
             exit 1
@@ -201,8 +201,10 @@ jobs:
             --tag "$image:latest" \
             --tag "$image:stable" \
             "$image@$DIGEST"
+          # awk reads to the end: exiting at the first match closes the pipe while docker is
+          # still writing, docker dies of SIGPIPE (exit 255) and pipefail fails the step.
           digest() {
-            docker buildx imagetools inspect "$1" | awk '/^Digest:/ { print $2; exit }'
+            docker buildx imagetools inspect "$1" | awk '/^Digest:/ && !found { print $2; found = 1 }'
           }
           stable_digest=$(digest "$image:$STABLE")
           if [ "$DIGEST" != "$stable_digest" ]; then
