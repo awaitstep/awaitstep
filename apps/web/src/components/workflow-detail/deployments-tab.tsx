@@ -231,8 +231,10 @@ function historyColumns({
     {
       id: 'when',
       header: 'When',
-      width: '110px',
-      cell: (d) => <span className="text-muted-foreground">{timeAgo(d.createdAt)}</span>,
+      width: '150px',
+      cell: (d) => (
+        <span className="whitespace-nowrap text-muted-foreground">{timeAgo(d.createdAt)}</span>
+      ),
     },
     {
       id: 'action',
