@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.4](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.3...v2.0.0-beta.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* name nodes that aren't installed and send Code to the marketplace ([9215e19](https://github.com/awaitstep/awaitstep/commit/9215e1908b32a08e763166ff5af445ccd14fcde1))
+* resolve #awaitstep/cloudflare in the files Code shows ([3cf7b8a](https://github.com/awaitstep/awaitstep/commit/3cf7b8ad89f04910bae7b69cdfa9e8e489e82cba))
+
 ## [2.0.0-beta.3](https://github.com/awaitstep/awaitstep/compare/v2.0.0-beta.2...v2.0.0-beta.3) (2026-12-15)
 
 
