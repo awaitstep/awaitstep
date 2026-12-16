@@ -19,7 +19,12 @@ import {
   type Column,
   type SQL,
 } from 'drizzle-orm'
-import type { RunDeliveryOutcome, RunDeliveryRecord } from '../types.js'
+import type {
+  CallReportOutcome,
+  CallReportRecord,
+  RunDeliveryOutcome,
+  RunDeliveryRecord,
+} from '../types.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import type { Dialect } from './json-array.js'
@@ -39,6 +44,18 @@ interface DeliveryTables {
   connections: AnyTable
   deployments: AnyTable
 }
+
+/** What says whose a delivery or a call report is, and which deploy's. */
+type Keyed = Pick<
+  RunDeliveryRecord,
+  'organizationId' | 'workflowId' | 'connectionId' | 'key' | 'versionId'
+> & {
+  /** A function's report of a call, which only a function's key vouches for. */
+  ofCall?: true
+}
+
+/** How the runs a function reports of itself were started: the ones its reports are limited by. */
+const REPORTED_CALL_TRIGGERS = ['direct', 'schedule', 'workflow']
 
 interface RunBefore {
   runId: string | null
@@ -76,13 +93,27 @@ export class RunDeliveriesAdapter {
    * workflow's row names there and went live. A deploy's key is its own id: no secret (the token is this
    * API's signature over it), only what says which deploy a token was made for. So a deploy that failed or
    * was cancelled reports no more, whichever row its key is in, and neither does one a later deploy replaced.
+   *
+   * A key vouches only for what its kind of deploy sends: a function's for its calls, a workflow's for its
+   * runs. A function's code holds its deploy's token, and with it could otherwise deliver a run over a
+   * call the app recorded; a workflow's could report calls that never were.
    */
-  private keyHolds(d: RunDeliveryRecord): SQL {
+  private keyHolds(d: Keyed): SQL {
     const { keys: k, deployments, workflows: w } = this.t
     // No key to hold: the delivery is from the app's own runtime. `fromKey` has checked whose it is.
     if (d.key === null) return eq(w.id, d.workflowId)
     const key = d.key
     const own = aliasedTable(deployments, 'kd')
+    const keyed = aliasedTable(w, 'kw')
+    const ofItsKind = this.db
+      .select({ one: sql`1` })
+      .from(keyed)
+      .where(
+        and(
+          eq(keyed.id, k.workflowId),
+          d.ofCall ? eq(keyed.kind, 'script') : ne(keyed.kind, 'script'),
+        ),
+      )
     const itsDeploy = (...more: SQL[]) =>
       this.db
         .select({ one: sql`1` })
@@ -99,6 +130,7 @@ export class RunDeliveriesAdapter {
     return and(
       eq(k.workflowId, d.workflowId),
       eq(k.connectionId, d.connectionId),
+      exists(ofItsKind),
       or(exists(onItsWay), and(eq(k.key, key), notExists(itsDeploy(ne(own.status, 'success'))))),
     )!
   }
@@ -107,7 +139,7 @@ export class RunDeliveriesAdapter {
    * `keys` joined to what makes a key hold: the workflow's project and the account, both the organization's.
    * A delivery with no key starts from the workflow itself, held to the same two.
    */
-  private fromKey(query: AnyTable, d: RunDeliveryRecord): AnyTable {
+  private fromKey(query: AnyTable, d: Keyed): AnyTable {
     const { keys: k, workflows: w, projects: p, connections: c } = this.t
     if (d.key === null) {
       return query
@@ -127,7 +159,7 @@ export class RunDeliveriesAdapter {
   }
 
   /** The run the delivery is of, joined to what vouches for it: no row unless that holds. */
-  private ofRun(d: RunDeliveryRecord, ...more: (SQL | undefined)[]): SQL {
+  private ofRun(d: Keyed & { instanceId: string }, ...more: (SQL | undefined)[]): SQL {
     const { runs: r, keys: k, workflows: w, connections: c } = this.t
     // Whose run: the key's workflow and account or, with no key, the rows `fromKey` started from.
     const of = d.key === null ? { workflowId: w.id, connectionId: c.id } : k
@@ -182,8 +214,67 @@ export class RunDeliveriesAdapter {
     }
   }
 
+  /**
+   * Takes a function's report of one call, in one round trip: added as a run while its key holds and the
+   * function's reports have room left this minute, unless one is there under that instance id (the same
+   * report sent again), which stands as it is. The room is counted by when reports were taken. It bounds
+   * what a function adds, and is no exact count: reports taken at the same moment each see the room the
+   * others have yet to use, so a few more than the limit can be added (seen on Postgres, never by more
+   * than were in flight together), as with the runs a workflow's deliveries add.
+   */
+  async recordCall(c: CallReportRecord): Promise<CallReportOutcome> {
+    const { runs: r, versions: v } = this.t
+    const d = { ...c, instanceId: c.run.instanceId, ofCall: true as const }
+    const other = aliasedTable(r, 'other')
+    const aMinuteAgo = new Date(Date.parse(c.at) - 60_000).toISOString()
+    const addedLately = this.db
+      .select({ one: sql`1` })
+      .from(other)
+      .where(
+        and(
+          eq(other.workflowId, c.workflowId),
+          eq(other.connectionId, c.connectionId),
+          inArray(other.trigger, REPORTED_CALL_TRIGGERS),
+          sql`${other.createdAt} > ${this.time(aMinuteAgo)}`,
+        ),
+      )
+      .limit(1)
+      .offset(this.perMinute - 1)
+    // Every list reads how long a run took as its last update less its start, so that span is the call's
+    // own time, counted on from when the report was taken; none where it was not measured.
+    const lastUpdate = new Date(Date.parse(c.at) + (c.run.durationMs ?? 0)).toISOString()
+    const row = {
+      ...boundFields(r, {
+        ...c.run,
+        createdAt: c.at,
+        updatedAt: lastUpdate,
+        workflowId: c.workflowId,
+        versionNumber: c.versionNumber,
+        connectionId: c.connectionId,
+        stepsSaid: 0,
+        stepNamesSaid: 0,
+        stepOutputsSaid: 0,
+        stepDetailsSaid: 0,
+      }),
+      // Null once the version is deleted; its number is kept.
+      versionId: sql`${v.id}`,
+    }
+    const results = await atomicallyReturning<unknown>(this.db, (tx) => [
+      this.runBefore(tx, d),
+      this.stillThere(tx, d),
+      this.fromKeyInsert(tx, row, d, notExists(addedLately))
+        .onConflictDoNothing()
+        .returning({ id: r.id }),
+    ])
+    const before = results[0]?.[0] as RunBefore | undefined
+    if (!before) return { taken: false, why: results[1]?.length ? 'key' : 'gone' }
+    if (before.runId !== null) return { taken: true, runId: before.runId, added: false }
+    const added = results[2]?.[0] as { id: string } | undefined
+    return added ? { taken: true, runId: added.id, added: true } : { taken: false, why: 'cap' }
+  }
+
   /** One row while the delivery's workflow and account both still exist, whoever's they are now. */
-  private stillThere(tx: AnyTable, d: RunDeliveryRecord) {
+  private stillThere(tx: AnyTable, d: Keyed) {
     const { workflows: w, connections: c } = this.t
     return tx
       .select({ id: w.id })
@@ -194,7 +285,7 @@ export class RunDeliveriesAdapter {
   }
 
   /** The run as it is before the delivery, read in the delivery's own unit: one row while the key holds. */
-  private runBefore(tx: AnyTable, d: RunDeliveryRecord) {
+  private runBefore(tx: AnyTable, d: Keyed & { instanceId: string }) {
     const { runs: r } = this.t
     return this.fromKey(tx.select({ runId: r.id, status: r.status }), d)
       .leftJoin(r, this.ofRun(d))
@@ -402,12 +493,7 @@ export class RunDeliveriesAdapter {
       .returning({ id: r.id, status: r.status, runRev: r.runRev, generation: r.generation })
   }
 
-  private fromKeyInsert(
-    tx: AnyTable,
-    row: Record<string, SQL>,
-    d: RunDeliveryRecord,
-    room: SQL | undefined,
-  ) {
+  private fromKeyInsert(tx: AnyTable, row: Record<string, SQL>, d: Keyed, room: SQL | undefined) {
     const { runs: r, versions: v, workflows: w } = this.t
     return tx.insert(r).select(
       this.fromKey(tx.select(row), d)

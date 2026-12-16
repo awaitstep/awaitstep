@@ -70,6 +70,8 @@ import type {
   RunStepsMark,
   RunDetail,
   CreateRunData,
+  CallReportOutcome,
+  CallReportRecord,
   RunDeliveryOutcome,
   RunDeliveryRecord,
   RunFailure,
@@ -1168,6 +1170,12 @@ export interface DatabaseAdapter
    * account and both are still the organization's.
    */
   recordRunDelivery(delivery: RunDeliveryRecord): Promise<RunDeliveryOutcome>
+  /**
+   * Takes a function's report of one of its own calls: recorded as a run unless one is there under that
+   * instance id, which is left as it is. Nothing is written unless the report's key is the function's own
+   * on that account and both are still the organization's.
+   */
+  recordCallReport(report: CallReportRecord): Promise<CallReportOutcome>
   /**
    * Marks as lost the open runs nothing is heard of: those whose trackers last delivered before `before`
    * (milliseconds), and those of workflows that no tracker has delivered and that were recorded before

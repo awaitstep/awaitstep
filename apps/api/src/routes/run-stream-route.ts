@@ -60,6 +60,7 @@ export function runStreamRoute(sends: 'signals' | 'data') {
               flushTracker(flush, provider, {
                 organizationId,
                 workflowId: workflow.id,
+                kind: workflow.kind,
                 target: tracker,
               }),
           }),

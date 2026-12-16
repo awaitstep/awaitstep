@@ -2095,6 +2095,35 @@ const mockDb: DatabaseAdapter = {
     )
     return taken ? null : mockDb.createRun(data)
   },
+  async recordCallReport(c) {
+    // As the real statement: the key is the function's on that account, and a run under that id stands.
+    const at = `${c.workflowId}:${c.connectionId}`
+    const live =
+      store.reportKeys.get(at) === c.key &&
+      (store.deployments.get(c.key)?.status ?? 'success') === 'success'
+    if (!live) {
+      const there = store.workflows.has(c.workflowId) && store.connections.has(c.connectionId)
+      return { taken: false, why: there ? 'key' : 'gone' }
+    }
+    const held = [...store.runs.values()].find(
+      (r) =>
+        r.workflowId === c.workflowId &&
+        r.connectionId === c.connectionId &&
+        r.instanceId === c.run.instanceId,
+    )
+    if (held) return { taken: true, runId: held.id, added: false }
+    const { startedAt: _startedAt, endedAt: _endedAt, ...run } = c.run
+    const made = await mockDb.createRun({
+      ...run,
+      createdAt: c.at,
+      updatedAt: c.at,
+      workflowId: c.workflowId,
+      versionId: c.versionId,
+      versionNumber: c.versionNumber,
+      connectionId: c.connectionId,
+    })
+    return { taken: true, runId: made.id, added: true }
+  },
   async recordRunDelivery(d) {
     // As the real statements: the key is the workflow's on that account, the live deploy's or one on its way.
     const at = `${d.workflowId}:${d.connectionId}`

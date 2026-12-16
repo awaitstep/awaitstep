@@ -111,6 +111,8 @@ import type {
   RunStepsMark,
   RunDetail,
   CreateRunData,
+  CallReportOutcome,
+  CallReportRecord,
   RunDeliveryOutcome,
   RunDeliveryRecord,
   RunFailure,
@@ -2052,6 +2054,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   recordRunDelivery(delivery: RunDeliveryRecord): Promise<RunDeliveryOutcome> {
     return this._runDeliveries.record(delivery)
+  }
+  recordCallReport(report: CallReportRecord): Promise<CallReportOutcome> {
+    return this._runDeliveries.recordCall(report)
   }
   markRunsNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number> {
     return this._runDeliveries.markNotHeardFrom(before, neverBefore, at)

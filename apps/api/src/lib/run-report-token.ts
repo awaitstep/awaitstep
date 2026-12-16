@@ -11,13 +11,13 @@ export interface ReportClaims {
 
 const encoder = new TextEncoder()
 
-function encoded(bytes: Uint8Array): string {
+export function encoded(bytes: Uint8Array): string {
   let binary = ''
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-function decoded(text: string): Uint8Array<ArrayBuffer> | null {
+export function decoded(text: string): Uint8Array<ArrayBuffer> | null {
   if (!/^[\w-]+$/.test(text) || text.length % 4 === 1) return null
   const binary = atob(text.replaceAll('-', '+').replaceAll('_', '/'))
   return Uint8Array.from(binary, (char) => char.charCodeAt(0))
