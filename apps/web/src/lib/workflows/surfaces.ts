@@ -20,6 +20,8 @@ export interface EditorSearch {
   file?: string
   /** A node to open selected and centred on the canvas; unknown ids are ignored. */
   node?: string
+  /** An overlay to open over the canvas: the marketplace, to install a node. */
+  open?: 'marketplace'
 }
 
 /**
@@ -29,13 +31,14 @@ export interface EditorSearch {
  */
 export function editorSearch(
   view: WorkspaceSurface,
-  extra: { version?: string; file?: string; node?: string } = {},
+  extra: { version?: string; file?: string; node?: string; open?: 'marketplace' } = {},
 ): EditorSearch {
   return {
     view,
     ...(extra.version !== undefined && { version: extra.version }),
     ...(extra.file !== undefined && { file: extra.file }),
     ...(extra.node !== undefined && { node: extra.node }),
+    ...(extra.open !== undefined && { open: extra.open }),
   }
 }
 

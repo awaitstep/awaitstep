@@ -602,7 +602,11 @@ export default async function(ctx) {
       entryNodeId: 'c1',
     }
     expect(() => generateWorkflow(ir)).toThrow(
-      'Codegen not yet implemented for node type: my-custom',
+      expect.objectContaining({
+        message: 'Codegen not yet implemented for node type: my-custom (node “Custom”)',
+        source: 'node',
+        nodeId: 'c1',
+      }),
     )
   })
 })

@@ -76,7 +76,15 @@ export interface GeneratedBundle {
   runTracker?: boolean
 }
 
-export const DIAGNOSTIC_SOURCES = ['ir', 'provider', 'compile', 'import', 'env', 'library'] as const
+export const DIAGNOSTIC_SOURCES = [
+  'ir',
+  'provider',
+  'compile',
+  'import',
+  'env',
+  'library',
+  'node',
+] as const
 
 /**
  * Where a diagnostic came from, so a client can route it to the right place.
@@ -92,6 +100,7 @@ export const DIAGNOSTIC_SOURCES = ['ir', 'provider', 'compile', 'import', 'env',
  * - `import` — an `#app/` specifier with no file behind it
  * - `env` — a variable with no value to resolve at deploy
  * - `library` — a library module or custom node the bundle cannot use as it is
+ * - `node` — a node with no code to generate: a marketplace node not installed
  */
 export type DiagnosticSource = (typeof DIAGNOSTIC_SOURCES)[number]
 

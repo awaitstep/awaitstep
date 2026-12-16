@@ -10,6 +10,7 @@ import type { RequirementSupport, RuntimeRequirement } from './requirements.js'
 import type { EnvBinding } from './graph/universal.js'
 import type {
   GeneratedBundle,
+  GeneratedFile,
   DeployResult,
   DeployRunOptions,
   ProviderConfig,
@@ -145,6 +146,13 @@ export interface WorkflowProvider {
    * check, a test session and a deploy refuse the same workflow.
    */
   bindingEnvConflicts?(ir: ArtifactIR, envNames: readonly string[]): string[]
+
+  /**
+   * This provider's own generated modules (`#awaitstep/<provider>`) that
+   * `sources` import, for a provider-neutral bundle that does not generate
+   * them. Absent, such an import resolves only in the provider's own bundle.
+   */
+  providerModules?(sources: readonly string[]): GeneratedFile[]
 
   /**
    * Whether this provider can satisfy one requirement. Default: a

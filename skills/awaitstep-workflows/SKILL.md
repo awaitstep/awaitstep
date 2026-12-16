@@ -111,7 +111,7 @@ Deep references:
 
 - `references/ir.md` — every field, edges, versions, conflicts.
 - `references/node-data.md` — the 14 built-in nodes, data keys, outputs, arm
-  labels, custom nodes.
+  labels, registry nodes first.
 - `references/step-code.md` — step modules, `inputs`, inline steps, step size,
   retries, exports.
 - `references/expressions.md` — the expression grammar and scope.
@@ -213,7 +213,7 @@ A workflow travels as its bare IR JSON. Over the API, import is two calls:
 create the artifact (`kind` comes from the create body), then save the document
 as its first version with `ir` and no `baseGraphHash`. The editor's Import then
 applies the Publish Check, which the API does not (`references/validation.md`).
-The calls are in `references/import-export.md`.
+Calls, and nodes not installed: `references/import-export.md`.
 
 ## Common traps
 

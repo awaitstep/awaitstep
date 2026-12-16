@@ -84,6 +84,8 @@ printed in a skill:
 - `GET /workflows/:id/project` — the file tree and the conventions that govern
   it (imports, generated paths, extensions, limits).
 - `GET /nodes` — the built-in and installed node definitions the canvas offers.
+- `GET /marketplace` — every registry node, with `installed`, `installedVersion`
+  and `latest`. `GET /nodes` lists only the ones already installed.
 - `GET /workflows/:id/custom-nodes` — the Library custom nodes this workflow can
   place, with their `custom:<itemId>` types (also needs `library:read`).
 - `GET /library/summary` or `GET /library/tree` — Library items and files.
@@ -135,6 +137,15 @@ workflow; shared values, above all secrets, are the user's to set. See
 Cloudflare resources (KV, D1, R2, queues, AI, …) are bindings, not variables.
 See `awaitstep-bindings`.
 
+## Registry nodes first
+
+When the work calls a service the registry has a node for (Slack, Telegram,
+Stripe, …), place that node rather than a step that calls the service's API,
+whether or not it is installed. A node that is not installed still saves; the
+user installs it when they review the workflow, and nothing can be checked,
+tested or deployed before that. Report its id and version. See
+`awaitstep-workflows/references/node-data.md`.
+
 ## Before you design
 
 The checks are not a design review. Read
@@ -153,6 +164,7 @@ run time, each with what to build instead. It applies to Functions too.
 | A reusable integration or step type in the canvas palette                        | `awaitstep-custom-nodes` |
 | To work on the graph the way the canvas does (layout, edges, arms)               | `awaitstep-canvas`       |
 | Files, handlers, `package.json`, `#app` imports, Code/IDE mode                   | `awaitstep-ide`          |
+| To convert an n8n workflow export                                                | `awaitstep-n8n`          |
 
 The word **script** is overloaded. Ask which one the user means when the request
 does not make it clear:

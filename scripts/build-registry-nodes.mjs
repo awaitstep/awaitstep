@@ -112,9 +112,10 @@ const head = [
   '# Registry nodes: data fields',
   '',
   'A registry (marketplace) node is placed with ' + T('type') + ' = the node id below and',
-  T('version') + ' = an installed version. This table is generated from the node',
-  'definitions; ' + T('GET /nodes') + ' is still the live answer, and it carries the full',
-  T('configSchema') + ' for anything this table abbreviates.',
+  T('version') + ' = its installed version, or the Ver column when it is not installed yet.',
+  'This table is generated from the node definitions; for an installed node ' + T('GET /nodes'),
+  'is still the live answer, and it carries the full ' + T('configSchema') + ' for anything',
+  'this table abbreviates.',
   '',
   'Regenerate it with ' + T('node scripts/build-registry-nodes.mjs') + ' after a node',
   'changes; do not edit it by hand.',
@@ -127,7 +128,7 @@ const head = [
     T('action') +
     ' field also lists its exact options |',
   '| Optional | other fields the schema accepts; anything else is passed to the node and ignored |',
-  '| Env | the variable the secret field reads at deploy (declare it in ' +
+  '| Env | the variable the secret field reads at deploy (a workflow variable; the canvas declares it in ' +
     T('runtime.env') +
     ') |',
   '| Output | what downstream ' + T('{{nodeId.field}}') + ' can read |',
@@ -147,15 +148,24 @@ const head = [
   '- **A secret field carries no value.** Leave it out of ' +
     T('data') +
     ': the node reads the env',
-  '  var in the Env column itself. Declare that name in ' + T('runtime.env') + '; a required',
-  '  secret left out saves with a warning (' + T('Node: Field is required') + '), never an error.',
-  '  Never paste a key into ' + T('data') + '.',
-  '- **' +
-    T('version') +
-    ' must be one the instance has installed.** ' +
-    T('GET /nodes') +
-    ' lists them;',
-  '  a save against an uninstalled version is refused.',
+  "  var in the Env column itself. Add that name to the workflow's variables",
+  '  (' +
+    T('PATCH /workflows/:id') +
+    ' ' +
+    T('envVars') +
+    '; the canvas mirrors it into ' +
+    T('runtime.env') +
+    ')',
+  '  so it has a value in the Worker; a required secret left out saves with a warning',
+  '  (' +
+    T('Node: Field is required') +
+    '), never an error. Never paste a key into ' +
+    T('data') +
+    '.',
+  '- **A node the instance has not installed still saves.** ' + T('GET /marketplace') + ' says',
+  '  which are installed; ' + T('source/check') + ', a test session and a deploy refuse the',
+  '  workflow until the user installs the node. Place it anyway and report it',
+  '  (' + T('node-data.md') + ').',
   '- **Some fields are picky in a way the type does not show.** Slack ' + T('channel') + ' is a',
   '  channel **ID** (' + T('C01234ABCDE') + '), not ' + T('#name') + '.',
   '',

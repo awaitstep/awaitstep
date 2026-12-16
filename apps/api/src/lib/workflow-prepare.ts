@@ -350,6 +350,30 @@ export async function prepareWorkflow(
     libraryFold.customNodes,
   )
 
+  // A node type nothing installed knows: generation would stop on it with an
+  // error that names no node. Each one is named, so Code can send the person
+  // to the canvas to install it. A read carries on so its other findings show
+  // too (generation then fails and returns them all); anything that would
+  // run the workflow refuses here. A removed Race node has its own refusal.
+  checked.push('node')
+  const notInstalled = notInstalledNodeFindings(ir, nodeRegistry)
+  if (notInstalled.length > 0) {
+    diagnostics.push(...notInstalled)
+    if (!lenient) {
+      return {
+        error:
+          notInstalled.length === 1
+            ? notInstalled[0]!.message
+            : `${notInstalled.length} nodes aren’t installed in this organization`,
+        status: 422,
+        ...(notInstalled.length > 1 && { details: notInstalled }),
+        diagnostics,
+        checked,
+        finding: true,
+      }
+    }
+  }
+
   // A workflow name that the generated code also binds — a loop item hiding a
   // step inside it, inline code declaring `step` — breaks the generated file
   // with an error that doesn't say why; refuse it here with one that does.
@@ -651,11 +675,18 @@ export async function prepareWorkflow(
     // code were the problem. The failure itself joins the list so a
     // caller reporting diagnostics alone never reports an empty list for
     // a workflow that could not be generated at all.
-    diagnostics.push({
-      source: err.source,
-      message: err.message,
-      ...(err.path && { path: err.path }),
-    })
+    // A node already named above (not installed) is not named twice.
+    const known =
+      err.nodeId !== undefined &&
+      diagnostics.some((d) => d.source === err.source && d.nodeId === err.nodeId)
+    if (!known) {
+      diagnostics.push({
+        source: err.source,
+        message: err.message,
+        ...(err.path && { path: err.path }),
+        ...(err.nodeId && { nodeId: err.nodeId }),
+      })
+    }
     return {
       error: `Bundle validation failed: ${err.message}`,
       status: 422,
@@ -664,6 +695,17 @@ export async function prepareWorkflow(
       checked,
       finding: true,
     }
+  }
+
+  // The neutral bundle Code shows lacks the provider's own modules
+  // (`#awaitstep/cloudflare`): without them its imports read as unresolved.
+  if (input.presentation) {
+    const present = new Set(bundle.files.map((file) => file.path))
+    const sources = [...bundle.files, ...(ir.runtime?.files ?? [])].map((file) => file.source)
+    const extra = (adapter.providerModules?.(sources) ?? []).filter(
+      (file) => !present.has(file.path),
+    )
+    if (extra.length > 0) bundle = { ...bundle, files: [...bundle.files, ...extra] }
   }
 
   // The modules folded in travel with the bundle, so every deployer maps
@@ -913,4 +955,27 @@ export function entryBypassWarnings(
     })
   }
   return warnings
+}
+
+/**
+ * One `node` finding for each node whose type is neither built in, a Library
+ * node, nor installed in the organization.
+ */
+export function notInstalledNodeFindings(
+  ir: ArtifactIR,
+  nodeRegistry: { registry: { get(type: string): unknown } },
+): SourceDiagnostic[] {
+  return ir.nodes
+    .filter(
+      (node) =>
+        !isBuiltinNodeType(node.type) &&
+        node.type !== 'race' &&
+        !node.type.startsWith(CUSTOM_NODE_TYPE_PREFIX) &&
+        !nodeRegistry.registry.get(node.type),
+    )
+    .map((node) => ({
+      source: 'node' as const,
+      nodeId: node.id,
+      message: `Node “${node.name}” uses “${node.type}”, which isn’t installed in this organization`,
+    }))
 }

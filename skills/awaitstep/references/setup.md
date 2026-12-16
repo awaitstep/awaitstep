@@ -97,6 +97,7 @@ catalogs are bare arrays; see `errors.md`). `limit` is
 | Writes                   | 30/minute per user                                                                     |
 | Deploys                  | 10/minute per user                                                                     |
 | Test-session triggers    | 1/second per user; refused triggers do not count                                       |
+| Run and test payloads    | 100 KB: the body of `POST /run/:id` and a test trigger's `payload`                     |
 | Project files            | from `GET /workflows/:id/project` (`limits.maxFiles`, `maxFileBytes`, `maxTotalBytes`) |
 | Library items per owner  | 200                                                                                    |
 | Library versions kept    | 3                                                                                      |

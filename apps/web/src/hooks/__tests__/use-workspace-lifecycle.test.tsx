@@ -251,6 +251,8 @@ describe('useWorkspaceLifecycle load errors', () => {
       nodeId: 'say_hello',
       name: 'Say Hello',
       reason: 'Custom node "Say Hello" has no published version yet; publish it to use it',
+      kind: 'library' as const,
+      count: 1,
     }
     setup(
       inputOf({
@@ -269,7 +271,13 @@ describe('useWorkspaceLifecycle load errors', () => {
 
   it('switches and toasts once, even when another load fails after it', () => {
     const onMissingNode = vi.fn()
-    const missingNode = { nodeId: 'say_hello', name: 'Say Hello', reason: 'Unknown custom node' }
+    const missingNode = {
+      nodeId: 'say_hello',
+      name: 'Say Hello',
+      reason: 'Unknown custom node',
+      kind: 'library' as const,
+      count: 1,
+    }
     const first = inputOf({
       source: undefined,
       sourceError: new Error('Bundle validation failed'),
