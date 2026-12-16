@@ -258,6 +258,10 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
   A workflow answers `202 { "instanceId" }`, a function its result; bad inputs
   are `422 { "error", "fields": [{ "path", "message" }] }` (a body that isn't
   JSON `400`), another method `405`.
+- The trigger answers at the root of the deployed URL only (`/`, or the root
+  of a route the deploy is mounted under, such as `/v1/`). Any other path is
+  `404` and starts nothing, so a browser's request for `/favicon.ico` is not a
+  second run. `http.path` may be given as `"/"`, its only value for now.
   Without `http` the URL answers `404` to everything but a `POST` send-event
   (the built-in route is POST-only, whatever the trigger's method). A workflow whose method isn't GET also answers `GET ?instanceId=`
   with the run's status. A caller may name the run with `instanceId` (letters,

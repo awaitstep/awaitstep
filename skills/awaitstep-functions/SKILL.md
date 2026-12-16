@@ -235,8 +235,7 @@ reference covers the step, container and I/O shapes, which apply here as well:
 - **State kept between calls.** Module scope is not a cache: each call gets a
   fresh isolate, and none is guaranteed to be the same one.
 - **Work done in `handlers/fetch.ts`.** Routing and shaping the response are its
-  job; anything else answers before the graph runs, so nothing is recorded and no
-  `export` applies.
+  job; anything else answers before the graph runs, so no `export` applies.
 
 Before you save, walk the workflow skill's
 [validation reference](https://docs.awaitstep.dev/skills/awaitstep-workflows/references/validation.md):

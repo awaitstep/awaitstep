@@ -34,9 +34,8 @@ Build a **Function** when all three hold:
    finished.
 
 Otherwise build a **workflow**, and also when a list has no fixed bound, the
-user needs to pause, resume or terminate a run, or a scheduled job must show
-each run under Runs: a Function's scheduled ticks and calls to its own URL
-are not recorded, only calls through `POST /run` and the dashboard.
+user needs to pause, resume or terminate a run, or a run must show each step:
+a Function's run is recorded as one call, with its request and its answer.
 
 A schedule does not decide it: a Function runs on `trigger.schedules` too.
 
