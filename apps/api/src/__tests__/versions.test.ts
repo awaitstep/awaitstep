@@ -115,6 +115,100 @@ describe('version routes', () => {
       expect(body.ir).toBeDefined()
     })
 
+    describe('the kind is the item’s', () => {
+      it.each([
+        { item: 'workflow', document: 'script' },
+        { item: 'script', document: 'workflow' },
+      ] as const)(
+        'refuses a $document document on a $item and stores nothing',
+        async ({ item, document }) => {
+          await mockDb.createWorkflow({
+            id: 'wf-kind',
+            projectId: TEST_PROJECT_ID,
+            createdBy: TEST_USER_ID,
+            name: 'Kind',
+            kind: item,
+          })
+          const res = await app.request(url('/api/workflows/wf-kind/versions'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ir: { ...validIR, ...(document && { kind: document }) } }),
+          })
+          expect(res.status).toBe(400)
+          const body = await res.json()
+          expect(body.details).toEqual([
+            { path: 'kind', message: expect.stringContaining('cannot change') },
+          ])
+          expect((await mockDb.listVersionsByWorkflow('wf-kind')).data).toHaveLength(0)
+        },
+      )
+
+      it('refuses to revert to a version of the other kind', async () => {
+        await mockDb.createWorkflow({
+          id: 'wf-old',
+          projectId: TEST_PROJECT_ID,
+          createdBy: TEST_USER_ID,
+          name: 'Old',
+          kind: 'script',
+        })
+        // Stored before kinds were locked: a workflow's document on a function.
+        const old = await mockDb.createVersion({
+          id: 'v-old',
+          workflowId: 'wf-old',
+          ir: JSON.stringify({ ...validIR, kind: 'workflow' }),
+        })
+        const res = await app.request(url(`/api/workflows/wf-old/versions/${old.id}/revert`), {
+          method: 'POST',
+        })
+        expect(res.status).toBe(400)
+        expect((await res.json()).details).toEqual([
+          { path: 'kind', message: expect.stringContaining('cannot change') },
+        ])
+        expect((await mockDb.listVersionsByWorkflow('wf-old')).data).toHaveLength(1)
+      })
+
+      it.each([
+        { label: 'names its kind', kind: 'script' },
+        { label: 'has no kind (saved before the field existed)', kind: undefined },
+      ] as const)('saves a function’s document that $label, as a function', async ({ kind }) => {
+        await mockDb.createWorkflow({
+          id: 'wf-fn',
+          projectId: TEST_PROJECT_ID,
+          createdBy: TEST_USER_ID,
+          name: 'Fn',
+          kind: 'script',
+        })
+        const res = await app.request(url('/api/workflows/wf-fn/versions'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ir: { ...validIR, ...(kind && { kind }) } }),
+        })
+        expect(res.status).toBe(201)
+        const { id } = await res.json()
+        const stored = await mockDb.getVersionForRevert('wf-fn', id)
+        expect(JSON.parse(stored!.version.ir).kind).toBe('script')
+      })
+
+      it('reverts a function to a version saved without a kind', async () => {
+        await mockDb.createWorkflow({
+          id: 'wf-fn-old',
+          projectId: TEST_PROJECT_ID,
+          createdBy: TEST_USER_ID,
+          name: 'Fn',
+          kind: 'script',
+        })
+        const old = await mockDb.createVersion({
+          id: 'v-fn-old',
+          workflowId: 'wf-fn-old',
+          ir: JSON.stringify(validIR),
+        })
+        const res = await app.request(url(`/api/workflows/wf-fn-old/versions/${old.id}/revert`), {
+          method: 'POST',
+        })
+        expect(res.status).toBe(201)
+      })
+    })
+
     describe('a call out of reach', () => {
       const calling = (target: string) => ({
         ...validIR,

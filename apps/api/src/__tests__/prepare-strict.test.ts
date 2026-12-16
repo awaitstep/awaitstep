@@ -74,6 +74,15 @@ describe('a strict prepare', () => {
     expect(isPrepareError(prepared) && prepared.details).toBeTruthy()
   })
 
+  it('refuses a stored document of another kind than the workflow’s, rather than build it as that kind', async () => {
+    // Saved before kinds were locked: a function's document on a workflow.
+    const prepared = await prepareStoredIr({ ...validIR, kind: 'script' })
+    expect(isPrepareError(prepared) && prepared.status).toBe(400)
+    expect(isPrepareError(prepared) && prepared.details).toEqual([
+      { path: 'kind', message: expect.stringContaining('cannot change') },
+    ])
+  })
+
   it('refuses a node the provider cannot deploy as configured', async () => {
     // A sub_script with no function picked: the graph is schema-valid, so
     // only the IR's node checks catch it.

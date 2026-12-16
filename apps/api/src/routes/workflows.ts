@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
 import type { WorkflowCallers, WorkflowEnvVar, WorkflowVersion } from '@awaitstep/db'
+import { KIND_LOCKED } from '../lib/kind-lock.js'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import {
@@ -129,6 +130,8 @@ const updateSchema = z.object({
   triggerCode: z.string().max(50_000).optional(),
   dependencies: dependenciesSchema.optional(),
   deployConfig: deployConfigSchema,
+  /** Never accepted: the kind is set at create (or import) and cannot change. */
+  kind: z.never({ error: KIND_LOCKED }).optional(),
 })
 
 const log = createLogger('workflows')

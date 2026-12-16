@@ -1,3 +1,4 @@
+import { kindMismatch, withItemKind } from '../lib/kind-lock.js'
 import { wideWorkflow } from '../lib/workflow-row.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
@@ -159,10 +160,17 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
 
   // New saves are stamped to the current IR version; stored v1 rows migrate
   // lazily on their next save rather than being rewritten in place.
-  const migratedIr = migrateArtifact(body.ir)
+  // A document with no kind is the item's, so a function's is judged as one.
+  const scoped = c.get('workflow')
+  const migratedIr = migrateArtifact(withItemKind(body.ir, scoped?.kind))
   const validation = validateArtifact(migratedIr)
   if (!validation.ok) {
     return c.json({ error: 'Invalid IR', details: validation.errors }, 400)
+  }
+  // The kind is the item's, fixed when it was created: a document of the other kind is refused.
+  const wrongKind = scoped ? kindMismatch(validation.value, scoped.kind) : []
+  if (wrongKind.length > 0) {
+    return c.json({ error: 'Invalid IR', details: wrongKind }, 400)
   }
   // A step's code is a module. A body (statements) is still accepted and
   // wrapped here, so a version is stored in module form from its next save;
@@ -423,9 +431,13 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
   // table follows the snapshot, so the current version deploys the reverted
   // files rather than whatever was live.
   // The reverted graph is judged as a save is: what it calls out of reach is said.
-  const revertedDoc = storedDocument(targetVersion.ir)
+  const revertedDoc = withItemKind(storedDocument(targetVersion.ir), c.get('workflow')?.kind)
   // A revert is a save: a version kept from before a ceiling or a lower limit
   // comes back only within them, as the same document saved now would.
+  // A version of the other kind (stored before kinds were locked) does not come back.
+  const scoped = c.get('workflow')
+  const wrongKind = revertedDoc && scoped ? kindMismatch(revertedDoc, scoped.kind) : []
+  if (wrongKind.length > 0) return c.json({ error: 'Invalid IR', details: wrongKind }, 400)
   if (revertedDoc && Array.isArray(revertedDoc.nodes) && Array.isArray(revertedDoc.edges)) {
     const limitProblems = generationLimitProblems(revertedDoc)
     if (limitProblems.length > 0) {
