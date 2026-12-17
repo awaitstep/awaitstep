@@ -26,14 +26,14 @@ The node's **Workflow** tab says where the workflow it calls is deployed. The ot
 | Workflow | Deployed on           | On AwaitStep or On Cloudflare.                                  |
 | Input    | Sent as               | What the workflow starts with, written as an object.            |
 | Waiting  | Wait for it to finish | Off, this workflow moves on once it starts. On by default.      |
-| Waiting  | Give up after         | Defaults to `5 minutes`. See the note below.                    |
+| Waiting  | Give up after         | Defaults to `5 minutes`. Then the node fails.                   |
 | Advanced | Binding               | Renames the variable the code calls it through. Only to rename. |
 | Advanced | Retention             | How long Cloudflare keeps its run records.                      |
 
-The **Give up after** value is passed along with the call, but nothing in the generated code stops the wait when it passes. Do not rely on it to end a wait.
+A function can't sleep, so it never waits: in a function the Waiting tab is hidden, and the node's value is the started run, `{ instanceId }`.
 
 The node is provider-neutral. The generated code calls the runtime's platform
-adapter (`flow.startWorkflow`, `flow.workflowStatus`); the provider decides how
+adapter (`flow.startWorkflow`, `flow.awaitWorkflow`); the provider decides how
 to start the child and read its status.
 
 ### Deploying
@@ -50,33 +50,19 @@ const Order__instance = await flow.step('Order (s)--create', () =>
     workflow: 'Vx3kPq9aBc2d',
     input: { id: 1 },
     waitForCompletion: true,
+    timeout: '5 minutes',
   }),
 )
 
-const Order = await flow.step(
-  'Order (s)--await',
-  { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
-  async () => {
-    const status = await flow.workflowStatus(Order__instance.instanceId, {
-      workflow: 'Vx3kPq9aBc2d',
-      input: { id: 1 },
-      waitForCompletion: true,
-    })
-    if (status.status === 'complete' || status.status === 'succeeded') return status.output
-    if (
-      status.status === 'errored' ||
-      status.status === 'failed' ||
-      status.status === 'terminated' ||
-      status.status === 'cancelled'
-    ) {
-      throw new Error(status.error?.message ?? 'Sub-workflow failed')
-    }
-    throw new Error('Still running')
-  },
-)
+const Order = await flow.awaitWorkflow('Order (s)--await', Order__instance.instanceId, {
+  workflow: 'Vx3kPq9aBc2d',
+  input: { id: 1 },
+  waitForCompletion: true,
+  timeout: '5 minutes',
+})
 ```
 
-The second step polls the child. It retries up to 60 times with a 5-second delay and linear backoff, and it throws "Still running" until the child is done. Cloudflare's platform adapter throws a `NonRetryableError` when the child has errored or been terminated, so the parent's step fails at once and the child is not polled again.
+The wait checks the child's status in a step, then sleeps: 5 seconds at first and twice as long each time, up to 5 minutes (longer for a wait of days, so a wait makes about 500 checks at most). When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`, with the child's error or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](../concepts/cloudflare-limits.md) and the sleeps don't: a child that ends within a minute costs about 5 steps, a wait of days up to about 500.
 
 ### With `waitForCompletion: false`
 

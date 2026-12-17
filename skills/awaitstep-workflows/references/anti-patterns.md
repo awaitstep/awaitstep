@@ -137,14 +137,17 @@ workflow has none unless its last top-level node is an `inline` step ending in
 **Instead:** call a Function (`sub_script`) when you need a value back, or pass
 `waitForCompletion: false` and keep `{ instanceId }`.
 
-### Waiting on a child that sleeps for days
+### Giving up before the child can finish
 
-`waitForCompletion: true` polls the child from inside a step (60 tries, 5 s
-apart). A child that sleeps for two days times the parent out long before it
-finishes, so the parent fails while the child keeps running.
+`waitForCompletion: true` waits for the child only as long as `timeout` says
+(`"5 minutes"` when left out), then fails the parent while the child keeps
+running. A child that sleeps for two days needs a `timeout` longer than that.
 
-**Instead:** start it detached and let the child report back - or have the child
-write the result where the parent's next run reads it.
+**Instead:** set `timeout` to cover the child's longest run (up to 365 days).
+The parent sleeps between checks, which cost no step, but each check is one: a
+wait of days takes up to about 500 steps.
+Or start it detached and have the child write its result where the parent's next
+run reads it.
 
 ## Waits and rate
 

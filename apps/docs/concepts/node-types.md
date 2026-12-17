@@ -307,7 +307,7 @@ Call another deployed workflow, optionally waiting for it to finish. The node is
 | `workflowId`        | `string`  | on AwaitStep | none        | The picked workflow's AwaitStep id.                                                           |
 | `input`             | `code`    | no           | none        | **Sent as**: what the workflow starts with, written as an object.                             |
 | `waitForCompletion` | `boolean` | no           | `true`      | **Wait for it to finish.** Off, this workflow moves on once it starts.                        |
-| `timeout`           | `string`  | no           | `5 minutes` | **Give up after**: then this step fails.                                                      |
+| `timeout`           | `string`  | no           | `5 minutes` | **Give up after**: then the node fails. A function ignores it.                                |
 | `params`            | `json`    | no           | none        | `params.cf`: `scriptName`, `workflowName`, `className` on Cloudflare; `binding`, `retention`. |
 | `export`            | `boolean` | no           | `true`      | **Return this value** in a function's response.                                               |
 | `exportAs`          | `string`  | no           | none        | **Response key** for the returned value.                                                      |
@@ -316,28 +316,24 @@ Call another deployed workflow, optionally waiting for it to finish. The node is
 
 **Advanced.** `params.cf.binding` renames the variable the code calls it through (only to rename: the default never clashes). `params.cf.retention` is how long Cloudflare keeps its run records.
 
-**Value:** with `waitForCompletion` on, the child's output. With it off, the started instance (`{ instanceId }`). In a function the call is always fire-and-forget and the value is the instance handle.
+**Value:** with `waitForCompletion` on, the child's output. With it off, the started instance (`{ instanceId }`). In a function the call is always fire-and-forget: it hides the Waiting tab and ignores its settings, and the value is the instance handle.
 
 ```typescript
 const Onboard__instance = await flow.step('Onboard (sub)--create', () =>
   flow.startWorkflow({
     workflow: 'Vx3kPq9aBc2d',
     waitForCompletion: true,
+    timeout: '5 minutes',
   }),
 )
-const Onboard = await flow.step(
-  'Onboard (sub)--await',
-  { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
-  async () => {
-    const status = await flow.workflowStatus(Onboard__instance.instanceId, {
-      workflow: 'Vx3kPq9aBc2d',
-      waitForCompletion: true,
-    })
-    if (status.status === 'complete' || status.status === 'succeeded') return status.output
-    // ... throws when the child failed, or while it is still running
-  },
-)
+const Onboard = await flow.awaitWorkflow('Onboard (sub)--await', Onboard__instance.instanceId, {
+  workflow: 'Vx3kPq9aBc2d',
+  waitForCompletion: true,
+  timeout: '5 minutes',
+})
 ```
+
+The wait checks the child's status in a step, then sleeps: 5 seconds at first and twice as long each time, up to 5 minutes (longer for a wait of days, so a wait makes about 500 checks at most). When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`, with the child's error or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](./cloudflare-limits.md) and the sleeps don't: a child that ends within a minute costs about 5 steps, a wait of days up to about 500.
 
 ---
 
