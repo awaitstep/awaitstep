@@ -78,6 +78,7 @@ export {
   upstreamVarNames,
   upstreamVarNamesOf,
   upstreamScopeOf,
+  upstreamScopeIn,
   bindersAcrossMerges,
   MAX_MERGE_SCOPE_PASSES,
   MAX_MERGE_SCOPE_WORK,
@@ -218,8 +219,10 @@ export {
   stepModuleProblem,
   stepModuleProblems,
 } from './step-module.js'
-export { inputNamesOf } from './input-names.js'
-export type { InputNamesGraph } from './input-names.js'
+export { graphScopeOf, inputNamesOf } from './input-names.js'
+export { pathScopeOf } from './path-scope.js'
+export type { PathScope, PathVerdict } from './path-scope.js'
+export type { GraphScope, InputNames, InputNamesGraph } from './input-names.js'
 export { followWaitArm, insertNode, insertStep } from './graph-edit.js'
 export type { InsertStepResult, NewNode, NewStep, StepPlacement } from './graph-edit.js'
 export { removeNode, removalBlocker } from './graph-remove.js'

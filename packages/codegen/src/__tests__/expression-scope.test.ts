@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkflowNode } from '@awaitstep/ir'
 import {
   expressionDiagnostics,
+  expressionScopes,
   graphExpressionProblems,
   topologicalRanks,
 } from '../expression-scope.js'
@@ -90,6 +91,50 @@ describe('inputNamesOf', () => {
       edges: [{ id: 'e', source: 'n0', target: 'n0', label: 'body' }],
       entryNodeId: 'n0',
     })
-    expect([...names('n0')]).toEqual(['Other'])
+    expect(['Other', 'item', 'Each'].map((name) => names('n0').has(name))).toEqual([
+      true,
+      false,
+      false,
+    ])
+  })
+})
+
+describe('expressionScopes for a field still being written', () => {
+  // A join after a branch: one arm runs `a1` and declares `message`, the other runs `b1`. `use`
+  // reads nothing yet, as a field being typed or a list of suggestions asks about it.
+  const step = (id: string, data: Record<string, unknown>) => node(id, id, data)
+  const nodes = [
+    step('s0', { code: 'return { n: 1 }' }),
+    {
+      ...node('br', 'br'),
+      type: 'branch',
+      data: {
+        branches: [
+          { label: 'a', condition: 's0.n > 0' },
+          { label: 'b', condition: '' },
+        ],
+      },
+    },
+    step('a1', { code: 'return { v: 1 }' }),
+    step('m', { code: 'const message = 1', inline: true }),
+    step('b1', { code: 'return { v: 2 }' }),
+    step('use', {}),
+  ]
+  const edges = [
+    { id: 'e1', source: 's0', target: 'br' },
+    { id: 'e2', source: 'br', target: 'a1', label: 'a' },
+    { id: 'e3', source: 'a1', target: 'm' },
+    { id: 'e4', source: 'br', target: 'b1', label: 'b' },
+    { id: 'e5', source: 'm', target: 'use' },
+    { id: 'e6', source: 'b1', target: 'use' },
+  ]
+  const scope = expressionScopes(nodes, edges, { nodes, edges, entryNodeId: 's0' }).scopeOf('use')
+
+  it('offers only what every path has, for names the graph does not read yet', () => {
+    expect(scope.upstream.has('s0')).toBe(true)
+    expect(scope.upstream.has('a1')).toBe(false)
+    expect(scope.upstream.gap?.('a1')).toEqual({ kind: 'some-paths', path: 'b1' })
+    expect(scope.inputNames?.has('message')).toBe(false)
+    expect(scope.inputNames?.gap?.('message')).toEqual({ kind: 'some-paths', path: 'b1' })
   })
 })

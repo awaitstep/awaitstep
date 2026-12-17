@@ -7,6 +7,7 @@ import {
   type ArtifactIR,
   type NodeDefinitionLookup,
   type OutputField,
+  type ScopedNames,
   type WorkflowNode,
 } from '@awaitstep/ir'
 import { outputFieldToType } from '@awaitstep/codegen'
@@ -20,7 +21,10 @@ export interface ExpressionEditorContext {
   /** The node whose field is being edited (its own output is not in scope). */
   nodeId: string
   nodes: { id: string; name: string; type: string }[]
-  upstream: ReadonlySet<string>
+  /** The nodes whose value is in scope where the field's node runs (`expressionScopes`). */
+  upstream: ScopedNames
+  /** The names `{{inputs.name}}` may read there; without it any name passes. */
+  inputNames?: ScopedNames
   resolveDefinition: NodeDefinitionLookup['get']
 }
 
@@ -205,6 +209,7 @@ export function analyzeIssues(text: string, ctx: ExpressionEditorContext): Expre
     upstream: ctx.upstream,
     allNodeIds: new Set(ctx.nodes.map((n) => n.id)),
     idByName: nodeIdsByVarName(ctx.nodes),
+    ...(ctx.inputNames && { inputNames: ctx.inputNames }),
   }
   // Each problem carries where it is: marked there, in text order.
   return valueExpressionProblems(text, scope)

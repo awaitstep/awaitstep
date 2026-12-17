@@ -3,10 +3,11 @@ import { Braces } from 'lucide-react'
 import * as Popover from '@radix-ui/react-popover'
 import type { editor } from 'monaco-editor'
 import type { Monaco } from '@monaco-editor/react'
+import { useShallow } from 'zustand/react/shallow'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { useIrNodes } from '../../hooks/use-ir-nodes'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
-import { computeUpstreamSets } from '../../lib/expressions/upstream'
+import { scopesOnScreen } from '../../lib/expressions/graph-scopes'
 import {
   flattenOutputPaths,
   type ExpressionEditorContext,
@@ -86,22 +87,20 @@ export function ExpressionEditor({
   const monacoRef = useRef<Monaco | null>(null)
 
   const irNodes = useIrNodes()
-  const edges = useWorkflowStore((s) => s.edges)
+  const { edges, kind } = useWorkflowStore(useShallow((s) => ({ edges: s.edges, kind: s.kind })))
   const { registry } = useNodeRegistry()
 
   const ctx = useMemo<ExpressionEditorContext>(() => {
-    const upstream =
-      computeUpstreamSets(
-        irNodes.map((n) => ({ id: n.id })),
-        edges.map((e) => ({ source: e.source, target: e.target })),
-      ).get(nodeId) ?? new Set<string>()
+    // What the check holds a field to, so completions, underlines and the panel agree.
+    const scope = scopesOnScreen(irNodes, edges, kind).scopeOf(nodeId)
     return {
       nodeId,
       nodes: irNodes.map((n) => ({ id: n.id, name: n.name, type: n.type })),
-      upstream,
+      upstream: scope.upstream,
+      ...(scope.inputNames && { inputNames: scope.inputNames }),
       resolveDefinition: (nodeType) => registry.get(nodeType),
     }
-  }, [irNodes, edges, nodeId, registry])
+  }, [irNodes, edges, kind, nodeId, registry])
   const ctxRef = useRef(ctx)
   ctxRef.current = ctx
 

@@ -9,21 +9,23 @@ import {
   type WorkflowNode,
 } from '@awaitstep/ir'
 
-/** The graph a node's fields are judged in: its nodes and connections. */
+/** The graph a node's fields are judged in: its nodes, connections and kind. */
 export interface ExpressionGraph {
-  nodes: Iterable<Pick<WorkflowNode, 'id' | 'name'>>
+  nodes: Iterable<WorkflowNode>
   edges: readonly { id?: string; source: string; target: string; label?: string }[]
+  kind?: 'workflow' | 'script'
 }
 
 /**
- * What a node not placed yet may name: the graph with it inserted where the
- * person chose. When that place can't take it, refs are not judged (the
- * insert itself says why); a malformed `{{ … }}` still is.
+ * What a node not placed yet may read: the graph with it inserted where the
+ * person chose, holding the fields entered so far. When that place can't take
+ * it, refs are not judged (the insert itself says why); a malformed `{{ … }}`
+ * still is.
  */
 export function scopeForNewNode(
   graph: ExpressionGraph & { entryNodeId: string | null },
   placement: StepPlacement | null,
-  node: { id: string; name: string; type: string },
+  node: { id: string; name: string; type: string; data: Record<string, unknown> },
 ): ExpressionScope {
   const nodes = [...graph.nodes] as WorkflowNode[]
   const lenient: ExpressionScope = {
@@ -37,6 +39,7 @@ export function scopeForNewNode(
     // The ids the placement names are kept; an edge given none gets one.
     edges: graph.edges.map((edge, index) => ({ ...edge, id: edge.id ?? `edge-${index}` })),
     entryNodeId: graph.entryNodeId ?? '',
+    ...(graph.kind && { kind: graph.kind }),
   } as unknown as ArtifactIR
   const inserted = insertNode(doc, placement, { ...node, name: node.name.trim() || 'New node' })
   if (!inserted.ok) return lenient

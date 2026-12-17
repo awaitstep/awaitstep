@@ -81,7 +81,13 @@ beforeEach(() => {
   useIdeLayoutStore.setState({ sideBarTab: 'steps' })
   useWorkflowStore.getState().reset()
   loadGraph(
-    [irNode('sample', 'Sample step'), irNode('next', 'Next')],
+    [
+      // It returns a value, so a field after it may read it.
+      irNode('sample', 'Sample step', 'step', {
+        code: 'export default async function sample() {\n  return { team: "ops" }\n}\n',
+      }),
+      irNode('next', 'Next'),
+    ],
     [{ id: 'e1', source: 'sample', target: 'next' }],
   )
 })

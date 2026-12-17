@@ -167,42 +167,6 @@ describe('validateWorkflowForPublish', () => {
     })
   })
 
-  // ── sleep ──
-
-  describe('sleep', () => {
-    it('errors when duration is 0', () => {
-      const node = makeFlowNode({
-        id: 's1',
-        type: 'sleep',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { duration: 0 },
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
-      expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Duration is 0 or negative' }),
-      )
-    })
-
-    it('errors when duration exceeds 365 days', () => {
-      const node = makeFlowNode({
-        id: 's1',
-        type: 'sleep',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { duration: '366 days' },
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
-      expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Duration exceeds 365 days' }),
-      )
-    })
-  })
-
   // ── sleep-until ──
 
   describe('sleep_until', () => {

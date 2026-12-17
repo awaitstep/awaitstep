@@ -47,6 +47,7 @@ export {
   containerArms,
   getEdgeLabels,
   topologicalSort,
+  upstreamScopeIn,
   upstreamVarNames,
   upstreamVarNamesOf,
 } from '../dag.js'
