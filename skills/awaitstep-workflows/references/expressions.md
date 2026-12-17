@@ -54,7 +54,7 @@ and `crypto.randomUUID()` are refused in them; compute those in a step.
   The generated code writes the name as a variable, so scope is the code's:
   - a node inside a branch arm, a loop body, a try/catch path or a parallel
     branch is out of reach once that block has ended, and from a sibling arm;
-  - a node after the join of a branch or a wait is written inside every arm,
+  - a node after the join of a branch or a wait runs at the end of every arm,
     so it may read only what **every** arm into the join has. To use a value
     one arm makes, read it inside that arm, or declare it before the branch in
     an inline step (`let message = "none"`) and assign it in the arm.

@@ -303,6 +303,9 @@ uncaught error is a retry and then a failed run, which is usually what you want.
   convert the module to statements.
 - **"Inline step … returns while more is still to run"** — remove the `return`,
   or make it a module step (always, inside a loop's body).
+- **"Inline step … uses `break` or `continue` where no loop is around it"** —
+  use an Exit node, or move the step before the paths split (after a join, or
+  in a parallel's path, the step runs in a function of its own).
 - **"Inline step … declares `x`, which generated code uses"** — rename `x`.
 - **Step code is longer than 250,000 characters** — split it into a project
   helper (`#app/…`) or a Library module.
