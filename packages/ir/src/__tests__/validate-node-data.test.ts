@@ -166,7 +166,7 @@ describe('validateNodeData', () => {
   ])('refuses a Sleep whose duration is %s', (_, duration, problem) => {
     const errors = validateNodeData(makeNode('sleep', { duration }))
     expect(errors.map((e) => [e.path, e.message])).toEqual([
-      ['nodes.n1.data.duration', `Sleep "Node": the duration ${problem}`],
+      ['nodes.n1.data.duration', `Sleep "Node": Duration ${problem}`],
     ])
   })
 
@@ -183,11 +183,31 @@ describe('validateNodeData', () => {
     expect(wait('{{x}} hours').map((e) => [e.path, e.message])).toEqual([
       [
         'nodes.n1.data.timeout',
-        'Wait for Event "Node": the timeout is a fixed length of time: an expression can’t set it',
+        'Wait for Event "Node": Timeout is a fixed length of time: an expression can’t set it',
       ],
     ])
     expect(wait('1 hour')).toEqual([])
     expect(wait()).toEqual([])
+    // Blank is no default: the generated code would hand Cloudflare an empty timeout.
+    expect(wait('  ').map((e) => e.message)).toEqual(['Wait for Event "Node": Timeout is empty'])
+  })
+
+  it('holds how long a Call Workflow waits to the same rule, while it waits', () => {
+    const call = (data: Record<string, unknown>) =>
+      validateNodeData(makeNode('sub_workflow', { workflowId: 'w', ...data }))
+    expect(call({ timeout: '5 min' }).map((e) => [e.path, e.message])).toEqual([
+      [
+        'nodes.n1.data.timeout',
+        'Call Workflow "Node": Give up after can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds',
+      ],
+    ])
+    expect(call({ timeout: '400 days' }).map((e) => e.message)).toEqual([
+      'Call Workflow "Node": Give up after is over 365 days',
+    ])
+    expect(call({ timeout: '10 minutes' })).toEqual([])
+    expect(call({ timeout: '' })).toEqual([])
+    // Not waiting hides the field, and its value is never written into the code.
+    expect(call({ waitForCompletion: false, timeout: '5 min' })).toEqual([])
   })
 
   it('skips custom (non-builtin) node types entirely', () => {

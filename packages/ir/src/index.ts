@@ -96,6 +96,12 @@ export {
   type NodeTabsOptions,
 } from './field-visibility.js'
 export { invalidOptionFields, missingRequiredFields } from './required-fields.js'
+export {
+  durationFieldProblems,
+  durationFields,
+  type DurationField,
+  type DurationFieldProblem,
+} from './duration-fields.js'
 
 export {
   workflowNodeSchema,
@@ -120,7 +126,7 @@ export {
 } from './validate.js'
 export type { ValidateNodeDataOptions } from './validate.js'
 export { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
-export { MAX_PAUSE_MS, pauseDurationProblem } from './pause-duration.js'
+export { MAX_PAUSE_MS, pauseDurationProblem, readDuration } from './pause-duration.js'
 export {
   CONTINUE_LABEL,
   WAIT_ARM_FIELDS,

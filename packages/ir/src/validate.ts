@@ -11,12 +11,12 @@ import { GENERATED_BODY_NAMES } from './generated-names.js'
 import { isBuiltinNodeType } from './types.js'
 import { bundledNodeDefinitions } from './bundled-nodes/index.js'
 import { configFields, controlValueRule, invalidControlFields } from './field-visibility.js'
+import { durationFieldProblems } from './duration-fields.js'
 import { builtinNodeDataSchemas, scriptIRSchema, workflowIRSchema } from './schema.js'
 import { validateDependencySpecs } from './dependencies.js'
 import { validateProjectFiles } from './project-files.js'
 import { validateArmsIntoJoins } from './arms.js'
 import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
-import { pauseDurationProblem } from './pause-duration.js'
 import { MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS, MAX_STEP_RETRIES } from './ceilings.js'
 import { triggerSizeProblem, triggerProblems } from './trigger/trigger.js'
 import { graphSizeProblem } from './graph-size.js'
@@ -359,18 +359,11 @@ export function validateNodeData(
     }
   }
 
-  // A wait with no timeout of its own gets the longest one when its code is written.
-  const pause =
-    node.type === 'sleep'
-      ? { field: 'duration', what: `Sleep "${node.name}": the duration` }
-      : node.type === 'wait_for_event' && node.data.timeout != null
-        ? { field: 'timeout', what: `Wait for Event "${node.name}": the timeout` }
-        : undefined
-  const pauseProblem = pause && pauseDurationProblem(node.data[pause.field])
-  if (pause && pauseProblem) {
+  // Every duration a built-in node shows, as the canvas writes it and at most a year.
+  for (const { id, label, problem } of durationFieldProblems(node)) {
     errors.push({
-      path: `nodes.${node.id}.data.${pause.field}`,
-      message: `${pause.what} ${pauseProblem}`,
+      path: `nodes.${node.id}.data.${id}`,
+      message: `${definition?.name ?? node.type} "${node.name}": ${label} ${problem}`,
       nodeId: node.id,
     })
   }

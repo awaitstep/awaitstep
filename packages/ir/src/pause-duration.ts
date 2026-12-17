@@ -15,16 +15,17 @@ export const MAX_PAUSE_MS = 365 * 86_400_000
 const PAUSE = /^(\d+) (second|minute|hour|day)s?$/
 
 /**
- * Why `value` can't be how long a Sleep pauses or a Wait for Event waits, or null when it can: a
- * whole number, one space and a unit (seconds, minutes, hours or days, in lower case), above zero
- * and at most 365 days, or a whole number of milliseconds. Generated code hands the text to the runtime as
- * written, so anything else (an expression, a unit in capitals, a typo) would fail the run or pause
- * for the wrong time.
- * The message completes "The duration …".
+ * A duration as every duration field holds it, the way the canvas writes it and the Workflows engine
+ * reads it: a whole number, one space and a unit (seconds, minutes, hours or days, in lower case),
+ * or a whole number of milliseconds. Its length in milliseconds, or why it isn't one (the message
+ * completes "The duration …"). Generated code hands the text to the runtime as written, so anything
+ * else (an expression, a unit in capitals or short, a typo) would fail the run or wait for the wrong
+ * time.
  */
-export function pauseDurationProblem(value: unknown): string | null {
+export function readDuration(value: unknown): number | string {
   if (typeof value === 'number') {
-    return Number.isInteger(value) ? lengthProblem(value) : 'is not a whole number of milliseconds'
+    if (!Number.isInteger(value)) return 'is not a whole number of milliseconds'
+    return value > 0 ? value : 'is 0 or negative'
   }
   if (typeof value !== 'string' || !value.trim()) return 'is empty'
   if (value.includes('{{') && scanExpressions(value).length > 0) {
@@ -34,10 +35,16 @@ export function pauseDurationProblem(value: unknown): string | null {
   if (!match) {
     return 'can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds'
   }
-  return lengthProblem(Number(match[1]) * UNIT_MS[match[2]!]!)
+  const ms = Number(match[1]) * UNIT_MS[match[2]!]!
+  return ms > 0 ? ms : 'is 0 or negative'
 }
 
-function lengthProblem(ms: number): string | null {
-  if (Number.isNaN(ms) || ms <= 0) return 'is 0 or negative'
+/**
+ * Why `value` can't be how long a Sleep pauses, a Wait for Event waits or a Call Workflow waits for
+ * its run, or null when it can: a {@link readDuration} of at most 365 days.
+ */
+export function pauseDurationProblem(value: unknown): string | null {
+  const ms = readDuration(value)
+  if (typeof ms === 'string') return ms
   return ms > MAX_PAUSE_MS ? 'is over 365 days' : null
 }

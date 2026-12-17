@@ -114,9 +114,71 @@ describe('step timeouts', () => {
     expect(error?.message).toContain('Wait for Event')
   })
 
-  it('refuses a timeout that cannot be read', () => {
-    const error = errorsOf(stepWith('soon')).find((e) => e.message.includes('timeout'))
-    expect(error?.message).toContain('write it like 30 seconds')
+  const settings = {
+    'data.timeout': (value: string) =>
+      node('work', { data: { code: 'return 1;', timeout: value } }),
+    'data.retryDelay': (value: string) => node('work', { data: { code: 'return 1;', retryDelay: value } }), // prettier-ignore
+    'config.timeout': (value: string) => node('work', { config: { timeout: value } }),
+    'config.retries.delay': (value: string) => node('work', { config: { retries: { limit: 2, delay: value } } }), // prettier-ignore
+  }
+  const cases = Object.entries(settings).flatMap(([path, make]) =>
+    ['5 min', '10 Minutes', '30s', 'banana'].map((value) => [path, value, make] as const),
+  )
+
+  it.each(cases)(
+    'refuses %s written as %j, naming the step and the setting',
+    (path, value, make) => {
+      const what = path.endsWith('imeout') ? 'step timeout' : 'retry delay'
+      expect(errorsOf(make(value)).map((e) => [e.path, e.nodeId, e.message])).toEqual([
+        [
+          `nodes.work.${path}`,
+          'work',
+          `work: the ${what} can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds.`,
+        ],
+      ])
+    },
+  )
+
+  it.each(Object.entries(settings))('saves %s written as the canvas writes it', (_path, make) => {
+    expect(errorsOf(make('30 seconds'))).toEqual([])
+    expect(errorsOf(make('1 minute'))).toEqual([])
+  })
+
+  it.each([
+    ['a durable HTTP request', node('work', { type: 'http_request', data: { url: 'https://example.com', method: 'GET', durable: true, retryDelay: '5 min' } })], // prettier-ignore
+    ['a Call Function', node('work', { type: 'sub_script', data: { scriptId: 'f', timeout: '30s' } })], // prettier-ignore
+  ])('holds the step settings of %s to the same form', (_what, subject) => {
+    expect(errorsOf(subject).map((e) => e.message)).toEqual([
+      expect.stringContaining('can’t be read: write a number, a space'),
+    ])
+  })
+
+  it.each([
+    // The node's own config replaces its loose settings whole: those are never written into the code.
+    ['loose settings beside a config', node('work', { data: { code: 'return 1;', retryDelay: '5 min' }, config: { timeout: '30 seconds' } })], // prettier-ignore
+    ['an inline step', node('work', { data: { code: 'x = 1', inline: true, timeout: '5 min', retryDelay: '30s' } })], // prettier-ignore
+    ['an HTTP request that is not durable', node('work', { type: 'http_request', data: { url: 'https://example.com', method: 'GET', retryDelay: '5 min' } })], // prettier-ignore
+  ])('leaves alone the settings no step carries: %s', (_what, subject) => {
+    expect(errorsOf(subject).filter((e) => e.message.includes('read'))).toEqual([])
+  })
+
+  it.each(['timeout', 'retryDelay'])(
+    'refuses a step %s in its data given as a number, which the code would drop',
+    (field) => {
+      const subject = node('work', { data: { code: 'return 1;', [field]: 31 * 60_000 } })
+      expect(errorsOf(subject).map((e) => [e.path, e.message])).toEqual([
+        [
+          `nodes.work.data.${field}`,
+          `work: the ${field === 'timeout' ? 'step timeout' : 'retry delay'} is a number here: write it as text, like 30 seconds.`,
+        ],
+      ])
+    },
+  )
+
+  it('refuses a step timeout over 30 minutes with the same message as before', () => {
+    expect(errorsOf(stepWith('31 minutes')).map((e) => e.message)).toEqual([
+      'work: the step timeout is over 30 minutes. To wait longer, use Wait for Event, or check in a loop with a Sleep.',
+    ])
   })
 
   it.each([
@@ -159,6 +221,8 @@ describe('a Function', () => {
       'a step timeout over 30 minutes',
       node('work', { data: { code: 'return 1;', timeout: '2 hours' } }),
     ],
+    // Its runtime reads durations itself, and reads this one right.
+    ['a step timeout written short', node('work', { data: { code: 'return 1;', timeout: '5 min', retryDelay: '2s' } })], // prettier-ignore
   ])('allows %s', (_what, subject) => {
     const result = functionOf(subject)
     expect(result.ok ? [] : result.errors).toEqual([])
