@@ -152,10 +152,11 @@ export function getForkTargets(nodeId: string, ir: WorkflowIR): string[] {
 
 /**
  * A step primitive's call: what must never run inside another step. A wait
- * for an event is called through `waitForEventOrTimeout(flow, …)`.
+ * for an event is called through `waitForEventOrTimeout(flow, …)`, and a wait
+ * for a called workflow (`awaitWorkflow`) is steps and sleeps of its own.
  */
 export const STEP_CALL_RE =
-  /flow\.(?:step|sleep|sleepUntil|waitForEvent)\(|waitForEventOrTimeout\(flow, /
+  /flow\.(?:step|sleep|sleepUntil|waitForEvent|awaitWorkflow)\(|waitForEventOrTimeout\(flow, /
 
 /**
  * A parallel: its arms run at once and its value is one `allSettled` entry

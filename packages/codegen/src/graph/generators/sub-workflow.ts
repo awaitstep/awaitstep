@@ -10,8 +10,8 @@ import { callInputsLiteral, callTargetOptions } from './call-params.js'
 
 /**
  * A call to another deployed workflow, provider-neutrally. The generated code
- * asks the runtime adapter to start the child and, when asked, to read its
- * status inside a retrying step. On AwaitStep the target is the picked
+ * asks the runtime adapter to start the child and, when asked, to wait for it
+ * to end (`flow.awaitWorkflow`). On AwaitStep the target is the picked
  * workflow's id; on Cloudflare it is the typed workflow name, with the
  * Worker and class in `params.cf`. Provider specifics arrive through the
  * node's `params` object; the provider adapter reads only its own key.
@@ -26,8 +26,10 @@ export function generateSubWorkflow(
   // Set as a form (on AwaitStep), the call sends its inputs; written as code, that code.
   const inputs = callInputsInUse(node)
   const input = inputs ? callInputsLiteral(inputs) : optionalString(node.data.input)
-  // The generated code's own reading: only an explicit false means start-and-return.
-  const waitForCompletion = node.data.waitForCompletion !== false
+  // The generated code's own reading: only an explicit false means start-and-return. A
+  // function never waits (it has no durable sleep), so there the saved setting is ignored.
+  const inFunction = mode === 'script'
+  const waitForCompletion = !inFunction && node.data.waitForCompletion !== false
   // Not waiting hides Timeout: its value stays on the node but is not emitted.
   // Validation holds waitForCompletion to a boolean, so this reads it as the
   // checks do.
@@ -37,13 +39,13 @@ export function generateSubWorkflow(
   const options = callOptions([
     ['workflow', JSON.stringify(target)],
     ['input', input],
-    ['waitForCompletion', String(waitForCompletion)],
-    ['timeout', timeout && JSON.stringify(timeout)],
+    ['waitForCompletion', !inFunction && String(waitForCompletion)],
+    ['timeout', waitForCompletion && timeout && JSON.stringify(timeout)],
     ['params', params && JSON.stringify(params)],
   ])
 
   // A function has no durable step runner; the adapter call runs inline.
-  if (mode === 'script') {
+  if (inFunction) {
     return `const ${varName} = await flow.startWorkflow(${options});`
   }
 
@@ -56,18 +58,10 @@ export function generateSubWorkflow(
     return lines.join('\n')
   }
 
-  const statusCall = `flow.workflowStatus(${instanceVar}.instanceId, ${options})`
+  // Read, sleep, read again until the child ends or "Give up after" has passed (the runtime's
+  // `awaitWorkflow`): steps that read its status, sleeps that cost no step between them.
   lines.push(
-    `const ${varName} = await flow.step("${derivedStepLabel(node, 'await')}", {`,
-    `  retries: { limit: 60, delay: "5 seconds", backoff: "linear" },`,
-    `}, async () => {`,
-    `  const status = await ${statusCall};`,
-    `  if (status.status === "complete" || status.status === "succeeded") return status.output;`,
-    `  if (status.status === "errored" || status.status === "failed" || status.status === "terminated" || status.status === "cancelled") {`,
-    `    throw new Error(status.error?.message ?? "Sub-workflow failed");`,
-    `  }`,
-    `  throw new Error("Still running");`,
-    `});`,
+    `const ${varName} = await flow.awaitWorkflow("${derivedStepLabel(node, 'await')}", ${instanceVar}.instanceId, ${options});`,
   )
   return lines.join('\n')
 }

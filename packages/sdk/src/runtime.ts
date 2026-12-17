@@ -316,6 +316,14 @@ export interface WorkflowContext<Env = Record<string, unknown>, Payload = Untype
   startWorkflow(options: WorkflowCallOptions): Promise<WorkflowInstance>
   workflowStatus(instanceId: string, options: WorkflowCallOptions): Promise<WorkflowStatus>
   /**
+   * Waits for an instance this run started to end, and gives its output. Its status is read in a
+   * step; between reads the run sleeps, 5 seconds at first and twice as long each time, up to a
+   * longest gap that keeps a wait to about 500 reads. Fails, in a step named `<name> [failed]`,
+   * when the instance fails, or once `options.timeout` (5 minutes when unset) has passed since
+   * the first read. Each read keeps the time it was made, so a replay decides the same way.
+   */
+  awaitWorkflow(name: string, instanceId: string, options: WorkflowCallOptions): Promise<Untyped>
+  /**
    * An instance of another workflow by id, or null when there is none. The
    * workflow must be bound where this runs: on Cloudflare, a Call Workflow
    * node to it binds it, and `options` must name it as that node does —
@@ -486,6 +494,8 @@ export function createWorkflowContext<Env, Payload>(
       requireHost('startWorkflow', options.workflow).startWorkflow(options),
     workflowStatus: (instanceId, options) =>
       requireHost('workflowStatus', options.workflow).workflowStatus(instanceId, options),
+    awaitWorkflow: (name, instanceId, options) =>
+      awaitInstance(requireHost('awaitWorkflow', name), name, instanceId, options),
     getInstance: (instanceId, options) =>
       requireHost('getInstance', options.workflow).getInstance(instanceId, options),
     sendEvent: (instanceId, { type, payload }, options) =>
@@ -496,6 +506,58 @@ export function createWorkflowContext<Env, Payload>(
         payload,
       ),
     callScript: (options) => requireHost('callScript', options.script).callScript(options),
+  }
+}
+
+/** How long a Call Workflow waits when its node sets no time. */
+export const DEFAULT_CALL_TIMEOUT = '5 minutes'
+/** The first gap between two reads of a called instance's status; each next one is twice as long. */
+const FIRST_READ_GAP_MS = 5_000
+/** The longest gap, unless the wait is so long it would read more than {@link MOST_READS} times. */
+const LONGEST_READ_GAP_MS = 5 * 60_000
+const MOST_READS = 500
+/** Reading a status may fail for a moment (the platform, the network): read again a few times. */
+const READ_CONFIG: StepConfig = {
+  retries: { limit: 5, delay: '5 seconds', backoff: 'exponential' },
+}
+/** The step a wait fails in: its failure is decided, so trying again changes nothing. */
+const NO_RETRY: StepConfig = { retries: { limit: 0, delay: 0 } }
+const ENDED_WELL = new Set(['complete', 'succeeded'])
+const ENDED_BADLY = new Set(['errored', 'failed', 'terminated', 'cancelled'])
+
+/** {@link WorkflowContext.awaitWorkflow}: read, sleep, read again, until it ends or time is up. */
+async function awaitInstance(
+  host: WorkflowHost,
+  name: string,
+  instanceId: string,
+  options: WorkflowCallOptions,
+): Promise<Untyped> {
+  const timeout = options.timeout ?? DEFAULT_CALL_TIMEOUT
+  const limit = durationMs(name, timeout)
+  const longest = Math.max(LONGEST_READ_GAP_MS, Math.ceil(limit / MOST_READS))
+  let deadline: number | undefined
+  for (let read = 1; ; read++) {
+    // The time is read with the status, in the step, so a replay decides the same way.
+    const seen = await host.do(`${name} [check ${read}]`, READ_CONFIG, async () => {
+      const status = await host.workflowStatus(instanceId, options)
+      return { status: status.status, output: status.output, error: status.error?.message, at: Date.now() } // prettier-ignore
+    })
+    // Counted from the first check, which a replay reads back: no step of its own.
+    deadline ??= seen.at + limit
+    if (ENDED_WELL.has(seen.status)) return seen.output
+    const failure = ENDED_BADLY.has(seen.status)
+      ? (seen.error ?? `The workflow it called ended as ${seen.status}`)
+      : seen.at >= deadline
+        ? `Gave up after ${typeof timeout === 'number' ? `${timeout} ms` : timeout}: the workflow it called is still ${seen.status}`
+        : undefined
+    // Failed in a step of the node's own, so the run's page shows this node as where it stopped.
+    if (failure !== undefined) {
+      await host.do(`${name} [failed]`, NO_RETRY, async () => {
+        throw new Error(failure)
+      })
+    }
+    const gap = FIRST_READ_GAP_MS * 2 ** Math.min(read - 1, 20)
+    await host.sleep(`${name} [wait ${read}]`, Math.min(gap, longest, deadline - seen.at))
   }
 }
 

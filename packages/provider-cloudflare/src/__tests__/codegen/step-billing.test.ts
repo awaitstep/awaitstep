@@ -66,7 +66,7 @@ const ir: WorkflowIR = {
   ],
 }
 
-const LABEL_RE = /flow\.(?:step|sleep|sleepUntil|waitForEvent)\((["'`])(.*?)\1/g
+const LABEL_RE = /flow\.(?:step|sleep|sleepUntil|waitForEvent|awaitWorkflow)\((["'`])(.*?)\1/g
 
 function emittedLabels(code: string): string[] {
   return [...code.matchAll(LABEL_RE)].map((m) => m[2]!)

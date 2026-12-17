@@ -824,7 +824,7 @@ describe('generateScript', () => {
     ])
     const code = generateScript(ir)
     expect(code).toContain(
-      'const send_auth_email = await flow.startWorkflow({ workflow: "send-mail", waitForCompletion: false });',
+      'const send_auth_email = await flow.startWorkflow({ workflow: "send-mail" });',
     )
     expect(code).toContain('return { send_auth_email };')
   })
@@ -900,7 +900,7 @@ describe('generateScript', () => {
     ir.edges = [{ id: 'e1', source: 'transform', target: 'forward' }]
     const code = generateScript(ir)
     expect(code).toContain(
-      'flow.startWorkflow({ workflow: "onboarding", input: transform, waitForCompletion: true, params: {"cf":{"scriptName":"onboarding","workflowName":"onboarding","className":"OnboardingWorkflow"}} })',
+      'flow.startWorkflow({ workflow: "onboarding", input: transform, params: {"cf":{"scriptName":"onboarding","workflowName":"onboarding","className":"OnboardingWorkflow"}} })',
     )
     expect(code).not.toContain('--await') // no polling
     // The forward itself is not a step: the binding call is awaited directly.

@@ -23,7 +23,7 @@ import { prepareContainerContext, indentCode, STEP_CALL_RE } from './container-u
 // Pre-compiled regex for step name suffixing (hot path in large workflows):
 // every step primitive's name, a wait's through `waitForEventOrTimeout` too.
 const STEP_NAME_RE =
-  /(flow\.(?:step|sleep|sleepUntil|waitForEvent)\(|waitForEventOrTimeout\(flow, )"([^"]+)"/g
+  /(flow\.(?:step|sleep|sleepUntil|waitForEvent|awaitWorkflow)\(|waitForEventOrTimeout\(flow, )"([^"]+)"/g
 
 function suffixStepNames(code: string, counterVar: string): string {
   return code.replace(STEP_NAME_RE, (_, call, name) => `${call}\`${name} [\${${counterVar}}]\``)
