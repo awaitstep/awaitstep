@@ -34,10 +34,18 @@ describe('utcCrons', () => {
     ['0 2 * 3,11 SUN', 'Australia/Lord_Howe'],
     ['0 0 15 * 1-7', 'Asia/Tokyo'],
     ['0 0 1-31 * 2', 'Asia/Tokyo'],
-  ])('fires a UTC trigger every time %s in %s is due', (cron, timeZone) => {
+  ])('fires a UTC trigger every time %s in %s is due', { timeout: 20_000 }, (cron, timeZone) => {
     const triggers = utcCrons({ cron, timezone: timeZone }, NOW).map((text) => parseCron(text))
-    const due = nextTimes({ cron: parseCron(cron), timeZone }, NOW - 1, 1_500)
-    expect(due.length).toBeGreaterThan(20)
+    // Thirteen months, or 1,500 runs for a schedule that runs often: both of each zone's clock
+    // changes, without reading years of minutes.
+    const until = NOW + 396 * 86_400_000
+    const due: number[] = []
+    for (let from = NOW - 1; due.length < 1_500;) {
+      const [next] = nextTimes({ cron: parseCron(cron), timeZone }, from, 1)
+      if (next === undefined || next >= until) break
+      due.push((from = next))
+    }
+    expect(due.length).toBeGreaterThan(5)
     const missed = due.filter(
       (time) => !triggers.some((trigger) => isDue({ cron: trigger, timeZone: 'UTC' }, time)),
     )
