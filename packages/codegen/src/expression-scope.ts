@@ -12,7 +12,7 @@ import {
   type WorkflowNode,
 } from '@awaitstep/ir'
 import { computeVarNames } from './context.js'
-import { inputNamesOf } from './step-module.js'
+import { inputNamesOf } from './input-names.js'
 import type { SourceDiagnostic } from './types.js'
 
 /**
@@ -84,17 +84,15 @@ export function expressionScopes(
   const ranks = topologicalRanks(nodes, edges)
   const allNodeIds = new Set(nodes.map((node) => node.id))
   const idByName = nodeIdsByVarName(nodes)
-  // Worked out once, and only when a scope is asked for.
-  let named: ((nodeId: string) => ReadonlySet<string>) | undefined
-  const inputNames = (nodeId: string) => {
-    named ??= inputNamesOf({
-      nodes: [...graph!.nodes],
-      ...(graph!.edges && { edges: graph!.edges }),
-      ...(graph!.entryNodeId && { entryNodeId: graph!.entryNodeId }),
-      ...(graph!.kind && { kind: graph!.kind }),
+  // Read only when an expression asks for a name: a graph with no `{{inputs.name}}` pays nothing.
+  const named =
+    graph &&
+    inputNamesOf({
+      nodes: [...graph.nodes],
+      ...(graph.edges && { edges: graph.edges }),
+      ...(graph.entryNodeId && { entryNodeId: graph.entryNodeId }),
+      ...(graph.kind && { kind: graph.kind }),
     })
-    return named(nodeId)
-  }
   return {
     scopeOf(nodeId) {
       const own = ranks.get(nodeId)
@@ -102,7 +100,7 @@ export function expressionScopes(
         nodeId,
         allNodeIds,
         idByName,
-        ...(graph && { inputNames: inputNames(nodeId) }),
+        ...(named && { inputNames: { has: (name: string) => named(nodeId).has(name) } }),
         upstream: {
           has: (id: string) => {
             const rank = ranks.get(id)

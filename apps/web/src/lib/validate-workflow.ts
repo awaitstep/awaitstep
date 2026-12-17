@@ -23,7 +23,7 @@ import {
 } from '@awaitstep/ir'
 import { generatedCodeProblems, inputNamesOf, nestedStepProblem } from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
-import { findEntryNodeId } from './build-ir'
+import { graphOnScreen } from './build-ir'
 import { TRIGGER_NODE_ID } from './trigger/trigger-view'
 import { computeUpstreamSets, nodeIdsByVarName } from './expressions/upstream'
 import { z } from 'zod'
@@ -267,8 +267,7 @@ export function validateWorkflowForPublish(
   const allNodeIds = new Set(nodes.map((n) => n.id))
   const upstreamSets = computeUpstreamSets(nodes, edges)
   const idByName = nodeIdsByVarName(nodes.map((n) => ({ id: n.id, name: n.data.irNode.name })))
-  // No entry is known here, so `{{inputs.name}}` is held to the names any node gives.
-  const inputNames = inputNamesOf({ nodes: nodes.map((n) => n.data.irNode), kind })
+  const inputNames = inputNamesOf(graphOnScreen(nodes, edges, kind))
 
   // ── Per-node ──
   const LINEAR_TYPES = new Set(['step', 'sleep', 'sleep_until', 'http_request', 'custom'])
@@ -485,7 +484,7 @@ export function validateWorkflowForPublish(
       upstream: upstreamSets.get(id) ?? new Set(),
       allNodeIds,
       idByName,
-      inputNames: inputNames(id),
+      inputNames: { has: (name: string) => inputNames(id).has(name) },
     }
     const fieldDefinition = nodeRegistry?.get(ir.type)
     const codeFields = codeFieldsOf(fieldDefinition, ir.type)
@@ -502,21 +501,8 @@ export function validateWorkflowForPublish(
 
   // ── Names the generated code also binds, and nodes it would run outside their container ──
   if (!hasCycle(nodes, edges)) {
-    const irNodes = nodes.map((node) => node.data.irNode)
-    const irEdges = edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      ...(edge.label ? { label: String(edge.label) } : {}),
-    }))
-    const entryNodeId = findEntryNodeId(irNodes, irEdges)
     // The API's save refuses on the same list, in the same words.
-    for (const problem of generatedCodeProblems({
-      nodes: irNodes,
-      edges: irEdges,
-      entryNodeId,
-      kind,
-    })) {
+    for (const problem of generatedCodeProblems(graphOnScreen(nodes, edges, kind))) {
       const node = problem.nodeId ? nodeById.get(problem.nodeId) : undefined
       add('error', problem.nodeId ?? null, node?.data.irNode.name ?? null, problem.message)
     }

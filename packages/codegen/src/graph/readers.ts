@@ -94,6 +94,8 @@ export function nodeReaders(
     }
 
     const hidden = hiddenOf(node)
+    // A module's `{{inputs.name}}` is the same read as the `inputs.name` its text holds: listed once.
+    const namedInCode = new Set<string>()
     for (const found of findExpressions(node)) {
       if (hidden?.has(found.dataKey)) continue
       const field =
@@ -103,7 +105,10 @@ export function nodeReaders(
       // `{{inputs.name}}` reads by name, as a step's code does: this node's when it gives that name.
       const read = inputsRead(found.ast)
       if (read) {
-        if (read.name !== null && names.includes(read.name)) addRead(field, found.raw, read.name)
+        if (read.name !== null && names.includes(read.name)) {
+          addRead(field, found.raw, read.name)
+          if (field === 'code') namedInCode.add(read.name)
+        }
         continue
       }
       if (expressionRefNodeId(found.ast.ref, allIds, idByName) !== nodeId) continue
@@ -120,7 +125,7 @@ export function nodeReaders(
       const code = typeof node.data.code === 'string' ? node.data.code : ''
       const reads = moduleInputReads(code).names
       for (const name of names) {
-        if (reads.has(name)) addRead('code', `inputs.${name}`, name)
+        if (reads.has(name) && !namedInCode.has(name)) addRead('code', `inputs.${name}`, name)
       }
     }
   }

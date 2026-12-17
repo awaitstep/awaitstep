@@ -31,7 +31,7 @@ import {
   endsWithReturn,
   extractImports,
   generateNodeCode,
-  resolveNodeExpressions,
+  resolveGraphExpressions,
   wrapModuleCalls,
 } from './generate-helpers.js'
 import { builtinGenerators } from './generator-registry.js'
@@ -158,10 +158,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
 
   const normalizedIR = normalizeStepModules(ir)
   const resolvedIR: WorkflowIR = useStateTracking
-    ? {
-        ...normalizedIR,
-        nodes: normalizedIR.nodes.map((node) => resolveNodeExpressions(node, varNameFor)),
-      }
+    ? resolveGraphExpressions(normalizedIR, varNameFor)
     : normalizedIR
 
   // A loop is one too: its list is built only when something reads it, so a
@@ -407,7 +404,7 @@ function generateFunction(
   const useStateTracking = hasTemplateExpressions(ir.nodes)
   const inlineTargets = collectBranchInlineTargets(irAsWorkflow)
   const resolvedIR: ScriptIR = useStateTracking
-    ? { ...ir, nodes: ir.nodes.map((n) => resolveNodeExpressions(n, (id) => ctx.varName(id))) }
+    ? resolveGraphExpressions(ir, (id) => ctx.varName(id))
     : ir
 
   const bodyParts: string[] = []

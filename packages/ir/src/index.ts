@@ -276,6 +276,7 @@ export {
   type FieldExpressionProblem,
   type ParsedExpression,
   type ExpressionAST,
+  type ExpressionNameResolver,
   type ExpressionSegment,
   type ExpressionLiteral,
   type ExpressionSpan,

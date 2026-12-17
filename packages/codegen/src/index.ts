@@ -217,8 +217,9 @@ export {
   stepBodyFromModule,
   stepModuleProblem,
   stepModuleProblems,
-  inputNamesOf,
 } from './step-module.js'
+export { inputNamesOf } from './input-names.js'
+export type { InputNamesGraph } from './input-names.js'
 export { followWaitArm, insertNode, insertStep } from './graph-edit.js'
 export type { InsertStepResult, NewNode, NewStep, StepPlacement } from './graph-edit.js'
 export { removeNode, removalBlocker } from './graph-remove.js'
@@ -271,6 +272,7 @@ export {
   collapseBlankLines,
   endsWithReturn,
   detectKind,
+  resolveGraphExpressions,
   resolveNodeExpressions,
   wrapModuleCalls,
 } from './graph/generate-helpers.js'

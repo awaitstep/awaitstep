@@ -13,6 +13,7 @@ export type {
   MalformedExpression,
 } from './parse.js'
 export { compileExpression, resolveExpressions } from './compile.js'
+export type { ExpressionNameResolver } from './compile.js'
 export { resolveExpressionType } from './resolve-type.js'
 export type { NodeDefinitionLookup } from './resolve-type.js'
 export { findExpressions, containsExpressions } from './find.js'

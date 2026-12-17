@@ -51,7 +51,7 @@ import {
   envFieldName,
   functionRuntimeImport,
   generateNodeCode,
-  resolveNodeExpressions,
+  resolveGraphExpressions,
   wrapModuleCalls,
   importOrigin,
   mergeImports,
@@ -255,7 +255,7 @@ function generateScriptInternal(
   // The modules were normalised above; a `{{ a.ok }}` inside one resolves
   // to `inputs.A.ok`, which the call site then binds.
   const resolvedIR: ScriptIR = useStateTracking
-    ? { ...ir, nodes: ir.nodes.map((n) => resolveNodeExpressions(n, (id) => ctx.varName(id))) }
+    ? resolveGraphExpressions(ir, (id) => ctx.varName(id))
     : ir
 
   const bodyParts: string[] = []

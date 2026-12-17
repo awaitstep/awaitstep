@@ -89,7 +89,10 @@ export function generateLoop(
     const reads = moduleInputReads(String(candidate.data.code ?? ''))
     return reads.all || reads.names.has('index')
   })
-  const needsCounter = needsStepCounter || readsIndex
+  // A field's `{{inputs.index}}` reads it too: in the body where a built-in node stands, and in
+  // what a template node's call hands it. Either way the body's own text names the counter.
+  const namesCounter = new RegExp(`\\b${counterVar}\\b`).test(rawBody)
+  const needsCounter = needsStepCounter || readsIndex || namesCounter
   const suffixed = needsStepCounter ? suffixStepNames(rawBody, counterVar) : rawBody
   // The round's value is pushed in `finally`, so the round that hit a Break counts too.
   const roundBody = usesOutput

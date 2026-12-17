@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { ConfigSchemaSource } from '@awaitstep/ir'
 import { useShallow } from 'zustand/react/shallow'
 import { expressionScopes } from '@awaitstep/codegen'
+import { graphOnScreen } from '../lib/build-ir'
 import { fieldExpressionErrors } from '../lib/expressions/field-errors'
 import { useWorkflowStore } from '../stores/workflow-store'
 
@@ -22,10 +23,8 @@ export function useNodeExpressionErrors(
     useShallow((s) => ({ nodes: s.nodes, edges: s.edges, kind: s.kind })),
   )
   const scopes = useMemo(() => {
-    const irNodes = nodes.map((node) => node.data.irNode)
-    // No entry is known here, so `{{inputs.name}}` is held to the names any node gives; Save holds
-    // it to the ones this node is handed.
-    return expressionScopes(irNodes, edges, { nodes: irNodes, kind })
+    const graph = graphOnScreen(nodes, edges, kind)
+    return expressionScopes(graph.nodes, graph.edges, graph)
   }, [nodes, edges, kind])
   const type =
     nodeId === undefined ? undefined : nodes.find((node) => node.id === nodeId)?.data.irNode.type

@@ -929,6 +929,39 @@ describe('expression references by node name', () => {
     expect(expressionErrors('{{0of2ji3lqt72.result}}')).toEqual([])
   })
 
+  it('holds {{inputs.name}} to what the node is handed, a loop’s item and index among them', () => {
+    const loop = makeFlowNode({
+      id: 'lp',
+      type: 'loop',
+      name: 'Each row',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { loopType: 'forEach', collection: '[1, 2]', itemVar: 'row' },
+    })
+    const hello = (id: string, value: string) =>
+      makeFlowNode({
+        id,
+        type: 'custom:abc',
+        name: `say ${id}`,
+        position: { x: 0, y: 100 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: { name: value },
+      })
+    const inputProblems = validateWorkflowForPublish(
+      makeMetadata(),
+      [
+        loop,
+        hello('inside', '{{inputs.row}} {{inputs.index}}'),
+        hello('outside', '{{inputs.row}}'),
+      ],
+      [makeEdge('lp', 'inside', 'body'), makeEdge('lp', 'outside')],
+    ).issues.filter((issue) => issue.message.includes('Nothing before this node'))
+    // Inside the loop both names are there; after it, neither is.
+    expect(inputProblems.map((issue) => issue.nodeId)).toEqual(['outside'])
+  })
+
   it('still refuses a name no node has', () => {
     expect(expressionErrors('{{nope.result}}')[0]?.message).toBe(
       'There’s no step called “nope” in this workflow.',
