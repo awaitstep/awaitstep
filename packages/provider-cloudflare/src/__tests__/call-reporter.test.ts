@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CALL_REPORT_BODY_BYTES,
@@ -64,13 +65,17 @@ async function reports(): Promise<CallReport[]> {
 /** Timers a report waits on, without the clock its signing runs by. */
 const fakeTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
 
-/** Runs those timers on until everything left running has ended. */
+/**
+ * Runs those timers on until everything left running has ended. Between steps a real millisecond is let
+ * pass, so work that waits on no timer (signing) ends before the clock moves on, as a Worker's clock stands
+ * still while its code runs.
+ */
 async function settled(): Promise<void> {
   let done = false
   void Promise.allSettled(background).then(() => (done = true))
   while (!done) {
     await vi.advanceTimersByTimeAsync(500)
-    await new Promise((resolve) => setImmediate(resolve))
+    await sleep(1)
   }
 }
 
@@ -295,6 +300,8 @@ describe('a function’s reported handlers', () => {
     vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
       tries++
       return new Promise((_resolve, reject) => {
+        // As fetch does: a signal already aborted fails the request at once.
+        if (init.signal!.aborted) reject(new Error('aborted'))
         init.signal!.addEventListener('abort', () => reject(new Error('aborted')))
       })
     })
