@@ -604,6 +604,9 @@ export {
   scheduleOf,
   scheduleProblemIn,
   timetableOf,
+  scheduleTriggers,
+  utcCrons,
+  zoneOffsets,
 } from './schedule/index.js'
 export type {
   ClockTime,
