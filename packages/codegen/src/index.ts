@@ -374,3 +374,4 @@ export {
 } from './trigger-save-notices.js'
 
 export { splitEnvVars } from './env-vars.js'
+export { functionBindings, type FunctionBindings } from './graph/function-bindings.js'

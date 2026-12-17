@@ -232,4 +232,24 @@ describe('generation limits', () => {
     // Each name is written a handful of times (declared, passed by one path, received, read).
     expect(generateUniversalWorkflow(ir).length).toBeLessThan(25_000)
   })
+
+  it('generates a Function with a large body and many nodes in one pass over the body', () => {
+    // 300 KB of short lines inside 12 levels, which a save takes, and 250 more nodes: each node's
+    // binding was once settled by scanning the whole body again.
+    const levels = 12
+    const ir = nested(levels)
+    ir.nodes[levels] = node('s', 'step', { inline: true, code: 'x;\n'.repeat(100_000) })
+    const tail = Array.from({ length: 250 }, (_, i) =>
+      node(`t${i}`, 'step', { code: `return ${i}` }),
+    )
+    ir.nodes.push(...tail)
+    ir.edges.push(
+      { id: 'to-tail', source: 'b0', target: 't0', label: 'else' },
+      ...tail.slice(1).map((step, i) => ({ id: `t-${i}`, source: tail[i]!.id, target: step.id })),
+    )
+    const began = performance.now()
+    const code = generateUniversalFunction(asScript(ir))
+    expect(performance.now() - began).toBeLessThan(3_000)
+    expect(code).toContain('await flow.step("t249 (t249)"')
+  })
 })
