@@ -550,7 +550,12 @@ export function generateCustomNodeModule(
   const varName = ctx.varName(node.id)
 
   const fieldEntries = customParamsEntries(node, options.configSchema)
-  const reads = (name: string) => mentionsIdentifier(fieldEntries, name)
+  // The fields' words once, each upstream name looked up in them: a scan of the fields per
+  // name grew with names × field text, on every node. A name with a letter `\w` does not
+  // match (`é`) is not one word there, so it is looked for as before.
+  const words = new Set(fieldEntries.match(/[\w$]+/g) ?? [])
+  const reads = (name: string) =>
+    /^[\w$]+$/.test(name) ? words.has(name) : mentionsIdentifier(fieldEntries, name)
   const entries = new Map<string, string>()
   for (const name of ctx.upstreamVars(node.id)) if (reads(name)) entries.set(name, name)
   // `{{event.payload…}}` in a field: the call site has `event`, the module does not.
