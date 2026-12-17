@@ -18,7 +18,7 @@ The **Sleep** node pauses execution for a fixed duration. A sleep does not count
 | -------- | ----------------- | ---------------------------------------------- |
 | Duration | string (duration) | `30 seconds`, `5 minutes`, `2 hours`, `7 days` |
 
-A duration is a whole number, a space and a unit in lower case: `second(s)`, `minute(s)`, `hour(s)` or `day(s)`. It can be up to 365 days. The duration is fixed: an expression can't set it. Weeks and months are not units. Save and Deploy refuse a duration they can't read, with a message that says how to write one.
+A duration is a whole number, a space and a unit in lower case: `second(s)`, `minute(s)`, `hour(s)` or `day(s)`. It can be up to 365 days. The duration is fixed: an expression can't set it. Weeks and months are not units. Save and Deploy refuse a duration they can't read, with a message that says how to write one. Every other duration in a workflow (a step's timeout and retry delay, a Call Workflow's time to wait, a custom node's duration fields) is written the same way.
 
 ### Generated code
 

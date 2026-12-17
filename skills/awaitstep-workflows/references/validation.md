@@ -139,7 +139,7 @@ All of these are Publish Check errors, so an imported document fails on them:
 ### `sleep`
 
 - `duration` is a fixed duration (see Durations below), above zero and at most
-  365 days **(Save)**.
+  365 days **(Save)**, with `Sleep "<name>": Duration …`.
 
 ### `sleep_until`
 
@@ -182,14 +182,20 @@ All of these are Publish Check errors, so an imported document fails on them:
 
 - **Durations** are a whole number, a space, then one of `second`, `seconds`,
   `minute`, `minutes`, `hour`, `hours`, `day`, `days` in lower case:
-  `"90 seconds"`, `"2 days"`. A save refuses a bare `"30"`, `"1 week"`,
-  `"3 months"`, `"2h"`, `"2 Hours"`, `"1day"` or a `{{…}}` expression in a
-  sleep's `duration` and a wait's `timeout`: Cloudflare would read those as
-  milliseconds or not at all. Use the same
-  units for a step's `retryDelay` and `timeout`, which share the `duration`
-  format; the Publish Check does not read them.
-- **Timeouts** on a step, an HTTP request, a call node or a registry node are
-  kept short (no fixed cap is enforced, the provider's limits apply). Only a wait's `timeout` goes up to 365 days.
+  `"90 seconds"`, `"2 days"`, exactly as the canvas writes them. Every duration
+  follows it: a sleep's `duration`, a wait's `timeout`, a Call Workflow's
+  `timeout`, a workflow step's `retryDelay` and `timeout` (`data` or
+  `config.timeout` / `config.retries.delay`), and a custom node's fields with
+  `format: "duration"`. A save refuses a bare `"30"`, `"5 min"`, `"30s"`,
+  `"10 Minutes"`, `"1 week"`, `"1day"` or a `{{…}}` expression with
+  `… can’t be read: write a number, a space and seconds, minutes, hours or days
+in lower case, like 30 seconds`: Cloudflare would read those as milliseconds
+  or not at all. A custom node's field is refused on Check, deploy and test
+  runs. A Function's step settings are read by its own runtime and not held to
+  this.
+- **Timeouts** on a step, a durable HTTP request, a Call Function or a registry
+  node are at most 30 minutes; a save refuses a longer one. A Sleep, a wait's
+  `timeout` and a Call Workflow's `timeout` go up to 365 days.
 - **Event types** carry no dots or spaces (see the wait above).
 - **`exportAs`** is a plain identifier (`^[A-Za-z_$][A-Za-z0-9_$]*$`).
 - **Expressions** name only nodes whose value is in scope where the node runs
