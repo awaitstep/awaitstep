@@ -172,6 +172,12 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   if (wrongKind.length > 0) {
     return c.json({ error: 'Invalid IR', details: wrongKind }, 400)
   }
+  // Past the generator's limits (too many nodes, names or levels) the graph is refused before
+  // anything below walks it, as a revert is.
+  const limitProblems = generationLimitProblems(validation.value)
+  if (limitProblems.length > 0) {
+    return c.json({ error: 'Invalid IR', details: limitProblems }, 400)
+  }
   // A step's code is a module. A body (statements) is still accepted and
   // wrapped here, so a version is stored in module form from its next save;
   // a module must export the function the worker imports, named after the step.

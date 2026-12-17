@@ -120,15 +120,16 @@ export function generateNodeCode(
     )
 
   const builtin = generators.get(node.type)
-  if (builtin) {
-    return withRoundValue(builtin.generate({ node, ir, ctx, mode, recurse }), node, ir, ctx)
-  }
-  return withRoundValue(
-    templateNodeCode(node, ctx, templateResolver, classDefinitions, mode),
+  const code = withRoundValue(
+    builtin
+      ? builtin.generate({ node, ir, ctx, mode, recurse })
+      : templateNodeCode(node, ctx, templateResolver, classDefinitions, mode),
     node,
     ir,
     ctx,
   )
+  ctx.countWritten?.(code)
+  return code
 }
 
 /**

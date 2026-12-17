@@ -182,8 +182,13 @@ export { placementProblems } from './placement-problems.js'
 export { inlineReturnProblems, returnsFromBody } from './inline-returns.js'
 export { inlineJumpProblems, jumpsToOuterLoop } from './inline-jumps.js'
 export {
+  GENERATES_TOO_MUCH,
   MAX_CONTAINER_NESTING,
+  MAX_GENERATED_BYTES,
+  MAX_INLINE_NAMES,
+  MAX_INLINE_STEP_NAMES,
   MAX_REPEATED_NODES,
+  MAX_WRITTEN_BYTES,
   assertGenerationLimits,
   generationLimitProblems,
 } from './generation-limits.js'

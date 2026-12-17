@@ -2,6 +2,7 @@ import type { ValidationError, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { extractImports } from './imports.js'
 import { computeVarNames } from './context.js'
 import { containerArms, upstreamScopeOf } from './dag.js'
+import { generationLimitProblems } from './generation-limits.js'
 import { inlineStepNames } from './inline-declarations.js'
 import { blockBindingsOf } from './block-bindings.js'
 import { isExportedNode } from './sanitize.js'
@@ -170,6 +171,11 @@ export function normalizeStepModules<
       .map((node) => node.id),
   )
   if (bodies.size === 0) return ir
+  // Each body is wrapped with every name it could read: on a graph past the generator's limits
+  // (too many names, nodes or levels) that is the slow walk they keep out. Such a graph is
+  // refused wherever it is judged, so it is left as it is.
+  const graph = { nodes: ir.nodes, edges: ir.edges ?? [], entryNodeId: ir.entryNodeId ?? '' }
+  if (generationLimitProblems(graph).length > 0) return ir
   const names = computeVarNames(ir.nodes)
   const upstream = upstreamOrEveryone(ir, readableNames(ir.nodes, names))
   const bindings = bindingsOrNone(ir)
