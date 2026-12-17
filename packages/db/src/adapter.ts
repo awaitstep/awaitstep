@@ -1234,12 +1234,14 @@ export interface DatabaseAdapter
   /**
    * A run as its page opens on it, with its account when that is the
    * organization's and whether it is still one of `projectId`'s; one read.
+   * `httpOff` is read only when asked for, and is false otherwise.
    */
   getRunPage(
     runId: string,
     workflowId: string,
     organizationId: string,
     projectId: string,
+    options?: { httpOff?: boolean },
   ): Promise<RunPageRow | null>
   /**
    * The payload a run was started with, and a call's body type; with an account, only a run

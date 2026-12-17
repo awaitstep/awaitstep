@@ -21,7 +21,8 @@ export interface ItemHeadRow {
   deployCount: number
   live: { versionId: string | null; version: number | null; locked: boolean } | null
   deployBlocked: boolean
-  httpOff: boolean
+  /** A function's only. */
+  httpOff?: boolean
   stamp: string
 }
 

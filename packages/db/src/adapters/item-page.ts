@@ -101,7 +101,9 @@ export class ItemPageAdapter extends ItemReads {
         deployCount: this.countOf(this.t.deployments, wf),
         live: sql`(select ${newest} ${FROM_LIVE} order by ${NEWEST_LIVE} limit 1)`,
         unlocked: UNLOCKED.mapWith(Number),
-        answering: this.answering().mapWith(Number),
+        // A function's only: a workflow is started without its URL, so its head never asks.
+        answering:
+          sql<number>`case when ${wf.kind} = 'script' then ${this.answering()} end`.mapWith(Number),
         stamp: this.headStamp(wf),
       })
       .from(wf)
@@ -116,7 +118,7 @@ export class ItemPageAdapter extends ItemReads {
       ...head,
       live,
       deployBlocked: live !== null && unlocked === 0,
-      httpOff: live !== null && answering === 0,
+      ...(head.kind === 'script' && { httpOff: live !== null && answering === 0 }),
     }
   }
 

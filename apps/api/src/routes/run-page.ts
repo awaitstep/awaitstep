@@ -54,7 +54,10 @@ runPage.get('/:workflowId/page/runs/:runId', async (c) => {
   const organizationId = c.get('organizationId')
 
   if (workflow.kind === 'script') {
-    const row = await db.getRunPage(runId, workflow.id, organizationId, workflow.projectId)
+    // A function is called again over HTTP: whether its account still answers is read with the run.
+    const row = await db.getRunPage(runId, workflow.id, organizationId, workflow.projectId, {
+      httpOff: true,
+    })
     if (!row) return c.json({ error: 'Run not found' }, 404)
     return c.json({ run: runOf(row, true, workflow.kind) } satisfies RunPage)
   }

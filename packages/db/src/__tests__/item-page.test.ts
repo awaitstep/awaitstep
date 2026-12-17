@@ -87,12 +87,15 @@ describe.each([
         deployCount: 2,
         live: { versionId: 'v-enrich-2', version: 2, locked: false },
         deployBlocked: false,
-        httpOff: false,
         stamp: expect.any(String),
       })
     })
 
-    it('has HTTP off only when no account’s live version answers a request', async () => {
+    it('has HTTP off, for a function, only when no account’s live version answers a request', async () => {
+      await h.db
+        .update(h.schema.workflows)
+        .set({ kind: 'script' })
+        .where(eq(h.schema.workflows.id, 'wf-enrich'))
       const ir = (trigger: unknown) =>
         h.db
           .update(h.schema.workflowVersions)
@@ -102,9 +105,19 @@ describe.each([
       expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
       await ir({ inputs: [], schedules: [{ cron: '0 9 * * *' }] })
       expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(true)
+      // A trigger of an older shape is no Trigger node: that version is called as one with none.
+      await ir({ type: 'http' })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+      await ir({ inputs: [], schedules: [{ cron: '0 9 * * *' }] })
       // A second account runs v1, which has no Trigger node: that one answers.
       await account('c-two', 'Second')
       await deploy({ id: 'd-two', connectionId: 'c-two' })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+      // A graph nested deeper than SQLite reads is no Trigger node, and the head still answers.
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ ir: `{"trigger":{"schedules":[],"deep":${'['.repeat(1100)}${']'.repeat(1100)}}}` })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
       expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
       await h.db.update(h.schema.deployments).set({ connectionId: null })
       expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)

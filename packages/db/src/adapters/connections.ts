@@ -662,12 +662,14 @@ export class ConnectionsAdapter {
    * account is named while it is one of the project's, or the workflow is
    * still live on it (and it is the organization's); its account id's last
    * characters only while it is the project's. No credentials are read.
+   * `httpOff` is read only when asked for (a function's page): false otherwise.
    */
   async getRunPage(
     runId: string,
     workflowId: string,
     organizationId: string,
     projectId: string,
+    options: { httpOff?: boolean } = {},
   ): Promise<RunPageRow | null> {
     const r = this.t.workflowRuns
     const c = this.table
@@ -679,7 +681,7 @@ export class ConnectionsAdapter {
     const live = aliasedTable(this.t.deployments, 'rpl')
     const liveNewer = aliasedTable(this.t.deployments, 'rpln')
     const liveVersion = aliasedTable(this.t.workflowVersions, 'rplv')
-    const httpOff = sql`exists (select 1 from ${aliasedFrom(live)} inner join ${aliasedFrom(liveVersion)} on ${liveVersion.id} = ${live.versionId} where ${live.workflowId} = ${r.workflowId} and ${live.connectionId} = ${r.connectionId} and ${liveOnItsAccount(live, liveNewer)} and ${triggerHttpOff(this.dialect, liveVersion)})`
+    const httpOff = sql`exists (select 1 from ${aliasedFrom(live)} inner join ${aliasedFrom(liveVersion)} on ${liveVersion.id} = ${live.versionId} where ${live.workflowId} = ${r.workflowId} and ${live.connectionId} = ${c.id} and ${liveOnItsAccount(live, liveNewer)} and ${triggerHttpOff(this.dialect, liveVersion)})`
     const rows = await this.db
       .select({
         id: r.id,
@@ -691,7 +693,9 @@ export class ConnectionsAdapter {
         error: r.error,
         trigger: r.trigger,
         hasParams: sql<number>`case when ${r.params} is null then 0 else 1 end`,
-        httpOff: sql<number>`case when ${httpOff} then 1 else 0 end`,
+        httpOff: options.httpOff
+          ? sql<number>`case when ${httpOff} then 1 else 0 end`
+          : sql<number>`0`,
         responseStatus: r.responseStatus,
         durationMs: r.durationMs,
         createdAt: r.createdAt,

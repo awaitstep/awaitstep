@@ -2110,8 +2110,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
     organizationId: string,
     projectId: string,
+    options?: { httpOff?: boolean },
   ): Promise<RunPageRow | null> {
-    return this._connections.getRunPage(runId, workflowId, organizationId, projectId)
+    return this._connections.getRunPage(runId, workflowId, organizationId, projectId, options)
   }
 
   getRunParams(

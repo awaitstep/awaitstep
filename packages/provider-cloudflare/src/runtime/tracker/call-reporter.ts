@@ -292,29 +292,50 @@ type CallOutcome = Pick<CallReport, 'responseStatus' | 'statusText' | 'output' |
 /** What is known of a call as it begins. */
 type CallStart = Pick<CallReport, 'ticket' | 'trigger' | 'startedAt'>
 
-/** How long the clock is given to move on by a timer, when a look in the cache did not move it. */
+/** How long is waited on a timer for the clock to move on. */
 const CLOCK_WAIT_MS = 5
+/** How long a look in the cache is waited on, where the timer moved nothing. */
+const CACHE_LOOK_MS = 50
 
-/**
- * The time a call ended at. The platform's clock stands still while code runs and moves on only when
- * something outside the code happens, so a call that waited on nothing reads the same time at its end as
- * at its start. Then something small is waited on, and the clock read again: a look in the cache, and
- * if that moved nothing, a short timer. A call that waited on anything has a clock that moved already,
- * and neither is done.
- */
-async function endedAt(startedAt: number): Promise<number> {
-  if (Date.now() !== startedAt) return Date.now()
+/** Looks in the cache for nothing in particular: something outside the code to wait on, for a short while. */
+async function cacheLook(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null
   try {
     const cache = (
       globalThis as { caches?: { default?: { match(key: string): Promise<unknown> } } }
     ).caches?.default
-    await cache?.match('https://clock.awaitstep.invalid/')
+    if (!cache) return
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CACHE_LOOK_MS)
+    })
+    await Promise.race([cache.match('https://clock.awaitstep.invalid/'), late])
   } catch {
     // No cache to look in: the clock stays where it was.
+  } finally {
+    if (timer) clearTimeout(timer)
   }
-  if (Date.now() !== startedAt) return Date.now()
+}
+
+/**
+ * When a call ended, and how long it took. The platform's clock stands still while code runs and moves on
+ * only when something outside the code happens, so a call that waited on nothing reads the same time at
+ * its end as at its start. Then a short timer is waited on and the clock read again: what it shows past
+ * the timer's own length is the call's time, and a call it shows as shorter than a millisecond is given
+ * one. Where no timer moves the clock a look in the cache is tried, whose own time cannot be told from the
+ * call's. A clock nothing moved leaves the call unmeasured (0). A call that waited on anything has a clock
+ * that moved already, and none of this is done.
+ */
+async function ended(startedAt: number): Promise<{ now: number; durationMs: number }> {
+  const first = Date.now()
+  if (first !== startedAt) return { now: first, durationMs: Math.max(0, first - startedAt) }
   await new Promise((resolve) => setTimeout(resolve, CLOCK_WAIT_MS))
-  return Date.now()
+  const waited = Date.now()
+  if (waited !== startedAt) {
+    return { now: waited, durationMs: Math.max(1, waited - startedAt - CLOCK_WAIT_MS) }
+  }
+  await cacheLook()
+  const last = Date.now()
+  return { now: last, durationMs: Math.max(0, last - startedAt) }
 }
 
 /**
@@ -330,8 +351,7 @@ function reportEnded(
   outcome: () => Promise<CallOutcome>,
 ): void {
   later(execution, async () => {
-    const now = await endedAt(start.startedAt)
-    const durationMs = Math.max(0, now - start.startedAt)
+    const { now, durationMs } = await ended(start.startedAt)
     const report = { v: 1 as const, runId: newCallId(), ...start, durationMs }
     await send(target, { ...report, ...(await sent), ...(await outcome()) }, now + REPORT_MS)
   })

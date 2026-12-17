@@ -29,11 +29,13 @@ export function liveOnItsAccount(d: AnyTable, newer: AnyTable): SQL {
 }
 
 /**
- * The version `v` has a Trigger node with HTTP off: nothing answers a request to it. Null, not false,
- * where the version is gone; a version with no Trigger node answers.
+ * The version `v` has a Trigger node with HTTP off: nothing answers a request to it. A Trigger node is
+ * told as a call tells it, by its `inputs` list: a `trigger` of an older shape is not one, and that
+ * version is called as one with none. Null, not false, where the version is gone, or its graph is one
+ * SQLite's JSON functions refuse (nested past their limit): they would fail the statement otherwise.
  */
 export function triggerHttpOff(dialect: Dialect, v: AnyTable): SQL {
   return dialect === 'pg'
-    ? sql`(json_typeof((${v.ir})::json->'trigger') = 'object' and json_typeof((${v.ir})::json->'trigger'->'http') is distinct from 'object')`
-    : sql`(json_type(${v.ir}, '$.trigger') = 'object' and json_type(${v.ir}, '$.trigger.http') is not 'object')`
+    ? sql`(json_typeof((${v.ir})::json->'trigger'->'inputs') = 'array' and json_typeof((${v.ir})::json->'trigger'->'http') is distinct from 'object')`
+    : sql`(case when json_valid(${v.ir}) then json_type(${v.ir}, '$.trigger.inputs') = 'array' and json_type(${v.ir}, '$.trigger.http') is not 'object' end)`
 }

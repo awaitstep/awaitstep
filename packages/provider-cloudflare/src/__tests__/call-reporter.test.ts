@@ -241,6 +241,27 @@ describe('a function’s reported handlers', () => {
     expect((await reports())[0]).toMatchObject({ durationMs: 40, params: null })
   })
 
+  it('measures a call that waited on nothing by a wait of its own, which is not counted as the call’s', async () => {
+    fakeTimers()
+    // The clock stood still through the call, and the reporter's own timer moves it: under a millisecond.
+    await handlers(() => new Response('ok')).fetch(post('{}'), ENV, execution)
+    await settled()
+    expect((await reports())[0]).toMatchObject({ durationMs: 1 })
+  })
+
+  it('leaves a call unmeasured where nothing moves the clock, and never waits long on the cache', async () => {
+    fakeTimers()
+    const stood = Date.now()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(stood)
+    // A cache whose look never comes back.
+    vi.stubGlobal('caches', { default: { match: () => new Promise(() => {}) } })
+    await handlers(() => new Response('ok')).fetch(post('{}'), ENV, execution)
+    await settled()
+    now.mockRestore()
+    expect(sent).toHaveLength(1)
+    expect(JSON.parse((sent[0] as Sent).body)).toMatchObject({ durationMs: 0 })
+  })
+
   it('sends a report no longer than the app reads, without the call’s body when it must', async () => {
     // Within every field's limit in characters, and far past the report's in bytes.
     const body = '\u0001'.repeat(100 * 1024)
