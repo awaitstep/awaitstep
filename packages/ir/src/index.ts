@@ -120,6 +120,7 @@ export {
 } from './validate.js'
 export type { ValidateNodeDataOptions } from './validate.js'
 export { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
+export { MAX_PAUSE_MS, pauseDurationProblem } from './pause-duration.js'
 export {
   CONTINUE_LABEL,
   WAIT_ARM_FIELDS,
@@ -285,6 +286,8 @@ export {
   type TextFields,
   type NodeDefinitionLookup,
   type ExpressionValidationError,
+  type ScopeGap,
+  type ScopedNames,
 } from './expressions.js'
 export { NodeRegistry } from './node-registry.js'
 export type { NodeBundle } from './node-bundle.js'

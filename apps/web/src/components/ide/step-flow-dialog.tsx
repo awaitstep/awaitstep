@@ -215,21 +215,22 @@ export function StepFlowDialog({
   const missing =
     draft.kind === 'custom' && picked ? missingRequiredFields(picked, draft.fields) : []
   const missingLabels = missing.map((fieldId) => pickedFields[fieldId]?.label ?? fieldId)
-  // A `{{ … }}` that isn't valid, or names a step that isn't before this place.
+  // A `{{ … }}` that isn't valid, or reads a step or a name not in scope at this place.
   const expressionErrors = useMemo(
     () =>
       draft.kind === 'custom' && picked
         ? fieldExpressionErrors(
             draft.fields,
-            scopeForNewNode({ nodes: nodes.values(), edges, entryNodeId }, activePlacement, {
+            scopeForNewNode({ nodes: nodes.values(), edges, entryNodeId, kind }, activePlacement, {
               id: NEW_NODE_ID,
               name,
               type: picked.id,
+              data: draft.fields,
             }),
             picked.configSchema,
           )
         : {},
-    [draft.kind, draft.fields, picked, nodes, edges, entryNodeId, activePlacement, name],
+    [draft.kind, draft.fields, picked, nodes, edges, entryNodeId, kind, activePlacement, name],
   )
   const badLabels = Object.keys(expressionErrors).map(
     (fieldId) => pickedFields[fieldId]?.label ?? fieldId,

@@ -34,7 +34,7 @@ export {
   validateExpressionRefs,
   expressionRefNodeId,
 } from './refs.js'
-export type { ExpressionValidationError } from './refs.js'
+export type { ExpressionValidationError, ScopeGap, ScopedNames } from './refs.js'
 export {
   BUILTIN_CODE_FIELDS,
   codeFieldsOf,

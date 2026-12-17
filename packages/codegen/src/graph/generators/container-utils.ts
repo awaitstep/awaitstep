@@ -5,7 +5,7 @@ import {
   computeVarNames,
   getEdgeLabels,
   stepLabel,
-  upstreamVarNames,
+  upstreamScopeIn,
   type GenerateMode,
   type GenerationContext,
 } from '../internal.js'
@@ -93,10 +93,17 @@ export function armContext(
   // Only names the emitter actually binds count: a sleep, a branch or an
   // inline step has no variable to pass.
   const names = computeVarNames(ir.nodes)
-  const scoped = upstreamVarNames(armIr, boundVarNames(armIr, names), () => false)
+  // Asked per node: the chain reads a few nodes' scopes, and a list for every node of the graph,
+  // made again for every arm, cost arms × nodes × names.
+  const scoped = upstreamScopeIn(armIr, boundVarNames(armIr, names), () => false)
+  const known = new Map<string, string[]>()
   return {
     ...childContext(ctx),
-    upstreamVars: (nodeId: string) => scoped.get(nodeId) ?? ctx.upstreamVars(nodeId),
+    upstreamVars: (nodeId: string) => {
+      let scope = known.get(nodeId)
+      if (!scope) known.set(nodeId, (scope = scoped(nodeId) ?? ctx.upstreamVars(nodeId)))
+      return scope
+    },
   }
 }
 

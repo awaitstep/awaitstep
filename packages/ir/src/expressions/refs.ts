@@ -38,15 +38,40 @@ export function inputsRead(
 /** Any set of node ids: only membership is asked. */
 export type NodeIdSet = Pick<ReadonlySet<string>, 'has'>
 
+/**
+ * Why something a scope does not hold is not there: only some of the paths to the node have it
+ * (`path` names the node one path without it arrives from), the node named holds no value, or its
+ * value is out of reach (it runs on another path, or inside a block that has ended).
+ */
+export type ScopeGap =
+  { kind: 'some-paths'; path: string } | { kind: 'no-value' } | { kind: 'out-of-reach' }
+
+/** A scope that can say why it does not hold something; one that cannot is read as "runs later". */
+export interface ScopedNames extends NodeIdSet {
+  gap?(key: string): ScopeGap | undefined
+}
+
 export interface ExpressionValidationError {
   expression: string
   nodeId: string
   message: string
   /**
-   * What is wrong with the ref: the node itself, no such node, one that runs later, an `inputs` with
-   * no name after it, or an `inputs` name nothing gives the node.
+   * What is wrong with the ref: the node itself, no such node, one that runs later, one whose value
+   * is not in scope where this node runs (`ScopeGap`), an `inputs` with no name after it, an
+   * `inputs` name nothing gives the node, or one only some paths to the node set.
    */
-  kind: 'self' | 'missing' | 'downstream' | 'no-input-name' | 'no-input'
+  kind:
+    | 'self'
+    | 'missing'
+    | 'downstream'
+    | 'some-paths'
+    | 'no-value'
+    | 'out-of-reach'
+    | 'no-input-name'
+    | 'no-input'
+    | 'input-some-paths'
+  /** For a `some-paths` kind: the node a path without the value arrives from. */
+  path?: string
   /** The ref as written (`fetch_user`). */
   ref: string
   /** Where the expression starts in the input. */
@@ -69,18 +94,19 @@ export function expressionRefNodeId(
 }
 
 /**
- * Validate that all expression references point to nodes that
- * are upstream (appear before) the current node in topological order.
- * A ref may be a node id or, given `idByName`, a node's variable name.
+ * Validate that every expression reads something in scope where the node runs: `upstreamNodeIds`
+ * holds the nodes whose value is there on every path, `inputNames` the names. Either says why it
+ * lacks one when it can (`ScopedNames.gap`). A ref may be a node id or, given `idByName`, a node's
+ * variable name.
  */
 export function validateExpressionRefs(
   input: string,
   currentNodeId: string,
-  upstreamNodeIds: NodeIdSet,
+  upstreamNodeIds: ScopedNames,
   allNodeIds: NodeIdSet,
   idByName?: ReadonlyMap<string, string>,
   /** The names `{{inputs.name}}` may read at the node; when not given, any name passes. */
-  inputNames?: NodeIdSet,
+  inputNames?: ScopedNames,
 ): ExpressionValidationError[] {
   const errors: ExpressionValidationError[] = []
   const expressions = scanExpressions(input).map(({ raw, start, ast }) => ({
@@ -94,6 +120,7 @@ export function validateExpressionRefs(
     if (parsed.inputs) {
       const { name } = parsed.inputs
       if (name === null || (inputNames && !inputNames.has(name))) {
+        const gap = name === null ? undefined : inputNames?.gap?.(name)
         errors.push({
           expression: parsed.raw,
           nodeId: currentNodeId,
@@ -101,7 +128,13 @@ export function validateExpressionRefs(
             name === null
               ? 'Expression reads "inputs" without naming a value'
               : `Expression reads an input "${name}" the node is not given`,
-          kind: name === null ? 'no-input-name' : 'no-input',
+          kind:
+            name === null
+              ? 'no-input-name'
+              : gap?.kind === 'some-paths'
+                ? 'input-some-paths'
+                : 'no-input',
+          ...(gap?.kind === 'some-paths' && { path: gap.path }),
           ref: name ?? INPUTS_REF,
           start: parsed.start,
         })
@@ -129,11 +162,15 @@ export function validateExpressionRefs(
         start: parsed.start,
       })
     } else if (!upstreamNodeIds.has(expr.nodeId)) {
+      const gap = upstreamNodeIds.gap?.(expr.nodeId)
       errors.push({
         expression: expr.raw,
         nodeId: expr.nodeId,
-        message: `Expression references downstream node "${parsed.nodeId}"`,
-        kind: 'downstream',
+        message: gap
+          ? `Expression references node "${parsed.nodeId}" whose value is not in scope`
+          : `Expression references downstream node "${parsed.nodeId}"`,
+        kind: gap?.kind ?? 'downstream',
+        ...(gap?.kind === 'some-paths' && { path: gap.path }),
         ref: parsed.nodeId,
         start: parsed.start,
       })

@@ -310,11 +310,12 @@ export const MAX_MERGE_SCOPE_PASSES = 256
 
 /**
  * And at most this much work in them, in entries read: a pass reads every
- * node, every hoisted name once per container around it, and every name it
- * is asked about. A graph of five hundred nodes gets every pass, a larger or
- * deeper one fewer. A save asks this question of whatever document it is
- * sent, so its cost follows the document's size and not how its merges are
- * arranged.
+ * node, every hoisted name once per container around it, every name bound in
+ * a block a question reaches, and every name it is asked about. A graph of
+ * two hundred nodes that bind a name each gets every pass; a larger or
+ * deeper one, or one whose steps declare thousands of names, fewer. A save
+ * asks this question of whatever document it is sent, so its cost follows the
+ * document's size and not how its merges are arranged.
  */
 export const MAX_MERGE_SCOPE_WORK = 128_000
 
@@ -375,7 +376,6 @@ export function bindersAcrossMerges(
     for (const source of new Set(sources)) {
       if (spent()) break
       passes += 1
-      work += main.work + questions
       const variant: WorkflowIR = {
         ...ir,
         edges: ir.edges.filter((edge) => edge.target !== join || edge.source === source),
@@ -392,6 +392,9 @@ export function bindersAcrossMerges(
           else byName.set(name, new Set([binder]))
         }
       }
+      // Billed once it is known what the reading indexed: a step that declares thousands of
+      // names makes each reading that reaches it cost that much.
+      work += scope.work + questions
     }
   }
   return (nodeId, name) => {
@@ -400,6 +403,19 @@ export function bindersAcrossMerges(
     const found = others.get(nodeId)?.get(name)
     return [...(binder === undefined ? [] : [binder]), ...(found ?? [])]
   }
+}
+
+/**
+ * `upstreamScopeOf` that says when the graph does not hold a node (one the entry does not reach):
+ * `undefined`, where a node with nothing in scope gives an empty list.
+ */
+export function upstreamScopeIn(
+  ir: WorkflowIR,
+  names: NodeBindings,
+  hoisted: (node: WorkflowNode) => boolean,
+): (nodeId: string) => string[] | undefined {
+  const scopes = scopeIndex(ir, names, hoisted)
+  return (nodeId) => (scopes.has(nodeId) ? scopes.of(nodeId) : undefined)
 }
 
 /** `upstreamVarNames` for one node, without building every other node's list. */
@@ -437,16 +453,22 @@ interface Reach {
   best: Entry[]
 }
 
-interface ScopeIndex {
+/** A graph's scopes, block by block: what `scopeIndex` builds. */
+export interface ScopeIndex {
   sorted: WorkflowNode[]
-  /** What building it read: every node, and every hoisted name per container around it. */
-  work: number
+  /**
+   * What it has read so far: every node, every hoisted name per container around it, and every
+   * name of each block a question reached.
+   */
+  readonly work: number
+  has(nodeId: string): boolean
   of(nodeId: string): string[]
   binders(nodeId: string): ScopeBinding[]
   binderOf(nodeId: string, name: string): string | undefined
 }
 
-function scopeIndex(
+/** Indexes a graph's scopes; for this package's own readers (`path-scope.ts`). */
+export function scopeIndex(
   ir: WorkflowIR,
   names: NodeBindings,
   hoisted: (node: WorkflowNode) => boolean,
@@ -548,8 +570,11 @@ function scopeIndex(
     ;(members.get(key) ?? []).forEach((member, at) => {
       place.set(member.id, at)
       const own = index.get(member.id)!
-      for (const name of namesOf(names, member.id)) add(at, { index: own, name, nodeId: member.id })
-      for (const entry of hoistedUnder.get(member.id) ?? []) add(at, entry)
+      const bound = namesOf(names, member.id)
+      const under = hoistedUnder.get(member.id) ?? []
+      work += bound.length + under.length
+      for (const name of bound) add(at, { index: own, name, nodeId: member.id })
+      for (const entry of under) add(at, entry)
     })
     reach.set(key, byName)
     return byName
@@ -598,7 +623,10 @@ function scopeIndex(
 
   return {
     sorted,
-    work,
+    get work() {
+      return work
+    },
+    has: (nodeId) => index.has(nodeId),
     of: (nodeId) => binders(nodeId).map((entry) => entry.name),
     binders,
     binderOf,

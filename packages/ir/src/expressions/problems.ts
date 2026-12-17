@@ -1,19 +1,30 @@
 import { configFields, type ConfigSchemaSource } from '../field-visibility.js'
 import { scanExpressions } from './parse.js'
 import { isExpressionMap } from './text-fields.js'
-import { validateExpressionRefs, type ExpressionValidationError, type NodeIdSet } from './refs.js'
+import {
+  validateExpressionRefs,
+  type ExpressionValidationError,
+  type NodeIdSet,
+  type ScopedNames,
+} from './refs.js'
 
-/** What an expression may name from a node: the nodes before it, and every node by id or variable name. */
+/**
+ * What an expression may name from a node: the nodes whose value is in scope where it runs, and
+ * every node by id or variable name.
+ */
 export interface ExpressionScope {
   /** The node the value belongs to: it may not name itself. */
   nodeId: string
-  /** The nodes that run before it (topologically earlier). */
-  upstream: NodeIdSet
+  /**
+   * The nodes whose value is in scope where it runs, on every path to it. One that cannot say why
+   * it lacks a node (`gap`) is read as "that node runs later".
+   */
+  upstream: ScopedNames
   allNodeIds: NodeIdSet
   /** Node ids by the variable name generated code gives them (`fetch_user`). */
   idByName?: ReadonlyMap<string, string>
   /** The names `{{inputs.name}}` may read at the node; when not given, any name passes. */
-  inputNames?: NodeIdSet
+  inputNames?: ScopedNames
 }
 
 export interface ExpressionProblem {
@@ -65,9 +76,10 @@ export function codeFieldsOf(source: ConfigSchemaSource, type?: string): Set<str
 
 /**
  * The problems in one field value: each `{{ … }}` that isn't a valid
- * expression (empty, bad syntax, never closed), and each that names a node
- * that doesn't exist, runs later, or is the node itself. `event`, `env` and
- * `trigger` are always in scope. A code field is checked for refs only.
+ * expression (empty, bad syntax, never closed), and each that reads a node or
+ * a name `scope` does not hold (missing, later, the node itself, or not in
+ * scope where the node runs). `event`, `env` and `trigger` are always in
+ * scope. A code field is checked for refs only.
  */
 export function valueExpressionProblems(
   value: string,
@@ -88,7 +100,7 @@ export function valueExpressionProblems(
     problems.push({
       expression: error.expression,
       start: error.start,
-      message: refMessage(error.kind, error.ref),
+      message: refMessage(error.kind, error.ref, error.path),
     })
   }
   return problems
@@ -223,8 +235,13 @@ function shown(raw: string): string {
   return raw.length > SHOWN_LENGTH ? `${raw.slice(0, SHOWN_LENGTH)}…` : raw
 }
 
-function refMessage(kind: ExpressionValidationError['kind'], ref: string): string {
+function refMessage(
+  kind: ExpressionValidationError['kind'],
+  ref: string,
+  path: string | undefined,
+): string {
   const name = shown(ref)
+  const from = path === undefined ? '' : `: the one from “${shown(path)}” doesn’t`
   switch (kind) {
     case 'self':
       return `“${name}” is this node itself. Use a step that runs before it.`
@@ -232,6 +249,14 @@ function refMessage(kind: ExpressionValidationError['kind'], ref: string): strin
       return `There’s no step called “${name}” in this workflow.`
     case 'downstream':
       return `“${name}” runs after this node. Use a step that runs before it.`
+    case 'some-paths':
+      return `“${name}” doesn’t run on every path to this node${from}. Read it where it runs, or set the value before the paths split.`
+    case 'no-value':
+      return `“${name}” holds no value to read.`
+    case 'out-of-reach':
+      return `“${name}” isn’t in reach of this node: it runs on another path, or inside a block that has ended.`
+    case 'input-some-paths':
+      return `“${name}” isn’t set on every path to this node${from}. Set it before the paths split, or on every path.`
     case 'no-input-name':
       return 'Name the input to read, as in {{inputs.name}}.'
     case 'no-input':
