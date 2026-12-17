@@ -56,6 +56,8 @@ If the inputs break the rules at run time, the handler throws an error that list
 
 Every deploy writes the version's schedules to the account's cron triggers. Anything saved there before is replaced, so the node is the one place schedules live. A version with no Trigger node, or one with no schedules, deploys none: removing the last schedule stops it at the next deploy. The deploy settings no longer have a **Scheduling** group.
 
+Cloudflare's cron triggers keep UTC only. A schedule in UTC is its own trigger. A schedule in another timezone becomes the UTC triggers its times can fall on: `0 9 * * *` in America/New_York deploys `0 13,14 * * *`, one hour for winter and one for summer, and the Worker checks the schedule's own clock each time, so it still runs once, at 09:00 New York time. A time the clock skips on the day it moves forward gets one more trigger, at the jump. The Trigger node's **Schedule** tab shows the triggers under each schedule. The schedules outside UTC take one trigger between them, as Workers Free allows only 5 an account: when theirs would add more, they share one trigger made of all their times (two New York schedules at 09:00 and 17:00 share `0 13,14,21,22 * * *`). The triggers follow the timezone's rules on the day of the deploy: if a country changes its clock rules later, deploy again. Until then the Worker's log says so when a trigger fires.
+
 Because schedules are part of the version, every account the workflow deploys to runs the same ones.
 
 When you add a Trigger node to a workflow that kept schedules in its deploy settings, **Save** says "Schedules in the deploy settings are replaced by the node’s at the next deploy." Add them to the node first.
