@@ -1700,7 +1700,13 @@ starts is given (at most 100 KB). Expressions are Cloudflare's five fields:
 weekdays are `1` (Sunday) to `7` or names (`MON-FRI`), with `L`, `W` and `#`
 as Cron Triggers read them. On the two days a year a timezone's clock changes
 a schedule still fires once: a time the clock jumps over fires at the jump,
-and a time that comes round twice fires the first time. Without a
+and a time that comes round twice fires the first time. A schedule in UTC is
+its own Cron Trigger; one in another timezone deploys the UTC triggers its
+times can fall on (`0 9 * * *` in America/New_York is `0 13,14 * * *`), and
+the Worker checks its own clock when they fire. The schedules outside UTC add
+at most one trigger between them: when theirs would add more, they share one
+made of all their times. The triggers follow the zone's rules at deploy; a
+later rule change needs a redeploy (the Worker logs an error until then). Without a
 `handlers/scheduled.ts` a schedule starts the workflow with its `params` as
 the payload, or calls the function with them as the JSON body; with one, the
 module is handed `{ cron, scheduledTime, params }` of the schedule that is
