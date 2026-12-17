@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { KeyRound } from 'lucide-react'
-import { configFields, isFieldVisible, visibleFields } from '@awaitstep/ir'
+import { configFields, isFieldVisible, visibleFields, type NodeTabKind } from '@awaitstep/ir'
 import type { ConfigField, ConfigSchemaSource } from '@awaitstep/ir'
 import { Button } from '../ui/button'
 import { CodeEditor } from '../ui/code-editor'
@@ -43,6 +43,8 @@ interface DynamicFieldsProps {
   requiredFields?: ReadonlySet<string>
   /** The node's type: a call target's control draws what its node calls. */
   nodeType?: string
+  /** Where the node is placed: in a function, the fields only a workflow shows are not drawn. */
+  kind?: NodeTabKind
 }
 
 /**
@@ -60,9 +62,10 @@ export function DynamicFields({
   errors,
   requiredFields,
   nodeType = '',
+  kind,
 }: DynamicFieldsProps) {
   const expressionErrors = useNodeExpressionErrors(nodeId, data, configSchema)
-  const visible = visibleFields(configSchema, data)
+  const visible = visibleFields(configSchema, data, { kind })
   // A call's inputs field draws the code field it stands in for, as a form or as that field.
   const drawnByInputs = new Set(
     Object.values(visible).flatMap((field) =>

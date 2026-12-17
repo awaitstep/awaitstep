@@ -18,6 +18,8 @@ export interface ConfigTabEntry {
   id: string
   label: string
   fields: Record<string, ConfigField>
+  /** Shown only where the node is in a workflow. */
+  workflowOnly?: boolean
 }
 
 /** The tab a pre-tabs schema is read as: one tab, so old definitions still load. */
@@ -119,7 +121,12 @@ export function configTabs(source: ConfigSchemaSource): ConfigTabEntry[] {
     for (const [id, value] of entries) {
       if (!isConfigTab(value)) continue
       const label = typeof value.label === 'string' && value.label.trim() !== '' ? value.label : id
-      tabs.push({ id, label, fields: value.fields })
+      tabs.push({
+        id,
+        label,
+        fields: value.fields,
+        ...(value.workflowOnly === true && { workflowOnly: true }),
+      })
     }
     return tabs
   }
@@ -226,15 +233,24 @@ function fieldShows(
   return true
 }
 
-/** The node's fields that show for this data, in their declared order. */
+/**
+ * The node's fields that show for this data, in their declared order. Placed
+ * in a function (`options.kind`), the fields of its workflow-only tabs never show.
+ */
 export function visibleFields(
   source: ConfigSchemaSource,
   data: Readonly<Record<string, unknown>>,
+  options: { kind?: NodeTabKind } = {},
 ): Record<string, ConfigField> {
   const fields = configFields(source)
+  const hidden = new Set(
+    options.kind === 'function'
+      ? configTabs(source).flatMap((tab) => (tab.workflowOnly ? Object.keys(tab.fields) : []))
+      : [],
+  )
   const visible = fieldMap()
   for (const [id, field] of Object.entries(fields)) {
-    if (fieldShows(id, field, fields, data)) visible[id] = field
+    if (!hidden.has(id) && fieldShows(id, field, fields, data)) visible[id] = field
   }
   return visible
 }
@@ -312,7 +328,7 @@ export interface NodeTabsOptions {
 
 /**
  * The tabs a node's settings show: its own tabs with the ones whose fields
- * all hide dropped, then Retries and Output. A tab with no declared fields is
+ * all hide dropped (and in a function, the workflow-only ones), then Retries and Output. A tab with no declared fields is
  * one a feature draws itself (a branch's paths), so it stays.
  * `options.retries` and `options.output` say whether the node runs as a step
  * and whether a later step reads its value, which the graph decides.
@@ -326,6 +342,8 @@ export function nodeTabs(
   const fields = configFields(source)
   const tabs: NodeTab[] = []
   for (const tab of configTabs(source)) {
+    // A Function never sleeps or waits: what is only about that is not shown there.
+    if (tab.workflowOnly && options.kind === 'function') continue
     const visible = fieldMap()
     for (const [id, field] of Object.entries(tab.fields)) {
       if (fieldShows(id, field, fields, data)) visible[id] = field
