@@ -5,6 +5,8 @@ import {
   blockChain,
   containerArms,
   scopeIndex,
+  ScopeBudgetSpent,
+  type ScopeBudget,
   type ArmBlock,
   type NodeBindings,
   type ScopeIndex,
@@ -51,8 +53,10 @@ const blockKey = (block: ArmBlock) => `${block.owner}\0${block.arm}`
  * tried yet; a merge whose every arm binds it has it on every path. So only the merges that give
  * the name are tried arm by arm, and a reading is shared by every question that reaches it.
  *
- * Readings stop at the merge-scope budget (`MAX_MERGE_SCOPE_PASSES`, `MAX_MERGE_SCOPE_WORK`): past
- * it, a name found on the paths read is taken as in scope. Values a function returns are read
+ * Readings stop at the merge-scope budget (`MAX_MERGE_SCOPE_PASSES` readings, and
+ * `MAX_MERGE_SCOPE_WORK` entries indexed by all of them together, charged before a block is
+ * indexed): past it, a name found on the paths read is taken as in scope. The first reading, every
+ * merge on its first arm, is always read in full: it is the graph as written, once. Values a function returns are read
  * where they are set, as every other node's: a field is held to where its value exists.
  */
 export function pathScopeOf(ir: WorkflowIR, names: NodeBindings): PathScope {
@@ -85,19 +89,23 @@ export function pathScopeOf(ir: WorkflowIR, names: NodeBindings): PathScope {
   }
 
   const readings = new Map<string, Reading | null>()
-  // What the readings have read so far: each indexes a block when a question first reaches it.
-  const spent = () => {
-    if (readings.size >= MAX_MERGE_SCOPE_PASSES) return true
-    let work = 0
-    for (const reading of readings.values()) work += reading?.scope.work ?? 0
-    return work >= MAX_MERGE_SCOPE_WORK
+  // What the readings after the first have indexed, together: each indexes a block when a
+  // question first reaches it, so the budget is charged there and not when a reading is made.
+  let work = 0
+  const budget: ScopeBudget = {
+    charge(entries) {
+      if (work + entries > MAX_MERGE_SCOPE_WORK) return false
+      work += entries
+      return true
+    },
   }
   const readingOf = (choice: readonly number[]): Reading | null => {
     const key = choice.join(',')
     const known = readings.get(key)
     if (known !== undefined) return known
+    const first = readings.size === 0
     // The first reading is always made; the rest are what the budget allows.
-    if (readings.size > 0 && spent()) {
+    if (!first && (readings.size >= MAX_MERGE_SCOPE_PASSES || !budget.charge(ir.nodes.length))) {
       readings.set(key, null)
       return null
     }
@@ -116,7 +124,7 @@ export function pathScopeOf(ir: WorkflowIR, names: NodeBindings): PathScope {
       if (block) mergeAt.set(blockKey(block), merge.id)
     }
     const reading = {
-      scope: scopeIndex(variant, names, notHoisted),
+      scope: scopeIndex(variant, names, notHoisted, first ? undefined : budget),
       blocks: variantBlocks,
       mergeAt,
     }
@@ -178,6 +186,16 @@ export function pathScopeOf(ir: WorkflowIR, names: NodeBindings): PathScope {
     }
   }
 
+  // Past the budget the paths read so far answer.
+  const judgeWithin = (nodeId: string, name: string): PathVerdict => {
+    try {
+      return judge(nodeId, name)
+    } catch (error) {
+      if (error instanceof ScopeBudgetSpent) return true
+      throw error
+    }
+  }
+
   const base = readingOf(start)!
   const verdicts = new Map<string, Map<string, PathVerdict>>()
   return {
@@ -186,7 +204,7 @@ export function pathScopeOf(ir: WorkflowIR, names: NodeBindings): PathScope {
       let byName = verdicts.get(nodeId)
       if (!byName) verdicts.set(nodeId, (byName = new Map()))
       let found = byName.get(name)
-      if (found === undefined) byName.set(name, (found = judge(nodeId, name)))
+      if (found === undefined) byName.set(name, (found = judgeWithin(nodeId, name)))
       return found
     },
   }

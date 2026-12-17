@@ -467,11 +467,28 @@ export interface ScopeIndex {
   binderOf(nodeId: string, name: string): string | undefined
 }
 
+/**
+ * A budget shared by several scope indexes: `charge` takes the entries a block is about to index,
+ * and says false (indexing nothing) when they don't fit.
+ */
+export interface ScopeBudget {
+  charge(entries: number): boolean
+}
+
+/** Thrown by a scope index whose budget can't pay for a block a question reaches. */
+export class ScopeBudgetSpent extends Error {
+  constructor() {
+    super('The scope budget is spent')
+  }
+}
+
 /** Indexes a graph's scopes; for this package's own readers (`path-scope.ts`). */
 export function scopeIndex(
   ir: WorkflowIR,
   names: NodeBindings,
   hoisted: (node: WorkflowNode) => boolean,
+  /** Pays for each block a question reaches; when it refuses, the question throws `ScopeBudgetSpent`. */
+  budget?: ScopeBudget,
 ): ScopeIndex {
   const sorted = topologicalSort(ir)
   const index = new Map(sorted.map((node, i) => [node.id, i]))
@@ -559,6 +576,14 @@ export function scopeIndex(
   const reachOf = (key: string): Map<string, Reach> => {
     const known = reach.get(key)
     if (known) return known
+    const blockMembers = members.get(key) ?? []
+    if (budget) {
+      let cost = blockMembers.length
+      for (const member of blockMembers) {
+        cost += namesOf(names, member.id).length + (hoistedUnder.get(member.id)?.length ?? 0)
+      }
+      if (!budget.charge(cost)) throw new ScopeBudgetSpent()
+    }
     const byName = new Map<string, Reach>()
     const add = (at: number, entry: Entry) => {
       let held = byName.get(entry.name)
@@ -567,7 +592,7 @@ export function scopeIndex(
       held.places.push(at)
       held.best.push(!last || entry.index > last.index ? entry : last)
     }
-    ;(members.get(key) ?? []).forEach((member, at) => {
+    blockMembers.forEach((member, at) => {
       place.set(member.id, at)
       const own = index.get(member.id)!
       const bound = namesOf(names, member.id)

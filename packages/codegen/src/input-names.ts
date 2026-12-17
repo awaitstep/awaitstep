@@ -98,19 +98,38 @@ function readInOrder(ir: InputNamesGraph): GraphScope {
         if (targets) targets.push(edge.target)
         else next.set(edge.source, [edge.target])
       }
+      // What runs after each node, walked once per node asked about: a field can refuse many
+      // reads, and each asks whether the node read runs later.
+      const descendants = new Map<string, Set<string>>()
       const reaches = (from: string, to: string) => {
-        const seen = new Set([from])
-        const queue = [from]
-        while (queue.length > 0) {
-          for (const target of next.get(queue.pop()!) ?? []) {
-            if (target === to) return true
-            if (seen.has(target)) continue
-            seen.add(target)
-            queue.push(target)
+        let after = descendants.get(from)
+        if (!after) {
+          after = new Set()
+          const queue = [from]
+          while (queue.length > 0) {
+            for (const target of next.get(queue.pop()!) ?? []) {
+              if (after.has(target)) continue
+              after.add(target)
+              queue.push(target)
+            }
           }
+          descendants.set(from, after)
+        }
+        return after.has(to)
+      }
+      const laterThan = new Map<string, boolean>()
+      const runsLater = (nodeId: string, other: string): boolean => {
+        if (reaches(nodeId, other)) return true
+        // A container's value is set once it ends, and what follows it runs after its arms;
+        // a node inside it (on another arm) does not.
+        for (const block of blockChain(arms, nodeId)) {
+          if (block.owner === other) return true
+          const inside = blockChain(arms, other).some((outer) => outer.owner === block.owner)
+          if (!inside && reaches(block.owner, other)) return true
         }
         return false
       }
+
       return {
         exact: true,
         varOf(nodeId) {
@@ -119,15 +138,10 @@ function readInOrder(ir: InputNamesGraph): GraphScope {
         },
         reached: (nodeId) => paths.reached(nodeId),
         later(nodeId, other) {
-          if (reaches(nodeId, other)) return true
-          // A container's value is set once it ends, and what follows it runs after its arms;
-          // a node inside it (on another arm) does not.
-          for (const block of blockChain(arms, nodeId)) {
-            if (block.owner === other) return true
-            const inside = blockChain(arms, other).some((outer) => outer.owner === block.owner)
-            if (!inside && reaches(block.owner, other)) return true
-          }
-          return false
+          const key = `${nodeId}\0${other}`
+          let found = laterThan.get(key)
+          if (found === undefined) laterThan.set(key, (found = runsLater(nodeId, other)))
+          return found
         },
         at(nodeId) {
           const contained = bindings(nodeId)
