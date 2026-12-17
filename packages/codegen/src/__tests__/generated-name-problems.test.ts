@@ -103,6 +103,13 @@ describe('generatedNameProblems: inline steps', () => {
     ])
   })
 
+  it.each(['const $$join_j = 1', 'let $$left_j', 'var $$join_x = async () => {}'])(
+    'finds a name a join’s function binds: %s',
+    (code) => {
+      expect(generatedNameProblems(inline(code)).map((problem) => problem.nodeId)).toEqual(['i'])
+    },
+  )
+
   it('ignores the name in a comment, a string, or a nested scope', () => {
     for (const code of [
       '// const step = 1',
