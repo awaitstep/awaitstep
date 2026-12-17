@@ -57,7 +57,7 @@ if (Get_user.plan === 'paid') {
 
 ## Merging branches
 
-You can connect several arms to one downstream node. The node runs at the end of each arm: its code is repeated inside every arm, so it runs after whichever arm ran.
+You can connect several arms to one downstream node. The node runs at the end of each arm: the generated code writes it once, as a function every arm calls, so it runs after whichever arm ran.
 
 ```typescript
 if (Get_user.plan === 'paid') {

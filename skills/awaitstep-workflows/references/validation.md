@@ -74,8 +74,8 @@ not know these rules, so they are yours to keep:
   joined from elsewhere would run after the container instead: "… is connected
   inside … but would run after it instead". Connect it to one node inside the
   container, or to the container's `then`.
-- **The size limits** in `references/ir.md`: containers 50 deep, and the copies
-  that rejoining paths make.
+- **The size limits** in `references/ir.md`: containers 50 deep, each rejoin in
+  a row counting as a level.
 
 ## Node by node
 
