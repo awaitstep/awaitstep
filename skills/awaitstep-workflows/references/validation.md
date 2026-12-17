@@ -189,7 +189,8 @@ All of these are Publish Check errors, so an imported document fails on them:
 - **Event types** carry no dots or spaces (see the wait above).
 - **`exportAs`** is a plain identifier (`^[A-Za-z_$][A-Za-z0-9_$]*$`).
 - **Expressions** name only nodes that run before the node, never the node
-  itself (`references/expressions.md`). Save does not check this; the Publish
+  itself, and `{{inputs.name}}` only a name something before the node gives
+  (`references/expressions.md`). Save does not check this; the Publish
   Check and `source/check` do.
 - **Step code** is a module whose function is named exactly the step's variable
   name, and never calls `step.*` (`references/step-code.md`).

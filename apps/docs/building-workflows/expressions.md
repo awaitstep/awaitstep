@@ -20,7 +20,7 @@ Expressions let you pass data from one node to another without writing glue code
   - a node that runs earlier, by its ID or by its variable name (the node's name with spaces turned into `_`, such as `Get_user`). An ID wins if both match.
   - `event`, the run's trigger data: <code v-pre>{{event.payload.orderId}}</code>
   - `env`, an environment variable: <code v-pre>{{env.REGION}}</code>
-  - `inputs`, a value by the name it has where the node runs: <code v-pre>{{inputs.message}}</code>. The name is an earlier node's variable name, or a name an earlier inline step declares (`const message = …`). A step's code reads the same value as `inputs.message`.
+  - `inputs`, a value by the name it has where the node runs: <code v-pre>{{inputs.message}}</code>. The name is an earlier node's variable name, a name an earlier inline step declares (`const message = …`), or what a loop or a catch path gives the nodes inside it (the item, `index`, `error`). A step's code reads the same value as `inputs.message`.
 - `property` — a dot-separated path into the value
 - `[0]` — array index access; `["key"]` — quoted keys for properties that are
   not valid identifiers (hyphens, spaces)
@@ -66,6 +66,14 @@ This resolves to the `email` property of the value the `create_user` node return
 {{parse_webhook.body.order.id}}
 ```
 
+### Reading a name an inline step declares
+
+An inline step has no value of its own, but the names it declares are handed to the nodes after it. With an inline step that holds `const message = …`, a **Slack** node's "Message Text" field reads it as:
+
+```
+{{inputs.message}}
+```
+
 ### Embedding in text
 
 In a message body field:
@@ -109,14 +117,16 @@ The autocomplete tree mirrors the `outputSchema` of each node definition.
 AwaitStep checks every expression in a node's settings — on the canvas, in
 Code and before a deploy:
 
-| Error                                                       | Cause                                                          |
-| ----------------------------------------------------------- | -------------------------------------------------------------- |
-| <code v-pre>“{{}}” isn’t a valid expression…</code>         | Empty, or not in the grammar above                             |
-| <code v-pre>“{{x.y” is never closed with }}.</code>         | <code v-pre>{{</code> with no <code v-pre>}}</code> of its own |
-| `… is too long for an expression (256 characters at most).` | The text between the braces is too long to read                |
-| `There’s no step called “x” in this workflow.`              | No node has that id or name                                    |
-| `“x” runs after this node…`                                 | The node runs later, so its value isn't there yet              |
-| `“x” is this node itself…`                                  | A node can't read its own output                               |
+| Error                                                             | Cause                                                               |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- |
+| <code v-pre>“{{}}” isn’t a valid expression…</code>               | Empty, or not in the grammar above                                  |
+| <code v-pre>“{{x.y” is never closed with }}.</code>               | <code v-pre>{{</code> with no <code v-pre>}}</code> of its own      |
+| `… is too long for an expression (256 characters at most).`       | The text between the braces is too long to read                     |
+| `There’s no step called “x” in this workflow.`                    | No node has that id or name                                         |
+| `“x” runs after this node…`                                       | The node runs later, so its value isn't there yet                   |
+| `“x” is this node itself…`                                        | A node can't read its own output                                    |
+| `Nothing before this node is called “x”…`                         | <code v-pre>{{inputs.x}}</code> names a value no earlier node gives |
+| <code v-pre>Name the input to read, as in {{inputs.name}}.</code> | `inputs` with no name after it                                      |
 
 - In a node's settings, the message shows under the field as you type. Forms
   with their own layout (a branch, a loop, a break, an HTTP request, a step's
