@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateIR, type WorkflowIR, type WorkflowNode } from '@awaitstep/ir'
-import { generateUniversalWorkflow } from '../graph/universal.js'
+import { generateUniversalFunction, generateUniversalWorkflow } from '../graph/universal.js'
 
 function step(id: string, name: string): WorkflowNode {
   return {
@@ -89,6 +89,97 @@ describe('an arm leading straight into the node the other arm ends at', () => {
     expect(between(code, 'if (true) {', '} else {')).toContain('await $$join_Join();')
     const no = between(code, '} else {', '\n    }')
     expect(no.indexOf('$Prep(')).toBeLessThan(no.indexOf('await $$join_Join();'))
+  })
+})
+
+describe('shared nodes after a join that end the run on every path', () => {
+  const inline = (id: string, code: string): WorkflowNode => ({
+    ...step(id, id),
+    data: { inline: true, code },
+  })
+  const gate = (id: string): WorkflowNode => ({
+    ...step(id, id),
+    type: 'branch',
+    data: {
+      branches: [
+        { label: 'vip', condition: 'vip' },
+        { label: 'regular', condition: '' },
+      ],
+    },
+  })
+  /** Two paths into `send`, then a second branch whose arms are given. */
+  const graph = (second: string, third: string) =>
+    workflow(
+      [
+        gate('first'),
+        inline('greet', "const message = 'Welcome back'"),
+        inline('note', "const message = 'Hi'"),
+        inline('send', 'log(message)'),
+        gate('again'),
+        inline('second', second),
+        inline('third', third),
+      ],
+      [
+        { id: 'a', source: 'first', target: 'greet', label: 'vip' },
+        { id: 'b', source: 'first', target: 'note', label: 'regular' },
+        { id: 'c', source: 'greet', target: 'send' },
+        { id: 'd', source: 'note', target: 'send' },
+        { id: 'e', source: 'send', target: 'again' },
+        { id: 'f', source: 'again', target: 'second', label: 'vip' },
+        { id: 'g', source: 'again', target: 'third', label: 'regular' },
+      ],
+    )
+
+  it('returns what they return, with no way on to mark', () => {
+    const code = generateUniversalWorkflow(graph('return { message }', 'return { message }'))
+    expect(code).not.toContain('return $$join_send;')
+    expect(code).not.toContain('$$left_send')
+    expect(code.split('return await $$join_send({ message });').length - 1).toBe(2)
+  })
+
+  it('leaves a loop after them when every arm exits it', () => {
+    const exit = (id: string): WorkflowNode => ({ ...step(id, id), type: 'break', data: {} })
+    const ir = graph('', '')
+    ir.nodes = [
+      inline('pre', 'const xs = [1, 2]'),
+      { ...step('loop', 'loop'), type: 'loop', data: { loopType: 'forEach', collection: 'xs', itemVar: 'item' } }, // prettier-ignore
+      ...ir.nodes.filter((node) => node.id !== 'second' && node.id !== 'third'),
+      exit('second'),
+      exit('third'),
+    ]
+    ir.entryNodeId = 'pre'
+    ir.edges = [
+      { id: 'p', source: 'pre', target: 'loop' },
+      { id: 'l', source: 'loop', target: 'first', label: 'body' },
+      ...ir.edges,
+    ]
+    const code = generateUniversalWorkflow(ir)
+    expect(code).not.toContain('$$left_send')
+    expect(code.split('await $$join_send({ message });\n').length - 1).toBe(2)
+    expect(code.split(/await \$\$join_send\(\{ message \}\);\s*break;/).length - 1).toBe(2)
+  })
+
+  it('writes no output after them in a Function when every arm returns', () => {
+    const code = generateUniversalFunction({
+      ...graph('return { message }', 'return { message }'),
+      kind: 'script',
+    })
+    expect(code.split('return await $$join_send({ message });').length - 1).toBe(2)
+    expect(code).not.toContain('return {};')
+  })
+
+  it('keeps a Function’s output after code whose return is a braceless if’s', () => {
+    const code = generateUniversalFunction({
+      ...workflow([inline('last', 'if (ready)\n  return { done: true }')], []),
+      kind: 'script',
+    })
+    expect(code).toContain('return {};')
+  })
+
+  it('keeps the way on when one arm runs on', () => {
+    const code = generateUniversalWorkflow(graph('return { message }', 'log(message)'))
+    expect(code).toContain('return $$join_send;')
+    expect(code.split('if ($$left_send !== $$join_send) return $$left_send;').length - 1).toBe(2)
   })
 })
 

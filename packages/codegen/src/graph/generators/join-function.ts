@@ -1,3 +1,4 @@
+import { alwaysLeaves } from '../../inline-returns.js'
 import type { BranchCondition, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { childContext, collectChain, type GenerationContext } from '../internal.js'
 import {
@@ -132,6 +133,70 @@ export function armsCode(
   return { definition: fn?.definition() ?? '', arms }
 }
 
+/** Each inline step's own code, read once: whether it always leaves. */
+const INLINE_LEAVES = new WeakMap<WorkflowNode, { code: string; leaves: boolean }>()
+
+function inlineStepLeaves(node: WorkflowNode): boolean {
+  if (node.type !== 'step' || node.data.inline !== true) return false
+  const code = String(node.data.code ?? '')
+  const known = INLINE_LEAVES.get(node)
+  if (known?.code === code) return known.leaves
+  const leaves = alwaysLeaves(code)
+  INLINE_LEAVES.set(node, { code, leaves })
+  return leaves
+}
+
+/**
+ * Whether the code written from `start` on always leaves the function it is in, read from the
+ * graph as the generator writes it, not from that code: a join's code holds every join after it,
+ * so reading it at each join would cost depth × size. A run of nodes leaves when one of them
+ * does: an Exit with no condition, an inline step whose own code always leaves, or a branch with
+ * a final else whose every path leaves through its own nodes or the shared nodes it calls.
+ * Anything else may run on, which only keeps a way on that is never taken.
+ */
+function chainLeaves(
+  start: string,
+  containers: ContainerContext,
+  known: Map<string, boolean>,
+): boolean {
+  const cached = known.get(start)
+  if (cached !== undefined) return cached
+  known.set(start, false)
+  const chain = collectChain(
+    start,
+    containers.adj,
+    containers.inDegree,
+    containers.nodeMap,
+    containers.edgeLabels,
+  )
+  const leaves = chain.some((node) => nodeLeaves(node, containers, known))
+  known.set(start, leaves)
+  return leaves
+}
+
+function nodeLeaves(
+  node: WorkflowNode,
+  containers: ContainerContext,
+  known: Map<string, boolean>,
+): boolean {
+  if (node.type === 'break') {
+    const condition = node.data.condition
+    return !(typeof condition === 'string' && condition.trim())
+  }
+  if (node.type !== 'branch') return inlineStepLeaves(node)
+  // Written `if … else if … else` only when the one empty condition is the last.
+  const conditions = ((node.data.branches ?? []) as BranchCondition[]).map((b) => b.condition)
+  if (conditions.length < 2 || conditions.indexOf('') !== conditions.length - 1) return false
+  const starts = pathStarts(node, containers) ?? []
+  const shared = sharedOf(containers, starts)
+  return starts.every((start) => {
+    if (!start) return false
+    if (start !== shared?.node.id && chainLeaves(start, containers, known)) return true
+    const calls = shared !== null && (shared.all || start === shared.node.id)
+    return calls && chainLeaves(shared.node.id, containers, known)
+  })
+}
+
 interface JoinFunction {
   /** Defines the function; goes right before the `if` whose paths call it. */
   definition(): string
@@ -149,7 +214,8 @@ interface JoinFunction {
  * inline code, an Exit), the function ends by returning itself, so anything else it returns means
  * it left early. The path's call then leaves too: it returns that value (the run's output, a
  * parallel path's value), or in a loop's body, where an Exit returns from the function, leaves the
- * loop.
+ * loop. When every path through it leaves, nothing follows to mark: the call is the path's
+ * `return`, or in a loop's body is followed by `break`.
  *
  * `armLasts` holds each calling path's last node (the container itself for a path that starts at
  * the shared nodes).
@@ -202,6 +268,9 @@ function joinFunction(
   const params = upstreamVars(join.id).filter((name) => !before.has(name) && mentioned.has(name))
   const name = `$$join_${ctx.varName(join.id)}`
   const leavesEarly = mentioned.has('return')
+  // Every path through it leaves (each arm of a last branch ends the run): there is no carrying on
+  // after it to mark, so its value is the path's.
+  const leavesAlways = leavesEarly && chainLeaves(join.id, containers, new Map())
   // Typed where the code is a bundle's TypeScript (its step modules imported): a module step's
   // value as its module gives it, anything else as `any`. A path without the name leaves it out.
   const typeOf = (param: string): string => {
@@ -217,7 +286,7 @@ function joinFunction(
       const names = params.join(', ')
       const typed = ctx.emitModules ? `: { ${params.map(typeOf).join('; ')} }` : ''
       const list = params.length === 0 ? '' : `{ ${names} }${typed}`
-      const end = leavesEarly ? `\n  return ${name};` : ''
+      const end = leavesEarly && !leavesAlways ? `\n  return ${name};` : ''
       return `const ${name} = async (${list}) => {\n${body}${end}\n};`
     },
     call(index) {
@@ -226,6 +295,7 @@ function joinFunction(
       const args = params.length === 0 ? '' : given.length === 0 ? '{}' : `{ ${given.join(', ')} }`
       const call = `await ${name}(${args})`
       if (!leavesEarly) return indentCode(`${call};`, 2)
+      if (leavesAlways) return indentCode(breaksLoop ? `${call};\nbreak;` : `return ${call};`, 2)
       const result = `$$left_${ctx.varName(join.id)}`
       const leave = breaksLoop ? 'break;' : `return ${result};`
       return indentCode(`const ${result} = ${call};\nif (${result} !== ${name}) ${leave}`, 2)

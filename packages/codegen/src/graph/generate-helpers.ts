@@ -1,3 +1,4 @@
+import { alwaysLeaves } from '../inline-returns.js'
 import type { ExpressionNameResolver, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
   RESERVED_EXPRESSION_REFS,
@@ -68,25 +69,11 @@ export function collapseBlankLines(source: string): string {
 }
 
 /**
- * Returns true if the body's last non-empty line is a `return` statement
- * (with or without value, with or without trailing semicolon). Used to
- * suppress redundant trailing returns appended by the codegen when the user's
- * code already exits explicitly.
- *
- * Heuristic: walks the body backwards to find the last non-blank line, strips
- * trailing semicolons, and matches `^return\b`. Doesn't reason about nested
- * blocks (an `if (x) { return }` with no else is correctly NOT detected as
- * always-returning, so the safety-net trailing return remains).
+ * Whether a generated body always leaves before its end, so a `return` added after it could never
+ * run: see {@link alwaysLeaves}.
  */
 export function endsWithReturn(body: string): boolean {
-  const lines = body.split('\n')
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i]!.trim()
-    if (line === '') continue
-    const stripped = line.replace(/;+\s*$/, '').trim()
-    return /^return\b/.test(stripped)
-  }
-  return false
+  return alwaysLeaves(body)
 }
 
 /**
