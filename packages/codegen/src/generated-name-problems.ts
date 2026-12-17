@@ -18,6 +18,9 @@ const INLINE_TAKEN = new Set(INLINE_TAKEN_NAMES)
  */
 export const MAX_NAME_PROBLEMS = 100
 
+/** The names a join's function and its calls bind (`$$join_<name>`, `$$left_<name>`). */
+const JOIN_NAME = /^\$\$(?:join|left)_/
+
 /**
  * Where a workflow's own names would clash with the names its generated code
  * binds:
@@ -31,8 +34,9 @@ export const MAX_NAME_PROBLEMS = 100
  *   loop or a catch block the names that block binds: {@link LOOP_LOCAL_NAMES},
  *   {@link CATCH_ERROR_VAR}). Inline code runs in the graph's own scope, so
  *   the declaration breaks every generated line after it. The same goes for
- *   a module node's import (`$<name>`) and a sub-workflow's instance
- *   (`<name>__instance`). Importing a runtime name from
+ *   a module node's import (`$<name>`), a sub-workflow's instance
+ *   (`<name>__instance`), and a join's function and its result
+ *   (`$$join_…`, `$$left_…`). Importing a runtime name from
  *   `#awaitstep/runtime` under its own name is fine: it merges with the
  *   generated import.
  */
@@ -104,7 +108,9 @@ export function generatedNameProblems(
     }
     const aroundIt = declared.size > 0 ? blockTaken(node.id) : new Set<string>()
     for (const [name, specifier] of declared) {
-      if (!INLINE_TAKEN.has(name) && !aroundIt.has(name) && !perNode.has(name)) continue
+      const taken =
+        INLINE_TAKEN.has(name) || aroundIt.has(name) || perNode.has(name) || JOIN_NAME.test(name)
+      if (!taken) continue
       if (problems.length >= MAX_NAME_PROBLEMS) return problems
       problems.push({
         path: `nodes.${node.id}.data.code`,
