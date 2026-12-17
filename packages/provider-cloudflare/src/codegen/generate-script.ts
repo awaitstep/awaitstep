@@ -1,5 +1,5 @@
 import type { Schedule, ScriptIR, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { hasHandlerModules, isBuiltinNodeType, projectHandlerModules } from '@awaitstep/ir'
+import { hasHandlerModules, projectHandlerModules } from '@awaitstep/ir'
 import type {
   StepManifestEntry,
   GeneratedBundle,
@@ -29,13 +29,13 @@ import {
   normalizeStepModules,
   projectBundleFiles,
   stepLabel,
-  maskStepLabels,
   topologicalSort,
   assertGenerationLimits,
   validateBundle,
   withoutComments,
   boundVarNames,
   exportPlan,
+  functionBindings,
   graphModuleNames,
   assertStepPathsFree,
   moduleImportLine,
@@ -199,17 +199,6 @@ export interface ExportPlanEntry {
   key: string
 }
 
-/**
- * Container results that always bind, whether or not anything reads them.
- * A plain step's or custom node's unused value may be dropped, but a
- * container's awaited value is the node's output — the combined `allSettled`
- * array, the loop's list of round values — and the
- * generated graph should show it on the node's variable. Dropping the const
- * leaves the `await` with no handle in the code a person reads; a downstream
- * reference would keep it anyway, so this only changes what the preview shows.
- */
-const RESULT_CONTAINERS: ReadonlySet<string> = new Set(['parallel', 'loop'])
-
 function generateScriptInternal(
   ir: ScriptIR,
   templateResolverOrOptions?: TemplateResolver | GenerateScriptOptions,
@@ -320,46 +309,10 @@ function generateScriptInternal(
   // (result-producer kinds always; the canvas reads the same plan). Here the
   // plan meets the emitted text: a node is returned only when its `const`
   // was emitted, in emission order.
-  const exportKeys = new Map<string, string>()
-  const hoistedVarNames: string[] = []
-  for (const node of resolvedSorted) {
-    const v = ctx.varName(node.id)
-    // Indentation means "inside a container". Horizontal whitespace only:
-    // `\s*` would swallow the blank line between two top-level parts and
-    // hoist every top-level export after the first.
-    const declRe = new RegExp(`^([ \\t]*)const ${v}\\s*=`, 'm')
-    const m = declRe.exec(graphBody)
-    if (!m) continue
-
-    const planned = plan.get(node.id)
-    const isNested = m[1].length > 0
-    // A reference is the bare identifier: not the node's name inside a step
-    // label, not the `$name` module import at its call.
-    const refMatches = [
-      ...maskStepLabels(graphBody).matchAll(new RegExp(`(?<![$"'])\\b${v}\\b(?!["'])`, 'g')),
-    ]
-    const isReferencedElsewhere = refMatches.length > 1
-
-    if (planned) {
-      exportKeys.set(v, planned.key)
-      if (isNested) {
-        hoistedVarNames.push(v)
-        graphBody = graphBody.replace(new RegExp(`\\bconst ${v}\\s*=`, 'g'), `${v} =`)
-      }
-    } else if (
-      !isReferencedElsewhere &&
-      !RESULT_CONTAINERS.has(node.type) &&
-      // A template node that returns a value keeps its binding, read or not.
-      isBuiltinNodeType(node.type)
-    ) {
-      // Drop the `const X = ` prefix only when the RHS starts with `await ` —
-      // the resulting bare `await ...;` is a valid statement. For non-await
-      // RHS (e.g. an object literal), leave the const as-is rather than
-      // produce garbage like `{ ... };` at statement position.
-      const guardedRe = new RegExp(`\\bconst ${v}\\s*=\\s*(await\\b)`, 'g')
-      graphBody = graphBody.replace(guardedRe, '$1')
-    }
-  }
+  const settled = functionBindings(graphBody, resolvedSorted, (id) => ctx.varName(id), plan)
+  graphBody = settled.body
+  const exportKeys = settled.exportKeys
+  const hoistedVarNames = settled.hoisted
 
   const allEnvNames = new Set(envVarNames ?? [])
   // runtime.env declarations include names only a handler reads; handlers are
