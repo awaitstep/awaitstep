@@ -3,6 +3,7 @@ import {
   scheduleOf,
   scheduleProblemIn,
   timetableOf,
+  scheduleTriggers,
   type ScheduleEntry,
 } from '@awaitstep/ir'
 
@@ -59,6 +60,29 @@ export function readSchedule(entry: ScheduleEntry, now: number, count = 3): Sche
     state: 'ok',
     next: nextTimes(timetableOf(schedule), now, count).map((time) => format.format(time)),
   }
+}
+
+/**
+ * The UTC cron triggers each schedule outside UTC deploys as, worked out with the list's other
+ * readable schedules as a deploy does: undefined for a schedule in UTC or one that can't be read.
+ */
+export function zonedTriggers(
+  entries: readonly ScheduleEntry[],
+  now: number,
+): (string[] | undefined)[] {
+  const readable = entries.flatMap((entry, i) => {
+    const schedule = scheduleOf(entry)
+    return schedule.cron !== '' && !scheduleProblemIn(entry, now) ? [{ schedule, i }] : []
+  })
+  const triggers = scheduleTriggers(
+    readable.map((item) => item.schedule),
+    now,
+  )
+  const byIndex = new Map(readable.map((item, at) => [item.i, triggers[at]]))
+  return entries.map((_, i) => {
+    const item = readable.find((known) => known.i === i)
+    return item && item.schedule.timezone !== 'UTC' ? byIndex.get(i) : undefined
+  })
 }
 
 /** A params field's text as the value it stands for; blank is no params. */
