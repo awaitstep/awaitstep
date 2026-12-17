@@ -662,7 +662,7 @@ export class ConnectionsAdapter {
    * account is named while it is one of the project's, or the workflow is
    * still live on it (and it is the organization's); its account id's last
    * characters only while it is the project's. No credentials are read.
-   * `httpOff` is read only when asked for (a function's page): false otherwise.
+   * `httpOff` and `noUrl` are read only when asked for (a function's page): false otherwise.
    */
   async getRunPage(
     runId: string,
@@ -682,6 +682,7 @@ export class ConnectionsAdapter {
     const liveNewer = aliasedTable(this.t.deployments, 'rpln')
     const liveVersion = aliasedTable(this.t.workflowVersions, 'rplv')
     const httpOff = sql`exists (select 1 from ${aliasedFrom(live)} inner join ${aliasedFrom(liveVersion)} on ${liveVersion.id} = ${live.versionId} where ${live.workflowId} = ${r.workflowId} and ${live.connectionId} = ${c.id} and ${liveOnItsAccount(live, liveNewer)} and ${triggerHttpOff(this.dialect, liveVersion)})`
+    const noUrl = sql`exists (select 1 from ${aliasedFrom(live)} where ${live.workflowId} = ${r.workflowId} and ${live.connectionId} = ${c.id} and ${liveOnItsAccount(live, liveNewer)} and ${live.serviceUrl} is null)`
     const rows = await this.db
       .select({
         id: r.id,
@@ -696,6 +697,7 @@ export class ConnectionsAdapter {
         httpOff: options.httpOff
           ? sql<number>`case when ${httpOff} then 1 else 0 end`
           : sql<number>`0`,
+        noUrl: options.httpOff ? sql<number>`case when ${noUrl} then 1 else 0 end` : sql<number>`0`,
         responseStatus: r.responseStatus,
         durationMs: r.durationMs,
         createdAt: r.createdAt,
@@ -709,11 +711,12 @@ export class ConnectionsAdapter {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { accountName, accountSuffix, hasParams, httpOff: off, ...run } = row
+    const { accountName, accountSuffix, hasParams, httpOff: off, noUrl: unreachable, ...run } = row
     return {
       ...run,
       hasParams: Number(hasParams) === 1,
       httpOff: Number(off) === 1,
+      noUrl: Number(unreachable) === 1,
       account: accountName === null ? null : { name: accountName, accountSuffix },
     }
   }

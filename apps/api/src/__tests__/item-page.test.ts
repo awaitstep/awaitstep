@@ -132,6 +132,7 @@ describe('an item page', () => {
       'kind',
       'live',
       'name',
+      'noUrl',
       'runCount',
       'stamp',
       'workspaceId',
