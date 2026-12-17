@@ -20,6 +20,8 @@ export interface ItemHead {
   live: { versionId: string | null; version: number | null; locked: boolean } | null
   /** Live, and every account runs a locked version: nothing can replace one. */
   deployBlocked: boolean
+  /** A function's only: live, and on every account the live version's Trigger node has HTTP off, so no call is answered. */
+  httpOff?: boolean
   /** Changes whenever the head would; a tab's answer carries it to show the head is out of date. */
   stamp: string
 }

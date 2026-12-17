@@ -34,10 +34,24 @@ are the 50 calls on Workers Free and the caller's timeout.
 - **No sleep, no wait, no run control.** `sleep`, `sleep_until` and
   `wait_for_event` are refused on save. There is no pause, resume or
   terminate, and a `sub_workflow` only starts its child.
-- **Runs only through AwaitStep.** A call through `POST /run` or the
-  dashboard is recorded under Runs. A scheduled tick and a call to the
-  Function's own URL are not: a failed tick shows only in Cloudflare's logs.
-  When someone needs to see each scheduled run, build a workflow.
+- **Every finished run is recorded, as one call.** AwaitStep records the
+  calls made through `POST /run` and the dashboard. A deployed Function
+  reports the rest itself: a schedule's run, a request to its own URL, a call
+  from another workflow or Function. A run that throws or answers 5xx notifies
+  its watchers, as does any failed scheduled run; a 4xx to an outside caller is
+  recorded and notifies no one. A request the Trigger node turns away runs
+  nothing and is not recorded: any path but the root of the URL (`404`, as a
+  browser's `/favicon.ico` is) or another method (`405`). A run the Function
+  reports itself has a duration only if it waited on another service: its
+  clock stands still while code runs. Not recorded: a run Cloudflare kills (CPU or
+  memory) that AwaitStep did not start, a queue's delivery, and anything past
+  120 such runs a minute. A Function deployed before this was added reports
+  only after its next deploy.
+- **A run keeps its request and its answer.** The body (or, with none, the
+  query string) and the answer of every recorded run are stored with it,
+  whoever called, and shown to anyone who can read the Function's runs. Don't
+  design a Function to take a secret in its query string, and say so to the
+  user when a public caller will send personal data.
 - **The caller waits for the result.** An HTTP trigger answers when the graph
   ends, not with `202` at once. A caller with a short timeout (a payment
   provider's webhook) needs a short graph.

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { ConfigSchemaSource } from '@awaitstep/ir'
 import { useShallow } from 'zustand/react/shallow'
 import { expressionScopes } from '@awaitstep/codegen'
+import { graphOnScreen } from '../lib/build-ir'
 import { fieldExpressionErrors } from '../lib/expressions/field-errors'
 import { useWorkflowStore } from '../stores/workflow-store'
 
@@ -18,15 +19,13 @@ export function useNodeExpressionErrors(
   data: Readonly<Record<string, unknown>>,
   configSchema?: ConfigSchemaSource,
 ): Readonly<Record<string, string>> {
-  const { nodes, edges } = useWorkflowStore(useShallow((s) => ({ nodes: s.nodes, edges: s.edges })))
-  const scopes = useMemo(
-    () =>
-      expressionScopes(
-        nodes.map((node) => ({ id: node.id, name: node.data.irNode.name })),
-        edges,
-      ),
-    [nodes, edges],
+  const { nodes, edges, kind } = useWorkflowStore(
+    useShallow((s) => ({ nodes: s.nodes, edges: s.edges, kind: s.kind })),
   )
+  const scopes = useMemo(() => {
+    const graph = graphOnScreen(nodes, edges, kind)
+    return expressionScopes(graph.nodes, graph.edges, graph)
+  }, [nodes, edges, kind])
   const type =
     nodeId === undefined ? undefined : nodes.find((node) => node.id === nodeId)?.data.irNode.type
   return useMemo(

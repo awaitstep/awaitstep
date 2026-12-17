@@ -48,9 +48,14 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
   const locked = live?.locked ?? false
   const draft = neverDeployed(head)
   const editorHref = links.editor(head.currentVersionId ? 'ide' : 'canvas')
-  const callTitle = isLive
-    ? withShortcutHint('Call this function', 'run', isMac)
-    : 'Publish it first'
+  // A function is called over HTTP: with HTTP off on its Trigger node the API refuses the call.
+  const canStart = isLive && !(isFunction && head.httpOff)
+  let callTitle = 'Publish it first'
+  if (isLive) {
+    callTitle = head.httpOff
+      ? 'HTTP is off on its Trigger node'
+      : withShortcutHint('Call this function', 'run', isMac)
+  }
   const triggerTitle = isLive ? withShortcutHint('Trigger a run', 'run', isMac) : 'Deploy it first'
 
   function handleOpenTrigger() {
@@ -82,7 +87,7 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
     goItemRuns: handleGoRuns,
     goItemDeployments: handleGoDeployments,
     openEditor: handleOpenEditor,
-    run: isLive ? handleOpenTrigger : undefined,
+    run: canStart ? handleOpenTrigger : undefined,
   })
 
   function runHrefFor(runId: string) {
@@ -149,7 +154,7 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
             size="sm"
             className="gap-1.5"
             title={isFunction ? callTitle : triggerTitle}
-            disabled={!isLive}
+            disabled={!canStart}
             onClick={handleOpenTrigger}
           >
             <Play aria-hidden="true" className="size-3.5" />

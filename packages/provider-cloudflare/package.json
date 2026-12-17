@@ -27,7 +27,10 @@
     }
   },
   "imports": {
-    "#awaitstep/run-tracker/index": "@awaitstep/sdk"
+    "#awaitstep/run-tracker/index": "@awaitstep/sdk",
+    "#awaitstep/run-tracker/call-report": "@awaitstep/sdk",
+    "#awaitstep/run-tracker/signing": "@awaitstep/sdk",
+    "#awaitstep/run-tracker/wire": "@awaitstep/sdk"
   },
   "scripts": {
     "build": "node scripts/emit-runtime-source.mjs && rm -rf dist && tsup",

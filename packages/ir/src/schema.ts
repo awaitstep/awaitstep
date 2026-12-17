@@ -263,7 +263,12 @@ const scheduleEntrySchema = z.union([
 
 export const workflowTriggerSchema = z.object({
   inputs: z.array(triggerInputSchema).max(100),
-  http: z.object({ method: z.enum(['POST', 'GET', 'PUT', 'PATCH', 'DELETE']) }).optional(),
+  http: z
+    .object({
+      method: z.enum(['POST', 'GET', 'PUT', 'PATCH', 'DELETE']),
+      path: z.literal('/').optional(),
+    })
+    .optional(),
   schedules: z.array(scheduleEntrySchema).max(25).optional(),
 })
 

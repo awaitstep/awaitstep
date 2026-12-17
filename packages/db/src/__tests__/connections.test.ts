@@ -784,6 +784,7 @@ describe.each([
         error: null,
         trigger: null,
         hasParams: true,
+        httpOff: false,
         responseStatus: null,
         durationMs: null,
         createdAt: expect.any(String),
@@ -811,6 +812,25 @@ describe.each([
       expect(
         (await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-globex', 'p-101'))?.account,
       ).toBeNull()
+      // What that account runs now has HTTP off on its Trigger node: nothing answers a call there.
+      const again = () =>
+        h.adapter.getRunPage('run-p', 'wf-enrich', 'org-acme', 'p-101', { httpOff: true })
+      const live = (trigger: unknown) =>
+        h.db
+          .update(h.schema.workflowVersions)
+          .set({ ir: JSON.stringify({ trigger }) })
+          .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
+      await live({ inputs: [], http: { method: 'GET' } })
+      expect((await again())?.httpOff).toBe(false)
+      await live({ inputs: [], schedules: [{ cron: '0 9 * * *' }] })
+      expect((await again())?.httpOff).toBe(true)
+      // Read only where it is asked for.
+      expect((await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-acme', 'p-101'))?.httpOff).toBe(
+        false,
+      )
+      // A trigger of an older shape is no Trigger node: that version is still called.
+      await live({ type: 'http' })
+      expect((await again())?.httpOff).toBe(false)
     })
 
     it('reads what moves with its steps in one statement, each sent once and in order', async () => {

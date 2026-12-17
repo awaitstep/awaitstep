@@ -400,6 +400,48 @@ export type RunDeliveryOutcome =
    */
   | { taken: false; why: 'key' | 'gone' | 'cap' | 'unrecorded' }
 
+/** One call as its own function reported it (`recordCallReport`). */
+export interface CallReportRecord {
+  /** Whose deploy sent it: from the token it was signed with, never from what it says. */
+  organizationId: string
+  workflowId: string
+  connectionId: string
+  /** The key of the deploy that signed it. */
+  key: string
+  versionId: string
+  versionNumber: number
+  /**
+   * When it was taken (ISO). The run is recorded as of then, as a run started outside the app is recorded
+   * when the app first hears of it: the minute a function's room is counted over is by this clock, never
+   * by one the report brings.
+   */
+  at: string
+  /** The run it is recorded as, if there is none under that instance id. */
+  run: {
+    id: string
+    instanceId: string
+    trigger: Extract<RunTrigger, 'schedule' | 'workflow' | 'direct'>
+    params: string | null
+    contentType: string | null
+    status: string
+    output: string | null
+    error: string | null
+    responseStatus: number | null
+    /** How long it took by the function's own clock; null where that clock counted nothing. */
+    durationMs: number | null
+    /** When the function says the call began and ended (ISO). */
+    startedAt: string
+    endedAt: string
+  }
+}
+
+/**
+ * What became of a call report. `added`: it is the run's record; not when the report was sent twice.
+ * `key`, `gone`, `cap`: as a delivery's.
+ */
+export type CallReportOutcome =
+  { taken: true; runId: string; added: boolean } | { taken: false; why: 'key' | 'gone' | 'cap' }
+
 /** A run to record: a workflow run as it starts, or a function call once it has answered. */
 export interface CreateRunData {
   id: string
@@ -470,6 +512,8 @@ export interface RunPageRow extends Omit<RunDetail, 'workflowId' | 'versionId'> 
    * project's.
    */
   account: { name: string; accountSuffix: string | null } | null
+  /** What the run's account runs of it now has HTTP off on its Trigger node: nothing answers a request there. */
+  httpOff: boolean
 }
 
 /**

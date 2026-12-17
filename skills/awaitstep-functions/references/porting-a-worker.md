@@ -39,5 +39,5 @@ streaming response needs the handler; the graph returns JSON.
 never ship an API key in a browser. A deployed Function keeps `workersDev` on by
 default, so it has a URL of its own, and you can add a custom domain or route
 in its deploy config. Call that URL directly; the handler owns CORS headers and
-the `OPTIONS` response. Requests sent to that URL are not recorded as AwaitStep
-runs.
+the `OPTIONS` response. Requests sent to that URL are recorded as runs too,
+started "Outside AwaitStep".

@@ -27,9 +27,28 @@ describe('valueExpressionProblems', () => {
 
   it('flags an empty or broken expression', () => {
     expect(messages('{{}}')).toEqual([
-      '“{{}}” isn’t a valid expression. Use {{step.field}}, {{event.payload.field}} or {{env.NAME}}.',
+      '“{{}}” isn’t a valid expression. Use {{step.field}}, {{inputs.name}}, {{event.payload.field}} or {{env.NAME}}.',
     ])
     expect(messages('{{fetch.}}')).toHaveLength(1)
+  })
+
+  it('holds {{inputs.name}} to the names the node is given, and to any name where those are not known', () => {
+    const given = { ...scope, inputNames: new Set(['message', 'fetch_user']) }
+    const said = (value: string) =>
+      valueExpressionProblems(value, given).map((problem) => problem.message)
+    expect(
+      said('{{inputs.message}} {{inputs.fetch_user.email}} {{inputs["message"].length}}'),
+    ).toEqual([])
+    expect(said('{{inputs.missing}}')).toEqual([
+      'Nothing before this node is called “missing”. {{inputs.name}} reads an earlier step, or a name an earlier inline step declares.',
+    ])
+    expect(said('{{inputs}} {{inputs[0]}} {{inputs["not-a-name"]}}')).toEqual([
+      'Name the input to read, as in {{inputs.name}}.',
+      'Name the input to read, as in {{inputs.name}}.',
+      'Name the input to read, as in {{inputs.name}}.',
+    ])
+    // No names known (a scope built without the graph): nothing is refused that might be there.
+    expect(messages('{{inputs.anything}}')).toEqual([])
   })
 
   it('leaves `{{ ` with a space as text: a template for something downstream', () => {

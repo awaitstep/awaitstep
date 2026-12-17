@@ -1,4 +1,4 @@
-import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
+import type { ExpressionNameResolver, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
   RESERVED_EXPRESSION_REFS,
   isBuiltinNodeType,
@@ -10,7 +10,7 @@ import {
 } from '@awaitstep/ir'
 import type { GenerateMode, TemplateResolver, StepKind } from './internal.js'
 import type { GenerationContext, GeneratorLookup } from './internal.js'
-import { GenerateInputError, childContext } from './internal.js'
+import { GenerateInputError, blockBindingsOf, childContext, containerArms } from './internal.js'
 import { declaresBinding } from '../code-text.js'
 import type { FieldExpression } from './generators/custom.js'
 import {
@@ -192,6 +192,20 @@ function templateNodeCode(
 }
 
 /**
+ * Every node of a graph with its `{{…}}` expressions resolved (`resolveNodeExpressions`), each with
+ * what its own containers bind.
+ */
+export function resolveGraphExpressions<
+  T extends Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+>(ir: T, varNameFor: (nodeId: string) => string): T {
+  const bindingsOf = blockBindingsOf(ir, containerArms(ir as unknown as WorkflowIR))
+  return {
+    ...ir,
+    nodes: ir.nodes.map((node) => resolveNodeExpressions(node, varNameFor, bindingsOf(node.id))),
+  }
+}
+
+/**
  * Walks a node's `data` and replaces `{{ <expr> }}` template strings with
  * their resolved JS expressions, using the generation context's var names.
  * Run on a per-node copy when the IR contains template expressions.
@@ -199,16 +213,31 @@ function templateNodeCode(
 export function resolveNodeExpressions(
   node: WorkflowNode,
   varNameFor: (nodeId: string) => string,
+  /** What the node's containers bind, as `inputs` key → the name it has in the body (`blockBindingsOf`). */
+  bindings: Readonly<Record<string, string>> = {},
 ): WorkflowNode {
   // Inside a step module an earlier node's value arrives as `inputs.<var>`
   // (the module reads it, the call site binds it); everywhere else — an
   // inline step, a template's fields — it is the bare variable in scope.
   const asModule = node.type === 'step' && node.data.inline !== true
-  const refFor = (ref: string): string =>
-    asModule && !RESERVED_EXPRESSION_REFS.has(ref) ? `inputs.${varNameFor(ref)}` : varNameFor(ref)
   // A template node's fields are written out as values, not code text: an
   // expression there must stay recognisable as code, or it ships quoted.
   const template = !isBuiltinNodeType(node.type)
+  // `{{inputs.name}}` names a value as it is called, never a node: written as it stands, with no
+  // id looked up. A module is handed it under that name (a step's as `inputs.<name>`, a template
+  // node's taken out of its own `inputs`). Code in the body reads the name where it stands, and
+  // what a container binds under the name the body has for it: `index` is the loop's counter.
+  const inputFor = (name: string): string => {
+    if (asModule) return `inputs.${name}`
+    if (template) return name
+    return Object.hasOwn(bindings, name) ? bindings[name]! : name
+  }
+  const refFor: ExpressionNameResolver = (ref, input) => {
+    if (input) return inputFor(ref)
+    return asModule && !RESERVED_EXPRESSION_REFS.has(ref)
+      ? `inputs.${varNameFor(ref)}`
+      : varNameFor(ref)
+  }
   // Text fields (an HTTP URL, header and query values; `BUILTIN_TEXT_FIELDS`)
   // become template strings; every other built-in string is code text.
   const textFields = template ? undefined : textFieldsOf(node.type)

@@ -41,6 +41,24 @@ const READ_BODY = `  const text = await request.text();
     }
   }`
 
+/**
+ * A path as the trigger compares it: no slash at its end, the root as "/". `/v1/` and `/v1` are one
+ * place.
+ */
+const normalPath = (path: string): string => path.replace(/\/+$/, '') || '/'
+
+/** Where the trigger answers when a deploy says nothing more: the root of its address. */
+export const TRIGGER_ROOT = '/'
+
+/** What says how a bundle's trigger module is generated. */
+export interface TriggerModuleOptions {
+  /**
+   * The root of each address the deploy answers at, as a path: "/" for a domain of its own, "/v1" for
+   * one mounted under a route. The trigger answers at these and nowhere else. "/" is always one.
+   */
+  roots?: readonly string[]
+}
+
 function startRun(target: HandlerTarget): string {
   return target === 'script'
     ? `    return Response.json(await runGraph(env, { payload: read.params }));`
@@ -54,8 +72,13 @@ function startRun(target: HandlerTarget): string {
  * declared inputs; the default export answers as the node is set up, and a
  * project's own `handlers/fetch.ts` may call either.
  */
-export function triggerModuleSource(trigger: WorkflowTrigger, target: HandlerTarget): string {
+export function triggerModuleSource(
+  trigger: WorkflowTrigger,
+  target: HandlerTarget,
+  options: TriggerModuleOptions = {},
+): string {
   const method = trigger.http?.method
+  const roots = [...new Set([TRIGGER_ROOT, ...(options.roots ?? [])].map(normalPath))]
   const source = inputSourceOf(method ?? 'POST')
   const graphImport =
     target === 'script'
@@ -74,6 +97,22 @@ import type { FetchContext } from "#awaitstep/runtime";
 import type { Env } from "#awaitstep/env";
 
 const INPUTS: TriggerInput[] = ${JSON.stringify(trigger.inputs)};
+
+const TURNED_AWAY = new WeakSet<Response>();
+
+function turnedAway(response: Response): Response {
+  TURNED_AWAY.add(response);
+  return response;
+}
+
+/**
+ * Whether \`response\` answered a request that was not for this trigger: one to
+ * another path, with another method, or any at all while HTTP is off. Nothing
+ * ran for it, so a deploy that records its runs keeps none.
+ */
+export function wasTurnedAway(response: Response): boolean {
+  return TURNED_AWAY.has(response);
+}
 
 /** What a run is given, as the Trigger node declares it. */
 export type Inputs = ${inputsTypeSource(trigger.inputs)};
@@ -144,7 +183,7 @@ export async function runTrigger(env: Env, params: unknown): Promise<unknown> {
     return `${header}
 /** HTTP is off on the Trigger node: nothing starts over HTTP. */
 export default async function httpTrigger(_context: FetchContext<Env>): Promise<Response> {
-  return Response.json({ error: ${JSON.stringify(target === 'script' ? NO_HTTP_FUNCTION_TRIGGER_MESSAGE : NO_HTTP_TRIGGER_MESSAGE)} }, { status: 404 });
+  return turnedAway(Response.json({ error: ${JSON.stringify(target === 'script' ? NO_HTTP_FUNCTION_TRIGGER_MESSAGE : NO_HTTP_TRIGGER_MESSAGE)} }, { status: 404 }));
 }
 `
   }
@@ -164,11 +203,23 @@ export default async function httpTrigger(_context: FetchContext<Env>): Promise<
       : ''
 
   return `${header}
-/** Answers as the Trigger node is set up: a ${method} with valid inputs ${target === 'script' ? 'runs the function' : 'starts a run'}. */
+/** The paths this trigger answers at: the root of each address the deploy has. */
+const ROOTS: string[] = ${JSON.stringify(roots)};
+
+/**
+ * Answers as the Trigger node is set up: a ${method} to the root with valid inputs ${target === 'script' ? 'runs the function' : 'starts a run'}.
+ * Any other path is not found: a browser's request for /favicon.ico ${target === 'script' ? 'runs' : 'starts'} nothing.
+ */
 export default async function httpTrigger({ request, env }: FetchContext<Env>): Promise<Response> {
   try {
+    const path = new URL(request.url).pathname.replace(/\\/+$/, "") || "/";
+    if (!ROOTS.includes(path)) {
+      return turnedAway(Response.json({ error: "Not found" }, { status: 404 }));
+    }
 ${statusRoute}    if (request.method !== "${method}") {
-      return Response.json({ error: "Send a ${method} request" }, { status: 405, headers: { Allow: "${method}" } });
+      return turnedAway(
+        Response.json({ error: "Send a ${method} request" }, { status: 405, headers: { Allow: "${method}" } }),
+      );
     }
     const read = await readInputs(request);
     if (read.ok === false) return read.response;
@@ -261,11 +312,12 @@ export declare function validateInputs(
 export function triggerBundleFiles(
   trigger: WorkflowTrigger | undefined,
   target: HandlerTarget,
-  options: { presentation?: boolean } = {},
+  options: { presentation?: boolean } & TriggerModuleOptions = {},
 ): GeneratedFile[] {
   if (!trigger) return []
+  const source = triggerModuleSource(trigger, target, { roots: options.roots })
   return [
-    { path: TRIGGER_MODULE_PATH, source: triggerModuleSource(trigger, target), role: 'module' },
+    { path: TRIGGER_MODULE_PATH, source, role: 'module' },
     {
       path: INPUTS_MODULE_PATH,
       source: options.presentation
@@ -279,6 +331,12 @@ export function triggerBundleFiles(
 /** How a workflow's entry imports the check every run's payload passes through. */
 export const TRIGGER_RUN_INPUTS_IMPORT =
   'import { runInputs as awaitstepRunInputs } from "#awaitstep/trigger";'
+
+/** The name an entry knows the trigger's check of a turned-away answer by. */
+export const TRIGGER_TURNED_AWAY = 'awaitstepTurnedAway'
+
+/** How an entry imports that check: an entry that records its runs keeps none for such an answer. */
+export const TRIGGER_TURNED_AWAY_IMPORT = `import { wasTurnedAway as ${TRIGGER_TURNED_AWAY} } from "#awaitstep/trigger";`
 
 /** How an entry imports the Trigger node's non-HTTP run, for its schedules. */
 export const TRIGGER_RUN_IMPORT =

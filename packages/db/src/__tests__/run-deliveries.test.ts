@@ -12,7 +12,7 @@ import {
   sqliteHarness,
 } from './fixtures/workspaces-db.js'
 import { RunDeliveriesAdapter } from '../adapters/run-deliveries.js'
-import type { RunDeliveryRecord, RunDeliveryStep } from '../types.js'
+import type { CallReportRecord, RunDeliveryRecord, RunDeliveryStep } from '../types.js'
 
 // A run's own tracker delivers the run and its steps, again and again until it is told they were taken.
 // Whatever order the deliveries land in, the newest word stands, and only a deploy's own key writes.
@@ -891,6 +891,116 @@ describe.each([
       expect(await h.adapter.purgeRuns(CUT, 1, 1)).toBe(1)
       expect(await runOf('first')).toBeDefined()
       expect(await runOf('second')).toBeUndefined()
+    })
+  })
+  describe('a call its own function reported', () => {
+    const asFunction = () =>
+      h.db.update(h.schema.workflows).set({ kind: 'script' }).where(eq(h.schema.workflows.id, 'wf-enrich')) // prettier-ignore
+    beforeEach(asFunction)
+
+    const report = (
+      run: Partial<CallReportRecord['run']> = {},
+      more: Partial<CallReportRecord> = {},
+    ): CallReportRecord => ({
+      organizationId: 'org-acme',
+      workflowId: 'wf-enrich',
+      connectionId: 'c-seed',
+      key: 'key-1',
+      versionId: 'v-enrich-2',
+      versionNumber: 2,
+      at: AT,
+      ...more,
+      run: {
+        id: 'r-call',
+        instanceId: 'call_abcdefghijkl',
+        trigger: 'schedule',
+        params: '{"city":"paris"}',
+        contentType: null,
+        status: 'complete',
+        output: '{"city":"Paris"}',
+        error: null,
+        responseStatus: 200,
+        durationMs: 1_000,
+        startedAt: '2026-11-01T11:59:58.000Z',
+        endedAt: '2026-11-01T11:59:59.000Z',
+        ...run,
+      },
+    })
+
+    it('is recorded as a run of the key’s workflow, account and version', async () => {
+      expect(await h.adapter.recordCallReport(report())).toEqual({ taken: true, runId: 'r-call', added: true }) // prettier-ignore
+      expect(await runOf('call_abcdefghijkl')).toMatchObject({
+        id: 'r-call',
+        workflowId: 'wf-enrich',
+        connectionId: 'c-seed',
+        versionId: 'v-enrich-2',
+        versionNumber: 2,
+        trigger: 'schedule',
+        status: 'complete',
+        params: '{"city":"paris"}',
+        output: '{"city":"Paris"}',
+        responseStatus: 200,
+        durationMs: 1_000,
+        stepsSaid: 0,
+        // Recorded as of when it was taken; when the function says it ran is kept beside it. Its last
+        // update is its own time on from there, which is how a list reads how long a run took.
+        createdAt: AT,
+        updatedAt: new Date(Date.parse(AT) + 1_000).toISOString(),
+        startedAt: '2026-11-01T11:59:58.000Z',
+        endedAt: '2026-11-01T11:59:59.000Z',
+      })
+    })
+
+    it('leaves a run already under that id as it is', async () => {
+      await h.adapter.recordCallReport(report({ status: 'errored', error: 'no answer' }))
+      const again = report({ id: 'r-other', status: 'complete', error: null })
+      expect(await h.adapter.recordCallReport(again)).toEqual({ taken: true, runId: 'r-call', added: false }) // prettier-ignore
+      expect(await runOf('call_abcdefghijkl')).toMatchObject({ id: 'r-call', status: 'errored', error: 'no answer' }) // prettier-ignore
+    })
+
+    // A function's code holds its deploy's token, and a workflow's tracker its own: neither passes for
+    // the other, so no token delivers a run over a call the app recorded, or reports calls of a workflow.
+    it('is taken only under a function’s key, which delivers no run', async () => {
+      expect(await h.adapter.recordRunDelivery(delivery({ instanceId: 'call_abcdefghijkl' }))).toEqual({ taken: false, why: 'key' }) // prettier-ignore
+      await h.db.update(h.schema.workflows).set({ kind: 'workflow' }).where(eq(h.schema.workflows.id, 'wf-enrich')) // prettier-ignore
+      expect(await h.adapter.recordCallReport(report())).toEqual({ taken: false, why: 'key' })
+      expect(await runOf('call_abcdefghijkl')).toBeUndefined()
+    })
+
+    it.each([
+      ['another key', { key: 'key-other' }, 'key'],
+      ['another organization', { organizationId: 'org-other' }, 'key'],
+      ['an account that is gone', { connectionId: 'c-none' }, 'gone'],
+      ['a workflow that is gone', { workflowId: 'wf-none' }, 'gone'],
+    ] as const)('writes nothing under %s', async (_what, more, why) => {
+      expect(await h.adapter.recordCallReport(report({}, more))).toEqual({ taken: false, why })
+      expect(await runOf('call_abcdefghijkl')).toBeUndefined()
+    })
+
+    it('adds no more calls than a function may report in a minute, by when they were taken', async () => {
+      const { workflowRuns, workflowRunSteps, runReportKeys, workflows, workflowVersions, projects, connections, deployments } = h.schema // prettier-ignore
+      const capped = new RunDeliveriesAdapter(
+        h.db,
+        { runs: workflowRuns, steps: workflowRunSteps, keys: runReportKeys, workflows, versions: workflowVersions, projects, connections, deployments }, // prettier-ignore
+        dialect === 'pg' ? 'pg' : 'sqlite',
+        2,
+      )
+      const one = (n: number, more: Partial<CallReportRecord> = {}) =>
+        capped.recordCall(
+          // Each says it began long before: a report's own times take up no less room.
+          report({ id: `r-call-${n}`, instanceId: `call_${String(n).padStart(12, '0')}`, startedAt: '2026-11-01T11:00:00.000Z' }, more), // prettier-ignore
+        )
+      expect(await one(1)).toMatchObject({ added: true })
+      expect(await one(2)).toMatchObject({ added: true })
+      expect(await one(3)).toEqual({ taken: false, why: 'cap' })
+      // One already recorded is still answered as taken.
+      expect(await one(1)).toEqual({ taken: true, runId: 'r-call-1', added: false })
+      // A call the app made and recorded itself takes up none of it.
+      await h.adapter.createRun({ id: 'r-own', workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-seed', instanceId: 'call_ownownownown', status: 'complete', trigger: 'api', createdAt: '2026-11-01T12:01:30.000Z', updatedAt: '2026-11-01T12:01:30.000Z' }) // prettier-ignore
+      // A minute on there is room again.
+      expect(await one(5, { at: '2026-11-01T12:02:00.000Z' })).toMatchObject({ added: true })
+      expect(await one(6, { at: '2026-11-01T12:02:00.000Z' })).toMatchObject({ added: true })
+      expect(await one(7, { at: '2026-11-01T12:02:00.000Z' })).toEqual({ taken: false, why: 'cap' })
     })
   })
 })

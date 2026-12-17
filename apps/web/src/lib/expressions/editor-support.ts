@@ -50,6 +50,7 @@ const RESERVED_DOCS: Record<string, string> = {
   event: 'The trigger event: payload, timestamp, instanceId.',
   env: 'Environment variables and bindings.',
   trigger: 'Alias for the trigger payload.',
+  inputs: 'What this node is given: an earlier step, or a name an earlier inline step declares.',
 }
 
 function expressionIr(ctx: ExpressionEditorContext): ArtifactIR {

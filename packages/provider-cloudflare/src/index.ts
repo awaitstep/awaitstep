@@ -84,6 +84,7 @@ export {
   runToEnd,
   throwIfCancelled,
   deployedWorkerUrl,
+  routeRoots,
   routeUrl,
   attachedModuleType,
 } from './deploy/index.js'

@@ -1,4 +1,4 @@
-import { scanExpressions } from './parse.js'
+import { scanExpressions, type ExpressionAST, type ExpressionSegment } from './parse.js'
 
 /**
  * Identifiers that are runtime-provided (not node IDs) and should bypass
@@ -9,8 +9,31 @@ import { scanExpressions } from './parse.js'
  * - `env`   — the environment binding object. Used as `{{env.MY_VAR}}`; the
  *   codegen has dedicated env-var scanning for this prefix.
  * - `trigger` — alias used in some docs/examples for the trigger payload.
+ * - `inputs` — what the node is handed: `{{inputs.name}}` is the value `name`
+ *   holds where the node runs, as a step's code reads `inputs.name`
+ *   ({@link inputsRead}). It has checks of its own.
  */
-export const RESERVED_EXPRESSION_REFS = new Set(['event', 'env', 'trigger'])
+export const RESERVED_EXPRESSION_REFS = new Set(['event', 'env', 'trigger', 'inputs'])
+
+/** The ref that reads a value by the name it has where the node runs. */
+export const INPUTS_REF = 'inputs'
+
+const INPUT_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+/**
+ * What `{{inputs.name.path}}` reads: the value called `name` (an earlier step's variable name, a name
+ * an earlier inline step declares, or one its container binds: `item`, `index`, `error`) and the path
+ * into it. Null for any other expression. An `inputs` with no name after it, or with something no
+ * value can be called, reads nothing: `name` is null then.
+ */
+export function inputsRead(
+  ast: ExpressionAST,
+): { name: string | null; segments: ExpressionSegment[] } | null {
+  if (ast.ref !== INPUTS_REF) return null
+  const [first, ...segments] = ast.segments
+  const name = first?.kind === 'prop' ? first.name : first?.kind === 'key' ? first.value : null
+  return name !== null && INPUT_NAME.test(name) ? { name, segments } : { name: null, segments: [] }
+}
 
 /** Any set of node ids: only membership is asked. */
 export type NodeIdSet = Pick<ReadonlySet<string>, 'has'>
@@ -19,8 +42,11 @@ export interface ExpressionValidationError {
   expression: string
   nodeId: string
   message: string
-  /** What is wrong with the ref: the node itself, no such node, or one that runs later. */
-  kind: 'self' | 'missing' | 'downstream'
+  /**
+   * What is wrong with the ref: the node itself, no such node, one that runs later, an `inputs` with
+   * no name after it, or an `inputs` name nothing gives the node.
+   */
+  kind: 'self' | 'missing' | 'downstream' | 'no-input-name' | 'no-input'
   /** The ref as written (`fetch_user`). */
   ref: string
   /** Where the expression starts in the input. */
@@ -53,15 +79,35 @@ export function validateExpressionRefs(
   upstreamNodeIds: NodeIdSet,
   allNodeIds: NodeIdSet,
   idByName?: ReadonlyMap<string, string>,
+  /** The names `{{inputs.name}}` may read at the node; when not given, any name passes. */
+  inputNames?: NodeIdSet,
 ): ExpressionValidationError[] {
   const errors: ExpressionValidationError[] = []
   const expressions = scanExpressions(input).map(({ raw, start, ast }) => ({
     raw,
     start,
     nodeId: ast.ref,
+    inputs: inputsRead(ast),
   }))
 
   for (const parsed of expressions) {
+    if (parsed.inputs) {
+      const { name } = parsed.inputs
+      if (name === null || (inputNames && !inputNames.has(name))) {
+        errors.push({
+          expression: parsed.raw,
+          nodeId: currentNodeId,
+          message:
+            name === null
+              ? 'Expression reads "inputs" without naming a value'
+              : `Expression reads an input "${name}" the node is not given`,
+          kind: name === null ? 'no-input-name' : 'no-input',
+          ref: name ?? INPUTS_REF,
+          start: parsed.start,
+        })
+      }
+      continue
+    }
     if (RESERVED_EXPRESSION_REFS.has(parsed.nodeId)) continue
     const expr = { ...parsed, nodeId: expressionRefNodeId(parsed.nodeId, allNodeIds, idByName) }
     if (expr.nodeId === currentNodeId) {

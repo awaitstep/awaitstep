@@ -11,6 +11,7 @@ import type {
 import type { InputProblem } from '@awaitstep/ir'
 import type { AppEmails, AppEnv } from '../types.js'
 import type { AppNodeRegistry } from './node-registry.js'
+import type { RunReports } from './run-reports.js'
 import { tellRunFailed } from './run-failure.js'
 import { createLogger } from './logger.js'
 
@@ -32,6 +33,8 @@ export interface RunStartDeps {
   emails?: AppEmails
   /** The fetch for a deployment's own URL (the entry's: it refuses private addresses). */
   publicFetch?: typeof fetch
+  /** Where deploys report their runs: a call made from here says so, signed with its secret. */
+  runReports?: RunReports
 }
 
 export function runStartDeps(c: Context<AppEnv>): RunStartDeps {
@@ -42,6 +45,7 @@ export function runStartDeps(c: Context<AppEnv>): RunStartDeps {
     nodeRegistry: c.get('nodeRegistry'),
     emails: c.get('emails'),
     publicFetch: c.get('publicFetch'),
+    runReports: c.get('runReports'),
   }
 }
 

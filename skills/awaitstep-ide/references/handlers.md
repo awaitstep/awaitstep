@@ -214,7 +214,12 @@ The seeded default `handlers/fetch.ts` (no Trigger node) answers a thrown step
 with `{ "message": … }` and status `500`. The Trigger node's `httpTrigger`
 answers `{ "error": … }` with status `500`; invalid inputs are
 `{ "error", "fields": [{ "path", "message" }] }` with `422`, a wrong method
-`{ "error": … }` with `405`, and HTTP off `{ "error": … }` with `404`. The
+`{ "error": … }` with `405`, and HTTP off `{ "error": … }` with `404`. It
+answers at the root of the deployed URL only: any other path is `404`. A
+`handlers/fetch.ts` that needs other paths answers them itself before calling
+`httpTrigger`. A Function records no run for a request `httpTrigger` turned
+away (`404`, `405`) as long as the handler returns that answer as it is; one
+it rebuilds (to add headers, say) is recorded as a failed run. The
 handler owns the response: write one if callers need a fixed shape.
 
 ## Legacy `handlers.ts`

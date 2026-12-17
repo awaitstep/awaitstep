@@ -127,6 +127,7 @@ describe('an item page', () => {
       'deployBlocked',
       'deployCount',
       'description',
+      'httpOff',
       'id',
       'kind',
       'live',

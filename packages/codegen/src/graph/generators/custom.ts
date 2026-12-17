@@ -5,7 +5,13 @@ import {
   scanExpressions,
   visibleFields,
 } from '@awaitstep/ir'
-import type { ConfigSchema, RuntimeHints, StepConfig, WorkflowNode } from '@awaitstep/ir'
+import type {
+  ConfigSchema,
+  ExpressionNameResolver,
+  RuntimeHints,
+  StepConfig,
+  WorkflowNode,
+} from '@awaitstep/ir'
 import {
   GenerateInputError,
   stepLabel,
@@ -130,7 +136,7 @@ const RAW_TEMPLATE_TEXT_ESCAPES = /\$\{[^{}]*\}|[\\`]|\$\{/g
 /** A field's string with `{{…}}` spans as code: the value for one whole span, else a template string. */
 export function compileFieldExpressions(
   value: string,
-  refFor: (ref: string) => string,
+  refFor: ExpressionNameResolver,
 ): string | FieldExpression {
   const spans = scanExpressions(value)
   if (spans.length === 0) return value
@@ -149,7 +155,7 @@ export function compileFieldExpressions(
  */
 export function compileInterpolatedField(
   value: string,
-  refFor: (ref: string) => string,
+  refFor: ExpressionNameResolver,
   { rawInterpolation }: { rawInterpolation: boolean },
 ): string | FieldExpression {
   const spans = scanExpressions(value)
@@ -161,7 +167,7 @@ export function compileInterpolatedField(
 function templateString(
   value: string,
   spans: ReturnType<typeof scanExpressions>,
-  refFor: (ref: string) => string,
+  refFor: ExpressionNameResolver,
   escapes: RegExp,
 ): FieldExpression {
   const text = (part: string): string =>

@@ -5,6 +5,7 @@ import {
   graphExpressionProblems,
   topologicalRanks,
 } from '../expression-scope.js'
+import { inputNamesOf } from '../input-names.js'
 
 function node(id: string, name: string, data: Record<string, unknown> = {}): WorkflowNode {
   return { id, type: 'step', name, version: '1.0.0', provider: 'cloudflare', data }
@@ -74,5 +75,21 @@ describe('expressionDiagnostics on a graph with many problems', () => {
       source: 'ir',
       message: 'Fix these first: more expressions may need fixing.',
     })
+  })
+})
+
+describe('inputNamesOf', () => {
+  it('does not walk a graph where two nodes share an id: every other node’s names pass', () => {
+    // A loop whose body edge points at its own id: walked as blocks, this never ended.
+    const names = inputNamesOf({
+      nodes: [
+        { ...node('n0', 'Each', { loopType: 'forEach', collection: '[1]' }), type: 'loop' },
+        node('n0', 'Body'),
+        node('n1', 'Other'),
+      ],
+      edges: [{ id: 'e', source: 'n0', target: 'n0', label: 'body' }],
+      entryNodeId: 'n0',
+    })
+    expect([...names('n0')]).toEqual(['Other'])
   })
 })

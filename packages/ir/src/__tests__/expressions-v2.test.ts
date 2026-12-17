@@ -94,6 +94,19 @@ describe('scanExpressions', () => {
 })
 
 describe('compileExpression / resolveExpressions — v2 output', () => {
+  it('writes {{inputs.name}} as the name itself, which the resolver then places', () => {
+    expect(resolveExpressions('{{inputs.message}}')).toBe('message')
+    expect(resolveExpressions('{{inputs.user.emails[0] ?? "none"}}')).toBe(
+      '(user.emails[0] ?? "none")',
+    )
+    // Inside a module a value arrives through `inputs`: the resolver says so, once.
+    expect(resolveExpressions('{{inputs.message}}', (name) => `inputs.${name}`)).toBe(
+      'inputs.message',
+    )
+    // Nothing named: left as written, for the check to refuse.
+    expect(resolveExpressions('{{inputs[0]}}')).toBe('inputs[0]')
+  })
+
   it('compiles indexing and quoted keys', () => {
     expect(resolveExpressions('{{a.items[0]["x-y"]}}')).toBe('a.items[0]["x-y"]')
   })

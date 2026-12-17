@@ -14,10 +14,13 @@ function isFinished(status: string): boolean {
   return status === 'complete' || FAILED.has(status)
 }
 
-function durationOf(run: RunSummary): number | null {
+function durationOf(run: RunSummary, kind: 'workflow' | 'script'): number | null {
   if (!isFinished(run.status)) return null
   const ms = new Date(run.updatedAt).getTime() - new Date(run.createdAt).getTime()
-  return Number.isFinite(ms) && ms >= 0 ? ms : null
+  if (!Number.isFinite(ms) || ms < 0) return null
+  // A function's call that reads no time passing was not measured: its own clock stands still while its
+  // code runs, and a call the app made always took the trip there and back.
+  return kind === 'script' && ms === 0 ? null : ms
 }
 
 export function toWorkspaceRun(
@@ -34,7 +37,7 @@ export function toWorkspaceRun(
     result,
     // The API records no trigger, step, or response yet.
     trigger: null,
-    durationMs: durationOf(run),
+    durationMs: durationOf(run, item.kind),
     waitingOn: null,
     httpStatus: null,
     failure: result === 'failed' ? { step: null, message: run.error ?? 'The run failed' } : null,

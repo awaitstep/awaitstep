@@ -40,7 +40,7 @@ export function scopeForNewNode(
   } as unknown as ArtifactIR
   const inserted = insertNode(doc, placement, { ...node, name: node.name.trim() || 'New node' })
   if (!inserted.ok) return lenient
-  return expressionScopes(inserted.ir.nodes, inserted.ir.edges).scopeOf(node.id)
+  return expressionScopes(inserted.ir.nodes, inserted.ir.edges, inserted.ir).scopeOf(node.id)
 }
 
 /** The first expression problem in each field, by field id, as the fields show them. */

@@ -1266,7 +1266,7 @@ With `baseGraphHash`, the save only goes through while the latest version's `gra
 
 A document's `runtime.files` seeds the project-file table only on a workflow's first version and only while the table is empty (an import); every path it would create is held to the path, handler and manifest rules a `PUT /files` write meets, so a generated path, one under `steps/`, a handler look-alike (`handlers/Fetch.ts`) or an invalid `package.json` answers `422` `{ error: "Invalid project file path", details: [{ path, message }] }` (or `400` where the IR schema catches it first) and nothing is saved. Inline `runtime.triggerCode` / `runtime.dependencies` are honoured on a workflow's first version and, after that, only while the latest stored version itself carries that setting (see [Project files](#project-files)); the same holds for a `runtime.files` snapshot. A field the latest stored version does not carry — one it dropped when the file that owns it was created, one deleted since, or one the workflow never had — is ignored, and a document that differs from the current version only by such a field is an unchanged save (`200`, nothing written). To add trigger code, a dependency or a file to an existing workflow, write `handlers/…`, `package.json` or the file with `PUT /files`.
 
-The document's `kind` must be the workflow's: a `"script"` document on a workflow, or a workflow document (`"workflow"` or no `kind`) on a function, answers `400` with `{ "error": "Invalid IR", "details": [{ "path": "kind", "message": "This is a function: kind is set when a workflow or function is created and cannot change" }] }` and writes nothing.
+The document's `kind` must be the workflow's: a `"script"` document on a workflow, or a `"workflow"` document on a function, answers `400` with `{ "error": "Invalid IR", "details": [{ "path": "kind", "message": "This is a function: kind is set when a workflow or function is created and cannot change" }] }` and writes nothing.
 
 How big a workflow or function may be is checked first:
 
@@ -2724,8 +2724,33 @@ here is recorded as one of the function's runs (`runId` in the answer):
 or `{"name":"CallFailed",…}` when no answer came), with `responseStatus`,
 `durationMs`, the body sent as its payload (`GET …/runs/:runId/params`) and the
 answer (first 64 KB) as its `output`. A failed call tells the function's watchers,
-as a failed run does. Requests sent straight to the function's URL don't pass
-through AwaitStep and aren't recorded.
+as a failed run does.
+
+A call made here or through `POST /run/:workflowId` is recorded by AwaitStep,
+with what came back or that nothing did. Every other run is recorded by the
+deployed function itself, which reports each one to AwaitStep after it has
+answered: a run started by a schedule, by a request to the function's own URL
+or by another workflow or function appears under its runs with `trigger`
+`schedule`, `direct` or `workflow`. Such a run is listed from the moment its
+report arrives (`createdAt`). Its `durationMs` is the time the function spent
+waiting on other services, by its own clock; a run that waited on none has
+`null`, because that clock stands still while code runs. One that threw or answered
+5xx tells the function's watchers, and so does any failed scheduled run; a 4xx
+to a request from outside is recorded as `errored` and tells no one. A request
+the Trigger node turns away runs nothing and is not recorded: one to any path
+but the root of the function's URL (`404`, as a browser's request for
+`/favicon.ico` is), one with another method (`405`), or any at all while HTTP
+is off. A request
+with no body keeps its query string as the run's payload. The run keeps what
+the request sent (its body, or that query string) and what the function
+answered, whoever the caller was, for as long as runs are kept: anyone who can
+read the function's runs can read them, so a function that takes secrets or
+personal data in its URL or body stores them here. Not recorded: a run
+the platform stopped before it could report (CPU or memory), a WebSocket
+upgrade, a queue's delivery, and anything past 120 such runs a minute for one
+function on one account. A function deployed before it reported its own runs
+records only calls made through AwaitStep until it is deployed again, and so
+does one deployed while AwaitStep's address (`RUN_REPORT_URL`) is a local one.
 
 The function is called at the URL its deployment has: a custom domain, else a
 route's URL, else its `https://<name>.workers.dev` address. A deployment with

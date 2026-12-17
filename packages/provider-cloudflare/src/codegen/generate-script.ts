@@ -14,6 +14,8 @@ import { scheduledCallHelper, scheduledEmission, scheduledMember } from './sched
 import {
   CORE_RUNTIME_IMPORT,
   triggerBundleFiles,
+  TRIGGER_TURNED_AWAY,
+  TRIGGER_TURNED_AWAY_IMPORT,
   withTriggerFetch,
   callsPlatform,
   computeVarNames,
@@ -49,7 +51,7 @@ import {
   envFieldName,
   functionRuntimeImport,
   generateNodeCode,
-  resolveNodeExpressions,
+  resolveGraphExpressions,
   wrapModuleCalls,
   importOrigin,
   mergeImports,
@@ -67,6 +69,12 @@ import { detectBindings } from './bindings.js'
 import { retentionLiteral, type CloudflareRetention } from './retention.js'
 import { CF_ENV_TYPE } from './env-types.js'
 import { parseAnnotations } from './parse-annotations.js'
+import {
+  CALL_REPORTER_ENTRY_IMPORT,
+  callReporterFiles,
+  REPORTED_HANDLERS,
+  REPORTED_SCHEDULE,
+} from './run-tracker.js'
 
 /**
  * Default trigger-code scaffold for new scripts, in the annotated form:
@@ -119,6 +127,13 @@ export interface GenerateScriptOptions {
   generators?: GeneratorLookup
   /** The schedules the deployment config declares; each one's run is generated. */
   schedules?: readonly Schedule[]
+  /**
+   * The function reports its own calls: every request its handlers answer and every run of a schedule is
+   * sent, once it is over, to the address its env names. For a deploy that was given one.
+   */
+  reportRuns?: boolean
+  /** The root of each address the deploy answers at, beyond "/": the Trigger node answers at these. */
+  triggerRoots?: readonly string[]
 }
 
 /** The worker's source alone, for previews and tests; {@link generateScriptBundle} is the deployable form. */
@@ -205,6 +220,7 @@ function generateScriptInternal(
       : templateResolverOrOptions
     : {}
   const { templateResolver, envVarNames, preview, triggerCode, retention, schedules } = opts
+  const reportRuns = opts.reportRuns === true
   const generators = opts.generators ?? builtinGenerators
   // Before any graph work: past these limits it would run out of stack or memory.
   assertGenerationLimits(ir as unknown as WorkflowIR)
@@ -239,7 +255,7 @@ function generateScriptInternal(
   // The modules were normalised above; a `{{ a.ok }}` inside one resolves
   // to `inputs.A.ok`, which the call site then binds.
   const resolvedIR: ScriptIR = useStateTracking
-    ? { ...ir, nodes: ir.nodes.map((n) => resolveNodeExpressions(n, (id) => ctx.varName(id))) }
+    ? resolveGraphExpressions(ir, (id) => ctx.varName(id))
     : ir
 
   const bodyParts: string[] = []
@@ -576,6 +592,7 @@ ${indent(fetchHandlerEmission.body, 4)}
     schedules: schedules ?? [],
     ...(wiring?.scheduled && { handler: wiring.scheduled }),
     fallback: ir.trigger ? ('trigger' as const) : 'call-function',
+    ...(reportRuns && { through: REPORTED_SCHEDULE }),
   })
   if (wiring) handlerBlocks.push(...handlerDelegates(wiring, { ownScheduled: scheduled !== null }))
   if (queueHandlerEmissions.length > 0) {
@@ -606,11 +623,19 @@ ${cases}
     : ''
   // A function that calls other artifacts keeps its caller's place in the chain (`awaitstepCalled`).
   const [open, close] = hasSubCalls ? ['awaitstepCalled({', '});'] : ['{', '};']
+  // Reported from outside the handlers' own name: a schedule that calls the function's fetch reaches it
+  // unreported, so its run is recorded once, as the schedule's.
+  const named = callsItself || reportRuns
+  // What the Trigger node turned away (another path, another method) ran nothing: no run is reported.
+  const reported = ir.trigger
+    ? `awaitstepHandlers, { turnedAway: ${TRIGGER_TURNED_AWAY} }`
+    : 'awaitstepHandlers'
+  const exported = reportRuns ? `${REPORTED_HANDLERS}(${reported})` : 'awaitstepHandlers'
   const exportDefault = `${scheduledHelpers}${
-    callsItself ? `const awaitstepHandlers = ${open}` : `export default ${open}`
+    named ? `const awaitstepHandlers = ${open}` : `export default ${open}`
   }
 ${handlerBlocks.join('\n')}
-${close}${callsItself ? '\n\nexport default awaitstepHandlers;' : ''}${
+${close}${named ? `\n\nexport default ${exported};` : ''}${
     wiring && wiring.reexports.length > 0 ? `\n\n${wiring.reexports.join('\n')}` : ''
   }`
 
@@ -640,6 +665,8 @@ ${runGraphBlock}
     ...collectedImports.map((statement) => ({ statement, origin: 'The trigger code' })),
     ...wiringImports.map((statement) => ({ statement })),
     ...(scheduled?.imports ?? []).map((statement) => ({ statement })),
+    ...(reportRuns ? [{ statement: CALL_REPORTER_ENTRY_IMPORT }] : []),
+    ...(reportRuns && ir.trigger ? [{ statement: TRIGGER_TURNED_AWAY_IMPORT }] : []),
   ])
   const entrySource = `${workerImports.join('\n')}
 ${workerBody}
@@ -711,7 +738,8 @@ export { default } from "#awaitstep/entry";
         : []),
       ...ctx.files,
       ...(scheduled?.files ?? []),
-      ...triggerBundleFiles(ir.trigger, 'script'),
+      ...(reportRuns ? callReporterFiles() : []),
+      ...triggerBundleFiles(ir.trigger, 'script', { roots: opts.triggerRoots }),
     ],
     manifest,
   }

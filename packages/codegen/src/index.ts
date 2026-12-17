@@ -193,7 +193,11 @@ export {
   nodeIdsByVarName,
   topologicalRanks,
 } from './expression-scope.js'
-export type { ExpressionScopes, NodeExpressionProblem } from './expression-scope.js'
+export type {
+  ExpressionGraphShape,
+  ExpressionScopes,
+  NodeExpressionProblem,
+} from './expression-scope.js'
 export type { ImportBinding, ImportSource } from './imports.js'
 export {
   MAX_STEP_CODE_LENGTH,
@@ -214,6 +218,8 @@ export {
   stepModuleProblem,
   stepModuleProblems,
 } from './step-module.js'
+export { inputNamesOf } from './input-names.js'
+export type { InputNamesGraph } from './input-names.js'
 export { followWaitArm, insertNode, insertStep } from './graph-edit.js'
 export type { InsertStepResult, NewNode, NewStep, StepPlacement } from './graph-edit.js'
 export { removeNode, removalBlocker } from './graph-remove.js'
@@ -266,6 +272,7 @@ export {
   collapseBlankLines,
   endsWithReturn,
   detectKind,
+  resolveGraphExpressions,
   resolveNodeExpressions,
   wrapModuleCalls,
 } from './graph/generate-helpers.js'
@@ -335,15 +342,19 @@ export {
   INPUTS_MODULE_PATH,
   NO_HTTP_TRIGGER_MESSAGE,
   NO_HTTP_FUNCTION_TRIGGER_MESSAGE,
+  TRIGGER_ROOT,
   TRIGGER_RUN_IMPORT,
   TRIGGER_RUN_INPUTS_IMPORT,
   TRIGGER_MODULE_PATH,
+  TRIGGER_TURNED_AWAY,
+  TRIGGER_TURNED_AWAY_IMPORT,
   triggerBundleFiles,
   triggerFetchScaffold,
   triggerModuleSource,
   triggerScheduledScaffold,
   withTriggerFetch,
 } from './trigger-module.js'
+export type { TriggerModuleOptions } from './trigger-module.js'
 export type { HandlerTarget } from './handlers.js'
 export {
   callsTrigger,

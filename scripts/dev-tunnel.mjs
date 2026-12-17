@@ -46,6 +46,8 @@ const FORWARDED_HEADERS = new Set([
   'x-awaitstep-signature',
   'x-awaitstep-timestamp',
   'x-awaitstep-key',
+  // Marks a function's report of its own run; without it the API reads the body as a workflow's.
+  'x-awaitstep-report',
 ])
 
 /** Hop-by-hop headers (RFC 9110), never passed back. */

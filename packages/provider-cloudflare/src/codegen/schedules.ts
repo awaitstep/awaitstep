@@ -79,6 +79,11 @@ export function scheduledEmission(input: {
   schedules: readonly Schedule[]
   handler?: string
   fallback: DefaultScheduleRun
+  /**
+   * An identifier in scope that each due schedule's run goes through, called with the env, the execution
+   * context, the schedule's params and the run: a function that reports its own runs.
+   */
+  through?: string
 }): ScheduledEmission | null {
   const { schedules } = input
   if (schedules.length === 0) return null
@@ -122,6 +127,7 @@ function awaitstepDueSchedules(cron: string, time: number) {
   } else {
     run = `awaitstepScheduledCall(schedule.params, env, ctx)`
   }
+  if (input.through) run = `${input.through}(env, ctx, schedule.params, () => ${run})`
   // Every due schedule gets its turn: one that throws does not stop the rest.
   // What each run gave back is returned: the platform ignores it, a test
   // session shows it as a trigger's answer is shown.

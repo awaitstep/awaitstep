@@ -60,7 +60,13 @@ export function RunHead({ slugs, workflowId, run, call = false }: RunHeadProps) 
           <RunActions workflowId={workflowId} runId={run.id} status={run.status} />
         )}
         {(call || RETRYABLE.has(run.status)) && connectionId && (
-          <Button size="sm" className="gap-1.5" disabled={again.isPending} onClick={handleRunAgain}>
+          <Button
+            size="sm"
+            className="gap-1.5"
+            title={run.httpOff ? 'HTTP is off on its Trigger node' : undefined}
+            disabled={again.isPending || run.httpOff === true}
+            onClick={handleRunAgain}
+          >
             <Play aria-hidden="true" className="size-3.5" />
             {call ? 'Call again' : 'Run again'}
           </Button>

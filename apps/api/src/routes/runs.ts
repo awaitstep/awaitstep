@@ -190,6 +190,7 @@ function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
       flushTracker({ reports: c.get('runReports'), publicFetch: c.get('publicFetch') }, adapter, {
         organizationId: c.get('organizationId'),
         workflowId: workflow.id,
+        kind: workflow.kind,
         target,
       }),
     )

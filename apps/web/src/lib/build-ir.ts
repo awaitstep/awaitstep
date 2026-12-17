@@ -1,5 +1,5 @@
 import { IR_VERSION } from '@awaitstep/ir'
-import type { EnvDeclaration, WorkflowRuntime } from '@awaitstep/ir'
+import type { EnvDeclaration, WorkflowNode, WorkflowRuntime } from '@awaitstep/ir'
 import { splitSecretName } from './env-var-parser'
 import { pinnedSides } from './canvas/node-sides'
 import type { useWorkflowStore } from '../stores/workflow-store'
@@ -74,6 +74,25 @@ function buildRuntime(state: BuildState): WorkflowRuntime | undefined {
     ...(state.runtimeProvider && { provider: state.runtimeProvider }),
   }
   return Object.keys(runtime).length > 0 ? runtime : undefined
+}
+
+/**
+ * The graph on screen as the checks read it: whole nodes, edges with their labels, and the entry.
+ * Without the last two a check cannot tell what runs before a node, or inside which loop or catch.
+ */
+export function graphOnScreen(
+  nodes: readonly { data: { irNode: WorkflowNode } }[],
+  edges: readonly { id: string; source: string; target: string; label?: unknown }[],
+  kind: 'workflow' | 'script',
+) {
+  const irNodes = nodes.map((node) => node.data.irNode)
+  const irEdges = edges.map((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    ...(edge.label ? { label: String(edge.label) } : {}),
+  }))
+  return { nodes: irNodes, edges: irEdges, entryNodeId: findEntryNodeId(irNodes, irEdges), kind }
 }
 
 export function buildIRFromState(state: BuildState) {

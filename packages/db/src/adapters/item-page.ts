@@ -46,6 +46,7 @@ import {
   type ItemPageTables,
 } from './item-reads.js'
 import { stillDeployed } from './still-deployed.js'
+import { triggerHttpOff } from './live-deployment.js'
 import { libraryUpdatesOf, tookPercentile } from './workflow-fields.js'
 import {
   callersOf,
@@ -100,6 +101,9 @@ export class ItemPageAdapter extends ItemReads {
         deployCount: this.countOf(this.t.deployments, wf),
         live: sql`(select ${newest} ${FROM_LIVE} order by ${NEWEST_LIVE} limit 1)`,
         unlocked: UNLOCKED.mapWith(Number),
+        // A function's only: a workflow is started without its URL, so its head never asks.
+        answering:
+          sql<number>`case when ${wf.kind} = 'script' then ${this.answering()} end`.mapWith(Number),
         stamp: this.headStamp(wf),
       })
       .from(wf)
@@ -108,9 +112,24 @@ export class ItemPageAdapter extends ItemReads {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { unlocked, live: found, ...head } = row
+    const { unlocked, answering, live: found, ...head } = row
     const live = readJsonObject<ItemHeadRow['live']>(found)
-    return { ...head, live, deployBlocked: live !== null && unlocked === 0 }
+    return {
+      ...head,
+      live,
+      deployBlocked: live !== null && unlocked === 0,
+      ...(head.kind === 'script' && { httpOff: live !== null && answering === 0 }),
+    }
+  }
+
+  /**
+   * How many accounts run a version that answers a request: one with no Trigger node, or one whose
+   * Trigger node has HTTP on. A version that is gone counts, as a call to it is still tried.
+   */
+  private answering(): SQL<number> {
+    const v = aliasedTable(this.t.workflowVersions, 'ihv')
+    const off = triggerHttpOff(this.dialect, v)
+    return sql<number>`(select count(*) ${FROM_LIVE} left join ${aliasedFrom(v)} on ${v.id} = ${LIVE.versionId} where (${off}) is not true)`
   }
 
   /** The Overview's band and Recent runs. */

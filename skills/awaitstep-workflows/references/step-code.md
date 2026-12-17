@@ -172,7 +172,7 @@ Three things about an inline step that a save refuses or that fail silently:
 
 - **It has no value of its own.** Nothing reads `inputs.<inline_step>`. Later
   nodes read the names it declares: `inputs.total` in a module, `total` in
-  inline code. A loop whose body is inline code only gives no list either, so
+  inline code, `{{inputs.total}}` in a settings field. A loop whose body is inline code only gives no list either, so
   `inputs.<loop>` is `undefined`.
 - **It never returns straight in a loop's body.** A round's value is a module
   step's `return`; inline code there only declares names for the steps after it.
