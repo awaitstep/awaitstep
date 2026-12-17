@@ -1,14 +1,15 @@
 import type { ValidationError, WorkflowIR } from '@awaitstep/ir'
 import { generatedNameProblems } from './generated-name-problems.js'
 import { generationLimitProblems } from './generation-limits.js'
+import { inlineJumpProblems } from './inline-jumps.js'
 import { inlineReturnProblems } from './inline-returns.js'
 import { placementProblems } from './placement-problems.js'
 
 /**
  * Everything about a graph that its generated code could not run as drawn:
  * a name the generated code also binds, a node connected inside a container
- * that would run outside it, and an inline step's `return` that cuts the
- * rest short. A save, the editor's check, a source check and a deploy all
+ * that would run outside it, an inline step's `return` that cuts the rest
+ * short, and an inline `break` or `continue` that reaches no loop. A save, the editor's check, a source check and a deploy all
  * ask this one question, so they refuse the same graphs with the same words.
  * A graph past the generator's limits is reported alone: the other checks
  * walk it as the generator would, and can take as long on it. At most
@@ -21,7 +22,12 @@ export function generatedCodeProblems(
   const limits = generationLimitProblems(ir)
   if (limits.length > 0) return limits.slice(0, MAX_GENERATED_CODE_PROBLEMS)
   const problems: ValidationError[] = []
-  for (const check of [generatedNameProblems, placementProblems, inlineReturnProblems]) {
+  for (const check of [
+    generatedNameProblems,
+    placementProblems,
+    inlineReturnProblems,
+    inlineJumpProblems,
+  ]) {
     for (const problem of check(ir)) {
       if (problems.length >= MAX_GENERATED_CODE_PROBLEMS) return problems
       problems.push(problem)
