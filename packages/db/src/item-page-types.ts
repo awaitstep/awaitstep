@@ -23,6 +23,8 @@ export interface ItemHeadRow {
   deployBlocked: boolean
   /** A function's only. */
   httpOff?: boolean
+  /** A function's only. */
+  noUrl?: boolean
   stamp: string
 }
 

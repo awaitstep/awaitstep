@@ -16,6 +16,8 @@ import { LinkTabs, type LinkTab } from '../ui/link-tabs'
 import { StatusPill } from '../ui/status-pill'
 import { FUNCTION_BADGE_TITLE } from '../workflows/function-copy'
 import { FunctionCallDialog } from './function-call-dialog'
+import { GuardedButton } from '../ui/guarded-button'
+import { callOffReason } from './function-call'
 import { ItemActionsMenu } from './item-actions-menu'
 import { neverDeployed } from './item-head-context'
 import { useLockDeployed } from './use-lock-deployed'
@@ -48,15 +50,13 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
   const locked = live?.locked ?? false
   const draft = neverDeployed(head)
   const editorHref = links.editor(head.currentVersionId ? 'ide' : 'canvas')
-  // A function is called over HTTP: with HTTP off on its Trigger node the API refuses the call.
-  const canStart = isLive && !(isFunction && head.httpOff)
+  // A function is called over HTTP at its URL: with HTTP off on its Trigger node, or no URL, the API refuses the call.
+  const callOff = isFunction ? callOffReason(head) : null
+  const canStart = isLive && callOff === null
   let callTitle = 'Publish it first'
-  if (isLive) {
-    callTitle = head.httpOff
-      ? 'HTTP is off on its Trigger node'
-      : withShortcutHint('Call this function', 'run', isMac)
-  }
+  if (isLive) callTitle = callOff ?? withShortcutHint('Call this function', 'run', isMac)
   const triggerTitle = isLive ? withShortcutHint('Trigger a run', 'run', isMac) : 'Deploy it first'
+  const startTitle = isFunction ? callTitle : triggerTitle
 
   function handleOpenTrigger() {
     setTriggerOpen(true)
@@ -148,18 +148,18 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
             <Pencil aria-hidden="true" className="size-3.5" />
             Open editor
           </RouterShellLink>
-          <Button
+          <GuardedButton
             type="button"
             variant="outline"
             size="sm"
             className="gap-1.5"
-            title={isFunction ? callTitle : triggerTitle}
-            disabled={!canStart}
+            title={canStart ? startTitle : undefined}
+            offReason={canStart ? null : startTitle}
             onClick={handleOpenTrigger}
           >
             <Play aria-hidden="true" className="size-3.5" />
             {isFunction ? 'Call' : 'Run'}
-          </Button>
+          </GuardedButton>
           <DeployButton
             workflowId={head.id}
             currentVersionId={head.currentVersionId}

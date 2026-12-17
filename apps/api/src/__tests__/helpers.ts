@@ -2306,7 +2306,7 @@ const mockDb: DatabaseAdapter = {
       held && held.organizationId === organizationId
         ? { name: held.name, accountSuffix: held.accountSuffix }
         : null
-    return { ...page, account, httpOff: false }
+    return { ...page, account, httpOff: false, noUrl: false }
   },
   async getRunParams(runId, workflowId, connectionId) {
     const run = store.runs.get(runId)

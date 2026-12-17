@@ -36,7 +36,7 @@ function runOf(row: RunPageRow, call: boolean, kind = 'workflow'): RunPageRun {
     isCall: call,
     ...(call && { responseStatus: row.responseStatus }),
     // A function is called again over HTTP; a workflow's run starts again without it.
-    ...(kind === 'script' && { httpOff: row.httpOff }),
+    ...(kind === 'script' && { httpOff: row.httpOff, noUrl: row.noUrl }),
     // Named while the project has it or the workflow is live on it; its account id only for the first.
     account: account && { name: account.name, suffix: account.accountSuffix },
   }

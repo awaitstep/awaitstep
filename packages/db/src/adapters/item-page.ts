@@ -104,6 +104,10 @@ export class ItemPageAdapter extends ItemReads {
         // A function's only: a workflow is started without its URL, so its head never asks.
         answering:
           sql<number>`case when ${wf.kind} = 'script' then ${this.answering()} end`.mapWith(Number),
+        reachable:
+          sql<number>`case when ${wf.kind} = 'script' then (select count(*) ${FROM_LIVE} where ${LIVE.serviceUrl} is not null) end`.mapWith(
+            Number,
+          ),
         stamp: this.headStamp(wf),
       })
       .from(wf)
@@ -112,13 +116,17 @@ export class ItemPageAdapter extends ItemReads {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { unlocked, answering, live: found, ...head } = row
+    const { unlocked, answering, reachable, live: found, ...head } = row
     const live = readJsonObject<ItemHeadRow['live']>(found)
     return {
       ...head,
       live,
       deployBlocked: live !== null && unlocked === 0,
-      ...(head.kind === 'script' && { httpOff: live !== null && answering === 0 }),
+      // A function is called at its URL: an account with no workers.dev address and no route has none.
+      ...(head.kind === 'script' && {
+        httpOff: live !== null && answering === 0,
+        noUrl: live !== null && reachable === 0,
+      }),
     }
   }
 

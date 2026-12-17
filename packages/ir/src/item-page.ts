@@ -22,6 +22,8 @@ export interface ItemHead {
   deployBlocked: boolean
   /** A function's only: live, and on every account the live version's Trigger node has HTTP off, so no call is answered. */
   httpOff?: boolean
+  /** A function's only: live, and no account it is live on has a URL to call it at (no workers.dev, no route). */
+  noUrl?: boolean
   /** Changes whenever the head would; a tab's answer carries it to show the head is out of date. */
   stamp: string
 }

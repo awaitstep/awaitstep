@@ -123,6 +123,26 @@ describe.each([
       expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
     })
 
+    it('has no URL, for a function, only when no account it is live on has one to call it at', async () => {
+      await h.db
+        .update(h.schema.workflows)
+        .set({ kind: 'script' })
+        .where(eq(h.schema.workflows.id, 'wf-enrich'))
+      await h.db.update(h.schema.deployments).set({ serviceUrl: null })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.noUrl).toBe(true)
+      // A second account answers at its workers.dev address: it can be called there.
+      await account('c-two', 'Second')
+      await deploy({ id: 'd-two', connectionId: 'c-two', serviceUrl: 'https://w.acme.workers.dev' })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.noUrl).toBe(false)
+      // A workflow is started without its URL: it never says so.
+      await h.db
+        .update(h.schema.workflows)
+        .set({ kind: 'workflow' })
+        .where(eq(h.schema.workflows.id, 'wf-enrich'))
+      await h.db.update(h.schema.deployments).set({ serviceUrl: null })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.noUrl).toBeUndefined()
+    })
+
     it('is blocked only when every account runs a locked version', async () => {
       await lock('v-enrich-2')
       expect(await h.adapter.getItemHead('wf-enrich')).toMatchObject({

@@ -785,6 +785,7 @@ describe.each([
         trigger: null,
         hasParams: true,
         httpOff: false,
+        noUrl: false,
         responseStatus: null,
         durationMs: null,
         createdAt: expect.any(String),
@@ -831,6 +832,13 @@ describe.each([
       // A trigger of an older shape is no Trigger node: that version is still called.
       await live({ type: 'http' })
       expect((await again())?.httpOff).toBe(false)
+      // What that account runs has no URL (no workers.dev address, no route): nothing to call again.
+      expect((await again())?.noUrl).toBe(true)
+      await h.db
+        .update(h.schema.deployments)
+        .set({ serviceUrl: 'https://w.acme.workers.dev' })
+        .where(eq(h.schema.deployments.id, 'dep-run-page'))
+      expect((await again())?.noUrl).toBe(false)
     })
 
     it('reads what moves with its steps in one statement, each sent once and in order', async () => {
