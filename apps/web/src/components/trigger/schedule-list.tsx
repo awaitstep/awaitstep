@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react'
+import { useMemo, useState, type ChangeEvent } from 'react'
 import type { ScheduleEntry } from '@awaitstep/ir'
 import { Trash2 } from 'lucide-react'
 import { Button } from '../ui/button'
@@ -12,6 +12,7 @@ import {
   paramsFromText,
   readSchedule,
   timeZones,
+  zonedTriggers,
 } from '../deploy/schedule-model'
 
 interface ScheduleListProps {
@@ -45,6 +46,8 @@ export function ScheduleList({
   runInputs,
   onChange,
 }: ScheduleListProps) {
+  // Worked out once for the list: each schedule's triggers depend on the others.
+  const triggers = useMemo(() => zonedTriggers(items, Date.now()), [items])
   if (items.length === 0) return null
   return (
     <ul className="flex flex-col gap-3">
@@ -55,6 +58,7 @@ export function ScheduleList({
           label={label}
           placeholder={placeholder}
           items={items}
+          triggers={triggers[index]}
           problems={paramProblems?.[index] ?? []}
           runInputs={runInputs}
           onChange={onChange}
@@ -72,7 +76,12 @@ function ScheduleRow({
   problems,
   runInputs,
   onChange,
-}: Omit<ScheduleListProps, 'paramProblems'> & { index: number; problems: string[] }) {
+  triggers,
+}: Omit<ScheduleListProps, 'paramProblems'> & {
+  index: number
+  problems: string[]
+  triggers: string[] | undefined
+}) {
   const entry = items[index] ?? ''
   const details = typeof entry === 'string' ? { cron: entry } : entry
   const name = `${label} ${index + 1}`
@@ -168,6 +177,12 @@ function ScheduleRow({
       )}
       {reading.state === 'ok' && (
         <p className="text-xs text-muted-foreground">Next: {reading.next.join(' · ')}</p>
+      )}
+      {triggers && (
+        <p className="text-xs text-muted-foreground">
+          Cloudflare runs it on UTC triggers{' '}
+          <span className="font-mono">{triggers.join(' · ')}</span>
+        </p>
       )}
       {showParams && (
         <FormField
