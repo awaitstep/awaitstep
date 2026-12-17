@@ -144,13 +144,13 @@ export function placementChoices(
   return choices
 }
 
-/** Types whose arms run their shared tail inside each arm: a block after them runs after it. */
+/** Types whose arms run their shared tail from each arm: a block after them runs after it. */
 const ARMS_INLINE_THEIR_JOIN = new Set(['branch', 'wait_for_event'])
 
 /**
  * A branching node's empty slots as Code offers them. A branch or wait whose
  * arms already meet at a node has no "after" of its own: the generated code
- * runs that node inside each arm, so a block after it would run after the
+ * runs that node from each arm, so a block after it would run after the
  * shared node, while the Steps list would show it before. "After <that
  * node>" is the place instead.
  */

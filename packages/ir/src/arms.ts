@@ -242,8 +242,8 @@ export interface ArmJoin {
  * container id, the way codegen's `joinTarget` picks it: a node at least two
  * connections lead into that every arm reaches, by leading straight into it
  * or by its chain's last node connecting to it; of two such, the one an arm
- * leads straight into. Generated code runs the join inside each arm, so a
- * view that mirrors the code lists it under each arm. One pass over the graph.
+ * leads straight into. Generated code runs the join at the end of each arm
+ * (one function every arm calls), so a view lists it under each arm. One pass over the graph.
  */
 export function armJoins(
   nodes: readonly ArmNode[],
@@ -272,7 +272,7 @@ export interface ArmEdge {
   label?: string
 }
 
-/** Containers whose generated code runs the node their arms meet at inside each arm. */
+/** Containers whose generated code runs the node their arms meet at from each arm. */
 const MERGES_INTO_ARMS: ReadonlySet<string> = new Set(['branch', 'wait_for_event'])
 
 interface ArmIndex {

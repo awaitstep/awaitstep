@@ -55,12 +55,13 @@ describe('an arm leading straight into the node the other arm ends at', () => {
     )
     const timeout = between(code, 'typeof Wait === "symbol"', '} else {')
     const event = between(code, '} else {', '\n    }')
-    expect(timeout).toContain('$Hello(')
-    expect(event).toContain('$Sunny(')
-    expect(event).toContain('$Hello(')
-    expect(event.indexOf('$Sunny(')).toBeLessThan(event.indexOf('$Hello('))
-    // Not again after the wait.
-    expect(code.split('$Hello(').length - 1).toBe(2)
+    // Written once, before the paths split, and called at the end of each.
+    expect(code.split('$Hello(').length - 1).toBe(1)
+    expect(code.indexOf('const $$join_Hello = async')).toBeLessThan(
+      code.indexOf('typeof Wait === "symbol"'),
+    )
+    expect(timeout).toContain('await $$join_Hello();')
+    expect(event.indexOf('$Sunny(')).toBeLessThan(event.indexOf('await $$join_Hello();'))
   })
 
   it('runs it on each branch arm the same way', () => {
@@ -84,9 +85,10 @@ describe('an arm leading straight into the node the other arm ends at', () => {
         ],
       ),
     )
-    expect(code.split('$Join(').length - 1).toBe(2)
+    expect(code.split('$Join(').length - 1).toBe(1)
+    expect(between(code, 'if (true) {', '} else {')).toContain('await $$join_Join();')
     const no = between(code, '} else {', '\n    }')
-    expect(no.indexOf('$Prep(')).toBeLessThan(no.indexOf('$Join('))
+    expect(no.indexOf('$Prep(')).toBeLessThan(no.indexOf('await $$join_Join();'))
   })
 })
 
@@ -118,9 +120,10 @@ describe('a merge one arm reaches through a block’s way on', () => {
         ],
       ),
     )
-    expect(code.split('$Join(').length - 1).toBe(2)
+    expect(code.split('$Join(').length - 1).toBe(1)
+    expect(between(code, 'if (true) {', '} else {')).toContain('await $$join_Join();')
     const no = code.slice(code.indexOf('} else {'))
-    expect(no.indexOf('$Inner(')).toBeLessThan(no.indexOf('$Join('))
+    expect(no.indexOf('$Inner(')).toBeLessThan(no.indexOf('await $$join_Join();'))
   })
 })
 
@@ -149,7 +152,8 @@ describe('merges the generator and IR validation judge alike', () => {
     )
     expect(validateIR(ir).ok).toBe(true)
     const code = generateUniversalWorkflow(ir)
-    expect(code.split('$Join(').length - 1).toBe(2)
+    expect(code.split('$Join(').length - 1).toBe(1)
+    expect(code.split('await $$join_Join();').length - 1).toBe(2)
   })
 
   it('refuses a branch arm under a label that isn’t one of its conditions', () => {
