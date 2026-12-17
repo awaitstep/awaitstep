@@ -282,7 +282,7 @@ describe.each(KINDS)('a name a field reads must be in scope on every path, in a 
     (_case, nodes, pairs) => {
       const ir = graph(kind, [start, branch, other, ...nodes, ping('{{inputs.message}}')], pairs)
       expect(problems(ir)).toEqual([])
-      expect(program(ir).match(/url: `https:\/\/x\.example\/\$\{message\}`/g)).toHaveLength(2)
+      expect(program(ir).match(/url: `https:\/\/x\.example\/\$\{message\}`/g)).toHaveLength(1)
     },
   )
 

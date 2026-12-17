@@ -360,3 +360,147 @@ describe('an Exit inside a parallel’s arm in a loop', () => {
     expect(ran.names.filter((name) => name.startsWith('c (c)'))).toHaveLength(2)
   })
 })
+
+describe('an Exit after a join, written once in a function each arm calls', () => {
+  // The nodes after a branch's join are a function of their own: an Exit there can't `break` or
+  // end the body itself. It returns a stop signal, and the arm's call leaves as the Exit would.
+  const gate = (id: string, condition: string) =>
+    node(id, 'branch', {
+      branches: [
+        { label: 'a', condition },
+        { label: 'b', condition: '' },
+      ],
+    })
+  const joined = (stop: Record<string, unknown>) => [
+    gate('gate', '_loop_i % 2 === 0'),
+    step('a'),
+    step('b'),
+    step('j'),
+    node('stop', 'break', stop),
+  ]
+  const joinEdges = [
+    edge('gate', 'a', 'a'),
+    edge('gate', 'b', 'b'),
+    edge('a', 'j'),
+    edge('b', 'j'),
+    edge('j', 'stop'),
+  ]
+
+  it.each([
+    ['a workflow', 'workflow'],
+    ['a Function', 'script'],
+  ] as const)('leaves the loop around the branch in the round it fired: %s', async (_k, mode) => {
+    const ir = graph(
+      [times('each', 4), ...joined({ condition: '_loop_i === 1' })],
+      [edge('each', 'gate', 'body'), ...joinEdges],
+    )
+    const ran = await run(ir, {}, mode)
+    expect(ran.code.match(/flow\.step\(["`]j \(j\)/g)).toHaveLength(1)
+    // Rounds 0 and 1 ran; a workflow names each step by its round.
+    expect(ran.names.map((name) => name.replace(/ \[\d+\]$/, ''))).toEqual([
+      'a (a)',
+      'j (j)',
+      'b (b)',
+      'j (j)',
+    ])
+  })
+
+  it('stops the loop from a parallel’s arm, after the round’s other arms finish', async () => {
+    const ir = graph(
+      [times('each', 4), fan('fan'), ...joined({ condition: '_loop_i === 1' }), step('c')],
+      [edge('each', 'fan', 'body'), edge('fan', 'gate'), ...joinEdges, edge('fan', 'c')],
+    )
+    const ran = await run(ir)
+    expect(ran.names.filter((name) => name.startsWith('j (j)'))).toEqual(['j (j) [0]', 'j (j) [1]'])
+    expect(ran.names.filter((name) => name.startsWith('c (c)'))).toHaveLength(2)
+  })
+
+  it('ends a parallel’s arm outside a loop, as an Exit there did', async () => {
+    const ir = graph(
+      [fan('fan'), ...joined({}), step('after'), step('c')].map((each) =>
+        each.id === 'gate' ? gate('gate', 'true') : each,
+      ),
+      [edge('fan', 'gate'), ...joinEdges, edge('gate', 'after', 'then'), edge('fan', 'c')],
+    )
+    const ran = await run(ir)
+    expect(ran.names).toContain('j (j)')
+    expect(ran.names).toContain('c (c)')
+    expect(ran.names).not.toContain('after (after)')
+  })
+})
+
+describe('a join’s shared nodes', () => {
+  it('get a name an arm sets for itself from that arm, and undefined from an arm without it', async () => {
+    const ir = graph(
+      [
+        node('gate', 'branch', {
+          branches: [
+            { label: 'a', condition: 'pick' },
+            { label: 'b', condition: '' },
+          ],
+        }),
+        node('set', 'step', { code: 'const message = "hi"', inline: true }),
+        step('b'),
+        node('j', 'step', { code: 'record = message ?? "none"', inline: true }),
+      ],
+      [edge('gate', 'set', 'a'), edge('gate', 'b', 'b'), edge('set', 'j'), edge('b', 'j')],
+    )
+    for (const [pick, seen] of [
+      [true, 'hi'],
+      [false, 'none'],
+    ] as const) {
+      const box = { record: '' }
+      const ran = await run(
+        {
+          ...ir,
+          nodes: ir.nodes.map((each) =>
+            each.id === 'j'
+              ? { ...each, data: { ...each.data, code: 'box.record = message ?? "none"' } }
+              : each,
+          ),
+        },
+        { pick, box },
+      )
+      expect(ran.code).toContain('const $$join_j = async ({ message }) => {')
+      expect(box.record).toBe(seen)
+    }
+  })
+})
+
+describe('a return after a join', () => {
+  // Inline code after a join runs in the function the paths call: its `return` must still end the
+  // run (or the parallel's path) with its value, not only that function.
+  const pick = node('gate', 'branch', {
+    branches: [
+      { label: 'a', condition: 'pick' },
+      { label: 'b', condition: '' },
+    ],
+  })
+  const say = (id: string, code: string) => node(id, 'step', { code, inline: true })
+  const returning = (extra: WorkflowNode[] = [], tail: WorkflowEdge[] = [edge('m', 'j')]) =>
+    graph(
+      [pick, say('a', 'const m1 = 1'), say('b', 'const m2 = 2'), ...extra, say('j', 'return { done: pick }')],
+      [edge('gate', 'a', 'a'), edge('gate', 'b', 'b'), edge('a', extra[0]?.id ?? 'j'), edge('b', extra[0]?.id ?? 'j'), ...(extra.length ? tail : [])],
+    ) // prettier-ignore
+
+  it.each([
+    ['a workflow', 'workflow'],
+    ['a Function', 'script'],
+  ] as const)('ends the run with its value in %s, on either path', async (_kind, mode) => {
+    for (const chosen of [true, false]) {
+      expect((await run(returning(), { pick: chosen }, mode)).value).toEqual({ done: chosen })
+    }
+  })
+
+  it('ends the run with its value when an Exit that did not fire comes first', async () => {
+    const ir = returning([node('m', 'break', { condition: 'false' })])
+    expect((await run(ir, { pick: true })).value).toEqual({ done: true })
+  })
+
+  it('gives its value to the parallel path it ends', async () => {
+    const base = returning()
+    const ir = graph([fan('fan'), ...base.nodes, step('c')], [edge('fan', 'gate'), ...base.edges, edge('fan', 'c')]) // prettier-ignore
+    const paths = (await run(ir, { pick: true })).value as { status: string; value?: unknown }[]
+    expect(paths[0]).toEqual({ status: 'fulfilled', value: { done: true } })
+  })
+})

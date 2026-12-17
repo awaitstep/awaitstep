@@ -36,8 +36,8 @@ export interface GenerationContext {
   isOutputConsumed?(nodeId: string): boolean
   /**
    * Counts one node written out, and throws once the generation has written
-   * {@link MAX_REPEATED_NODES} more than the graph holds: merges inlined
-   * into every arm can otherwise double the code per rejoin and never end.
+   * {@link MAX_REPEATED_NODES} more than the graph holds: a backstop, as every
+   * node is written once.
    */
   countEmitted?(): void
   /** True inside a container's arm: the node is emitted in a block, not at the top level. */
@@ -58,7 +58,9 @@ export interface GenerationContext {
    * Inside a loop's body: how an Exit leaves the loop from here. In the body
    * itself `leave` is `break;`. A parallel's arm is a function of its own, so
    * there `leave` sets `flag` (declared once per round) and ends the arm, and
-   * the parallel leaves the loop once all its arms have settled.
+   * the parallel leaves the loop once all its arms have settled. In a join's
+   * function (see `joinFunction`) `leave` is `return;`, and the arm's call
+   * leaves the loop.
    */
   readonly loopExit?: LoopExit
 }

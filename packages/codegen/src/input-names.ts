@@ -47,8 +47,8 @@ export interface GraphScope {
  * as its block reaches: a name declared inside a branch arm or a loop body ends with it. `inputs`
  * itself is never one: a module's own parameter has that name.
  *
- * The nodes after a branch's or a wait's merge are written once inside every arm, so there a name
- * is in scope only when every path into the node has it (`pathScopeOf`); `gap` names where a path
+ * The nodes after a branch's or a wait's merge run at the end of every arm, so there a name is in
+ * scope only when every path into the node has it (`pathScopeOf`); `gap` names where a path
  * without it arrives from. Nothing is declared on a node's behalf. A function's returned values,
  * declared at the top of its body so it can return them, are held to where they are set as well.
  *

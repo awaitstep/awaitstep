@@ -1,7 +1,8 @@
 import type { WorkflowIR, WorkflowNode, BranchCondition } from '@awaitstep/ir'
 import type { GenerationContext } from '../internal.js'
 import { CONTAINER_TYPES, collectChain, computeInDegree } from '../internal.js'
-import { prepareContainerContext, inlineChain, joinTarget, armContext } from './container-utils.js'
+import { joinTarget, prepareContainerContext } from './container-utils.js'
+import { armsCode, pathStarts } from './join-function.js'
 
 export { CONTAINER_TYPES, collectChain, computeInDegree }
 
@@ -13,68 +14,26 @@ export function generateBranch(
 ): string {
   const branches = (node.data.branches ?? []) as BranchCondition[]
   const containers = prepareContainerContext(ir)
-  const targets = containers.adj.get(node.id) ?? []
-  const nodeLabels = containers.edgeLabels.get(node.id) ?? new Map()
-  // The node the arms fall into runs on each path: emit it inside every arm,
-  // with that arm's own scope, instead of after the if/else.
-  const arms = branches.map((branch) => targets.find((t) => nodeLabels.get(t) === branch.label))
-  const join = joinTarget(
+  // The node the arms fall into runs on each path: the nodes from it on are written once, as a
+  // function each arm calls with what it has in scope, instead of after the if/else.
+  const targets = pathStarts(node, containers) ?? []
+  const written = armsCode(
+    node,
+    ir,
+    ctx,
     containers,
-    arms.filter((target): target is string => typeof target === 'string'),
+    generateNode,
+    targets,
+    ctx.upstreamVars(node.id),
   )
 
-  const lines: string[] = []
-
+  const lines: string[] = written.definition ? [written.definition] : []
   for (let i = 0; i < branches.length; i++) {
     const branch = branches[i]!
-    const isFirst = i === 0
-    const isElse = branch.condition === ''
-
-    if (isElse) {
-      lines.push(`} else {`)
-    } else if (isFirst) {
-      lines.push(`if (${branch.condition}) {`)
-    } else {
-      lines.push(`} else if (${branch.condition}) {`)
-    }
-
-    const target = targets.find((t) => nodeLabels.get(t) === branch.label)
-    if (target && join && target === join.id) {
-      // This arm leads straight into the merge: it runs just the merge.
-      lines.push(
-        inlineChain(
-          join.id,
-          containers,
-          generateNode,
-          ir,
-          2,
-          armContext(ir, ctx, node.id, join.id),
-        ),
-      )
-    } else if (target) {
-      const arm = inlineChain(target, containers, generateNode, ir, 2)
-      if (!join) {
-        lines.push(arm)
-      } else {
-        const chain = collectChain(
-          target,
-          containers.adj,
-          containers.inDegree,
-          containers.nodeMap,
-          containers.edgeLabels,
-        )
-        const armLast = chain[chain.length - 1]?.id ?? target
-        const merged = inlineChain(
-          join.id,
-          containers,
-          generateNode,
-          ir,
-          2,
-          armContext(ir, ctx, armLast, join.id),
-        )
-        lines.push([arm, merged].filter(Boolean).join('\n'))
-      }
-    }
+    if (branch.condition === '') lines.push(`} else {`)
+    else if (i === 0) lines.push(`if (${branch.condition}) {`)
+    else lines.push(`} else if (${branch.condition}) {`)
+    if (written.arms[i]) lines.push(written.arms[i]!)
   }
 
   lines.push(`}`)
@@ -139,7 +98,7 @@ export function collectBranchInlineTargets(ir: WorkflowIR): Set<string> {
       }
       continue
     }
-    // A merge of the two arms is emitted inside each arm, so the top level
+    // A merge of the two arms is written in a function the arms call, so the top level
     // must not emit it again.
     const declared = (field: string): string => {
       const value = node.data[field]

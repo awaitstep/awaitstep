@@ -12,6 +12,7 @@ import {
 import { collectChain, computeInDegree } from './branch.js'
 import { boundVarNames } from '../export-plan.js'
 import { declaresBinding } from '../../code-text.js'
+import { exitStatement } from './break.js'
 
 export interface ContainerContext {
   adj: Map<string, string[]>
@@ -223,7 +224,7 @@ export function generatePromiseContainer(
   const roundValue = ctx.loopRound
     ? `\nif (${variable} !== undefined) ${ctx.loopRound} = ${variable};`
     : ''
-  const after = `${roundValue}${exits ? `\nif (${loopExit.flag}) ${loopExit.leave}` : ''}`
+  const after = `${roundValue}${exits ? `\nif (${loopExit.flag}) ${exitStatement(ctx)}` : ''}`
   if (mode === 'script') {
     return `const ${ctx.varName(node.id)} = await Promise.allSettled([
 ${arms}

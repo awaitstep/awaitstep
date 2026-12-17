@@ -50,26 +50,6 @@ function nested(levels: number) {
   }
 }
 
-/** `count` if/else branches in a row, both paths of each rejoining at the next. */
-function rejoining(count: number) {
-  const step = (id: string) => ({ ...chain(1).nodes[0]!, id, name: id })
-  const nodes: unknown[] = []
-  const edges: unknown[] = []
-  for (let i = 0; i < count; i++) {
-    const [branch] = nested(1).nodes
-    nodes.push({ ...branch, id: `b${i}`, name: `Branch ${i}` }, step(`y${i}`), step(`n${i}`))
-    const next = i + 1 < count ? `b${i + 1}` : 'end'
-    edges.push(
-      { id: `ey${i}`, source: `b${i}`, target: `y${i}`, label: 'yes' },
-      { id: `en${i}`, source: `b${i}`, target: `n${i}`, label: 'no' },
-      { id: `jy${i}`, source: `y${i}`, target: next },
-      { id: `jn${i}`, source: `n${i}`, target: next },
-    )
-  }
-  nodes.push(step('end'))
-  return { ...chain(1), nodes, edges, entryNodeId: 'b0' }
-}
-
 /** A short chain with copies of its first connection, to `count` connections. */
 function connections(count: number) {
   const ir = chain(3)
@@ -248,8 +228,6 @@ describe('size ceilings at save', () => {
     ],
     ['more connections than the ceiling', connections(1001), 'at most 1,000 connections'],
     ['containers nested past the ceiling', nested(51), 'sits inside 50 other containers'],
-    // Once 270 MB of code and three minutes of a busy server.
-    ['18 branches rejoining in a row', rejoining(18), 'extra copies (at most 2000)'],
   ])('refuses %s, naming the ceiling, whatever the node limit', async (_, ir, message) => {
     const h = await setUp({
       withDatabase: () => [{ id: 'plans', settings: { nodeLimit: async () => 1000 } }],

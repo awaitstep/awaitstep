@@ -112,3 +112,50 @@ describe('a step module that types only what it reads', () => {
     },
   )
 })
+
+describe('the nodes after a join, in strict TypeScript', () => {
+  // They are one function the paths call: its parameters are typed, so a strict project shows no
+  // implicit `any`, and a module step's value keeps its module's type.
+  const joined: WorkflowIR = {
+    metadata: { name: 'typed join', version: 1, createdAt: '', updatedAt: '' },
+    nodes: [
+      node('gate', 'branch', 'gate', {
+        branches: [
+          { label: 'a', condition: 'true' },
+          { label: 'b', condition: '' },
+        ],
+      }),
+      node('made', 'step', 'made', { code: 'return { id: 1 }' }),
+      node('said', 'step', 'said', { code: 'const said = "hi"', inline: true }),
+      node('use', 'step', 'use', {
+        code: 'const n: number = made?.id ?? 0; void said; void n',
+        inline: true,
+      }),
+    ],
+    edges: [
+      { id: 'e1', source: 'gate', target: 'made', label: 'a' },
+      { id: 'e2', source: 'gate', target: 'said', label: 'b' },
+      { id: 'e3', source: 'made', target: 'use' },
+      { id: 'e4', source: 'said', target: 'use' },
+    ],
+    entryNodeId: 'gate',
+  }
+
+  it.each([
+    [
+      'a workflow',
+      () => bundleTypeErrors(generateUniversalWorkflowBundle(joined), WORKFLOW, { strict: true }),
+    ],
+    [
+      'a Function',
+      () =>
+        bundleTypeErrors(
+          generateUniversalFunctionBundle({ ...joined, kind: 'script' } as ScriptIR),
+          FUNCTION,
+          { strict: true },
+        ),
+    ],
+  ])('type-checks in %s', (_kind, errors) => {
+    expect(errors()).toEqual([])
+  })
+})
