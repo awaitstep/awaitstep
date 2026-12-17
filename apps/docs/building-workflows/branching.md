@@ -75,6 +75,8 @@ Only one arm runs each time the node is reached. A Branch inside a Loop runs onc
 Always include an else arm. If no arm matches, nothing in the branch runs, and that includes a merge step connected after it. The workflow does not run the merge step on its own.
 :::
 
+A settings field after the arms join can read only what every arm has. A value only one arm creates does not exist when another arm ran, so reading it there is refused. Read it inside its own arm, or declare it before the branch in an inline step (`let message = "none"`) and assign it in the arm (`message = "hi"`).
+
 ## Nested branches
 
 Branches can be nested. Place another Branch node inside any arm. The generated code has nested `if / else if / else` blocks.
