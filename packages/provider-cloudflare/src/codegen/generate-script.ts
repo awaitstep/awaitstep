@@ -445,7 +445,7 @@ function generateScriptInternal(
   const usesFlow =
     hasSubCalls ||
     ctx.files.some((file) => file.role === 'module') ||
-    /\b(?:flow\??\.(?:step|sleep|sleepUntil|waitForEvent|http|startWorkflow|workflowStatus|getInstance|sendEvent|callScript))\(/.test(
+    /\b(?:flow\??\.(?:step|sleep|sleepUntil|waitForEvent|http|startWorkflow|workflowStatus|awaitWorkflow|getInstance|sendEvent|callScript))\(/.test(
       withoutComments(graphBody),
     )
   // A function's invocation is a run of its own: the context's event carries
@@ -454,7 +454,9 @@ function generateScriptInternal(
   // another artifact. A context that only makes HTTP calls goes without.
   const needsHost =
     hasSubCalls ||
-    /\b(?:flow\??\.(?:step|sleep|sleepUntil|waitForEvent))\(/.test(withoutComments(graphBody))
+    /\b(?:flow\??\.(?:step|sleep|sleepUntil|waitForEvent|awaitWorkflow))\(/.test(
+      withoutComments(graphBody),
+    )
   const contextLines = usesFlow
     ? [
         '  const flow = createWorkflowContext({',
