@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Edge, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { generateUniversalWorkflow } from '../graph/universal.js'
-import { inlineReturnProblems, leavesUnconditionally, returnsFromBody } from '../inline-returns.js'
+import {
+  alwaysLeaves,
+  inlineReturnProblems,
+  leavesUnconditionally,
+  returnsFromBody,
+} from '../inline-returns.js'
 
 const inline = (id: string, code: string): WorkflowNode => ({
   id,
@@ -83,6 +88,46 @@ describe('leavesUnconditionally', () => {
     const source = generateUniversalWorkflow(graph([inline('exit', 'log(x)\nreturn x')], []))
     expect(source).toContain('flow.mark("exit (exit)", "start");')
     expect(source).not.toContain('flow.mark("exit (exit)", "end");')
+  })
+})
+
+describe('alwaysLeaves', () => {
+  it.each([
+    ['a last return', 'log(x)\nreturn x', true],
+    ['a throw', "throw new Error('no')", true],
+    ['an if and else that both return', 'if (a) {\n  return 1\n} else {\n  return 2\n}', true],
+    ['an else-if chain that ends in else, all returning', 'if (a) { return 1 } else if (b) { throw e } else { return 3 }', true], // prettier-ignore
+    ['a chain nested in an arm', 'if (a) { if (b) { return 1 } else { return 2 } } else { return 3 }', true], // prettier-ignore
+    ['code before the chain', 'log()\nif (a) { mark()\n return 1 } else { return 2 }', true],
+    ['an if without an else', 'if (a) { return 1 }', false],
+    [
+      'an else-if chain without a final else',
+      'if (a) { return 1 } else if (b) { return 2 }',
+      false,
+    ],
+    ['one arm that runs on', 'if (a) { return 1 } else { log() }', false],
+    [
+      'an arm whose return is in a braceless if',
+      'if (a) { if (b) return 1 } else { return 2 }',
+      false,
+    ],
+    ['a return in a braceless if over lines', 'if (a)\n  return x', false],
+    [
+      'a chain that is the body of a loop',
+      'while (x) if (a) { return 1 } else { return 2 }',
+      false,
+    ],
+    ['a return only in a callback', 'xs.map((x) => { return x })', false],
+    ['a return only in a string', "log('return')", false],
+    ['a loop that returns inside', 'for (const x of xs) { return x }', false],
+  ])('%s', (_, code, expected) => {
+    expect(alwaysLeaves(code)).toBe(expected)
+  })
+
+  it('reads an if/else nested thousands deep as maybe running on, without running out of stack', () => {
+    const depth = 3_000
+    const code = 'if (a) {'.repeat(depth) + 'return 1' + '} else { throw e }'.repeat(depth)
+    expect(alwaysLeaves(code)).toBe(false)
   })
 })
 

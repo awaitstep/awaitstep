@@ -171,6 +171,115 @@ function isPropertyName(text: string, start: number, end: number): boolean {
   return text[before] === '.' || text[after] === ':'
 }
 
+/** How deep if/else blocks are followed; deeper ones read as maybe running on. */
+const MAX_CHAIN_DEPTH = 100
+
+/** Statements that leave a function: nothing after one runs. */
+const FUNCTION_LEAVING_WORDS = new Set(['return', 'throw'])
+
+/**
+ * Whether code, as a function's body, always leaves before its end: its last statement is a
+ * `return` or `throw` of its own (not the body of a braceless `if`), or an `if … else if … else`
+ * chain with a final `else` whose every block always leaves, read the same way. Anything else
+ * (a loop, a `switch`, a `try`, a label) is read as maybe running on, which only keeps a fall-through
+ * that cannot run, as does an if/else nested more than {@link MAX_CHAIN_DEPTH} deep. One pass to
+ * blank strings, comments and regular expressions and match the brackets; each block is then
+ * read at its own top level only, so nesting costs no more.
+ */
+export function alwaysLeaves(code: string): boolean {
+  if (!/\b(?:return|throw)\b/.test(code)) return false
+  const text = maskRegexLiterals(maskNonCode(code))
+  const { openOf, wordBefore } = parenScan(text)
+  const closeOf = new Map<number, number>()
+  const openOfBrace = new Map<number, number>()
+  const open: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]!
+    if (char === '(' || char === '[' || char === '{') open.push(i)
+    else if ((char === ')' || char === ']' || char === '}') && open.length > 0) {
+      const at = open.pop()!
+      closeOf.set(at, i)
+      if (char === '}') openOfBrace.set(i, at)
+    }
+  }
+  const skipSpaceBack = (at: number, from: number): number => {
+    while (at >= from && /\s/.test(text[at]!)) at -= 1
+    return at
+  }
+  /** Whether the statement at `at` is the body of an `if (…)` or a loop's header, or after `else`/`do`. */
+  const conditional = (at: number): boolean => {
+    const before = skipSpaceBack(at - 1, 0)
+    if (text[before] === ':') return true
+    if (text[before] === ')') {
+      const head = openOf.get(before)
+      return head !== undefined && CONDITION_HEADS.has(wordBefore(head - 1))
+    }
+    const word = wordBefore(before)
+    return (word === 'else' || word === 'do') && text[before - word.length] !== '.'
+  }
+  /** A `return` or `throw` of the block's own, outside the brackets it opens. */
+  const leavesOwn = (from: number, to: number): boolean => {
+    for (let i = from; i < to; i++) {
+      const char = text[i]!
+      if (char === '(' || char === '[' || char === '{') {
+        const close = closeOf.get(i)
+        if (close === undefined || close >= to) return false
+        i = close
+      } else if (/[A-Za-z_$]/.test(char) && !/[\w$]/.test(text[i - 1] ?? '')) {
+        let end = i
+        while (end < to && /[\w$]/.test(text[end]!)) end += 1
+        const word = text.slice(i, end)
+        if (
+          FUNCTION_LEAVING_WORDS.has(word) &&
+          text[i - 1] !== '/' &&
+          !isPropertyName(text, i, end) &&
+          !conditional(i)
+        ) {
+          return true
+        }
+        i = end - 1
+      }
+    }
+    return false
+  }
+  /** Whether the block ends in an if/else chain, with a final `else`, whose every block leaves. */
+  const chainLeaves = (from: number, to: number, depth: number): boolean => {
+    let close = skipSpaceBack(to - 1, from)
+    if (close < from || text[close] !== '}') return false
+    const blocks: [number, number][] = []
+    let finalElse = false
+    for (;;) {
+      const brace = openOfBrace.get(close)
+      if (brace === undefined || brace < from) return false
+      blocks.push([brace + 1, close])
+      const before = skipSpaceBack(brace - 1, from)
+      let previous: number
+      if (text[before] === ')') {
+        const paren = openOf.get(before)
+        if (paren === undefined || wordBefore(paren - 1) !== 'if') return false
+        const ifEnd = skipSpaceBack(paren - 1, from)
+        previous = skipSpaceBack(ifEnd - 2, from)
+        if (wordBefore(previous) !== 'else') {
+          // The chain starts at this `if`. As the body of a loop or a braceless `if`, it may not run.
+          if (conditional(ifEnd - 1)) return false
+          break
+        }
+      } else if (blocks.length === 1 && wordBefore(before) === 'else') {
+        finalElse = true
+        previous = before
+      } else {
+        return false
+      }
+      close = skipSpaceBack(previous - 4, from)
+      if (text[close] !== '}') return false
+    }
+    return finalElse && blocks.every(([start, end]) => leaves(start, end, depth))
+  }
+  const leaves = (from: number, to: number, depth: number): boolean =>
+    leavesOwn(from, to) || (depth < MAX_CHAIN_DEPTH && chainLeaves(from, to, depth + 1))
+  return leaves(0, text.length, 0)
+}
+
 /**
  * Inline steps whose `return` would cut something short. Inline code is
  * pasted into the generated body, so its `return` leaves the function it

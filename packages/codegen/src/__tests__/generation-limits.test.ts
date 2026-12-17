@@ -341,6 +341,28 @@ describe('generation limits', () => {
     expect(performance.now() - began).toBeLessThan(3_000)
   })
 
+  it('reads whether shared nodes always leave from the graph, not their code at every join', () => {
+    // 24 rejoins in a row, then an inline step of a megabyte of brackets that mentions `return`:
+    // each join's code holds every join after it.
+    const nodes: WorkflowNode[] = []
+    const edges: Edge[] = []
+    for (let i = 0; i < 24; i++) {
+      nodes.push(ifElse(`b${i}`), node(`x${i}`, 'step', { inline: true, code: `log(${i})` }))
+      nodes.push(node(`j${i}`, 'step', { inline: true, code: `log(${i})` }))
+      if (i > 0) edges.push({ id: `in${i}`, source: `j${i - 1}`, target: `b${i}` })
+      edges.push(
+        { id: `x${i}`, source: `b${i}`, target: `x${i}`, label: 'x' },
+        { id: `j${i}`, source: `b${i}`, target: `j${i}`, label: 'else' },
+        { id: `xj${i}`, source: `x${i}`, target: `j${i}` },
+      )
+    }
+    nodes.push(node('big', 'step', { inline: true, code: `const z = [${'{},'.repeat(333_000)}] // return\nlog(z)` })) // prettier-ignore
+    edges.push({ id: 'last', source: 'j23', target: 'big' })
+    const began = performance.now()
+    expect(() => generateUniversalWorkflow(workflow(nodes, edges))).toThrow(GENERATES_TOO_MUCH)
+    expect(performance.now() - began).toBeLessThan(2_500)
+  })
+
   describe('template nodes', () => {
     const templateOf = (body: string) => ({
       templateResolver: {
