@@ -35,6 +35,7 @@ import {
   loadArtifact,
   invalidOptionFields,
   missingRequiredFields,
+  durationFieldProblems,
   parsePackageManifest,
   projectHandlerModules,
   triggerDependencyProblem,
@@ -453,6 +454,24 @@ export async function prepareWorkflow(
       }
     }
     if (lenient) diagnostics.push(...unfilled)
+  }
+
+  // A custom node's durations are written as the canvas writes them: its code hands them on as
+  // they are, and a platform reads "5 min" as five milliseconds. Never waved through.
+  const durations = durationProblems(ir, (type) => nodeRegistry.registry.get(type))
+  if (durations.length > 0) {
+    if (!lenient) {
+      const [first, ...rest] = durations
+      return {
+        error: first!.message,
+        status: 400,
+        ...(rest.length > 0 && { details: durations }),
+        diagnostics: durations,
+        checked,
+        finding: true,
+      }
+    }
+    diagnostics.push(...durations)
   }
 
   // The artifact can name its runtime itself, which is what lets a canvas or
@@ -912,6 +931,22 @@ function requiredFieldProblems(
         message: `${node.name}: ${fields[fieldId]?.label ?? fieldId} isn’t one of its options`,
         severity: 'warning',
       })
+    }
+  }
+  return problems
+}
+
+// "<Node>: <Field> can't be read …" for each custom or marketplace node duration not written as the
+// canvas writes it. Built-in nodes' durations are refused when the version is saved.
+function durationProblems(
+  ir: ArtifactIR,
+  definitionOf: (type: string) => NodeDefinition | undefined,
+): PrepareDiagnostic[] {
+  const problems: PrepareDiagnostic[] = []
+  for (const node of ir.nodes) {
+    if (isBuiltinNodeType(node.type)) continue
+    for (const { label, problem } of durationFieldProblems(node, definitionOf(node.type))) {
+      problems.push({ source: 'ir', nodeId: node.id, message: `${node.name}: ${label} ${problem}` })
     }
   }
   return problems

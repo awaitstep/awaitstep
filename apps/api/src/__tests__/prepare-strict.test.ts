@@ -233,6 +233,75 @@ describe('a strict prepare', () => {
     })
   })
 
+  it('refuses a marketplace node duration not written as the canvas writes it, even on a test run', async () => {
+    const definition = {
+      id: 'waiter',
+      name: 'Waiter',
+      version: '1.0.0',
+      description: 'Waits',
+      category: 'Utilities',
+      author: 'awaitstep',
+      license: 'MIT',
+      providers: ['cloudflare'],
+      configSchema: {
+        settings: {
+          label: 'Settings',
+          fields: {
+            pause: { type: 'string', label: 'Pause for', validation: { format: 'duration' } },
+          },
+        },
+      },
+      outputSchema: {},
+    }
+    await mockDb.installNode({
+      id: 'inst-2',
+      organizationId: TEST_ORG_ID,
+      nodeId: 'waiter',
+      version: '1.0.0',
+      bundle: JSON.stringify({
+        definition,
+        templates: {
+          cloudflare: 'export default async function (ctx) { return ctx.config.pause }',
+        },
+        bundledAt: '2026-01-01T00:00:00Z',
+        checksum: 'sha256:' + '0'.repeat(64),
+      }),
+      installedBy: TEST_USER_ID,
+    })
+    const waiting = (pause: unknown) => ({
+      ...validIR,
+      nodes: [
+        ...validIR.nodes,
+        {
+          id: 'wait',
+          type: 'waiter',
+          name: 'Hold on',
+          position: { x: 200, y: 0 },
+          version: '1.0.0',
+          provider: 'cloudflare',
+          data: { pause },
+        },
+      ],
+      edges: [{ id: 'e', source: 'step-1', target: 'wait' }],
+    })
+    const message =
+      'Hold on: Pause for can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds'
+
+    const refused = await prepareStoredIr(waiting('5 min'))
+    expect(isPrepareError(refused) && [refused.status, refused.error]).toEqual([400, message])
+    const run = await prepareStoredIr(waiting('5 min'), undefined, { emptyRequiredFields: 'allow' })
+    expect(isPrepareError(run) && run.error).toBe(message)
+    const read = await prepareStoredIr(waiting('5 min'), undefined, { mode: 'read' })
+    expect(isPrepareError(read) ? read.error : read.diagnostics).toContainEqual({
+      source: 'ir',
+      nodeId: 'wait',
+      message,
+    })
+
+    const fine = await prepareStoredIr(waiting('5 minutes'))
+    expect(isPrepareError(fine) ? fine.error : null).toBeNull()
+  })
+
   it('refuses an inline step that declares a name the generated code binds, and lists it on Check', async () => {
     const clash = {
       ...validIR,
