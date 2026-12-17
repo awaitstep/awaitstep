@@ -7,7 +7,7 @@ import {
   hiddenFields,
   isBuiltinNodeType,
   isSleepUntilTimestamp,
-  pauseDurationProblem,
+  durationFieldProblems,
   invalidOptionFields,
   missingRequiredFields,
   SLEEP_UNTIL_TIMESTAMP_RULE,
@@ -284,6 +284,11 @@ export function validateWorkflowForPublish(
       const label = fields[fieldId]?.label ?? fieldId
       add('warning', id, name, `${label} isn’t one of its options`)
     }
+    // Durations as the canvas writes them: a built-in node's are refused on save, a custom node's on
+    // Check and Deploy.
+    for (const { label, problem } of durationFieldProblems(ir, definition)) {
+      add(isBuiltinNodeType(ir.type) ? 'error' : 'warning', id, name, `${label} ${problem}`)
+    }
 
     // Script-incompatibility check — scripts run in a fetch handler with no
     // durable runtime, so any node that requires one (sleep, sleep_until,
@@ -318,13 +323,6 @@ export function validateWorkflowForPublish(
         if (!code.trim()) add('error', id, name, 'Step code is empty')
         const nested = nestedStepProblem(ir)
         if (nested) add('error', id, name, nested)
-        break
-      }
-
-      case 'sleep': {
-        // The rule a save and a deploy hold it to, in the same words.
-        const problem = pauseDurationProblem(ir.data.duration)
-        if (problem) add('error', id, name, `Duration ${problem}`)
         break
       }
 
@@ -416,13 +414,8 @@ export function validateWorkflowForPublish(
         } else if (!EVENT_TYPE_PATTERN.test(eventType)) {
           add('error', id, name, 'Event type has invalid characters')
         }
-        const timeout = ir.data.timeout
-        if (timeout === undefined || timeout === '') {
-          add('error', id, name, 'Timeout is required')
-        } else {
-          const problem = pauseDurationProblem(timeout)
-          if (problem) add('error', id, name, `Timeout ${problem}`)
-        }
+        // How it is written is checked with every duration above.
+        if (ir.data.timeout === undefined) add('error', id, name, 'Timeout is required')
         const outgoing = edges.filter((edge) => edge.source === id)
         const waitLabels = ['onEvent', 'onTimeout', 'then']
         const labels = outgoing.map((edge) => String(edge.label ?? ''))

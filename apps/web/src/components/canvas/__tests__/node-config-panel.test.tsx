@@ -407,24 +407,24 @@ describe('NodeConfigPanel: values the controls must not rewrite', () => {
     return { ...step(), id: 'nap', type: 'sleep', name: 'Nap', data: { duration } }
   }
 
-  it('leaves a short-form duration as it is when its amount is passed over', () => {
-    select(sleepFor('30s'))
-    render(<NodeConfigPanel />)
-    const amount = screen.getByLabelText('Duration')
-    expect(amount).toHaveValue(30)
-    fireEvent.focus(amount)
-    fireEvent.blur(amount)
-    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.duration).toBe('30s')
-  })
+  // A short form a save refuses would look right as "30 | sec": shown as it is, the refusal makes sense.
+  it.each(['2 weeks', '30s', '5 min'])(
+    'shows %j, which the amount and unit can’t hold as a save takes it, as text, unchanged',
+    (duration) => {
+      select(sleepFor(duration))
+      render(<NodeConfigPanel />)
+      const field = screen.getByLabelText('Duration')
+      expect(field).toHaveValue(duration)
+      fireEvent.focus(field)
+      fireEvent.blur(field)
+      expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.duration).toBe(duration)
+    },
+  )
 
-  it('shows a duration the amount and unit can’t hold as text, unchanged', () => {
-    select(sleepFor('2 weeks'))
+  it('shows a duration written as the canvas writes it as an amount and a unit', () => {
+    select(sleepFor('30 seconds'))
     render(<NodeConfigPanel />)
-    const field = screen.getByLabelText('Duration')
-    expect(field).toHaveValue('2 weeks')
-    fireEvent.focus(field)
-    fireEvent.blur(field)
-    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.duration).toBe('2 weeks')
+    expect(screen.getByLabelText('Duration')).toHaveValue(30)
   })
 
   it('keeps a header’s number a number when another header is edited', async () => {
