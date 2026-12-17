@@ -438,9 +438,9 @@ ${scope}${sendEvent}${indent(fetchHandlerEmission.body, 4)}
   // A declared schedule an annotation already names is that annotation's to run.
   const annotationCrons = scheduledHandlerEmissions.flatMap((handler) => handler.crons)
   const scheduled = scheduledEmission({
-    schedules: (opts.schedules ?? []).filter(
-      (schedule) => schedule.timezone !== 'UTC' || !annotationCrons.includes(schedule.cron),
-    ),
+    schedules: opts.schedules ?? [],
+    runElsewhere: (schedule) =>
+      schedule.timezone === 'UTC' && annotationCrons.includes(schedule.cron),
     ...(wiring?.scheduled && { handler: wiring.scheduled }),
     fallback: ir.trigger ? ('trigger' as const) : 'start-workflow',
   })

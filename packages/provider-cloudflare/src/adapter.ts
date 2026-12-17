@@ -1312,8 +1312,8 @@ export function buildCronTriggers(
       // Ignore — codegen path raises this as a structured DeployResult.
     }
   }
-  // A schedule in UTC is its own trigger; those in another timezone share
-  // the every-minute one the generated entry checks them on.
+  // A schedule in UTC is its own trigger; one in another timezone has the UTC
+  // triggers its times fall on, checked against its own clock when they fire.
   for (const cron of scheduleCrons(configSchedules(deploymentConfig?.cronTriggers))) {
     if (!seen.has(cron)) {
       seen.add(cron)
