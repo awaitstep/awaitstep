@@ -196,9 +196,14 @@ export function utcCrons(
     gapMinutes.add(mod(jump.at / MINUTE_MS, DAY_MINUTES))
     gapMonths.add(new Date(jump.at).getUTCMonth() + 1)
   }
-  if (gapMinutes.size > 0) {
+  // One the triggers above already fire at every day (every 30 minutes, say) needs none of its own.
+  const everyDay = groups.find((group) => group.days === '* * *')
+  const covered = (minute: number) =>
+    !!everyDay && everyDay.minutes.has(minute % 60) && everyDay.hours.has(Math.floor(minute / 60))
+  const uncovered = [...gapMinutes].filter((minute) => !covered(minute))
+  if (uncovered.length > 0) {
     const days = `* ${field(gapMonths, 1, 12)} *`
-    for (const minute of gapMinutes) add(minute, days)
+    for (const minute of uncovered) add(minute, days)
   }
 
   return groups.map(
