@@ -16,10 +16,11 @@ Expressions let you pass data from one node to another without writing glue code
 {{ref.property ?? "fallback"}}
 ```
 
-- `ref` — what the value comes from. It is one of three kinds:
+- `ref` — what the value comes from. It is one of four kinds:
   - a node that runs earlier, by its ID or by its variable name (the node's name with spaces turned into `_`, such as `Get_user`). An ID wins if both match.
   - `event`, the run's trigger data: <code v-pre>{{event.payload.orderId}}</code>
   - `env`, an environment variable: <code v-pre>{{env.REGION}}</code>
+  - `inputs`, a value by the name it has where the node runs: <code v-pre>{{inputs.message}}</code>. The name is an earlier node's variable name, or a name an earlier inline step declares (`const message = …`). A step's code reads the same value as `inputs.message`.
 - `property` — a dot-separated path into the value
 - `[0]` — array index access; `["key"]` — quoted keys for properties that are
   not valid identifiers (hyphens, spaces)
@@ -84,6 +85,7 @@ At code-generation time, <code v-pre>{{ref.property}}</code> is replaced with a 
 {{Get_user.name ?? "anonymous"}}      →  (Get_user.name ?? "anonymous")
 {{event.payload.id}}                  →  event.payload.id
 {{env.REGION}}                        →  env.REGION
+{{inputs.message}}                    →  message
 ```
 
 Inside text fields such as an HTTP node's URL, an expression is wrapped in `${}`:

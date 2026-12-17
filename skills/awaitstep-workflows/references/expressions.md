@@ -47,6 +47,11 @@ and `crypto.randomUUID()` are refused in them; compute those in a step.
   or the node itself is an error, but **the API save does not check it**: a
   `POST /versions` with one succeeds. `source/check` reports it, and deploys and
   test runs refuse it. Run the check after every save.
+- `{{inputs.name}}` reads a value by the name it has where the node runs: an
+  earlier node's variable name, or a name an earlier **inline** step declares
+  at its top level (`const message = …` → `{{inputs.message}}`). It is the same
+  value a step's code reads as `inputs.name`. A name nothing before the node
+  gives is an error, reported like a missing node.
 - `event`, `env` and `trigger` are always in scope. `event.payload` is the
   trigger body. The reliable way to pass trigger data downstream is a step that
   returns the fields you need, then reference that step.
