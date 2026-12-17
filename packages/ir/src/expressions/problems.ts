@@ -95,6 +95,7 @@ export function valueExpressionProblems(
     scope.allNodeIds,
     scope.idByName,
     scope.inputNames,
+    MAX_PROBLEMS_PER_VALUE - problems.length,
   )) {
     if (problems.length >= MAX_PROBLEMS_PER_VALUE) break
     problems.push({

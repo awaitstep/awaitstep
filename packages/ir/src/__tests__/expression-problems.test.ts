@@ -171,6 +171,19 @@ describe('hostile values', () => {
     expect(problems.length).toBeLessThanOrEqual(20)
   })
 
+  it('judges no more refused reads than it reports: each asks the scope why it is out of reach', () => {
+    let asked = 0
+    const upstream = Object.assign(new Set<string>(), {
+      gap: () => {
+        asked++
+        return { kind: 'out-of-reach' as const }
+      },
+    })
+    const problems = valueExpressionProblems('{{fetch}}'.repeat(10_000), { ...scope, upstream })
+    expect(problems).toHaveLength(20)
+    expect(asked).toBe(20)
+  })
+
   it('does not throw on a value full of unclosed braces', () => {
     const value = '{{x'.repeat(150_000)
     expect(() => valueExpressionProblems(value, scope)).not.toThrow()

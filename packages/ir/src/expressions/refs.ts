@@ -107,6 +107,8 @@ export function validateExpressionRefs(
   idByName?: ReadonlyMap<string, string>,
   /** The names `{{inputs.name}}` may read at the node; when not given, any name passes. */
   inputNames?: ScopedNames,
+  /** Stop after this many errors: a caller that reports a few need not judge every read. */
+  limit = Infinity,
 ): ExpressionValidationError[] {
   const errors: ExpressionValidationError[] = []
   const expressions = scanExpressions(input).map(({ raw, start, ast }) => ({
@@ -117,6 +119,7 @@ export function validateExpressionRefs(
   }))
 
   for (const parsed of expressions) {
+    if (errors.length >= limit) break
     if (parsed.inputs) {
       const { name } = parsed.inputs
       if (name === null || (inputNames && !inputNames.has(name))) {
