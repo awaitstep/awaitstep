@@ -18,7 +18,7 @@ The **Sleep** node pauses execution for a fixed duration. A sleep does not count
 | -------- | ----------------- | ---------------------------------------------- |
 | Duration | string (duration) | `30 seconds`, `5 minutes`, `2 hours`, `7 days` |
 
-A duration is a number followed by a unit: `second(s)`, `minute(s)`, `hour(s)` or `day(s)`. It can be up to 365 days. Weeks and months are not units, and the canvas reports "Duration is 0 or negative".
+A duration is a whole number, a space and a unit in lower case: `second(s)`, `minute(s)`, `hour(s)` or `day(s)`. It can be up to 365 days. The duration is fixed: an expression can't set it. Weeks and months are not units. Save and Deploy refuse a duration they can't read, with a message that says how to write one.
 
 ### Generated code
 
@@ -104,7 +104,7 @@ From your own code, such as `handlers/fetch.ts`, call `sendEvent` from `#awaitst
 
 ### After the wait
 
-A step connected as **After the wait** runs once either path is done, whichever ran.
+A step connected as **After the wait** runs once either path is done, whichever ran. A settings field there can read only what both paths have: a value only one path creates is refused. The wait's own result is there on both.
 
 ### Adding steps from Code
 

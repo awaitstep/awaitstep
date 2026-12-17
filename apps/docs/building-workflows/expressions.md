@@ -117,16 +117,20 @@ The autocomplete tree mirrors the `outputSchema` of each node definition.
 AwaitStep checks every expression in a node's settings — on the canvas, in
 Code and before a deploy:
 
-| Error                                                             | Cause                                                               |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------- |
-| <code v-pre>“{{}}” isn’t a valid expression…</code>               | Empty, or not in the grammar above                                  |
-| <code v-pre>“{{x.y” is never closed with }}.</code>               | <code v-pre>{{</code> with no <code v-pre>}}</code> of its own      |
-| `… is too long for an expression (256 characters at most).`       | The text between the braces is too long to read                     |
-| `There’s no step called “x” in this workflow.`                    | No node has that id or name                                         |
-| `“x” runs after this node…`                                       | The node runs later, so its value isn't there yet                   |
-| `“x” is this node itself…`                                        | A node can't read its own output                                    |
-| `Nothing before this node is called “x”…`                         | <code v-pre>{{inputs.x}}</code> names a value no earlier node gives |
-| <code v-pre>Name the input to read, as in {{inputs.name}}.</code> | `inputs` with no name after it                                      |
+| Error                                                             | Cause                                                                |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------- |
+| <code v-pre>“{{}}” isn’t a valid expression…</code>               | Empty, or not in the grammar above                                   |
+| <code v-pre>“{{x.y” is never closed with }}.</code>               | <code v-pre>{{</code> with no <code v-pre>}}</code> of its own       |
+| `… is too long for an expression (256 characters at most).`       | The text between the braces is too long to read                      |
+| `There’s no step called “x” in this workflow.`                    | No node has that id or name                                          |
+| `“x” runs after this node…`                                       | The node runs later, so its value isn't there yet                    |
+| `“x” is this node itself…`                                        | A node can't read its own output                                     |
+| `“x” doesn’t run on every path to this node…`                     | The node is after a join, and only some paths into it run `x`        |
+| `“x” isn’t in reach of this node…`                                | `x` runs on another path, or inside a loop or block that has ended   |
+| `“x” holds no value to read.`                                     | `x` returns nothing: a sleep, a branch, a step with no `return`      |
+| `Nothing before this node is called “x”…`                         | <code v-pre>{{inputs.x}}</code> names a value no earlier node gives  |
+| `“x” isn’t set on every path to this node…`                       | <code v-pre>{{inputs.x}}</code> after a join, set on some paths only |
+| <code v-pre>Name the input to read, as in {{inputs.name}}.</code> | `inputs` with no name after it                                       |
 
 - In a node's settings, the message shows under the field as you type. Forms
   with their own layout (a branch, a loop, a break, an HTTP request, a step's
