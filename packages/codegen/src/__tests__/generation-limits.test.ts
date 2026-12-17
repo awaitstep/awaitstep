@@ -7,8 +7,15 @@ import {
   type WorkflowNode,
 } from '@awaitstep/ir'
 import { GenerateInputError } from '../errors.js'
-import { MAX_CONTAINER_NESTING, generationLimitProblems } from '../generation-limits.js'
+import {
+  GENERATES_TOO_MUCH,
+  MAX_CONTAINER_NESTING,
+  MAX_INLINE_NAMES,
+  MAX_INLINE_STEP_NAMES,
+  generationLimitProblems,
+} from '../generation-limits.js'
 import { generatedCodeProblems } from '../generated-code-problems.js'
+import { normalizeStepModules } from '../step-module.js'
 import {
   generateUniversalFunction,
   generateUniversalWorkflow,
@@ -237,6 +244,72 @@ describe('generation limits', () => {
     expect(generateUniversalWorkflow(ir).length).toBeLessThan(25_000)
   })
 
+  describe('names inline steps declare', () => {
+    const inline = (id: string, from: number, count: number) =>
+      node(id, 'step', {
+        inline: true,
+        code: `var ${Array.from({ length: count }, (_, i) => `v${from + i}`).join(', ')}`,
+      })
+    const inARow = (steps: WorkflowNode[]) =>
+      workflow(
+        steps,
+        steps.slice(1).map((step, i) => ({ id: `e${i}`, source: steps[i]!.id, target: step.id })),
+      )
+
+    it(`accepts ${MAX_INLINE_STEP_NAMES} names in one inline step, and refuses one more on that step`, () => {
+      expect(generationLimitProblems(inARow([inline('s', 0, MAX_INLINE_STEP_NAMES)]))).toEqual([])
+      const over = inARow([inline('s', 0, MAX_INLINE_STEP_NAMES + 1)])
+      expect(generationLimitProblems(over)).toEqual([
+        {
+          path: 'nodes.s.data.code',
+          nodeId: 's',
+          message: `Inline step "s" declares ${MAX_INLINE_STEP_NAMES + 1} names at its top level, more than the ${MAX_INLINE_STEP_NAMES} an inline step may. Turn off “Inline, no step” to make it a step of its own, whose names stay its own.`,
+        },
+      ])
+      expect(() => generateUniversalWorkflow(over)).toThrow(GenerateInputError)
+    })
+
+    it(`accepts ${MAX_INLINE_NAMES} names across a workflow's inline steps, and refuses one more`, () => {
+      const steps = (extra: number) =>
+        Array.from({ length: MAX_INLINE_NAMES / MAX_INLINE_STEP_NAMES }, (_, i) =>
+          inline(`s${i}`, i * MAX_INLINE_STEP_NAMES, MAX_INLINE_STEP_NAMES),
+        ).concat(extra ? [inline('last', MAX_INLINE_NAMES, extra)] : [])
+      expect(generationLimitProblems(inARow(steps(0)))).toEqual([])
+      expect(generationLimitProblems(inARow(steps(1)))).toEqual([
+        {
+          path: '',
+          message: `This workflow's inline steps declare ${MAX_INLINE_NAMES + 1} names at their top level, more than the ${MAX_INLINE_NAMES} a workflow may. Turn off “Inline, no step” on the largest, to make them steps of their own.`,
+        },
+      ])
+    })
+
+    it('refuses a graph built to make generation slow in a fraction of the time generating it takes', () => {
+      // One inline step declaring 140,000 names, then nearly 300 nodes that could read them all.
+      const names = Array.from({ length: 140_000 }, (_, i) => `q${i.toString(36)}`)
+      const ir = inARow([
+        node('s0', 'step', { inline: true, code: `var ${names.join(',')}` }),
+        ...Array.from({ length: 290 }, (_, i) =>
+          node(`n${i}`, 'step', { inline: true, code: '0' }),
+        ),
+      ])
+      const began = performance.now()
+      expect(generatedCodeProblems(ir).map((problem) => problem.nodeId)).toEqual(['s0'])
+      expect(performance.now() - began).toBeLessThan(3_000)
+    })
+    it('leaves a graph past them as it is when wrapping step bodies into modules, without the slow walk', () => {
+      // Each body (statements, not a module) is wrapped with every name it could read: the
+      // nodes × names work a save would run before judging the limits.
+      const names = Array.from({ length: 140_000 }, (_, i) => `q${i.toString(36)}`)
+      const ir = inARow([
+        node('s0', 'step', { inline: true, code: `var ${names.join(',')}` }),
+        ...Array.from({ length: 100 }, (_, i) => node(`n${i}`, 'step', { code: `return q${i}` })),
+      ])
+      const began = performance.now()
+      expect(normalizeStepModules(ir)).toBe(ir)
+      expect(performance.now() - began).toBeLessThan(3_000)
+    })
+  })
+
   it('generates a Function with a large body and many nodes in one pass over the body', () => {
     // 300 KB of short lines inside 12 levels, which a save takes, and 250 more nodes: each node's
     // binding was once settled by scanning the whole body again.
@@ -255,6 +328,17 @@ describe('generation limits', () => {
     const code = generateUniversalFunction(asScript(ir))
     expect(performance.now() - began).toBeLessThan(3_000)
     expect(code).toContain('await flow.step("t249 (t249)"')
+  })
+
+  it('stops generating code that would pass the size it may, however deep it is nested', () => {
+    // 300 KB of short lines, which a save takes, inside 40 levels: each level writes them again,
+    // further indented, so the code passes 5 MB a few levels up.
+    const levels = 40
+    const ir = nested(levels)
+    ir.nodes[levels] = node('s', 'step', { inline: true, code: 'x;\n'.repeat(100_000) })
+    const began = performance.now()
+    expect(() => generateUniversalWorkflow(ir)).toThrow(GENERATES_TOO_MUCH)
+    expect(performance.now() - began).toBeLessThan(3_000)
   })
 
   describe('template nodes', () => {
@@ -292,6 +376,24 @@ describe('generation limits', () => {
       const module = bundle.files.find((file) => file.path.includes('t279'))!.source
       expect(module).toContain(spelt(7))
       expect(module).not.toContain(spelt(8))
+    })
+
+    it('counts the modules it writes toward what it may write in all', () => {
+      // One template of 500 KB used by 60 nodes: each node's module holds the whole body.
+      const body = Array.from({ length: 21_000 }, (_, i) => `  const q${i} = ${i} + 1;`).join('\n')
+      const nodes = templateNodes(60, { text: 'x' })
+      const ir = workflow(
+        nodes,
+        nodes.slice(1).map((next, i) => ({ id: `e${i}`, source: nodes[i]!.id, target: next.id })),
+      )
+      expect(() => generateUniversalWorkflowBundle(ir, templateOf(body))).toThrow(
+        GENERATES_TOO_MUCH,
+      )
+      // 40 nodes of a 20 KB template are far from it.
+      const small = workflow(nodes.slice(0, 40), ir.edges.slice(0, 39))
+      expect(() =>
+        generateUniversalWorkflowBundle(small, templateOf(body.slice(0, 20_000))),
+      ).not.toThrow()
     })
   })
 })

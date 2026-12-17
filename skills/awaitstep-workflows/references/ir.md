@@ -176,7 +176,7 @@ container: every branch arm (with an else arm), both try and catch. Otherwise
 it is refused. Continue after a nested block through its `then` edge. The arms
 of a top-level parallel or try/catch may meet at a node, which runs after it.
 
-A workflow or function has at most 300 nodes and 1,000 connections, and its organization's node limit (100 unless the install or the plan sets another) is usually lower: a save over it is refused, naming the limit. Containers nest at most 50 deep; one inside 50 others is refused. The nodes after a rejoin run in a function each path calls, so each rejoin in a row counts as a level.
+A workflow or function has at most 300 nodes and 1,000 connections, and its organization's node limit (100 unless the install or the plan sets another) is usually lower: a save over it is refused, naming the limit. Containers nest at most 50 deep; one inside 50 others is refused. The nodes after a rejoin run in a function each path calls, so each rejoin in a row counts as a level. An inline step declares at most 500 names at its top level, and a workflow's inline steps 5,000 in all. Code generation stops once one node's code passes 5 MB, or everything it writes (each node's module included) passes 25 MB (`This workflow generates too much code (over 5 MB for one node, or 25 MB in all). …`), on Check, a deploy or a source read.
 
 ## Entry node
 

@@ -168,7 +168,7 @@ straight in a loop's body, a save refuses it. It has no retry, no timeout and no
 step boundary, and in a workflow no durability. Use it for small glue; use a
 module for work worth retrying or seeing in a run.
 
-Three things about an inline step that a save refuses or that fail silently:
+Four things about an inline step that a save refuses or that fail silently:
 
 - **It has no value of its own.** Nothing reads `inputs.<inline_step>`. Later
   nodes read the names it declares: `inputs.total` in a module, `total` in
@@ -181,6 +181,11 @@ Three things about an inline step that a save refuses or that fail silently:
   `platform`, in a loop's body `_loop_i`, `_loop_turns`, `_loop_exit`,
   `_results`, `_round`, in a catch arm `err`. The whole list is in
   `validation.md`.
+- **It declares at most 500 names at its top level**, and a workflow's inline
+  steps 5,000 in all: every node after it can read them. A save refuses more
+  (`Inline step "<name>" declares 501 names at its top level, more than the
+500 an inline step may. …`). Put a long list in a module step, or in one
+  object.
 
 ## How many steps: cost
 
