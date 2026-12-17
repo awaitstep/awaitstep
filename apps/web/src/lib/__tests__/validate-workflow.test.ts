@@ -565,15 +565,15 @@ describe('validateWorkflowForPublish', () => {
       )
     })
 
-    it('errors when the timeout is omitted', () => {
-      const result = validateWorkflowForPublish(makeMetadata(), [waitNode({ timeout: '' })], [])
-      expect(result.issues).toContainEqual(
-        expect.objectContaining({
-          nodeId: 'w1',
-          severity: 'error',
-          message: 'Timeout is required',
-        }),
-      )
+    it.each([
+      ['omitted', undefined, 'Timeout is required'],
+      // In the save's own words: blank would be written into the code as it is.
+      ['blank', '', 'Timeout is empty'],
+    ])('errors when the timeout is %s', (_what, timeout, message) => {
+      const result = validateWorkflowForPublish(makeMetadata(), [waitNode({ timeout })], [])
+      expect(
+        result.issues.filter((i) => i.nodeId === 'w1' && i.message.startsWith('Timeout')),
+      ).toEqual([expect.objectContaining({ severity: 'error', message })])
     })
 
     it('passes with a step after the wait', () => {
@@ -726,6 +726,68 @@ describe('validateWorkflowForPublish', () => {
     it('says nothing without the node definitions', () => {
       const result = validateWorkflowForPublish(makeMetadata(), [node({})], [])
       expect(result.issues.filter((i) => i.nodeId === 'ai')).toEqual([])
+    })
+  })
+
+  describe('durations', () => {
+    const waiter = {
+      id: 'waiter',
+      name: 'Waiter',
+      version: '1.0.0',
+      description: 'Waits',
+      category: 'Utilities',
+      author: 'test',
+      license: 'MIT',
+      providers: ['cloudflare'],
+      configSchema: {
+        settings: {
+          label: 'Settings',
+          fields: {
+            pause: { type: 'string', label: 'Pause for', validation: { format: 'duration' } },
+          },
+        },
+      },
+      outputSchema: {},
+    } as unknown as NodeDefinition
+    const registry = new NodeRegistry()
+    registry.register(waiter)
+    const unreadable =
+      'can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds'
+    const issuesOf = (irNode: Omit<WorkflowNode, 'position' | 'version' | 'provider'>) =>
+      validateWorkflowForPublish(
+        makeMetadata(),
+        [
+          makeFlowNode({
+            position: { x: 0, y: 0 },
+            version: '1.0.0',
+            provider: 'cloudflare',
+            ...irNode,
+          }),
+        ],
+        [],
+        registry,
+      )
+        .issues.filter((i) => i.nodeId === 'n')
+        .map((i) => [i.severity, i.message])
+
+    it('refuses how long a Call Workflow waits, written other than as the canvas writes it, as the save does', () => {
+      expect(
+        issuesOf({
+          id: 'n',
+          type: 'sub_workflow',
+          name: 'Call',
+          data: { workflowId: 'w', timeout: '5 min' },
+        }),
+      ).toContainEqual(['error', `Give up after ${unreadable}`])
+    })
+
+    it('warns about a custom node’s duration, which Check and Deploy refuse', () => {
+      expect(issuesOf({ id: 'n', type: 'waiter', name: 'Hold', data: { pause: '30s' } })).toEqual([
+        ['warning', `Pause for ${unreadable}`],
+      ])
+      expect(
+        issuesOf({ id: 'n', type: 'waiter', name: 'Hold', data: { pause: '30 seconds' } }),
+      ).toEqual([])
     })
   })
 
