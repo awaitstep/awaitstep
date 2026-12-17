@@ -180,6 +180,7 @@ export { generatedCodeProblems, MAX_GENERATED_CODE_PROBLEMS } from './generated-
 export { generatedNameProblems, MAX_NAME_PROBLEMS } from './generated-name-problems.js'
 export { placementProblems } from './placement-problems.js'
 export { inlineReturnProblems, returnsFromBody } from './inline-returns.js'
+export { inlineJumpProblems, jumpsToOuterLoop } from './inline-jumps.js'
 export {
   MAX_CONTAINER_NESTING,
   MAX_REPEATED_NODES,
