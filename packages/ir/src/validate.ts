@@ -16,6 +16,7 @@ import { validateDependencySpecs } from './dependencies.js'
 import { validateProjectFiles } from './project-files.js'
 import { validateArmsIntoJoins } from './arms.js'
 import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
+import { pauseDurationProblem } from './pause-duration.js'
 import { MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS, MAX_STEP_RETRIES } from './ceilings.js'
 import { triggerSizeProblem, triggerProblems } from './trigger/trigger.js'
 import { graphSizeProblem } from './graph-size.js'
@@ -356,6 +357,22 @@ export function validateNodeData(
         nodeId: node.id,
       })
     }
+  }
+
+  // A wait with no timeout of its own gets the longest one when its code is written.
+  const pause =
+    node.type === 'sleep'
+      ? { field: 'duration', what: `Sleep "${node.name}": the duration` }
+      : node.type === 'wait_for_event' && node.data.timeout != null
+        ? { field: 'timeout', what: `Wait for Event "${node.name}": the timeout` }
+        : undefined
+  const pauseProblem = pause && pauseDurationProblem(node.data[pause.field])
+  if (pause && pauseProblem) {
+    errors.push({
+      path: `nodes.${node.id}.data.${pause.field}`,
+      message: `${pause.what} ${pauseProblem}`,
+      nodeId: node.id,
+    })
   }
 
   if (node.type === 'sleep_until' && !isSleepUntilTimestamp(node.data.timestamp)) {
