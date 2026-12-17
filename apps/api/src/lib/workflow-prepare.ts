@@ -945,7 +945,11 @@ function durationProblems(
   const problems: PrepareDiagnostic[] = []
   for (const node of ir.nodes) {
     if (isBuiltinNodeType(node.type)) continue
-    for (const { label, problem } of durationFieldProblems(node, definitionOf(node.type))) {
+    for (const { label, problem } of durationFieldProblems(
+      node,
+      definitionOf(node.type),
+      ir.kind === 'script' ? 'function' : 'workflow',
+    )) {
       problems.push({ source: 'ir', nodeId: node.id, message: `${node.name}: ${label} ${problem}` })
     }
   }

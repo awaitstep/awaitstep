@@ -391,6 +391,7 @@ export function StepFlowDialog({
         error={error}
         missing={missing.filter((fieldId) => draft.touched.has(fieldId))}
         expressionErrors={expressionErrors}
+        kind={kind}
         onNameChange={handleNameChange}
         onFieldChange={draft.setField}
         onChangeNode={handleChangeNode}

@@ -199,7 +199,7 @@ function validateStructure(ir: ArtifactIR): ValidationError[] {
   for (const error of validateLoopAndBreakNodes(ir)) errors.push(error)
   const kind = ir.kind === 'script' ? 'script' : 'workflow'
   for (const node of ir.nodes) {
-    errors.push(...validateNodeData(node))
+    errors.push(...validateNodeData(node, { kind }))
     errors.push(...workflowRuleProblems(node, kind))
   }
 
@@ -217,6 +217,8 @@ export interface ValidateNodeDataOptions {
    * cannot run (a Sleep Until date that would be an Invalid Date).
    */
   strict?: boolean
+  /** Where the node is placed: in a function, the fields only a workflow shows are not checked. */
+  kind?: 'workflow' | 'script'
 }
 
 /**
@@ -360,7 +362,8 @@ export function validateNodeData(
   }
 
   // Every duration a built-in node shows, as the canvas writes it and at most a year.
-  for (const { id, label, problem } of durationFieldProblems(node)) {
+  const placement = options?.kind === 'script' ? 'function' : 'workflow'
+  for (const { id, label, problem } of durationFieldProblems(node, undefined, placement)) {
     errors.push({
       path: `nodes.${node.id}.data.${id}`,
       message: `${definition?.name ?? node.type} "${node.name}": ${label} ${problem}`,

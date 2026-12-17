@@ -44,6 +44,8 @@ export const subWorkflowDefinition: NodeDefinition = {
     },
     waiting: {
       label: 'Waiting',
+      // A Function starts the workflow and moves on: it never waits.
+      workflowOnly: true,
       fields: {
         waitForCompletion: {
           type: 'boolean',

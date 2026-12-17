@@ -41,6 +41,15 @@ describe('validateScript', () => {
     expect(result.ok).toBe(false)
   })
 
+  it('saves a Call Workflow whose hidden wait holds a time no workflow would take', () => {
+    // A function never waits: the Waiting tab is hidden there and its values are not checked.
+    const call = node('call', {
+      type: 'sub_workflow',
+      data: { workflowId: 'w', waitForCompletion: true, timeout: '5 min' },
+    })
+    expect(validateScript(makeScript([call])).ok).toBe(true)
+  })
+
   it.each(['wait_for_event', 'sleep', 'sleep_until'])(
     'rejects a script containing a %s node (durable runtime required)',
     (incompatibleType) => {

@@ -91,6 +91,11 @@ export interface ConfigField {
 export interface ConfigTab {
   label: string
   fields: Record<string, ConfigField>
+  /**
+   * Shown only where the node is in a workflow: a Function does not sleep or wait. Built-in
+   * nodes only: a node bundle can't set it, as its requirements and code don't follow placement.
+   */
+  workflowOnly?: boolean
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigSchema } from '../node-definition.js'
+import { subWorkflowDefinition } from '../bundled-nodes/sub-workflow.js'
 import {
   configFields,
   configTabs,
@@ -169,5 +170,13 @@ describe('nodeTabs', () => {
 
   it('has no tabs without a schema', () => {
     expect(nodeTabs(undefined, {})).toEqual([])
+  })
+
+  it.each([
+    ['workflow', ['workflow', 'input', 'waiting', 'advanced']],
+    ['function', ['workflow', 'input', 'advanced']],
+  ] as const)('shows Call Workflow’s waiting settings only where it can wait (%s)', (kind, ids) => {
+    const tabs = nodeTabs(subWorkflowDefinition, { waitForCompletion: true }, { kind })
+    expect(tabs.map((tab) => tab.id)).toEqual(ids)
   })
 })

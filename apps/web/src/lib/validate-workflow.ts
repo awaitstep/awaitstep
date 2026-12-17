@@ -286,7 +286,11 @@ export function validateWorkflowForPublish(
     }
     // Durations as the canvas writes them: a built-in node's are refused on save, a custom node's on
     // Check and Deploy.
-    for (const { label, problem } of durationFieldProblems(ir, definition)) {
+    for (const { label, problem } of durationFieldProblems(
+      ir,
+      definition,
+      kind === 'script' ? 'function' : 'workflow',
+    )) {
       add(isBuiltinNodeType(ir.type) ? 'error' : 'warning', id, name, `${label} ${problem}`)
     }
 
