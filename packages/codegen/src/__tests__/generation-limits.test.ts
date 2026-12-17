@@ -9,7 +9,11 @@ import {
 import { GenerateInputError } from '../errors.js'
 import { MAX_CONTAINER_NESTING, generationLimitProblems } from '../generation-limits.js'
 import { generatedCodeProblems } from '../generated-code-problems.js'
-import { generateUniversalFunction, generateUniversalWorkflow } from '../graph/universal.js'
+import {
+  generateUniversalFunction,
+  generateUniversalWorkflow,
+  generateUniversalWorkflowBundle,
+} from '../graph/universal.js'
 
 const node = (id: string, type: string, data: Record<string, unknown> = {}): WorkflowNode => ({
   id,
@@ -251,5 +255,43 @@ describe('generation limits', () => {
     const code = generateUniversalFunction(asScript(ir))
     expect(performance.now() - began).toBeLessThan(3_000)
     expect(code).toContain('await flow.step("t249 (t249)"')
+  })
+
+  describe('template nodes', () => {
+    const templateOf = (body: string) => ({
+      templateResolver: {
+        getTemplate: () =>
+          `export default async function (ctx) {\n${body}\n  return ctx.config.text\n}`,
+      },
+    })
+    const templateNodes = (count: number, data: Record<string, unknown>) =>
+      Array.from({ length: count }, (_, i) => node(`t${i}`, 'my_node', data))
+
+    it('reads which names a node’s fields use in one pass over its fields, not one per name', () => {
+      // 10 inline steps × 500 names spelt in a and b, then 280 template nodes whose field is
+      // 3,000 a's and b's: every name is a near miss all through every field.
+      const spelt = (i: number) =>
+        i.toString(2).padStart(13, '0').replace(/0/g, 'a').replace(/1/g, 'b')
+      const steps = Array.from({ length: 10 }, (_, s) =>
+        node(`s${s}`, 'step', {
+          inline: true,
+          code: `var ${Array.from({ length: 500 }, (_, i) => spelt(s * 500 + i)).join(',')}`,
+        }),
+      )
+      const text = Array.from({ length: 3_000 }, (_, i) => ((i * 7) % 3 ? 'a' : 'b')).join('')
+      const nodes = [...steps, ...templateNodes(280, { text: `${text} {{inputs.${spelt(7)}}}` })]
+      const ir = workflow(
+        nodes,
+        nodes.slice(1).map((next, i) => ({ id: `e${i}`, source: nodes[i]!.id, target: next.id })),
+      )
+      expect(generatedCodeProblems(ir)).toEqual([])
+      const began = performance.now()
+      const bundle = generateUniversalWorkflowBundle(ir, templateOf('  return null'))
+      expect(performance.now() - began).toBeLessThan(3_000)
+      // The one name a field reads is passed to each node, and none of the others.
+      const module = bundle.files.find((file) => file.path.includes('t279'))!.source
+      expect(module).toContain(spelt(7))
+      expect(module).not.toContain(spelt(8))
+    })
   })
 })
