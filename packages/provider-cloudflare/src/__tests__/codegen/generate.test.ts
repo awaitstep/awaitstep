@@ -286,20 +286,20 @@ describe('generateWorkflow', () => {
     const code = programOf(waitJoin)
     // The arm step reads the wait's own payload, which is bound before the arms.
     expect(code).toContain('const wait_for_sunny = await waitForEventOrTimeout')
-    // Both paths carry the merge, and each copy passes what its own path has
-    // in scope: the event path its step's value, the timeout path only the
-    // wait's payload. The sleep and the inline steps bind nothing, so neither
-    // copy may list them.
+    // The merge is written once and both paths call it, each passing what its own path has: the
+    // event path its step's value, the timeout path none. The sleep and the inline steps bind
+    // nothing, so the merge may not list them.
     const joinInputs = [
       ...code.matchAll(/\$New_step\(stepArgs\(\{ env, event, inputs: \{ ([^}]*) \}/g),
     ].map((match) => match[1])
-    expect(joinInputs).toHaveLength(2)
-    expect(joinInputs).toContain('wait_for_sunny')
-    expect(joinInputs).toContain('wait_for_sunny, sunny')
-    for (const inputs of joinInputs) {
-      expect(inputs).not.toContain('sleep')
-      expect(inputs).not.toContain('entry')
-    }
+    expect(joinInputs).toEqual(['wait_for_sunny, sunny'])
+    expect(code).toContain(
+      'const $$join_New_step = async ({ sunny }: { sunny?: Awaited<ReturnType<typeof $sunny>> }) => {',
+    )
+    expect(code).toMatch(
+      /typeof wait_for_sunny === "symbol"\) \{[^}]*await \$\$join_New_step\(\{\}\);\s*\} else/,
+    )
+    expect(code).toMatch(/\} else \{[\s\S]*await \$\$join_New_step\(\{ sunny \}\);/)
     // One module, called from both arms.
     expect(code.match(/from "#app\/steps\/join.js"/g)).toHaveLength(1)
   })
@@ -349,7 +349,7 @@ describe('generateWorkflow', () => {
       ],
     }
     const code = programOf(ir)
-    expect(code.match(/const Join = await flow\.step\("Join \(join\)"/g)).toHaveLength(2)
+    expect(code.match(/const Join = await flow\.step\("Join \(join\)"/g)).toHaveLength(1)
     const inputs = /\$Join2\(stepArgs\(\{ env, event, inputs: \{ ([^}]*) \}/.exec(code)
     expect(inputs?.[1]).toBe('Side')
   })

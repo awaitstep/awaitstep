@@ -211,7 +211,7 @@ describe('generateBranch', () => {
     expect(code).toContain('flow.step("Log (log)"')
   })
 
-  it('runs a merge every arm leads into at the end of each arm', () => {
+  it('writes a merge every arm leads into once, and calls it at the end of each arm', () => {
     const ir: WorkflowIR = {
       metadata: { name: 'test', version: 1, createdAt: '', updatedAt: '' },
       nodes: [
@@ -267,9 +267,15 @@ describe('generateBranch', () => {
     }
     const node = ir.nodes[0]!
     const code = generateBranch(node, ir, ctx, generateNodeCode)
-    const [ifArm, elseArm] = code.split('} else {')
-    expect(ifArm).toMatch(/flow\.step\("A \(step-a\)"[\s\S]*flow\.step\("Join \(join\)"/)
-    expect(elseArm).toMatch(/flow\.step\("B \(step-b\)"[\s\S]*flow\.step\("Join \(join\)"/)
+    // Written once, before the if, and called at the end of each arm.
+    const [shared, arms] = [code.slice(0, code.indexOf('if (')), code.slice(code.indexOf('if ('))]
+    expect(shared).toMatch(
+      /^const \$\$join_join = async \(\) => \{[\s\S]*flow\.step\("Join \(join\)"/,
+    )
+    expect(arms).not.toContain('flow.step("Join (join)"')
+    const [ifArm, elseArm] = arms.split('} else {')
+    expect(ifArm).toMatch(/flow\.step\("A \(step-a\)"[\s\S]*await \$\$join_join\(\);/)
+    expect(elseArm).toMatch(/flow\.step\("B \(step-b\)"[\s\S]*await \$\$join_join\(\);/)
   })
 })
 

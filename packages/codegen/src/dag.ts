@@ -170,7 +170,7 @@ export interface ArmBlock {
   owner: string
   /** The arm's first node. */
   arm: string
-  /** A merge of a branch's arms or a wait's paths: emitted once inside each arm. */
+  /** A merge of a branch's arms or a wait's paths: run at the end of each arm. */
   merge?: true
 }
 
@@ -322,9 +322,8 @@ export const MAX_MERGE_SCOPE_WORK = 128_000
 /**
  * Which node's binding of a name is in scope at a node: the nearest one, in
  * the graph as it is and — for a node at or after a branch's or a wait's
- * merge — once per arm into that merge, since a merge chain is emitted
- * inside every arm it joins (the emitter's `armContext` reads it the same
- * way). Answers what is `asked` only, each node with the names asked of it;
+ * merge — once per arm into that merge, since a merge chain runs at the end
+ * of every arm it joins (the emitter's `armContext` reads it the same way). Answers what is `asked` only, each node with the names asked of it;
  * a merge with none of those nodes after it is not recomputed. Lists one
  * binder id per reading that finds one. The graph as it is is read when a
  * question comes; each merge reading is answered and let go before the next

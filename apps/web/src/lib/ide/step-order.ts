@@ -31,9 +31,9 @@ export interface StepRow {
   container: boolean
   /**
    * This arm's path ends by running more: the nodes from where a branch's or
-   * wait's arms meet on, which the generated code runs inside each arm, in
-   * order. Their own rows are under the arm that leads straight to them; a
-   * view shows them again here, as the code runs them twice.
+   * wait's arms meet on, which the generated code runs at the end of each
+   * arm, in order. Their own rows are under the arm that leads straight to
+   * them; a view shows them again here, as every arm runs them.
    */
   thenRuns?: string[]
 }
@@ -95,7 +95,7 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
   const rows: StepRow[] = []
   const visited = new Set<string>()
   // Read once: where each branch's and wait's arms meet (the generated code
-  // runs that node inside each arm), and whether an arm leads straight there.
+  // runs that node from each arm), and whether an arm leads straight there.
   const joins = armJoins(nodes, edges)
 
   const ready = (id: string): boolean => (incoming.get(id) ?? []).every((from) => visited.has(from))
@@ -116,7 +116,7 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
     /** The first node is entered though other paths reach it too (an arm into the merge). */
     enterJoin = false,
     /**
-     * Walk only the chain codegen repeats inside each arm (its `collectChain`):
+     * Walk only the chain codegen runs from each arm (its `collectChain`):
      * through a block only by a `then` into a node nothing else reaches; any
      * other way on is handed back to the level above.
      */
@@ -162,7 +162,7 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
       const rejoin: string[] = []
       const firstArmRow = rows.length
       // A branch or wait whose arm leads straight into where the others end:
-      // the generated code runs that node inside each arm, so it shows as that
+      // the generated code runs that node from each arm, so it shows as that
       // arm, not after the block. That arm is walked last (the others stop at
       // the merge first), then the arms are put back in their own order.
       const join = joins.get(node.id) ?? null

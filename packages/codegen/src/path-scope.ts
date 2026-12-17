@@ -29,7 +29,7 @@ interface Merge {
   id: string
   /** The node each arm arrives from, in edge order. */
   sources: string[]
-  /** The merge and every node after it: written once in every arm, so common to all of them. */
+  /** The merge and every node after it: run at the end of every arm, so common to all of them. */
   after: Set<string>
 }
 
@@ -44,8 +44,8 @@ const blockKey = (block: ArmBlock) => `${block.owner}\0${block.arm}`
 
 /**
  * The scope a node's field is written into, read the way the generator writes it: a merge inside
- * a container's arms (a branch's or a wait's join) is written once in every arm, so the nodes after
- * it exist once per path, and a name is in scope there only if every path has it.
+ * a container's arms (a branch's or a wait's join) runs at the end of every arm (one function each
+ * arm calls), so a name is in scope there only if every path has it.
  *
  * Paths are tried one reading at a time, each reading taking one arm into every merge (the graph
  * with the other arms' edges into it cut). The first takes every merge's first arm. When the name

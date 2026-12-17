@@ -1,6 +1,7 @@
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { collectChain, stepLabel, type GenerationContext } from '../internal.js'
-import { armContext, inlineChain, prepareContainerContext, joinTarget } from './container-utils.js'
+import { stepLabel, type GenerationContext } from '../internal.js'
+import { prepareContainerContext } from './container-utils.js'
+import { armsCode, pathStarts } from './join-function.js'
 
 export function generateWaitForEvent(
   node: WorkflowNode,
@@ -14,61 +15,23 @@ export function generateWaitForEvent(
   const timeout = node.data.timeout ?? '365 days'
 
   const containers = prepareContainerContext(ir)
-  const labels = containers.edgeLabels.get(node.id)
-  const targetFor = (label: string, field: string) => {
-    // The selectors are the authored source; the edge is the canvas mirror.
-    if (typeof node.data[field] === 'string' && node.data[field]) {
-      return node.data[field] as string
-    }
-    for (const [target, edgeLabel] of labels ?? []) {
-      if (edgeLabel === label) return target
-    }
-    return ''
-  }
-  const eventTarget = targetFor('onEvent', 'onEventNode')
-  const timeoutTarget = targetFor('onTimeout', 'onTimeoutNode')
+  // The selectors are the authored source; the edges are the canvas mirror.
+  const [eventTarget = '', timeoutTarget = ''] = pathStarts(node, containers) ?? []
 
   const variable = ctx.varName(node.id)
-  // When both arms fall into one node, that node runs on either path: emit it
-  // inside each arm, with that arm's own scope, instead of after the if/else
-  // where a value created inside one arm would be out of scope.
-  const join = joinTarget(containers, [eventTarget, timeoutTarget])
-  const armCode = (target: string): string => {
-    if (!target) return ''
-    // An arm that leads straight into the merge runs just the merge, in its
-    // own scope (what the wait itself left in scope).
-    if (join && target === join.id) {
-      return inlineChain(
-        join.id,
-        containers,
-        generateNode,
-        ir,
-        2,
-        armContext(ir, ctx, node.id, join.id),
-      )
-    }
-    const code = inlineChain(target, containers, generateNode, ir, 2)
-    if (!join) return code
-    const chain = collectChain(
-      target,
-      containers.adj,
-      containers.inDegree,
-      containers.nodeMap,
-      containers.edgeLabels,
-    )
-    const armLast = chain[chain.length - 1]?.id ?? target
-    const merged = inlineChain(
-      join.id,
-      containers,
-      generateNode,
-      ir,
-      2,
-      armContext(ir, ctx, armLast, join.id),
-    )
-    return [code, merged].filter(Boolean).join('\n')
-  }
-  const eventCode = armCode(eventTarget)
-  const timeoutCode = armCode(timeoutTarget)
+  // What both paths run next (the node they meet at, or one node both name) is written once, as
+  // a function each path calls with what it has in scope, instead of after the if/else where a
+  // value created inside one path would be out of scope.
+  const written = armsCode(
+    node,
+    ir,
+    ctx,
+    containers,
+    generateNode,
+    [eventTarget, timeoutTarget],
+    [...ctx.upstreamVars(node.id), variable],
+  )
+  const [eventCode, timeoutCode] = written.arms
 
   // The runtime owns the try/catch: it returns a sentinel on a timeout and
   // rethrows anything else. Only the wait itself is inside it, so an on-event
@@ -88,6 +51,7 @@ export function generateWaitForEvent(
     ctx.loopRound
       ? `if (typeof ${variable} !== "symbol" && ${variable} !== undefined) ${ctx.loopRound} = ${variable};`
       : '',
+    written.definition,
     `if (typeof ${variable} === "symbol") {`,
     timeoutCode,
     '} else {',

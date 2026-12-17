@@ -7,11 +7,7 @@ import {
   type WorkflowNode,
 } from '@awaitstep/ir'
 import { GenerateInputError } from '../errors.js'
-import {
-  MAX_CONTAINER_NESTING,
-  MAX_REPEATED_NODES,
-  generationLimitProblems,
-} from '../generation-limits.js'
+import { MAX_CONTAINER_NESTING, generationLimitProblems } from '../generation-limits.js'
 import { generatedCodeProblems } from '../generated-code-problems.js'
 import { generateUniversalFunction, generateUniversalWorkflow } from '../graph/universal.js'
 
@@ -143,7 +139,7 @@ describe('generation limits', () => {
       {
         path: `nodes.${last}`,
         nodeId: last,
-        message: `"${last}" sits inside ${MAX_CONTAINER_NESTING} other containers, the most there can be. Flatten them, or move the inner part into a sub-workflow.`,
+        message: `"${last}" sits inside ${MAX_CONTAINER_NESTING} other containers (each place paths rejoin before it counts as one), the most there can be. Flatten them, or move the inner part into a sub-workflow.`,
       },
     ])
     expect(() => generateUniversalWorkflow(ir)).toThrow(GenerateInputError)
@@ -193,31 +189,47 @@ describe('generation limits', () => {
     expect(() => generateUniversalWorkflow(waits(MAX_GRAPH_NODES))).toThrow('other containers')
   })
 
-  it('generates a few branches rejoining in a row, repeating what follows in each path', () => {
+  it('generates a few branches rejoining in a row, writing what follows each join once', () => {
     const ir = rejoining(3)
     expect(generationLimitProblems(ir)).toEqual([])
-    expect(generateUniversalWorkflow(ir).match(/\$end\(stepArgs/g)).toHaveLength(8)
+    expect(generateUniversalWorkflow(ir).match(/\$end\(stepArgs/g)).toHaveLength(1)
   })
 
-  it('generates the most rejoins in a row that stay within the copies ceiling', () => {
-    const ir = rejoining(8)
-    expect(generationLimitProblems(ir)).toEqual([])
-    expect(generateUniversalWorkflow(ir)).toContain('$end(stepArgs')
-  })
-
-  // 18 in a row once turned a 13 KB save into 270 MB of code and over three minutes.
+  // 18 in a row once turned a 13 KB save into 270 MB of code and over three minutes: what follows
+  // each meeting point was copied into every path. It is written once now, so they are allowed.
   it.each([
-    ['both paths go through a node first', rejoining(18), 'b17'],
-    ['a path leads straight into the merge', rejoiningStraightIn(18), 'b17'],
-    ["a wait's two selectors name one node", waitsBothWays(18), 'w16'],
-  ])(
-    'refuses rejoins that would repeat too much when %s, before generating any of it',
-    (_, ir, on) => {
-      expect(generationLimitProblems(ir)).toMatchObject([
-        { nodeId: on, message: expect.stringContaining(`(at most ${MAX_REPEATED_NODES})`) },
-      ])
-      expect(() => generateUniversalWorkflow(ir)).toThrow('extra copies')
-      expect(() => generateUniversalFunction(asScript(ir))).toThrow('extra copies')
-    },
-  )
+    ['both paths go through a node first', rejoining(18)],
+    ['a path leads straight into the merge', rejoiningStraightIn(18)],
+    ["a wait's two selectors name one node", waitsBothWays(18)],
+  ])('generates many rejoins in a row once each when %s', (_, ir) => {
+    expect(generationLimitProblems(ir)).toEqual([])
+    for (const code of [generateUniversalWorkflow(ir), generateUniversalFunction(asScript(ir))]) {
+      expect(code.length).toBeLessThan(50_000)
+      expect(code.split('$$join_').length - 1).toBeGreaterThan(17)
+    }
+  })
+
+  it('writes calls that grow with what each path binds, not with paths × names', () => {
+    // One path of 60 declares 400 names the shared node reads; the other 59 have none of them.
+    const names = Array.from({ length: 400 }, (_, i) => `v${i}`)
+    const arms = Array.from({ length: 60 }, (_, i) => `a${i}`)
+    const ir = workflow(
+      [
+        node('gate', 'branch', {
+          branches: arms.map((arm, i) => ({ label: arm, condition: i === 59 ? '' : `x${i}` })),
+        }),
+        ...arms.map((arm, i) =>
+          node(arm, 'step', { code: i === 0 ? `var ${names.join(', ')}` : '0', inline: true }),
+        ),
+        node('j', 'step', { code: `void [${names.join(', ')}]`, inline: true }),
+      ],
+      [
+        ...arms.map((arm) => ({ id: `in-${arm}`, source: 'gate', target: arm, label: arm })),
+        ...arms.map((arm) => ({ id: `out-${arm}`, source: arm, target: 'j' })),
+      ],
+    )
+    expect(generationLimitProblems(ir)).toEqual([])
+    // Each name is written a handful of times (declared, passed by one path, received, read).
+    expect(generateUniversalWorkflow(ir).length).toBeLessThan(25_000)
+  })
 })
