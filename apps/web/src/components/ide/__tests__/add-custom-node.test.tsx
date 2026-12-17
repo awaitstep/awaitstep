@@ -224,7 +224,7 @@ describe('Add → Custom node with an expression', () => {
     fireEvent.change(targetInput(), { target: { value: '{{}}' } })
     expect(
       await screen.findByText(
-        '“{{}}” isn’t a valid expression. Use {{step.field}}, {{event.payload.field}} or {{env.NAME}}.',
+        '“{{}}” isn’t a valid expression. Use {{step.field}}, {{inputs.name}}, {{event.payload.field}} or {{env.NAME}}.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByText('Fix the expression in Who to greet')).toBeInTheDocument()

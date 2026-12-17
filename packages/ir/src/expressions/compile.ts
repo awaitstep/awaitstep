@@ -1,5 +1,6 @@
 import type { ExpressionAST, ExpressionLiteral } from './parse.js'
 import { scanExpressions } from './parse.js'
+import { inputsRead } from './refs.js'
 
 const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 
@@ -17,8 +18,11 @@ export function compileExpression(
   ast: ExpressionAST,
   nameResolver: (ref: string) => string = (ref) => ref,
 ): string {
-  let js = nameResolver(ast.ref)
-  for (const segment of ast.segments) {
+  // `inputs.name` is the value called `name` where the node runs: the name itself is what is written.
+  const read = inputsRead(ast)
+  const named = read?.name ?? null
+  let js = nameResolver(named ?? ast.ref)
+  for (const segment of named === null ? ast.segments : read!.segments) {
     if (segment.kind === 'prop') {
       // Digit-prefixed words like `0th` parse as props but are not valid JS
       // dot access — emit bracket access so the generated code stays valid.

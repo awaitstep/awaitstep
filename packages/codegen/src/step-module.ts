@@ -222,6 +222,23 @@ function upstreamOrEveryone(
     ir.nodes.filter((other) => other.id !== nodeId).flatMap((other) => names.get(other.id)!)
 }
 
+/**
+ * The names a node may read as `inputs.<name>`, in a step's code and in a field's `{{inputs.name}}`
+ * alike: the variable name of each step that runs before it where it runs, every name an earlier
+ * inline step declares, and what its containers bind (`item`, `index`, `error`). For a graph that
+ * cannot be read in order, every other node's names: nothing is refused that might be there.
+ */
+export function inputNamesOf(ir: {
+  nodes: WorkflowNode[]
+  edges?: WorkflowIR['edges']
+  entryNodeId?: string
+  kind?: string
+}): (nodeId: string) => ReadonlySet<string> {
+  const upstream = upstreamOrEveryone(ir, readableNames(ir.nodes, computeVarNames(ir.nodes)))
+  const bindings = bindingsOrNone(ir)
+  return (nodeId) => new Set([...upstream(nodeId), ...Object.keys(bindings(nodeId))])
+}
+
 /** The container bindings around each node, or none when the graph cannot be read as blocks. */
 function bindingsOrNone(ir: {
   nodes: WorkflowNode[]

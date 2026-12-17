@@ -3,6 +3,7 @@ import {
   expressionRefNodeId,
   findExpressions,
   hiddenFields,
+  inputsRead,
   type NodeDefinition,
   type ArtifactIR,
   type NodeId,
@@ -95,14 +96,18 @@ export function nodeReaders(
     const hidden = hiddenOf(node)
     for (const found of findExpressions(node)) {
       if (hidden?.has(found.dataKey)) continue
-      if (expressionRefNodeId(found.ast.ref, allIds, idByName) !== nodeId) continue
-      add(
+      const field =
         found.objectKey === undefined
           ? fieldPath(found.dataKey, found.arrayIndex, found.arrayKey)
-          : `${found.dataKey}.${found.objectKey}`,
-        found.raw,
-        !allIds.has(found.ast.ref),
-      )
+          : `${found.dataKey}.${found.objectKey}`
+      // `{{inputs.name}}` reads by name, as a step's code does: this node's when it gives that name.
+      const read = inputsRead(found.ast)
+      if (read) {
+        if (read.name !== null && names.includes(read.name)) addRead(field, found.raw, read.name)
+        continue
+      }
+      if (expressionRefNodeId(found.ast.ref, allIds, idByName) !== nodeId) continue
+      add(field, found.raw, !allIds.has(found.ast.ref))
     }
     // An inline step that declares the name itself reads its own.
     const own = new Set(inlineStepNames(node))

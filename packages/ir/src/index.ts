@@ -269,6 +269,8 @@ export {
   nodeExpressionProblems,
   valueExpressionProblems,
   RESERVED_EXPRESSION_REFS,
+  INPUTS_REF,
+  inputsRead,
   type ExpressionProblem,
   type ExpressionScope,
   type FieldExpressionProblem,

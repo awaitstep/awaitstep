@@ -18,15 +18,15 @@ export function useNodeExpressionErrors(
   data: Readonly<Record<string, unknown>>,
   configSchema?: ConfigSchemaSource,
 ): Readonly<Record<string, string>> {
-  const { nodes, edges } = useWorkflowStore(useShallow((s) => ({ nodes: s.nodes, edges: s.edges })))
-  const scopes = useMemo(
-    () =>
-      expressionScopes(
-        nodes.map((node) => ({ id: node.id, name: node.data.irNode.name })),
-        edges,
-      ),
-    [nodes, edges],
+  const { nodes, edges, kind } = useWorkflowStore(
+    useShallow((s) => ({ nodes: s.nodes, edges: s.edges, kind: s.kind })),
   )
+  const scopes = useMemo(() => {
+    const irNodes = nodes.map((node) => node.data.irNode)
+    // No entry is known here, so `{{inputs.name}}` is held to the names any node gives; Save holds
+    // it to the ones this node is handed.
+    return expressionScopes(irNodes, edges, { nodes: irNodes, kind })
+  }, [nodes, edges, kind])
   const type =
     nodeId === undefined ? undefined : nodes.find((node) => node.id === nodeId)?.data.irNode.type
   return useMemo(

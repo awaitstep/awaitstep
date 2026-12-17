@@ -955,7 +955,7 @@ describe('expression references by node name', () => {
 
   it('refuses an empty or unclosed expression', () => {
     expect(expressionErrors('{{}}')[0]?.message).toBe(
-      '“{{}}” isn’t a valid expression. Use {{step.field}}, {{event.payload.field}} or {{env.NAME}}.',
+      '“{{}}” isn’t a valid expression. Use {{step.field}}, {{inputs.name}}, {{event.payload.field}} or {{env.NAME}}.',
     )
     expect(expressionErrors('Hi {{sample_step.result')[0]?.message).toBe(
       '“{{sample_step.result” is never closed with }}.',

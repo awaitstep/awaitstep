@@ -26,7 +26,13 @@ export {
 } from './text-fields.js'
 export type { TextFields } from './text-fields.js'
 export type { FoundExpression } from './find.js'
-export { RESERVED_EXPRESSION_REFS, validateExpressionRefs, expressionRefNodeId } from './refs.js'
+export {
+  INPUTS_REF,
+  RESERVED_EXPRESSION_REFS,
+  inputsRead,
+  validateExpressionRefs,
+  expressionRefNodeId,
+} from './refs.js'
 export type { ExpressionValidationError } from './refs.js'
 export {
   BUILTIN_CODE_FIELDS,

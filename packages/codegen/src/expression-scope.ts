@@ -8,8 +8,11 @@ import {
   type ExpressionScope,
   type FieldExpressionProblem,
   type NodeId,
+  type WorkflowIR,
+  type WorkflowNode,
 } from '@awaitstep/ir'
 import { computeVarNames } from './context.js'
+import { inputNamesOf } from './step-module.js'
 import type { SourceDiagnostic } from './types.js'
 
 /**
@@ -61,13 +64,37 @@ export interface ExpressionScopes {
   scopeOf(nodeId: NodeId): ExpressionScope
 }
 
+/** The graph the scopes are of, whole: what says which names `{{inputs.name}}` may read. */
+export interface ExpressionGraphShape {
+  nodes: readonly WorkflowNode[]
+  edges?: WorkflowIR['edges']
+  entryNodeId?: string | null
+  kind?: string
+}
+
+/**
+ * `graph` is the same graph with its nodes whole: given, `{{inputs.name}}` is held to the names the
+ * node is handed (`inputNamesOf`); without it any name passes.
+ */
 export function expressionScopes(
   nodes: readonly { id: string; name: string }[],
   edges: readonly { source: string; target: string }[],
+  graph?: ExpressionGraphShape,
 ): ExpressionScopes {
   const ranks = topologicalRanks(nodes, edges)
   const allNodeIds = new Set(nodes.map((node) => node.id))
   const idByName = nodeIdsByVarName(nodes)
+  // Worked out once, and only when a scope is asked for.
+  let named: ((nodeId: string) => ReadonlySet<string>) | undefined
+  const inputNames = (nodeId: string) => {
+    named ??= inputNamesOf({
+      nodes: [...graph!.nodes],
+      ...(graph!.edges && { edges: graph!.edges }),
+      ...(graph!.entryNodeId && { entryNodeId: graph!.entryNodeId }),
+      ...(graph!.kind && { kind: graph!.kind }),
+    })
+    return named(nodeId)
+  }
   return {
     scopeOf(nodeId) {
       const own = ranks.get(nodeId)
@@ -75,6 +102,7 @@ export function expressionScopes(
         nodeId,
         allNodeIds,
         idByName,
+        ...(graph && { inputNames: inputNames(nodeId) }),
         upstream: {
           has: (id: string) => {
             const rank = ranks.get(id)
@@ -99,10 +127,10 @@ export interface NodeExpressionProblem extends FieldExpressionProblem {
  * all run.
  */
 export function graphExpressionProblems(
-  ir: Pick<ArtifactIR, 'nodes' | 'edges'>,
+  ir: Pick<ArtifactIR, 'nodes' | 'edges'> & Partial<Pick<ArtifactIR, 'entryNodeId' | 'kind'>>,
   definitionOf?: (type: string) => Pick<NodeDefinition, 'configSchema'> | undefined,
 ): NodeExpressionProblem[] {
-  const scopes = expressionScopes(ir.nodes, ir.edges)
+  const scopes = expressionScopes(ir.nodes, ir.edges, ir)
   // A node whose definition isn't known (not installed) is reported as such
   // elsewhere; without its schema its code fields can't be told apart.
   const known = (type: string) => !definitionOf || isBuiltinNodeType(type) || !!definitionOf(type)
@@ -131,7 +159,7 @@ const SHOWN_DIAGNOSTICS = 50
  * to a limit, so a response never grows past what the request sent.
  */
 export function expressionDiagnostics(
-  ir: Pick<ArtifactIR, 'nodes' | 'edges'>,
+  ir: Pick<ArtifactIR, 'nodes' | 'edges'> & Partial<Pick<ArtifactIR, 'entryNodeId' | 'kind'>>,
   definitionOf?: (type: string) => Pick<NodeDefinition, 'configSchema'> | undefined,
 ): SourceDiagnostic[] {
   const problems = graphExpressionProblems(ir, definitionOf)

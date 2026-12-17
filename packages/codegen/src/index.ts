@@ -193,7 +193,11 @@ export {
   nodeIdsByVarName,
   topologicalRanks,
 } from './expression-scope.js'
-export type { ExpressionScopes, NodeExpressionProblem } from './expression-scope.js'
+export type {
+  ExpressionGraphShape,
+  ExpressionScopes,
+  NodeExpressionProblem,
+} from './expression-scope.js'
 export type { ImportBinding, ImportSource } from './imports.js'
 export {
   MAX_STEP_CODE_LENGTH,
@@ -213,6 +217,7 @@ export {
   stepBodyFromModule,
   stepModuleProblem,
   stepModuleProblems,
+  inputNamesOf,
 } from './step-module.js'
 export { followWaitArm, insertNode, insertStep } from './graph-edit.js'
 export type { InsertStepResult, NewNode, NewStep, StepPlacement } from './graph-edit.js'

@@ -1,7 +1,7 @@
 import { configFields, type ConfigSchemaSource } from '../field-visibility.js'
 import { scanExpressions } from './parse.js'
 import { isExpressionMap } from './text-fields.js'
-import { validateExpressionRefs, type NodeIdSet } from './refs.js'
+import { validateExpressionRefs, type ExpressionValidationError, type NodeIdSet } from './refs.js'
 
 /** What an expression may name from a node: the nodes before it, and every node by id or variable name. */
 export interface ExpressionScope {
@@ -12,6 +12,8 @@ export interface ExpressionScope {
   allNodeIds: NodeIdSet
   /** Node ids by the variable name generated code gives them (`fetch_user`). */
   idByName?: ReadonlyMap<string, string>
+  /** The names `{{inputs.name}}` may read at the node; when not given, any name passes. */
+  inputNames?: NodeIdSet
 }
 
 export interface ExpressionProblem {
@@ -80,6 +82,7 @@ export function valueExpressionProblems(
     scope.upstream,
     scope.allNodeIds,
     scope.idByName,
+    scope.inputNames,
   )) {
     if (problems.length >= MAX_PROBLEMS_PER_VALUE) break
     problems.push({
@@ -203,7 +206,7 @@ function brokenExpressions(value: string): ExpressionProblem[] {
           message:
             close - (at + 2) > MAX_EXPRESSION_LENGTH
               ? `“${shown(raw)}” is too long for an expression (${MAX_EXPRESSION_LENGTH} characters at most).`
-              : `“${shown(raw)}” isn’t a valid expression. Use {{step.field}}, {{event.payload.field}} or {{env.NAME}}.`,
+              : `“${shown(raw)}” isn’t a valid expression. Use {{step.field}}, {{inputs.name}}, {{event.payload.field}} or {{env.NAME}}.`,
         })
         next = Math.max(next, close + 2)
       }
@@ -220,7 +223,7 @@ function shown(raw: string): string {
   return raw.length > SHOWN_LENGTH ? `${raw.slice(0, SHOWN_LENGTH)}…` : raw
 }
 
-function refMessage(kind: 'self' | 'missing' | 'downstream', ref: string): string {
+function refMessage(kind: ExpressionValidationError['kind'], ref: string): string {
   const name = shown(ref)
   switch (kind) {
     case 'self':
@@ -229,5 +232,9 @@ function refMessage(kind: 'self' | 'missing' | 'downstream', ref: string): strin
       return `There’s no step called “${name}” in this workflow.`
     case 'downstream':
       return `“${name}” runs after this node. Use a step that runs before it.`
+    case 'no-input-name':
+      return 'Name the input to read, as in {{inputs.name}}.'
+    case 'no-input':
+      return `Nothing before this node is called “${name}”. {{inputs.name}} reads an earlier step, or a name an earlier inline step declares.`
   }
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ScriptIR } from '@awaitstep/ir'
+import { graphExpressionProblems, nodeReaders } from '@awaitstep/codegen'
 import { exportPlan, generateScriptBundle, nodeYieldsValue } from '../../codegen/generate.js'
 
 /**
@@ -1165,6 +1166,63 @@ describe('generateScript', () => {
     expect(generateScript(ir, { templateResolver: { getTemplate: () => template } })).toMatch(
       /interface Env \{[\s\S]*API_KEY: string;[\s\S]*\}/,
     )
+  })
+
+  it('hands a custom node the names its fields read as {{inputs.name}}, an inline step’s among them', () => {
+    const template = `export default async function(ctx) { return ctx.config.text }`
+    const say = (text: string): ScriptIR['nodes'][0] => ({
+      id: 'say',
+      type: 'say_it',
+      name: 'Say It',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { text },
+    })
+    const inline = stepNode('fmt', 'const price = 5\nconst message = `at ${price}`', 'format_alert')
+    inline.data = { ...inline.data, inline: true }
+    const graphOf = (text: string): ScriptIR => ({
+      ...makeScript([inline, say(text)]),
+      edges: [{ id: 'e1', source: 'fmt', target: 'say' }],
+    })
+    const ir = graphOf('{{inputs.message}}')
+    expect(graphExpressionProblems(ir)).toEqual([])
+    const bundle = generateScriptBundle(ir, { templateResolver: { getTemplate: () => template } })
+    const graph = bundle.files.find((f) => f.path === 'awaitstep/function.ts')!.source
+    expect(graph).toContain('$Say_It({ env, inputs: { message } })')
+    const module = bundle.files.find((f) => f.path === 'nodes/Say_It.ts')!.source
+    expect(module).toContain('const { message } = inputs;')
+    expect(module).toContain('"text": message')
+    // Removing or renaming the inline step is told that the node reads its name.
+    expect(nodeReaders(ir, 'fmt')).toEqual([
+      expect.objectContaining({ nodeId: 'say', field: 'text', text: '{{inputs.message}}' }),
+    ])
+    // A name nothing gives the node is refused where the graph is checked, before any code is made.
+    expect(graphExpressionProblems(graphOf('{{inputs.mesage}}')).map((p) => p.message)).toEqual([
+      expect.stringContaining('Nothing before this node is called “mesage”'),
+    ])
+    // A built-in node's field reads the name where it stands, and a step's code through its own inputs.
+    const ping: ScriptIR['nodes'][0] = {
+      id: 'ping',
+      type: 'http_request',
+      name: 'Ping',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { url: 'https://example.com/{{inputs.message}}', method: 'GET' },
+    }
+    const withPing: ScriptIR = {
+      ...makeScript([inline, ping]),
+      edges: [{ id: 'e1', source: 'fmt', target: 'ping' }],
+    }
+    expect(graphExpressionProblems(withPing)).toEqual([])
+    expect(generateScript(withPing)).toContain('url: `https://example.com/${message}`')
+    // The node itself comes first here: the name is not there yet.
+    const early: ScriptIR = {
+      ...makeScript([say('{{inputs.message}}'), inline]),
+      edges: [{ id: 'e1', source: 'say', target: 'fmt' }],
+    }
+    expect(graphExpressionProblems(early)).toHaveLength(1)
   })
 
   it('binds and returns a custom node’s value with Return this value, never passing the flag to the template', () => {
