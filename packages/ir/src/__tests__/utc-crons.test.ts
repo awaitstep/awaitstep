@@ -16,6 +16,9 @@ describe('utcCrons', () => {
     ['0 1 1 * *', 'Asia/Tokyo', ['0 16 28-31 * *']],
     // 02:30 doesn't exist on the spring-forward day: that run fires at the jump, 07:00 UTC in March.
     ['30 2 * * *', 'America/New_York', ['30 6,7 * * *', '0 7 * 3 *']],
+    // Every 30 minutes already fires at 07:00 UTC every day: the jump needs no trigger of its own.
+    ['*/30 * * * *', 'America/New_York', ['0,30 * * * *']],
+    ['*/30 9-17 * * 1-5', 'America/New_York', ['0,30 13-22 * * 1-5']],
     // Both day fields set means either: written out in full, they stay set after the shift.
     ['0 0 15 * 1-7', 'Asia/Tokyo', ['0 15 14 * 1-7']],
     ['0 0 1-31 * 2', 'Asia/Tokyo', ['0 15 1-31 * 1']],
@@ -34,6 +37,8 @@ describe('utcCrons', () => {
     ['0 2 * 3,11 SUN', 'Australia/Lord_Howe'],
     ['0 0 15 * 1-7', 'Asia/Tokyo'],
     ['0 0 1-31 * 2', 'Asia/Tokyo'],
+    ['*/30 * * * *', 'America/New_York'],
+    ['15,45 2 * * *', 'Europe/London'],
   ])('fires a UTC trigger every time %s in %s is due', { timeout: 20_000 }, (cron, timeZone) => {
     const triggers = utcCrons({ cron, timezone: timeZone }, NOW).map((text) => parseCron(text))
     // Thirteen months, or 1,500 runs for a schedule that runs often: both of each zone's clock
@@ -62,8 +67,8 @@ describe('scheduleTriggers', () => {
     ).toEqual([['0 * * * *'], ['0 13,14 * * *']])
     // Its second trigger is one a UTC schedule has anyway.
     expect(
-      scheduleTriggers([newYork('0 2 * * *'), { cron: '0 7 * 3 *', timezone: 'UTC' }], NOW),
-    ).toEqual([['0 6,7 * * *', '0 7 * 3 *'], ['0 7 * 3 *']])
+      scheduleTriggers([newYork('0 2 * * 2'), { cron: '0 7 * 3 *', timezone: 'UTC' }], NOW),
+    ).toEqual([['0 6,7 * * 2', '0 7 * 3 *'], ['0 7 * 3 *']])
   })
 
   it('makes the schedules outside UTC share one trigger when theirs would add more', () => {

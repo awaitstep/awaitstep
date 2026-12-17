@@ -354,15 +354,16 @@ describe('a deployed function’s schedules, run in workerd', () => {
   }, 120_000)
 
   it('runs a schedule once when two of its triggers fire in the same minute', async () => {
-    // 02:00 in New York: 07:00 UTC in winter, 06:00 in summer, and the jump on the spring-forward day
-    // at 07:00 UTC in March, a trigger the UTC schedule has anyway. On 2 March both fire at 07:00 UTC.
-    const newYork = { cron: '0 2 * * *', timezone: 'America/New_York', params: { city: 'ny' } }
+    // 02:00 on Mondays (2) in New York: 07:00 UTC in winter, 06:00 in summer, and the jump on the
+    // spring-forward day at 07:00 UTC in March, a trigger the UTC schedule has anyway. On Monday
+    // 2 March both fire at 07:00 UTC.
+    const newYork = { cron: '0 2 * * 2', timezone: 'America/New_York', params: { city: 'ny' } }
     const utc = { cron: '0 7 * 3 *', params: { utc: true } }
-    expect(scheduleCrons(configSchedules([newYork, utc]))).toEqual(['0 6,7 * * *', '0 7 * 3 *'])
+    expect(scheduleCrons(configSchedules([newYork, utc]))).toEqual(['0 6,7 * * 2', '0 7 * 3 *'])
     const { outcomes, seen } = await fire(
       [newYork, utc],
       [
-        { cron: '0 6,7 * * *', at: '2026-03-02T07:00:00Z' },
+        { cron: '0 6,7 * * 2', at: '2026-03-02T07:00:00Z' },
         { cron: '0 7 * 3 *', at: '2026-03-02T07:00:00Z' },
       ],
       [{ path: 'handlers/fetch.ts', source: record }],
