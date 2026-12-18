@@ -37,34 +37,6 @@ const misplaced = (ir: WorkflowIR) => placementProblems(ir).map((problem) => pro
 describe('placementProblems', () => {
   it.each([
     [
-      'the join of a Parallel’s paths inside a loop',
-      graph(
-        [loop('L'), node('P', 'parallel'), step('a'), step('b'), step('j')],
-        [
-          ['L', 'P', 'body'],
-          ['P', 'a'],
-          ['P', 'b'],
-          ['a', 'j'],
-          ['b', 'j'],
-        ],
-      ),
-      ['j'],
-    ],
-    [
-      'the join of a Parallel’s paths inside a branch’s path',
-      graph(
-        [branch('B', ['x']), node('P', 'parallel'), step('a'), step('b'), step('j')],
-        [
-          ['B', 'P', 'x'],
-          ['P', 'a'],
-          ['P', 'b'],
-          ['a', 'j'],
-          ['b', 'j'],
-        ],
-      ),
-      ['j'],
-    ],
-    [
       'a fan-out inside a loop',
       graph(
         [loop('L'), step('a'), step('x'), step('y')],
@@ -333,6 +305,35 @@ describe('placementProblems', () => {
     expect(() => placementProblems(ir)).not.toThrow()
   })
 
+  it('ends on a cycle of then connections a block’s paths meet in', () => {
+    // X's paths meet at Y, whose then leads to Z, whose then leads back to Y.
+    const ir = graph(
+      [
+        step('s'),
+        node('P', 'parallel'),
+        node('X', 'parallel'),
+        node('Y', 'parallel'),
+        node('Z', 'parallel'),
+        step('a'),
+        step('b'),
+        step('c'),
+      ],
+      [
+        ['s', 'P'],
+        ['P', 'X'],
+        ['X', 'a'],
+        ['X', 'Y', 'then'],
+        ['Y', 'b'],
+        ['Y', 'Z', 'then'],
+        ['Z', 'c'],
+        ['Z', 'Y', 'then'],
+      ],
+    )
+    const started = performance.now()
+    expect(() => placementProblems(ir)).not.toThrow()
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
   it('judges a 20,000-node path without running out of stack', () => {
     // A Parallel whose one path is a long chain into the node both paths join.
     const chain = Array.from({ length: 20_000 }, (_, i) => step(`c${i}`))
@@ -372,12 +373,14 @@ describe('placementProblems', () => {
   })
 
   it('names the container, the node before and the fix', () => {
+    // Two of the branch's three paths lead to j: written after it, j would run on the third too.
     const ir = graph(
-      [loop('L'), node('P', 'parallel'), step('a'), step('b'), step('j')],
+      [loop('L'), branch('B', ['x', 'y', 'z']), step('a'), step('b'), step('c'), step('j')],
       [
-        ['L', 'P', 'body'],
-        ['P', 'a'],
-        ['P', 'b'],
+        ['L', 'B', 'body'],
+        ['B', 'a', 'x'],
+        ['B', 'b', 'y'],
+        ['B', 'c', 'z'],
         ['a', 'j'],
         ['b', 'j'],
       ],

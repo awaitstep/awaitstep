@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { validateIR, type WorkflowIR, type WorkflowNode } from '@awaitstep/ir'
+import { generatedCodeProblems } from '../generated-code-problems.js'
 import { generateUniversalFunction, generateUniversalWorkflow } from '../graph/universal.js'
+import { stepsRun } from './fixtures/steps-run.js'
 
 function step(id: string, name: string): WorkflowNode {
   return {
@@ -274,5 +276,121 @@ describe('merges the generator and IR validation judge alike', () => {
       ],
     )
     expect(validateIR(ir).ok).toBe(false)
+  })
+})
+
+describe('a node reached from outside the arms that meet at it', () => {
+  const branch = (id: string, name: string, arms: [label: string, condition: string][]) => ({
+    ...step(id, name),
+    type: 'branch',
+    data: { branches: arms.map(([label, condition]) => ({ label, condition })) },
+  })
+  const edge = (source: string, target: string, label?: string) => ({
+    id: `${source}-${target}-${label ?? ''}`,
+    source,
+    target,
+    ...(label !== undefined && { label }),
+  })
+
+  // Each case: the graph, then the steps a run takes for given step values, as the canvas draws them.
+  it.each<[string, WorkflowNode[], WorkflowIR['edges'], [Record<string, unknown>, string[]][]]>([
+    [
+      'an inner branch’s merge that an outer arm also leads to',
+      [
+        step('f', 'Fetch'),
+        branch('paid', 'Paid', [
+          ['not paid', '!Fetch.paid'],
+          ['paid', ''],
+        ]),
+        step('remind', 'Remind'),
+        branch('stock', 'Stock', [
+          ['in stock', 'Fetch.inStock'],
+          ['out', ''],
+        ]),
+        step('ship', 'Ship'),
+        step('back', 'Backorder'),
+        step('log', 'Log'),
+      ],
+      [
+        edge('f', 'paid'),
+        edge('paid', 'remind', 'not paid'),
+        edge('paid', 'stock', 'paid'),
+        edge('stock', 'ship', 'in stock'),
+        edge('stock', 'back', 'out'),
+        edge('remind', 'log'),
+        edge('ship', 'log'),
+        edge('back', 'log'),
+      ],
+      [
+        [{ paid: false }, ['f', 'remind', 'log']],
+        [{ paid: true, inStock: true }, ['f', 'ship', 'log']],
+        [{ paid: true, inStock: false }, ['f', 'back', 'log']],
+      ],
+    ],
+    [
+      'the merge of a branch with no else that its then also leads to',
+      [
+        step('f', 'Fetch'),
+        branch('gate', 'Gate', [
+          ['a', 'Fetch.a'],
+          ['b', 'Fetch.b'],
+        ]),
+        step('x', 'X'),
+        step('y', 'Y'),
+        step('j', 'Join'),
+      ],
+      [
+        edge('f', 'gate'),
+        edge('gate', 'x', 'a'),
+        edge('gate', 'y', 'b'),
+        edge('x', 'j'),
+        edge('y', 'j'),
+        edge('gate', 'j', 'then'),
+      ],
+      [
+        [{ a: true }, ['f', 'x', 'j']],
+        [{ b: true }, ['f', 'y', 'j']],
+        [{}, ['f', 'j']],
+      ],
+    ],
+    [
+      'the merge of a branch with an else that its then also leads to, inside an outer arm',
+      [
+        step('f', 'Fetch'),
+        branch('outer', 'Outer', [
+          ['go', 'Fetch.go'],
+          ['skip', ''],
+        ]),
+        branch('inner', 'Inner', [
+          ['x', 'Fetch.x'],
+          ['y', ''],
+        ]),
+        step('x', 'X'),
+        step('y', 'Y'),
+        step('j', 'Join'),
+        step('s', 'Skip'),
+      ],
+      [
+        edge('f', 'outer'),
+        edge('outer', 'inner', 'go'),
+        edge('outer', 's', 'skip'),
+        edge('inner', 'x', 'x'),
+        edge('inner', 'y', 'y'),
+        edge('x', 'j'),
+        edge('y', 'j'),
+        edge('inner', 'j', 'then'),
+      ],
+      [
+        [{ go: true, x: true }, ['f', 'x', 'j']],
+        [{ go: true }, ['f', 'y', 'j']],
+        [{}, ['f', 's']],
+      ],
+    ],
+  ])('runs %s once on every path to it', async (_shape, nodes, edges, runs) => {
+    const ir = workflow(nodes, edges)
+    expect(validateIR(ir).ok).toBe(true)
+    expect(generatedCodeProblems(ir)).toEqual([])
+    const code = generateUniversalWorkflow(ir)
+    for (const [values, steps] of runs) expect(await stepsRun(code, values)).toEqual(steps)
   })
 })

@@ -1,4 +1,5 @@
 import type { ArtifactIR, ValidationError } from './types.js'
+import { everyWayMeets } from './ways.js'
 
 /** Nodes whose arms run as blocks of their own: the containers and a wait. */
 const ARM_CONTAINER_TYPES: ReadonlySet<string> = new Set([
@@ -272,6 +273,96 @@ export interface ArmEdge {
   label?: string
 }
 
+/**
+ * Whether every run of a branch or a wait takes one of its arms, each with a
+ * node to run, given the labels of the connections leaving it: a wait always
+ * takes one of its two, a branch only with an else path and no arm left
+ * empty. Otherwise a run can go straight on to the container's `then`.
+ */
+export function takesAnArmEveryRun(
+  node: ArmNode,
+  labels: ReadonlySet<string | undefined>,
+): boolean {
+  if (node.type === 'wait_for_event') {
+    const filled = (label: string, field: string): boolean =>
+      (typeof node.data?.[field] === 'string' && node.data[field] !== '') || labels.has(label)
+    return (
+      filled('onEvent', WAIT_ARM_FIELDS.onEvent!) && filled('onTimeout', WAIT_ARM_FIELDS.onTimeout!)
+    )
+  }
+  if (node.type !== 'branch') return false
+  const branches = Array.isArray(node.data?.branches) ? node.data.branches : []
+  const arms = branches as { label?: unknown; condition?: unknown }[]
+  return (
+    arms.some((arm) => typeof arm?.condition !== 'string' || arm.condition.trim() === '') &&
+    arms.every((arm) => typeof arm?.label === 'string' && labels.has(arm.label))
+  )
+}
+
+/** How {@link onlyArmsLeadInto} reads the graph: the connections into a node, and the nodes after one. */
+export interface ArmGraph {
+  into(id: string): readonly ArmEdge[]
+  after(id: string): readonly string[]
+}
+
+/**
+ * Whether nothing but a branch's or a wait's arms leads into `join`, so it is
+ * theirs to run: every connection into it is one of the container's arm
+ * edges, or comes from a node inside the arms (one only the arms lead to, at
+ * any depth: the way on from a block in an arm counts), or is the
+ * container's own `then` when every run takes an arm. A node another path
+ * also leads to (an outer branch's other arm, the container's `then` when a
+ * run can skip its arms) runs on that path too: written in the arms, it
+ * would be skipped there.
+ */
+export function onlyArmsLeadInto(
+  container: ArmNode,
+  armStarts: readonly string[],
+  join: string,
+  graph: ArmGraph,
+): boolean {
+  const starts = new Set(armStarts.filter((start) => start !== '' && start !== join))
+  // What the arms reach before the join, then less what anything else leads into, until it holds.
+  const inside = new Set<string>()
+  const queue = [...starts]
+  while (queue.length > 0) {
+    const id = queue.pop()!
+    if (inside.has(id) || id === join || id === container.id) continue
+    inside.add(id)
+    queue.push(...graph.after(id))
+  }
+  const fromArms = (edge: ArmEdge, target: string): boolean =>
+    edge.source === container.id
+      ? edge.label !== CONTINUE_LABEL && starts.has(target)
+      : inside.has(edge.source)
+  for (let changed = true; changed;) {
+    changed = false
+    for (const id of inside) {
+      if (graph.into(id).every((edge) => fromArms(edge, id))) continue
+      inside.delete(id)
+      changed = true
+    }
+  }
+  let ownThen: boolean | undefined
+  return graph.into(join).every((edge) => {
+    if (edge.source !== container.id) return inside.has(edge.source)
+    if (edge.label !== CONTINUE_LABEL) return true
+    // Its own `then` there counts when every run takes an arm, and so has run the merge already.
+    ownThen ??= takesAnArmEveryRun(
+      container,
+      new Set(
+        graph.after(container.id).flatMap((next) =>
+          graph
+            .into(next)
+            .filter((e) => e.source === container.id)
+            .map((e) => e.label),
+        ),
+      ),
+    )
+    return ownThen
+  })
+}
+
 /** Containers whose generated code runs the node their arms meet at from each arm. */
 const MERGES_INTO_ARMS: ReadonlySet<string> = new Set(['branch', 'wait_for_event'])
 
@@ -287,6 +378,29 @@ interface ArmIndex {
   mergesAt(containerId: string, join: string): boolean
   /** Where the container's arms meet as codegen's `joinTarget` judges it, or null. */
   joinOf(containerId: string): string | null
+  /** The node the container's ways meet at after it, run right after it in its own block, or null. */
+  afterOf(containerId: string): string | null
+}
+
+/** Containers whose ways can meet at a node after them: all but a loop, whose body runs per round. */
+const MEETS_AFTER: ReadonlySet<string> = new Set([
+  'branch',
+  'parallel',
+  'try_catch',
+  'wait_for_event',
+])
+
+/**
+ * Where each container's ways meet after it, by container id: the node that
+ * goes on its block right after it, as if its `then` led there. Generated
+ * code writes it after the container in the same arm, and the Steps list
+ * shows it there. Read lazily, each container once.
+ */
+export function afterJoinsOf(
+  nodes: readonly ArmNode[],
+  edges: readonly ArmEdge[],
+): (containerId: string) => string | null {
+  return armIndex(nodes, edges).afterOf
 }
 
 /**
@@ -300,12 +414,16 @@ function armIndex(nodes: readonly ArmNode[], edges: readonly ArmEdge[]): ArmInde
   const byId = new Map(nodes.map((node) => [node.id, { ...node, name: node.name ?? node.id }]))
   const inDegree = new Map<string, number>()
   const outgoing = new Map<string, ArmEdge[]>()
+  const incoming = new Map<string, ArmEdge[]>()
   for (const edge of edges) {
     if (edge.source === edge.target) continue
     inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1)
     const out = outgoing.get(edge.source)
     if (out) out.push(edge)
     else outgoing.set(edge.source, [edge])
+    const into = incoming.get(edge.target)
+    if (into) into.push(edge)
+    else incoming.set(edge.target, [edge])
   }
   const arms = new Map<string, Set<string>>()
   const fieldArms: ArmIndex['fieldArms'] = []
@@ -349,38 +467,133 @@ function armIndex(nodes: readonly ArmNode[], edges: readonly ArmEdge[]): ArmInde
     arms.set(node.id, targets)
   }
 
+  const graph: ArmGraph = {
+    into: (id) => incoming.get(id) ?? [],
+    after: (id) => (outgoing.get(id) ?? []).map((edge) => edge.target),
+  }
   const ends = new Map<string, string>()
   const chainEnd = (start: string): string => {
     const known = ends.get(start)
     if (known !== undefined) return known
-    const path: string[] = []
     const onPath = new Set<string>()
+    // Where the containers passed meet after them: the chain runs on into those, past a join.
+    const owed = new Set<string>()
     let current = start
     for (;;) {
-      const cached = ends.get(current)
-      if (cached !== undefined) {
-        current = cached
-        break
-      }
-      path.push(current)
       onPath.add(current)
       const node = byId.get(current)
       const out = outgoing.get(current) ?? []
       let next: string | undefined
       if (node && isArmContainerType(node.type)) {
+        const after = afterOf(current)
+        if (after !== null) owed.add(after)
         next = out.find((edge) => edge.label === CONTINUE_LABEL)?.target
+        // Only with no `then` of its own: a `then` path runs first, and leads on to the node itself.
+        if (next === undefined) next = after ?? undefined
       } else if (out.length === 1) {
         next = out[0]!.target
       }
-      if (next === undefined || onPath.has(next) || (inDegree.get(next) ?? 0) !== 1) break
+      if (next === undefined || onPath.has(next)) break
+      if ((inDegree.get(next) ?? 0) !== 1 && !owed.has(next)) break
       current = next
     }
-    for (const id of path) ends.set(id, current)
+    ends.set(start, current)
     return current
   }
 
+  const wayGraph = {
+    node: (id: string) => byId.get(id),
+    out: (id: string) => (outgoing.get(id) ?? []) as { target: string; label?: string }[],
+  }
+  const afters = new Map<string, string | null>()
+  const afterOf = (containerId: string): string | null => {
+    const known = afters.get(containerId)
+    if (known !== undefined) return known
+    // Asked again while being worked out (only a cycle does that): no join.
+    afters.set(containerId, null)
+    const found = findAfter(containerId)
+    afters.set(containerId, found)
+    return found
+  }
+  const findAfter = (containerId: string): string | null => {
+    const container = byId.get(containerId)
+    if (!container || !MEETS_AFTER.has(container.type)) return null
+    const out = outgoing.get(containerId) ?? []
+    const then = out.find((edge) => edge.label === CONTINUE_LABEL)?.target
+    // Arms that run their merge themselves have nothing left to meet, unless a `then` path follows.
+    const ownMerge = MERGES_INTO_ARMS.has(container.type) ? index.joinOf(containerId) : null
+    if (ownMerge !== null && (then === undefined || then === ownMerge)) return null
+    const armStarts = afterStarts(container, out, arms.get(containerId))
+    if (armStarts.length === 0) return null
+    // The ways run on into the `then` path, so a node they meet at may sit after it too.
+    const starts = then === undefined ? armStarts : [...armStarts, then]
+    const region = waysRegion(containerId, starts, incoming, outgoing)
+    // Every connection into it comes from these ways, or is the container's own `then`.
+    const onlyTheseEnter = (join: string): boolean =>
+      (incoming.get(join) ?? []).every((edge) =>
+        edge.source === containerId ? edge.label === CONTINUE_LABEL : region.has(edge.source),
+      ) && fieldArms.every((arm) => arm.target !== join || arm.source === containerId)
+    // A node an arm leads straight into is that arm's own: the container's code runs it there.
+    const fits = (join: string): boolean =>
+      !armStarts.includes(join) &&
+      join !== ownMerge &&
+      (entries.get(join) ?? 0) >= 2 &&
+      onlyTheseEnter(join)
+    const candidates = then === undefined ? afterArms() : afterThen(then)
+    if (candidates.length === 0) return null
+    const meetAll = everyWayMeets(containerId, candidates, wayGraph)
+    const meetThen = then === undefined ? null : everyWayMeets(then, candidates, wayGraph)
+    return (
+      candidates.find(
+        (join) => meetAll.has(join) && (meetThen?.has(join) ?? true) && !claimedInside(join),
+      ) ?? null
+    )
+    // With no `then`: the arms' code runs on into it straight after the container.
+    function afterArms(): string[] {
+      const found: string[] = []
+      const seen = new Set<string>([containerId])
+      const queue = [...armStarts]
+      for (let head = 0; head < queue.length; head++) {
+        const id = queue[head]!
+        if (seen.has(id)) continue
+        seen.add(id)
+        if (fits(id)) found.push(id)
+        queue.push(...(outgoing.get(id) ?? []).map((edge) => edge.target))
+      }
+      return found
+    }
+    // With a `then`: that node itself, or where the `then` path's own chain goes on to.
+    function afterThen(thenId: string): string[] {
+      if (fits(thenId)) return [thenId]
+      const end = chainEnd(thenId)
+      const endNode = byId.get(end)
+      const after = outgoing.get(end) ?? []
+      if (!endNode || isArmContainerType(endNode.type) || after.length !== 1) return []
+      return fits(after[0]!.target) ? [after[0]!.target] : []
+    }
+    // An inner container that runs the node itself (its own merge, or its own meeting point) keeps it.
+    function claimedInside(join: string): boolean {
+      const passed = new Set<string>([containerId])
+      const queue = [join]
+      for (let head = 0; head < queue.length; head++) {
+        for (const edge of incoming.get(queue[head]!) ?? []) {
+          const id = edge.source
+          if (passed.has(id)) continue
+          passed.add(id)
+          const inner = byId.get(id)
+          if (inner && isArmContainerType(inner.type)) {
+            if (MERGES_INTO_ARMS.has(inner.type) && index.joinOf(id) === join) return true
+            if (afterOf(id) === join) return true
+          }
+          queue.push(id)
+        }
+      }
+      return false
+    }
+  }
+
   const judged = new Map<string, boolean>()
-  return {
+  const index: ArmIndex = {
     byId,
     inDegree,
     arms,
@@ -417,13 +630,73 @@ function armIndex(nodes: readonly ArmNode[], edges: readonly ArmEdge[]): ArmInde
         return end !== join && successors(end).includes(join)
       }
       const candidates = new Set([...targets, ...targets.flatMap((t) => successors(chainEnd(t)))])
+      // Only the arms lead there, as codegen's `joinTarget` judges it.
+      const container = byId.get(containerId)!
+      const onlyArmsEnter = (join: string): boolean =>
+        onlyArmsLeadInto(container, targets, join, graph) &&
+        fieldArms.every((arm) => arm.target !== join || arm.source === containerId)
       const shared = [...candidates].filter(
-        (id) => (inDegree.get(id) ?? 0) >= 2 && targets.every((target) => reaches(target, id)),
+        (id) =>
+          (inDegree.get(id) ?? 0) >= 2 &&
+          targets.every((target) => reaches(target, id)) &&
+          onlyArmsEnter(id),
       )
       const chosen = shared.length === 1 ? shared : shared.filter((id) => targets.includes(id))
       return chosen.length === 1 ? chosen[0]! : null
     },
+    afterOf,
   }
+  return index
+}
+
+/**
+ * The nodes only a container's ways lead to: those reached from `starts`
+ * (not back through the container), less any another path also leads into,
+ * and what that leaves cut off, until it holds. One pass over the graph.
+ */
+function waysRegion(
+  containerId: string,
+  starts: readonly string[],
+  incoming: ReadonlyMap<string, readonly ArmEdge[]>,
+  outgoing: ReadonlyMap<string, readonly ArmEdge[]>,
+): Set<string> {
+  const entry = new Set(starts)
+  const region = new Set<string>()
+  const queue = [...starts]
+  while (queue.length > 0) {
+    const id = queue.pop()!
+    if (region.has(id) || id === containerId) continue
+    region.add(id)
+    for (const edge of outgoing.get(id) ?? []) queue.push(edge.target)
+  }
+  const enters = (edge: ArmEdge, target: string): boolean =>
+    edge.source === containerId ? entry.has(target) : region.has(edge.source)
+  const check = [...region]
+  while (check.length > 0) {
+    const id = check.pop()!
+    if (!region.has(id)) continue
+    if ((incoming.get(id) ?? []).every((edge) => enters(edge, id))) continue
+    region.delete(id)
+    for (const edge of outgoing.get(id) ?? []) if (region.has(edge.target)) check.push(edge.target)
+  }
+  return region
+}
+
+/** Where a container's ways start, for meeting after it: a try/catch's `finally` runs on a throw too. */
+function afterStarts(
+  container: ArmNode,
+  out: readonly ArmEdge[],
+  branchArms: ReadonlySet<string> | undefined,
+): string[] {
+  if (container.type === 'branch' || container.type === 'wait_for_event') {
+    return [...(branchArms ?? [])]
+  }
+  if (container.type === 'try_catch') {
+    return out
+      .filter((edge) => edge.label === 'try' || edge.label === 'catch')
+      .map((edge) => edge.target)
+  }
+  return out.filter((edge) => edge.label !== CONTINUE_LABEL).map((edge) => edge.target)
 }
 
 function armName(label: string | undefined): string {

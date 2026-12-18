@@ -84,6 +84,7 @@ export {
   MAX_MERGE_SCOPE_WORK,
   containerArms,
   blockChain,
+  afterJoinsFor,
   collectChain,
   computeInDegree,
   CONTAINER_TYPES,
