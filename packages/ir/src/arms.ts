@@ -457,10 +457,14 @@ function armIndex(nodes: readonly ArmNode[], edges: readonly ArmEdge[]): ArmInde
       // its label, as codegen reads them: a connection under any other label
       // runs nowhere.
       const branches = Array.isArray(node.data?.branches) ? node.data.branches : []
+      const firstUnder = new Map<string, string>()
+      for (const edge of out)
+        if (edge.label !== undefined && !firstUnder.has(edge.label))
+          firstUnder.set(edge.label, edge.target)
       for (const branch of branches) {
         const label = (branch as { label?: unknown } | null)?.label
         if (typeof label !== 'string') continue
-        const target = out.find((edge) => edge.label === label)?.target
+        const target = firstUnder.get(label)
         if (target) targets.add(target)
       }
     }

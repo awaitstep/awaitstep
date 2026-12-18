@@ -107,12 +107,18 @@ function alwaysReached(
   const words = Math.ceil(targets.length / 32)
   const bitOf = new Map(targets.map((id, index) => [id, index]))
   const out = new Map<string, Edge[]>()
+  // Each node's first connection under each label: the one codegen follows.
+  const firstUnder = new Map<string, Map<string, string>>()
   for (const edge of ir.edges) {
     const list = out.get(edge.source)
     if (list) list.push(edge)
     else out.set(edge.source, [edge])
+    if (edge.label === undefined) continue
+    const labels = firstUnder.get(edge.source) ?? new Map<string, string>()
+    firstUnder.set(edge.source, labels)
+    if (!labels.has(edge.label)) labels.set(edge.label, edge.target)
   }
-  const thenOf = (id: string) => out.get(id)?.find((edge) => edge.label === 'then')?.target
+  const thenOf = (id: string) => firstUnder.get(id)?.get('then')
   // What runs after the end of a node's arm: the nearest container's `then`.
   const fallThrough = (id: string): string | undefined => {
     const passed = new Set<string>()
@@ -127,8 +133,7 @@ function alwaysReached(
     }
     return undefined
   }
-  const armTarget = (node: WorkflowNode, label: string) =>
-    out.get(node.id)?.find((edge) => edge.label === label)?.target
+  const armTarget = (node: WorkflowNode, label: string) => firstUnder.get(node.id)?.get(label)
 
   // Each node's rule, over the nodes whose answers it needs.
   type Rule = { node: string; onward?: string; all?: (string | undefined)[]; any?: string[] }
