@@ -16,6 +16,8 @@ interface FileCardProps {
   onFiles: (files: File[]) => void
   /** Shown under the card and read with it. */
   error?: ReactNode
+  /** Marked as refused, its message drawn by the group around it (`FieldGroup`'s `error`). */
+  invalid?: boolean
   /** Neither picks nor drops, e.g. while the picked file is being sent. */
   disabled?: boolean
   /**
@@ -43,12 +45,14 @@ export function FileCard({
   file,
   onFiles,
   error,
+  invalid = false,
   disabled = false,
   layout = 'row',
 }: FileCardProps) {
   const id = useId()
   const [dragging, setDragging] = useState(false)
   const hasError = hasContent(error)
+  const marked = hasError || invalid
   const describedBy = hasError ? `${id}-detail ${id}-error` : `${id}-detail`
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
@@ -101,7 +105,7 @@ export function FileCard({
           cardTone(file !== null || dragging),
           'min-w-0 flex-1',
           LAYOUT_CLASS[layout],
-          hasError && 'border-status-error',
+          marked && 'border-status-error',
           disabled && 'cursor-not-allowed opacity-60',
         )}
       >
@@ -112,7 +116,7 @@ export function FileCard({
           disabled={disabled}
           aria-labelledby={`${id}-title`}
           aria-describedby={describedBy}
-          aria-invalid={hasError || undefined}
+          aria-invalid={marked || undefined}
           className="sr-only"
         />
         {leading}
