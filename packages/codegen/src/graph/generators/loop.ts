@@ -46,6 +46,7 @@ export function generateLoop(
         containers.inDegree,
         containers.nodeMap,
         containers.edgeLabels,
+        containers.afterOf,
       )
     : []
 

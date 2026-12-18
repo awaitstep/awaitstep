@@ -1,4 +1,10 @@
-import { isArmEdgeOf, type WorkflowIR, type WorkflowNode } from '@awaitstep/ir'
+import {
+  afterJoinsOf,
+  isArmEdgeOf,
+  onlyArmsLeadInto,
+  type WorkflowIR,
+  type WorkflowNode,
+} from '@awaitstep/ir'
 import { GenerateInputError } from './errors.js'
 
 /** The node kinds whose successors run inside a block of their own; only a `then` edge leaves it. */
@@ -108,12 +114,25 @@ export function computeInDegree(ir: WorkflowIR): Map<string, number> {
   return inDegree
 }
 
+const AFTER_BY_GRAPH = new WeakMap<object, (containerId: string) => string | null>()
+
+/** Where each container's ways meet after it (`afterJoinsOf`), read once per graph. */
+export function afterJoinsFor(
+  ir: Pick<WorkflowIR, 'nodes' | 'edges'>,
+): (containerId: string) => string | null {
+  let after = AFTER_BY_GRAPH.get(ir)
+  if (!after) AFTER_BY_GRAPH.set(ir, (after = afterJoinsOf(ir.nodes, ir.edges)))
+  return after
+}
+
 /**
  * The run of nodes a container inlines from one arm: from the arm's first
  * node along single successors with a single predecessor. It stops at a join
  * (two or more edges in), at a fan-out, and after a nested container unless
- * its `then` continuation is a plain single-entry node. What the chain leaves
- * out is emitted at the top level.
+ * its `then` continuation is a plain single-entry node, or the node its ways
+ * all meet at after it (`afterOf`): that runs next in this arm, as on the
+ * canvas, not after the outermost container. What the chain leaves out is
+ * emitted at the top level.
  */
 export function collectChain(
   startId: string,
@@ -121,8 +140,11 @@ export function collectChain(
   inDegree: Map<string, number>,
   nodeMap: Map<string, WorkflowNode>,
   edgeLabels: Map<string, Map<string, string | undefined>>,
+  afterOf: (containerId: string) => string | null,
 ): WorkflowNode[] {
   const chain: WorkflowNode[] = []
+  // Where the containers passed meet after them: the chain runs on into those, past a join.
+  const owed = new Set<string>()
   let currentId: string | null = startId
 
   while (currentId) {
@@ -133,9 +155,11 @@ export function collectChain(
 
     if (isArmContainer(node.type)) {
       // Container's normal successors are emitted by the container's own
-      // generator (branches/body/etc.); the only thing that flows past it in
-      // the parent context is the `then` continuation. Follow it if present
-      // and not a join point — otherwise stop.
+      // generator (branches/body/etc.); what flows past it in the parent
+      // context is the `then` continuation, if not a join point, or the node
+      // its ways meet at after it.
+      const after = afterOf(currentId)
+      if (after !== null) owed.add(after)
       const labels = edgeLabels.get(currentId)
       let thenTarget: string | null = null
       if (labels) {
@@ -146,16 +170,27 @@ export function collectChain(
           }
         }
       }
-      if (thenTarget && (inDegree.get(thenTarget) ?? 0) === 1) {
+      const followable =
+        thenTarget !== null &&
+        ((inDegree.get(thenTarget) ?? 0) === 1 || owed.has(thenTarget)) &&
+        !chain.some((member) => member.id === thenTarget)
+      if (thenTarget && followable) {
         currentId = thenTarget
+        continue
+      }
+      // Only with no `then` of its own: a `then` path runs first, and leads on to the node itself.
+      if (thenTarget === null && after !== null && !chain.some((member) => member.id === after)) {
+        currentId = after
         continue
       }
       break
     }
 
     const successors: string[] = adj.get(currentId) ?? []
-    if (successors.length === 1 && (inDegree.get(successors[0]!) ?? 0) === 1) {
-      currentId = successors[0]!
+    const next = successors.length === 1 ? successors[0]! : undefined
+    const single = next !== undefined && (inDegree.get(next) ?? 0) === 1
+    if (next !== undefined && (single || owed.has(next)) && !chain.some((m) => m.id === next)) {
+      currentId = next
     } else {
       currentId = null
     }
@@ -196,10 +231,19 @@ export function containerArms(ir: WorkflowIR): Map<string, ArmBlock> {
   const nodeMap = new Map(nodes.map((node) => [node.id, node]))
   const edgeLabels = getEdgeLabels(graph)
   const bySource = new Map<string, WorkflowIR['edges']>()
+  const into = new Map<string, WorkflowIR['edges']>()
   for (const edge of edges) {
     const list = bySource.get(edge.source)
     if (list) list.push(edge)
     else bySource.set(edge.source, [edge])
+    const entering = into.get(edge.target)
+    if (entering) entering.push(edge)
+    else into.set(edge.target, [edge])
+  }
+  const afterOf = afterJoinsOf(nodes, edges)
+  const armGraph = {
+    into: (id: string) => into.get(id) ?? [],
+    after: (id: string) => adj.get(id) ?? [],
   }
   const blocks = new Map<string, ArmBlock>()
   for (const node of nodes) {
@@ -209,7 +253,7 @@ export function containerArms(ir: WorkflowIR): Map<string, ArmBlock> {
     )
     for (const edge of armEdges) {
       const block: ArmBlock = { owner: node.id, arm: edge.target }
-      for (const member of collectChain(edge.target, adj, inDegree, nodeMap, edgeLabels)) {
+      for (const member of collectChain(edge.target, adj, inDegree, nodeMap, edgeLabels, afterOf)) {
         if (member.id === node.id || blocks.has(member.id)) continue
         blocks.set(member.id, block)
       }
@@ -222,17 +266,19 @@ export function containerArms(ir: WorkflowIR): Map<string, ArmBlock> {
     const armTargets = armEdges.map((edge) => edge.target)
     if (armTargets.length < 2) continue
     const ends = armTargets.map((target) => {
-      const chain = collectChain(target, adj, inDegree, nodeMap, edgeLabels)
+      const chain = collectChain(target, adj, inDegree, nodeMap, edgeLabels, afterOf)
       return chain[chain.length - 1]?.id ?? target
     })
+    // As codegen's `joinTarget`: only the arms lead there, or it is no merge of theirs.
     const shared = (adj.get(ends[0]!) ?? []).filter(
       (id) =>
         ends.every((end) => end !== id && (adj.get(end) ?? []).includes(id)) &&
-        (inDegree.get(id) ?? 0) >= 2,
+        (inDegree.get(id) ?? 0) >= 2 &&
+        onlyArmsLeadInto(node, armTargets, id, armGraph),
     )
     if (shared.length !== 1) continue
     const mergeBlock: ArmBlock = { owner: node.id, arm: armTargets[0]!, merge: true }
-    for (const member of collectChain(shared[0]!, adj, inDegree, nodeMap, edgeLabels)) {
+    for (const member of collectChain(shared[0]!, adj, inDegree, nodeMap, edgeLabels, afterOf)) {
       if (blocks.has(member.id)) continue
       blocks.set(member.id, mergeBlock)
     }

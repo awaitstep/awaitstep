@@ -77,6 +77,7 @@ export function collectBranchInlineTargets(ir: WorkflowIR): Set<string> {
         containers.inDegree,
         containers.nodeMap,
         containers.edgeLabels,
+        containers.afterOf,
       )
       for (const chainNode of chain) {
         inlineTargets.add(chainNode.id)
@@ -85,7 +86,7 @@ export function collectBranchInlineTargets(ir: WorkflowIR): Set<string> {
 
     if (node.type !== 'branch' && node.type !== 'wait_for_event') continue
     if (node.type === 'branch') {
-      const join = joinTarget(containers, targets)
+      const join = joinTarget(containers, node.id, targets)
       if (!join) continue
       for (const chainNode of collectChain(
         join.id,
@@ -93,6 +94,7 @@ export function collectBranchInlineTargets(ir: WorkflowIR): Set<string> {
         containers.inDegree,
         containers.nodeMap,
         containers.edgeLabels,
+        containers.afterOf,
       )) {
         inlineTargets.add(chainNode.id)
       }
@@ -112,7 +114,7 @@ export function collectBranchInlineTargets(ir: WorkflowIR): Set<string> {
       declared('onTimeoutNode') ||
       ir.edges.find((edge) => edge.source === node.id && edge.label === 'onTimeout')?.target ||
       ''
-    const join = joinTarget(containers, [onEvent, onTimeout])
+    const join = joinTarget(containers, node.id, [onEvent, onTimeout])
     if (!join) continue
     for (const chainNode of collectChain(
       join.id,
@@ -120,6 +122,7 @@ export function collectBranchInlineTargets(ir: WorkflowIR): Set<string> {
       containers.inDegree,
       containers.nodeMap,
       containers.edgeLabels,
+      containers.afterOf,
     )) {
       inlineTargets.add(chainNode.id)
     }

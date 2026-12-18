@@ -40,10 +40,11 @@ export function pathStarts(node: WorkflowNode, containers: ContainerContext): st
  */
 function sharedOf(
   containers: ContainerContext,
+  containerId: string,
   starts: readonly string[],
 ): { node: WorkflowNode; all: boolean } | null {
   const filled = starts.filter((start) => start.length > 0)
-  const join = joinTarget(containers, filled)
+  const join = joinTarget(containers, containerId, filled)
   if (join) return { node: join, all: true }
   const counts = new Map<string, number>()
   for (const start of filled) counts.set(start, (counts.get(start) ?? 0) + 1)
@@ -58,7 +59,7 @@ export function sharedRunNodes(ir: WorkflowIR): Set<string> {
   const shared = new Set<string>()
   for (const node of ir.nodes) {
     const starts = pathStarts(node, containers)
-    const found = starts && sharedOf(containers, starts)
+    const found = starts && sharedOf(containers, node.id, starts)
     if (!found) continue
     for (const member of collectChain(
       found.node.id,
@@ -66,6 +67,7 @@ export function sharedRunNodes(ir: WorkflowIR): Set<string> {
       containers.inDegree,
       containers.nodeMap,
       containers.edgeLabels,
+      containers.afterOf,
     )) {
       shared.add(member.id)
     }
@@ -96,7 +98,7 @@ export function armsCode(
   starts: readonly string[],
   outer: readonly string[],
 ): ArmsCode {
-  const shared = sharedOf(containers, starts)
+  const shared = sharedOf(containers, node.id, starts)
   const calls = (start: string): boolean =>
     start.length > 0 && shared !== null && (shared.all || start === shared.node.id)
   const lastOf = (start: string): string => {
@@ -107,6 +109,7 @@ export function armsCode(
       containers.inDegree,
       containers.nodeMap,
       containers.edgeLabels,
+      containers.afterOf,
     )
     return chain[chain.length - 1]?.id ?? start
   }
@@ -168,6 +171,7 @@ function chainLeaves(
     containers.inDegree,
     containers.nodeMap,
     containers.edgeLabels,
+    containers.afterOf,
   )
   const leaves = chain.some((node) => nodeLeaves(node, containers, known))
   known.set(start, leaves)
@@ -188,7 +192,7 @@ function nodeLeaves(
   const conditions = ((node.data.branches ?? []) as BranchCondition[]).map((b) => b.condition)
   if (conditions.length < 2 || conditions.indexOf('') !== conditions.length - 1) return false
   const starts = pathStarts(node, containers) ?? []
-  const shared = sharedOf(containers, starts)
+  const shared = sharedOf(containers, node.id, starts)
   return starts.every((start) => {
     if (!start) return false
     if (start !== shared?.node.id && chainLeaves(start, containers, known)) return true

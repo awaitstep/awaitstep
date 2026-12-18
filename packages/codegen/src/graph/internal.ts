@@ -42,6 +42,7 @@ export {
   CONTAINER_TYPES,
   blockChain,
   buildAdjacencyList,
+  afterJoinsFor,
   collectChain,
   computeInDegree,
   containerArms,
