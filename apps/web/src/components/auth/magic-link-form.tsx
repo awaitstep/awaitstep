@@ -1,18 +1,10 @@
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
+import { useCallback, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
 import { clock, looksLikeEmail } from './sign-in-problem'
 
 export const EMAIL_INVALID = 'Enter a valid email address, like you@company.com.'
-
-const magicLinkSchema = z.object({
-  email: z.string().refine(looksLikeEmail, EMAIL_INVALID),
-})
-
-type MagicLinkValues = z.infer<typeof magicLinkSchema>
 
 interface MagicLinkFormProps {
   /** A link is being requested. */
@@ -25,34 +17,52 @@ interface MagicLinkFormProps {
 }
 
 /**
- * The work email and its button. The field is left to the browser (not
- * held in React state), so what was typed or autofilled before the page
- * finished loading still counts; the button waits for an address.
+ * The work email and its button. The field itself is left to the browser
+ * (uncontrolled) and its value copied into state, so what was typed or
+ * autofilled before the page finished loading still counts; the button
+ * waits for an address. The reason shows once the field has been left.
  */
 export function MagicLinkForm({ sending, lockedFor, waiting, onSend }: MagicLinkFormProps) {
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isValid },
-  } = useForm<MagicLinkValues>({ resolver: zodResolver(magicLinkSchema), mode: 'onTouched' })
+  const [email, setEmail] = useState('')
+  const [touched, setTouched] = useState(false)
   const locked = lockedFor > 0
+  const valid = looksLikeEmail(email)
+  const error = touched && !valid ? EMAIL_INVALID : undefined
 
-  function send(values: MagicLinkValues) {
-    if (!locked && !waiting) onSend(values.email.trim())
+  // Reads what the browser already holds when React takes over the field.
+  const readTyped = useCallback((field: HTMLInputElement | null) => {
+    if (field?.value) setEmail(field.value)
+  }, [])
+
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    setEmail(event.target.value)
+  }
+
+  function handleBlur() {
+    setTouched(true)
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setTouched(true)
+    if (valid && !locked && !waiting) onSend(email.trim())
   }
 
   return (
-    <form onSubmit={handleSubmit(send)} noValidate className="flex flex-col gap-3.5">
-      <FormField label="Work email" error={errors.email?.message}>
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3.5">
+      <FormField label="Work email" error={error}>
         <Input
+          ref={readTyped}
+          name="email"
           type="email"
           autoComplete="email"
           placeholder="you@company.com"
           required
-          {...register('email')}
+          onChange={handleChange}
+          onBlur={handleBlur}
         />
       </FormField>
-      <Button type="submit" disabled={sending || locked || waiting || !isValid} className="w-full">
+      <Button type="submit" disabled={sending || locked || waiting || !valid} className="w-full">
         {locked
           ? `Try again in ${clock(lockedFor)}`
           : sending
