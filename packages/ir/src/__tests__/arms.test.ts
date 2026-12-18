@@ -529,6 +529,82 @@ describe('armJoins', () => {
 })
 
 describe('afterJoinsOf', () => {
+  // A refused draft (a cycle, a wait field back up the graph) still orders the Code view's Steps list.
+  it.each<[string, ArmNode[], ArmEdge[], string, string]>([
+    [
+      'a cycle after a branch',
+      [
+        { id: 'S', type: 'step' },
+        {
+          id: 'C',
+          type: 'branch',
+          data: {
+            branches: [
+              { label: 'a', condition: 'x > 1' },
+              { label: 'b', condition: '' },
+            ],
+          },
+        },
+        ...['A', 'B', 'X', 'Y'].map((id) => ({ id, type: 'step' })),
+      ],
+      [
+        { source: 'S', target: 'C' },
+        { source: 'C', target: 'A', label: 'a' },
+        { source: 'C', target: 'B', label: 'b' },
+        { source: 'A', target: 'X' },
+        { source: 'B', target: 'Y' },
+        { source: 'X', target: 'Y' },
+        { source: 'Y', target: 'X' },
+      ],
+      'C',
+      'Y',
+    ],
+    [
+      'a wait field back to a loop above it',
+      [
+        { id: 'S', type: 'step' },
+        { id: 'R', type: 'try_catch' },
+        { id: 'L', type: 'loop' },
+        { id: 'W', type: 'wait_for_event', data: { onEventNode: 'L' } },
+        { id: 'T', type: 'step' },
+      ],
+      [
+        { source: 'S', target: 'R' },
+        { source: 'R', target: 'W', label: 'catch' },
+        { source: 'R', target: 'L', label: 'try' },
+        { source: 'L', target: 'W', label: 'body' },
+        { source: 'L', target: 'T', label: 'then' },
+        { source: 'W', target: 'T', label: 'onTimeout' },
+      ],
+      'R',
+      'T',
+    ],
+  ])(
+    'reads ways in the order the generator does, through %s',
+    (_shape, nodes, edges, container, meets) => {
+      expect(afterJoinsOf(nodes, edges)(container)).toBe(meets)
+    },
+  )
+
+  it('works out where a Parallel’s paths meet past a 20,000-step path without running out of stack', () => {
+    const nodes: ArmNode[] = [
+      { id: 'P', type: 'parallel' },
+      { id: 'short', type: 'step' },
+      { id: 'j', type: 'step' },
+    ]
+    const edges: ArmEdge[] = [
+      { source: 'P', target: 'c0' },
+      { source: 'P', target: 'short' },
+      { source: 'short', target: 'j' },
+      { source: 'c19999', target: 'j' },
+    ]
+    for (let i = 0; i < 20_000; i++) {
+      nodes.push({ id: `c${i}`, type: 'step' })
+      if (i > 0) edges.push({ source: `c${i - 1}`, target: `c${i}` })
+    }
+    expect(afterJoinsOf(nodes, edges)('P')).toBe('j')
+  })
+
   it('works out where 70 try/catches in a row meet after each, at once', () => {
     // Each try path and the try/catch's then lead to the next one's step.
     const nodes: ArmNode[] = [{ id: 's0', type: 'step' }]

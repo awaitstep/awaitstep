@@ -143,6 +143,7 @@ export function collectChain(
   afterOf: (containerId: string) => string | null,
 ): WorkflowNode[] {
   const chain: WorkflowNode[] = []
+  const inChain = new Set<string>()
   // Where the containers passed meet after them: the chain runs on into those, past a join.
   const owed = new Set<string>()
   let currentId: string | null = startId
@@ -152,6 +153,7 @@ export function collectChain(
     if (!node) break
 
     chain.push(node)
+    inChain.add(node.id)
 
     if (isArmContainer(node.type)) {
       // Container's normal successors are emitted by the container's own
@@ -173,13 +175,13 @@ export function collectChain(
       const followable =
         thenTarget !== null &&
         ((inDegree.get(thenTarget) ?? 0) === 1 || owed.has(thenTarget)) &&
-        !chain.some((member) => member.id === thenTarget)
+        !inChain.has(thenTarget)
       if (thenTarget && followable) {
         currentId = thenTarget
         continue
       }
       // Only with no `then` of its own: a `then` path runs first, and leads on to the node itself.
-      if (thenTarget === null && after !== null && !chain.some((member) => member.id === after)) {
+      if (thenTarget === null && after !== null && !inChain.has(after)) {
         currentId = after
         continue
       }
@@ -189,7 +191,7 @@ export function collectChain(
     const successors: string[] = adj.get(currentId) ?? []
     const next = successors.length === 1 ? successors[0]! : undefined
     const single = next !== undefined && (inDegree.get(next) ?? 0) === 1
-    if (next !== undefined && (single || owed.has(next)) && !chain.some((m) => m.id === next)) {
+    if (next !== undefined && (single || owed.has(next)) && !inChain.has(next)) {
       currentId = next
     } else {
       currentId = null
