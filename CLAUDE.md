@@ -171,13 +171,14 @@ Agents notice problems that have nothing to do with the task at hand. Don't let 
 
 - **Gaps found while fixing an issue are part of the fix.** When the task is a fix (a bug story, a review finding, an issue from `issues/`), close every gap you find in the same area on the same branch. That includes a missing check, an unhandled case, the same mistake in a neighbouring path, or a guard that was already missing before the change. The usual review and regression-test rules apply. Never leave such a gap as a "left alone" line in the summary or as a follow-up. Only problems outside the area the fix touches fall under the rules below.
 - **Assess first.** Is it real? How bad is it, on the Priority scale in `/new-story`? Does it block the current task?
+- **A workflow issue comes with an IR to import.** When an issue is about how a workflow is built, checked, generated or run (canvas, Code view, save checks, codegen), write the smallest realistic workflow that shows it as an IR JSON file on the Desktop (`~/Desktop/<slug>.json`), named nodes and all, so the user can import it and see it on the canvas. Before calling it an issue, run it through every save check (`validateIR` then `generatedCodeProblems`) and generate its code: an IR the save refuses proves nothing. Show the generated code that goes wrong next to the path the canvas draws, and name the IR file in the report and in the issue note.
 - **It blocks the task:** fix it on the current branch, with the usual review and regression-test rules, and mention it in the summary.
 - **It doesn't block the task:** don't fix it in this run.
   - **Medium priority or higher:** write it to `issues/<yyyy-mm-dd>-<slug>.md` at the repo root. The folder is gitignored, and each issue gets its own file. Include:
     - a title
     - what you saw
     - where (files and lines)
-    - how to see it
+    - how to see it (for a workflow issue, the IR file and the generated code that goes wrong)
     - a guessed priority, with a reason
     - the repo
     - the task that found it
