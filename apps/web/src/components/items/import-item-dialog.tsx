@@ -158,9 +158,11 @@ export function ImportItemDialog({ open, onOpenChange, slugs, kinds }: ImportIte
       onFiles={(files) => void handleFiles(kind, files)}
       disabled={importItem.isPending}
       layout={cardLayout}
-      error={errorFor(kind)}
+      invalid={errorFor(kind) !== undefined}
     />
   ))
+  // One refusal at a time, drawn under the cards: under one of two side by side it is squeezed.
+  const error = kinds.map(errorFor).find((message) => message !== undefined)
 
   return (
     <ModalDialog
@@ -178,7 +180,7 @@ export function ImportItemDialog({ open, onOpenChange, slugs, kinds }: ImportIte
       catchFileDrops
     >
       <form id={formId} onSubmit={handleSubmit}>
-        <FieldGroup legend={legend}>
+        <FieldGroup legend={legend} error={error} messageAt="end">
           <div className={cardsClass}>{cards}</div>
         </FieldGroup>
       </form>
