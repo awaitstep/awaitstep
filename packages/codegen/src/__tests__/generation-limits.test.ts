@@ -360,8 +360,9 @@ describe('generation limits', () => {
     edges.push({ id: 'last', source: 'j23', target: 'big' })
     const began = performance.now()
     expect(() => generateUniversalWorkflow(workflow(nodes, edges))).toThrow(GENERATES_TOO_MUCH)
-    expect(performance.now() - began).toBeLessThan(2_500)
-  })
+    // About 0.5 s on a laptop; a shared CI runner takes several times that.
+    expect(performance.now() - began).toBeLessThan(10_000)
+  }, 15_000)
 
   describe('template nodes', () => {
     const templateOf = (body: string) => ({
@@ -393,12 +394,13 @@ describe('generation limits', () => {
       expect(generatedCodeProblems(ir)).toEqual([])
       const began = performance.now()
       const bundle = generateUniversalWorkflowBundle(ir, templateOf('  return null'))
-      expect(performance.now() - began).toBeLessThan(3_000)
+      // About 0.5 s on a laptop; a shared CI runner takes several times that.
+      expect(performance.now() - began).toBeLessThan(10_000)
       // The one name a field reads is passed to each node, and none of the others.
       const module = bundle.files.find((file) => file.path.includes('t279'))!.source
       expect(module).toContain(spelt(7))
       expect(module).not.toContain(spelt(8))
-    })
+    }, 15_000)
 
     it('counts the modules it writes toward what it may write in all', () => {
       // One template of 500 KB used by 60 nodes: each node's module holds the whole body.
@@ -416,6 +418,7 @@ describe('generation limits', () => {
       expect(() =>
         generateUniversalWorkflowBundle(small, templateOf(body.slice(0, 20_000))),
       ).not.toThrow()
-    })
+      // About 0.7 s on a laptop; a shared CI runner takes several times that.
+    }, 15_000)
   })
 })
