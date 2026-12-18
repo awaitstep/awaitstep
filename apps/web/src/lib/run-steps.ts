@@ -102,12 +102,16 @@ export type Containment = ReadonlyMap<string, { containerId: string; type: strin
 /**
  * A container's status from its children's: running while any runs; then
  * errored if any failed — except a try/catch, which handled them, so it reads
- * complete once anything in it completed; else complete when any finished.
+ * complete once anything in it completed, and a parallel, which hands every
+ * path's outcome on and so is complete once its paths settled; else complete
+ * when any finished.
  */
 function rollUp(type: string, children: StepStatus[]): StepStatus | undefined {
   if (children.length === 0) return undefined
   if (children.includes('running')) return 'running'
   if (children.includes('paused')) return 'paused'
+  // A path cut off when the run ended never settled: the parallel's own record says how it stood.
+  if (type === 'parallel') return children.includes('pending') ? undefined : 'complete'
   const finished = children.some((s) => s === 'complete' || s === 'timed_out')
   if (children.includes('errored')) return type === 'try_catch' && finished ? 'complete' : 'errored'
   if (finished) return 'complete'
