@@ -274,10 +274,10 @@ importers:
         version: 1.7.29(9d965f4fdf0a8e98445f50fd74694d61)
       '@hono/node-server':
         specifier: ^2.1.8
-        version: 2.1.8(hono@4.13.19)
+        version: 2.1.8(hono@5.0.3)
       '@hono/zod-validator':
         specifier: ^0.9.1
-        version: 0.9.1(hono@4.13.19)(zod@4.6.7)
+        version: 0.9.1(hono@5.0.3)(zod@4.6.7)
       '@opentelemetry/api':
         specifier: ^1.9.1
         version: 1.9.1
@@ -291,11 +291,11 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261024.1)(@electric-sql/pglite@0.5.11)(@opentelemetry/api@1.9.1)(@types/better-sqlite3@9.6.0)(@types/pg@8.23.1)(better-sqlite3@13.2.0)(kysely@0.29.5)(pg@8.23.1)
       hono:
-        specifier: ^4.13.19
-        version: 4.13.19
+        specifier: ^5.0.3
+        version: 5.0.3
       hono-rate-limiter:
         specifier: ^0.5.4
-        version: 0.5.4(hono@4.13.19)(unstorage@1.17.6(aws4fetch@1.0.20)(idb-keyval@6.3.0))
+        version: 0.5.4(hono@5.0.3)(unstorage@1.17.6(aws4fetch@1.0.20)(idb-keyval@6.3.0))
       nanoid:
         specifier: ^6.0.2
         version: 6.0.2
@@ -6041,9 +6041,9 @@ packages:
       unstorage:
         optional: true
 
-  hono@4.13.19:
-    resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+    engines: {node: '>=22.12.0'}
 
   hookable@5.5.3:
     resolution: {integrity: sha512-Yc+BQe8SvoXH1643Qez1zqLRmbA5rCL+sSmk6TVos0LWVfNIB7PGncdlId77WzLGSIB5KaWgTaNTs2lNVEI6VQ==}
@@ -9064,13 +9064,13 @@ snapshots:
 
   '@hexagon/base64@1.1.28': {}
 
-  '@hono/node-server@2.1.8(hono@4.13.19)':
+  '@hono/node-server@2.1.8(hono@5.0.3)':
     dependencies:
-      hono: 4.13.19
+      hono: 5.0.3
 
-  '@hono/zod-validator@0.9.1(hono@4.13.19)(zod@4.6.7)':
+  '@hono/zod-validator@0.9.1(hono@5.0.3)(zod@4.6.7)':
     dependencies:
-      hono: 4.13.19
+      hono: 5.0.3
       zod: 4.6.7
 
   '@hookform/resolvers@5.9.2(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.90.0(@types/react@19.3.0)(react@19.3.1))(zod@4.6.7)':
@@ -12723,13 +12723,13 @@ snapshots:
     dependencies:
       '@types/hast': 3.0.4
 
-  hono-rate-limiter@0.5.4(hono@4.13.19)(unstorage@1.17.6(aws4fetch@1.0.20)(idb-keyval@6.3.0)):
+  hono-rate-limiter@0.5.4(hono@5.0.3)(unstorage@1.17.6(aws4fetch@1.0.20)(idb-keyval@6.3.0)):
     dependencies:
-      hono: 4.13.19
+      hono: 5.0.3
     optionalDependencies:
       unstorage: 1.17.6(aws4fetch@1.0.20)(idb-keyval@6.3.0)
 
-  hono@4.13.19: {}
+  hono@5.0.3: {}
 
   hookable@5.5.3: {}
 
