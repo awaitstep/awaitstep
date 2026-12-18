@@ -73,7 +73,13 @@ not know these rules, so they are yours to keep:
   loop's body, or from only some paths of a `branch` or `try_catch`, and also
   joined from elsewhere would run after the container instead: "… is connected
   inside … but would run after it instead". Connect it to one node inside the
-  container, or to the container's `then`.
+  container, or to the container's `then`. A node an inner branch's arms meet
+  at that an outer arm also leads to counts as joined from elsewhere: it runs
+  after the outer branch, so every path through that branch must reach it. A
+  node every way through a nested block meets at, and only those ways lead
+  to, is fine: it runs right after that block, inside the same arm. Any other
+  node that only one arm of a `parallel` leads to is refused: after the
+  parallel it would wait for the other arms and run even when its arm failed.
 - **The size limits** in `references/ir.md`: containers 50 deep, each rejoin in
   a row counting as a level.
 

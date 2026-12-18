@@ -169,12 +169,14 @@ Labels are not decoration:
 An arm may lead into a chain of single-entry nodes. It may not lead straight
 into a node that another path also reaches: put a step inside the arm first.
 
-A node an arm's chain stops at (a join, or a node after a fan-out) runs after
-the outermost container. So inside a loop's body every node must stay in the
-chain, and elsewhere such a node must be reached by every way through that
-container: every branch arm (with an else arm), both try and catch. Otherwise
-it is refused. Continue after a nested block through its `then` edge. The arms
-of a top-level parallel or try/catch may meet at a node, which runs after it.
+A node every way through a block meets at (every branch arm, with an else arm
+or the branch's `then` leading there too; both of a wait's; try and catch;
+any of a parallel's arms), and that only those ways lead to, runs right after
+that block, in the arm or loop body the block sits in, as if its `then` led
+there. Any other node an arm's chain stops at (a join, or a node after a
+fan-out) runs after the outermost container. So inside a loop's body it is
+refused, and elsewhere it must be reached by every way through that
+container, and not by one arm of a parallel alone. Otherwise it is refused.
 
 A workflow or function has at most 300 nodes and 1,000 connections, and its organization's node limit (100 unless the install or the plan sets another) is usually lower: a save over it is refused, naming the limit. Containers nest at most 50 deep; one inside 50 others is refused. The nodes after a rejoin run in a function each path calls, so each rejoin in a row counts as a level. An inline step declares at most 500 names at its top level, and a workflow's inline steps 5,000 in all. Code generation stops once one node's code passes 5 MB, or everything it writes (each node's module included) passes 25 MB (`This workflow generates too much code (over 5 MB for one node, or 25 MB in all). …`), on Check, a deploy or a source read.
 
