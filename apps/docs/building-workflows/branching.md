@@ -60,14 +60,21 @@ if (Get_user.plan === 'paid') {
 You can connect several arms to one downstream node. The node runs at the end of each arm: the generated code writes it once, as a function every arm calls, so it runs after whichever arm ran.
 
 ```typescript
-if (Get_user.plan === 'paid') {
-  const Charge_card = await flow.step(/* Charge card (a) */)
-  const Notify = await flow.step(/* Notify (m) */)
-} else {
-  const Send_reminder = await flow.step(/* Send reminder (b) */)
+const $$join_Notify = async () => {
   const Notify = await flow.step(/* Notify (m) */)
 }
+if (Get_user.plan === 'paid') {
+  const Charge_card = await flow.step(/* Charge card (a) */)
+  await $$join_Notify()
+} else {
+  const Send_reminder = await flow.step(/* Send reminder (b) */)
+  await $$join_Notify()
+}
 ```
+
+When another path leads to that node too, such as an arm of a branch around this one, it runs after the outer branch instead, once, so every path that leads to it runs it. Check accepts this only when every path through the outer branch reaches the node. Otherwise the node would also run on paths that don't lead to it.
+
+A branch with no else path, whose `then` leads to the node its paths meet at, works the same way. The node runs right after the branch, where the branch sits, including inside a loop or another block's path.
 
 Only one arm runs each time the node is reached. A Branch inside a Loop runs once per iteration.
 

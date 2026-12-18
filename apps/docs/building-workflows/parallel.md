@@ -22,7 +22,11 @@ With no connections the canvas shows an error. With one connection it warns you 
 
 A path cannot lead straight into a step that another path, or something outside the block, also reaches. That is refused when you save.
 
-At the top level, paths may meet again at a step, which then runs after the Parallel. Inside a loop they may not: that step would run once, after the loop, so Check refuses it. Inside one path of a branch or a try/catch it is refused too, as the step would run whichever way the run went. Connect it to the Parallel's `then` connection instead.
+Paths may meet again at a step, which then runs after the Parallel, where the Parallel itself sits: at the top level, on every pass of a loop, or inside one path of a branch, a try/catch or another Parallel.
+
+The same holds for a block inside one of a Parallel's paths. Say a try/catch's try and catch paths both lead to a step: that step runs right after the try/catch, in the same path, before the Parallel ends. If that path failed before reaching it, it doesn't run.
+
+A step that only one of a Parallel's paths leads to, but that can't run right after a block in that path, is refused when you save. For example, the try/catch also has a `then` that leads somewhere else, or the step comes after two steps that one step leads to. Written after the Parallel, it would wait for the other paths and run even when its own path failed. Connect it so it follows one node, or to the `then` of the block whose paths it joins.
 
 ### Generated code
 
