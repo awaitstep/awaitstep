@@ -51,6 +51,7 @@ import { Route as AuthedOrgSettingsConnectionsRouteImport } from './routes/_auth
 import { Route as AuthedOrgSettingsGeneralRouteImport } from './routes/_authed/$org.settings.general'
 import { Route as AuthedOrgSettingsMembersRouteImport } from './routes/_authed/$org.settings.members'
 import { Route as AuthedOrglessAccountIndexRouteImport } from './routes/_authed/_orgless.account.index'
+import { Route as AuthedOrglessAccountAppsRouteImport } from './routes/_authed/_orgless.account.apps'
 import { Route as AuthedOrglessAccountProfileRouteImport } from './routes/_authed/_orgless.account.profile'
 import { Route as AuthedOrglessAccountSessionsRouteImport } from './routes/_authed/_orgless.account.sessions'
 import { Route as AuthedOrglessExtSplatRouteImport } from './routes/_authed/_orgless.ext.$'
@@ -301,6 +302,12 @@ const AuthedOrglessAccountIndexRoute =
     path: '/account/',
     getParentRoute: () => AuthedOrglessRoute,
   } as any)
+const AuthedOrglessAccountAppsRoute =
+  AuthedOrglessAccountAppsRouteImport.update({
+    id: '/account/apps',
+    path: '/account/apps',
+    getParentRoute: () => AuthedOrglessRoute,
+  } as any)
 const AuthedOrglessAccountProfileRoute =
   AuthedOrglessAccountProfileRouteImport.update({
     id: '/account/profile',
@@ -511,6 +518,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/account/apps': typeof AuthedOrglessAccountAppsRoute
   '/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/account/sessions': typeof AuthedOrglessAccountSessionsRoute
   '/ext/$': typeof AuthedOrglessExtSplatRoute
@@ -578,6 +586,7 @@ export interface FileRoutesByTo {
   '/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/account/apps': typeof AuthedOrglessAccountAppsRoute
   '/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/account/sessions': typeof AuthedOrglessAccountSessionsRoute
   '/ext/$': typeof AuthedOrglessExtSplatRoute
@@ -650,6 +659,7 @@ export interface FileRoutesById {
   '/_authed/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/_authed/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/_authed/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/_authed/_orgless/account/apps': typeof AuthedOrglessAccountAppsRoute
   '/_authed/_orgless/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/_authed/_orgless/account/sessions': typeof AuthedOrglessAccountSessionsRoute
   '/_authed/_orgless/ext/$': typeof AuthedOrglessExtSplatRoute
@@ -723,6 +733,7 @@ export interface FileRouteTypes {
     | '/$org/settings/connections'
     | '/$org/settings/general'
     | '/$org/settings/members'
+    | '/account/apps'
     | '/account/profile'
     | '/account/sessions'
     | '/ext/$'
@@ -790,6 +801,7 @@ export interface FileRouteTypes {
     | '/$org/settings/connections'
     | '/$org/settings/general'
     | '/$org/settings/members'
+    | '/account/apps'
     | '/account/profile'
     | '/account/sessions'
     | '/ext/$'
@@ -861,6 +873,7 @@ export interface FileRouteTypes {
     | '/_authed/$org/settings/connections'
     | '/_authed/$org/settings/general'
     | '/_authed/$org/settings/members'
+    | '/_authed/_orgless/account/apps'
     | '/_authed/_orgless/account/profile'
     | '/_authed/_orgless/account/sessions'
     | '/_authed/_orgless/ext/$'
@@ -1199,6 +1212,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account/'
       preLoaderRoute: typeof AuthedOrglessAccountIndexRouteImport
+      parentRoute: typeof AuthedOrglessRoute
+    }
+    '/_authed/_orgless/account/apps': {
+      id: '/_authed/_orgless/account/apps'
+      path: '/account/apps'
+      fullPath: '/account/apps'
+      preLoaderRoute: typeof AuthedOrglessAccountAppsRouteImport
       parentRoute: typeof AuthedOrglessRoute
     }
     '/_authed/_orgless/account/profile': {
@@ -1589,6 +1609,7 @@ const AuthedOrgRouteWithChildren = AuthedOrgRoute._addFileChildren(
 
 interface AuthedOrglessRouteChildren {
   AuthedOrglessApiPlaygroundRoute: typeof AuthedOrglessApiPlaygroundRoute
+  AuthedOrglessAccountAppsRoute: typeof AuthedOrglessAccountAppsRoute
   AuthedOrglessAccountProfileRoute: typeof AuthedOrglessAccountProfileRoute
   AuthedOrglessAccountSessionsRoute: typeof AuthedOrglessAccountSessionsRoute
   AuthedOrglessExtSplatRoute: typeof AuthedOrglessExtSplatRoute
@@ -1597,6 +1618,7 @@ interface AuthedOrglessRouteChildren {
 
 const AuthedOrglessRouteChildren: AuthedOrglessRouteChildren = {
   AuthedOrglessApiPlaygroundRoute: AuthedOrglessApiPlaygroundRoute,
+  AuthedOrglessAccountAppsRoute: AuthedOrglessAccountAppsRoute,
   AuthedOrglessAccountProfileRoute: AuthedOrglessAccountProfileRoute,
   AuthedOrglessAccountSessionsRoute: AuthedOrglessAccountSessionsRoute,
   AuthedOrglessExtSplatRoute: AuthedOrglessExtSplatRoute,
