@@ -2,7 +2,25 @@ import { listPlaces, listWorkspaces, whoami } from './account.js'
 import { deployWorkflow, listDeployTargets } from './deploy.js'
 import { getNode, listNodes } from './nodes.js'
 import { getRun, getRunStep, getRunSteps, listRuns, runWorkflow } from './runs.js'
+import {
+  checkLibraryItem,
+  createLibraryItem,
+  deleteLibraryFile,
+  deleteLibraryItem,
+  getLibraryItem,
+  listLibrary,
+  publishLibraryItem,
+  readLibraryFile,
+  writeLibraryFile,
+} from './library.js'
 import { listSkills, readSkill, readSkillFile } from './skills.js'
+import {
+  deleteVariable,
+  listVariables,
+  listWorkflowVariables,
+  setVariable,
+  useSharedVariables,
+} from './variables.js'
 import {
   checkWorkflow,
   createWorkflow,
@@ -29,6 +47,20 @@ export const MCP_TOOLS: readonly McpTool[] = [
   createWorkflow,
   saveWorkflow,
   checkWorkflow,
+  listVariables,
+  listWorkflowVariables,
+  useSharedVariables,
+  setVariable,
+  deleteVariable,
+  listLibrary,
+  getLibraryItem,
+  readLibraryFile,
+  checkLibraryItem,
+  createLibraryItem,
+  writeLibraryFile,
+  publishLibraryItem,
+  deleteLibraryFile,
+  deleteLibraryItem,
   listDeployTargets,
   deployWorkflow,
   runWorkflow,
