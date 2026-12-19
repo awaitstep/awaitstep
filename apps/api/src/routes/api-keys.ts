@@ -25,12 +25,14 @@ import type {
   ApiKeyScopeTarget,
   ApiKeyTarget,
   CreateApiKeyData,
+  RevokedApiKey,
 } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
 import { addressedLevel, levelCan } from '../middleware/level.js'
 import { recordAudit, type AuditRecord } from '../lib/audit.js'
+import { notify } from '../lib/notify.js'
 import type { AppEnv } from '../types.js'
 
 // Multi-scope API keys. Session-only, addressed at the HOME level they are
@@ -103,6 +105,53 @@ function auditPlace(
     projectId: c.get('projectId'),
     workspaceId: level === 'workspace' ? c.get('workspaceId') : null,
   }
+}
+
+/** The addressed place's name: the one a slice revoke takes the key out of. */
+function placeName(c: Context<AppEnv>, level: KeyLevel): string | undefined {
+  if (level === 'workspace') return c.get('workspace')?.name ?? c.get('workspaceName')
+  return level === 'project' ? c.get('projectName') : undefined
+}
+
+/**
+ * After a revoke from a keys page: logs it, as an agent app's when it was one,
+ * and tells whoever connected that app. A revoke that left the key live
+ * elsewhere (one place's slice) says so in the log. `notify` never tells the
+ * person who did it, so revoking your own app sends nothing.
+ */
+async function keyRevoked(c: Context<AppEnv>, revoked: RevokedApiKey, level: KeyLevel) {
+  await apiKeyRevoked(c.get('db'), {
+    organizationId: c.get('organizationId'),
+    keyId: revoked.id,
+    keyHash: revoked.keyHash,
+  })
+  const agentApp = revoked.source === 'oauth'
+  const place = placeName(c, level)
+  const sliceOnly = revoked.revokedAt === null && place !== undefined
+  await recordAudit(c, {
+    event: agentApp ? 'agent_app.revoke' : 'api_key.revoke',
+    facts: {
+      name: revoked.name,
+      ...(sliceOnly && { place }),
+      ...(agentApp && { reason: 'Disconnected from API keys' }),
+    },
+    ...auditPlace(c, level),
+  })
+  if (!agentApp) return
+  const where = auditPlace(c, level)
+  await notify(c, {
+    event: 'agent_app.disconnected',
+    organizationId: c.get('organizationId'),
+    ...where,
+    // One note per place it was cut off from: a second place's revoke is news too.
+    groupKey: `agent_app.disconnected:${revoked.id}:${where.workspaceId ?? where.projectId ?? 'org'}`,
+    meta: {
+      person: c.get('user')?.name ?? undefined,
+      name: revoked.name,
+      ...(level === 'workspace' && { workspace: place }),
+    },
+    recipients: { users: [revoked.createdBy] },
+  })
 }
 
 export const apiKeys = new Hono<AppEnv>()
@@ -369,7 +418,8 @@ apiKeys.post(
     // Never shown, never usable as a key: the grant is reached by id from a token.
     const rawKey = `ask_${nanoid(SECRET_LENGTH)}`
     const minting = await keyDataFor(c, body, {
-      name: `${body.clientName ?? body.clientId} (agent app)`,
+      // The app's own name: the keys tables mark it as an agent app beside it.
+      name: body.clientName ?? body.clientId,
       expiresAt: new Date(Date.now() + AGENT_GRANT_LIFETIME_MS).toISOString(),
       rawKey,
       oauth: { clientId: body.clientId, sessionId: session.id },
@@ -422,16 +472,7 @@ apiKeys.delete('/:id', async (c) => {
   if (!can.allowed) return c.json({ error: can.reason ?? 'Forbidden' }, 403)
   const revoked = await c.get('db').revokeApiKey(c.req.param('id'), targetOf(c, level))
   if (!revoked) return c.json({ error: 'Not found' }, 404)
-  await apiKeyRevoked(c.get('db'), {
-    organizationId: c.get('organizationId'),
-    keyId: revoked.id,
-    keyHash: revoked.keyHash,
-  })
-  await recordAudit(c, {
-    event: 'api_key.revoke',
-    facts: { name: revoked.name },
-    ...auditPlace(c, level),
-  })
+  await keyRevoked(c, revoked, level)
   return c.json(keyRecord(revoked, { withSuffix: true }))
 })
 
@@ -454,15 +495,6 @@ apiKeys.delete('/:id/scope', async (c) => {
       : { level, keyId: c.req.param('id'), projectId: c.get('projectId') }
   const revoked = await c.get('db').revokeApiKeyScope(target)
   if (!revoked) return c.json({ error: 'Not found' }, 404)
-  await apiKeyRevoked(c.get('db'), {
-    organizationId: c.get('organizationId'),
-    keyId: revoked.id,
-    keyHash: revoked.keyHash,
-  })
-  await recordAudit(c, {
-    event: 'api_key.revoke',
-    facts: { name: revoked.name },
-    ...auditPlace(c, level),
-  })
+  await keyRevoked(c, revoked, level)
   return c.json(keyRecord(revoked, { withSuffix: true }))
 })

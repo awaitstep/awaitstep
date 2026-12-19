@@ -2,6 +2,7 @@ import type { NoticesToClear } from './adapters/notice-clearing.js'
 import type { AccountPageReads } from './account-page-types.js'
 import type { ItemPageReads } from './item-page-types.js'
 import type { KeyListReads } from './key-list-types.js'
+import type { ConnectedAppReads } from './connected-app-types.js'
 import type { MemberListReads } from './member-list-types.js'
 import type { OrgHomeReads } from './org-home-types.js'
 import type { PickerReads } from './picker-types.js'
@@ -303,6 +304,7 @@ export interface ResolvedEnvVar {
 export interface DatabaseAdapter
   extends
     AccountPageReads,
+    ConnectedAppReads,
     ItemPageReads,
     KeyListReads,
     MemberListReads,

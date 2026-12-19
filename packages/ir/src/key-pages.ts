@@ -5,6 +5,8 @@ export interface KeyTableRow {
   id: string
   level: KeyLevel
   name: string
+  /** 'oauth': an agent app someone connected, not a key with a secret. */
+  source: 'key' | 'oauth'
   keyPrefix: string
   /** The secret's last four characters, for whoever manages keys there. */
   keySuffix?: string

@@ -300,6 +300,8 @@ import { AccountPagesAdapter } from './account-pages.js'
 import type { AccountPageReads } from '../account-page-types.js'
 import { MemberListsAdapter } from './member-lists.js'
 import { KeyListsAdapter } from './key-lists.js'
+import { ConnectedAppsAdapter } from './connected-apps.js'
+import type { ConnectedAppRevoked, ConnectedAppRow } from '../connected-app-types.js'
 import type { MemberListReads } from '../member-list-types.js'
 import type { KeyListOf, KeyListPage, KeyListQuery } from '../key-list-types.js'
 import type { HomeProjectRow, HomeProjectsQuery } from '../org-home-types.js'
@@ -388,6 +390,8 @@ export interface SchemaRef {
   oauthAccessToken?: unknown
   oauthRefreshToken?: unknown
   oauthClientAssertion?: unknown
+  /** Agent apps, for their names on each person's Connected apps list. */
+  oauthClient?: unknown
   twoFactor?: unknown
   passkey?: unknown
   invitation?: unknown
@@ -466,6 +470,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _itemDeploy: ItemDeployAdapter
   private _orgHome: OrgHomeAdapter
   private _keyLists: KeyListsAdapter
+  private _connectedApps: ConnectedAppsAdapter
   private _accountPages: AccountPagesAdapter
   private _memberLists: MemberListsAdapter
   private _pickers: PickersAdapter
@@ -748,6 +753,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     }
     this._apiKeys = new ApiKeysAdapter(db, keyTables, this._dialect, roles)
     this._keyLists = new KeyListsAdapter(db, keyTables, this._dialect)
+    this._connectedApps = new ConnectedAppsAdapter(
+      db,
+      { ...keyTables, organization: schema.organization, oauthClient: schema.oauthClient },
+      this._dialect,
+      roles,
+    )
     this._memberLists = new MemberListsAdapter(db, tables, this._dialect)
     this._envVars = new EnvVarsAdapter(
       db,
@@ -1137,6 +1148,21 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   listKeyRows(of: KeyListOf, query: KeyListQuery): Promise<KeyListPage> {
     return this._keyLists.list(of, query)
+  }
+  listConnectedApps(
+    userId: string,
+    now: string,
+    keepExpiredMs: number,
+  ): Promise<ConnectedAppRow[]> {
+    return this._connectedApps.list(userId, now, keepExpiredMs)
+  }
+  revokeConnectedApps(
+    userId: string,
+    id: string | null,
+    now: string,
+    keepExpiredMs: number,
+  ): Promise<ConnectedAppRevoked[]> {
+    return this._connectedApps.revoke(userId, id, now, keepExpiredMs)
   }
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
     return this._pickers.switcherProjects(organizationId, viewerId)

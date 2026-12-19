@@ -115,7 +115,12 @@ const keyRecordOf = (k: ApiKey): ApiKeyRecord => ({
   revokedAt: k.revokedAt,
   createdAt: k.createdAt,
 })
-const revokedKeyOf = (k: ApiKey): RevokedApiKey => ({ ...keyRecordOf(k), keyHash: k.keyHash })
+const revokedKeyOf = (k: ApiKey): RevokedApiKey => ({
+  ...keyRecordOf(k),
+  keyHash: k.keyHash,
+  createdBy: k.createdBy,
+  source: k.source,
+})
 const toKeyListItem = (k: ApiKey): ApiKeyListItem => ({
   ...keyRecordOf(k),
   createdByName: null,
@@ -2984,6 +2989,13 @@ const mockDb: DatabaseAdapter = {
     if (!grant || grant.revokedAt || grant.source !== 'oauth' || grant.oauthClientId !== clientId)
       return null
     return keyAuthOf(grant)
+  },
+  // Connected apps are read through the real statement (sqlite-app tests); the mock has none.
+  async listConnectedApps() {
+    return []
+  },
+  async revokeConnectedApps() {
+    return []
   },
   async keyPlaces(organizationId, projectIds, workspaceIds) {
     const projects = projectIds
