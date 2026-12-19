@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
+import { cn } from '../../../lib/utils'
 import { SegmentedFilter, type FilterOption } from '../../ui/segmented-filter'
 import type {
   KeyAction,
@@ -74,34 +75,12 @@ export function PermissionGrid({ level, value, onChange, note }: PermissionGridP
         />
       </div>
       <div className="overflow-x-auto rounded border border-border">
-        <table aria-labelledby={headingId} className="w-full min-w-[480px] border-collapse">
-          <thead>
-            <tr className="text-xs font-medium text-muted-foreground">
-              <th scope="col" className="sticky left-0 bg-card px-3.5 py-2.5 text-left font-medium">
-                Resource
-              </th>
-              {KEY_ACTIONS.map((action) => (
-                <th
-                  key={action}
-                  scope="col"
-                  className="bg-card px-2 py-2.5 text-center font-medium"
-                >
-                  {KEY_ACTION_LABEL[action]}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {KEY_CATALOG[level].map((resource) => (
-              <GridRow
-                key={resource.id}
-                resource={resource}
-                value={value}
-                onToggle={handleToggle}
-              />
-            ))}
-          </tbody>
-        </table>
+        <PermissionTable
+          labelledBy={headingId}
+          level={level}
+          value={value}
+          onToggle={handleToggle}
+        />
       </div>
       {note && (
         <p className="flex items-start gap-2 text-2xs leading-relaxed text-muted-foreground">
@@ -113,25 +92,94 @@ export function PermissionGrid({ level, value, onChange, note }: PermissionGridP
   )
 }
 
+interface PermissionTableProps {
+  /** The id of the element naming the table. */
+  labelledBy: string
+  level: KeyLevel
+  value: KeyPermissions
+  onToggle: (resource: KeyResource, action: KeyAction) => void
+  /** The most that may be ticked; cells above it show but can't be ticked. */
+  ceiling?: KeyPermissions
+  /** Without the hints and minimum width, to fit a narrow column. */
+  compact?: boolean
+}
+
+/** The resource × action table alone, for callers that draw their own presets. */
+export function PermissionTable({
+  labelledBy,
+  level,
+  value,
+  onToggle,
+  ceiling,
+  compact = false,
+}: PermissionTableProps) {
+  return (
+    <table
+      aria-labelledby={labelledBy}
+      className={cn('w-full border-collapse', !compact && 'min-w-[480px]')}
+    >
+      <thead>
+        <tr className="text-xs font-medium text-muted-foreground">
+          <th scope="col" className="sticky left-0 bg-card px-3.5 py-2.5 text-left font-medium">
+            Resource
+          </th>
+          {KEY_ACTIONS.map((action) => (
+            <th
+              key={action}
+              scope="col"
+              className={cn(
+                'bg-card py-2.5 text-center font-medium',
+                compact ? 'w-12 px-0' : 'px-2',
+              )}
+            >
+              {KEY_ACTION_LABEL[action]}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {KEY_CATALOG[level].map((resource) => (
+          <GridRow
+            key={resource.id}
+            resource={resource}
+            value={value}
+            onToggle={onToggle}
+            ceiling={ceiling}
+            compact={compact}
+          />
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 interface GridRowProps {
   resource: CatalogResource
   value: KeyPermissions
   onToggle: (resource: KeyResource, action: KeyAction) => void
+  ceiling?: KeyPermissions
+  compact: boolean
 }
 
-function GridRow({ resource, value, onToggle }: GridRowProps) {
+function GridRow({ resource, value, onToggle, ceiling, compact }: GridRowProps) {
   return (
     <tr className="border-t border-border">
       <th scope="row" className="sticky left-0 bg-card px-3.5 py-2 text-left font-normal">
         <span className="flex flex-col">
           <span className="text-xs font-medium text-foreground">{resource.label}</span>
-          <span className="text-2xs text-muted-foreground">{resource.hint}</span>
+          {!compact && <span className="text-2xs text-muted-foreground">{resource.hint}</span>}
         </span>
       </th>
       {KEY_ACTIONS.map((action) => (
         <td key={action} className="px-2 py-2 text-center">
           {resource.actions.includes(action) ? (
-            <GridCell resource={resource} action={action} value={value} onToggle={onToggle} />
+            <GridCell
+              resource={resource}
+              action={action}
+              value={value}
+              onToggle={onToggle}
+              capped={!!ceiling && !hasGrant(ceiling, resource.id, action)}
+            />
           ) : (
             <span aria-hidden="true" className="text-muted-foreground/50">
               ·
@@ -148,9 +196,11 @@ interface GridCellProps {
   action: KeyAction
   value: KeyPermissions
   onToggle: (resource: KeyResource, action: KeyAction) => void
+  /** Above the ceiling: shown, never tickable. */
+  capped: boolean
 }
 
-function GridCell({ resource, action, value, onToggle }: GridCellProps) {
+function GridCell({ resource, action, value, onToggle, capped }: GridCellProps) {
   function handleChange() {
     onToggle(resource.id, action)
   }
@@ -158,10 +208,11 @@ function GridCell({ resource, action, value, onToggle }: GridCellProps) {
   return (
     <input
       type="checkbox"
-      checked={hasGrant(value, resource.id, action)}
+      checked={!capped && hasGrant(value, resource.id, action)}
       onChange={handleChange}
-      aria-label={`${resource.label}: ${KEY_ACTION_LABEL[action]}`}
-      className="size-4 cursor-pointer align-middle accent-primary-ink"
+      disabled={capped}
+      aria-label={`${resource.label}: ${KEY_ACTION_LABEL[action]}${capped ? ' (not your role)' : ''}`}
+      className="size-4 cursor-pointer align-middle accent-primary-ink disabled:cursor-not-allowed disabled:opacity-30"
     />
   )
 }

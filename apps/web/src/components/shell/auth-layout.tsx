@@ -8,13 +8,17 @@ export interface FooterLink {
 }
 
 interface AuthLayoutProps {
-  /** Docs, Status, Privacy. */
-  footerLinks: FooterLink[]
+  /** Docs, Status, Privacy. Leave out for no footer. */
+  footerLinks?: FooterLink[]
+  /** The logo and name at the header's left. On by default. */
+  brand?: boolean
   /**
    * On wide screens, gives half the page to a quiet dotted panel (the
    * marketing site's page-head pattern): for sign-in.
    */
   scene?: boolean
+  /** At the header's right, e.g. who is signed in and a way to switch. */
+  account?: ReactNode
   /** One `AuthCard`. */
   children: ReactNode
 }
@@ -38,21 +42,36 @@ function ScenePanel() {
 }
 
 /** The frame for screens before the dashboard: sign-in, invites, choosing an org. */
-export function AuthLayout({ footerLinks, scene, children }: AuthLayoutProps) {
+export function AuthLayout({
+  footerLinks = [],
+  brand = true,
+  scene,
+  account,
+  children,
+}: AuthLayoutProps) {
   const column = (
     <div className="flex min-h-svh flex-col">
-      <header className="flex items-center gap-2.5 px-7 py-5 text-sm font-semibold">
-        <Logo className="h-5 w-auto" />
-        AwaitStep
-      </header>
+      {(brand || account) && (
+        <header className="flex items-center gap-2.5 px-7 py-5 text-sm font-semibold">
+          {brand && (
+            <>
+              <Logo className="h-5 w-auto" />
+              AwaitStep
+            </>
+          )}
+          {account && <div className="ml-auto text-xs font-normal">{account}</div>}
+        </header>
+      )}
       <main className="flex flex-1 items-center justify-center px-4 pb-16 pt-6">{children}</main>
-      <footer className="flex flex-wrap justify-center gap-4.5 p-4.5 text-2xs text-muted-foreground">
-        {footerLinks.map((link) => (
-          <ShellLink key={link.href} href={link.href} className="hover:text-foreground">
-            {link.label}
-          </ShellLink>
-        ))}
-      </footer>
+      {footerLinks.length > 0 && (
+        <footer className="flex flex-wrap justify-center gap-4.5 p-4.5 text-2xs text-muted-foreground">
+          {footerLinks.map((link) => (
+            <ShellLink key={link.href} href={link.href} className="hover:text-foreground">
+              {link.label}
+            </ShellLink>
+          ))}
+        </footer>
+      )}
     </div>
   )
   if (!scene) return <div className="bg-background text-foreground">{column}</div>

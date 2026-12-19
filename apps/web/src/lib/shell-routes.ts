@@ -11,6 +11,7 @@ export const OWN_SHELL_ROUTE_PREFIXES: readonly string[] = [
   '/_authed/_orgless',
   '/_authed/dashboard',
   '/_authed/welcome',
+  '/_authed/oauth',
 ]
 
 function hasOwnShell(routeId: string): boolean {
