@@ -393,6 +393,13 @@ export {
   type KeyPermissions,
   type KeyPreset,
   type KeyResource,
+  agentGrantCeiling,
+  capToCeiling,
+  matchCappedPreset,
+  cappedPresets,
+  grantsAboveCeiling,
+  type GrantCeiling,
+  type GrantRoles,
 } from './key-permissions.js'
 export {
   ACCESS_REASONS,
