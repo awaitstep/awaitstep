@@ -403,6 +403,14 @@ describe.each([
           createdBy: 'u-cleo',
           expiresAt: '2026-11-01T00:00:00.000Z',
         }),
+        // An agent app's grant ends on its own; the person approves again, nobody renews it.
+        apiKey({
+          id: 'k-agent',
+          organizationId: 'org-acme',
+          expiresAt: '2026-11-02T12:00:00.000Z',
+          source: 'oauth',
+          oauthClientId: 'https://agent.example/client.json',
+        }),
       ])
       await h.db
         .insert(h.schema.apiKeyWorkspaces)

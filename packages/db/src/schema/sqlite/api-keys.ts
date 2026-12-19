@@ -43,8 +43,17 @@ export const apiKeys = sqliteTable(
     // stamped too), so request-time auth need only read this and the set.
     revokedAt: text('revoked_at'),
     createdAt: text('created_at').notNull(),
+    // 'oauth': a grant an agent app got by signing someone in (MCP). It has
+    // no usable secret; the app's access token names it by id.
+    source: text('source').$type<'key' | 'oauth'>().notNull().default('key'),
+    oauthClientId: text('oauth_client_id'),
+    // The session that approved it, until its first token is issued: while
+    // set, that session's authorization uses this grant; after, it asks again.
+    oauthSessionId: text('oauth_session_id'),
   },
   (table) => [
+    index('idx_api_keys_oauth_session').on(table.oauthSessionId),
+    index('idx_api_keys_oauth_client').on(table.oauthClientId, table.createdBy),
     index('idx_api_keys_organization_id').on(table.organizationId),
     index('idx_api_keys_parent_key_id').on(table.parentKeyId),
   ],

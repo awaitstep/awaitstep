@@ -9,6 +9,16 @@ export {
   member,
   invitation,
 } from './auth.js'
+export {
+  jwks,
+  oauthClient,
+  oauthResource,
+  oauthClientResource,
+  oauthRefreshToken,
+  oauthAccessToken,
+  oauthConsent,
+  oauthClientAssertion,
+} from './oauth.js'
 export { workflows } from './workflows.js'
 export { workflowVersions } from './versions.js'
 export {

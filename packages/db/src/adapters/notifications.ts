@@ -296,6 +296,8 @@ export class NotificationsAdapter {
       .where(
         and(
           isNull(k.revokedAt),
+          // Keys only: an agent app's grant runs out by design, and the app asks again.
+          eq(k.source, 'key'),
           sql`${k.expiresAt} > ${check.now}`,
           sql`${k.expiresAt} <= ${check.warnBefore}`,
           // Still in the key's organization: an org-level place admits any member.

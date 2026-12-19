@@ -93,6 +93,8 @@ export type {
   InvitationWording,
   ResentInvitation,
   RemovedMember,
+  LiveOAuthGrant,
+  PendingOAuthGrant,
   RevokedApiKey,
   ApiKeyProjectScope,
   ApiKeyWorkspaceScope,
@@ -402,6 +404,7 @@ export type {
 export type { HomeProjectRow, HomeProjectsQuery, OrgHomeReads } from './org-home-types.js'
 export type {
   FacesRow,
+  ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
   MoveOrgRow,
