@@ -32,9 +32,17 @@ export function runStreamAccess(auth: Auth, accepts?: AcceptedAuth) {
   })
   gate.use('*', async (c, next) => {
     const { caller } = (c as unknown as Context<GateEnv>).env
+    const policy = caller.get('policy')
     c.set('db', caller.get('db'))
-    c.set('policy', caller.get('policy'))
+    c.set('policy', policy)
     c.set('clientIp', caller.get('clientIp'))
+    // An agent app's token is read as the request's was.
+    c.set('oauthTokens', caller.get('oauthTokens'))
+    // Read again, not carried over: a feature switched off ends open streams too.
+    const startup = caller.get('startupDisabledFeatures')
+    const since = await policy.disabledFeatures()
+    c.set('startupDisabledFeatures', startup)
+    c.set('disabledFeatures', since.length === 0 ? startup : new Set([...startup, ...since]))
     await next()
   })
   gate.use('*', createAuthMiddleware(auth, accepts, { recheck: true }))

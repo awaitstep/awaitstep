@@ -1,9 +1,13 @@
 import { betterAuth } from 'better-auth'
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { setSessionCookie } from 'better-auth/cookies'
-import { magicLink, organization, twoFactor } from 'better-auth/plugins'
+import { jwt, magicLink, organization, twoFactor } from 'better-auth/plugins'
 import { passkey } from '@better-auth/passkey'
+import { mcp } from '@better-auth/mcp'
+import { cimd } from '@better-auth/cimd'
+import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider'
 import { CLIENT_IP_HEADER } from '../lib/client-ip.js'
+import { AGENT_ACCESS_TOKEN_SECONDS, AGENT_GRANT_LIFETIME_MS } from '../lib/agent-grants.js'
 import { orgSlugProblem } from '../lib/slugs.js'
 import {
   describeUserAgent,
@@ -57,8 +61,70 @@ import {
 
 export { CONFIRM_FIRST, PASSKEY_NAME_MAX } from './second-step-paths.js'
 
+/** The access-token claim naming the grant (an `oauth` key row) a token acts as. */
+export const GRANT_CLAIM = 'awaitstep_grant'
+
+export const DPOP_UNSUPPORTED = 'Tokens bound to a key (DPoP) aren’t supported; use bearer tokens'
+
+/** The token endpoint's answer for a grant revoked or run out: the app signs in again. */
+export const GRANT_ENDED = 'This app’s access ended; connect it again'
+
+export const NO_PENDING_GRANT = 'Choose what the app may do on the consent page first'
+
+/**
+ * The sign-in server's paths no HTTP caller may use. Managing clients,
+ * consents and resources is this app's own business (a person's grants live
+ * in the keys tables); the plugins' session-only endpoints would otherwise let
+ * any signed-in person create or change OAuth clients. OpenID logout and the
+ * JWT plugin's session-to-JWT exchange have no use here either.
+ */
+export const CLOSED_AGENT_AUTH_PATHS = [
+  '/token',
+  '/oauth2/create-client',
+  '/oauth2/get-client',
+  '/oauth2/get-clients',
+  '/oauth2/update-client',
+  '/oauth2/delete-client',
+  '/oauth2/client/rotate-secret',
+  '/oauth2/client/rotate-keys',
+  '/oauth2/get-consent',
+  '/oauth2/get-consents',
+  '/oauth2/update-consent',
+  '/oauth2/delete-consent',
+  '/oauth2/end-session',
+  '/oauth2/end-session/confirm',
+  '/admin/oauth2/create-client',
+  '/admin/oauth2/update-client',
+  '/admin/oauth2/resources',
+]
+
+/**
+ * Agent apps (MCP clients) signing people in. The person picks what the app
+ * may reach on the consent page; that choice is a key row with no secret,
+ * and the access token names it.
+ */
+export interface OAuthProviderOptions {
+  /** The MCP endpoint's URL: tokens are issued for it alone. */
+  resource: string
+  /** Where sign-in resumes the authorization, and where the person grants access (paths). */
+  loginPage: string
+  consentPage: string
+  /** The grant this session just approved, and its app: the consent is recorded under it. */
+  grantForSession: (sessionId: string) => Promise<{ id: string; clientId: string } | null>
+  /**
+   * Asked at every token, refreshes included: whether `userId`'s grant is
+   * still live. A live one stops waiting, so the next authorization from this
+   * session asks again instead of reusing it.
+   */
+  claimGrant: (grantId: string, userId: string) => Promise<boolean>
+  /** Fetches a client's metadata document; absent, clients register first. */
+  fetchClientMetadata?: ClientMetadataResourceFetch
+}
+
 export interface AuthOptions {
   baseURL: string
+  /** Absent, no OAuth provider exists. */
+  oauthProvider?: OAuthProviderOptions
   /**
    * Other hosts the app is opened at, through a proxy (the dev server, a
    * tunnel): the auth URLs then follow the request's host, `baseURL`'s or one
@@ -345,7 +411,9 @@ export function createAuth(options: AuthOptions) {
   return betterAuth({
     basePath: '/api/auth',
     logger: betterAuthLogger,
-    baseURL: options.hosts?.length
+    // Only hosts other than `baseURL`'s own make it follow the request: a
+    // fixed base URL is what the MCP token check needs to name the issuer.
+    baseURL: options.hosts?.some((host) => host !== new URL(options.baseURL).host)
       ? {
           allowedHosts: [...new Set([new URL(options.baseURL).host, ...options.hosts])],
           fallback: options.baseURL,
@@ -356,6 +424,7 @@ export function createAuth(options: AuthOptions) {
     secret: options.secret,
     database: options.database as Parameters<typeof betterAuth>[0]['database'],
     trustedOrigins,
+    ...(options.oauthProvider && { disabledPaths: CLOSED_AGENT_AUTH_PATHS }),
     plugins: [
       ...(options.sendMagicLink
         ? [
@@ -400,6 +469,7 @@ export function createAuth(options: AuthOptions) {
         origin: new URL(webUrl).origin,
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       }),
+      ...(options.oauthProvider ? oauthProviderPlugins(options.oauthProvider) : []),
       organization({
         allowUserToCreateOrganization: true,
         // An organization's slug is the first segment of every dashboard URL
@@ -472,6 +542,42 @@ export function createAuth(options: AuthOptions) {
               message: SECOND_STEP_SETUP_MESSAGE,
               code: SECOND_STEP_SETUP_REQUIRED,
             })
+          }
+        }
+        // No tokens bound to an app's key (DPoP): see `withoutDpop`.
+        if (options.oauthProvider && ctx.path === '/oauth2/token' && ctx.headers?.get('dpop')) {
+          throw new APIError('BAD_REQUEST', {
+            error: 'invalid_dpop_proof',
+            error_description: DPOP_UNSUPPORTED,
+          })
+        }
+        if (
+          options.oauthProvider &&
+          ctx.path === '/oauth2/register' &&
+          (ctx.body as { dpop_bound_access_tokens?: unknown } | undefined)
+            ?.dpop_bound_access_tokens === true
+        ) {
+          throw new APIError('BAD_REQUEST', {
+            error: 'invalid_client_metadata',
+            error_description: DPOP_UNSUPPORTED,
+          })
+        }
+        // Accepting is only for the grant this session approved just before,
+        // for this app: a consent under no grant, or another app's, would
+        // record the wrong access.
+        if (ctx.path === '/oauth2/consent' && options.oauthProvider) {
+          const body = ctx.body as { accept?: unknown; oauth_query?: unknown } | undefined
+          if (body?.accept === true) {
+            const current = await getSessionFromCtx(ctx)
+            const pending =
+              current && (await options.oauthProvider.grantForSession(current.session.id))
+            const asked =
+              typeof body.oauth_query === 'string'
+                ? new URLSearchParams(body.oauth_query).get('client_id')
+                : null
+            if (!pending || pending.clientId !== asked) {
+              throw new APIError('FORBIDDEN', { message: NO_PENDING_GRANT })
+            }
           }
         }
         if (PASSKEY_NAME_PATHS.has(ctx.path)) {
@@ -828,6 +934,63 @@ export function createAuth(options: AuthOptions) {
       }),
     },
   })
+}
+
+function oauthProviderPlugins(options: OAuthProviderOptions) {
+  return [
+    jwt({ disableSettingJwtHeader: true }),
+    mcp({
+      resource: options.resource,
+      loginPage: options.loginPage,
+      consentPage: options.consentPage,
+      // Clients that predate client metadata documents register themselves.
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      // Desktop agents (Claude Code, Cursor) register a loopback redirect and
+      // no application type: read them as native apps, not web ones.
+      clientRegistrationDefaultApplicationType: 'infer',
+      // Short access tokens; a refresh token lasts as long as a grant does,
+      // and every request checks the grant itself, so none outlives it.
+      accessTokenExpiresIn: AGENT_ACCESS_TOKEN_SECONDS,
+      refreshTokenExpiresIn: AGENT_GRANT_LIFETIME_MS / 1000,
+      // Registration is open to anyone: a few a minute per address.
+      rateLimit: {
+        register: { window: 60, max: 5 },
+        authorize: { window: 60, max: 30 },
+        token: { window: 60, max: 20 },
+      },
+      postLogin: {
+        page: options.consentPage,
+        shouldRedirect: () => false,
+        // Consent is recorded under the grant this session just approved on
+        // the consent page. Asked before that page too, where none waits yet:
+        // then no earlier consent matches, so the page is shown again.
+        consentReferenceId: async ({ session }) =>
+          (await options.grantForSession(session.id))?.id ?? undefined,
+      },
+      // Every access token acts as a grant: one that names none is never
+      // issued, and one whose grant was revoked or ran out is refused, so a
+      // refresh token outlives its grant by nothing.
+      customAccessTokenClaims: async ({ referenceId, user }) => {
+        if (!referenceId) throw new APIError('FORBIDDEN', { message: NO_PENDING_GRANT })
+        if (!user || !(await options.claimGrant(referenceId, user.id))) {
+          throw new APIError('BAD_REQUEST', {
+            error: 'invalid_grant',
+            error_description: GRANT_ENDED,
+          })
+        }
+        return { [GRANT_CLAIM]: referenceId }
+      },
+    }),
+    ...(options.fetchClientMetadata
+      ? [
+          cimd({
+            fetchClientMetadataResource: options.fetchClientMetadata,
+            metadataProfile: 'mcp-2026-07-28',
+          }),
+        ]
+      : []),
+  ]
 }
 
 export type Auth = ReturnType<typeof createAuth>

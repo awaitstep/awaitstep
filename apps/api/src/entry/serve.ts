@@ -48,6 +48,8 @@ import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
 import { openNodeDatabase } from './node-database.js'
+import { fetchClientMetadataResource } from '@better-auth/cimd/node'
+import { agentMcpDeps, agentOAuthProvider, agentSignInBlocked } from '../mcp/agent-sign-in.js'
 
 const __appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -129,7 +131,15 @@ async function start() {
     }),
   ]
   const policy = appPolicyOf(extensions)
+  // Agent apps sign in through OAuth and reach the MCP endpoint, where the
+  // address allows it.
+  const agentsBlocked = agentSignInBlocked(baseURL)
+  if (agentsBlocked) logger.warn(`Agent apps can't sign in: ${agentsBlocked}`)
+  const oauthProvider = agentsBlocked
+    ? undefined
+    : agentOAuthProvider(db, baseURL, fetchClientMetadataResource)
   const authOptions: AuthOptions = {
+    ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
     signInChallenge: policy.signInChallenge,
     baseURL,
@@ -221,6 +231,7 @@ async function start() {
   const webHopPolicy = compileClientIpPolicy(externalProxy)
 
   const apiApp = createApp({
+    ...(oauthProvider && { mcp: agentMcpDeps(auth, oauthProvider.resource) }),
     accountProviders: accountProvidersOf(authOptions),
     extensions,
     db,

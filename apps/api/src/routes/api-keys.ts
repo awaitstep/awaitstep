@@ -2,16 +2,22 @@ import { apiKeyRevoked } from '../lib/extension-hooks.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
+import { consentPlaces, existingAccess } from '../lib/consent-places.js'
+import { AGENT_GRANT_LIFETIME_MS } from '../lib/agent-grants.js'
+import { requireFeature } from '../lib/feature-switches.js'
 import {
   KEY_LEVELS,
+  agentGrantCeiling,
   countGrants,
   describeKeyGrid,
+  grantsAboveCeiling,
   grantsOutsideLevel,
   keyScopesOf,
   normalisePermissions,
   orgCapabilities,
   parseKeyPermissions,
   type KeyLevel,
+  type KeyPermissions,
 } from '@awaitstep/ir'
 import type {
   ApiKeyListItem,
@@ -163,15 +169,34 @@ apiKeys.get('/', zValidator('query', paginationQuerySchema), async (c) => {
  * again. The adapter writes the key and all its scope rows as one unit, only
  * if the creator can open every scope (all-or-nothing).
  */
-apiKeys.post('/', zValidator('json', createApiKeySchema), async (c) => {
-  const db = c.get('db')
-  const addressed = addressedLevel(c)
-  const body = c.req.valid('json')
-  const can = levelCan(c, 'manageKeys')
-  if (!can.allowed) return c.json({ error: can.reason ?? 'Forbidden' }, 403)
+/** Where a new key reaches and what it may do: shared by keys and agent-app grants. */
+type KeyPlacement = Pick<
+  z.infer<typeof createApiKeySchema>,
+  'level' | 'permissions' | 'projectIds' | 'workspaceIds'
+>
 
-  const invalid = (message: string) =>
-    c.json({ error: 'Validation failed', details: [{ path: 'permissions', message }] }, 422)
+/**
+ * The key row a placement mints at the addressed level, or the refusal: the
+ * grid the level offers, and the scope set (one place, or several picked a
+ * level above).
+ */
+async function keyDataFor(
+  c: Context<AppEnv>,
+  body: KeyPlacement,
+  row: {
+    name: string
+    expiresAt: string | null
+    rawKey: string
+    oauth?: CreateApiKeyData['oauth']
+  },
+): Promise<{ data: CreateApiKeyData; grid: KeyPermissions } | { refusal: Response }> {
+  const addressed = addressedLevel(c)
+  const invalid = (message: string) => ({
+    refusal: c.json(
+      { error: 'Validation failed', details: [{ path: 'permissions', message }] },
+      422,
+    ),
+  })
   const permissions = parseKeyPermissions(body.permissions)
   if (!permissions) return invalid('Unknown resource or action')
   const outside = grantsOutsideLevel(body.level, permissions)
@@ -182,20 +207,20 @@ apiKeys.post('/', zValidator('json', createApiKeySchema), async (c) => {
   if (countGrants(body.level, grid) === 0) return invalid('Pick at least one permission')
 
   const organizationId = c.get('organizationId')
-  const rawKey = `ask_${nanoid(SECRET_LENGTH)}`
   const common = {
     id: nanoid(),
     createdBy: c.get('userId'),
-    name: body.name,
-    keyHash: await hashApiKey(rawKey),
-    keyPrefix: rawKey.slice(0, PREFIX_LENGTH),
-    keySuffix: rawKey.slice(-SUFFIX_LENGTH),
+    name: row.name,
+    keyHash: await hashApiKey(row.rawKey),
+    keyPrefix: row.rawKey.slice(0, PREFIX_LENGTH),
+    keySuffix: row.rawKey.slice(-SUFFIX_LENGTH),
     permissions: JSON.stringify(grid),
     scopes: JSON.stringify(keyScopesOf(body.level, grid)),
-    expiresAt: body.expiresAt ?? null,
+    expiresAt: row.expiresAt,
+    ...(row.oauth && { oauth: row.oauth }),
   }
 
-  const addressError = (message: string) => c.json({ error: message }, 400)
+  const addressError = (message: string) => ({ refusal: c.json({ error: message }, 400) })
   let data: CreateApiKeyData
   if (body.level === 'organization') {
     if (addressed !== 'organization') return addressError('Address the organization for an org key')
@@ -226,6 +251,24 @@ apiKeys.post('/', zValidator('json', createApiKeySchema), async (c) => {
     } else return addressError('Address a project or a workspace for a workspace key')
     data = { ...common, level: 'workspace', organizationId, projectId, workspaceIds }
   }
+  return { data, grid }
+}
+
+apiKeys.post('/', zValidator('json', createApiKeySchema), async (c) => {
+  const db = c.get('db')
+  const addressed = addressedLevel(c)
+  const body = c.req.valid('json')
+  const can = levelCan(c, 'manageKeys')
+  if (!can.allowed) return c.json({ error: can.reason ?? 'Forbidden' }, 403)
+
+  const rawKey = `ask_${nanoid(SECRET_LENGTH)}`
+  const minting = await keyDataFor(c, body, {
+    name: body.name,
+    expiresAt: body.expiresAt ?? null,
+    rawKey,
+  })
+  if ('refusal' in minting) return minting.refusal
+  const { data, grid } = minting
 
   const apiKey = await db.createApiKey(data)
   if (!apiKey) {
@@ -261,6 +304,111 @@ apiKeys.post('/', zValidator('json', createApiKeySchema), async (c) => {
   }
   return c.json({ ...keyRecord(listed, { withSuffix: true }), key: rawKey }, 201)
 })
+
+const createGrantSchema = createApiKeySchema
+  .pick({ level: true, permissions: true, projectIds: true, workspaceIds: true })
+  .extend({
+    clientId: z.string().trim().min(1).max(255),
+    clientName: z.string().trim().min(1).max(100).optional(),
+  })
+
+/**
+ * The agent consent page: where the signed-in person may let the app work in
+ * this organization, how far their role reaches in each place, and the access
+ * this app already has from them, which approving replaces. Dashboard-only.
+ */
+apiKeys.get('/oauth-grant/page', requireFeature('agents'), async (c) => {
+  if (!c.get('session')) return c.json({ error: 'Sign in to grant access' }, 401)
+  const clientId = c.req.query('client_id')
+  if (!clientId) return c.json({ error: 'client_id is required' }, 400)
+  const db = c.get('db')
+  const organizationId = c.get('organizationId')
+  const userId = c.get('userId')
+  const [projects, existing] = await Promise.all([
+    db.listConsentPlaces(organizationId, userId),
+    db.getLiveOAuthGrant(userId, clientId, organizationId),
+  ])
+  const places = consentPlaces(c.get('orgRole'), projects)
+  return c.json({
+    places,
+    existing: existing && {
+      access: existingAccess(places, existing),
+      placeName: existing.placeName,
+      expiresAt: existing.expiresAt,
+    },
+  })
+})
+
+/**
+ * An agent app's grant, made on the consent page: a key at the addressed
+ * level with the grid the person picked and no secret anyone sees. The
+ * consent this session gives next is recorded under it, and the app's tokens
+ * act as it; revoking it cuts the app off. It replaces what the app had from
+ * this person.
+ */
+apiKeys.post(
+  '/oauth-grant',
+  requireFeature('agents'),
+  zValidator('json', createGrantSchema),
+  async (c) => {
+    const session = c.get('session')
+    if (!session) return c.json({ error: 'Sign in to grant access' }, 401)
+    // Editors connect agents too, never past their own role: each request is
+    // checked against that role again, and the grant can't hold a cell above it.
+    const reach = agentGrantCeiling(addressedLevel(c), {
+      orgRole: c.get('orgRole'),
+      projectRole: c.get('projectRole'),
+      workspaceRole: c.get('workspaceRole'),
+    })
+    if (!reach.allowed) return c.json({ error: reach.reason }, 403)
+    const body = c.req.valid('json')
+    const above = grantsAboveCeiling(reach.ceiling, body.permissions)
+    if (above.length > 0) {
+      return c.json({ error: `Your role can’t give ${above.join(', ')}` }, 403)
+    }
+    // Never shown, never usable as a key: the grant is reached by id from a token.
+    const rawKey = `ask_${nanoid(SECRET_LENGTH)}`
+    const minting = await keyDataFor(c, body, {
+      name: `${body.clientName ?? body.clientId} (agent app)`,
+      expiresAt: new Date(Date.now() + AGENT_GRANT_LIFETIME_MS).toISOString(),
+      rawKey,
+      oauth: { clientId: body.clientId, sessionId: session.id },
+    })
+    if ('refusal' in minting) return minting.refusal
+    const apiKey = await c.get('db').createApiKey(minting.data)
+    if (!apiKey) {
+      return c.json({ error: 'A scope is not in this organization, or you cannot open it' }, 403)
+    }
+    // Approving again replaces what the app had from this person, wherever it was.
+    const replaced = await c
+      .get('db')
+      .revokeOtherOAuthGrants(c.get('userId'), body.clientId, apiKey.id)
+    await Promise.all(
+      replaced.map((old) =>
+        apiKeyRevoked(c.get('db'), {
+          organizationId: old.organizationId,
+          keyId: old.id,
+          keyHash: old.keyHash,
+        }),
+      ),
+    )
+    await recordAudit(
+      c,
+      {
+        event: 'agent_app.connect',
+        facts: { name: apiKey.name, summary: describeKeyGrid(minting.grid) },
+        ...auditPlace(c, addressedLevel(c)),
+      },
+      // Each in the log of the organization it reached.
+      ...replaced.map((old) => ({
+        event: 'agent_app.revoke' as const,
+        facts: { name: old.name, reason: 'Replaced by a new approval' },
+        organizationId: old.organizationId,
+      })),
+    )
+    return c.json({ id: apiKey.id }, 201)
+  },
+)
 
 /**
  * The whole-key kill-switch: the owner revokes every scope at once, from the

@@ -41,6 +41,8 @@ import { releaseClaimedPorts } from '@awaitstep/provider-cloudflare'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
+import { fetchClientMetadataResource } from '@better-auth/cimd/node'
+import { agentMcpDeps, agentOAuthProvider, agentSignInBlocked } from '../mcp/agent-sign-in.js'
 
 const DEFAULT_REGISTRY_URL = 'https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry'
 
@@ -93,10 +95,10 @@ async function start() {
     throw new Error('BETTER_AUTH_SECRET is required in production')
   }
   // Dev accepts a comma-separated CORS_ORIGIN list so the web app can run on
-  // alternate ports (e.g. 3003) and still pass auth trusted-origin checks.
-  const corsOrigins = parseAppOrigins(
-    process.env['CORS_ORIGIN'] ?? 'http://localhost:3000,http://localhost:3003',
-  )
+  // other addresses (a LAN address, a tunnel) and still pass auth's
+  // trusted-origin checks. Any address but BETTER_AUTH_URL's makes sign-in
+  // follow the request's host, which agent apps can't use.
+  const corsOrigins = parseAppOrigins(process.env['CORS_ORIGIN'] ?? 'http://localhost:3000')
   const resendApiKey = process.env['RESEND_API_KEY']
   const appName = process.env['APP_NAME']
   // The web app's origin, for invite links: the first CORS origin is the Vite dev server.
@@ -144,7 +146,20 @@ async function start() {
       ]
     : linked.extensions
   const policy = appPolicyOf(extensions)
+  // Agent apps sign in through OAuth and reach the MCP endpoint, where the
+  // address allows it.
+  const hosts = corsOrigins.map((origin) => new URL(origin).host)
+  const agentsBlocked = agentSignInBlocked(baseURL, hosts)
+  if (agentsBlocked) {
+    logger.warnAsIs(
+      `Agent apps can't sign in: ${agentsBlocked} To try them, set CORS_ORIGIN to BETTER_AUTH_URL's address alone.`,
+    )
+  }
+  const oauthProvider = agentsBlocked
+    ? undefined
+    : agentOAuthProvider(db, baseURL, fetchClientMetadataResource)
   const authOptions: AuthOptions = {
+    ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
     signInChallenge: policy.signInChallenge,
     baseURL,
@@ -168,7 +183,7 @@ async function start() {
     // The web app's addresses (a LAN address, a tunnel's name) reach the API
     // through the dev server's proxy: sign-in links and callbacks use the one
     // the request came through.
-    hosts: corsOrigins.map((origin) => new URL(origin).host),
+    hosts,
     sendMagicLink,
     github: process.env['GITHUB_CLIENT_ID']
       ? {
@@ -226,6 +241,7 @@ async function start() {
   })
 
   const app = createApp({
+    ...(oauthProvider && { mcp: agentMcpDeps(auth, oauthProvider.resource) }),
     // Its own address is local, so a deploy warns that runs can't report
     // unless a tunnel's is set.
     runReports: runReportsAt(

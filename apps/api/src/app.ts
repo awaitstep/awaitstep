@@ -4,6 +4,10 @@ import type { SharedLimits } from './lib/shared-limit.js'
 import { rateLimitKey } from './lib/client-ip.js'
 import { tooManyRequests } from './middleware/rate-limit.js'
 import { Hono, type Context } from 'hono'
+import { mcpChallenge, mcpRoute } from './mcp/server.js'
+import { withoutDpop } from './mcp/agent-sign-in.js'
+import type { OAuthTokenVerifier } from './mcp/oauth-tokens.js'
+import { AGENTS_SWITCHED_OFF, featureOff } from './lib/feature-switches.js'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
@@ -43,7 +47,7 @@ import { redactText } from './lib/log-redaction.js'
 import { createRouter } from './routes/index.js'
 import { DASHBOARD_HEADERS, corsPolicy } from './middleware/cors-policy.js'
 import { originCheck } from './middleware/origin-check.js'
-import type { AcceptedAuth } from './middleware/auth.js'
+import { createAuthMiddleware, type AcceptedAuth } from './middleware/auth.js'
 import { checkPublicRunUrl } from './lib/public-run-url.js'
 import { imageResponseHeaders, images } from './routes/images.js'
 import { databaseImageStore } from './lib/images.js'
@@ -63,6 +67,18 @@ import {
 } from './lib/client-ip.js'
 
 export interface AppDeps {
+  /**
+   * The MCP endpoint agent apps connect to, signed in through OAuth: the
+   * endpoint's URL, how a token is read, and the challenge a refusal carries.
+   * Absent (or on an entry that signs no one in), neither `/api/mcp` nor its
+   * discovery documents exist. The `agents` feature switch turns it off while
+   * running.
+   */
+  mcp?: {
+    resource: string
+    tokens: OAuthTokenVerifier
+    challenge: (url: string) => Promise<string>
+  }
   db: AppEnv['Variables']['db']
   auth: Auth
   logger?: Logger
@@ -334,6 +350,20 @@ export function createApp(deps: AppDeps) {
     app.use('/api/*', originCheck(appOrigins))
   }
 
+  // Agent apps sign in only where people do, and only while the instance lets them.
+  const agentSignIn = acceptedAuth !== 'keys' ? deps.mcp : undefined
+  const agentsOff = async () => (await disabledNow()).has('agents')
+  if (agentSignIn) {
+    // The sign-in server's agent endpoints answer as absent while switched off.
+    for (const path of ['/api/auth/oauth2/*', '/api/auth/jwks', '/api/auth/.well-known/*']) {
+      app.use(path, async (c, next) => {
+        if (await agentsOff()) return c.json({ error: AGENTS_SWITCHED_OFF }, 404)
+        await next()
+        if (path === '/api/auth/.well-known/*') c.res = await withoutDpop(c.res)
+      })
+    }
+  }
+
   // Better-auth handler. Its own limiter guards the sensitive paths (sign-in,
   // sign-up, password and email changes) and records the session address;
   // both read the address this app resolved, never a header a client can set.
@@ -378,8 +408,44 @@ export function createApp(deps: AppDeps) {
     c.set('runInBackground', deps.runInBackground ?? unheld)
     if (deps.publicFetch) c.set('publicFetch', deps.publicFetch)
     c.set('imageStore', imageStore)
+    c.set('oauthTokens', deps.mcp?.tokens)
     await next()
   })
+
+  // Agent apps: the MCP endpoint, before the router, and the OAuth discovery
+  // documents clients look for at the origin's root. The endpoint judges its
+  // token like any key's (expiry, revocation, the person's standing now), and
+  // every refusal tells the app where to sign the person in again.
+  if (agentSignIn) {
+    const discovery = async (c: Context<AppEnv>) =>
+      (await agentsOff())
+        ? c.json({ error: AGENTS_SWITCHED_OFF }, 404)
+        : withoutDpop(await deps.auth.handler(c.req.raw))
+    for (const path of [
+      '/.well-known/oauth-protected-resource',
+      '/.well-known/oauth-protected-resource/*',
+      '/.well-known/oauth-authorization-server',
+      '/.well-known/oauth-authorization-server/*',
+    ]) {
+      app.on(['GET', 'HEAD'], path, discovery)
+    }
+    app.post(
+      '/api/mcp',
+      async (c, next) => {
+        if (featureOff(c, 'agents')) return c.json({ error: AGENTS_SWITCHED_OFF }, 404)
+        await next()
+      },
+      mcpChallenge(agentSignIn.challenge),
+      createAuthMiddleware(deps.auth, 'keys'),
+      mcpRoute(async (c, request) => app.fetch(request, c.env)),
+    )
+    // Stateless: no stream to open with GET and no session to end with DELETE.
+    app.on(['GET', 'DELETE'], '/api/mcp', (c) => {
+      if (featureOff(c, 'agents')) return c.json({ error: AGENTS_SWITCHED_OFF }, 404)
+      c.header('Allow', 'POST')
+      return c.json({ error: 'Send MCP requests with POST' }, 405)
+    })
+  }
 
   // Uploaded images, before the router: they are served without a session.
   app.route('/api/images', images)

@@ -57,7 +57,11 @@ export function auditActor(c: Context<AppEnv>): {
         actorName: auditText(key.name),
         actorEmail: null,
       },
-      via: `${KEY_LEVEL_LABEL[key.level]} API key ${key.display}`,
+      // An agent app's grant has no key anyone was shown: name it by what it is.
+      via:
+        key.source === 'oauth'
+          ? 'Agent app'
+          : `${KEY_LEVEL_LABEL[key.level]} API key ${key.display}`,
     }
   }
   // The name is the person's to choose; the id and address say who it was.
