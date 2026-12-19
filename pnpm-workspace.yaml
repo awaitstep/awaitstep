@@ -79,3 +79,5 @@ minimumReleaseAgeExclude:
   - better-auth@1.7.29
   - '@tanstack/react-virtual@3.14.34'
   - '@tanstack/virtual-core@3.20.0'
+  - '@modelcontextprotocol/core@2.6.0'
+  - '@modelcontextprotocol/server@2.6.0'
