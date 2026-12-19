@@ -1,30 +1,106 @@
 import { z } from 'zod'
-import { apiResult, defineTool, placeInput, placeQuery } from './tool.js'
+import { apiPath, apiResult, defineTool, idInput, placeInput } from './tool.js'
+
+const workflowId = idInput('Workflow id, as list_workflows or create_workflow gives it')
 
 export const listWorkflows = defineTool({
   name: 'list_workflows',
-  description: 'List the workflows (or scripts) this connection can read.',
+  description: 'List the workflows (or functions) this connection can read.',
   input: {
     ...placeInput,
-    kind: z.enum(['workflow', 'script']).optional().describe('Only workflows, or only scripts'),
+    kind: z.enum(['workflow', 'script']).optional().describe('Only workflows, or only functions'),
+    cursor: z.string().max(512).optional().describe('nextCursor from the previous page'),
   },
-  readOnly: true,
+  effect: 'read',
   async run(args, { callApi }) {
-    const query = placeQuery(args)
-    if (args.kind) query.set('kind', args.kind)
-    const search = query.size > 0 ? `?${query}` : ''
-    return apiResult(await callApi(`/api/workflows${search}`))
+    return apiResult(
+      await callApi(apiPath('/api/workflows', {}, args, { kind: args.kind, cursor: args.cursor })),
+    )
   },
 })
 
 export const getWorkflow = defineTool({
   name: 'get_workflow',
-  description: 'Read one workflow by its id, as list_workflows gives it.',
-  input: { id: z.string().min(1), ...placeInput },
-  readOnly: true,
+  description: 'Read one workflow’s record (name, kind, workspace, dates) by its id.',
+  input: { id: workflowId, ...placeInput },
+  effect: 'read',
   async run(args, { callApi }) {
-    const query = placeQuery(args)
-    const search = query.size > 0 ? `?${query}` : ''
-    return apiResult(await callApi(`/api/workflows/${encodeURIComponent(args.id)}${search}`))
+    return apiResult(await callApi(apiPath('/api/workflows/:id', { id: args.id }, args)))
+  },
+})
+
+export const getWorkflowGraph = defineTool({
+  name: 'get_workflow_graph',
+  description:
+    'Read the graph of a workflow’s newest version (the IR), and the graphHash save_workflow needs. Read it before every change: a save on an older hash is refused.',
+  input: { id: workflowId, ...placeInput },
+  effect: 'read',
+  async run(args, { callApi }) {
+    return apiResult(await callApi(apiPath('/api/workflows/:id/graph', { id: args.id }, args)))
+  },
+})
+
+export const createWorkflow = defineTool({
+  name: 'create_workflow',
+  description:
+    'Create an empty workflow (or a function, kind "script"; the kind cannot change later). It has no version until save_workflow. Without a workspaceId it goes in the project’s oldest workspace.',
+  input: {
+    ...placeInput,
+    name: z.string().min(1).max(255),
+    description: z.string().max(1000).optional().describe('One short line: what it does'),
+    kind: z.enum(['workflow', 'script']).optional().describe('Defaults to "workflow"'),
+  },
+  effect: 'write',
+  async run(args, { callApi }) {
+    const body = {
+      name: args.name,
+      ...(args.description !== undefined && { description: args.description }),
+      ...(args.kind && { kind: args.kind }),
+    }
+    return apiResult(await callApi(apiPath('/api/workflows', {}, args), { method: 'POST', body }))
+  },
+})
+
+export const saveWorkflow = defineTool({
+  name: 'save_workflow',
+  description:
+    'Save a graph (IR) as the workflow’s next version, with the same checks as the canvas. Send baseGraphHash from get_workflow_graph or the last save; leave it out only for a workflow with no version yet. A 409 means someone saved first: read the graph again. A 400 lists what to fix. The newest version that was never deployed is saved over in place.',
+  input: {
+    id: workflowId,
+    ...placeInput,
+    ir: z
+      .record(z.string(), z.unknown())
+      .describe('The whole IR document; read_skill_file awaitstep-workflows references/ir.md'),
+    baseGraphHash: z.string().min(1).max(64).optional(),
+  },
+  effect: 'write',
+  replaces: true,
+  async run(args, { callApi }) {
+    const body = {
+      ir: args.ir,
+      ...(args.baseGraphHash && { baseGraphHash: args.baseGraphHash }),
+    }
+    return apiResult(
+      await callApi(apiPath('/api/workflows/:id/versions', { id: args.id }, args), {
+        method: 'POST',
+        body,
+      }),
+    )
+  },
+})
+
+export const checkWorkflow = defineTool({
+  name: 'check_workflow',
+  description:
+    'Check the saved workflow’s project the way a deploy would build it, without changing anything. ok: false still answers normally: read the diagnostics. Run it after every save.',
+  input: { id: workflowId, ...placeInput },
+  effect: 'read',
+  async run(args, { callApi }) {
+    return apiResult(
+      await callApi(apiPath('/api/workflows/:id/source/check', { id: args.id }, args), {
+        method: 'POST',
+        body: {},
+      }),
+    )
   },
 })

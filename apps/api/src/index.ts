@@ -21,3 +21,19 @@ export { placeOf, resolveWorkflowEnvVars, type WorkflowPlace } from './lib/env-r
 // The Workers entry's factory (`buildWorkerDeps`, `createWorker`) is the
 // `@awaitstep/api/worker` export, not this barrel: it pulls in the Sandbox
 // and D1 bindings, which this Node build must not bundle.
+// The MCP endpoint's tools and words, for a deployment that offers its own
+// set (`AppDeps.mcp.tools` / `instructions`) built from these.
+export { MCP_TOOLS } from './mcp/tools/index.js'
+export { SERVER_INSTRUCTIONS } from './mcp/server.js'
+export {
+  defineTool,
+  toolAnnotations,
+  apiPath,
+  apiResult,
+  jsonResult,
+  placeInput,
+  idInput,
+  type McpTool,
+  type ToolContext,
+  type ToolEffect,
+} from './mcp/tools/tool.js'

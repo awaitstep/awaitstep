@@ -1561,6 +1561,14 @@ const mockDb: DatabaseAdapter = {
     const version = store.versions.get(id)
     return version?.workflowId === workflowId ? version : null
   },
+  async getLatestGraph(workflowId) {
+    const latest = [...store.versions.values()]
+      .filter((v) => v.workflowId === workflowId)
+      .sort((a, b) => b.version - a.version)[0]
+    return latest
+      ? { id: latest.id, version: latest.version, ir: latest.ir, createdAt: latest.createdAt }
+      : null
+  },
   async getLatestVersion(workflowId) {
     return (
       [...store.versions.values()]
@@ -2976,6 +2984,29 @@ const mockDb: DatabaseAdapter = {
     if (!grant || grant.revokedAt || grant.source !== 'oauth' || grant.oauthClientId !== clientId)
       return null
     return keyAuthOf(grant)
+  },
+  async keyPlaces(organizationId, projectIds, workspaceIds) {
+    const projects = projectIds
+      .map((id) => store.projects.get(id))
+      .filter((p) => p?.organizationId === organizationId)
+      .map((p) => ({
+        kind: 'project' as const,
+        id: p!.id,
+        name: p!.name,
+        slug: p!.slug,
+        projectId: p!.id,
+      }))
+    const workspaces = workspaceIds
+      .map((id) => store.workspaces.get(id))
+      .filter((w) => w && store.projects.get(w.projectId)?.organizationId === organizationId)
+      .map((w) => ({
+        kind: 'workspace' as const,
+        id: w!.id,
+        name: w!.name,
+        slug: w!.slug,
+        projectId: w!.projectId,
+      }))
+    return [...projects, ...workspaces]
   },
   async claimLiveOAuthGrant(id, userId) {
     const key = store.apiKeys.get(id)

@@ -81,7 +81,7 @@ import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
 import { envVars } from './env-vars.js'
 import { projects } from './projects.js'
-import { nodes } from './nodes.js'
+import { nodeCatalog, nodes } from './nodes.js'
 import { marketplace } from './marketplace.js'
 import { localDev } from './local-dev.js'
 import { testSessions, workflowTestSessions } from './test-sessions.js'
@@ -109,6 +109,7 @@ import { deploymentPageRecord } from '../lib/list-records.js'
 const WORKFLOW_ITEM_PATHS = [
   '/workflows/:id',
   '/workflows/:id/full',
+  '/workflows/:id/graph',
   '/workflows/:id/summary',
   '/workflows/:workflowId/page/*',
   '/workflows/:id/share',
@@ -237,6 +238,7 @@ export function createRouter(
   // one it gets the public registry, with one the organization's installs —
   // membership checked either way, never an arbitrary id.
   router.use('/nodes/*', resolveOptionalOrganization)
+  router.use('/node-catalog', resolveOptionalOrganization)
 
   // A workflow's own page: its sections' reads (`routes/item-page.ts`). A
   // person's alone, said before anything is read for a key that cannot use it.
@@ -471,6 +473,7 @@ export function createRouter(
   router.patch('/connections/:id', key('connections', 'write'))
   router.delete('/connections/:id', key('connections', 'delete'))
   router.get('/nodes/*', key('resources', 'read', belowReads))
+  router.get('/node-catalog', key('resources', 'read', belowReads))
   router.get('/marketplace/*', key('resources', 'read', belowReads))
   router.post('/marketplace/install', key('resources', 'write'))
   router.post('/marketplace/update', key('resources', 'write'))
@@ -525,6 +528,7 @@ export function createRouter(
     '/workflows',
     '/workflows/:id',
     '/workflows/:id/full',
+    '/workflows/:id/graph',
     '/workflows/:workflowId/summary',
     '/workflows/:workflowId/versions',
     '/workflows/:workflowId/versions/:versionId',
@@ -884,6 +888,7 @@ export function createRouter(
   router.route('/', scope)
   router.route('/providers', providers)
   router.route('/nodes', nodes)
+  router.route('/node-catalog', nodeCatalog)
   router.route('/library', library)
   router.route('/library', libraryTree)
   router.route('/library', libraryFiles)

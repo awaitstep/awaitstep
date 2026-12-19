@@ -44,6 +44,9 @@ export function createSqliteApp(
     | 'remoteNodeRegistry'
     | 'releaseNotes'
     | 'nodeLimit'
+    | 'mcp'
+    | 'nodeRegistry'
+    | 'clientIpPolicy'
   > & {
     /** Extensions on this database's own tables, as a self-hosted entry builds them. */
     withDatabase?: (database: {
