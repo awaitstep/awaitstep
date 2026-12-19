@@ -32,6 +32,7 @@ import type {
   WorkspaceWelcomeRow,
 } from '../place-page-types.js'
 import type {
+  ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
   MoveOrgRow,
@@ -173,6 +174,8 @@ import type {
   ApiKeyListItem,
   ResentInvitation,
   RemovedMember,
+  LiveOAuthGrant,
+  PendingOAuthGrant,
   RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
@@ -379,6 +382,10 @@ export interface SchemaRef {
   account?: unknown
   /** One-time proofs (sign-in links): purged once they have run out. */
   verification?: unknown
+  /** Agent apps' tokens and used client assertions: purged once they have run out. */
+  oauthAccessToken?: unknown
+  oauthRefreshToken?: unknown
+  oauthClientAssertion?: unknown
   twoFactor?: unknown
   passkey?: unknown
   invitation?: unknown
@@ -1132,6 +1139,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
     return this._pickers.switcherProjects(organizationId, viewerId)
   }
+  listConsentPlaces(organizationId: string, viewerId: string): Promise<ConsentPlaceRow[]> {
+    return this._pickers.consentPlaces(organizationId, viewerId)
+  }
   listInvitePlaces(organizationId: string, viewerId: string): Promise<InvitePlaceRow[]> {
     return this._pickers.invitePlaces(organizationId, viewerId)
   }
@@ -1811,6 +1821,50 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     const rows = await this._db.delete(v).where(lt(v.expiresAt, before)).returning({ id: v.id })
     return rows.length
   }
+  /**
+   * Agent apps' access and refresh tokens that ran out before `before`, and
+   * used client assertions past their expiry. A revoked refresh token stays
+   * until it runs out: the sign-in server reads it to catch an old token used
+   * again, and then cuts off the chain it belongs to.
+   */
+  async purgeExpiredOAuthTokens(before: string): Promise<number> {
+    // Auth tables, absent from a schema with app tables only.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const schema = this._schema as any
+    const { oauthAccessToken: a, oauthRefreshToken: r, oauthClientAssertion: ca } = schema
+    if (!a || !r || !ca) return 0
+    // Three tables, nothing read across them: one statement each, at once.
+    const [access, refresh, assertions] = await Promise.all([
+      this._db.delete(a).where(lt(a.expiresAt, before)).returning({ id: a.id }),
+      this._db.delete(r).where(lt(r.expiresAt, before)).returning({ id: r.id }),
+      this._db.delete(ca).where(lt(ca.expiresAt, before)).returning({ id: ca.id }),
+    ])
+    return access.length + refresh.length + assertions.length
+  }
+  /**
+   * Agent apps registered before `before` that no one ever approved and that
+   * hold no refresh token: anyone may register one, and one no person
+   * consented to can get no token. Its other rows go with it.
+   */
+  async purgeUnusedOAuthClients(before: string): Promise<number> {
+    // Auth tables, absent from a schema with app tables only.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const schema = this._schema as any
+    const { oauthClient: client, oauthConsent: consent, oauthRefreshToken: refresh } = schema
+    if (!client || !consent || !refresh) return 0
+    const rows = await this._db
+      .delete(client)
+      .where(
+        and(
+          lt(client.createdAt, before),
+          sql`not exists (select 1 from ${consent} where ${consent.clientId} = ${client.clientId})`,
+          sql`not exists (select 1 from ${refresh} where ${refresh.clientId} = ${client.clientId})`,
+        ),
+      )
+      .returning({ id: client.id })
+    return rows.length
+  }
+
   getReleaseVisit(userId: string): Promise<ReleaseVisitRow | null> {
     return this._notifications.getReleaseVisit(userId)
   }
@@ -2451,6 +2505,29 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getApiKeyAuthByHash(keyHash: string): Promise<ApiKeyAuth | null> {
     return this._apiKeys.getAuthByHash(keyHash)
+  }
+  getApiKeyAuthByOAuthGrant(id: string, clientId: string): Promise<ApiKeyAuth | null> {
+    return this._apiKeys.getAuthByOAuthGrant(id, clientId)
+  }
+  findPendingOAuthGrant(sessionId: string, withinMs: number): Promise<PendingOAuthGrant | null> {
+    return this._apiKeys.findPendingOAuthGrant(sessionId, withinMs)
+  }
+  claimLiveOAuthGrant(id: string, userId: string): Promise<boolean> {
+    return this._apiKeys.claimLiveOAuthGrant(id, userId)
+  }
+  getLiveOAuthGrant(
+    userId: string,
+    clientId: string,
+    organizationId: string,
+  ): Promise<LiveOAuthGrant | null> {
+    return this._apiKeys.liveOAuthGrant(userId, clientId, organizationId)
+  }
+  revokeOtherOAuthGrants(
+    userId: string,
+    clientId: string,
+    keepId: string,
+  ): Promise<(RevokedApiKey & { organizationId: string })[]> {
+    return this._apiKeys.revokeOtherOAuthGrants(userId, clientId, keepId)
   }
   listApiKeysByProject(
     organizationId: string,

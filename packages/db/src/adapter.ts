@@ -140,6 +140,8 @@ import type {
   ApiKeyListItem,
   ResentInvitation,
   RemovedMember,
+  LiveOAuthGrant,
+  PendingOAuthGrant,
   RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
@@ -900,6 +902,10 @@ export interface DatabaseAdapter
   purgeNotifications(before: string): Promise<number>
   /** Deletes the sign-in links and other one-time proofs that ran out before `before` (ISO); how many went. */
   purgeExpiredVerifications(before: string): Promise<number>
+  /** Agent apps' tokens that ran out or were revoked before `before`, and used client assertions; how many went. */
+  purgeExpiredOAuthTokens(before: string): Promise<number>
+  /** Agent apps registered before `before` that no one approved; returns how many. */
+  purgeUnusedOAuthClients(before: string): Promise<number>
   getReleaseVisit(userId: string): Promise<ReleaseVisitRow | null>
   setReleaseVisit(userId: string, at: string, seenIds: string[]): Promise<ReleaseVisitRow>
 
@@ -1534,6 +1540,24 @@ export interface DatabaseAdapter
    * one read. The addressed place is matched against the set at request time.
    */
   getApiKeyAuthByHash(keyHash: string): Promise<ApiKeyAuth | null>
+  /** An OAuth grant (an `oauth` key row) for the client its token was issued to. */
+  getApiKeyAuthByOAuthGrant(id: string, clientId: string): Promise<ApiKeyAuth | null>
+  /** The newest live grant this session approved within `withinMs`, or null. */
+  findPendingOAuthGrant(sessionId: string, withinMs: number): Promise<PendingOAuthGrant | null>
+  /** A token was issued for the grant: it no longer waits on its session. */
+  claimLiveOAuthGrant(id: string, userId: string): Promise<boolean>
+  /** The newest live grant this person gave the client in the organization, or null. */
+  getLiveOAuthGrant(
+    userId: string,
+    clientId: string,
+    organizationId: string,
+  ): Promise<LiveOAuthGrant | null>
+  /** Revokes this person's other live grants to the client: a new approval replaces them. */
+  revokeOtherOAuthGrants(
+    userId: string,
+    clientId: string,
+    keepId: string,
+  ): Promise<(RevokedApiKey & { organizationId: string })[]>
   /**
    * A project's keys page: its own single-project keys and the keys reaching it
    * from elsewhere (expired bundles excluded). `fullReach` (an organization

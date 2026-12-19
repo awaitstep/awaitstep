@@ -1,4 +1,17 @@
-import { eq, desc, isNull, and, or, lt, gt, sql, aliasedTable, type SQL } from 'drizzle-orm'
+import {
+  eq,
+  desc,
+  isNull,
+  ne,
+  and,
+  or,
+  lt,
+  gt,
+  sql,
+  aliasedTable,
+  type SQL,
+  type AnyColumn,
+} from 'drizzle-orm'
 import type {
   ApiKey,
   ApiKeyAuth,
@@ -10,6 +23,8 @@ import type {
   ApiKeyTarget,
   ApiKeyWorkspaceScope,
   CreateApiKeyData,
+  LiveOAuthGrant,
+  PendingOAuthGrant,
   RevokedApiKey,
   WorkspaceChip,
   WorkspaceKeyCount,
@@ -231,6 +246,9 @@ export class ApiKeysAdapter {
       lastUsedAt: null,
       revokedAt: null,
       createdAt: new Date().toISOString(),
+      source: data.oauth ? 'oauth' : 'key',
+      oauthClientId: data.oauth?.clientId ?? null,
+      oauthSessionId: data.oauth?.sessionId ?? null,
     }
 
     if (data.level === 'organization') {
@@ -353,6 +371,152 @@ export class ApiKeysAdapter {
    * standing on the place; a key with no member table reads as a member.
    */
   async getAuthByHash(keyHash: string): Promise<ApiKeyAuth | null> {
+    // Keys only: an agent app's grant has a hash of a secret no one was shown,
+    // and is reached only through its app's token.
+    return this.getAuthWhere(and(eq(this.table.keyHash, keyHash), eq(this.table.source, 'key'))!)
+  }
+
+  /**
+   * An OAuth grant as a key: only an `oauth` row, only for the client its
+   * token was issued to.
+   */
+  async getAuthByOAuthGrant(id: string, clientId: string): Promise<ApiKeyAuth | null> {
+    const k = this.table
+    return this.getAuthWhere(
+      and(eq(k.id, id), eq(k.source, 'oauth'), eq(k.oauthClientId, clientId))!,
+    )
+  }
+
+  /**
+   * The newest live grant a session approved in the last `withinMs`, and the
+   * app it is for: the OAuth consent it is recorded under.
+   */
+  async findPendingOAuthGrant(
+    sessionId: string,
+    withinMs: number,
+  ): Promise<PendingOAuthGrant | null> {
+    const k = this.table
+    const since = new Date(Date.now() - withinMs).toISOString()
+    const rows = await this.db
+      .select({ id: k.id, clientId: k.oauthClientId })
+      .from(k)
+      .where(
+        and(
+          eq(k.oauthSessionId, sessionId),
+          eq(k.source, 'oauth'),
+          isNull(k.revokedAt),
+          gt(k.createdAt, since),
+        ),
+      )
+      .orderBy(desc(k.createdAt))
+      .limit(1)
+    const row = rows[0]
+    return row?.clientId ? { id: row.id, clientId: row.clientId } : null
+  }
+
+  /**
+   * Whether `userId`'s grant may have a token now: live, not expired, and its
+   * maker still in its organization. Asked at every token, refreshes
+   * included, so a revoked grant's app can't keep refreshing. A live grant
+   * stops waiting for its first token: no later authorization finds it pending.
+   */
+  async claimLiveOAuthGrant(id: string, userId: string): Promise<boolean> {
+    const k = this.table
+    const m = this.t.member
+    const rows = await this.db
+      .update(k)
+      .set({ oauthSessionId: null })
+      .where(
+        and(
+          eq(k.id, id),
+          eq(k.source, 'oauth'),
+          eq(k.createdBy, userId),
+          isNull(k.revokedAt),
+          or(isNull(k.expiresAt), gt(k.expiresAt, new Date().toISOString())),
+          m
+            ? sql`exists (select 1 from ${m} where ${m.userId} = ${k.createdBy} and ${m.organizationId} = ${k.organizationId})`
+            : undefined,
+        ),
+      )
+      .returning({ id: k.id })
+    return rows.length > 0
+  }
+
+  /** The newest live grant `userId` gave this client in the organization, or null. */
+  async liveOAuthGrant(
+    userId: string,
+    clientId: string,
+    organizationId: string,
+  ): Promise<LiveOAuthGrant | null> {
+    const k = this.table
+    const kp = aliasedTable(this.t.apiKeyProjects, 'lgkp')
+    const kw = aliasedTable(this.t.apiKeyWorkspaces, 'lgkw')
+    const p = aliasedTable(this.t.projects, 'lgp')
+    const w = aliasedTable(this.t.workspaces!, 'lgw')
+    const projectOf = (column: SQL | AnyColumn) =>
+      sql`(select ${column} from ${aliasedFrom(kp)} inner join ${aliasedFrom(p)} on ${p.id} = ${kp.projectId} where ${kp.keyId} = ${k.id} and ${kp.revokedAt} is null limit 1)`
+    const workspaceOf = (column: SQL | AnyColumn) =>
+      sql`(select ${column} from ${aliasedFrom(kw)} inner join ${aliasedFrom(w)} on ${w.id} = ${kw.workspaceId} where ${kw.keyId} = ${k.id} and ${kw.revokedAt} is null limit 1)`
+    const rows = await this.db
+      .select({
+        level: k.level,
+        permissions: k.permissions,
+        expiresAt: k.expiresAt,
+        placeId: sql<
+          string | null
+        >`case ${k.level} when 'project' then ${projectOf(p.id)} when 'workspace' then ${workspaceOf(w.id)} else null end`,
+        placeName: sql<
+          string | null
+        >`case ${k.level} when 'project' then ${projectOf(p.name)} when 'workspace' then ${workspaceOf(w.name)} else null end`,
+      })
+      .from(k)
+      .where(
+        and(
+          eq(k.createdBy, userId),
+          eq(k.organizationId, organizationId),
+          eq(k.source, 'oauth'),
+          eq(k.oauthClientId, clientId),
+          isNull(k.revokedAt),
+          or(isNull(k.expiresAt), gt(k.expiresAt, new Date().toISOString())),
+        ),
+      )
+      .orderBy(desc(k.createdAt))
+      .limit(1)
+    return rows[0] ?? null
+  }
+
+  /**
+   * Revokes the other live grants `userId` gave this client in the kept
+   * grant's organization, older than it: approving again replaces what the app
+   * had there. Two approvals at once leave the newer one standing.
+   */
+  async revokeOtherOAuthGrants(
+    userId: string,
+    clientId: string,
+    keepId: string,
+  ): Promise<(RevokedApiKey & { organizationId: string })[]> {
+    const k = this.table
+    const keep = aliasedTable(k, 'kept_grant')
+    const keptOrg = sql`(select ${keep.organizationId} from ${aliasedFrom(keep)} where ${keep.id} = ${keepId})`
+    const keptAt = sql`(select ${keep.createdAt} from ${aliasedFrom(keep)} where ${keep.id} = ${keepId})`
+    return this.db
+      .update(k)
+      .set({ revokedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(k.createdBy, userId),
+          eq(k.source, 'oauth'),
+          eq(k.oauthClientId, clientId),
+          isNull(k.revokedAt),
+          ne(k.id, keepId),
+          eq(k.organizationId, keptOrg),
+          lt(k.createdAt, keptAt),
+        ),
+      )
+      .returning({ ...this.revokedColumns(k), organizationId: k.organizationId })
+  }
+
+  private async getAuthWhere(match: SQL): Promise<ApiKeyAuth | null> {
     const k = this.table
     const m = this.t.member
     const parent = aliasedTable(k, 'parent_key')
@@ -372,6 +536,7 @@ export class ApiKeysAdapter {
           organizationId: k.organizationId,
           createdBy: k.createdBy,
           parentKeyId: k.parentKeyId,
+          source: k.source,
         },
         parentId: parent.id,
         parentRevokedAt: parent.revokedAt,
@@ -389,7 +554,7 @@ export class ApiKeysAdapter {
         and(eq(m.userId, k.createdBy), eq(m.organizationId, k.organizationId)),
       )
     }
-    const rows = await query.where(and(eq(k.keyHash, keyHash), isNull(k.revokedAt))).limit(1)
+    const rows = await query.where(and(match, isNull(k.revokedAt))).limit(1)
 
     const row = rows[0]
     if (!row) return null

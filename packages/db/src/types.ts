@@ -1121,6 +1121,8 @@ export type ApiKeyAuth = Pick<
   | 'createdBy'
   | 'parentKeyId'
 > & {
+  /** `oauth`: an agent app's grant, reached by its id from an access token, never by a secret. */
+  source: 'key' | 'oauth'
   createdByIsMember: boolean
   /** The creator's role in the key's organization: a key acts with the standing of whoever minted it. */
   createdByRole: string | null
@@ -1151,6 +1153,23 @@ export type ApiKeyListItem = ApiKeyRecord & {
  * it carries. A multi-scope key is a set of >1; a single scope is a set of
  * one — the same code path. Every key carries its organization (the binding).
  */
+/** The access an agent app already holds from one person: what the consent page says it replaces. */
+/** A grant approved on the consent page, waiting for its app's first token. */
+export interface PendingOAuthGrant {
+  id: string
+  /** The app it was approved for. */
+  clientId: string
+}
+
+export interface LiveOAuthGrant {
+  level: 'organization' | 'project' | 'workspace'
+  permissions: string
+  expiresAt: string | null
+  /** The project or workspace it reaches; null for the whole organization. */
+  placeId: string | null
+  placeName: string | null
+}
+
 export type CreateApiKeyData = {
   id: string
   createdBy: string
@@ -1165,6 +1184,8 @@ export type CreateApiKeyData = {
   scopes: string
   expiresAt?: string | null
   parentKeyId?: string | null
+  /** A grant an agent app got through OAuth: the client, and the session approving it. */
+  oauth?: { clientId: string; sessionId: string }
 } & (
   | { level: 'organization'; organizationId: string }
   | { level: 'project'; organizationId: string; projectIds: string[] }

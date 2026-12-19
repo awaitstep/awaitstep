@@ -27,7 +27,8 @@ function createTestDb() {
       created_by text NOT NULL, name text NOT NULL,
       key_hash text NOT NULL UNIQUE, key_prefix text NOT NULL, key_suffix text, scopes text NOT NULL,
       permissions text NOT NULL DEFAULT '{}',
-      expires_at text, last_used_at text, revoked_at text, created_at text NOT NULL
+      expires_at text, last_used_at text, revoked_at text, created_at text NOT NULL,
+      source text NOT NULL DEFAULT 'key', oauth_client_id text, oauth_session_id text
     );
     CREATE TABLE api_key_projects (
       key_id text NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
@@ -183,6 +184,99 @@ describe('ApiKeysAdapter', () => {
       await db.adapter.createApiKey(orgKey('k-o'))
       await db.adapter.revokeApiKey('k-o', { level: 'organization', organizationId: 'org-1' })
       expect(await db.adapter.getApiKeyAuthByHash('hash-k-o')).toBeNull()
+    })
+  })
+
+  describe('agent app grants', () => {
+    const CLIENT = 'https://agent.example/client.json'
+    const grant = (id: string, overrides: Partial<CreateApiKeyData> = {}) =>
+      orgKey(id, { oauth: { clientId: CLIENT, sessionId: 'sess-1' }, ...overrides })
+
+    it('opens only from its own app’s token, never by the hash of its unused secret', async () => {
+      await db.adapter.createApiKey(grant('g-1'))
+      expect(await db.adapter.getApiKeyAuthByHash('hash-g-1')).toBeNull()
+      expect((await db.adapter.getApiKeyAuthByOAuthGrant('g-1', CLIENT))?.source).toBe('oauth')
+      expect(await db.adapter.getApiKeyAuthByOAuthGrant('g-1', 'https://other.example')).toBeNull()
+    })
+
+    it('never opens a key as a grant', async () => {
+      await db.adapter.createApiKey(orgKey('k-o'))
+      expect(await db.adapter.getApiKeyAuthByOAuthGrant('k-o', CLIENT)).toBeNull()
+    })
+
+    it('waits for its first token once: claimed, the session finds it pending no more', async () => {
+      await db.adapter.createApiKey(grant('g-1'))
+      expect(await db.adapter.findPendingOAuthGrant('sess-1', 60_000)).toEqual({
+        id: 'g-1',
+        clientId: CLIENT,
+      })
+      expect(await db.adapter.claimLiveOAuthGrant('g-1', 'u-1')).toBe(true)
+      expect(await db.adapter.findPendingOAuthGrant('sess-1', 60_000)).toBeNull()
+      expect(await db.adapter.getApiKeyAuthByOAuthGrant('g-1', CLIENT)).not.toBeNull()
+      // Every refresh asks again.
+      expect(await db.adapter.claimLiveOAuthGrant('g-1', 'u-1')).toBe(true)
+    })
+
+    it.each([
+      [
+        'revoked',
+        async () => {
+          await db.adapter.revokeApiKey('g-1', { level: 'organization', organizationId: 'org-1' })
+        },
+      ],
+      [
+        'expired',
+        async () => {
+          db.sqlite
+            .prepare('UPDATE api_keys SET expires_at = ? WHERE id = ?')
+            .run('2020-01-01T00:00:00.000Z', 'g-1')
+        },
+      ],
+      [
+        'made by someone no longer in the organization',
+        async () => {
+          db.sqlite.prepare("DELETE FROM member WHERE id = 'm-1'").run()
+        },
+      ],
+    ])('gives no more tokens once %s', async (_case, end) => {
+      await db.adapter.createApiKey(grant('g-1'))
+      await end()
+      expect(await db.adapter.claimLiveOAuthGrant('g-1', 'u-1')).toBe(false)
+    })
+
+    it('gives tokens only to the person who approved it', async () => {
+      await db.adapter.createApiKey(grant('g-1'))
+      expect(await db.adapter.claimLiveOAuthGrant('g-1', 'u-2')).toBe(false)
+    })
+
+    it('is not pending once revoked', async () => {
+      await db.adapter.createApiKey(grant('g-1'))
+      await db.adapter.revokeApiKey('g-1', { level: 'organization', organizationId: 'org-1' })
+      expect(await db.adapter.findPendingOAuthGrant('sess-1', 60_000)).toBeNull()
+    })
+
+    it('replaces only this person’s older grants to the same app, in the same organization', async () => {
+      const setCreated = db.sqlite.prepare('UPDATE api_keys SET created_at = ? WHERE id = ?')
+      await db.adapter.createApiKey(grant('g-old'))
+      await db.adapter.createApiKey(grant('g-elsewhere', { organizationId: 'org-2' }))
+      await db.adapter.createApiKey(
+        grant('g-other-app', { oauth: { clientId: 'https://b.example', sessionId: 's' } }),
+      )
+      await db.adapter.createApiKey(grant('g-new'))
+      await db.adapter.createApiKey(grant('g-newer'))
+      setCreated.run('2026-10-25T00:00:01.000Z', 'g-old')
+      setCreated.run('2026-10-25T00:00:02.000Z', 'g-new')
+      setCreated.run('2026-10-25T00:00:03.000Z', 'g-newer')
+      const replaced = await db.adapter.revokeOtherOAuthGrants('u-1', CLIENT, 'g-new')
+      expect(replaced.map((r) => [r.id, r.organizationId])).toEqual([['g-old', 'org-1']])
+      for (const [id, client] of [
+        ['g-new', CLIENT],
+        ['g-newer', CLIENT],
+        ['g-elsewhere', CLIENT],
+        ['g-other-app', 'https://b.example'],
+      ]) {
+        expect(await db.adapter.getApiKeyAuthByOAuthGrant(id!, client!), id).not.toBeNull()
+      }
     })
   })
 

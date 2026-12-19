@@ -92,6 +92,26 @@ describe.each([
     ])
   })
 
+  it('offers an agent app only the places the person opens, with their grant in each', async () => {
+    expect(await h.adapter.listConsentPlaces('org-acme', 'u-eve')).toEqual([
+      {
+        id: 'p-101',
+        name: 'Project 101',
+        slug: 'project-101',
+        projectGrant: null,
+        workspaces: [{ id: 'ws-sales', name: 'Sales', slug: 'sales', workspaceGrant: 'viewer' }],
+      },
+    ])
+    expect(await h.adapter.listConsentPlaces('org-acme', 'u-gus')).toEqual([
+      expect.objectContaining({
+        id: 'p-101',
+        workspaces: [{ id: 'ws-ops', name: 'Ops', slug: 'ops', workspaceGrant: 'editor' }],
+      }),
+    ])
+    expect(await h.adapter.listConsentPlaces('org-acme', 'u-fay')).toEqual([])
+    expect(await h.adapter.listConsentPlaces('org-globex', 'u-eve')).toEqual([])
+  })
+
   it('lands in the first recent project the viewer still opens', async () => {
     const land = (viewer: string, recent: string[]) =>
       h.adapter.getLandingProject('org-acme', viewer, recent)

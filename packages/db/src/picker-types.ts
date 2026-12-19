@@ -43,6 +43,13 @@ export interface InvitePlaceRow extends PlaceOptionRow {
   workspaces: PlaceOptionRow[]
 }
 
+/** A project on the agent consent page, with the rows that make the viewer's roles there. */
+export interface ConsentPlaceRow extends PlaceOptionRow {
+  slug: string
+  projectGrant: ProjectGrant | null
+  workspaces: (PlaceOptionRow & { slug: string; workspaceGrant: WorkspaceGrant | null })[]
+}
+
 export interface PersonOptionRow {
   id: string
   name: string
@@ -105,6 +112,11 @@ export interface PickerReads {
   listProjectOptions(organizationId: string, viewerId: string): Promise<PlaceOptionRow[]>
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]>
   listInvitePlaces(organizationId: string, viewerId: string): Promise<InvitePlaceRow[]>
+  /**
+   * The agent consent page's places: the organization's projects the viewer
+   * opens, each with the workspaces they open, and their grant rows at each.
+   */
+  listConsentPlaces(organizationId: string, viewerId: string): Promise<ConsentPlaceRow[]>
   /** The first of `recent` (slugs, latest first) the viewer can open, else their newest project. */
   getLandingProject(
     organizationId: string,
