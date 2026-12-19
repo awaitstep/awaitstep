@@ -174,6 +174,8 @@ import type {
   ApiKeyListItem,
   ResentInvitation,
   RemovedMember,
+  KeyPlace,
+  LatestGraph,
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,
@@ -1879,6 +1881,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null> {
     return this._versions.getForWorkflow(workflowId, id)
   }
+  getLatestGraph(workflowId: string): Promise<LatestGraph | null> {
+    return this._versions.latestGraph(workflowId)
+  }
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null> {
     return this._versions.getLatest(workflowId)
   }
@@ -2511,6 +2516,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   findPendingOAuthGrant(sessionId: string, withinMs: number): Promise<PendingOAuthGrant | null> {
     return this._apiKeys.findPendingOAuthGrant(sessionId, withinMs)
+  }
+  keyPlaces(
+    organizationId: string,
+    projectIds: string[],
+    workspaceIds: string[],
+  ): Promise<KeyPlace[]> {
+    return this._apiKeys.keyPlaces(organizationId, projectIds, workspaceIds)
   }
   claimLiveOAuthGrant(id: string, userId: string): Promise<boolean> {
     return this._apiKeys.claimLiveOAuthGrant(id, userId)

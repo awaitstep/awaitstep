@@ -1154,6 +1154,24 @@ export type ApiKeyListItem = ApiKeyRecord & {
  * one — the same code path. Every key carries its organization (the binding).
  */
 /** The access an agent app already holds from one person: what the consent page says it replaces. */
+/** A workflow's newest version: its graph as stored text, and which version it is. */
+export interface LatestGraph {
+  id: string
+  version: number
+  ir: string
+  createdAt: string
+}
+
+/** A project or workspace a key reaches, by name. */
+export interface KeyPlace {
+  kind: 'project' | 'workspace'
+  id: string
+  name: string
+  slug: string
+  /** The project it is in: its own id for a project. */
+  projectId: string | null
+}
+
 /** A grant approved on the consent page, waiting for its app's first token. */
 export interface PendingOAuthGrant {
   id: string
