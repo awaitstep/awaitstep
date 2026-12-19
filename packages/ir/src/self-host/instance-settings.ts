@@ -14,6 +14,7 @@ export const SELF_HOST_SWITCHES = [
   'connections.apiTokens',
   'docs',
   'landing',
+  'agents',
 ] as const satisfies readonly OssFeature[]
 
 export type SelfHostSwitch = (typeof SELF_HOST_SWITCHES)[number]

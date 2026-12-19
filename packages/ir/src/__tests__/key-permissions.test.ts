@@ -4,17 +4,24 @@ import {
   KEY_CATALOG,
   KEY_LEVELS,
   KEY_PRESETS,
+  agentGrantCeiling,
+  capToCeiling,
+  cappedPresets,
   countGrants,
+  grantsAboveCeiling,
   grantsOutsideLevel,
   keyLevelOf,
   keyMay,
   keyScopesOf,
+  matchCappedPreset,
   matchPreset,
   normalisePermissions,
   parseKeyPermissions,
   presetPermissions,
   resourceAtLevel,
   toggleGrant,
+  type GrantRoles,
+  type KeyPermissions,
 } from '../key-permissions.js'
 
 describe('the key catalog', () => {
@@ -208,5 +215,119 @@ describe('checking a key', () => {
     ])
     // Cells the level does not offer count for nothing.
     expect(keyScopesOf('organization', { workflows: ['deploy'] })).toEqual(['read'])
+  })
+})
+
+describe('agentGrantCeiling', () => {
+  const roles = (r: Partial<GrantRoles>): GrantRoles => ({
+    orgRole: 'member',
+    projectRole: null,
+    workspaceRole: null,
+    ...r,
+  })
+
+  it.each([
+    ['organization', roles({ orgRole: 'owner' })],
+    ['organization', roles({ orgRole: 'admin' })],
+    ['project', roles({ projectRole: 'admin' })],
+    ['workspace', roles({ workspaceRole: 'admin' })],
+  ] as const)('lets an admin give everything at the %s', (level, held) => {
+    expect(agentGrantCeiling(level, held)).toEqual({
+      allowed: true,
+      ceiling: presetPermissions(level, 'full'),
+    })
+  })
+
+  it.each([
+    ['organization', roles({ orgRole: 'member' })],
+    ['project', roles({ projectRole: null })],
+    ['workspace', roles({ workspaceRole: null })],
+  ] as const)('refuses someone without a role that reaches the %s', (level, held) => {
+    expect(agentGrantCeiling(level, held).allowed).toBe(false)
+  })
+
+  it.each([
+    ['project', roles({ projectRole: 'member' })],
+    ['workspace', roles({ workspaceRole: 'editor' })],
+  ] as const)(
+    'lets an editor at the %s give workflow work but never settings, people or variable changes',
+    (level, held) => {
+      const result = agentGrantCeiling(level, held)
+      if (!result.allowed) throw new Error('expected an editor to connect an agent')
+      expect(grantsAboveCeiling(result.ceiling, presetPermissions(level, 'deploy-run'))).toEqual([])
+      expect(result.ceiling.workflows).toEqual(['read', 'write', 'delete', 'deploy', 'run'])
+      expect(
+        grantsAboveCeiling(result.ceiling, {
+          variables: ['write', 'delete'],
+          ...(level === 'project' ? { workspaces: ['write'] } : {}),
+        }),
+      ).toEqual([
+        'variables: write',
+        'variables: delete',
+        ...(level === 'project' ? ['workspaces: write'] : []),
+      ])
+      expect(grantsOutsideLevel(level, result.ceiling)).toEqual([])
+    },
+  )
+})
+
+describe('agentGrantCeiling for a workspace viewer', () => {
+  const viewer: GrantRoles = { orgRole: 'member', projectRole: null, workspaceRole: 'viewer' }
+
+  it('lets them give reading only: no writes, deploys, runs or variables', () => {
+    const result = agentGrantCeiling('workspace', viewer)
+    if (!result.allowed) throw new Error('expected a viewer to connect a read-only agent')
+    expect(result.ceiling).toEqual({ workflows: ['read'], runs: ['read'], library: ['read'] })
+    expect(grantsAboveCeiling(result.ceiling, presetPermissions('workspace', 'full'))).toEqual(
+      expect.arrayContaining(['workflows: write', 'workflows: deploy', 'workflows: run']),
+    )
+    expect(grantsAboveCeiling(result.ceiling, { variables: ['read'] })).toEqual(['variables: read'])
+  })
+})
+
+describe('matchCappedPreset', () => {
+  it.each(['project', 'workspace'] as const)(
+    'reads an editor’s capped Full access at the %s as Full, and their ceiling never above it',
+    (level) => {
+      const held: GrantRoles =
+        level === 'project'
+          ? { orgRole: 'member', projectRole: 'member', workspaceRole: null }
+          : { orgRole: 'member', projectRole: null, workspaceRole: 'editor' }
+      const result = agentGrantCeiling(level, held)
+      if (!result.allowed) throw new Error('expected an editor to connect an agent')
+      const cappedFull = capToCeiling(result.ceiling, presetPermissions(level, 'full'))
+      expect(grantsAboveCeiling(result.ceiling, cappedFull)).toEqual([])
+      expect(matchCappedPreset(level, result.ceiling, cappedFull)).toBe('full')
+      expect(matchCappedPreset(level, result.ceiling, presetPermissions(level, 'read'))).toBe(
+        'read',
+      )
+      expect(matchCappedPreset(level, result.ceiling, { workflows: ['read', 'write'] })).toBe(
+        'custom',
+      )
+    },
+  )
+})
+
+describe('cappedPresets', () => {
+  function ceilingOf(held: GrantRoles): KeyPermissions {
+    const result = agentGrantCeiling('workspace', held)
+    if (!result.allowed) throw new Error('expected a role that reaches the workspace')
+    return result.ceiling
+  }
+
+  it.each([
+    ['an admin', 'admin', ['read', 'deploy-run', 'full']],
+    ['an editor', 'editor', ['read', 'deploy-run', 'full']],
+    ['a viewer', 'viewer', ['read']],
+  ] as const)(
+    'offers %s at a workspace only the presets that differ once capped',
+    (_who, role, expected) => {
+      const ceiling = ceilingOf({ orgRole: 'member', projectRole: null, workspaceRole: role })
+      expect(cappedPresets('workspace', ceiling)).toEqual(expected)
+    },
+  )
+
+  it('offers nothing to someone who may give nothing', () => {
+    expect(cappedPresets('workspace', {})).toEqual([])
   })
 })

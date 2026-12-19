@@ -219,6 +219,16 @@ export const AUDIT_EVENTS = {
     detail: (f) => f.summary,
   },
   'api_key.revoke': { kind: 'key', action: fixed('revoked the API key') },
+  'agent_app.connect': {
+    kind: 'key',
+    action: fixed('connected the agent app'),
+    detail: (f) => f.summary,
+  },
+  'agent_app.revoke': {
+    kind: 'key',
+    action: fixed('revoked the agent app'),
+    detail: (f) => f.reason,
+  },
   'connection.create': {
     kind: 'key',
     action: fixed('added the connection'),
