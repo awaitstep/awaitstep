@@ -25,6 +25,9 @@ const RECORD = [
   'permissions',
   'revokedAt',
 ]
+// A revoke also answers the hash (to drop it from the cache), and who made the
+// key and how (to tell that person when their agent app is cut off).
+const REVOKED = [...RECORD, 'keyHash', 'createdBy', 'source'].sort()
 
 describe.each([
   ['sqlite', sqliteHarness],
@@ -124,7 +127,7 @@ describe.each([
     expect(await used()).toBe('2026-12-09T10:11:00.000Z')
   })
 
-  it('answers a revoke with the key’s record and its hash, nothing else', async () => {
+  it('answers a revoke with the key’s record, its hash, maker and source, nothing else', async () => {
     await mint('k-org', { level: 'organization' })
     await mint('k-two', { level: 'project', projectIds: ['p-101', 'p-202'] })
 
@@ -132,7 +135,7 @@ describe.each([
       level: 'organization',
       organizationId: 'org-acme',
     })
-    expect(Object.keys(killed ?? {}).sort()).toEqual([...RECORD, 'keyHash'].sort())
+    expect(Object.keys(killed ?? {}).sort()).toEqual(REVOKED)
     expect(killed).toMatchObject({ id: 'k-org', keyHash: 'hash-k-org' })
     expect(killed?.revokedAt).not.toBeNull()
 
@@ -142,7 +145,7 @@ describe.each([
       keyId: 'k-two',
       projectId: 'p-101',
     })
-    expect(Object.keys(sliced ?? {}).sort()).toEqual([...RECORD, 'keyHash'].sort())
+    expect(Object.keys(sliced ?? {}).sort()).toEqual(REVOKED)
     expect(sliced).toMatchObject({ id: 'k-two', keyHash: 'hash-k-two', revokedAt: null })
     expect(await alive('k-two')).toBe(1)
 
