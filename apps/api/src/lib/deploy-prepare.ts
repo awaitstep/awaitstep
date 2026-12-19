@@ -104,7 +104,8 @@ export async function prepareDeploy(
   // The version live on this account is locked: nothing replaces it there.
   if (found.liveLocked) {
     return {
-      error: 'The version deployed on this account is locked — unlock it before deploying',
+      error:
+        'The version deployed on this account is locked — unlock it in the dashboard before deploying',
       status: 400,
     }
   }
@@ -122,7 +123,7 @@ export async function prepareDeploy(
     return { error: 'Version not found', status: 404 }
   }
   if (version?.locked === 1) {
-    return { error: 'Version is locked', status: 400 }
+    return { error: 'Version is locked — unlock it in the dashboard before deploying', status: 400 }
   }
 
   // The raw IR is the only place a v2 workflow's `trigger.cron` still lives;

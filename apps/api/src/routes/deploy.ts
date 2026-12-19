@@ -486,7 +486,7 @@ async function startRun(
 /** Why Take down is refused: the version live on that account is locked. */
 function lockedTakedownRefusal(target: TakedownTarget): string {
   const version = target.liveVersion !== null ? `Version ${target.liveVersion}` : 'The live version'
-  return `${version} is locked on ${target.name}. Unlock it before taking it down.`
+  return `${version} is locked on ${target.name}. Unlock it in the dashboard before taking it down.`
 }
 
 deploy.post(
