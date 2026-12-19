@@ -93,7 +93,44 @@ offered, and asking for one is refused. The endpoint keeps no session, so
 | `/.well-known/oauth-protected-resource/api/mcp`    | Where the endpoint's tokens come from          |
 | `/.well-known/oauth-authorization-server/api/auth` | The sign-in server: authorize, token, register |
 
-Tools: `whoami`, `list_workflows`, `get_workflow` (read only). When the
+Tools, and the route each one calls as the app's approval:
+
+| Tool                  | Calls                                                                                              | Marked           |
+| --------------------- | -------------------------------------------------------------------------------------------------- | ---------------- |
+| `whoami`              | — (the approval's own level, ids and permissions)                                                  | read only        |
+| `list_places`         | — (the approval's projects and workspaces, by name; an organization approval gets none and a note) | read only        |
+| `list_workspaces`     | `GET /workspaces`                                                                                  | read only        |
+| `list_skills`         | — (each skill's name and what it is for)                                                           | read only        |
+| `read_skill`          | — (a skill of the agent skills pack)                                                               | read only        |
+| `read_skill_file`     | — (one reference or example file of a skill)                                                       | read only        |
+| `list_nodes`          | `GET /node-catalog`                                                                                | read only        |
+| `get_node`            | `GET /nodes/:nodeId`                                                                               | read only        |
+| `list_workflows`      | `GET /workflows`                                                                                   | read only        |
+| `get_workflow`        | `GET /workflows/:id`                                                                               | read only        |
+| `get_workflow_graph`  | `GET /workflows/:id/graph`                                                                         | read only        |
+| `create_workflow`     | `POST /workflows`                                                                                  | writes           |
+| `save_workflow`       | `POST /workflows/:workflowId/versions`                                                             | writes, replaces |
+| `check_workflow`      | `POST /workflows/:workflowId/source/check`                                                         | read only        |
+| `list_deploy_targets` | `GET /workflows/:workflowId/deploy-connections`                                                    | read only        |
+| `deploy_workflow`     | `POST /workflows/:workflowId/deploy`                                                               | acts outside     |
+| `run_workflow`        | `POST /run/:workflowId`                                                                            | acts outside     |
+| `list_runs`           | `GET /workflows/:workflowId/runs`                                                                  | read only        |
+| `get_run`             | `GET /workflows/:workflowId/runs/:runId`                                                           | read only        |
+| `get_run_steps`       | `GET /workflows/:workflowId/runs/:runId/steps`                                                     | read only        |
+| `get_run_step`        | `GET /workflows/:workflowId/runs/:runId/steps/:stepId`                                             | read only        |
+
+"Read only" tools carry `readOnlyHint`; "acts outside" ones `destructiveHint`
+and `openWorldHint`, so apps ask before each call. An id of `.` or `..` is
+refused before any call.
+
+On connecting, the server's instructions list the agent skills (name and
+description), say how their REST calls map to these tools, and ask the agent
+to read the matching skill before building. `read_skill` repeats the REST-to-tool
+map at the top of every skill, for apps that don't pass instructions on.
+
+Each connection may make 120 requests a minute (`429` past that), and the
+calls its tools make count against the app's own address like any request.
+A JSON-RPC batch answers `400`: send one message per request. When the
 instance turns **Agent apps** off, the endpoint and the discovery documents
 answer `404`, and tokens already issued get `401` everywhere.
 
@@ -243,6 +280,30 @@ Get a workflow with its current version, all version summaries, and `liveDeploym
 | --------- | ----- | -------- | --------------------------- |
 | `id`      | path  | yes      | Workflow ID                 |
 | `version` | query | no       | Specific version ID to load |
+
+### `GET /workflows/:id/graph`
+
+The newest version's graph and the hash a save checks: what an agent reads
+before it changes a workflow. `ir` is the parsed document, migrated to the
+current IR version as a save reads it; `version`, `ir` and `graphHash` are null
+before the first save, and `ir` alone is null for a stored version that can't
+be read.
+
+**Permission:** `workflows:read`
+
+```json
+{
+  "workflow": {
+    "id": "wf_1",
+    "name": "Order follow-up",
+    "kind": "workflow",
+    "workspaceId": "ws_1"
+  },
+  "version": { "id": "v_1", "number": 1, "createdAt": "2026-12-19T00:00:00.000Z" },
+  "ir": { "irVersion": 3, "entryNodeId": "fetch_order", "nodes": [], "edges": [] },
+  "graphHash": "9f2c…"
+}
+```
 
 ### `POST /workflows`
 
@@ -3758,6 +3819,26 @@ Get a single node definition.
 | Param    | In   | Required | Description  |
 | -------- | ---- | -------- | ------------ |
 | `nodeId` | path | yes      | Node type ID |
+
+### `GET /node-catalog`
+
+One short line per node the caller may place: the same merged set as `GET
+/nodes`, without each node's settings and output schemas. Read a node in full
+with `GET /nodes/:nodeId`.
+
+**Permission:** `resources:read` (project and workspace keys: `workflows:read`)
+
+```json
+[
+  {
+    "id": "http_request",
+    "name": "HTTP Request",
+    "version": "1.0.0",
+    "category": "HTTP",
+    "description": "Make an HTTP API call. …"
+  }
+]
+```
 
 ### `GET /workflows/:workflowId/custom-nodes`
 

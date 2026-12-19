@@ -40,13 +40,28 @@ Every request is checked against your role at the time. If your role goes down, 
 
 The app also sees your name and email address.
 
-The first tools are read-only:
+## Tools
 
-| Tool             | What it does                                                 |
-| ---------------- | ------------------------------------------------------------ |
-| `whoami`         | Where the connection works, its permissions and when it ends |
-| `list_workflows` | The workflows and functions it can read                      |
-| `get_workflow`   | One workflow, by its id                                      |
+With these tools an app can build a workflow, deploy it and run it, each within what you allowed. It doesn't need the [agent skills](./index.md) installed: the server lists them when the app connects, and the app reads the one that fits the request. Approve it at a project or workspace: an app approved for the whole organization can't work on workflows.
+
+| Tool                                                    | What it does                                                                           | Needs             |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------- |
+| `whoami`                                                | Where the connection works, its permissions and when it ends                           | nothing           |
+| `list_places`                                           | The projects and workspaces it reaches, by name                                        | nothing           |
+| `list_workspaces`                                       | A project's workspaces, to pick where a workflow goes                                  | Read (workspaces) |
+| `list_skills`, `read_skill`, `read_skill_file`          | The agent skills: how to build workflows and Functions, convert from n8n, and the rest | nothing           |
+| `list_nodes`, `get_node`                                | The nodes a workflow can use, and one node's settings                                  | Read              |
+| `list_workflows`, `get_workflow`                        | The workflows and functions it can read                                                | Read              |
+| `get_workflow_graph`                                    | A workflow's newest graph, to change it                                                | Read              |
+| `create_workflow`                                       | A new, empty workflow or function                                                      | Write             |
+| `save_workflow`                                         | Saves a graph as the next version, with the canvas's checks                            | Write             |
+| `check_workflow`                                        | Checks the saved project the way a deploy builds it                                    | Read              |
+| `list_deploy_targets`                                   | The accounts it can deploy to                                                          | Read              |
+| `deploy_workflow`                                       | Deploys to one of those accounts                                                       | Deploy            |
+| `run_workflow`                                          | Starts a deployed workflow, or calls a function                                        | Run               |
+| `list_runs`, `get_run`, `get_run_steps`, `get_run_step` | Runs, and what each step did and returned                                              | Read (runs)       |
+
+`deploy_workflow` and `run_workflow` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. Creating and saving are marked as changes too.
 
 ## How long access lasts
 
