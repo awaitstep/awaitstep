@@ -70,6 +70,35 @@ before the endpoint's own limits are considered.
 
 ---
 
+## MCP
+
+### `POST /mcp`
+
+The [Model Context Protocol](https://modelcontextprotocol.io) endpoint agent
+apps (Claude Code, Cursor) connect to. It takes only an agent app's OAuth
+access token, issued when a person approves the app in the dashboard; an API
+key gets `401`. Each tool calls this API as that approval, so the same
+permission and role checks apply.
+
+A refused request (no token, an expired or revoked approval) answers `401`
+with a `WWW-Authenticate: Bearer resource_metadata="…"` header naming the
+discovery document, from which the app starts signing the person in again.
+
+Tokens are plain bearer tokens: tokens bound to an app's key (DPoP) aren't
+offered, and asking for one is refused. The endpoint keeps no session, so
+`GET` and `DELETE` answer `405` with `Allow: POST`.
+
+| Path                                               | What it is                                     |
+| -------------------------------------------------- | ---------------------------------------------- |
+| `/.well-known/oauth-protected-resource/api/mcp`    | Where the endpoint's tokens come from          |
+| `/.well-known/oauth-authorization-server/api/auth` | The sign-in server: authorize, token, register |
+
+Tools: `whoami`, `list_workflows`, `get_workflow` (read only). When the
+instance turns **Agent apps** off, the endpoint and the discovery documents
+answer `404`, and tokens already issued get `401` everywhere.
+
+---
+
 ## Instance
 
 ### `GET /instance`
