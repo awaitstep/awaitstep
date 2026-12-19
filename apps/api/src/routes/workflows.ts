@@ -1,3 +1,4 @@
+import { storedDocument } from '../lib/version-save.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
@@ -252,6 +253,29 @@ workflows.get('/:id/full', async (c) => {
     })),
     // What is live on each account, newest first.
     liveDeployments: liveDeploymentRecords(liveDeployments),
+  })
+})
+
+/**
+ * An agent's read before it edits: the newest version's graph, parsed, and
+ * the hash `POST /versions` checks. Nothing else of the workflow's page.
+ */
+workflows.get('/:id/graph', async (c) => {
+  const scope = c.get('workflow')
+  if (!scope) return c.json({ error: 'Not found' }, 404)
+  const latest = await c.get('db').getLatestGraph(scope.id)
+  return c.json({
+    workflow: {
+      id: scope.id,
+      name: scope.name,
+      kind: scope.kind,
+      workspaceId: scope.workspaceId,
+    },
+    version: latest && { id: latest.id, number: latest.version, createdAt: latest.createdAt },
+    // Migrated to the current IR, as a save reads it; null for a row that can't be read.
+    ir: latest ? storedDocument(latest.ir) : null,
+    /** The save precondition; null before the first save. */
+    graphHash: latest ? graphHash(latest.ir) : null,
   })
 })
 

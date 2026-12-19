@@ -53,6 +53,16 @@ export const endpoints: EndpointDef[] = [
     hasBody: false,
   },
   {
+    id: 'get-workflow-graph',
+    group: 'Workflows',
+    method: 'GET',
+    path: '/api/workflows/:id/graph',
+    label: 'Get workflow graph (newest version and its hash)',
+    permission: 'workflows:read',
+    params: [{ name: 'id', in: 'path', required: true }],
+    hasBody: false,
+  },
+  {
     id: 'get-workflow-full',
     group: 'Workflows',
     method: 'GET',
@@ -944,6 +954,18 @@ export const endpoints: EndpointDef[] = [
     hasBody: false,
   },
 
+  // Nodes
+  {
+    id: 'node-catalog',
+    group: 'Nodes',
+    method: 'GET',
+    path: '/api/node-catalog',
+    label: 'Node catalog: one line per node',
+    permission: 'resources:read',
+    belowPermission: 'workflows:read',
+    params: [],
+    hasBody: false,
+  },
   // Connections
   {
     id: 'list-connections',

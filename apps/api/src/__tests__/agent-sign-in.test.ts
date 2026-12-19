@@ -117,7 +117,7 @@ describe('fetchClientMetadataByName', () => {
 })
 
 describe('the MCP endpoint', () => {
-  it('lists the read-only tools for a live grant', async () => {
+  it('lists the tools for a live grant', async () => {
     await seedGrant('grant-1')
     const app = createTestApp({ mcp: agentDeps('grant-1') })
     const res = await listTools(app, MCP_HEADERS)

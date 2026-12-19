@@ -353,6 +353,14 @@ function forwardedChain(req: HeaderSource): string[] {
 }
 
 /**
+ * The address of the request a server-side call is made for: an MCP tool
+ * calls this API in-process, and that inner request has no client headers
+ * or peer of its own. Keyed by the inner `Request` object itself, so no
+ * client can claim an entry; the address middleware reads it first.
+ */
+export const inProcessCallAddress = new WeakMap<Request, string | undefined>()
+
+/**
  * The rate-limit bucket for an address. IPv6 is keyed by its /64: a single
  * subscriber is routinely handed a whole /64, and per-/128 buckets would let
  * it rotate addresses for fresh limits.

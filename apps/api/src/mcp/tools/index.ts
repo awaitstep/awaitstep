@@ -1,6 +1,39 @@
-import { whoami } from './account.js'
-import { getWorkflow, listWorkflows } from './workflows.js'
+import { listPlaces, listWorkspaces, whoami } from './account.js'
+import { deployWorkflow, listDeployTargets } from './deploy.js'
+import { getNode, listNodes } from './nodes.js'
+import { getRun, getRunStep, getRunSteps, listRuns, runWorkflow } from './runs.js'
+import { listSkills, readSkill, readSkillFile } from './skills.js'
+import {
+  checkWorkflow,
+  createWorkflow,
+  getWorkflow,
+  getWorkflowGraph,
+  listWorkflows,
+  saveWorkflow,
+} from './workflows.js'
 import type { McpTool } from './tool.js'
 
 /** Every tool the MCP endpoint offers, in the order clients list them. Add a group's tools here. */
-export const MCP_TOOLS: readonly McpTool[] = [whoami, listWorkflows, getWorkflow] as McpTool[]
+export const MCP_TOOLS: readonly McpTool[] = [
+  whoami,
+  listPlaces,
+  listWorkspaces,
+  listSkills,
+  readSkill,
+  readSkillFile,
+  listNodes,
+  getNode,
+  listWorkflows,
+  getWorkflow,
+  getWorkflowGraph,
+  createWorkflow,
+  saveWorkflow,
+  checkWorkflow,
+  listDeployTargets,
+  deployWorkflow,
+  runWorkflow,
+  listRuns,
+  getRun,
+  getRunSteps,
+  getRunStep,
+] as McpTool[]

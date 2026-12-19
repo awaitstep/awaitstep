@@ -4,7 +4,9 @@ import type { SharedLimits } from './lib/shared-limit.js'
 import { rateLimitKey } from './lib/client-ip.js'
 import { tooManyRequests } from './middleware/rate-limit.js'
 import { Hono, type Context } from 'hono'
-import { mcpChallenge, mcpRoute } from './mcp/server.js'
+import { MCP_CALLS_PER_MINUTE, mcpChallenge, mcpRoute } from './mcp/server.js'
+import { createRateLimiter } from './middleware/rate-limit.js'
+import type { McpTool } from './mcp/tools/tool.js'
 import { withoutDpop } from './mcp/agent-sign-in.js'
 import type { OAuthTokenVerifier } from './mcp/oauth-tokens.js'
 import { AGENTS_SWITCHED_OFF, featureOff } from './lib/feature-switches.js'
@@ -60,6 +62,7 @@ import {
   hasMismatchedProof,
   headersForAuth,
   IGNORED_FORWARDING_WARNING,
+  inProcessCallAddress,
   ignoresForwarding,
   MISMATCHED_PROOF_WARNING,
   resolveClientIp,
@@ -78,6 +81,10 @@ export interface AppDeps {
     resource: string
     tokens: OAuthTokenVerifier
     challenge: (url: string) => Promise<string>
+    /** The tools agent apps get; `MCP_TOOLS` when absent. */
+    tools?: readonly McpTool[]
+    /** What an agent is told on connecting; `SERVER_INSTRUCTIONS` when absent. */
+    instructions?: string
   }
   db: AppEnv['Variables']['db']
   auth: Auth
@@ -241,6 +248,11 @@ export function createApp(deps: AppDeps) {
   let warnedIgnoredForwarding = false
   let warnedMismatchedProof = false
   app.use('*', async (c, next) => {
+    // A tool's in-process call is limited and logged as the request it serves.
+    if (inProcessCallAddress.has(c.req.raw)) {
+      c.set('clientIp', inProcessCallAddress.get(c.req.raw))
+      return next()
+    }
     const peer = deps.connectionAddress?.(c)
     c.set('clientIp', resolveClientIp(c.req, peer, clientIpPolicy))
     // A proof that matches nothing is the more specific story: the proxy was
@@ -437,7 +449,16 @@ export function createApp(deps: AppDeps) {
       },
       mcpChallenge(agentSignIn.challenge),
       createAuthMiddleware(deps.auth, 'keys'),
-      mcpRoute(async (c, request) => app.fetch(request, c.env)),
+      // Per connection, after its token was judged: one app's loop never spends another's.
+      createRateLimiter({
+        windowMs: 60_000,
+        max: MCP_CALLS_PER_MINUTE,
+        keyGenerator: (c) => `mcp:${c.get('apiKey')?.id ?? 'none'}`,
+      }),
+      mcpRoute(async (c, request) => app.fetch(request, c.env), {
+        ...(agentSignIn.tools && { tools: agentSignIn.tools }),
+        ...(agentSignIn.instructions && { instructions: agentSignIn.instructions }),
+      }),
     )
     // Stateless: no stream to open with GET and no session to end with DELETE.
     app.on(['GET', 'DELETE'], '/api/mcp', (c) => {
