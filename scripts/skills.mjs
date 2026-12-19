@@ -8,10 +8,19 @@
 //
 // Usage:
 //   node scripts/skills.mjs validate
-//   node scripts/skills.mjs sync-docs          (refuses an invalid pack)
+//   node scripts/skills.mjs sync-docs          (refuses an invalid pack; also writes the MCP server's copy)
 //   node scripts/skills.mjs sync-docs --warn   (copies it and lists the problems)
 
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -33,6 +42,10 @@ const PACK_FILE_RE = new RegExp(`\\.(${PACK_FILE_TYPES.join('|')})$`)
 // on every installer's machine. The pack ships skills only.
 const PLUGIN_EXECUTABLE_PATHS = ['hooks', '.mcp.json', '.lsp.json', 'commands', 'agents']
 const PLUGIN_EXECUTABLE_FIELDS = ['hooks', 'mcpServers', 'lspServers', 'commands', 'agents']
+// The MCP server serves the whole pack (`read_skill`, `read_skill_file` and
+// the skill list it gives on connecting) from a module written here: agents
+// that connect over MCP know what the skills say, from one text.
+const MCP_SKILLS_MODULE = 'apps/api/src/mcp/skills/pack.gen.ts'
 
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const SEMVER_RE = /^\d+\.\d+\.\d+$/
@@ -209,7 +222,11 @@ function checkText(skill, file, source, errors) {
   }
 }
 
-export function validatePack({ root = ROOT, irVersion = currentIrVersion(root) } = {}) {
+export function validatePack({
+  root = ROOT,
+  irVersion = currentIrVersion(root),
+  checkMcpModule = true,
+} = {}) {
   const errors = []
   if (irVersion === null) errors.push(`${IR_SOURCE}: IR_VERSION not found`)
   const R = (path) => resolve(root, path)
@@ -411,7 +428,67 @@ export function validatePack({ root = ROOT, irVersion = currentIrVersion(root) }
     if (!dirs.includes(name)) errors.push(`${name}: listed but not a skill directory`)
   }
 
+  // Only a valid pack is compared, and not while sync-docs is about to write it.
+  if (checkMcpModule && errors.length === 0) {
+    const stored = existsAt(MCP_SKILLS_MODULE) ? lf(readAt(MCP_SKILLS_MODULE)) : null
+    if (stored !== skillsModule(root))
+      errors.push(`${MCP_SKILLS_MODULE}: out of date with the skills; run pnpm skills:sync`)
+  }
+
   return { ok: errors.length === 0, errors, skills: dirs, warnings: [] }
+}
+
+/** Line endings as committed: a checkout with CRLF must not read as a change. */
+function lf(text) {
+  return text.replace(/\r\n/g, '\n')
+}
+
+/** The pack as the MCP server bundles it: each skill's name, description and files. */
+export function skillsModule(root = ROOT) {
+  // A folder without its SKILL.md is a skill still being written: validation
+  // reports it, and it is left out here rather than failing the docs dev server.
+  const names = readdirSync(resolve(root, SKILLS), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => existsSync(resolve(root, SKILLS, name, 'SKILL.md')))
+    .sort()
+  const skills = names.map((name) => {
+    const files = walk(root, `${SKILLS}/${name}`)
+      .filter((path) => PACK_FILE_RE.test(path))
+      .map((path) => path.slice(`${SKILLS}/${name}/`.length))
+      .sort()
+    const read = (file) => lf(readFileSync(resolve(root, SKILLS, name, file), 'utf8'))
+    const { data } = parseFrontmatter(read('SKILL.md'))
+    const entries = files.map(
+      (file) => `      ${JSON.stringify(file)}: ${JSON.stringify(read(file))},`,
+    )
+    return [
+      '  {',
+      `    name: ${JSON.stringify(name)},`,
+      `    description: ${JSON.stringify(String(data.description ?? ''))},`,
+      '    files: {',
+      ...entries,
+      '    },',
+      '  },',
+    ].join('\n')
+  })
+  return [
+    '// Written by `pnpm skills:sync` from the agent skills pack; do not edit.',
+    '// `pnpm skills:check` fails when it falls behind the skills.',
+    '',
+    '/** One skill of the pack: what it is for, and its files by path (`SKILL.md` first to read). */',
+    'export interface PackSkill {',
+    '  name: string',
+    '  description: string',
+    '  files: Readonly<Record<string, string>>',
+    '}',
+    '',
+    '/** The agent skills pack, by skill. */',
+    'export const SKILLS: readonly PackSkill[] = [',
+    ...skills,
+    ']',
+    '',
+  ].join('\n')
 }
 
 /**
@@ -431,9 +508,15 @@ export function syncDocs({ root = ROOT, strict = true } = {}) {
   for (const path of symlinksIn(root, SKILLS)) {
     throw new Error(`refusing to copy the skill pack: ${path} is a symlink`)
   }
-  const checked = validatePack({ root })
+  // The pack is judged before anything is written. The MCP server's copy is
+  // written only for a valid pack; with --warn the docs still get a broken one.
+  const checked = validatePack({ root, checkMcpModule: false })
   if (!checked.ok && strict) {
     throw new Error(`refusing to copy an invalid skill pack:\n  ${checked.errors.join('\n  ')}`)
+  }
+  if (checked.ok) {
+    mkdirSync(resolve(root, dirname(MCP_SKILLS_MODULE)), { recursive: true })
+    writeFileSync(resolve(root, MCP_SKILLS_MODULE), skillsModule(root))
   }
   rmSync(target, { recursive: true, force: true })
   cpSync(source, target, { recursive: true })
