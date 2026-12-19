@@ -618,6 +618,7 @@ export function createRouter(
   router.delete('/account/sessions/:id', requireConfirmedOrNewSignIn)
   router.post('/account/export', requireConfirmedEachTime)
   router.post('/api-keys', requireConfirmed)
+  router.post('/api-keys/oauth-grant', requireConfirmed)
   router.delete('/api-keys/:id', requireConfirmed)
   router.delete('/api-keys/:id/scope', requireConfirmed)
   router.put('/members/:userId/access', requireConfirmed)
@@ -768,6 +769,8 @@ export function createRouter(
   router.on(['POST', 'DELETE'], '/test-sessions/:sessionId/schedules', writeLimit)
   router.use('/workflows/:workflowId/takedown', writeLimit)
   router.post('/api-keys', apiKeyCreateLimit)
+  // Approving an agent app makes a key too.
+  router.post('/api-keys/oauth-grant', apiKeyCreateLimit)
   router.post('/library/items', writeLimit)
   router.post('/library/items/:id/duplicate', writeLimit)
   router.post('/library/items/:id/move', writeLimit)

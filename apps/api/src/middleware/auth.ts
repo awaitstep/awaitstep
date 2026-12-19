@@ -9,6 +9,7 @@ import { headersForAuth } from '../lib/client-ip.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
 import { parseOrgRole } from '../lib/org-role.js'
+import { AGENTS_SWITCHED_OFF, featureOff } from '../lib/feature-switches.js'
 
 const log = createLogger('auth')
 
@@ -38,10 +39,21 @@ export function createAuthMiddleware(
       if (accepts === 'sessions') return c.json({ error: KEYS_NOT_ACCEPTED }, 401)
       const token = authHeader.slice(7)
       const db = c.get('db')
-      const keyHash = await hashApiKey(token)
-      // One read resolves the key and its organization: a project key's
-      // organization comes off its project, an org key carries its own.
-      const apiKey = await db.getApiKeyAuthByHash(keyHash)
+      // An agent app's access token acts as the grant it names: a key row
+      // with no secret, judged from here on like any key. Keys are `ask_…`.
+      const oauthTokens = token.startsWith('ask_') ? undefined : c.get('oauthTokens')
+      let apiKey: Awaited<ReturnType<typeof db.getApiKeyAuthByHash>>
+      if (oauthTokens) {
+        if (featureOff(c, 'agents')) return c.json({ error: AGENTS_SWITCHED_OFF }, 401)
+        const grant = await oauthTokens(c.req.raw)
+        if (!grant) return c.json({ error: 'Invalid access token' }, 401)
+        apiKey = await db.getApiKeyAuthByOAuthGrant(grant.grantId, grant.clientId)
+        if (!apiKey) return c.json({ error: 'This app’s access was revoked' }, 401)
+      } else {
+        // One read resolves the key and its organization: a project key's
+        // organization comes off its project, an org key carries its own.
+        apiKey = await db.getApiKeyAuthByHash(await hashApiKey(token))
+      }
 
       if (!apiKey) {
         return c.json({ error: 'Invalid API key' }, 401)
@@ -105,6 +117,7 @@ export function createAuthMiddleware(
       c.set('session', null)
       c.set('apiKey', {
         id: apiKey.id,
+        source: apiKey.source,
         name: apiKey.name,
         display: `${apiKey.keyPrefix}…${apiKey.keySuffix ?? ''}`,
         level: apiKey.level,

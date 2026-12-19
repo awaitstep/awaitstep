@@ -23,6 +23,8 @@ const PATH = `/api/workflows/wf-1/runs/run-1/stream?projectId=${TEST_PROJECT_ID}
 const person = { user: { id: TEST_USER_ID }, session: { id: 's' } }
 let session: unknown
 let secondStepMissing: boolean
+/** What the instance switched off since startup: read again by every check. */
+let switchedOff: string[]
 const getSession = vi.fn(async (_input: unknown) => session)
 const auth = { api: { getSession } } as unknown as Auth
 
@@ -33,6 +35,7 @@ beforeEach(async () => {
   getSession.mockReset().mockImplementation(async () => session)
   session = person
   secondStepMissing = false
+  switchedOff = []
   await mockDb.createWorkflow({
     id: 'wf-1',
     projectId: TEST_PROJECT_ID,
@@ -65,7 +68,16 @@ async function afterOpening(
     c.set('db', mockDb)
     c.set('policy', {
       access: { secondStepMissing: async () => secondStepMissing },
+      disabledFeatures: async () => switchedOff,
     } as unknown as AppEnv['Variables']['policy'])
+    c.set('startupDisabledFeatures', new Set())
+    c.set('disabledFeatures', new Set())
+    // An agent app's token: the grant `key-1` acts as, for one app.
+    c.set('oauthTokens', async (request) =>
+      request.headers.get('authorization') === `Bearer ${AGENT_TOKEN}`
+        ? { grantId: 'key-1', clientId: AGENT_APP }
+        : null,
+    )
     await next()
   })
   app.use('*', createAuthMiddleware(auth))
@@ -85,6 +97,19 @@ async function afterOpening(
 }
 
 const asKey = { Authorization: `Bearer ${KEY}` }
+const AGENT_TOKEN = 'agent-access-token'
+const AGENT_APP = 'https://agent.example/client.json'
+const asAgent = { Authorization: `Bearer ${AGENT_TOKEN}` }
+
+/** The grant an agent app's token acts as, changed: what its next read answers. */
+function grantBecomes(over: Record<string, unknown> | null) {
+  return async () => {
+    const row = await mockDb.getApiKeyAuthByHash(await hashApiKey(KEY))
+    vi.spyOn(mockDb, 'getApiKeyAuthByOAuthGrant').mockResolvedValue(
+      over && ({ ...row!, source: 'oauth', ...over } as never),
+    )
+  }
+}
 
 /** The stored key, changed: what its next read answers. */
 async function keyBecomes(over: Record<string, unknown> | null) {
@@ -163,6 +188,21 @@ describe('whether an open run stream may go on', () => {
     ['made by a key that was revoked', { parentKeyLive: false }],
   ])('is no for a key %s', async (_name, over) => {
     expect(await afterOpening(await keyBecomes(over), asKey)).toBe(false)
+  })
+
+  it('is yes for an agent app whose grant still holds, and no once agents are switched off', async () => {
+    const live = await grantBecomes({})
+    await live()
+    expect(await afterOpening(() => {}, asAgent)).toBe(true)
+    expect(await afterOpening(() => void (switchedOff = ['agents']), asAgent)).toBe(false)
+  })
+
+  it('is no for an agent app whose grant was revoked', async () => {
+    await (
+      await grantBecomes({})
+    )()
+    const revoke = () => void vi.spyOn(mockDb, 'getApiKeyAuthByOAuthGrant').mockResolvedValue(null)
+    expect(await afterOpening(revoke, asAgent)).toBe(false)
   })
 
   it('is asked of the kinds of caller the entry lets in', async () => {

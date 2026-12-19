@@ -112,6 +112,15 @@ export function createWebServer(options: WebServerOptions): Hono {
   // First, so no file under the client build can shadow an API route. The
   // response goes back as is: run and deploy streams must not be buffered.
   app.all('/api/*', (c) => options.apiFetch(handOn(c), c.env as Bindings))
+  // OAuth discovery for agent apps (MCP) lives at the origin's root.
+  for (const path of [
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/*',
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/oauth-authorization-server/*',
+  ]) {
+    app.on(['GET', 'HEAD'], path, (c) => options.apiFetch(handOn(c), c.env as Bindings))
+  }
 
   app.use('/*', serveStatic({ root: options.staticRoot }))
 

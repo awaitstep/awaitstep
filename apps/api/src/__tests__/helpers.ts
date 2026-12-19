@@ -1,4 +1,5 @@
 import type {
+  ApiKeyAuth,
   DatabaseAdapter,
   Workflow,
   WorkflowVersion,
@@ -1399,6 +1400,12 @@ const mockDb: DatabaseAdapter = {
   async purgeExpiredVerifications() {
     return 0
   },
+  async purgeExpiredOAuthTokens() {
+    return 0
+  },
+  async purgeUnusedOAuthClients() {
+    return 0
+  },
   async getReleaseVisit() {
     return notMocked('getReleaseVisit')
   },
@@ -1911,6 +1918,9 @@ const mockDb: DatabaseAdapter = {
   },
   async listSwitcherProjects() {
     return notMocked('listSwitcherProjects')
+  },
+  async listConsentPlaces() {
+    return notMocked('listConsentPlaces')
   },
   async listInvitePlaces() {
     return notMocked('listInvitePlaces')
@@ -2928,6 +2938,9 @@ const mockDb: DatabaseAdapter = {
       lastUsedAt: null,
       revokedAt: null,
       createdAt: now(),
+      source: data.oauth ? 'oauth' : 'key',
+      oauthClientId: data.oauth?.clientId ?? null,
+      oauthSessionId: data.oauth?.sessionId ?? null,
     }
     // All-or-nothing: every scope must be in the key's organization (the one
     // test user is the org owner, so they open every project/workspace).
@@ -2958,36 +2971,52 @@ const mockDb: DatabaseAdapter = {
     }
     return key
   },
+  async getApiKeyAuthByOAuthGrant(id, clientId) {
+    const grant = store.apiKeys.get(id)
+    if (!grant || grant.revokedAt || grant.source !== 'oauth' || grant.oauthClientId !== clientId)
+      return null
+    return keyAuthOf(grant)
+  },
+  async claimLiveOAuthGrant(id, userId) {
+    const key = store.apiKeys.get(id)
+    return (
+      !!key &&
+      key.source === 'oauth' &&
+      key.createdBy === userId &&
+      !key.revokedAt &&
+      (!key.expiresAt || Date.parse(key.expiresAt) > Date.now())
+    )
+  },
+  async getLiveOAuthGrant() {
+    return null
+  },
+  async revokeOtherOAuthGrants(userId, clientId, keepId) {
+    const kept = store.apiKeys.get(keepId)
+    const others = [...store.apiKeys.values()].filter(
+      (k) =>
+        k.createdBy === userId &&
+        k.source === 'oauth' &&
+        k.oauthClientId === clientId &&
+        !k.revokedAt &&
+        k.id !== keepId &&
+        k.organizationId === kept?.organizationId &&
+        k.createdAt < kept.createdAt,
+    )
+    return others.map((k) => {
+      const revoked = { ...k, revokedAt: now() }
+      store.apiKeys.set(k.id, revoked)
+      return { ...revokedKeyOf(revoked), organizationId: k.organizationId }
+    })
+  },
+  async findPendingOAuthGrant() {
+    return null
+  },
   async getApiKeyAuthByHash(keyHash) {
     const key =
-      [...store.apiKeys.values()].find((k) => k.keyHash === keyHash && !k.revokedAt) ?? null
-    if (!key) return null
-    const parent = key.parentKeyId ? store.apiKeys.get(key.parentKeyId) : undefined
-    return {
-      // As the real read: what a request is judged by, never the hash or the rest of the row.
-      id: key.id,
-      name: key.name,
-      keyPrefix: key.keyPrefix,
-      keySuffix: key.keySuffix,
-      level: key.level,
-      permissions: key.permissions,
-      expiresAt: key.expiresAt,
-      lastUsedAt: key.lastUsedAt,
-      organizationId: key.organizationId,
-      createdBy: key.createdBy,
-      parentKeyId: key.parentKeyId,
-      // The same membership rule as the scope reads above.
-      createdByIsMember: key.createdBy === TEST_USER_ID && key.organizationId === TEST_ORG_ID,
-      createdByRole: key.organizationId === TEST_ORG_ID ? testOrgRole : null,
-      projectScopes: liveKeyProjects(key.id),
-      workspaceScopes: liveKeyWorkspaces(key.id),
-      keyProjectId: key.level === 'workspace' ? keyWorkspaceProject(key.id) : null,
-      parentKeyLive:
-        !key.parentKeyId ||
-        (!!parent &&
-          !parent.revokedAt &&
-          (!parent.expiresAt || Date.parse(parent.expiresAt) > Date.now())),
-    }
+      [...store.apiKeys.values()].find(
+        (k) => k.keyHash === keyHash && !k.revokedAt && (k.source ?? 'key') === 'key',
+      ) ?? null
+    return key && keyAuthOf(key)
   },
   async listApiKeysByOrganization(organizationId) {
     return {
@@ -3611,6 +3640,37 @@ export function lastSessionHeaders(): Headers | null {
   return lastSessionLookupHeaders
 }
 
+/** A key as request-time auth reads it, the way the real statement shapes it. */
+function keyAuthOf(key: ApiKey): ApiKeyAuth {
+  const parent = key.parentKeyId ? store.apiKeys.get(key.parentKeyId) : undefined
+  return {
+    // As the real read: what a request is judged by, never the hash or the rest of the row.
+    id: key.id,
+    source: key.source ?? 'key',
+    name: key.name,
+    keyPrefix: key.keyPrefix,
+    keySuffix: key.keySuffix,
+    level: key.level,
+    permissions: key.permissions,
+    expiresAt: key.expiresAt,
+    lastUsedAt: key.lastUsedAt,
+    organizationId: key.organizationId,
+    createdBy: key.createdBy,
+    parentKeyId: key.parentKeyId,
+    // The same membership rule as the scope reads above.
+    createdByIsMember: key.createdBy === TEST_USER_ID && key.organizationId === TEST_ORG_ID,
+    createdByRole: key.organizationId === TEST_ORG_ID ? testOrgRole : null,
+    projectScopes: liveKeyProjects(key.id),
+    workspaceScopes: liveKeyWorkspaces(key.id),
+    keyProjectId: key.level === 'workspace' ? keyWorkspaceProject(key.id) : null,
+    parentKeyLive:
+      !key.parentKeyId ||
+      (!!parent &&
+        !parent.revokedAt &&
+        (!parent.expiresAt || Date.parse(parent.expiresAt) > Date.now())),
+  }
+}
+
 const mockAuth = {
   handler: async (req: Request) => {
     lastAuthRequest = req
@@ -3808,6 +3868,7 @@ export function createTestApp(options?: {
   runReports?: AppDeps['runReports']
   runInBackground?: AppDeps['runInBackground']
   sharedLimits?: AppDeps['sharedLimits']
+  mcp?: AppDeps['mcp']
 }) {
   seedTestProject()
 
@@ -3834,6 +3895,7 @@ export function createTestApp(options?: {
     ...(options?.oauthReturnPath !== undefined && { oauthReturnPath: options.oauthReturnPath }),
     ...(options?.acceptedAuth && { acceptedAuth: options.acceptedAuth }),
     ...(options?.publicRunUrl !== undefined && { publicRunUrl: options.publicRunUrl }),
+    ...(options?.mcp && { mcp: options.mcp }),
   })
 }
 
