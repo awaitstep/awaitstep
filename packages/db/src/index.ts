@@ -93,6 +93,8 @@ export type {
   InvitationWording,
   ResentInvitation,
   RemovedMember,
+  KeyPlace,
+  LatestGraph,
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,

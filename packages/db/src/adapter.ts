@@ -140,6 +140,8 @@ import type {
   ApiKeyListItem,
   ResentInvitation,
   RemovedMember,
+  KeyPlace,
+  LatestGraph,
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,
@@ -915,6 +917,8 @@ export interface DatabaseAdapter
   getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null>
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>
+  /** The newest version's id, number and graph; null before the first save. */
+  getLatestGraph(workflowId: string): Promise<LatestGraph | null>
   /** A version to revert to, with the node count of the workflow's latest version. */
   getVersionForRevert(workflowId: string, id: string): Promise<VersionForRevert | null>
   /**
@@ -1546,6 +1550,12 @@ export interface DatabaseAdapter
   findPendingOAuthGrant(sessionId: string, withinMs: number): Promise<PendingOAuthGrant | null>
   /** A token was issued for the grant: it no longer waits on its session. */
   claimLiveOAuthGrant(id: string, userId: string): Promise<boolean>
+  /** The projects and workspaces among a key's scope ids that belong to its organization, by name. */
+  keyPlaces(
+    organizationId: string,
+    projectIds: string[],
+    workspaceIds: string[],
+  ): Promise<KeyPlace[]>
   /** The newest live grant this person gave the client in the organization, or null. */
   getLiveOAuthGrant(
     userId: string,

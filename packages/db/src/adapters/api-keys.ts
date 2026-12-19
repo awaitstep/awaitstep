@@ -1,6 +1,7 @@
 import {
   eq,
   desc,
+  inArray,
   isNull,
   ne,
   and,
@@ -23,6 +24,7 @@ import type {
   ApiKeyTarget,
   ApiKeyWorkspaceScope,
   CreateApiKeyData,
+  KeyPlace,
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,
@@ -440,6 +442,52 @@ export class ApiKeysAdapter {
       )
       .returning({ id: k.id })
     return rows.length > 0
+  }
+
+  /**
+   * The places a key reaches, by name: the projects and workspaces among
+   * `projectIds` / `workspaceIds` (the key's own live scope, already held to
+   * its creator's access) that belong to `organizationId`. One statement.
+   */
+  async keyPlaces(
+    organizationId: string,
+    projectIds: string[],
+    workspaceIds: string[],
+  ): Promise<KeyPlace[]> {
+    const p = this.t.projects
+    const w = this.t.workspaces
+    const wp = aliasedTable(this.t.projects, 'kpp')
+    const projects = this.db
+      .select({
+        kind: sql<'project' | 'workspace'>`'project'`.as('kind'),
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        projectId: sql<string | null>`${p.id}`.as('project_id'),
+      })
+      .from(p)
+      .where(
+        and(eq(p.organizationId, organizationId), inArray(p.id, idList(this.dialect, projectIds))),
+      )
+    if (!w || workspaceIds.length === 0) return projects
+    return projects.unionAll(
+      this.db
+        .select({
+          kind: sql<'project' | 'workspace'>`'workspace'`.as('kind'),
+          id: w.id,
+          name: w.name,
+          slug: w.slug,
+          projectId: w.projectId,
+        })
+        .from(w)
+        .innerJoin(wp, eq(wp.id, w.projectId))
+        .where(
+          and(
+            eq(wp.organizationId, organizationId),
+            inArray(w.id, idList(this.dialect, workspaceIds)),
+          ),
+        ),
+    )
   }
 
   /** The newest live grant `userId` gave this client in the organization, or null. */

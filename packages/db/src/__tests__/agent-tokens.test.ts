@@ -147,4 +147,33 @@ describe.each([
     await h.adapter.revokeApiKey('g-acme', { level: 'organization', organizationId: 'org-acme' })
     expect(await h.adapter.claimLiveOAuthGrant('g-acme', 'u-ama')).toBe(false)
   })
+  it('names the places a key reaches, only those in its organization', async () => {
+    const places = await h.adapter.keyPlaces(
+      'org-acme',
+      ['p-101', 'p-g', 'p-missing'],
+      ['ws-sales', 'ws-202', 'ws-missing'],
+    )
+    const byId = places
+      .map(({ kind, id, name, slug, projectId }) => ({ kind, id, name, slug, projectId }))
+      .sort((a, b) => a.id.localeCompare(b.id))
+    expect(byId).toEqual([
+      {
+        kind: 'project',
+        id: 'p-101',
+        name: 'Project 101',
+        slug: 'project-101',
+        projectId: 'p-101',
+      },
+      {
+        kind: 'workspace',
+        id: 'ws-202',
+        name: expect.any(String),
+        slug: expect.any(String),
+        projectId: 'p-202',
+      },
+      { kind: 'workspace', id: 'ws-sales', name: 'Sales', slug: 'sales', projectId: 'p-101' },
+    ])
+    expect(await h.adapter.keyPlaces('org-globex', ['p-101'], ['ws-sales'])).toEqual([])
+    expect(await h.adapter.keyPlaces('org-acme', [], [])).toEqual([])
+  })
 })
