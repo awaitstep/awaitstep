@@ -18,6 +18,10 @@ export const SWITCH_COPY: Record<SelfHostSwitch, { label: string; description: s
   },
   docs: { label: 'Docs link', description: 'In the rail and the account menu.' },
   landing: { label: 'Landing page', description: 'Off sends visitors straight to sign-in.' },
+  agents: {
+    label: 'Agent apps',
+    description: 'Claude Code, Cursor and other agents signing in. Off cuts off connected ones.',
+  },
 }
 
 /** What the form edits: the registry and the node limit as typed, empty for the configured ones. */

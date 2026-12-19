@@ -42,7 +42,9 @@ export function createWebWorker(
   return {
     async fetch(request: Request, env: Env): Promise<Response> {
       const url = new URL(request.url)
-      if (url.pathname.startsWith('/api/')) {
+      // The API, and the OAuth discovery documents agent apps (MCP) look for
+      // at the origin's root.
+      if (url.pathname.startsWith('/api/') || isAgentDiscovery(url.pathname)) {
         return env.API.fetch(request)
       }
       // The page's Content-Security-Policy: its scripts carry this response's
@@ -57,6 +59,13 @@ export function createWebWorker(
       )
     },
   }
+}
+
+function isAgentDiscovery(pathname: string): boolean {
+  return (
+    pathname.startsWith('/.well-known/oauth-protected-resource') ||
+    pathname.startsWith('/.well-known/oauth-authorization-server')
+  )
 }
 
 /** The chosen registry, or null for none or when the API can't say: a page never fails over it. */

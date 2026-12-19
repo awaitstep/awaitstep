@@ -19,6 +19,7 @@ import { Route as AuthedChooseOrgRouteImport } from './routes/_authed/choose-org
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedWelcomeRouteImport } from './routes/_authed/welcome'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as OauthSignInRouteImport } from './routes/oauth.sign-in'
 import { Route as AuthedOrgIndexRouteImport } from './routes/_authed/$org.index'
 import { Route as AuthedOrgProjectRouteImport } from './routes/_authed/$org.$project'
 import { Route as AuthedOrgApiKeysRouteImport } from './routes/_authed/$org.api-keys'
@@ -30,6 +31,7 @@ import { Route as AuthedOrgProjectsRouteImport } from './routes/_authed/$org.pro
 import { Route as AuthedOrgResourcesRouteImport } from './routes/_authed/$org.resources'
 import { Route as AuthedOrgWhatsNewRouteImport } from './routes/_authed/$org.whats-new'
 import { Route as AuthedOrglessApiPlaygroundRouteImport } from './routes/_authed/_orgless.api-playground'
+import { Route as AuthedOauthConsentRouteImport } from './routes/_authed/oauth.consent'
 import { Route as AuthedOrgProjectIndexRouteImport } from './routes/_authed/$org.$project.index'
 import { Route as AuthedOrgProjectWorkspaceRouteImport } from './routes/_authed/$org.$project.$workspace'
 import { Route as AuthedOrgProjectApiKeysRouteImport } from './routes/_authed/$org.$project.api-keys'
@@ -127,6 +129,11 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OauthSignInRoute = OauthSignInRouteImport.update({
+  id: '/oauth/sign-in',
+  path: '/oauth/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthedOrgIndexRoute = AuthedOrgIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -183,6 +190,11 @@ const AuthedOrglessApiPlaygroundRoute =
     path: '/api-playground',
     getParentRoute: () => AuthedOrglessRoute,
   } as any)
+const AuthedOauthConsentRoute = AuthedOauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedOrgProjectIndexRoute = AuthedOrgProjectIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -471,6 +483,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthedDashboardRoute
   '/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/$org/$project': typeof AuthedOrgProjectRouteWithChildren
   '/$org/api-keys': typeof AuthedOrgApiKeysRoute
   '/$org/audit': typeof AuthedOrgAuditRoute
@@ -481,6 +494,7 @@ export interface FileRoutesByFullPath {
   '/$org/resources': typeof AuthedOrgResourcesRoute
   '/$org/whats-new': typeof AuthedOrgWhatsNewRoute
   '/api-playground': typeof AuthedOrglessApiPlaygroundRoute
+  '/oauth/consent': typeof AuthedOauthConsentRoute
   '/$org/': typeof AuthedOrgIndexRoute
   '/$org/$project/$workspace': typeof AuthedOrgProjectWorkspaceRouteWithChildren
   '/$org/$project/api-keys': typeof AuthedOrgProjectApiKeysRoute
@@ -538,6 +552,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthedDashboardRoute
   '/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/$org/api-keys': typeof AuthedOrgApiKeysRoute
   '/$org/audit': typeof AuthedOrgAuditRoute
   '/$org/connections': typeof AuthedOrgConnectionsRoute
@@ -547,6 +562,7 @@ export interface FileRoutesByTo {
   '/$org/resources': typeof AuthedOrgResourcesRoute
   '/$org/whats-new': typeof AuthedOrgWhatsNewRoute
   '/api-playground': typeof AuthedOrglessApiPlaygroundRoute
+  '/oauth/consent': typeof AuthedOauthConsentRoute
   '/$org': typeof AuthedOrgIndexRoute
   '/$org/$project/api-keys': typeof AuthedOrgProjectApiKeysRoute
   '/$org/$project/connections': typeof AuthedOrgProjectConnectionsRoute
@@ -606,6 +622,7 @@ export interface FileRoutesById {
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/_authed/$org/$project': typeof AuthedOrgProjectRouteWithChildren
   '/_authed/$org/api-keys': typeof AuthedOrgApiKeysRoute
   '/_authed/$org/audit': typeof AuthedOrgAuditRoute
@@ -616,6 +633,7 @@ export interface FileRoutesById {
   '/_authed/$org/resources': typeof AuthedOrgResourcesRoute
   '/_authed/$org/whats-new': typeof AuthedOrgWhatsNewRoute
   '/_authed/_orgless/api-playground': typeof AuthedOrglessApiPlaygroundRoute
+  '/_authed/oauth/consent': typeof AuthedOauthConsentRoute
   '/_authed/$org/': typeof AuthedOrgIndexRoute
   '/_authed/$org/$project/$workspace': typeof AuthedOrgProjectWorkspaceRouteWithChildren
   '/_authed/$org/$project/api-keys': typeof AuthedOrgProjectApiKeysRoute
@@ -677,6 +695,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/welcome'
     | '/invite/$token'
+    | '/oauth/sign-in'
     | '/$org/$project'
     | '/$org/api-keys'
     | '/$org/audit'
@@ -687,6 +706,7 @@ export interface FileRouteTypes {
     | '/$org/resources'
     | '/$org/whats-new'
     | '/api-playground'
+    | '/oauth/consent'
     | '/$org/'
     | '/$org/$project/$workspace'
     | '/$org/$project/api-keys'
@@ -744,6 +764,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/welcome'
     | '/invite/$token'
+    | '/oauth/sign-in'
     | '/$org/api-keys'
     | '/$org/audit'
     | '/$org/connections'
@@ -753,6 +774,7 @@ export interface FileRouteTypes {
     | '/$org/resources'
     | '/$org/whats-new'
     | '/api-playground'
+    | '/oauth/consent'
     | '/$org'
     | '/$org/$project/api-keys'
     | '/$org/$project/connections'
@@ -811,6 +833,7 @@ export interface FileRouteTypes {
     | '/_authed/dashboard'
     | '/_authed/welcome'
     | '/invite/$token'
+    | '/oauth/sign-in'
     | '/_authed/$org/$project'
     | '/_authed/$org/api-keys'
     | '/_authed/$org/audit'
@@ -821,6 +844,7 @@ export interface FileRouteTypes {
     | '/_authed/$org/resources'
     | '/_authed/$org/whats-new'
     | '/_authed/_orgless/api-playground'
+    | '/_authed/oauth/consent'
     | '/_authed/$org/'
     | '/_authed/$org/$project/$workspace'
     | '/_authed/$org/$project/api-keys'
@@ -878,6 +902,7 @@ export interface RootRouteChildren {
   QuickTestSandboxDothtmlRoute: typeof QuickTestSandboxDothtmlRoute
   SignInRoute: typeof SignInRoute
   InviteTokenRoute: typeof InviteTokenRoute
+  OauthSignInRoute: typeof OauthSignInRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -950,6 +975,13 @@ declare module '@tanstack/react-router' {
       path: '/invite/$token'
       fullPath: '/invite/$token'
       preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/sign-in': {
+      id: '/oauth/sign-in'
+      path: '/oauth/sign-in'
+      fullPath: '/oauth/sign-in'
+      preLoaderRoute: typeof OauthSignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authed/$org/': {
@@ -1028,6 +1060,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api-playground'
       preLoaderRoute: typeof AuthedOrglessApiPlaygroundRouteImport
       parentRoute: typeof AuthedOrglessRoute
+    }
+    '/_authed/oauth/consent': {
+      id: '/_authed/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof AuthedOauthConsentRouteImport
+      parentRoute: typeof AuthedRoute
     }
     '/_authed/$org/$project/': {
       id: '/_authed/$org/$project/'
@@ -1574,6 +1613,7 @@ interface AuthedRouteChildren {
   AuthedChooseOrgRoute: typeof AuthedChooseOrgRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedWelcomeRoute: typeof AuthedWelcomeRoute
+  AuthedOauthConsentRoute: typeof AuthedOauthConsentRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -1582,6 +1622,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedChooseOrgRoute: AuthedChooseOrgRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedWelcomeRoute: AuthedWelcomeRoute,
+  AuthedOauthConsentRoute: AuthedOauthConsentRoute,
 }
 
 const AuthedRouteWithChildren =
@@ -1593,6 +1634,7 @@ const rootRouteChildren: RootRouteChildren = {
   QuickTestSandboxDothtmlRoute: QuickTestSandboxDothtmlRoute,
   SignInRoute: SignInRoute,
   InviteTokenRoute: InviteTokenRoute,
+  OauthSignInRoute: OauthSignInRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
