@@ -173,7 +173,7 @@ Share a workflow or function to its project, or stop. Body `{ "shared": true }`.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/workflows/:id</span> <span class="api-scope">workflows:delete</span>
 
-Delete a workflow with its versions, deployments and runs. Answers `{ "ok": true }`. The deployed Worker is not removed from Cloudflare: take it down first with `POST /workflows/:workflowId/takedown`. `400` while a locked version is live on any of its accounts: unlock it first. A refused delete leaves the workflow's test sessions running.
+Delete a workflow with its versions, deployments and runs. Answers `{ "ok": true }`, with `brokenCallers` when other workflows call it. `409` while it is deployed, or being deployed, on any account: take it down from each first with `POST /workflows/:workflowId/takedown`. `400` while a locked version is live on any of its accounts: a person unlocks it in the dashboard. A refused delete leaves the workflow's test sessions running.
 
 ---
 
@@ -220,7 +220,7 @@ Snapshot the live project files into the current version. No body. It follows th
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId</span> <span class="api-scope">workflows:write</span>
 
-Lock or unlock a version: `{ "locked": true }`. A locked version cannot be deleted. While it is live on an account it cannot be replaced or taken down there, and the workflow cannot be deleted.
+Lock or unlock a version: `{ "locked": true }`. A locked version cannot be deleted. While it is live on an account it cannot be replaced or taken down there, and the workflow cannot be deleted. An API key can lock a version but not unlock it (`403`): only a person unlocks one, in the dashboard.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId/revert</span> <span class="api-scope">workflows:write</span>
 
@@ -319,7 +319,7 @@ Ask a running deploy to stop. No body. Answers `202` `{ "status": "cancelling" }
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/takedown</span> <span class="api-scope">workflows:deploy</span>
 
-Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: unlock it first. Other accounts are not affected.
+Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: a person unlocks it in the dashboard. Other accounts are not affected.
 
 ---
 
@@ -449,7 +449,7 @@ Update `name`, `slug` or `description`.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/projects/:id</span> <span class="api-scope">projects:delete</span>
 
-Delete a project with its workspaces and workflows. `409`, with nothing deleted, while the project or one of its workspaces has its deletion lock on. Turning a lock off takes a session.
+Delete a project with its workspaces and workflows. `409`, with nothing deleted, while the project or one of its workspaces has its deletion lock on, or while anything in it is still deployed. Turning a lock off takes a session.
 
 ---
 
@@ -481,7 +481,7 @@ Rename, re-slug, describe or recolour. `409` for a slug a sibling uses.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/workspaces/:id</span> <span class="api-scope">workspaces:delete</span>
 
-Delete a workspace with its workflows. Deployed Workers keep running on Cloudflare. `409` when the workspace or its project is locked, or when it is the project's last workspace.
+Delete a workspace with its workflows. `409` when the workspace or its project is locked, when anything in it is still deployed (take it down first), or when it is the project's last workspace.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workspaces/:id/move-workflows</span> <span class="api-scope">workspaces:write</span>
 

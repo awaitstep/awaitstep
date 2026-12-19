@@ -196,7 +196,7 @@ recorded as a run. The dashboard's `POST /workflows/:id/trigger` is
 Cron schedules, pausing, resuming, terminating or re-running a run, cancelling
 a deploy, rolling back, taking a deployment down, renaming, sharing and deleting
 the workflow are in `references/operate.md`. Read
-it before any of them: a delete does not take the worker down, and a rollback
+it before any of them: a delete is refused while deployed, and a rollback
 does not pin Library code.
 
 ## 9. Call another artifact
