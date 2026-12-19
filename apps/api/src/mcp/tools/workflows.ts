@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { apiPath, apiResult, defineTool, idInput, placeInput } from './tool.js'
+import { apiPath, apiResult, defineTool, idInput, jsonResult, placeInput } from './tool.js'
+import { ownVariableNames } from './variables.js'
 
 const workflowId = idInput('Workflow id, as list_workflows or create_workflow gives it')
 
@@ -21,11 +22,16 @@ export const listWorkflows = defineTool({
 
 export const getWorkflow = defineTool({
   name: 'get_workflow',
-  description: 'Read one workflow’s record (name, kind, workspace, dates) by its id.',
+  description:
+    'Read one workflow’s record (name, kind, workspace, dates) by its id, with its own variables by name.',
   input: { id: workflowId, ...placeInput },
   effect: 'read',
   async run(args, { callApi }) {
-    return apiResult(await callApi(apiPath('/api/workflows/:id', { id: args.id }, args)))
+    const res = await callApi(apiPath('/api/workflows/:id', { id: args.id }, args))
+    if (!res.ok) return apiResult(res)
+    // Its own variables by name only: a plain value can still be a credential.
+    const { envVars, ...record } = (await res.json()) as { envVars: string | null }
+    return jsonResult({ ...record, variables: ownVariableNames({ envVars }) })
   },
 })
 
