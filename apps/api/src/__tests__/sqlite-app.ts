@@ -47,6 +47,7 @@ export function createSqliteApp(
     | 'mcp'
     | 'nodeRegistry'
     | 'clientIpPolicy'
+    | 'testSessionRunner'
   > & {
     /** Extensions on this database's own tables, as a self-hosted entry builds them. */
     withDatabase?: (database: {

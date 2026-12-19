@@ -3,6 +3,7 @@ import { deployWorkflow, listDeployTargets } from './deploy.js'
 import { getNode, listNodes } from './nodes.js'
 import { getRun, getRunStep, getRunSteps, listRuns, runWorkflow } from './runs.js'
 import { listSkills, readSkill, readSkillFile } from './skills.js'
+import { getDeployPreview, getTestRun, stopTest, testSchedules, testWorkflow } from './tests.js'
 import {
   checkWorkflow,
   createWorkflow,
@@ -29,7 +30,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
   createWorkflow,
   saveWorkflow,
   checkWorkflow,
+  testWorkflow,
+  getTestRun,
+  testSchedules,
+  stopTest,
   listDeployTargets,
+  getDeployPreview,
   deployWorkflow,
   runWorkflow,
   listRuns,
