@@ -381,6 +381,12 @@ export {
   type WorkspaceWelcomeRow,
 } from './place-page-types.js'
 export type {
+  ConnectedAppPlace,
+  ConnectedAppReads,
+  ConnectedAppRevoked,
+  ConnectedAppRow,
+} from './connected-app-types.js'
+export type {
   KeyListOf,
   KeyListPage,
   KeyListQuery,

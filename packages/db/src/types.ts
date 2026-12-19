@@ -1094,8 +1094,8 @@ export type ApiKeyRecord = Pick<
   | 'createdAt'
 >
 
-/** A key as a revoke answers it: the record, and the hash anything caching keys forgets it by. */
-export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash'>
+/** A revoke's answer: the record, the hash a cache forgets it by, and whose and what kind it was. */
+export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash' | 'createdBy' | 'source'>
 
 /**
  * An API key as request-time auth reads it: what a request is judged by (its

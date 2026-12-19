@@ -37,7 +37,7 @@ export const WORKSPACE_PAGES = [
 ] as const
 export type WorkspacePage = (typeof WORKSPACE_PAGES)[number]
 
-export const ACCOUNT_PAGES = ['profile', 'sessions'] as const
+export const ACCOUNT_PAGES = ['profile', 'sessions', 'apps'] as const
 export type AccountPage = (typeof ACCOUNT_PAGES)[number]
 
 export type ProjectSlugs = Required<Pick<ScopeSlugs, 'org' | 'project'>>

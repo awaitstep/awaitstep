@@ -93,6 +93,7 @@ import { projectPeople, workspaceInvitations } from './place-people.js'
 import { accessRequests, workspaceAccessRequests } from './access-requests.js'
 import { runsQuerySchema, workspaceRunFilter } from './runs-query.js'
 import { account } from './account.js'
+import { connectedApps } from './connected-apps.js'
 import { runStreamAccess } from '../middleware/stream-access.js'
 import { requireSecondStepSetup } from '../middleware/second-step-setup.js'
 import { createAccountConfirm } from './account-confirm.js'
@@ -700,6 +701,8 @@ export function createRouter(
   router.post('/account/orgs/:orgId/leave', writeLimit)
   router.delete('/account/sessions', writeLimit)
   router.delete('/account/sessions/:id', writeLimit)
+  router.delete('/account/connected-apps', writeLimit)
+  router.delete('/account/connected-apps/:id', writeLimit)
   router.post('/account/export', exportLimit)
   router.put('/account/photo', imageLimit)
   router.delete('/account/photo', imageLimit)
@@ -900,6 +903,7 @@ export function createRouter(
   router.route('/releases', releases)
   router.route('/account/confirm', createAccountConfirm(auth))
   router.route('/account', account)
+  router.route('/account', connectedApps)
   router.route('/orgs', orgLogo)
   mountExtensions(router, options?.extensions ?? [])
 
