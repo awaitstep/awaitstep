@@ -55,7 +55,7 @@ A key carries a grid of `resource:action` cells. Ask for the smallest set:
 | Read a workflow's generated source (`GET /source`)     | `workflows:read`, `library:read`                        |
 | Create or change workflows, Functions, files, versions | `workflows:write`                                       |
 | Create or change Library items, publish, restore       | `library:write`                                         |
-| Start a test session                                   | `workflows:write`                                       |
+| Start a test session                                   | `workflows:run`                                         |
 | Run a workflow (`POST /run/:id`) or trigger a session  | `workflows:run`, `runs:read`                            |
 | Pause, resume or terminate a run                       | `workflows:run`, `runs:read`                            |
 | Deploy, take down, change a deploy config or schedule  | `workflows:deploy`                                      |

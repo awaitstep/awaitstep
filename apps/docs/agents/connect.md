@@ -56,12 +56,15 @@ With these tools an app can build a workflow, deploy it and run it, each within 
 | `create_workflow`                                       | A new, empty workflow or function                                                      | Write             |
 | `save_workflow`                                         | Saves a graph as the next version, with the canvas's checks                            | Write             |
 | `check_workflow`                                        | Checks the saved project the way a deploy builds it                                    | Read              |
+| `test_workflow`, `get_test_run`                         | Tests the saved version once with a payload, and reads each step's result and the logs | Run               |
+| `test_schedules`, `stop_test`                           | Fires the Trigger node's schedules in a test, and ends the test                        | Run               |
 | `list_deploy_targets`                                   | The accounts it can deploy to                                                          | Read              |
+| `get_deploy_preview`                                    | What a deploy to one account would set, schedules included                             | Read              |
 | `deploy_workflow`                                       | Deploys to one of those accounts                                                       | Deploy            |
 | `run_workflow`                                          | Starts a deployed workflow, or calls a function                                        | Run               |
 | `list_runs`, `get_run`, `get_run_steps`, `get_run_step` | Runs, and what each step did and returned                                              | Read (runs)       |
 
-`deploy_workflow` and `run_workflow` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. Creating and saving are marked as changes too.
+`deploy_workflow`, `run_workflow`, `test_workflow` and `test_schedules` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. A test runs your code with the workspace's variables, so its calls and writes happen too. Creating and saving are marked as changes. Tests need a server that runs test sessions, and an Editor or Admin of the workspace.
 
 ## How long access lasts
 

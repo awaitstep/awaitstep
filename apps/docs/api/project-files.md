@@ -325,7 +325,7 @@ curl -s -X PUT "$API/workflows/$WF/files/handlers/fetch.ts?projectId=$P" \
 curl -s -X POST "$API/workflows/$WF/source/check?projectId=$P" -H "Authorization: Bearer $KEY"
 # → {"ok":true,...,"diagnostics":[]}
 
-# 4. Run it without deploying: a test session (workflows:write to start it)
+# 4. Run it without deploying: a test session (workflows:run to start it)
 curl -s -X POST "$API/workflows/$WF/test-sessions?projectId=$P" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{}'
 # → {"session":{"id":"c6Vg…","runtime":"node","status":"running",…},"reused":false}
