@@ -13,9 +13,19 @@ The MCP endpoint is your AwaitStep address followed by `/api/mcp`.
 ```sh
 # Claude Code
 claude mcp add --transport http awaitstep https://awaitstep.example.com/api/mcp
+
+# Codex (it signs in with its own command)
+codex mcp add awaitstep --url https://awaitstep.example.com/api/mcp
+codex mcp login awaitstep
+
+# Gemini CLI
+gemini mcp add --transport http awaitstep https://awaitstep.example.com/api/mcp
+
+# VS Code
+code --add-mcp '{"name":"awaitstep","type":"http","url":"https://awaitstep.example.com/api/mcp"}'
 ```
 
-In Cursor and other apps, add an HTTP (streamable) MCP server with the same URL.
+In Cursor and other apps, add an HTTP (streamable) MCP server with the same URL. When you have no apps connected, **Your account → Connected apps** shows the line for each app with your own address filled in.
 
 The first time the app connects, it opens your browser:
 
@@ -67,7 +77,9 @@ With these tools an app can build a workflow, deploy it and run it, each within 
 
 Access lasts 30 days, then the app asks you to approve it again. Signing in again with an app whose access ended, or was revoked, opens the browser the same way.
 
-Admins see each app's access in **API keys** where it works and can revoke it there. If you're an editor or a viewer, ask an admin to revoke it sooner, or approve the app again to replace it.
+To see the apps you connected, open **Your account → Connected apps**. Each shows where it works, what it may do and when it was last used. **Disconnect** cuts it off right away: its next call is refused.
+
+Admins also see agent apps in **API keys** where they work, marked **Agent app** with who connected them, and can revoke them there. When an admin revokes your app, your Inbox tells you.
 
 ## Self-hosting
 
