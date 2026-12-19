@@ -1,4 +1,4 @@
-import { KeyRound } from 'lucide-react'
+import { KeyRound, SquareTerminal } from 'lucide-react'
 import { cn } from '../../../lib/utils'
 import type { ApiKey } from '../../../types/dashboard/api-keys'
 import { Badge } from '../../ui/badge'
@@ -30,9 +30,10 @@ function Permissions({ apiKey }: { apiKey: ApiKey }) {
   const grants = describeGrants(apiKey.level, apiKey.permissions)
   const hidden = grants.length - CHIPS_SHOWN
   return (
-    <span className="flex flex-wrap gap-1.5">
+    <span className="flex min-w-0 flex-wrap gap-1.5">
+      {/* A long grant ("Workflows & functions: read, deploy, run") is cut to its column, whole on hover. */}
       {grants.slice(0, CHIPS_SHOWN).map((grant) => (
-        <Badge key={grant} className="font-normal">
+        <Badge key={grant} title={grant} className="block max-w-full truncate font-normal">
           {grant}
         </Badge>
       ))}
@@ -61,7 +62,7 @@ function Reaches({ apiKey }: { apiKey: ApiKey }) {
   )
 }
 
-/** A level's API keys (`KeysPage`): name and prefix, permissions, who made it, use and expiry. */
+/** A level's API keys (`KeysPage`): name and prefix (or an agent app's mark), permissions, who made it, use and expiry. */
 export function KeyTable({
   caption,
   keys,
@@ -80,11 +81,20 @@ export function KeyTable({
       cell: (key) => (
         <span className="flex min-w-0 items-center gap-3">
           <Tile tone={keyTone} size="sm">
-            <KeyRound />
+            {key.source === 'oauth' ? <SquareTerminal /> : <KeyRound />}
           </Tile>
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-sm font-semibold text-foreground">{key.name}</span>
-            <span className="truncate font-mono text-2xs text-muted-foreground">{key.prefix}</span>
+            {/* An agent app holds no secret: there is no prefix to recognise it by. */}
+            {key.source === 'oauth' ? (
+              <Badge variant="info" className="w-fit">
+                Agent app
+              </Badge>
+            ) : (
+              <span className="truncate font-mono text-2xs text-muted-foreground">
+                {key.prefix}
+              </span>
+            )}
           </span>
         </span>
       ),
