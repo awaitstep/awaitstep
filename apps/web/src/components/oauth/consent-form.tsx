@@ -6,13 +6,13 @@ import Logo from '../icons/logo'
 import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { ShellLink } from '../ui/shell-link'
+import { accountPath } from '../../lib/dashboard-paths'
 import { countGrants, presetPermissions } from '../keys/parts/key-permissions'
 import {
   GRANT_DAYS,
   PRESET_TITLE,
   describeExisting,
   formatDay,
-  isCapped,
   permissionCount,
   permissionsFor,
   presetChoices,
@@ -67,7 +67,6 @@ export function ConsentForm({
   const blocked = count === 0
   const reach = reachLine(place)
   const existing = page.existing && describeExisting(page.existing)
-  const revokeIn = keysPageOf(org.slug, place)
 
   function handlePick(next: ConsentPlace) {
     setPlace(next)
@@ -191,21 +190,14 @@ export function ConsentForm({
           ) : (
             <>
               {page.existing && 'Replaces its current access. '}It also sees your name and email.
-              Lasts {GRANT_DAYS} days.{' '}
-              {revokeIn ? (
-                <>
-                  Revoke it anytime in{' '}
-                  <ShellLink
-                    href={revokeIn}
-                    className="text-foreground underline underline-offset-3"
-                  >
-                    API keys
-                  </ShellLink>
-                  .
-                </>
-              ) : (
-                'An admin can revoke it sooner.'
-              )}
+              Lasts {GRANT_DAYS} days. Disconnect it anytime in{' '}
+              <ShellLink
+                href={accountPath('apps')}
+                className="text-foreground underline underline-offset-3"
+              >
+                Connected apps
+              </ShellLink>
+              .
             </>
           )}
         </span>
@@ -219,20 +211,4 @@ function whereOf(org: string, place: ConsentPlace): string {
   if (place.level === 'organization') return org
   if (place.level === 'project') return `${org} › ${place.name}`
   return `${org} › ${place.projectName ?? ''} › ${place.name}`
-}
-
-/**
- * Where its grant shows to revoke: the keys page at its level, for those who
- * manage keys there. Editors and viewers have no keys page: an admin revokes theirs.
- */
-function keysPageOf(org: string, place: ConsentPlace): string | null {
-  if (isCapped(place)) return null
-  switch (place.level) {
-    case 'organization':
-      return `/${org}/api-keys`
-    case 'project':
-      return `/${org}/${place.path}/settings/api-keys`
-    case 'workspace':
-      return `/${org}/${place.path}/settings?tab=keys`
-  }
 }
