@@ -34,6 +34,7 @@ The owner's first sign-in ends with **Set up this instance**, before the dashboa
 | Setting               | What it does                                                                                                                                                                        |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API Playground        | The API Playground page and its links.                                                                                                                                              |
+| Agent apps            | Claude Code, Cursor and other agent apps signing in over MCP. Off cuts off connected ones. See [Connect an agent app](../agents/connect.md).                                        |
 | Cloudflare API tokens | Lets people connect Cloudflare with a pasted API token. Turned off, they use **Setup with Cloudflare.com**. It stays on when the install has no Cloudflare OAuth app.               |
 | Docs link             | The Docs link in the rail and the account menu.                                                                                                                                     |
 | Landing page          | The landing page at the app's root. Off, visitors go straight to sign-in.                                                                                                           |
