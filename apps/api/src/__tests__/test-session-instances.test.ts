@@ -128,6 +128,75 @@ describe('test session instance routes', () => {
     expect(await stopped.json()).toEqual({ status: 'stopped' })
   })
 
+  it('reads one run as JSON: its status and steps, and whether it settled', async () => {
+    const session = await startSession(app)
+    const read = async () => {
+      const res = await app.request(url(`/api/test-sessions/${session.id}/instances/inst-1`))
+      expect(res.status).toBe(200)
+      return res.json()
+    }
+    const step = (status: 'running' | 'complete') => ({
+      name: 'send',
+      kind: 'do' as const,
+      index: 1,
+      status,
+      attemptCount: 1,
+    })
+    runner.instanceBody = { status: 'complete' }
+    runner.instanceSteps = async () => ({ steps: [step('running')] })
+    // Final, with a step still open (a self-hosted runner hears of steps late): not settled.
+    expect(await read()).toEqual({
+      instance: { status: 'complete', steps: [step('running')] },
+      settled: false,
+    })
+    runner.instanceSteps = async () => ({ steps: [step('complete')] })
+    expect((await read()).settled).toBe(true)
+  })
+
+  it('reads the session’s logs as JSON after a cursor, and the cursor to start a run from', async () => {
+    const session = await startSession(app)
+    const logs = async (after?: string) => {
+      const res = await app.request(
+        url(`/api/test-sessions/${session.id}/logs${after ? `?after=${after}` : ''}`),
+      )
+      expect(res.status).toBe(200)
+      return res.json()
+    }
+    runner.logs_ = [
+      { timestamp: 1, stream: 'stdout', text: 'one' },
+      { timestamp: 2, stream: 'stdout', text: 'two' },
+    ]
+    expect(await logs()).toEqual({ entries: runner.logs_, cursor: '2' })
+    expect(await logs('1')).toEqual({ entries: [runner.logs_[1]], cursor: '2' })
+    // Only where they end, to start the next run's logs from: none of what came before.
+    const end = await app.request(url(`/api/test-sessions/${session.id}/logs?at=end`))
+    expect(await end.json()).toEqual({ entries: [], cursor: '2' })
+  })
+
+  it('takes 120 polls a minute per user across a run and its logs', async () => {
+    const session = await startSession(app)
+    const statuses: number[] = []
+    for (let i = 0; i < 121; i++) {
+      const path = i % 2 === 0 ? 'instances/inst-1' : 'logs'
+      statuses.push((await app.request(url(`/api/test-sessions/${session.id}/${path}`))).status)
+    }
+    expect(statuses.slice(0, 120).every((status) => status === 200)).toBe(true)
+    expect(statuses[120]).toBe(429)
+  })
+
+  it('answers 404 for a run the session did not start, and to a cut-off owner', async () => {
+    const session = await startSession(app)
+    runner.instanceStatus = async () => ({ status: 404, body: null })
+    const missing = await app.request(url(`/api/test-sessions/${session.id}/instances/inst-9`))
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toEqual({ error: 'No such instance in this test session' })
+    loseTestSessionEdit(TEST_USER_ID)
+    for (const path of ['instances/inst-1', 'logs']) {
+      const cut = await app.request(url(`/api/test-sessions/${session.id}/${path}`))
+      expect(cut.status, path).toBe(404)
+    }
+  })
+
   it('refuses a stream for an instance id the API does not take', async () => {
     const session = await startSession(app)
     const res = await app.request(

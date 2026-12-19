@@ -374,6 +374,8 @@ export function createRouter(
     '/workflows/:workflowId/versions/:versionId/revert',
     '/workflows/:workflowId/files/*',
     '/workflows/:workflowId/project/convert-handlers',
+    // A test runs the saved code with the workspace's secrets, and its logs show
+    // what that code prints: Editors only, as local dev. A key also needs `run`.
     '/workflows/:workflowId/test-sessions',
   ]) {
     router.use(path, requireWorkspaceCanWrite('edit'))
@@ -539,6 +541,8 @@ export function createRouter(
     '/workflows/:workflowId/deploy-connections',
     '/workflows/:workflowId/test-sessions',
     '/test-sessions/:sessionId/stream',
+    '/test-sessions/:sessionId/instances/:instanceId',
+    '/test-sessions/:sessionId/logs',
   ]) {
     router.get(path, key('workflows', 'read'))
   }
@@ -564,7 +568,7 @@ export function createRouter(
   router.post('/workflows/:workflowId/versions/:versionId/revert', key('workflows', 'write'))
   router.put('/workflows/:workflowId/files/*', key('workflows', 'write'))
   router.post('/workflows/:workflowId/project/convert-handlers', key('workflows', 'write'))
-  router.post('/workflows/:workflowId/test-sessions', key('workflows', 'write'))
+  router.post('/workflows/:workflowId/test-sessions', key('workflows', 'run'))
   router.delete('/workflows/:id', key('workflows', 'delete'))
   router.delete('/workflows/:workflowId/versions/:versionId', key('workflows', 'delete'))
   router.delete('/workflows/:workflowId/files/*', key('workflows', 'delete'))
@@ -673,6 +677,10 @@ export function createRouter(
     keyGenerator: userKey,
     skipFailedRequests: true,
   })
+  // A client that can't hold the stream open polls one run: twice a second
+  // covers an agent's waits with room to spare, and each read is a read of
+  // the session's worker.
+  const testReadLimit = createRateLimiter({ windowMs: 60_000, max: 120, keyGenerator: userKey })
   const marketplaceLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
   const confirmLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
   const exportLimit = createRateLimiter({ windowMs: 60 * 60_000, max: 10, keyGenerator: userKey })
@@ -766,6 +774,8 @@ export function createRouter(
   // sharing the deploy limiter let polling spend the budget for deploys.
   router.post('/workflows/:workflowId/test-sessions', deployLimit)
   router.post('/test-sessions/:sessionId/trigger', testTriggerLimit)
+  router.get('/test-sessions/:sessionId/instances/:instanceId', testReadLimit)
+  router.get('/test-sessions/:sessionId/logs', testReadLimit)
   // Each send or terminate reads the session's build and asks the runner afresh.
   router.post('/test-sessions/:sessionId/instances/:instanceId/events', writeLimit)
   router.post('/test-sessions/:sessionId/instances/:instanceId/terminate', writeLimit)
