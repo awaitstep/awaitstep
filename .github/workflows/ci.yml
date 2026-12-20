@@ -2,8 +2,9 @@ name: Tests
 
 on:
   pull_request:
-    # The full suite, db included, runs here only: local rounds run the tests their changes reach
-    # (`pnpm test:affected`).
+    # Pull requests to dev run the tests of the packages they change and of every package that
+    # depends on them; pull requests to main run the full suite, db included. Local rounds run the
+    # tests their changes reach (`pnpm test:affected`).
     branches: [main, dev]
 
 # A pull request from a fork runs this workflow as written on its own branch, with this read-only
@@ -159,8 +160,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
+      # The merge commit and its first parent, the base branch: what the affected run compares.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -182,10 +185,22 @@ jobs:
       - name: Build the node registry
         run: pnpm nodes:build
 
+      # A pull request to dev runs the tests of the packages it changes and of every package that
+      # depends on them (turbo counts every package as changed when a file they all read changes).
+      # A pull request to main, which a beta is cut from, runs every test, so what an affected run
+      # missed on dev is found before a release. Without a merge commit, HEAD^1 is not the base
+      # branch, so everything runs.
       # Quiet on purpose: a package that passes prints nothing, and a failing one prints only what
       # its failing tests logged. `pnpm test` gives the full output.
       - name: Test
-        run: pnpm test:ci
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" != main ] && git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+            TURBO_SCM_BASE=HEAD^1 TURBO_SCM_HEAD=HEAD pnpm test:ci:affected
+          else
+            pnpm test:ci
+          fi
 
   # Node definitions and templates. The registry's own tests run in `test`.
   registry:

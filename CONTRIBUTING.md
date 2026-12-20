@@ -28,7 +28,7 @@ Open `http://localhost:3000` and sign in with any email: the sign-in link is pri
 ```bash
 pnpm dev            # Start all apps in dev mode
 pnpm build          # Build all packages and apps
-pnpm test:affected  # Run the tests your changes reach (CI runs the full suite)
+pnpm test:affected  # Run the tests your changes reach (CI runs the affected packages, the full suite before a release)
 pnpm lint           # Lint all packages
 pnpm type-check     # Type-check all packages
 ```

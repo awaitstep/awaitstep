@@ -85,7 +85,7 @@ The first start downloads `cloudflared` once, a pinned release checked against i
 ## 6. Checks
 
 ```bash
-pnpm test:affected   # tests your changes reach; the full suite runs in CI
+pnpm test:affected   # tests your changes reach; CI runs the rest
 pnpm lint
 pnpm type-check
 ```
