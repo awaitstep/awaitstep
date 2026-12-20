@@ -45,6 +45,14 @@ import {
 
 const SESSIONS_DIR = join(tmpdir(), 'awaitstep-test-sessions')
 const LOG_FILE = 'output.log'
+
+/**
+ * A session's workspace: the runner's `containerId` for it. Exported so a
+ * process that reaches a runner elsewhere names sessions the same way.
+ */
+export function nodeTestSessionDirectory(sessionId: string): string {
+  return join(SESSIONS_DIR, sessionId)
+}
 const READY_TIMEOUT_MS = 60_000
 const READY_POLL_MS = 500
 
@@ -100,7 +108,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   }
 
   containerId(sessionId: string): string {
-    return join(SESSIONS_DIR, sessionId)
+    return nodeTestSessionDirectory(sessionId)
   }
 
   async start(bundle: GeneratedBundle, target: TestSessionTarget): Promise<TestSessionStart> {
