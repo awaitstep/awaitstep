@@ -167,6 +167,11 @@ export interface AuthOptions {
    */
   signInAddressLimit?: SharedLimit
   /**
+   * Counts the sign-in links sent to one inbox an hour, from every caller, across every copy of the
+   * app; absent, each copy counts on its own (`SIGN_IN_LINKS_PER_ADDRESS_HOURLY`).
+   */
+  signInInboxLimit?: SharedLimit
+  /**
    * Keeps work going after the response, e.g. a Worker's `waitUntil`. Without
    * it the work runs on unawaited, which is fine for a long-running server.
    */
@@ -389,13 +394,17 @@ export const betterAuthLogger = {
 export function createAuth(options: AuthOptions) {
   const trustedOrigins = options.trustedOrigins ?? [options.baseURL]
   const webUrl = options.webUrl ?? options.baseURL
-  const mayMailLink = signInLinkGate(options.signInAddressLimit, (inbox) => {
-    // Nothing tells the person asking: this line is how an operator learns why no mail went out. The
-    // domain alone, so the log names no one.
-    authLog.warn('A sign-in link was withheld: too many asked for one address', {
-      domain: inbox.slice(inbox.lastIndexOf('@') + 1),
-    })
-  })
+  const mayMailLink = signInLinkGate(
+    options.signInAddressLimit,
+    (inbox) => {
+      // Nothing tells the person asking: this line is how an operator learns why no mail went out. The
+      // domain alone, so the log names no one.
+      authLog.warn('A sign-in link was withheld: too many asked for one address', {
+        domain: inbox.slice(inbox.lastIndexOf('@') + 1),
+      })
+    },
+    options.signInInboxLimit,
+  )
   /**
    * The access policy refuses a sign-up or sign-in. Where a browser is following a
    * link (the emailed link, a provider's way back) it is sent to the sign-in
@@ -1053,7 +1062,11 @@ export function inboxOf(email: string): string {
  * In memory and, where there is one, in the count every copy of the app shares. Past either nothing is
  * sent and nothing is said to the caller, like every other reason not to mail; `onWithheld` hears of it.
  */
-export function signInLinkGate(shared?: SharedLimit, onWithheld?: (inbox: string) => void) {
+export function signInLinkGate(
+  shared?: SharedLimit,
+  onWithheld?: (inbox: string) => void,
+  sharedInbox?: SharedLimit,
+) {
   const byCaller = createBudget({
     windowMs: SIGN_IN_LINKS_WINDOW_MS,
     max: SIGN_IN_LINKS_PER_ADDRESS,
@@ -1066,7 +1079,8 @@ export function signInLinkGate(shared?: SharedLimit, onWithheld?: (inbox: string
     const may =
       byCaller.take(asked, 1, now) &&
       inAll.take(inbox, 1, now) &&
-      (shared ? await shared.take(`link:${asked}`) : true)
+      (shared ? await shared.take(`link:${asked}`) : true) &&
+      (sharedInbox ? await sharedInbox.take(`inbox:${inbox}`) : true)
     if (!may) onWithheld?.(inbox)
     return may
   }

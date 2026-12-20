@@ -44,7 +44,9 @@ export function createIpcClient(port: IpcPort, options: { timeoutMs?: number } =
         timer.unref?.()
         pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer })
         try {
-          port.send({ type: 'call', id, target, method, args })
+          if (port.send({ type: 'call', id, target, method, args }) === false) {
+            throw new Error('The channel to the main process is closed')
+          }
         } catch (err) {
           pending.delete(id)
           clearTimeout(timer)

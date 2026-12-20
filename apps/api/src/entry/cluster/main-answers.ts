@@ -1,5 +1,18 @@
 import { createBudget, type Budget } from '../../middleware/rate-limit.js'
-import { SHARED_LIMIT_NAMES, type SharedLimitName } from './proxies.js'
+
+/** The limits main counts for every request worker (`SharedLimits`, by name). */
+export const SHARED_LIMIT_NAMES = [
+  'signIn',
+  'signInAddress',
+  'signInInbox',
+  'inviteEmails',
+  'runReports',
+] as const
+export type SharedLimitName = (typeof SHARED_LIMIT_NAMES)[number]
+export type SharedLimitNumbers = Record<SharedLimitName, { windowMs: number; max: number }>
+
+/** The most one call may spend: a request names at most this many addresses. */
+const MAX_COST = 1_000
 
 /** What better-auth's rate limiter asks of a storage: one request against a key's window. */
 export interface ConsumeResult {
@@ -52,7 +65,7 @@ export function createAuthLimitStore(now: () => number = Date.now) {
 }
 
 export interface MainAnswersOptions {
-  limits: Record<SharedLimitName, { windowMs: number; max: number }>
+  limits: SharedLimitNumbers
   /**
    * The proof the web server's own page calls to the API carry. One for every
    * request worker: a page rendered by one worker may call the API on another.
@@ -81,9 +94,16 @@ export function createMainAnswers(options: MainAnswersOptions) {
 
   return (method: string, args: readonly unknown[]): unknown => {
     if (method === 'limit.take') {
-      const [name, key] = args
-      if (SHARED_LIMIT_NAMES.includes(name as SharedLimitName) && typeof key === 'string') {
-        return budgets[name as SharedLimitName].take(key, 1)
+      const [name, key, cost = 1] = args
+      if (
+        SHARED_LIMIT_NAMES.includes(name as SharedLimitName) &&
+        typeof key === 'string' &&
+        typeof cost === 'number' &&
+        Number.isInteger(cost) &&
+        cost >= 1 &&
+        cost <= MAX_COST
+      ) {
+        return budgets[name as SharedLimitName].take(key, cost)
       }
     }
     if (method === 'auth.consume') {

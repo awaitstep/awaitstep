@@ -4,21 +4,15 @@ import { tmpdir } from 'node:os'
 import { exec, spawn, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createConnection } from 'node:net'
-import type {
-  GeneratedBundle,
-  LocalDevOptions,
-  ProcessGroupWatcher,
-  ProcessLogEntry,
-} from '@awaitstep/codegen'
+import type { GeneratedBundle, LocalDevOptions, ProcessLogEntry } from '@awaitstep/codegen'
 import { buildDevWorkspaceFiles, prepareHostWorkspace, writeDevWorkspace } from './dev-workspace.js'
 import { wranglerCommand, wranglerEnv } from './wrangler-exec.js'
+import { watchProcessGroup } from './process-groups.js'
 
 const execAsync = promisify(exec)
 
 export const LOCAL_DEV_PORT = 8787
 let activeChild: ChildProcess | null = null
-/** Told when the active child's group stops, as it was told when it started. */
-let activeGroups: ProcessGroupWatcher | undefined
 const LOCAL_DEV_DIR = join(tmpdir(), 'awaitstep-local-dev')
 const LOG_FILE = join(LOCAL_DEV_DIR, 'output.log')
 const MAX_LOG_LINES = 500
@@ -100,8 +94,7 @@ export async function startLocalDev(
   )
 
   activeChild = child
-  activeGroups = options.processGroups
-  if (child.pid) options.processGroups?.started(child.pid)
+  watchProcessGroup(child, options.processGroups)
   child.on('exit', () => {
     if (activeChild === child) activeChild = null
   })
@@ -145,7 +138,6 @@ export async function startLocalDev(
     // The group includes npx and anything it spawned, so this also stops a
     // wrangler that had not bound the port yet.
     killProcessGroup(child)
-    if (child.pid) options.processGroups?.stopped(child.pid)
     if (activeChild === child) activeChild = null
     throw err
   }
@@ -158,12 +150,9 @@ export async function startLocalDev(
 /** Stop the process this host started; never kills whatever else owns the port. */
 export async function stopLocalDev(): Promise<void> {
   const child = activeChild
-  const groups = activeGroups
   activeChild = null
-  activeGroups = undefined
   if (!child) return
   killProcessGroup(child)
-  if (child.pid) groups?.stopped(child.pid)
   await new Promise((resolve) => setTimeout(resolve, 300))
 }
 

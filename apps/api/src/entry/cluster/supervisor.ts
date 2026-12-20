@@ -130,7 +130,9 @@ export class Supervisor {
         this.onReady(child)
         return
       case 'track':
-        if (child === this.background) this.groups.add(message.pid)
+        // A group id signals a whole group: 0 is main's own, 1 everything this
+        // user runs. Only a real process's id is kept.
+        if (child === this.background && isGroupId(message.pid)) this.groups.add(message.pid)
         return
       case 'untrack':
         if (child === this.background) this.groups.delete(message.pid)
@@ -265,6 +267,10 @@ export class Supervisor {
     }
     this.groups.clear()
   }
+}
+
+function isGroupId(pid: unknown): pid is number {
+  return typeof pid === 'number' && Number.isInteger(pid) && pid > 1
 }
 
 /** A worker that has gone takes no message; its exit is handled on its own. */

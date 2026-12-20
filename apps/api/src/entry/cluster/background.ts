@@ -53,6 +53,7 @@ export interface BackgroundDeps {
 /** Answers the calls main relays from request workers. Only the listed methods can be called. */
 export function serveBackgroundCalls(port: IpcPort, deps: BackgroundDeps): void {
   const resolve = (message: CallMessage) => {
+    if (typeof message.method !== 'string' || !Array.isArray(message.args)) return null
     const [scope, name = ''] = message.method.split('.', 2)
     if (scope === 'runner') return methodOf(deps.runner, name, RUNNER_METHODS)
     if (scope === 'localDev') return methodOf(deps.localDevHost, name, LOCAL_DEV_METHODS)
@@ -61,23 +62,28 @@ export function serveBackgroundCalls(port: IpcPort, deps: BackgroundDeps): void 
     }
     return null
   }
+  // Nothing a call carries ends this worker: every org's sessions run here.
   port.onMessage(async (message) => {
     if (message.type !== 'call') return
-    const fn = resolve(message)
-    if (!fn) {
-      port.send({
-        type: 'reply',
-        id: message.id,
-        ok: false,
-        error: { name: 'Error', message: `Unknown call: ${message.method}` },
-      })
-      return
-    }
     try {
+      const fn = resolve(message)
+      if (!fn) {
+        port.send({
+          type: 'reply',
+          id: message.id,
+          ok: false,
+          error: { name: 'Error', message: `Unknown call: ${String(message.method)}` },
+        })
+        return
+      }
       const value = await fn(...message.args)
       port.send({ type: 'reply', id: message.id, ok: true, value })
     } catch (err) {
-      port.send({ type: 'reply', id: message.id, ok: false, error: encodeError(err) })
+      try {
+        port.send({ type: 'reply', id: message.id, ok: false, error: encodeError(err) })
+      } catch {
+        // The channel closed: main is gone, and this worker stops with it.
+      }
     }
   })
 }

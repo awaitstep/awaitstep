@@ -4,7 +4,14 @@ import type { AuthRateLimitStorage } from '../../auth/config.js'
 import type { LocalDevHost } from '../../lib/local-dev-host.js'
 import type { SharedLimit, SharedLimits } from '../../lib/shared-limit.js'
 import type { IpcClient } from './ipc-client.js'
-import type { ConsumeResult } from './main-answers.js'
+import { createBudget } from '../../middleware/rate-limit.js'
+import {
+  createAuthLimitStore,
+  SHARED_LIMIT_NAMES,
+  type ConsumeResult,
+  type SharedLimitName,
+  type SharedLimitNumbers,
+} from './main-answers.js'
 
 /** The runner methods every runner has. */
 export const REQUIRED_RUNNER_METHODS = [
@@ -101,36 +108,39 @@ export function createLocalDevProxy(client: IpcClient): LocalDevHost {
   return host as unknown as LocalDevHost
 }
 
-export const SHARED_LIMIT_NAMES = ['signIn', 'signInAddress', 'runReports'] as const
-export type SharedLimitName = (typeof SHARED_LIMIT_NAMES)[number]
-
 /**
- * Limits counted once in the main process for every request worker. A call
- * that fails lets the request through: each worker's own count still holds,
- * as on Workers when a rate-limit binding fails.
+ * Limits counted once in the main process for every request worker. When
+ * main cannot be reached (it is gone, and this worker with it), each falls
+ * back to a count in this worker, so a limit never lapses.
  */
-export function createSharedLimitsProxy(client: IpcClient): SharedLimits {
-  const limit = (name: SharedLimitName): SharedLimit => ({
-    take: (key) => client.call<boolean>('main', 'limit.take', [name, key]).catch(() => true),
-  })
-  return {
-    signIn: limit('signIn'),
-    signInAddress: limit('signInAddress'),
-    runReports: limit('runReports'),
+export function createSharedLimitsProxy(
+  client: IpcClient,
+  limits: SharedLimitNumbers,
+): SharedLimits {
+  const limit = (name: SharedLimitName): SharedLimit => {
+    const local = createBudget(limits[name])
+    return {
+      take: (key, cost = 1) =>
+        client
+          .call<boolean>('main', 'limit.take', [name, key, cost])
+          .catch(() => local.take(key, cost)),
+    }
   }
+  return Object.fromEntries(SHARED_LIMIT_NAMES.map((name) => [name, limit(name)])) as SharedLimits
 }
 
 /**
  * better-auth's rate-limit storage, counted in main for every request worker,
  * so its sign-in, two-factor and passkey limits hold for the whole install.
- * A call that fails lets the request through, as a failed shared limit does.
+ * When main cannot be reached, this worker counts on its own.
  */
 export function createAuthRateLimitStorage(client: IpcClient): AuthRateLimitStorage {
+  const local = createAuthLimitStore()
   return {
     consume: (key, rule) =>
       client
         .call<ConsumeResult>('main', 'auth.consume', [key, rule])
-        .catch(() => ({ allowed: true, retryAfter: null })),
+        .catch(() => local.consume(key, rule)),
   }
 }
 

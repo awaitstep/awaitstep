@@ -1,3 +1,11 @@
+import {
+  SIGN_IN_LINKS_PER_ADDRESS,
+  SIGN_IN_LINKS_PER_ADDRESS_HOURLY,
+  SIGN_IN_LINKS_WINDOW_MS,
+} from '../auth/config.js'
+import { INVITE_EMAILS_PER_HOUR } from '../lib/email-budget.js'
+import { REPORTS_PER_MINUTE } from '../lib/run-reports.js'
+import type { SharedLimitNumbers } from './cluster/main-answers.js'
 /** The ports and public address the Node image starts with. */
 export interface ServeAddresses {
   apiPort: number
@@ -60,4 +68,23 @@ export function workerCountFromEnv(
   }
   const limit = Math.max(1, cpus)
   return requested > limit ? { count: limit, cappedFrom: requested } : { count: requested }
+}
+
+/**
+ * The numbers of the limits main counts for every request worker: the
+ * in-memory limits they stand over, so the whole install allows what one
+ * process did. A worker that cannot reach main counts on its own by the same
+ * numbers. The Workers entry takes signIn, signInAddress and runReports from
+ * its rate-limit bindings (wrangler.jsonc). better-auth's own limits are
+ * counted in main too. The rest stay per worker (the per-route limits, the
+ * notification emails, which go only to an organization's own people):
+ * brakes on floods, looser by the number of workers, as per isolate on Workers.
+ */
+export const SHARED_LIMITS: SharedLimitNumbers = {
+  // better-auth's own rule for /sign-in/magic-link (auth/config.ts).
+  signIn: { windowMs: 60_000, max: 5 },
+  signInAddress: { windowMs: SIGN_IN_LINKS_WINDOW_MS, max: SIGN_IN_LINKS_PER_ADDRESS },
+  signInInbox: { windowMs: 60 * 60_000, max: SIGN_IN_LINKS_PER_ADDRESS_HOURLY },
+  inviteEmails: { windowMs: 60 * 60_000, max: INVITE_EMAILS_PER_HOUR },
+  runReports: { windowMs: 60_000, max: REPORTS_PER_MINUTE },
 }

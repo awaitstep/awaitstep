@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { TestSessionRefusal } from '@awaitstep/codegen'
+import { endProcessGroup, watchProcessGroup } from '../process-groups.js'
 import type {
   GeneratedBundle,
   ProcessGroupWatcher,
@@ -147,7 +148,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         { steps: marker, schedules: scheduleMarker(token) },
         records,
       )
-      if (child.pid) this.processGroups?.started(child.pid)
+      watchProcessGroup(child, this.processGroups)
       // The schedules end with the worker: a crashed one frees its port.
       child.once('exit', () => this.endScheduleLoop(target.sessionId))
     } catch (err) {
@@ -327,12 +328,8 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   async stop(handle: TestSessionHandle): Promise<void> {
     const pid = Number(handle.processId)
     if (Number.isInteger(pid) && pid > 0) {
-      try {
-        process.kill(-pid, 'SIGTERM')
-      } catch {
-        // Already gone, or never started.
-      }
-      this.processGroups?.stopped(pid)
+      // The group's exit tells the watcher; one that outlives this stays watched.
+      endProcessGroup(pid)
     }
     this.endScheduleLoop(handle.sessionId)
     if (handle.port) claimedPorts.delete(handle.port)

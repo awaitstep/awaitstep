@@ -1,5 +1,6 @@
 import type { ClusterMessage, IpcPort } from '../../entry/cluster/protocol.js'
 import { createMainAnswers, type MainAnswersOptions } from '../../entry/cluster/main-answers.js'
+import { SHARED_LIMITS } from '../../entry/serve-config.js'
 import {
   Supervisor,
   type SupervisorDeps,
@@ -78,11 +79,7 @@ export function inMemoryCluster(options: {
     fork,
     killGroup: (pid) => killed.push(pid),
     answer: createMainAnswers({
-      limits: options.limits ?? {
-        signIn: { windowMs: 60_000, max: 5 },
-        signInAddress: { windowMs: 60_000, max: 3 },
-        runReports: { windowMs: 60_000, max: 100 },
-      },
+      limits: options.limits ?? SHARED_LIMITS,
       webHopSecret: HOP_SECRET,
     }),
     log: { info: (m) => logs.push(m), warn: (m) => logs.push(m), error: (m) => logs.push(m) },

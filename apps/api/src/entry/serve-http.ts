@@ -132,6 +132,7 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
     ...(deps.sharedLimits.signInAddress && {
       signInAddressLimit: deps.sharedLimits.signInAddress,
     }),
+    ...(deps.sharedLimits.signInInbox && { signInInboxLimit: deps.sharedLimits.signInInbox }),
     github: process.env['GITHUB_CLIENT_ID']
       ? {
           clientId: process.env['GITHUB_CLIENT_ID'],

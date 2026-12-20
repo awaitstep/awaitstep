@@ -47,7 +47,8 @@ export type ClusterMessage = CallMessage | ReplyMessage | TrackMessage | ReadyMe
 
 /** Either end of an IPC channel: a worker's `process`, or main's handle on one worker. */
 export interface IpcPort {
-  send(message: ClusterMessage): void
+  /** `false` when the channel is closed and nothing was sent. */
+  send(message: ClusterMessage): boolean | void
   onMessage(listener: (message: ClusterMessage) => void): void
 }
 

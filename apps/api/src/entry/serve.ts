@@ -19,6 +19,7 @@ import { startBackgroundWorker } from './serve-background.js'
 import { startHttpServer } from './serve-http.js'
 import { startMain } from './serve-main.js'
 import { openServeSetup } from './serve-setup.js'
+import { SHARED_LIMITS } from './serve-config.js'
 
 /**
  * The self-host entry. One file, run three ways: the main process (started
@@ -50,7 +51,7 @@ async function startRequestWorker(): Promise<void> {
     // one only reads: it starts nothing.
     testSessionRunner: createRunnerProxy(client, describeRunner(new NodeTestSessionRunner())),
     localDevHost: createLocalDevProxy(client),
-    sharedLimits: createSharedLimitsProxy(client),
+    sharedLimits: createSharedLimitsProxy(client, SHARED_LIMITS),
     authRateLimitStorage: createAuthRateLimitStorage(client),
     webHopSecret,
   })
