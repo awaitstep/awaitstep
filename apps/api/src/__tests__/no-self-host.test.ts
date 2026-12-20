@@ -9,7 +9,13 @@ import { createSqliteApp, seedAcme } from './sqlite-app.js'
 
 const SRC = fileURLToPath(new URL('..', import.meta.url))
 // The self-hosted entry points are the only core files that wire it in.
-const WIRING = new Set(['entry/serve.ts', 'entry/dev.ts', 'entry/worker.ts'])
+const WIRING = new Set([
+  'entry/serve.ts',
+  // The self-host entry's setup, shared by its main process and workers.
+  'entry/serve-setup.ts',
+  'entry/dev.ts',
+  'entry/worker.ts',
+])
 // `from '…self-host…'` or `import('…self-host…')`: a module, not a word in a string.
 const SELF_HOST_IMPORT = /(?:from\s+|import\s*\(\s*)['"][^'"]*\/self-host[^'"]*['"]/
 

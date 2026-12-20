@@ -65,6 +65,8 @@ export default tseslint.config(
       '**/self-host/**',
       '**/__tests__/**',
       'apps/api/src/entry/serve.ts',
+      // The self-host entry's setup, shared by its main process and workers.
+      'apps/api/src/entry/serve-setup.ts',
       'apps/api/src/entry/dev.ts',
       'apps/api/src/entry/worker.ts',
     ],

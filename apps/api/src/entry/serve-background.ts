@@ -1,0 +1,76 @@
+import { NodeTestSessionRunner, releaseClaimedPorts } from '@awaitstep/provider-cloudflare'
+import { createLogger } from '../lib/logger.js'
+import { maintenanceOptionsFromEnv, startMaintenanceLoop } from '../lib/maintenance.js'
+import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
+import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
+import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
+import { createInProcessLocalDevHost } from '../lib/local-dev-host.js'
+import { useExtensionProviders } from '../lib/provider-registry.js'
+import { serveBackgroundCalls, trackingLocalDevHost, trackingRunner } from './cluster/background.js'
+import { killGroup } from './cluster/node-ports.js'
+import type { IpcPort, TrackMessage } from './cluster/protocol.js'
+import type { ServeSetup } from './serve-setup.js'
+
+/**
+ * The background worker: the one place test sessions and local dev run, and
+ * the loops that must run once (maintenance, the test-session reaper). It
+ * serves no port; request workers reach it through the main process.
+ * Returns what stops it.
+ */
+export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): Promise<() => void> {
+  const logger = createLogger('app')
+  const { db, imageStore } = setup
+  // Local dev finds its provider by name, as the request workers' createApp does.
+  useExtensionProviders(setup.extensions)
+
+  const groups = new Set<number>()
+  const report = (message: TrackMessage) => {
+    if (message.type === 'track') groups.add(message.pid)
+    else groups.delete(message.pid)
+    port.send(message)
+  }
+  const runner = trackingRunner(new NodeTestSessionRunner(), report)
+  const localDevHost = trackingLocalDevHost(createInProcessLocalDevHost(), report)
+
+  // Before anything reaps: the previous run's sessions name processes this
+  // host no longer has, and those numbers get reused. A background worker
+  // started again after a crash lands here too, once main has stopped them.
+  const abandoned = await abandonStaleNodeSessions(db)
+  if (abandoned > 0) {
+    logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
+  }
+
+  serveBackgroundCalls(port, { runner, localDevHost })
+  const stopMaintenance = startMaintenanceLoop(
+    db,
+    imageStore,
+    maintenanceOptionsFromEnv(process.env),
+  )
+  // Disposable workers cost nothing here, but they still hold ports and
+  // directories; the same loop keeps them from outliving their window.
+  const stopTestSessionReaper = startTestSessionReaper(
+    {
+      db,
+      runner,
+      limits: resolveTestSessionLimits(testSessionLimitsFromEnv(process.env)),
+    },
+    30_000,
+  )
+
+  return () => {
+    stopMaintenance()
+    stopTestSessionReaper()
+    // Main stops these too when this worker ends; here they also stop when
+    // main is gone and cannot.
+    for (const pid of groups) {
+      try {
+        killGroup(pid)
+      } catch {
+        // Already gone.
+      }
+    }
+    groups.clear()
+    // Claims only describe this process's in-flight starts.
+    releaseClaimedPorts()
+  }
+}
