@@ -34,3 +34,30 @@ function port(name: string, value: string): number {
   }
   return parsed
 }
+
+/** Request workers when `WORKERS` is not set. */
+export const DEFAULT_WORKERS = 2
+
+export interface WorkerCount {
+  /** Request workers to start. */
+  count: number
+  /** Set when `WORKERS` asked for more than the machine's CPUs: what it asked for. */
+  cappedFrom?: number
+}
+
+/**
+ * How many request workers to start: `WORKERS`, default 2, never more than
+ * `cpus`. Anything but a whole number from 1 up stops the start.
+ */
+export function workerCountFromEnv(
+  env: Record<string, string | undefined>,
+  cpus: number,
+): WorkerCount {
+  const raw = env['WORKERS']?.trim()
+  const requested = raw ? Number(raw) : DEFAULT_WORKERS
+  if (raw && (!/^\d+$/.test(raw) || requested < 1)) {
+    throw new Error(`WORKERS must be a whole number from 1 up (got "${env['WORKERS']}")`)
+  }
+  const limit = Math.max(1, cpus)
+  return requested > limit ? { count: limit, cappedFrom: requested } : { count: requested }
+}
