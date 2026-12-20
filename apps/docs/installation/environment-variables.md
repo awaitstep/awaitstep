@@ -51,6 +51,8 @@ The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000`
 
 Alongside the request workers, one background worker runs test sessions and the clean-up jobs. A worker that crashes is started again. If the background worker crashes, the test sessions it was running stop, as they would on a restart.
 
+Each request worker takes about 300 MB once it's busy, so the default setup needs about 1 GB of memory. On a smaller machine, set `WORKERS=1`.
+
 The CPU count is the CPUs the container may use. A Docker `--cpus` limit doesn't change that count, so set `WORKERS` to match the limit yourself.
 
 ## Database
