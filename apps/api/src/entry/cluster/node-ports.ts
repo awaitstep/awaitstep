@@ -10,7 +10,9 @@ export function processPort(): IpcPort {
   return {
     send(message) {
       // A closed channel means main is gone: the worker is about to exit.
-      if (process.connected) process.send?.(message)
+      if (!process.connected || !process.send) return false
+      process.send(message, undefined, undefined, () => {})
+      return true
     },
     onMessage(listener) {
       process.on('message', (message: unknown) => {

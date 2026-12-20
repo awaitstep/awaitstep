@@ -24,7 +24,9 @@ import {
   requireWorkspace,
   resolveOptionalOrganization,
 } from '../middleware/project.js'
-import { createBudget, createRateLimiter } from '../middleware/rate-limit.js'
+import { createRateLimiter } from '../middleware/rate-limit.js'
+import { createEmailBudget } from '../lib/email-budget.js'
+import type { SharedLimit } from '../lib/shared-limit.js'
 import {
   requireOrgCan,
   requireProjectCan,
@@ -144,6 +146,8 @@ export function createRouter(
     enableLocalDev?: boolean
     /** Where the local-dev session runs; this process when absent. */
     localDevHost?: LocalDevHost
+    /** Invitation emails counted for every copy of the app; absent, each counts on its own. */
+    inviteEmails?: SharedLimit
     /** Absent, no Cloudflare OAuth routes exist (a deployment with none configured). */
     cloudflareOAuth?: CloudflareOAuthRuntime
     /** The web app's origin, for the OAuth callback to send the browser back. */
@@ -694,7 +698,7 @@ export function createRouter(
   // are limited here, and the emails themselves are budgeted per person in
   // the route (one request may name twenty addresses).
   const inviteLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
-  const emailBudget = createBudget({ windowMs: 60 * 60_000, max: 100 })
+  const emailBudget = createEmailBudget(options?.inviteEmails)
   // One budget per person wherever an invite is sent from: the org, a project or a workspace.
   const withEmailBudget = createMiddleware<AppEnv>(async (c, next) => {
     c.set('emailBudget', emailBudget)

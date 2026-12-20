@@ -502,6 +502,7 @@ export function createApp(deps: AppDeps) {
     createRouter(deps.auth, {
       ...(deps.enableLocalDev !== undefined && { enableLocalDev: deps.enableLocalDev }),
       ...(deps.localDevHost && { localDevHost: deps.localDevHost }),
+      ...(deps.sharedLimits?.inviteEmails && { inviteEmails: deps.sharedLimits.inviteEmails }),
       ...(deps.cloudflareOAuth && { cloudflareOAuth: deps.cloudflareOAuth }),
       webUrl,
       ...(oauthReturnPath && { oauthReturnPath }),

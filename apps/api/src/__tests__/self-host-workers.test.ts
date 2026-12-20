@@ -32,7 +32,9 @@ import {
   serveBackgroundCalls,
   watchedLocalDevHost,
 } from '../entry/cluster/background.js'
-import { workerCountFromEnv } from '../entry/serve-config.js'
+import { SHARED_LIMITS, workerCountFromEnv } from '../entry/serve-config.js'
+import { createEmailBudget } from '../lib/email-budget.js'
+import { signInLinkGate, SIGN_IN_LINKS_PER_ADDRESS_HOURLY } from '../auth/config.js'
 import type { LocalDevHost } from '../lib/local-dev-host.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { sessionManifest } from '../lib/test-session-manifest.js'
@@ -294,12 +296,90 @@ describe('self-host workers', () => {
     const cluster = clusterWith(runner)
     cluster.supervisor.start(2)
     await settle()
-    const [first, second] = cluster.clients.map(createSharedLimitsProxy)
+    const [first, second] = cluster.clients.map((c) => createSharedLimitsProxy(c, SHARED_LIMITS))
     const takes = []
     for (let i = 0; i < 3; i++) takes.push(await first!.signIn!.take('203.0.113.7'))
     for (let i = 0; i < 3; i++) takes.push(await second!.signIn!.take('203.0.113.7'))
     expect(takes).toEqual([true, true, true, true, true, false])
     expect(await second!.signIn!.take('198.51.100.1')).toBe(true)
+  })
+
+  it('counts invitation emails once for every request worker, a whole request at a time', async () => {
+    const cluster = clusterWith(runner)
+    cluster.supervisor.start(2)
+    await settle()
+    const [first, second] = cluster.clients.map((c) =>
+      createEmailBudget(createSharedLimitsProxy(c, SHARED_LIMITS).inviteEmails),
+    )
+    expect(await first!.take('user-1', 60)).toBe(true)
+    // The second worker's own count is empty; the install's has 40 left.
+    expect(await second!.take('user-1', 41)).toBe(false)
+    expect(await second!.take('user-1', 40)).toBe(true)
+    expect(await first!.take('user-1', 1)).toBe(false)
+    expect(await second!.take('user-2', 1)).toBe(true)
+  })
+
+  it('counts sign-in links to one inbox once for every request worker, whoever asks', async () => {
+    const cluster = clusterWith(runner)
+    cluster.supervisor.start(2)
+    await settle()
+    const gates = cluster.clients.map((c) => {
+      const shared = createSharedLimitsProxy(c, SHARED_LIMITS)
+      return signInLinkGate(shared.signInAddress, undefined, shared.signInInbox)
+    })
+    const sent: boolean[] = []
+    for (let i = 0; i < SIGN_IN_LINKS_PER_ADDRESS_HOURLY + 2; i++) {
+      // A new caller each time, so only the inbox's own count can stop it.
+      sent.push(await gates[i % 2]!('ama@example.com', `198.51.100.${i}`))
+    }
+    expect(sent.filter(Boolean)).toHaveLength(SIGN_IN_LINKS_PER_ADDRESS_HOURLY)
+  })
+
+  it('keeps counting in the worker when main cannot be reached, so no limit lapses', async () => {
+    const closed = createIpcClient({ send: () => false, onMessage: () => {} })
+    const limits = createSharedLimitsProxy(closed, SHARED_LIMITS)
+    const takes = []
+    for (let i = 0; i < 6; i++) takes.push(await limits.signIn!.take('203.0.113.7'))
+    expect(takes).toEqual([true, true, true, true, true, false])
+    const auth = createAuthRateLimitStorage(closed)
+    const rule = { window: 10, max: 1 }
+    expect((await auth.consume('k', rule)).allowed).toBe(true)
+    expect((await auth.consume('k', rule)).allowed).toBe(false)
+  })
+
+  it.each([0, -1, 1.5, 1_001, '1'])('refuses a shared limit spend of %s', async (cost) => {
+    const cluster = clusterWith(runner)
+    cluster.supervisor.start(1)
+    await settle()
+    await expect(
+      cluster.clients[0]!.call('main', 'limit.take', ['inviteEmails', 'user-1', cost]),
+    ).rejects.toThrow('Unknown call')
+  })
+
+  it.each([0, 1, -5, 2.5, '123'])('never keeps %s as a process group to stop', async (pid) => {
+    const cluster = clusterWith(runner)
+    cluster.supervisor.start(1)
+    await settle()
+    cluster.live('background')[0]!.port.send({ type: 'track', pid } as never)
+    await settle()
+    cluster.supervisor.shutdown(0)
+    await settle()
+    expect(cluster.killed).toEqual([])
+  })
+
+  it('answers a malformed call with an error and keeps the background worker running', async () => {
+    const cluster = clusterWith(runner)
+    cluster.supervisor.start(1)
+    await settle()
+    const client = cluster.clients[0]!
+    await expect(client.call('background', 42 as never, [])).rejects.toThrow('Unknown call')
+    await expect(client.call('background', 'runner.isLive', 'not a list' as never)).rejects.toThrow(
+      'Unknown call',
+    )
+    expect(cluster.live('background')).toHaveLength(1)
+    await expect(
+      client.call('background', 'runner.logs', [{ sessionId: 's' }]),
+    ).resolves.toMatchObject({ entries: [] })
   })
 
   it('answers only the calls it lists', async () => {

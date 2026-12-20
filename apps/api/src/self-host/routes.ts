@@ -157,7 +157,7 @@ function inviteOf(row: InstanceOwnerInviteRow): InstanceOwnerInvite {
 async function mailOwnerInvite(c: Context<AppEnv>, invite: InstanceOwnerInvite): Promise<boolean> {
   const emails = c.get('emails')
   const user = c.get('user')
-  if (!emails || !c.get('emailBudget')?.take(c.get('userId'), 1)) return false
+  if (!emails || !(await c.get('emailBudget')?.take(c.get('userId'), 1))) return false
   const url = emails.signInUrl()
   try {
     const sent = await emails.sendRendered(invite.email, (brand) =>

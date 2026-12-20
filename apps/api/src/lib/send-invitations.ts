@@ -148,7 +148,7 @@ export async function sendInvitations(c: Context<AppEnv>, input: InvitationsToSe
   }
   // A caller who mustn't learn who is invited spends budget on every address and
   // gets the same answer either way, so neither the budget nor the reply tells.
-  if (!c.get('emailBudget')?.take(c.get('userId'), emails.length)) {
+  if (!(await c.get('emailBudget')?.take(c.get('userId'), emails.length))) {
     return c.json({ error: TOO_MANY_EMAILS }, 429)
   }
   const pending = new Set(checks.pending)
