@@ -52,7 +52,7 @@ The app also sees your name and email address.
 
 ## Tools
 
-With these tools an app can build a workflow, deploy it and run it, each within what you allowed. It doesn't need the [agent skills](./index.md) installed: the server lists them when the app connects, and the app reads the one that fits the request. Approve it at a project or workspace: an app approved for the whole organization can't work on workflows.
+With these tools an app can build a workflow, deploy it, run it, take it down and delete it, each within what you allowed. It doesn't need the [agent skills](./index.md) installed: the server lists them when the app connects, and the app reads the one that fits the request. Approve it at a project or workspace: an app approved for the whole organization can't work on workflows.
 
 | Tool                                                    | What it does                                                                           | Needs             |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------- |
@@ -73,8 +73,10 @@ With these tools an app can build a workflow, deploy it and run it, each within 
 | `deploy_workflow`                                       | Deploys to one of those accounts                                                       | Deploy            |
 | `run_workflow`                                          | Starts a deployed workflow, or calls a function                                        | Run               |
 | `list_runs`, `get_run`, `get_run_steps`, `get_run_step` | Runs, and what each step did and returned                                              | Read (runs)       |
+| `take_down_workflow`                                    | Takes a workflow down from one account                                                 | Deploy            |
+| `delete_workflow`                                       | Deletes a workflow that's deployed nowhere, and names the workflows that call it       | Delete            |
 
-`deploy_workflow`, `run_workflow`, `test_workflow` and `test_schedules` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. A test runs your code with the workspace's variables, so its calls and writes happen too. Creating and saving are marked as changes. Tests need a server that runs test sessions, and an Editor or Admin of the workspace.
+`deploy_workflow`, `run_workflow`, `take_down_workflow`, `test_workflow` and `test_schedules` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. A test runs your code with the workspace's variables, so its calls and writes happen too. Deleting is marked as replacing, so apps ask before it too; creating and saving are marked as changes. A locked version stops a take down or delete, and only you can unlock it, in the dashboard. Tests need a server that runs test sessions, and an Editor or Admin of the workspace.
 
 ## How long access lasts
 

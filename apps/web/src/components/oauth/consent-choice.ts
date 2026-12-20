@@ -92,7 +92,7 @@ export function presetDescription(
     case 'read':
       return org ? 'See projects, members and settings.' : 'See everything, change nothing.'
     case 'deploy-run':
-      return 'Also deploy workflows and start runs.'
+      return 'Also deploy, take down and run workflows.'
     case 'full':
       if (org) return 'Also change projects and settings.'
       return capped ? 'Everything your role allows here.' : 'Also create, change and delete.'

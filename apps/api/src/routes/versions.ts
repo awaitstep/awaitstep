@@ -32,6 +32,7 @@ import { triggerEntryWrites } from '../lib/trigger-entry-files.js'
 import { hasDeploySchedules, triggerNoticesFor } from '../lib/trigger-save-preview.js'
 import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
+import { isSession } from '../middleware/auth.js'
 import { createLogger } from '../lib/logger.js'
 import { callWarnings, type UnreachableCall } from '../lib/call-reach.js'
 import {
@@ -96,6 +97,9 @@ const entryPreviewSchema = z.object({
 const lockVersionSchema = z.object({
   locked: z.boolean(),
 })
+
+/** Why a key or agent app can't unlock a version. */
+export const UNLOCK_BY_PERSON = 'Only a person can unlock a version. Unlock it in the dashboard.'
 
 /** What a stored row that cannot be read vouches for: nothing. */
 const NOTHING_STORED: Pick<ArtifactIR, 'runtime'> = {}
@@ -408,6 +412,10 @@ versions.patch(
     const workflowId = c.req.param('workflowId')
     const versionId = c.req.param('versionId')
     const { locked } = c.req.valid('json')
+    // The lock guards a live version against a mistaken take down or delete: a
+    // key or agent app that may do those must not be able to lift it first, as
+    // with project and workspace locks. Locking stays open to them.
+    if (!locked && !isSession(c)) return c.json({ error: UNLOCK_BY_PERSON }, 403)
 
     // One statement: the workflow rides in its WHERE, so another workflow's
     // version reads as missing, and the answer is the row as written.
@@ -501,7 +509,10 @@ versions.delete('/:workflowId/versions/:versionId', async (c) => {
     const version = await db.getVersionDeleteCheck(versionId, workflowId)
     if (!version) return c.json({ error: 'Not found' }, 404)
     if (version.locked) {
-      return c.json({ error: 'Version is locked — unlock it before deleting' }, 400)
+      return c.json(
+        { error: 'Version is locked — unlock it in the dashboard before deleting' },
+        400,
+      )
     }
     if (version.isCurrent) return c.json({ error: 'Cannot delete the active version' }, 400)
     if (version.newerVersions < KEPT_VERSIONS) {

@@ -32,7 +32,7 @@ export interface McpTool<Shape extends z.ZodRawShape = z.ZodRawShape> {
   description: string
   input: Shape
   effect: ToolEffect
-  /** A `write` that may replace what was there (a save over the newest draft). */
+  /** A `write` that may replace or remove what was there (a save over the newest draft, a delete). */
   replaces?: boolean
   run(args: z.infer<z.ZodObject<Shape>>, context: ToolContext): Promise<CallToolResult>
 }

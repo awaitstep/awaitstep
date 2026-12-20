@@ -123,10 +123,14 @@ Tools, and the route each one calls as the app's approval:
 | `get_run`             | `GET /workflows/:workflowId/runs/:runId`                                                                                                                                               | read only        |
 | `get_run_steps`       | `GET /workflows/:workflowId/runs/:runId/steps`                                                                                                                                         | read only        |
 | `get_run_step`        | `GET /workflows/:workflowId/runs/:runId/steps/:stepId`                                                                                                                                 | read only        |
+| `take_down_workflow`  | `POST /workflows/:workflowId/takedown`                                                                                                                                                 | acts outside     |
+| `delete_workflow`     | `DELETE /workflows/:id`                                                                                                                                                                | writes, replaces |
 
 "Read only" tools carry `readOnlyHint`; "acts outside" ones `destructiveHint`
-and `openWorldHint`, so apps ask before each call. An id of `.` or `..` is
-refused before any call.
+and `openWorldHint`, and "replaces" ones `destructiveHint`, so apps ask before
+each call. An id of `.` or `..` is refused before any call. No tool locks or
+unlocks a version, and an agent app's `{ "locked": false }` answers `403`: only
+a person unlocks one.
 
 On connecting, the server's instructions list the agent skills (name and
 description), say how their REST calls map to these tools, and ask the agent
@@ -425,7 +429,7 @@ when other workflows call it, named as for an unshare above. Deleting it is
 still allowed: the callers keep what is deployed until they are deployed again,
 and that deploy can no longer resolve the target.
 
-Refused with `400` `{ "error": "A live version is locked. Unlock it before deleting." }`
+Refused with `400` `{ "error": "A live version is locked. Unlock it in the dashboard before deleting." }`
 while a locked version is live on any of the workflow's accounts, and with `409`
 `{ "error": "It is still deployed. Take it down from every account first." }` while it
 is deployed, or being deployed, on any account: deleted then, its Worker would go on
@@ -1409,6 +1413,10 @@ Snapshot the live project files into the current version, under the same rule as
 
 Lock or unlock a version. Locked versions cannot be deployed or deleted, and a locked version
 live on an account can't be replaced there.
+
+Only a person signed in to the dashboard can unlock: `{ "locked": false }` from an API key or
+an agent app answers `403` `{ "error": "Only a person can unlock a version. Unlock it in the dashboard." }`.
+Keys can still lock.
 
 **Permission:** `workflows:write`
 
@@ -2937,7 +2945,7 @@ taken down anyway, answered `200` `{ "success": true, "left": true }` and audite
 left on the account, to delete in Cloudflare. `forget` is for project admins signed in to the dashboard:
 anyone else, and every API key, is answered `403`.
 
-Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it before taking it down." }`
+Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it in the dashboard before taking it down." }`
 when the version live on that connection is locked, before the worker is touched. Other
 connections are unaffected. The refusal is recorded in the audit log as `workflow.takedown.blocked`.
 

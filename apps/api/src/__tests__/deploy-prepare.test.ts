@@ -1000,7 +1000,7 @@ describe('prepareDeploy', () => {
     const refused = await prepare('conn-2')
     expect(isDeployError(refused) && [refused.status, refused.error]).toEqual([
       400,
-      'The version deployed on this account is locked — unlock it before deploying',
+      'The version deployed on this account is locked — unlock it in the dashboard before deploying',
     ])
     // conn-1 runs nothing locked: v-2 goes out there.
     expect(isDeployError(await prepare('conn-1'))).toBe(false)
