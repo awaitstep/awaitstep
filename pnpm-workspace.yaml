@@ -64,6 +64,8 @@ allowBuilds:
 # Third-party packages that ship agent skills are never linked into this
 # repo's .claude/skills — ours are hand-written.
 permissions:
+  '@tanstack/react-router':
+    skills: false
   '@tanstack/react-start':
     skills: false
 
