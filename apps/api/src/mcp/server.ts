@@ -89,12 +89,14 @@ export function mcpRoute(
     const authorization = c.req.header('authorization') ?? ''
     const clientIp = c.get('clientIp')
     const callApi: CallApi = (path, init) => {
+      const headers = new Headers(init?.headers)
+      // Set after a tool's own headers (a file's If-Match), whatever their case:
+      // nothing a tool sends replaces the grant's token.
+      headers.set('authorization', authorization)
+      if (init?.body !== undefined) headers.set('content-type', 'application/json')
       const request = new Request(new URL(path, c.req.url), {
         method: init?.method ?? 'GET',
-        headers: {
-          authorization,
-          ...(init?.body !== undefined && { 'content-type': 'application/json' }),
-        },
+        headers,
         ...(init?.body !== undefined && { body: JSON.stringify(init.body) }),
       })
       // Limited by the agent app's own address, not one bucket for every app.

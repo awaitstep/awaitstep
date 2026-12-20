@@ -6,7 +6,7 @@ import type { ApiKeyContext } from '../../types.js'
 /** Calls this API in-process with the agent app's own token, so every key check applies. */
 export type CallApi = (
   path: string,
-  init?: { method?: string; body?: unknown },
+  init?: { method?: string; body?: unknown; headers?: Record<string, string> },
 ) => Promise<Response>
 
 /** What a tool runs with: the grant it acts as, and the API as that grant. */

@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { eq } from 'drizzle-orm'
-import {
-  bundledNodeDefinitions,
-  httpRequestDefinition,
-  presetPermissions,
-  type KeyPreset,
-} from '@awaitstep/ir'
+import { httpRequestDefinition, type KeyPreset } from '@awaitstep/ir'
 import { ORG_GRANT_PLACES } from '../mcp/tools/account.js'
 import { BATCH_REFUSED, MCP_CALLS_PER_MINUTE } from '../mcp/server.js'
-import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
+import { seedAcme, type SqliteApp } from './sqlite-app.js'
 import { FakeTestSessionRunner } from './helpers.js'
-import { buildNodeRegistry } from '../lib/node-registry.js'
+import {
+  agentGrant,
+  answerJson,
+  callTool,
+  createAgentApp,
+  postMcp as postMcpAs,
+  rpc as rpcAs,
+  type GrantPlace,
+} from './fixtures/mcp-agent.js'
 import { MCP_TOOLS } from '../mcp/tools/index.js'
 import { BUILD_IR } from './fixtures/mcp-build-ir.js'
 import { SKILLS } from '../mcp/skills/pack.gen.js'
@@ -20,101 +22,21 @@ import { FILE_NOTE, OVER_THIS_CONNECTION } from '../mcp/skills/instructions.js'
 // the API with the app's own token. These hold that a tool reaches only what
 // its grant reaches, and refuses what its permissions don't give.
 
-const CLIENT_ID = 'https://agent.example/client.json'
-
 let h: SqliteApp
 
-/** Agent tokens: `agent-<grantId>` opens that grant, as the real verifier would. */
-function createApp(testSessionRunner?: FakeTestSessionRunner) {
-  return createSqliteApp({
-    ...(testSessionRunner && { testSessionRunner }),
-    // The client's address comes from one header, as behind Cloudflare.
-    clientIpPolicy: { mode: 'edge', header: 'cf-connecting-ip' },
-    nodeRegistry: buildNodeRegistry({ definitions: [...bundledNodeDefinitions], templates: {} }),
-    mcp: {
-      resource: 'https://app.example/api/mcp',
-      tokens: async (request) => {
-        const token = request.headers.get('authorization')?.match(/^Bearer agent-(.+)$/)?.[1]
-        return token ? { grantId: token, clientId: CLIENT_ID } : null
-      },
-      challenge: async () => 'Bearer resource_metadata="https://app.example/.well-known/x"',
-    },
-  })
-}
-
-/** A grant someone (Ama, unless named) gave an agent app, at a place, with a preset grid. */
-async function grant(
-  id: string,
-  at:
-    | { level: 'organization' }
-    | { level: 'project'; projectId: string }
-    | { level: 'workspace'; workspaceId: string },
-  preset: KeyPreset,
-  userId = 'u-ama',
-) {
-  const place =
-    at.level === 'workspace'
-      ? { level: 'workspace' as const, projectId: 'p-101', workspaceId: at.workspaceId }
-      : at
-  await h.seed.key(id, userId, place, presetPermissions(at.level, preset))
-  await h.db
-    .update(h.schema.apiKeys)
-    .set({ source: 'oauth', oauthClientId: CLIENT_ID })
-    .where(eq(h.schema.apiKeys.id, id))
-}
-
-interface ToolAnswer {
-  isError?: boolean
-  text: string
-}
-
-function postMcp(grantId: string, body: unknown, address = '198.51.100.1') {
-  return h.app.request('/api/mcp', {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer agent-${grantId}`,
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      'cf-connecting-ip': address,
-    },
-    body: JSON.stringify(body),
-  })
-}
-
-async function rpc(
-  grantId: string,
-  method: string,
-  params: Record<string, unknown>,
-  address?: string,
-) {
-  const res = await postMcp(grantId, { jsonrpc: '2.0', id: 1, method, params }, address)
-  expect(res.status).toBe(200)
-  // The answer is one server-sent event: its data line is the JSON-RPC reply.
-  const data = (await res.text()).split('\n').find((line) => line.startsWith('data: '))
-  return JSON.parse(data!.slice('data: '.length)) as {
-    result?: Record<string, unknown>
-    error?: { message: string }
-  }
-}
-
-async function call(
-  grantId: string,
-  name: string,
-  args: Record<string, unknown> = {},
-): Promise<ToolAnswer> {
-  const { result, error } = await rpc(grantId, 'tools/call', { name, arguments: args })
-  if (error) return { isError: true, text: error.message }
-  const content = result!.content as { text: string }[]
-  return { isError: result!.isError as boolean | undefined, text: content[0]!.text }
-}
-
-const parsed = (answer: ToolAnswer) => {
-  expect(answer.isError, answer.text).toBeFalsy()
-  return JSON.parse(answer.text)
-}
+const grant = (id: string, at: GrantPlace, preset: KeyPreset, userId?: string) =>
+  agentGrant(h, id, at, preset, userId)
+const createApp = (testSessionRunner?: FakeTestSessionRunner) => createAgentApp(testSessionRunner)
+const postMcp = (grantId: string, body: unknown, address?: string) =>
+  postMcpAs(h, grantId, body, address)
+const rpc = (grantId: string, method: string, params: Record<string, unknown>, address?: string) =>
+  rpcAs(h, grantId, method, params, address)
+const call = (grantId: string, name: string, args: Record<string, unknown> = {}) =>
+  callTool(h, grantId, name, args)
+const parsed = answerJson
 
 beforeEach(async () => {
-  h = createApp()
+  h = createAgentApp()
   await seedAcme(h)
   await grant('g-sales', { level: 'workspace', workspaceId: 'ws-sales' }, 'full')
   await grant('g-sales-read', { level: 'workspace', workspaceId: 'ws-sales' }, 'read')
