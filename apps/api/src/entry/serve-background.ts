@@ -36,7 +36,9 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
   // Before anything reaps: the previous run's sessions name processes that
   // are gone, and those numbers get reused. A background worker started
   // again after a crash lands here too, once main has stopped its processes.
-  const abandoned = await abandonStaleNodeSessions(db)
+  // Starts sent while it was coming up reserved their sessions after this
+  // process began, and wait for it: those are kept.
+  const abandoned = await abandonStaleNodeSessions(db, processStartedAt())
   if (abandoned > 0) {
     logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
   }
@@ -77,4 +79,9 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
     // Claims only describe this process's in-flight starts.
     releaseClaimedPorts()
   }
+}
+
+/** When this process began: before any start it will serve was reserved. */
+function processStartedAt(): string {
+  return new Date(performance.timeOrigin).toISOString()
 }

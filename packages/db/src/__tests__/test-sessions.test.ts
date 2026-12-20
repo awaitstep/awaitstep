@@ -682,4 +682,27 @@ describe('test sessions adapter', () => {
       expect(orphaned[0]!.session.containerId).toBe('test-s-1')
     })
   })
+
+  describe('markRuntimeAbandoned', () => {
+    it('writes off only the sessions reserved before the cutoff, so a start waiting on the new process keeps its own', async () => {
+      seed(db.sqlite, { id: 'left-behind', createdAt: '2026-10-18T12:00:00.000Z' })
+      seed(db.sqlite, {
+        id: 'waiting',
+        status: 'starting',
+        userId: 'u-2',
+        createdAt: '2026-10-18T12:05:00.000Z',
+      })
+      const abandoned = await db.adapter.markTestSessionRuntimeAbandoned(
+        'sandbox',
+        'Stopped because the API restarted',
+        '2026-10-18T12:04:00.000Z',
+      )
+      expect(abandoned.map((s) => s.id)).toEqual(['left-behind'])
+      const statuses = db.sqlite.prepare(`SELECT id, status FROM test_sessions ORDER BY id`).all()
+      expect(statuses).toEqual([
+        { id: 'left-behind', status: 'failed' },
+        { id: 'waiting', status: 'starting' },
+      ])
+    })
+  })
 })

@@ -2678,9 +2678,12 @@ const mockDb: DatabaseAdapter = {
       .filter((s) => s.workflowId === workflowId && isUnfinishedSession(s))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   },
-  async markTestSessionRuntimeAbandoned(runtime, error) {
+  async markTestSessionRuntimeAbandoned(runtime, error, reservedBefore) {
     const abandoned = [...store.testSessions.values()].filter(
-      (s) => s.runtime === runtime && isUnfinishedSession(s),
+      (s) =>
+        s.runtime === runtime &&
+        isUnfinishedSession(s) &&
+        (!reservedBefore || s.createdAt < reservedBefore),
     )
     for (const session of abandoned) {
       store.testSessions.set(session.id, {

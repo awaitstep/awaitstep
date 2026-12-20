@@ -442,11 +442,19 @@ export async function startTestSession(
  * themselves died with the host, or, when only the process that ran them
  * died, were stopped by the one that started it again (the self-host
  * entry's main process); only the records need settling.
+ *
+ * `reservedBefore` is when this process began. A session reserved since then
+ * is a start waiting on this process, not one left behind; writing it off
+ * would fail that start.
  */
-export async function abandonStaleNodeSessions(db: DatabaseAdapter): Promise<number> {
+export async function abandonStaleNodeSessions(
+  db: DatabaseAdapter,
+  reservedBefore?: string,
+): Promise<number> {
   const abandoned = await db.markTestSessionRuntimeAbandoned(
     'node',
     'Stopped because the API restarted',
+    reservedBefore,
   )
   return abandoned.length
 }
