@@ -1,6 +1,6 @@
 import { aliasedTable, and, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm'
 import { IN_FLIGHT_DEPLOYMENT_STATUSES, STALE_DEPLOY_MS } from '../deployment-status.js'
-import { aliasedFrom } from './json-array.js'
+import { aliasedFrom, jsonArrayOfValues, type Dialect } from './json-array.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -92,4 +92,19 @@ export function stillDeployedCount(
   // Nested, so the column keeps its alias where this is a field of a select with no joins.
   const workflow = sql`${a.d.workflowId}`
   return sql<number>`(select count(distinct ${workflow}) ${rows(a, within, now)})`.mapWith(Number)
+}
+
+/** The names of the first `limit` workflows in `within` that are still deployed, by name: what a refusal names. */
+export function stillDeployedNames(
+  t: StillDeployedTables,
+  within: DeployedWithin,
+  dialect: Dialect,
+  limit: number,
+  now = Date.now(),
+): SQL<unknown> {
+  const a = aliases(t)
+  // Nested, so the column keeps its alias, as in the count.
+  const name = sql`${a.w.name}`
+  const named = sql.raw('sdn.name')
+  return sql`(select ${jsonArrayOfValues(dialect, named, named)} from (select distinct ${name} as name ${rows(a, within, now)} order by name limit ${limit}) sdn)`
 }

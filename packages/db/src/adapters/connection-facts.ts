@@ -33,12 +33,24 @@ export function authKindField(c: AnyTable): SQL<ConnectionFacts['authKind']> {
  */
 export function factColumns(facts: ConnectionFacts | undefined): {
   accountSuffix: string | null
+  accountId: string | null
   authKind: string | null
   canDeploy: boolean
 } {
   return {
     accountSuffix: facts?.accountSuffix ?? null,
+    // Left out: not derived yet (the pass reads the credentials); null: the provider names none, kept as ''.
+    accountId: facts?.accountId === undefined ? null : (facts.accountId ?? ''),
     authKind: facts?.authKind ?? null,
     canDeploy: facts?.canDeploy ?? true,
   }
+}
+
+/**
+ * A row whose facts the maintenance pass has yet to derive: from before the
+ * columns (no kind), or from before the account was kept (`account_id` null;
+ * '' once derived with none).
+ */
+export function factsMissing(c: AnyTable): SQL {
+  return sql`(${c.authKind} is null or ${c.accountId} is null)`
 }

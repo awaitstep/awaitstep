@@ -240,8 +240,19 @@ export function useReplaceToken(org: string) {
   const client = useQueryClient()
   return useMutation({
     meta: { toast: { success: 'Token replaced', error: 'Couldn’t replace the token' } },
-    mutationFn: async ({ connectionId, token }: { connectionId: string; token: string }) => {
-      await dashboardApi.updateConnection(org, connectionId, { apiToken: token.trim() })
+    mutationFn: async ({
+      connectionId,
+      token,
+      accountId,
+    }: {
+      connectionId: string
+      token: string
+      accountId?: string
+    }) => {
+      await dashboardApi.updateConnection(org, connectionId, {
+        apiToken: token.trim(),
+        ...(accountId && { accountId: accountId.trim() }),
+      })
     },
     onSuccess: () => invalidateAll(client, connectionKeys(org)),
   })
@@ -271,8 +282,11 @@ export function useRemoveConnection(org: string) {
   const client = useQueryClient()
   return useMutation({
     meta: { toast: { success: 'Connection removed', error: 'Couldn’t remove the connection' } },
-    mutationFn: async (connectionId: string) => {
-      await dashboardApi.deleteConnection(org, connectionId)
+    /** A connection id, or `{ connectionId, leaveRunning }` to delete it with workflows still deployed. */
+    mutationFn: async (target: string | { connectionId: string; leaveRunning?: boolean }) => {
+      const { connectionId, leaveRunning = false } =
+        typeof target === 'string' ? { connectionId: target } : target
+      await dashboardApi.deleteConnection(org, connectionId, leaveRunning)
     },
     onSuccess: () => invalidateAll(client, connectionKeys(org)),
   })

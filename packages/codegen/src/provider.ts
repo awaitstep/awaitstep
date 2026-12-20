@@ -204,6 +204,14 @@ export interface WorkflowProvider {
    */
   canDeployWith?(credentials: Record<string, string>): boolean
 
+  /**
+   * The provider account the credentials deploy into, when every connection naming it deploys into one
+   * place (a Worker named after the workflow is the same Worker through any of them), so a version lock
+   * holds on the account rather than the connection. Read off the credentials, no network call. Absent,
+   * or null: none, and each connection is its own account.
+   */
+  deployAccountOf?(credentials: Record<string, string>): string | null
+
   verifyCredentials(config: ProviderConfig): Promise<CredentialsCheckResult>
 
   /**

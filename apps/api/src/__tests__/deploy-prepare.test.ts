@@ -926,18 +926,26 @@ describe('prepareDeploy', () => {
     expect(prepared.resolvedDeploymentConfig).toMatchObject({ workersDev: true })
   })
 
-  it('refuses a locked version before generating anything', async () => {
+  // sc-644: with no version named, the current one goes out, and its lock holds the same.
+  it.each([
+    ['named', 'v-1'],
+    ['not named (the current one)', undefined],
+  ])('refuses a locked version %s before generating anything', async (_, versionId) => {
     patchStoredVersion('v-1', { locked: 1 })
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
+    expect(workflow.currentVersionId).toBe('v-1')
     const prepared = await prepareDeploy({
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
-      versionId: 'v-1',
+      ...(versionId && { versionId }),
     })
-    expect(isDeployError(prepared) && prepared.status).toBe(400)
+    expect(isDeployError(prepared) && prepared).toMatchObject({
+      status: 400,
+      error: 'Version is locked — unlock it in the dashboard before deploying',
+    })
     expect(generated).toHaveLength(0)
   })
 

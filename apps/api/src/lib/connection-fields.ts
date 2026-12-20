@@ -34,14 +34,25 @@ export function pastedCredentialError(
 }
 
 /**
- * Whether new credentials name another account than the stored ones. A takedown deletes the Worker on the
- * account the connection names: pointed elsewhere while something is deployed, it finds nothing there,
- * says so, and the Worker runs on where it was. Stored credentials that can't be read name no account to
- * change from (nothing could be taken down with them either).
+ * Whether new credentials name another account than the stored ones: `unknown` when that can't be told
+ * (credentials saved under another encryption key, and no account id kept beside them). Either of the two
+ * is refused while anything is deployed with the connection: a take down would look for its Workers in
+ * the wrong account. The kept account id, or failing that its last characters, stands in for unreadable
+ * credentials: a match on those is taken as the same account, since the token was just checked to reach
+ * the account named and only an admin of both could mix up two that end alike.
  */
-export function namesAnotherAccount(stored: string, next: Record<string, string>): boolean {
-  const before = parseCredentials(stored).accountId
-  return Boolean(before && next.accountId && next.accountId !== before)
+export function accountMove(
+  stored: { credentials: string; accountId?: string | null; accountSuffix?: string | null },
+  next: Record<string, string>,
+): 'same' | 'other' | 'unknown' {
+  // Account ids are compared as Cloudflare treats them: letter case aside.
+  const asked = next.accountId?.toLowerCase()
+  if (!asked) return 'same'
+  const before = (parseCredentials(stored.credentials).accountId || stored.accountId)?.toLowerCase()
+  if (before) return asked === before ? 'same' : 'other'
+  const suffix = stored.accountSuffix?.toLowerCase()
+  if (suffix) return asked.endsWith(suffix) ? 'same' : 'other'
+  return 'unknown'
 }
 
 /**
@@ -72,8 +83,9 @@ export function authKindOf(credentials: string): 'api-token' | 'oauth' {
 }
 
 /**
- * What is not secret about credentials: the account named by its last four
- * characters, how they were granted, and whether their provider reads them as
+ * What is not secret about credentials: the account they deploy into, as their provider names it (the
+ * account a version lock holds on; null where the provider names none), the account by its last four
+ * characters for display, how they were granted, and whether their provider reads them as
  * able to deploy at all (an OAuth grant may lack the permission a deploy
  * needs; yes when the provider has no such rule). Stored beside the
  * credentials by every write of them, so no list decrypts them to show it.
@@ -83,12 +95,13 @@ export function connectionFacts(
   credentials: Record<string, string>,
 ): ConnectionFacts {
   const accountId: unknown = credentials.accountId
+  const known = hasProvider(provider) ? resolveProvider(provider) : null
   return {
     accountSuffix:
       typeof accountId === 'string' && accountId.length > 0 ? accountId.slice(-4) : null,
+    accountId: known?.deployAccountOf?.(credentials) ?? null,
     authKind: credentials.authKind === 'oauth' ? 'oauth' : 'api-token',
-    canDeploy:
-      !hasProvider(provider) || (resolveProvider(provider).canDeployWith?.(credentials) ?? true),
+    canDeploy: known === null || (known.canDeployWith?.(credentials) ?? true),
   }
 }
 

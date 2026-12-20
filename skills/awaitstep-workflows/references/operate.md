@@ -146,7 +146,9 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/takedown$SCOPE" -H "$AUTH" \
 - `404` means the workflow was never deployed with that connection. `400`
   means the version live there is locked: tell the user. Only a person can
   unlock it, in the dashboard (a key's `{"locked": false}` answers `403`).
-  `500` carries the provider's error; the worker is still live then.
+  `500` carries the provider's error; the worker is still live then. `422`
+  means the account's saved credentials can't be read: tell the user to add
+  its token again, or remove the deployment in the dashboard.
 - The workflow, its versions and its deployment history stay.
 
 ## Rename, describe, share

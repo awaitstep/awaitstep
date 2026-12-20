@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Info, KeyRound, Pencil, Plus } from 'lucide-react'
+import { Info, Pencil, Plus } from 'lucide-react'
 import {
   useAccountWorkspaces,
   useProjectAccounts,
@@ -25,6 +25,7 @@ import { Tile } from '../ui/tile'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { TextFieldDialog } from '../org-settings/text-field-dialog'
+import { ReplaceTokenDialog, type ReplacedToken } from '../connections/replace-token-dialog'
 import { useOAuthStatus, useStartCloudflareOAuth } from '../../data/dashboard/org-settings'
 import { useProjectScope } from '../project-settings/use-project-scope'
 import { OverviewCard } from '../workspaces/parts/overview-card'
@@ -144,10 +145,10 @@ export function ProjectConnectionsPage({
     )
   }
 
-  function handleReplace(token: string) {
+  function handleReplace(value: ReplacedToken) {
     if (overlay?.kind !== 'token') return
     replace.mutate(
-      { connectionId: overlay.connection.id, token },
+      { connectionId: overlay.connection.id, ...value },
       { onSuccess: handleCloseOverlay },
     )
   }
@@ -313,21 +314,11 @@ export function ProjectConnectionsPage({
         />
       )}
       {overlay?.kind === 'token' && (
-        <TextFieldDialog
-          title={`Replace the token for ${overlay.connection.name}`}
+        <ReplaceTokenDialog
+          name={overlay.connection.name}
           description="Paste a new token for this account. It’s checked with Cloudflare, then replaces the old one."
-          leading={
-            <Tile tone="warn" size="lg">
-              <KeyRound />
-            </Tile>
-          }
-          label="API token"
-          hint="Encrypted when saved. You won’t see it again."
-          submitLabel="Replace token"
-          error={replace.error?.message}
+          error={replace.error}
           pending={replace.isPending}
-          monospace
-          type="password"
           onSubmit={handleReplace}
           onClose={handleCloseOverlay}
         />

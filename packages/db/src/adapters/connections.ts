@@ -18,6 +18,7 @@ import type {
   Connection,
   ConnectionAccountRow,
   ConnectionDeleteOutcome,
+  LeftRunning,
   DeployConnection,
   ConnectionListOptions,
   ConnectionListRow,
@@ -40,7 +41,7 @@ import type {
 import type { TokenCrypto } from '../crypto.js'
 import type { PaginatedResult, PaginationParams } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
-import { atomicallyReturning } from './atomic.js'
+import { atomicallyReturning, atomicallyReturningUnless } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import { clearNoticesQuery } from './notice-clearing.js'
 import {
@@ -54,11 +55,19 @@ import {
 } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
-import { factColumns, factFields } from './connection-facts.js'
+import { factColumns, factFields, factsMissing } from './connection-facts.js'
 import { liveOnItsAccount, triggerHttpOff } from './live-deployment.js'
-import { lockedLiveVersion } from './live-lock.js'
-import { mayBeRunning, stillDeployed, stillDeployedCount } from './still-deployed.js'
+import { lockedLiveIn, lockedLiveVersion, lockedLiveVersionNumber } from './live-lock.js'
+import {
+  mayBeRunning,
+  stillDeployed,
+  stillDeployedCount,
+  stillDeployedNames,
+} from './still-deployed.js'
 import { latestDeployedName } from './deployment-snapshot.js'
+
+/** How many still-deployed workflows a refused delete names. */
+const STILL_DEPLOYED_NAMED = 3
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -519,22 +528,29 @@ export class ConnectionsAdapter {
       .select({
         ...getTableColumns(this.table),
         liveVersion: sql<number | null>`(${newestDeploy(live.versionNumber)})`,
-        // The one rule for live and locked, shared with take down and delete.
+        // The one rule for live and locked, shared with take down and delete: the locked version live on
+        // the account, through this connection or another to it.
+        lockedVersion: lockedLiveVersionNumber(this.t, { workflowId, connectionId }),
         liveLocked: lockedLiveVersion(this.t, workflowId, connectionId),
       })
       .from(this.table)
       .where(this.deployedWith(connectionId, organizationId, workflowId))
       .limit(1)
     const row =
-      (rows[0] as (Connection & { liveVersion: number | null; liveLocked: unknown }) | undefined) ??
-      null
+      (rows[0] as
+        | (Connection & { liveVersion: number | null; lockedVersion: unknown; liveLocked: unknown })
+        | undefined) ?? null
     if (!row) return null
-    const { liveLocked, ...connection } = row
+    const { liveLocked, lockedVersion, ...connection } = row
     const fresh = await this.withFresh({
       ...connection,
       credentials: await this.tryDecrypt(connection.credentials),
     })
-    return { ...fresh, liveLocked: truthy(liveLocked) }
+    return {
+      ...fresh,
+      liveLocked: truthy(liveLocked),
+      lockedVersion: lockedVersion === null ? null : Number(lockedVersion),
+    }
   }
 
   /**
@@ -1056,7 +1072,7 @@ export class ConnectionsAdapter {
   async delete(
     id: string,
     organizationId: string,
-    options: { clearNotices?: string[] } = {},
+    options: { clearNotices?: string[]; leaveRunning?: { takenDownBy: string | null } } = {},
   ): Promise<ConnectionDeleteOutcome> {
     const gone = aliasedTable(this.table, 'cdg')
     const prefixes = options.clearNotices ?? []
@@ -1065,34 +1081,87 @@ export class ConnectionsAdapter {
       eq(this.table.organizationId, organizationId),
       isNull(this.table.projectId),
     )
-    const results = await atomicallyReturning<DeletedConnection>(this.db, (tx) => [
-      tx
-        .delete(this.table)
-        .where(and(own, sql`not (${stillDeployed(this.t, { connectionId: id })})`))
-        .returning({
-          id: this.table.id,
-          provider: this.table.provider,
-          name: this.table.name,
-          credentials: this.table.credentials,
-        }),
-      ...(prefixes.length > 0
-        ? [
-            clearNoticesQuery(
-              tx,
-              this.t.notifications,
-              { organizationId, prefixes },
-              sql`not exists (select 1 from ${aliasedFrom(gone)} where ${gone.id} = ${id})`,
-            ),
-          ]
-        : []),
-    ])
-    const deleted = (results[0] ?? [])[0]
+    const d = this.t.deployments
+    const onItsWay = aliasedTable(this.t.deployments, 'cdw')
+    const owned = aliasedTable(this.table, 'cdo')
+    const leftOf = aliasedTable(this.t.workflows, 'lw')
+    const leaving = options.leaveRunning
+    const unit = await atomicallyReturningUnless<Record<string, unknown>>(
+      this.db,
+      (tx) => [
+        // Asked to leave what runs there: its live deploys are recorded as down here first, in the same unit,
+        // so the delete below no longer sees them. Never while a deploy is on its way (that one ends live),
+        // nor while a locked version is live on the account: a lock is lifted by unlocking, as for Remove here.
+        ...(leaving
+          ? [
+              tx
+                .update(d)
+                .set({
+                  status: 'taken_down',
+                  takenDownAt: new Date().toISOString(),
+                  takenDownBy: leaving.takenDownBy,
+                })
+                .where(
+                  and(
+                    eq(d.connectionId, id),
+                    eq(d.status, 'success'),
+                    sql`exists (select 1 from ${aliasedFrom(owned)} where ${owned.id} = ${id} and ${owned.organizationId} = ${organizationId} and ${owned.projectId} is null)`,
+                    sql`not exists (select 1 from ${aliasedFrom(onItsWay)} where ${onItsWay.connectionId} = ${id} and ${and(mayBeRunning(onItsWay), ne(onItsWay.status, 'success'))})`,
+                    sql`not ${lockedLiveIn(this.t, { workflowId: null, connectionId: id, through: 'connection' })}`,
+                  ),
+                )
+                .returning({
+                  workflowId: d.workflowId,
+                  worker: d.serviceName,
+                  version: d.versionNumber,
+                  createdAt: d.createdAt,
+                  // What its project's audit log names: the workflow and where it sits.
+                  name: sql<string>`(select ${sql.raw('lw.name')} from ${aliasedFrom(leftOf)} where ${sql.raw('lw.id')} = ${d.workflowId})`,
+                  projectId: sql<string>`(select ${sql.raw('lw.project_id')} from ${aliasedFrom(leftOf)} where ${sql.raw('lw.id')} = ${d.workflowId})`,
+                  workspaceId: sql<
+                    string | null
+                  >`(select ${sql.raw('lw.workspace_id')} from ${aliasedFrom(leftOf)} where ${sql.raw('lw.id')} = ${d.workflowId})`,
+                }),
+            ]
+          : []),
+        tx
+          .delete(this.table)
+          .where(and(own, sql`not (${stillDeployed(this.t, { connectionId: id })})`))
+          .returning({
+            id: this.table.id,
+            provider: this.table.provider,
+            name: this.table.name,
+            credentials: this.table.credentials,
+          }),
+        ...(prefixes.length > 0
+          ? [
+              clearNoticesQuery(
+                tx,
+                this.t.notifications,
+                { organizationId, prefixes },
+                sql`not exists (select 1 from ${aliasedFrom(gone)} where ${gone.id} = ${id})`,
+              ),
+            ]
+          : []),
+      ],
+      // A deploy that started after the update ran holds the delete back: the update goes with it, or
+      // other workflows' deploys would read as down on an account that is still here.
+      (results) => leaving !== undefined && (results[1] ?? []).length === 0,
+    )
+    const results = unit ?? []
+    const left = leaving
+      ? ((results[0] ?? []) as unknown as (LeftRunning & { createdAt: string })[])
+      : []
+    const deleted = (results[leaving ? 1 : 0] ?? [])[0] as unknown as DeletedConnection | undefined
     if (deleted) {
-      return { deleted: { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) } }
+      return {
+        deleted: { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) },
+        ...(leaving && { left: newestPerWorkflow(left) }),
+      }
     }
     // Held to the same rows the delete was: another organization's connection, or a project's, is missing.
-    const count = await this.stillDeployedCount(id, organizationId)
-    return count === null ? 'missing' : { stillDeployed: count }
+    const held = await this.stillDeployedOn(id, organizationId)
+    return held === null ? 'missing' : held
   }
 
   /**
@@ -1118,9 +1187,21 @@ export class ConnectionsAdapter {
    * organization's own connections (never a project's) is there to be counted.
    */
   async stillDeployedCount(id: string, ownOf?: string): Promise<number | null> {
+    return (await this.stillDeployedOn(id, ownOf))?.stillDeployed ?? null
+  }
+
+  /** How many workflows are still deployed with the connection and the first few names, in one statement. */
+  private async stillDeployedOn(
+    id: string,
+    ownOf?: string,
+  ): Promise<{ stillDeployed: number; names: string[]; locked: boolean } | null> {
     const c = aliasedTable(this.table, 'cdc')
     const rows = await this.db
-      .select({ stillDeployed: stillDeployedCount(this.t, { connectionId: id }) })
+      .select({
+        stillDeployed: stillDeployedCount(this.t, { connectionId: id }),
+        names: stillDeployedNames(this.t, { connectionId: id }, this.dialect, STILL_DEPLOYED_NAMED),
+        locked: lockedLiveIn(this.t, { workflowId: null, connectionId: id, through: 'connection' }),
+      })
       .from(c)
       .where(
         and(
@@ -1129,7 +1210,14 @@ export class ConnectionsAdapter {
         ),
       )
       .limit(1)
-    return rows[0] ? Number(rows[0].stillDeployed) : null
+    const row = rows[0]
+    return row
+      ? {
+          stillDeployed: Number(row.stillDeployed),
+          names: readJsonArray<string>(row.names),
+          locked: truthy(row.locked),
+        }
+      : null
   }
 
   /**
@@ -1146,7 +1234,7 @@ export class ConnectionsAdapter {
     const rows = (await this.db
       .select({ id: c.id, provider: c.provider, credentials: c.credentials })
       .from(c)
-      .where(and(isNull(c.authKind), afterId === undefined ? undefined : gt(c.id, afterId)))
+      .where(and(factsMissing(c), afterId === undefined ? undefined : gt(c.id, afterId)))
       .orderBy(c.id)
       .limit(limit)) as Pick<Connection, 'id' | 'provider' | 'credentials'>[]
     for (const row of rows) row.credentials = await this.tryDecrypt(row.credentials)
@@ -1166,7 +1254,7 @@ export class ConnectionsAdapter {
         tx
           .update(c)
           .set(factColumns(facts))
-          .where(and(eq(c.id, id), isNull(c.authKind)))
+          .where(and(eq(c.id, id), factsMissing(c)))
           .returning({ id: c.id }),
       ),
     )
@@ -1344,4 +1432,19 @@ function liveOf(row: LiveRow): RunControlTarget['live'] {
     serviceUrl: row.liveUrl ?? null,
     settings: row.liveSettings ?? null,
   }
+}
+
+/** One row a workflow, its newest deploy: an update's `returning` can't group. */
+function newestPerWorkflow(rows: (LeftRunning & { createdAt: string })[]): LeftRunning[] {
+  const newest = new Map<string, LeftRunning & { createdAt: string }>()
+  for (const row of rows) {
+    const kept = newest.get(row.workflowId)
+    if (!kept || row.createdAt > kept.createdAt) newest.set(row.workflowId, row)
+  }
+  return [...newest.values()]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ createdAt: _createdAt, ...row }) => ({
+      ...row,
+      version: row.version === null ? null : Number(row.version),
+    }))
 }

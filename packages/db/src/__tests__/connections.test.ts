@@ -23,7 +23,14 @@ import {
 const NOW = '2026-10-30T12:00:00.000Z'
 const CREDS = JSON.stringify({ accountId: 'a'.repeat(32), apiToken: 'tok' })
 // What a route works out of them and stores beside them.
-const FACTS = { accountSuffix: 'aaaa', authKind: 'api-token', canDeploy: true } as const
+const FACTS = {
+  accountSuffix: 'aaaa',
+  accountId: 'acct-aaaa',
+  authKind: 'api-token',
+  canDeploy: true,
+} as const
+/** What a list shows of them: the whole account id stays with the rules that compare accounts. */
+const { accountId: _accountId, ...LISTED } = FACTS
 
 function write(over: Partial<ConnectionWrite & { id: string; createdBy: string }> = {}) {
   return {
@@ -279,7 +286,7 @@ describe.each([
         projects: [{ id: 'p-101' }],
         hiddenProjects: 1,
         deployments: { count: 0, lastAt: null },
-        ...FACTS,
+        ...LISTED,
       })
       expect(created).not.toHaveProperty('credentials')
       const renamed = await h.adapter.updateConnection('c-1', {
@@ -1002,7 +1009,7 @@ describe.each([
         hiddenProjects: 0,
         // d-3 failed: only d-1 and d-2 count.
         deployments: { count: 2, lastAt: '2026-10-22T00:00:00.000Z' },
-        ...FACTS,
+        ...LISTED,
       })
     })
 
@@ -1131,7 +1138,7 @@ describe.each([
       expect(data[0]).toMatchObject({
         id: 'c-1',
         name: 'Acme production',
-        ...FACTS,
+        ...LISTED,
         tokenStatus: 'unchecked',
       })
       expect((await h.adapter.listConnectionAccounts('org-globex')).data.map((r) => r.id)).toEqual([
@@ -1181,9 +1188,9 @@ describe.each([
 
     it('is written with every write of them, and stays when something else changes', async () => {
       await h.adapter.createConnection(write())
-      expect(await listed()).toMatchObject(FACTS)
+      expect(await listed()).toMatchObject(LISTED)
       await h.adapter.updateConnection('c-1', { organizationId: 'org-acme', name: 'Renamed' })
-      expect(await listed()).toMatchObject({ name: 'Renamed', ...FACTS })
+      expect(await listed()).toMatchObject({ name: 'Renamed', ...LISTED })
       const granted = { accountSuffix: 'bbbb', authKind: 'oauth', canDeploy: false } as const
       const updated = await h.adapter.updateConnection('c-1', {
         organizationId: 'org-acme',
@@ -1222,7 +1229,12 @@ describe.each([
         'c-c',
       ])
       // A token replaced after the pass read the row carries its own facts: they win.
-      const replaced = { accountSuffix: 'cccc', authKind: 'oauth', canDeploy: false } as const
+      const replaced = {
+        accountSuffix: 'cccc',
+        accountId: 'acct-cccc',
+        authKind: 'oauth',
+        canDeploy: false,
+      } as const
       await h.adapter.updateConnection('c-b', {
         organizationId: 'org-acme',
         credentials: CREDS,
@@ -1235,8 +1247,9 @@ describe.each([
         ]),
       ).toBe(1)
       const rows = (await h.adapter.listConnections('org-acme')).data
-      expect(rows.find((row) => row.id === 'c-a')).toMatchObject(FACTS)
-      expect(rows.find((row) => row.id === 'c-b')).toMatchObject(replaced)
+      expect(rows.find((row) => row.id === 'c-a')).toMatchObject(LISTED)
+      const { accountId: _replacedId, ...replacedListed } = replaced
+      expect(rows.find((row) => row.id === 'c-b')).toMatchObject(replacedListed)
       expect((await h.adapter.connectionsMissingFacts(10)).map((row) => row.id)).toEqual(['c-c'])
       expect(await h.adapter.storeConnectionFacts([])).toBe(0)
       // A new account whose write gave no facts waits to be derived too, and lists the same way.

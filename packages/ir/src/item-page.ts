@@ -204,6 +204,8 @@ export interface ItemDeploy {
     id: string
     number: number
     latest: boolean
+    /** Locked: it can't be deployed until a person unlocks it. */
+    locked: boolean
     /** The latest save, live on no account. */
     draft: boolean
   } | null

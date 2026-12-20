@@ -2048,7 +2048,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   deleteConnection(
     id: string,
     organizationId: string,
-    options?: { clearNotices?: string[] },
+    options?: { clearNotices?: string[]; leaveRunning?: { takenDownBy: string | null } },
   ): Promise<ConnectionDeleteOutcome> {
     return this._connections.delete(id, organizationId, options)
   }

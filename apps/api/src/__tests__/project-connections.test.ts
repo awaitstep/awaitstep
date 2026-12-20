@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
 import {
   ACCESS_REASONS,
   PROJECT_CONNECTION_REASONS,
+  STILL_DEPLOYED_REASONS,
   type AvailableConnection,
   type ConnectionSummary,
   type DeployConnections,
@@ -10,6 +12,7 @@ import {
 } from '@awaitstep/ir'
 import { CONNECTION_NOT_SERVING, prepareDeploy } from '../lib/deploy-prepare.js'
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
+import { UNREADABLE_NEEDS_ACCOUNT } from '../lib/connection-token.js'
 import { stubCloudflare, type CloudflareAnswer } from './fixtures/cloudflare.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
@@ -280,6 +283,53 @@ describe('project connections on the API', () => {
       )
       expect(shared.status).toBe(404)
       expect((await shared.json()).error).toBe(PROJECT_CONNECTION_REASONS.ownedOnly)
+    })
+
+    // sc-647: saved under another encryption key, the account's credentials can't be read. Its new
+    // token comes with an account ID, which is checked against the one kept beside them.
+    it('asks for the account ID with a new token, and won’t point a deployed account elsewhere', async () => {
+      const { id } = await (await connectOwn()).json()
+      await h.db
+        .update(h.schema.connections)
+        .set({ credentials: 'v1:sealed-under-another-key' })
+        .where(eq(h.schema.connections.id, id))
+      const path = `/projects/p-101/connections/${id}`
+      const asked = await send('u-fay', path, { token: 'own-tok-2' }, 'PATCH')
+      expect(asked.status).toBe(400)
+      expect(await asked.json()).toEqual({ error: UNREADABLE_NEEDS_ACCOUNT, field: 'accountId' })
+
+      await h.db.insert(h.schema.deployments).values({
+        id: 'd-sales',
+        workflowId: 'wf-sales',
+        connectionId: id,
+        serviceName: 'svc',
+        status: 'success',
+        createdAt: '2026-10-21T00:00:00.000Z',
+      })
+      answer = {
+        status: 'active',
+        accounts: [
+          { id: ACCOUNT, name: 'Acme' },
+          { id: OWN_ACCOUNT, name: 'Own' },
+        ],
+      }
+      const moved = await send('u-fay', path, { token: 'own-tok-2', accountId: ACCOUNT }, 'PATCH')
+      expect(moved.status).toBe(409)
+      expect((await moved.json()).error).toBe(STILL_DEPLOYED_REASONS.accountChange(1))
+
+      const fixed = await send(
+        'u-fay',
+        path,
+        { token: 'own-tok-2', accountId: OWN_ACCOUNT },
+        'PATCH',
+      )
+      expect(fixed.status).toBe(200)
+      expect(
+        JSON.parse((await h.adapter.getProjectOwnedConnection(id, 'p-101'))!.credentials),
+      ).toEqual({
+        accountId: OWN_ACCOUNT,
+        apiToken: 'own-tok-2',
+      })
     })
 
     it('refuses a new token once the account was written since its credentials were read', async () => {

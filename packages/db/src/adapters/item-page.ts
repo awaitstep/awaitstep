@@ -63,8 +63,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const RECENT_RUNS = 6
 
 const LIVE_LOCKED = sql`(${LIVE.locked} = 1)`
-/** How many accounts run a version that isn't locked. */
-const UNLOCKED = sql<number>`(select count(*) ${FROM_LIVE} where not ${LIVE_LOCKED})`
+/** A locked version is live on the account, through this connection or another to it: refused there. */
+const LIVE_HELD = sql`(${LIVE.held} = 1)`
+/** How many accounts a deploy can still go out to: none holds a locked version live. */
+const UNLOCKED = sql<number>`(select count(*) ${FROM_LIVE} where not ${LIVE_HELD})`
 
 /**
  * A workflow's or function's own page: one statement per section, each
@@ -327,7 +329,7 @@ export class ItemPageAdapter extends ItemReads {
     const u = aliasedTable(this.t.user, 'idu')
     const lu = aliasedTable(this.t.user, 'idlu')
     const where = and(sql`${d.workflowId} = ${wf.id}`, afterCursor(d, pagination?.cursor))
-    const inner = sql`select ${d.id} as id, ${staleView(d).status} as status, ${d.versionId} as version_id, ${versionOf(d, v)} as version, ${d.connectionId} as connection_id, ${c.name} as account, ${isoText(this.dialect, d.createdAt)} as at, ${u.name} as by_name, ${this.flag(isLive(d))} as live, ${this.flag(this.offered(c, p))} as offered, ${this.flag(lockedIs(v))} as locked, ${this.flag(sql`exists (select 1 ${FROM_LIVE} where ${LIVE.accountId} = ${d.connectionId} and ${LIVE_LOCKED})`)} as account_locked from ${aliasedFrom(d)} left join ${aliasedFrom(c)} on ${c.id} = ${d.connectionId} and ${c.organizationId} = ${p.organizationId} left join ${aliasedFrom(v)} on ${v.id} = ${d.versionId} left join ${aliasedFrom(u)} on ${u.id} = ${d.createdBy} where ${where} order by ${d.createdAt} desc, ${d.id} desc limit ${limit + 1}`
+    const inner = sql`select ${d.id} as id, ${staleView(d).status} as status, ${d.versionId} as version_id, ${versionOf(d, v)} as version, ${d.connectionId} as connection_id, ${c.name} as account, ${isoText(this.dialect, d.createdAt)} as at, ${u.name} as by_name, ${this.flag(isLive(d))} as live, ${this.flag(this.offered(c, p))} as offered, ${this.flag(lockedIs(v))} as locked, ${this.flag(sql`exists (select 1 ${FROM_LIVE} where ${LIVE.accountId} = ${d.connectionId} and ${LIVE_HELD})`)} as account_locked from ${aliasedFrom(d)} left join ${aliasedFrom(c)} on ${c.id} = ${d.connectionId} and ${c.organizationId} = ${p.organizationId} left join ${aliasedFrom(v)} on ${v.id} = ${d.versionId} left join ${aliasedFrom(u)} on ${u.id} = ${d.createdBy} where ${where} order by ${d.createdAt} desc, ${d.id} desc limit ${limit + 1}`
     // sqlite forgets a nested value is JSON on its way out of a subquery.
     const bool = (column: SQL) => (this.dialect === 'pg' ? column : sql`json(${column})`)
     const list = jsonArrayOf(
@@ -418,7 +420,8 @@ export class ItemPageAdapter extends ItemReads {
         versionId: LIVE.versionId,
         version: LIVE.version,
         deployedAt: isoText(this.dialect, LIVE.createdAt),
-        locked: this.flag(LIVE_LOCKED),
+        // Take down is refused there.
+        locked: this.flag(LIVE_HELD),
       },
       NEWEST_LIVE,
     )
@@ -451,7 +454,8 @@ export class ItemPageAdapter extends ItemReads {
       .select({
         versions: this.countOf(this.t.workflowVersions, wf),
         runs: this.countOf(this.t.workflowRuns, wf),
-        lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED})`,
+        // The rows whose own version is the locked one holding the account: the versions to unlock.
+        lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED} and ${LIVE_HELD})`,
         deployed: stillDeployed(this.t, { workflowId }),
         calledByCount: fieldOf(calledBy.count),
         calledByFirst: fieldOf(calledBy.first),

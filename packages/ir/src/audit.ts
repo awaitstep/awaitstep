@@ -204,6 +204,7 @@ export const AUDIT_EVENTS = {
       joined(
         f.provider,
         f.worker ? `Left ${f.worker} on the account` : 'Its worker was left on the account',
+        f.change,
         f.reason ? `The account answered: ${f.reason}` : undefined,
       ),
   },
@@ -245,7 +246,12 @@ export const AUDIT_EVENTS = {
     action: fixed('changed the connection'),
     detail: (f) => f.change,
   },
-  'connection.delete': { kind: 'key', action: fixed('deleted the connection') },
+  // Deleted anyway: what still ran there was recorded as down, its workers left on the account.
+  'connection.delete': {
+    kind: 'key',
+    action: fixed('deleted the connection'),
+    detail: (f) => (f.worker ? `Left ${f.worker} on the account` : undefined),
+  },
   'project_connection.add': { kind: 'key', action: fixed('added the account') },
   'project_connection.create': {
     kind: 'key',

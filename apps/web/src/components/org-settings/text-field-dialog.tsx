@@ -22,7 +22,7 @@ interface TextFieldDialogProps {
   onClose: () => void
 }
 
-/** A dialog with one text field: Rename, Replace token. */
+/** A dialog with one text field, e.g. Rename. */
 export function TextFieldDialog({
   title,
   description,

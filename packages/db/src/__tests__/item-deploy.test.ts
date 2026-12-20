@@ -76,7 +76,7 @@ describe.each([
     expect(await h.adapter.getItemDeploy('wf-enrich', null)).toEqual({
       name: 'Lead enrichment',
       kind: 'workflow',
-      version: { id: 'v-enrich-2', number: 2, latest: true, draft: false },
+      version: { id: 'v-enrich-2', number: 2, latest: true, locked: false, draft: false },
       live: [
         {
           accountId: 'c-seed',
@@ -90,8 +90,18 @@ describe.each([
       id: 'v-enrich-1',
       number: 1,
       latest: false,
+      locked: false,
       draft: false,
     })
+  })
+
+  it('says when the version going out is locked', async () => {
+    await current('v-enrich-2')
+    await h.db
+      .update(h.schema.workflowVersions)
+      .set({ locked: 1 })
+      .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
+    expect((await h.adapter.getItemDeploy('wf-enrich', null))!.version?.locked).toBe(true)
   })
 
   it('calls the latest save a draft until some account runs it', async () => {

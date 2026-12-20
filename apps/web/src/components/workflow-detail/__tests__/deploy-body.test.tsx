@@ -29,7 +29,7 @@ function goingOut(
   calls.getItemDeploy.mockResolvedValue({
     name: 'Lead enrichment',
     kind: 'workflow',
-    version: version && { latest: true, draft: false, ...version },
+    version: version && { latest: true, locked: false, draft: false, ...version },
     live: [],
   })
 }

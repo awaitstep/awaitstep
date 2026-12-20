@@ -15,11 +15,21 @@ import type {
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import type { AppEnv } from '../types.js'
-import { apiKeyLevel, apiKeyProjectHome, apiKeyProjectScopes } from '../middleware/auth.js'
+import {
+  apiKeyLevel,
+  apiKeyProjectHome,
+  apiKeyProjectScopes,
+  isSession,
+} from '../middleware/auth.js'
 import { recordAudit } from '../lib/audit.js'
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { noticeGroup } from '../lib/notify.js'
-import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
+import {
+  checkCredentialsGated,
+  providerNamed,
+  readCredentials,
+  UNREADABLE_NEEDS_ACCOUNT,
+} from '../lib/connection-token.js'
 import {
   acceptsConnections,
   instanceOperatedProviders,
@@ -31,7 +41,7 @@ import {
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
-  namesAnotherAccount,
+  accountMove,
   parseTokenStatus,
   pastedCredentialError,
   storable,
@@ -59,6 +69,13 @@ const updateConnectionSchema = z.object({
   credentials: z.record(z.string(), z.string()).optional(),
   ...projectsFields,
 })
+
+/** `leaveRunning=true`: delete it even with workflows deployed, recording them as down and leaving their Workers. */
+const deleteConnectionQuery = z.object({ leaveRunning: z.enum(['true', 'false']).optional() })
+
+/** Why a key can't delete an account anyway. */
+export const LEAVE_RUNNING_BY_PERSON =
+  'Only a person can delete an account that workflows are still deployed with'
 
 const listQuerySchema = paginationQuerySchema.extend({
   /** Only connections serving this project, by id or by slug. */
@@ -209,7 +226,7 @@ export function createConnectionRoutes() {
 
     let secret: ReturnType<typeof storable> | undefined
     let token: ConnectionTokenCheck | undefined
-    let movesAccount = false
+    let move: ReturnType<typeof accountMove> = 'same'
     // When the stored credentials were read: a new token is merged onto them, so it lands only on that row.
     let readAt: string | undefined
     const refusal = body.credentials ? pastedTokenRefusal(c) : null
@@ -226,9 +243,13 @@ export function createConnectionRoutes() {
       }
       const pasted = pastedCredentialError(body.credentials)
       if (pasted) return c.json(pasted, 400)
-      const merged = { ...parseCredentials(stored.credentials), ...body.credentials }
-      // Stored credentials that can't be read (another encryption key) lose the
-      // account in the merge: the provider's credential rule asks for it again.
+      const readable = readCredentials(stored.credentials)
+      // Stored credentials that can't be read (saved under another encryption key) name no account to
+      // merge a token onto: the new token comes with its account, or the provider's rule refuses it.
+      if (readable === null && !body.credentials['accountId']) {
+        return c.json({ error: UNREADABLE_NEEDS_ACCOUNT, field: 'accountId' }, 400)
+      }
+      const merged = { ...readable, ...body.credentials }
       const invalid = credentialError(before.provider, merged)
       if (invalid) return c.json(invalid, 400)
       const provider = providerNamed(before.provider)
@@ -237,7 +258,7 @@ export function createConnectionRoutes() {
       if (!check.ok) return check.response
       secret = storable(before.provider, merged)
       token = check.token
-      movesAccount = namesAnotherAccount(stored.credentials, merged)
+      move = accountMove(stored, merged)
       readAt = stored.updatedAt
     }
 
@@ -248,7 +269,7 @@ export function createConnectionRoutes() {
       ...coverage,
       visibleTo: listReader(c),
       // Decided in the write itself: a deploy may finish while the token is being checked.
-      unlessDeployed: movesAccount,
+      unlessDeployed: move !== 'same',
       // So may a reconnect: a token merged onto credentials that were replaced meanwhile would
       // overwrite the new grant, which nothing could then withdraw.
       ...(readAt !== undefined && { expectedUpdatedAt: readAt }),
@@ -264,9 +285,10 @@ export function createConnectionRoutes() {
     // changed nothing was refused by its project list, by what is still deployed
     // with it, by a write that landed since the credentials were read, or lost to a delete.
     if (!conn) {
-      const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(id) : 0
+      const stillDeployed = move !== 'same' ? await db.countStillDeployedOnConnection(id) : 0
       if (stillDeployed) {
-        return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
+        const reason = move === 'unknown' ? 'accountUnknown' : 'accountChange'
+        return c.json({ error: STILL_DEPLOYED_REASONS[reason](stillDeployed) }, 409)
       }
       if (readAt !== undefined) {
         const now = await db.getConnectionPlace(id, organizationId)
@@ -290,33 +312,75 @@ export function createConnectionRoutes() {
     return c.json(connectionSummary(conn))
   })
 
-  connections.delete('/:id', async (c) => {
+  connections.delete('/:id', zValidator('query', deleteConnectionQuery), async (c) => {
     const db = c.get('db')
     const before = c.get('connection')
     if (before && isInstanceOperated(before.provider)) {
       return c.json({ error: MANAGED_CONNECTION }, 403)
     }
+    // Deleting it anyway leaves Workers running with nothing here to stop them: a person decides that,
+    // never a key, as with removing one deployment without taking it down.
+    const leaveRunning = c.req.valid('query').leaveRunning === 'true'
+    if (leaveRunning && !isSession(c)) return c.json({ error: LEAVE_RUNNING_BY_PERSON }, 403)
     // The delete hands back what the row held, and its token warnings go in the
     // same unit. One that found the row already gone (a concurrent delete)
     // records nothing and withdraws nothing.
     const id = c.req.param('id')
     const outcome = await db.deleteConnection(id, c.get('organizationId'), {
       clearNotices: noticeGroup.connectionTokens(id),
+      ...(leaveRunning && { leaveRunning: { takenDownBy: c.get('userId') ?? null } }),
     })
     // Workflows are still deployed with it: its credentials are the only way to take their workers down.
     // Refused before anything is withdrawn on Cloudflare, so the account goes on working.
     if (outcome !== 'missing' && 'stillDeployed' in outcome) {
-      const reason =
-        outcome.stillDeployed > 0
-          ? STILL_DEPLOYED_REASONS.account(outcome.stillDeployed)
-          : CHANGED_MEANWHILE
-      return c.json({ error: reason }, 409)
+      if (outcome.stillDeployed === 0) return c.json({ error: CHANGED_MEANWHILE }, 409)
+      if (leaveRunning) {
+        const reason = outcome.locked ? 'accountLocked' : 'accountDeploying'
+        return c.json({ error: STILL_DEPLOYED_REASONS[reason] }, 409)
+      }
+      // A person may delete it anyway (unless a lock holds it): `field` tells the dashboard to offer that.
+      // Only a person is told which workflows: an organization key reads no workflow.
+      const person = isSession(c)
+      const anyway = person && !outcome.locked
+      return c.json(
+        {
+          error: STILL_DEPLOYED_REASONS.account(
+            outcome.stillDeployed,
+            person ? outcome.names : [],
+            anyway,
+          ),
+          ...(anyway && { field: 'leaveRunning' }),
+        },
+        409,
+      )
     }
     if (outcome !== 'missing') {
       // A deleted row must not leave AwaitStep authorized on Cloudflare. Only once it is gone: a
       // refused delete must leave the working account alone.
       await revokeConnectionGrant(c, outcome.deleted)
-      await recordAudit(c, { event: 'connection.delete', facts: { name: outcome.deleted.name } })
+      const left = outcome.left ?? []
+      const workers = [...new Set(left.map((l) => l.worker))].sort().join(', ')
+      // Each workflow's own log says it was recorded as down with its Worker left, as Remove here does:
+      // one write for them all.
+      await recordAudit(
+        c,
+        {
+          event: 'connection.delete',
+          facts: { name: outcome.deleted.name, ...(workers && { worker: workers.slice(0, 200) }) },
+        },
+        ...left.map((l) => ({
+          event: 'workflow.takedown.forgotten' as const,
+          facts: {
+            name: l.name,
+            provider: outcome.deleted.name,
+            worker: l.worker,
+            change: 'Its account was deleted',
+            ...(l.version !== null && { version: l.version }),
+          },
+          projectId: l.projectId,
+          workspaceId: l.workspaceId,
+        })),
+      )
     }
     return c.json({ ok: true })
   })

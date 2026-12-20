@@ -1,4 +1,5 @@
 import { aliasedTable, sql, type SQL } from 'drizzle-orm'
+import { lockedLiveIn } from './live-lock.js'
 import { isProjectsAccount } from './connection-reach.js'
 import { aliasedFrom, jsonBool, type Dialect } from './json-array.js'
 import type { SummaryTables } from './summaries.js'
@@ -22,6 +23,7 @@ export const LIVE = {
   versionId: sql.raw('item_live.version_id'),
   version: sql.raw('item_live.version'),
   locked: sql.raw('item_live.locked'),
+  held: sql.raw('item_live.held'),
   createdAt: sql.raw('item_live.created_at'),
   createdBy: sql.raw('item_live.created_by'),
   offered: sql.raw('item_live.offered'),
@@ -45,7 +47,9 @@ export abstract class ItemReads {
 
   /**
    * What is live on each of the item's accounts: each account's newest
-   * successful deploy. Worked out once a statement, whatever it is asked of
+   * successful deploy. `locked`: its own version is locked; `held`: a locked
+   * version is live on its provider account, through it or another connection
+   * to that account, so Deploy and Take down are refused there (the API's rule). Worked out once a statement, whatever it is asked of
    * afterwards, so it costs one pass over the deploys however many rows read it.
    */
   protected live(workflowId: string) {
@@ -58,7 +62,7 @@ export abstract class ItemReads {
     return this.db
       .$with('item_live', {})
       .as(
-        sql`select ${d.id} as id, ${c.id} as account_id, ${c.name} as account, ${c.provider} as provider, ${d.serviceUrl} as service_url, ${d.versionId} as version_id, ${versionOf(d, v)} as version, coalesce(${v.locked}, 0) as locked, ${d.createdAt} as created_at, ${d.createdBy} as created_by, case when ${this.offered(c, p)} then 1 else 0 end as offered from (${ranked}) x inner join ${aliasedFrom(d)} on ${d.id} = x.id inner join ${aliasedFrom(wf)} on ${wf.id} = ${d.workflowId} inner join ${aliasedFrom(p)} on ${p.id} = ${wf.projectId} inner join ${aliasedFrom(c)} on ${c.id} = ${d.connectionId} and ${c.organizationId} = ${p.organizationId} left join ${aliasedFrom(v)} on ${v.id} = ${d.versionId} where x.rn = 1`,
+        sql`select ${d.id} as id, ${c.id} as account_id, ${c.name} as account, ${c.provider} as provider, ${d.serviceUrl} as service_url, ${d.versionId} as version_id, ${versionOf(d, v)} as version, coalesce(${v.locked}, 0) as locked, case when ${lockedLiveIn(this.t, { workflowId, connectionId: sql.raw('ilc.id') })} then 1 else 0 end as held, ${d.createdAt} as created_at, ${d.createdBy} as created_by, case when ${this.offered(c, p)} then 1 else 0 end as offered from (${ranked}) x inner join ${aliasedFrom(d)} on ${d.id} = x.id inner join ${aliasedFrom(wf)} on ${wf.id} = ${d.workflowId} inner join ${aliasedFrom(p)} on ${p.id} = ${wf.projectId} inner join ${aliasedFrom(c)} on ${c.id} = ${d.connectionId} and ${c.organizationId} = ${p.organizationId} left join ${aliasedFrom(v)} on ${v.id} = ${d.versionId} where x.rn = 1`,
       )
   }
 
