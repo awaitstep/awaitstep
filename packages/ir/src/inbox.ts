@@ -46,6 +46,8 @@ export type NotificationTarget =
   | { kind: 'project-settings'; project: string; page: 'api-keys' | 'shared' }
   | { kind: 'org-settings'; page: 'members' | 'api-keys' | 'connections' }
   | { kind: 'project-connections'; project: string }
+  /** The person's own account page: their Connected apps. */
+  | { kind: 'account'; page: 'apps' }
 
 /** A notification as the database reads it, before it is put in words. */
 export interface NotificationRecord {
@@ -257,6 +259,19 @@ export const NOTIFICATION_EVENTS = {
       `${meta.email ?? 'Someone'} asked for a new invite to ${record.place.orgName}`,
     link: membersLink,
     whereDetail: 'Members',
+  },
+  'agent_app.disconnected': {
+    kind: 'people',
+    needsAction: false,
+    title: (meta, record) => {
+      const place =
+        record.place.workspaceName ??
+        record.place.projectName ??
+        meta.workspace ??
+        record.place.orgName
+      return `${someone(meta.person)} disconnected ${meta.name ?? 'an agent app'} from ${place}`
+    },
+    link: () => ({ label: 'Connected apps', to: { kind: 'account', page: 'apps' } }),
   },
   'run.failed': {
     kind: 'failure',

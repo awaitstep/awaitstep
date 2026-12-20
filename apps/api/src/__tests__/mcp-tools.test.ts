@@ -3,6 +3,7 @@ import { httpRequestDefinition, type KeyPreset } from '@awaitstep/ir'
 import { ORG_GRANT_PLACES } from '../mcp/tools/account.js'
 import { BATCH_REFUSED, MCP_CALLS_PER_MINUTE } from '../mcp/server.js'
 import { seedAcme, type SqliteApp } from './sqlite-app.js'
+import { FakeTestSessionRunner } from './helpers.js'
 import {
   agentGrant,
   answerJson,
@@ -23,7 +24,9 @@ import { FILE_NOTE, OVER_THIS_CONNECTION } from '../mcp/skills/instructions.js'
 
 let h: SqliteApp
 
-const grant = (id: string, at: GrantPlace, preset: KeyPreset) => agentGrant(h, id, at, preset)
+const grant = (id: string, at: GrantPlace, preset: KeyPreset, userId?: string) =>
+  agentGrant(h, id, at, preset, userId)
+const createApp = (testSessionRunner?: FakeTestSessionRunner) => createAgentApp(testSessionRunner)
 const postMcp = (grantId: string, body: unknown, address?: string) =>
   postMcpAs(h, grantId, body, address)
 const rpc = (grantId: string, method: string, params: Record<string, unknown>, address?: string) =>
@@ -51,7 +54,10 @@ describe('the tool list', () => {
     }
     expect(hints.create_workflow).toMatchObject({ readOnlyHint: false, destructiveHint: false })
     expect(hints.save_workflow).toMatchObject({ readOnlyHint: false, destructiveHint: true })
-    for (const name of ['deploy_workflow', 'run_workflow']) {
+    for (const name of ['get_test_run', 'get_deploy_preview']) {
+      expect(hints[name]).toEqual({ readOnlyHint: true, openWorldHint: false })
+    }
+    for (const name of ['deploy_workflow', 'run_workflow', 'test_workflow', 'test_schedules']) {
       expect(hints[name]).toEqual({
         readOnlyHint: false,
         destructiveHint: true,
@@ -249,6 +255,8 @@ describe('reaching outside the grant', () => {
     ['check_workflow', {}],
     ['list_deploy_targets', {}],
     ['deploy_workflow', { connectionId: 'c-1' }],
+    ['get_deploy_preview', { connectionId: 'c-1' }],
+    ['test_workflow', {}],
     ['run_workflow', {}],
     ['list_runs', {}],
     ['get_run', { runId: 'r-ops' }],
@@ -366,6 +374,129 @@ describe('nodes and skills', () => {
       expect(answer.text).toContain('No file')
     }
     expect((await call('g-sales', 'read_skill', { name: 'secrets' })).isError).toBe(true)
+  })
+})
+
+describe('testing before a deploy', () => {
+  let runner: FakeTestSessionRunner
+
+  beforeEach(async () => {
+    runner = new FakeTestSessionRunner()
+    h = createApp(runner)
+    await seedAcme(h)
+    await grant('g-sales', { level: 'workspace', workspaceId: 'ws-sales' }, 'full')
+    await grant('g-sales-read', { level: 'workspace', workspaceId: 'ws-sales' }, 'read')
+  })
+
+  /** A workflow in Sales with BUILD_IR saved: what a test runs. */
+  async function saved() {
+    const created = parsed(await call('g-sales', 'create_workflow', { name: 'Order follow-up' }))
+    parsed(await call('g-sales', 'save_workflow', { id: created.id, ir: BUILD_IR }))
+    return created.id as string
+  }
+
+  const step = (status: 'running' | 'complete') => ({
+    name: 'fetch order',
+    kind: 'do' as const,
+    index: 1,
+    status,
+    attemptCount: 1,
+  })
+
+  /** Each trigger logs one line, as a run would. */
+  function logEachRun() {
+    const trigger = runner.trigger.bind(runner)
+    runner.trigger = async (handle, payload) => {
+      const orderId = (payload as { orderId?: string }).orderId
+      runner.logs_.push({
+        timestamp: runner.logs_.length,
+        stream: 'stdout',
+        text: `order ${orderId}`,
+      })
+      return trigger(handle, payload)
+    }
+  }
+
+  it('runs the saved version once with the payload, and returns the run, its steps and its own logs', async () => {
+    const id = await saved()
+    runner.instanceBody = { status: 'complete', output: { sent: true } }
+    runner.instanceSteps = async () => ({ steps: [step('complete')] })
+    logEachRun()
+
+    const result = parsed(
+      await call('g-sales', 'test_workflow', { id, payload: { orderId: 'o-1' } }),
+    )
+    expect(runner.triggers).toEqual([{ sessionId: result.sessionId, payload: { orderId: 'o-1' } }])
+    expect(result).toMatchObject({
+      instanceId: 'inst-1',
+      done: true,
+      run: { status: 'complete', output: { sent: true }, steps: [{ name: 'fetch order' }] },
+      logs: [{ text: 'order o-1' }],
+    })
+
+    // A second test reuses the session: its logs are its own, never the first run's.
+    await new Promise((resolve) => setTimeout(resolve, 1_100)) // one trigger a second
+    const second = parsed(
+      await call('g-sales', 'test_workflow', { id, payload: { orderId: 'o-2' } }),
+    )
+    expect(second.sessionId).toBe(result.sessionId)
+    expect(second.logs).toEqual([expect.objectContaining({ text: 'order o-2' })])
+
+    // Done testing: the session goes.
+    parsed(await call('g-sales', 'stop_test', { sessionId: result.sessionId }))
+    expect(runner.stopped).toEqual([result.sessionId])
+  })
+
+  it('hands back a run that outlasts the wait, and get_test_run reads it once it settles', async () => {
+    const id = await saved()
+    runner.instanceBody = { status: 'running' }
+    runner.instanceSteps = async () => ({ steps: [step('running')] })
+    const first = parsed(await call('g-sales', 'test_workflow', { id, waitSeconds: 0 }))
+    expect(first).toMatchObject({ done: false, run: { status: 'running' } })
+    expect(first.note).toContain('get_test_run')
+
+    // Final, but a step still reads as open: not done yet.
+    runner.instanceBody = { status: 'complete' }
+    const ids = { sessionId: first.sessionId, instanceId: first.instanceId }
+    expect(parsed(await call('g-sales', 'get_test_run', ids)).done).toBe(false)
+    runner.instanceSteps = async () => ({ steps: [step('complete')] })
+    expect(parsed(await call('g-sales', 'get_test_run', ids))).toMatchObject({
+      done: true,
+      run: { status: 'complete' },
+    })
+  })
+
+  it('lets a Deploy and run grant test, refuses a read-only grant, and keeps each session to its owner', async () => {
+    const id = await saved()
+    await grant('g-dan', { level: 'workspace', workspaceId: 'ws-sales' }, 'deploy-run', 'u-dan')
+    const dan = parsed(await call('g-dan', 'test_workflow', { id }))
+    expect(dan.done).toBe(true)
+
+    const refused = await call('g-sales-read', 'test_workflow', { id })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain('HTTP 403')
+    expect(refused.text).toContain('workflows:run')
+
+    // Ama's app can't read or stop Dan's session.
+    const ids = { sessionId: dan.sessionId, instanceId: dan.instanceId }
+    for (const [tool, args] of [
+      ['get_test_run', ids],
+      ['stop_test', { sessionId: dan.sessionId }],
+    ] as const) {
+      const answer = await call('g-sales', tool, args)
+      expect(answer.isError, tool).toBe(true)
+      expect(answer.text, tool).toContain('HTTP 404')
+    }
+  })
+
+  it('says so where the server runs no tests', async () => {
+    h = createApp()
+    await seedAcme(h)
+    await grant('g-sales', { level: 'workspace', workspaceId: 'ws-sales' }, 'full')
+    const answer = await call('g-sales', 'test_workflow', { id: await saved() })
+    expect(answer.isError).toBe(true)
+    expect(answer.text).toContain('HTTP 501')
+    expect(answer.text).toContain('Test sessions are not available here')
   })
 })
 

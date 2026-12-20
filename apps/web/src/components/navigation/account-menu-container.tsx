@@ -47,8 +47,16 @@ function openShortcutsSheet() {
   runAppShortcut('help')
 }
 
-/** Your account's pages, the extensions' own account links, and the shortcuts sheet where there is a keyboard (not on a phone). */
-function accountItems(keyboard: boolean, extensionLinks: AccountMenuLink[]): AccountMenuItem[] {
+/**
+ * Your account's pages (Connected apps only where agent apps may sign in), the
+ * extensions' own account links, and the shortcuts sheet where there is a
+ * keyboard (not on a phone).
+ */
+function accountItems(
+  keyboard: boolean,
+  agents: boolean,
+  extensionLinks: AccountMenuLink[],
+): AccountMenuItem[] {
   const shortcuts: AccountMenuItem = {
     key: 'shortcuts',
     label: 'Keyboard shortcuts',
@@ -64,6 +72,9 @@ function accountItems(keyboard: boolean, extensionLinks: AccountMenuLink[]): Acc
       href: accountPath('sessions'),
       icon: Shield,
     },
+    ...(agents
+      ? [{ key: 'apps', label: 'Connected apps', href: accountPath('apps'), icon: SquareTerminal }]
+      : []),
     ...extensionLinks,
     ...(keyboard ? [shortcuts] : []),
   ]
@@ -127,12 +138,13 @@ export function EntryAccountMenu({
   user,
 }: Pick<DashboardAccountMenuProps, 'trigger' | 'user'>) {
   const phone = usePhoneLayout()
+  const agents = useFeatureOn('agents')
   const links = useAccountMenuLinks()
   return (
     <AccountMenu
       trigger={trigger}
       user={user}
-      groups={[accountItems(!phone, links), [signOutItem()]]}
+      groups={[accountItems(!phone, agents, links), [signOutItem()]]}
       side="bottom"
       align="end"
     />
@@ -151,10 +163,11 @@ export function DashboardAccountMenu({
 }: DashboardAccountMenuProps) {
   const playground = useFeatureOn('playground')
   const docs = useFeatureOn('docs')
+  const agents = useFeatureOn('agents')
   const extensions = useEnabledExtensions()
   const links = useAccountMenuLinks()
 
-  const groups: AccountMenuItem[][] = [accountItems(placement === 'rail', links)]
+  const groups: AccountMenuItem[][] = [accountItems(placement === 'rail', agents, links)]
   if (placement === 'phone') {
     // The rail's extension entries, as the rail draws them: the phone has no rail.
     // Their org pages (Integrations) too: the tab bar has no room for them.

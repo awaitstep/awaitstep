@@ -37,6 +37,7 @@ export function keyRow(seed: SeedDb, key: KeyRow): KeyTableRow {
     id: key.id,
     level: key.level,
     name: key.name,
+    source: 'key',
     keyPrefix: keyPrefix!,
     ...(keySuffix ? { keySuffix } : {}),
     permissions: key.permissions,

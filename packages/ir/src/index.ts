@@ -553,6 +553,7 @@ export {
   SECOND_STEP_SETUP_REQUIRED,
   SECOND_STEP_SETUP_MESSAGE,
 } from './account.js'
+export { CONNECTED_APP_KEEP_EXPIRED_MS, type ConnectedApp } from './connected-apps.js'
 export { JS_RESERVED_WORDS, isIdentifierName } from './identifiers.js'
 export {
   GENERATED_BODY_NAMES,

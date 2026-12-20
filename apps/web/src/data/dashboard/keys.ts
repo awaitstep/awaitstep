@@ -23,6 +23,7 @@ export const dashKeys = {
   signInMethods: () => ['dash', 'signInMethods'] as const,
   secondStep: () => ['dash', 'secondStep'] as const,
   sessions: () => ['dash', 'sessions'] as const,
+  connectedApps: () => ['dash', 'connectedApps'] as const,
   orgs: () => ['dash', 'orgs'] as const,
   /** Under `orgs`, so a change to any organization refreshes it. */
   switcherOrgs: () => ['dash', 'orgs', 'switcher'] as const,

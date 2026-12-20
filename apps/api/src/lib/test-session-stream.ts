@@ -75,10 +75,26 @@ function isGone(err: unknown): err is TestSessionRefusal {
  * The instance event: the runner's status answer, with the steps beside it
  * when the runner keeps them and the instance is this session's.
  */
-function instanceEvent(body: unknown, steps: TestInstanceSteps | null | undefined): unknown {
+export function instanceEvent(body: unknown, steps: TestInstanceSteps | null | undefined): unknown {
   const record = asRecord(body)
   if (!record || !steps) return body
   return { ...record, steps: steps.steps, ...(steps.incomplete && { stepsIncomplete: true }) }
+}
+
+/** The status word of a runner's status answer, when it has one. */
+export function instanceStatusWord(body: unknown): string | null {
+  const word = asRecord(body)?.['status']
+  return typeof word === 'string' ? word : null
+}
+
+/** Whether an instance is settled: a status it does not leave, and no step still open. */
+export function instanceSettled(
+  body: unknown,
+  steps: TestInstanceSteps | null | undefined,
+): boolean {
+  const word = instanceStatusWord(body)
+  if (word === null || !SETTLED.has(word)) return false
+  return !(steps?.steps.some((step) => OPEN_STEP.has(step.status)) ?? false)
 }
 
 /**
@@ -140,11 +156,10 @@ export async function followTestSession(input: FollowTestSessionInput): Promise<
           lastInstance = serialized
           await send('instance', event)
         }
-        const word = asRecord(status.body)?.['status']
-        if (typeof word === 'string' && SETTLED.has(word)) {
+        const word = instanceStatusWord(status.body)
+        if (word !== null && SETTLED.has(word)) {
           settledReads++
-          const open = steps?.steps.some((step) => OPEN_STEP.has(step.status)) ?? false
-          instanceDone = !open || settledReads >= SETTLED_READS
+          instanceDone = instanceSettled(status.body, steps) || settledReads >= SETTLED_READS
         }
       } catch (err) {
         if (isGone(err)) return gone(err)

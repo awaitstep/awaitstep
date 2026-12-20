@@ -14,6 +14,7 @@ import {
   writeLibraryFile,
 } from './library.js'
 import { listSkills, readSkill, readSkillFile } from './skills.js'
+import { getDeployPreview, getTestRun, stopTest, testSchedules, testWorkflow } from './tests.js'
 import {
   deleteVariable,
   listVariables,
@@ -47,6 +48,10 @@ export const MCP_TOOLS: readonly McpTool[] = [
   createWorkflow,
   saveWorkflow,
   checkWorkflow,
+  testWorkflow,
+  getTestRun,
+  testSchedules,
+  stopTest,
   listVariables,
   listWorkflowVariables,
   useSharedVariables,
@@ -62,6 +67,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   deleteLibraryFile,
   deleteLibraryItem,
   listDeployTargets,
+  getDeployPreview,
   deployWorkflow,
   runWorkflow,
   listRuns,

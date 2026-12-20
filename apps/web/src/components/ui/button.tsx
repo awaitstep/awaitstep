@@ -11,6 +11,9 @@ const buttonVariants = cva(
         default: 'bg-primary text-primary-foreground hover:bg-primary/90',
         destructive: 'bg-destructive text-white hover:bg-destructive/90',
         outline: 'border border-border bg-transparent hover:bg-accent hover:text-accent-foreground',
+        /** An outlined button that ends or removes something: sign out, disconnect, delete. */
+        'danger-outline':
+          'border border-destructive/40 bg-transparent text-status-error hover:bg-accent hover:text-accent-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary-ink underline-offset-4 hover:underline',

@@ -13,9 +13,19 @@ The MCP endpoint is your AwaitStep address followed by `/api/mcp`.
 ```sh
 # Claude Code
 claude mcp add --transport http awaitstep https://awaitstep.example.com/api/mcp
+
+# Codex (it signs in with its own command)
+codex mcp add awaitstep --url https://awaitstep.example.com/api/mcp
+codex mcp login awaitstep
+
+# Gemini CLI
+gemini mcp add --transport http awaitstep https://awaitstep.example.com/api/mcp
+
+# VS Code
+code --add-mcp '{"name":"awaitstep","type":"http","url":"https://awaitstep.example.com/api/mcp"}'
 ```
 
-In Cursor and other apps, add an HTTP (streamable) MCP server with the same URL.
+In Cursor and other apps, add an HTTP (streamable) MCP server with the same URL. When you have no apps connected, **Your account → Connected apps** shows the line for each app with your own address filled in.
 
 The first time the app connects, it opens your browser:
 
@@ -56,6 +66,8 @@ With these tools an app can build a workflow, deploy it and run it, each within 
 | `create_workflow`                                                             | A new, empty workflow or function                                                      | Write                     |
 | `save_workflow`                                                               | Saves a graph as the next version, with the canvas's checks                            | Write                     |
 | `check_workflow`                                                              | Checks the saved project the way a deploy builds it                                    | Read                      |
+| `test_workflow`, `get_test_run`                                               | Tests the saved version once with a payload, and reads each step's result and the logs | Run                       |
+| `test_schedules`, `stop_test`                                                 | Fires the Trigger node's schedules in a test, and ends the test                        | Run                       |
 | `list_variables`, `list_workflow_variables`                                   | The variables at a place, and the ones a workflow can use                              | Read (variables)          |
 | `set_variable`, `delete_variable`                                             | Adds or changes a variable or a secret, or deletes one                                 | Write, Delete (variables) |
 | `use_shared_variables`                                                        | Hands shared variables to a workflow's code                                            | Write                     |
@@ -63,11 +75,12 @@ With these tools an app can build a workflow, deploy it and run it, each within 
 | `create_library_item`, `write_library_file`, `publish_library_item`           | Creates, edits and publishes Library items                                             | Write (library)           |
 | `delete_library_file`, `delete_library_item`                                  | Deletes a file, or an item nothing uses                                                | Delete (library)          |
 | `list_deploy_targets`                                                         | The accounts it can deploy to                                                          | Read                      |
+| `get_deploy_preview`                                                          | What a deploy to one account would set, schedules included                             | Read                      |
 | `deploy_workflow`                                                             | Deploys to one of those accounts                                                       | Deploy                    |
 | `run_workflow`                                                                | Starts a deployed workflow, or calls a function                                        | Run                       |
 | `list_runs`, `get_run`, `get_run_steps`, `get_run_step`                       | Runs, and what each step did and returned                                              | Read (runs)               |
 
-`deploy_workflow` and `run_workflow` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. Creating and saving are marked as changes too.
+`deploy_workflow`, `run_workflow`, `test_workflow` and `test_schedules` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. A test runs your code with the workspace's variables, so its calls and writes happen too. Creating and saving are marked as changes. Tests need a server that runs test sessions, and an Editor or Admin of the workspace.
 
 An app can set a secret you give it, but never reads one back: lists show variables by name, without values. It hands a shared secret to a workflow only once you agree, since the workflow's code can then read it. Setting variables needs the same role as in the dashboard (an admin where they're set), and an app approved by an editor reads variables only.
 
@@ -75,7 +88,9 @@ An app can set a secret you give it, but never reads one back: lists show variab
 
 Access lasts 30 days, then the app asks you to approve it again. Signing in again with an app whose access ended, or was revoked, opens the browser the same way.
 
-Admins see each app's access in **API keys** where it works and can revoke it there. If you're an editor or a viewer, ask an admin to revoke it sooner, or approve the app again to replace it.
+To see the apps you connected, open **Your account → Connected apps**. Each shows where it works, what it may do and when it was last used. **Disconnect** cuts it off right away: its next call is refused.
+
+Admins also see agent apps in **API keys** where they work, marked **Agent app** with who connected them, and can revoke them there. When an admin revokes your app, your Inbox tells you.
 
 ## Self-hosting
 

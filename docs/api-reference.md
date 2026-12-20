@@ -111,6 +111,10 @@ Tools, and the route each one calls as the app's approval:
 | `create_workflow`         | `POST /workflows`                                                                                                                                                                                                 | writes           |
 | `save_workflow`           | `POST /workflows/:workflowId/versions`                                                                                                                                                                            | writes, replaces |
 | `check_workflow`          | `POST /workflows/:workflowId/source/check`                                                                                                                                                                        | read only        |
+| `test_workflow`           | `POST /workflows/:workflowId/test-sessions`, `POST /test-sessions/:sessionId/trigger`, then `GET /test-sessions/:sessionId/instances/:instanceId` until the run settles (at most 60 s)                            | acts outside     |
+| `get_test_run`            | `GET /test-sessions/:sessionId/instances/:instanceId`                                                                                                                                                             | read only        |
+| `test_schedules`          | `POST` or `DELETE /test-sessions/:sessionId/schedules`                                                                                                                                                            | acts outside     |
+| `stop_test`               | `DELETE /test-sessions/:sessionId`                                                                                                                                                                                | writes           |
 | `list_variables`          | `GET /env-vars` (id, name, secrecy and level; no values)                                                                                                                                                          | read only        |
 | `list_workflow_variables` | `GET /workflows/:id`, then `GET /env-vars/resolved` at its workspace (names, secrecy and level; its own variables by name only)                                                                                   | read only        |
 | `use_shared_variables`    | `GET /workflows/:id` and `GET /env-vars/resolved`, then `PATCH /workflows/:id` with `envVarsBase`, adding `{{global.env.NAME}}` references for shared names it lacks; a secret only when also listed in `secrets` | writes, replaces |
@@ -126,6 +130,7 @@ Tools, and the route each one calls as the app's approval:
 | `delete_library_file`     | `DELETE /library/items/:id/files/*` with `If-Match`                                                                                                                                                               | writes, replaces |
 | `delete_library_item`     | `DELETE /library/items/:id`                                                                                                                                                                                       | writes, replaces |
 | `list_deploy_targets`     | `GET /workflows/:workflowId/deploy-connections`                                                                                                                                                                   | read only        |
+| `get_deploy_preview`      | `GET /workflows/:workflowId/deploy-config/:connectionId`                                                                                                                                                          | read only        |
 | `deploy_workflow`         | `POST /workflows/:workflowId/deploy`                                                                                                                                                                              | acts outside     |
 | `run_workflow`            | `POST /run/:workflowId`                                                                                                                                                                                           | acts outside     |
 | `list_runs`               | `GET /workflows/:workflowId/runs`                                                                                                                                                                                 | read only        |
@@ -3922,7 +3927,9 @@ would be built now (the same version, project files, Library versions,
 variables and dependencies); otherwise it is stopped and a new one starts
 (`reused: false`, status `201`).
 
-**Permission:** `workflows:write`
+**Permission:** `workflows:run`, for an Editor or Admin of the workflow's
+workspace: a test runs the saved code with the workspace's secrets, and its
+logs show what that code prints.
 
 | Param        | In    | Required | Description                                                                                                                                                                                                                                                                                                        |
 | ------------ | ----- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -4005,6 +4012,38 @@ minute), so a run is never reaped mid-flight.
 | `sessionId`  | path  | yes      | Session ID                        |
 | `after`      | query | no       | Cursor from the last `logs` event |
 | `instanceId` | query | no       | Also stream this run's status     |
+
+### `GET /test-sessions/:sessionId/instances/:instanceId`
+
+One run of the session as JSON, for a client that can't hold the stream open:
+`{ instance, settled }`. `instance` is what the stream's `instance` event
+carries (the runner's `status`, `output` and `error`, with `steps` where the
+runner keeps them). `settled` is `true` once the status is final
+(`complete`, `errored`, `terminated`) and no step still reads as running or
+waiting. `404` for a run the session did not start. Reading writes nothing:
+it does not keep the session alive.
+
+**Permission:** `workflows:read`
+
+| Param        | In   | Required | Description               |
+| ------------ | ---- | -------- | ------------------------- |
+| `sessionId`  | path | yes      | Session ID                |
+| `instanceId` | path | yes      | The run, from the trigger |
+
+### `GET /test-sessions/:sessionId/logs`
+
+The session's logs as JSON: `{ entries, cursor }`, the entries after `after`.
+Without `after`, everything so far; read just before a trigger, its `cursor`
+is where that run's logs start; `at=end` sends only that cursor. The cursor is
+opaque. Reading writes nothing. Both reads take 120 a minute per user.
+
+**Permission:** `workflows:read`
+
+| Param       | In    | Required | Description                        |
+| ----------- | ----- | -------- | ---------------------------------- |
+| `sessionId` | path  | yes      | Session ID                         |
+| `after`     | query | no       | Cursor from the last read          |
+| `at`        | query | no       | `end`: only the cursor, no entries |
 
 ### `POST /test-sessions/:sessionId/instances/:instanceId/events`
 

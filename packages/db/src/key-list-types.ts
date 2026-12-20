@@ -5,6 +5,8 @@ export interface KeyListRow {
   id: string
   level: 'organization' | 'project' | 'workspace'
   name: string
+  /** 'oauth': an agent app's grant, which has no secret anyone holds. */
+  source: 'key' | 'oauth'
   keyPrefix: string
   keySuffix: string | null
   /** The grid as stored. */

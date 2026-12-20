@@ -57,6 +57,7 @@ import type {
   ProjectWorkspaceConnection,
   AccountExport,
   AccountSession,
+  ConnectedApp,
   AccountProfile,
   AccountSignIn,
   SecondStep,
@@ -1456,6 +1457,16 @@ export const dashboardApi = {
 
   revokeOtherAccountSessions(): Promise<{ count: number }> {
     return request('/account/sessions?scope=others', { method: 'DELETE' })
+  },
+
+  listConnectedApps(): Promise<{ data: ConnectedApp[] }> {
+    return request('/account/page/connected-apps')
+  },
+
+  /** One of the person's own agent apps, or every one when no id is given. */
+  disconnectApps(id?: string): Promise<{ count: number }> {
+    const path = id ? apiPath`/account/connected-apps/${id}` : '/account/connected-apps'
+    return request(path, { method: 'DELETE' })
   },
 
   exportAccount(): Promise<AccountExport> {

@@ -58,7 +58,7 @@ function ProjectDangerZone({ initiallyLocked }: { initiallyLocked: boolean }) {
         description="Deletes 3 workspaces, 8 workflows, their run history and every project key."
         action={
           <BlockedAction reason={locked ? 'Turn off the deletion lock first' : undefined}>
-            <Button variant="outline" size="sm" className="border-destructive/40 text-status-error">
+            <Button variant="danger-outline" size="sm">
               Delete project
             </Button>
           </BlockedAction>

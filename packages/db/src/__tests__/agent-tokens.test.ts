@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import {
   type Harness,
   T0,
@@ -175,5 +175,152 @@ describe.each([
     ])
     expect(await h.adapter.keyPlaces('org-globex', ['p-101'], ['ws-sales'])).toEqual([])
     expect(await h.adapter.keyPlaces('org-acme', [], [])).toEqual([])
+  })
+
+  describe('connected apps', () => {
+    const NOW = '2026-11-10T00:00:00.000Z'
+    const MONTH = 30 * 24 * 3_600_000
+    const grant = (
+      id: string,
+      over: Partial<{
+        createdBy: string
+        organizationId: string
+        level: 'organization' | 'project' | 'workspace'
+        source: 'key' | 'oauth'
+        expiresAt: string | null
+        revokedAt: string | null
+        oauthClientId: string | null
+        createdAt: string
+      }> = {},
+    ) => ({
+      id,
+      organizationId: 'org-acme',
+      level: 'workspace' as const,
+      createdBy: 'u-ama',
+      name: `${id} (agent app)`,
+      keyHash: `h-${id}`,
+      keyPrefix: 'ask_',
+      scopes: '[]',
+      permissions: '{"workflows":["read"]}',
+      expiresAt: '2026-12-01T00:00:00.000Z',
+      createdAt: T0,
+      source: 'oauth' as const,
+      oauthClientId: CLIENT,
+      ...over,
+    })
+
+    beforeEach(async () => {
+      const s = h.schema
+      await h.db
+        .update(s.oauthClient)
+        .set({ name: 'Claude Code' })
+        .where(eq(s.oauthClient.id, 'c-1'))
+      await h.db
+        .insert(s.apiKeys)
+        .values([
+          grant('g-ws', { createdAt: '2026-11-01T00:00:00.000Z' }),
+          grant('g-proj', { level: 'project', oauthClientId: null }),
+          grant('g-expired', { expiresAt: '2026-11-01T00:00:00.000Z' }),
+          grant('g-long-gone', { expiresAt: '2026-09-01T00:00:00.000Z' }),
+          grant('g-revoked', { revokedAt: T0 }),
+          grant('g-ben', { createdBy: 'u-ben' }),
+        ])
+      // A second insert: D1 binds at most 100 values a statement.
+      await h.db.insert(s.apiKeys).values([
+        // Ben isn't in Globex (any more): his app there stopped with him.
+        grant('g-left', { createdBy: 'u-ben', organizationId: 'org-globex' }),
+        grant('k-key', { source: 'key', oauthClientId: null }),
+      ])
+      await h.db.insert(s.apiKeyWorkspaces).values([
+        { keyId: 'g-ws', workspaceId: 'ws-sales' },
+        { keyId: 'g-ws', workspaceId: 'ws-202', revokedAt: T0 },
+        { keyId: 'g-expired', workspaceId: 'ws-sales' },
+        { keyId: 'g-ben', workspaceId: 'ws-sales' },
+      ])
+      await h.db.insert(s.apiKeyProjects).values([{ keyId: 'g-proj', projectId: 'p-101' }])
+    })
+
+    it('lists only the person’s own agent apps, live and lately expired, with their live places', async () => {
+      const apps = await h.adapter.listConnectedApps('u-ama', NOW, MONTH)
+      expect(apps.map((a) => a.id)).toEqual(['g-ws', 'g-proj', 'g-expired'])
+      expect(apps[0]).toMatchObject({
+        appName: 'Claude Code',
+        level: 'workspace',
+        organizationName: 'Acme',
+        places: [{ kind: 'workspace', name: 'Sales', projectName: 'Project 101' }],
+        redirectUris: ['http://127.0.0.1:3000/callback'],
+      })
+      // An app with no client row reads as the grant's own name.
+      expect(apps[1]).toMatchObject({
+        appName: 'g-proj (agent app)',
+        places: [{ kind: 'project', name: 'Project 101', projectName: null }],
+        redirectUris: [],
+      })
+      expect(await h.adapter.listConnectedApps('u-cleo', NOW, MONTH)).toEqual([])
+    })
+
+    it('names no place the person can no longer open, and lists it last', async () => {
+      // Ama is a plain member of Globex with no role in its project.
+      await h.db
+        .insert(h.schema.apiKeys)
+        .values(grant('g-globex', { level: 'project', organizationId: 'org-globex' }))
+      await h.db.insert(h.schema.apiKeyProjects).values([
+        { keyId: 'g-globex', projectId: 'p-g' },
+        { keyId: 'g-globex', projectId: 'p-101' },
+      ])
+      const apps = await h.adapter.listConnectedApps('u-ama', NOW, MONTH)
+      expect(apps.find((a) => a.id === 'g-globex')?.places).toEqual([
+        { kind: 'project', name: 'Project 101', projectName: null },
+        { kind: 'project', name: null, projectName: null },
+      ])
+    })
+
+    it('disconnects only the apps the person’s page lists, one or all, naming where each lived', async () => {
+      const revoke = (userId: string, id: string | null) =>
+        h.adapter.revokeConnectedApps(userId, id, NOW, MONTH)
+      expect(await revoke('u-ama', 'g-ben')).toEqual([])
+      expect(await revoke('u-ama', 'k-key')).toEqual([])
+      expect(await revoke('u-ama', 'g-long-gone')).toEqual([])
+      expect(await revoke('u-ama', 'g-expired')).toEqual([
+        {
+          id: 'g-expired',
+          organizationId: 'org-acme',
+          projectId: 'p-101',
+          workspaceId: 'ws-sales',
+          name: 'g-expired (agent app)',
+          keyHash: 'h-g-expired',
+        },
+      ])
+      const rest = await revoke('u-ama', null)
+      expect(rest.map((r) => r.id).sort()).toEqual(['g-proj', 'g-ws'])
+      expect(rest.find((r) => r.id === 'g-proj')).toMatchObject({
+        projectId: 'p-101',
+        workspaceId: null,
+      })
+      expect(await h.adapter.listConnectedApps('u-ama', NOW, MONTH)).toEqual([])
+      expect((await h.adapter.listConnectedApps('u-ben', NOW, MONTH)).map((a) => a.id)).toEqual([
+        'g-ben',
+      ])
+      expect((await revoke('u-ben', null)).map((r) => r.id)).toEqual(['g-ben'])
+      const left = await h.db
+        .select({ id: h.schema.apiKeys.id, revokedAt: h.schema.apiKeys.revokedAt })
+        .from(h.schema.apiKeys)
+        .where(inArray(h.schema.apiKeys.id, ['k-key', 'g-left', 'g-long-gone']))
+      expect(left.every((row) => row.revokedAt === null)).toBe(true)
+    })
+
+    it('marks agent apps in the keys tables and names who connected them on revoke', async () => {
+      const page = await h.adapter.listKeyRows(
+        { list: 'workspace', workspaceId: 'ws-sales' },
+        { now: NOW, everyPlace: true, withSuffix: false },
+      )
+      const source = Object.fromEntries(page.data.map((r) => [r.id, r.source]))
+      expect(source['g-ben']).toBe('oauth')
+      const revoked = await h.adapter.revokeApiKey('g-ben', {
+        level: 'workspace',
+        workspaceId: 'ws-sales',
+      })
+      expect(revoked).toMatchObject({ createdBy: 'u-ben', source: 'oauth' })
+    })
   })
 })
