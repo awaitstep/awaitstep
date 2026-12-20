@@ -1,10 +1,14 @@
 import type { ClusterMessage, IpcPort } from '../../entry/cluster/protocol.js'
+import { createMainAnswers, type MainAnswersOptions } from '../../entry/cluster/main-answers.js'
 import {
   Supervisor,
   type SupervisorDeps,
   type WorkerHandle,
   type WorkerRole,
 } from '../../entry/cluster/supervisor.js'
+
+/** The web-hop secret main hands out in these tests. */
+export const HOP_SECRET = 'hop-secret-for-tests'
 
 /** One forked worker in memory: main's handle on it and its own end of the channel. */
 export interface FakeWorker {
@@ -23,12 +27,13 @@ export interface FakeWorker {
 export function inMemoryCluster(options: {
   /** Sets up each worker as it is forked, respawns included: serve calls, say ready. */
   onFork: (worker: FakeWorker) => void
-  limits?: SupervisorDeps['limits']
+  limits?: MainAnswersOptions['limits']
 }) {
   const workers: FakeWorker[] = []
   const killed: number[] = []
   const exits: number[] = []
   const logs: string[] = []
+  let started = 0
 
   const fork = (role: WorkerRole): WorkerHandle => {
     const toWorker: ((message: ClusterMessage) => void)[] = []
@@ -72,15 +77,20 @@ export function inMemoryCluster(options: {
   const supervisor = new Supervisor({
     fork,
     killGroup: (pid) => killed.push(pid),
-    limits: options.limits ?? {
-      signIn: { windowMs: 60_000, max: 5 },
-      signInAddress: { windowMs: 60_000, max: 3 },
-      runReports: { windowMs: 60_000, max: 100 },
-    },
+    answer: createMainAnswers({
+      limits: options.limits ?? {
+        signIn: { windowMs: 60_000, max: 5 },
+        signInAddress: { windowMs: 60_000, max: 3 },
+        runReports: { windowMs: 60_000, max: 100 },
+      },
+      webHopSecret: HOP_SECRET,
+    }),
     log: { info: (m) => logs.push(m), warn: (m) => logs.push(m), error: (m) => logs.push(m) },
     exit: (code) => exits.push(code),
+    onStarted: () => started++,
     shutdownGraceMs: 50,
-  })
+    restartDelayMs: 5,
+  } satisfies SupervisorDeps)
 
   return {
     supervisor,
@@ -88,6 +98,7 @@ export function inMemoryCluster(options: {
     killed,
     exits,
     logs,
+    startedCount: () => started,
     live: (role: WorkerRole) => workers.filter((w) => w.role === role && w.alive),
   }
 }

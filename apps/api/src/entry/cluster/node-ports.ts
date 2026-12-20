@@ -30,6 +30,9 @@ export function forkWorker(role: WorkerRole): WorkerHandle {
     configured = true
   }
   const worker = cluster.fork({ [ROLE_ENV]: role })
+  // A send to a worker that has just died fails later, as an 'error' event:
+  // unheard, it would end main and the whole install. Its exit is handled.
+  worker.on('error', () => {})
   return {
     get pid() {
       return worker.process.pid

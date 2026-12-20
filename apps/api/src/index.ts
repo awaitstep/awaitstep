@@ -1,7 +1,16 @@
 export { createApp } from './app.js'
 export type { AppDeps, App } from './app.js'
 export { createAuth } from './auth/config.js'
-export type { Auth, AuthOptions } from './auth/config.js'
+export type { Auth, AuthOptions, AuthRateLimitStorage } from './auth/config.js'
+// Where local dev runs, for an entry that keeps it in another process (`AppDeps.localDevHost`).
+export { createInProcessLocalDevHost } from './lib/local-dev-host.js'
+export type {
+  LocalDevAnswer,
+  LocalDevHost,
+  LocalDevOwner,
+  LocalDevStartInput,
+  LocalDevStartResult,
+} from './lib/local-dev-host.js'
 export { createLogger } from './lib/logger.js'
 export { errorForLog } from './lib/log-error.js'
 export type { Logger } from './lib/logger.js'

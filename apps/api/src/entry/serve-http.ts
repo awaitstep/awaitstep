@@ -3,13 +3,12 @@ import { secondStepCheck } from '../lib/confirm-state.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { resolve } from 'node:path'
-import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import type { TestSessionRunner } from '@awaitstep/codegen'
 import { organizationCreated } from '../lib/extension-hooks.js'
 import { createApp, createAuth } from '../index.js'
-import { accountProvidersOf, type AuthOptions } from '../auth/config.js'
+import { accountProvidersOf, type AuthOptions, type AuthRateLimitStorage } from '../auth/config.js'
 import { createLogger } from '../lib/logger.js'
 import { discardOwnerImages } from '../lib/images.js'
 import {
@@ -62,6 +61,10 @@ export interface HttpServerDeps {
   testSessionRunner: TestSessionRunner
   localDevHost: LocalDevHost
   sharedLimits: SharedLimits
+  /** Where better-auth's limiter counts: one place for every request worker. */
+  authRateLimitStorage: AuthRateLimitStorage
+  /** The proof this server's own page calls carry to the API, the same in every request worker. */
+  webHopSecret: string
 }
 
 /**
@@ -124,7 +127,8 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
     database: drizzleAdapter(setup.drizzleDb, { provider: setup.provider, schema: setup.dbSchema }),
     trustedOrigins: [baseURL],
     sendMagicLink: magicLinks.send,
-    // Counted once for every request worker; better-auth's own count is per worker.
+    rateLimitStorage: deps.authRateLimitStorage,
+    // Counted once for every request worker.
     ...(deps.sharedLimits.signInAddress && {
       signInAddressLimit: deps.sharedLimits.signInAddress,
     }),
@@ -157,10 +161,12 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
   })
 
   // Who may name the client. The web server's own SSR calls prove
-  // themselves with a secret that lives only in this process; a reverse
-  // proxy in front proves itself with TRUSTED_PROXY_SECRET. Addresses are
-  // never enough on their own — workflow code runs on this host too.
-  const webHopSecret = randomBytes(32).toString('hex')
+  // themselves with a secret main made and gave only to the request workers,
+  // over their IPC channels: a page rendered here may call the API on another
+  // worker, as the cluster hands out connections. A reverse proxy in front
+  // proves itself with TRUSTED_PROXY_SECRET. Addresses are never enough on
+  // their own — workflow code runs on this host too.
+  const { webHopSecret } = deps
   const externalProxy = {
     ...clientIpPolicyFromEnv(process.env),
     // Workflow code in test sessions runs on this machine and can reach both

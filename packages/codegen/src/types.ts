@@ -248,6 +248,20 @@ export interface LocalDevOptions {
    * keeping local dev consistent with the deploy path.
    */
   ir?: ArtifactIR
+  /** Told of the process group local dev starts and stops. */
+  processGroups?: ProcessGroupWatcher
+}
+
+/**
+ * Told when a host process group is started and when it is stopped: local
+ * dev and Node test sessions run detached, as their own groups, and outlive
+ * the process that started them unless someone stops them. `started` comes
+ * right after the spawn, before the process is ready, so a watcher in another
+ * process can stop a group whose start never finished.
+ */
+export interface ProcessGroupWatcher {
+  started(pid: number): void
+  stopped(pid: number): void
 }
 
 export type WorkflowStatus =

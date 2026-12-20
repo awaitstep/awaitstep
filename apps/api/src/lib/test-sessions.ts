@@ -433,12 +433,15 @@ export async function startTestSession(
 }
 
 /**
- * Writes off node sessions left behind by a previous run of this host.
+ * Writes off node sessions left behind by a previous run of the process that
+ * runs them.
  *
  * Their process ids and ports describe a process that is gone, and in a
  * container those numbers start again from the beginning — so the reaper
  * acting on them later would signal whatever holds them now. The workers
- * themselves died with the host; only the records need settling.
+ * themselves died with the host, or, when only the process that ran them
+ * died, were stopped by the one that started it again (the self-host
+ * entry's main process); only the records need settling.
  */
 export async function abandonStaleNodeSessions(db: DatabaseAdapter): Promise<number> {
   const abandoned = await db.markTestSessionRuntimeAbandoned(

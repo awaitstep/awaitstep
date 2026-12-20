@@ -121,6 +121,14 @@ export interface OAuthProviderOptions {
   fetchClientMetadata?: ClientMetadataResourceFetch
 }
 
+/** A store better-auth's limiter counts in: one request against `key`'s window, decided in one step. */
+export interface AuthRateLimitStorage {
+  consume(
+    key: string,
+    rule: { window: number; max: number },
+  ): Promise<{ allowed: boolean; retryAfter: number | null }>
+}
+
 export interface AuthOptions {
   baseURL: string
   /** Absent, no OAuth provider exists. */
@@ -169,6 +177,12 @@ export interface AuthOptions {
    * NODE_ENV, which a Worker typically does not set.
    */
   rateLimit?: boolean
+  /**
+   * Where better-auth's limiter counts. Absent, in this process's memory; an
+   * entry serving from several processes passes one they all share, or each
+   * would allow the full count on its own.
+   */
+  rateLimitStorage?: AuthRateLimitStorage
   /**
    * Why an organization may not be deleted right now (projects still in it),
    * or null. Read by the deletion hook; without it any owner may delete.
@@ -913,6 +927,7 @@ export function createAuth(options: AuthOptions) {
     // app-level limiter this replaced, and 18/min and 600/min without these.
     rateLimit: {
       enabled: options.rateLimit ?? true,
+      ...(options.rateLimitStorage && { customStorage: options.rateLimitStorage }),
       customRules: {
         '/sign-in/magic-link': { window: 60, max: 5 },
         '/organization/create': { window: 60, max: 10 },

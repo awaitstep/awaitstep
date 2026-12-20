@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { TestSessionRefusal, type TestSessionRunner } from '@awaitstep/codegen'
+import {
+  GenerateInputError,
+  TestSessionRefusal,
+  type ProcessGroupWatcher,
+  type TestSessionHandle,
+  type TestSessionTarget,
+  type GeneratedBundle,
+} from '@awaitstep/codegen'
+import type { Connection } from '@awaitstep/db'
 import {
   createTestApp,
   FakeTestSessionRunner,
@@ -9,17 +17,20 @@ import {
   TEST_PROJECT_ID,
   TEST_USER_ID,
 } from './helpers.js'
-import { inMemoryCluster, settle, type FakeWorker } from './fixtures/cluster.js'
+import { HOP_SECRET, inMemoryCluster, settle, type FakeWorker } from './fixtures/cluster.js'
 import { createIpcClient, type IpcClient } from '../entry/cluster/ipc-client.js'
 import {
+  createAuthRateLimitStorage,
+  createConnectionRefreshProxy,
   createRunnerProxy,
   createSharedLimitsProxy,
   describeRunner,
+  fetchWebHopSecret,
 } from '../entry/cluster/proxies.js'
 import {
+  processGroupReporter,
   serveBackgroundCalls,
-  trackingLocalDevHost,
-  trackingRunner,
+  watchedLocalDevHost,
 } from '../entry/cluster/background.js'
 import { workerCountFromEnv } from '../entry/serve-config.js'
 import type { LocalDevHost } from '../lib/local-dev-host.js'
@@ -66,20 +77,46 @@ function post(app: App, path: string, body?: unknown) {
   })
 }
 
+/** The fake runner, reporting its sessions' process groups as the Node runner does. */
+class ReportingRunner extends FakeTestSessionRunner {
+  watcher: ProcessGroupWatcher | null = null
+
+  override async start(bundle: GeneratedBundle, target: TestSessionTarget) {
+    const started = await super.start(bundle, target)
+    const pid = Number(started.processId)
+    if (pid) this.watcher?.started(pid)
+    return started
+  }
+
+  override async stop(handle: TestSessionHandle) {
+    await super.stop(handle)
+    const pid = Number(handle.processId)
+    if (pid) this.watcher?.stopped(pid)
+  }
+}
+
 /**
  * The self-host layout in memory: a background worker running `runner`, and
  * request workers whose clients reach it through the supervisor.
  */
-function clusterWith(runner: TestSessionRunner, options: { delayBackgroundReady?: number } = {}) {
+function clusterWith(
+  runner: ReportingRunner,
+  options: {
+    delayBackgroundReady?: number
+    refreshConnection?: (connection: Connection) => Promise<null>
+  } = {},
+) {
   const forks: string[] = []
   const clients: IpcClient[] = []
   const cluster = inMemoryCluster({
     onFork: (worker: FakeWorker) => {
       forks.push(`${worker.role} (killed so far: ${cluster.killed.length})`)
       if (worker.role === 'background') {
+        runner.watcher = processGroupReporter((message) => worker.port.send(message)).watcher
         serveBackgroundCalls(worker.port, {
-          runner: trackingRunner(runner, (message) => worker.port.send(message)),
+          runner,
           localDevHost: noLocalDev,
+          ...(options.refreshConnection && { refreshConnection: options.refreshConnection }),
         })
         const ready = () => worker.alive && worker.port.send({ type: 'ready' })
         if (options.delayBackgroundReady) setTimeout(ready, options.delayBackgroundReady)
@@ -117,11 +154,11 @@ async function startSession(app: App) {
 }
 
 describe('self-host workers', () => {
-  let runner: FakeTestSessionRunner
+  let runner: ReportingRunner
 
   beforeEach(() => {
     resetStore()
-    runner = new FakeTestSessionRunner()
+    runner = new ReportingRunner()
     runner.startResult = () => ({ processId: String(SESSION_GROUP), port: 8800 })
   })
 
@@ -277,36 +314,110 @@ describe('self-host workers', () => {
     await expect(client.call('main', 'limit.take', ['nope', 'k'])).rejects.toThrow('Unknown call')
   })
 
-  it('tracks the local dev process from its start until it stops', async () => {
-    const reports: unknown[] = []
-    const host = trackingLocalDevHost(
+  it('hands local dev the watcher, so its process is reported from the spawn on', async () => {
+    const seen: unknown[] = []
+    const watcher: ProcessGroupWatcher = { started: () => {}, stopped: () => {} }
+    const host = watchedLocalDevHost(
       {
-        start: async () => ({
-          ok: true,
-          session: {
-            workflowId: 'wf-1',
-            organizationId: 'org-1',
-            provider: 'cloudflare',
-            mode: 'canvas',
-            port: 8787,
-            url: 'http://localhost:8787',
-            pid: 777,
-            startedAt: '2026-12-20T00:00:00.000Z',
-            warnings: [],
-          },
-        }),
-        stop: async () => true,
-        stopAll: async () => {},
-      } as unknown as LocalDevHost,
-      (message) => reports.push(message),
+        start: async (input) => {
+          seen.push(input.options.processGroups)
+          return { ok: false, reason: 'busy' }
+        },
+      } as LocalDevHost,
+      watcher,
     )
-    await host.start({} as never)
-    await host.stop({ workflowId: 'wf-1', organizationId: 'org-1' })
-    await host.stopAll()
-    expect(reports).toEqual([
-      { type: 'track', pid: 777 },
-      { type: 'untrack', pid: 777 },
-    ])
+    await host.start({ options: { workflowId: 'wf-1', workflowName: 'One' } } as never)
+    expect(seen).toEqual([watcher])
+  })
+
+  it('answers a workflow error from a start as the workflow’s to fix (422), not the runner failing', async () => {
+    const cluster = clusterWith(runner)
+    cluster.supervisor.start(1)
+    await settle()
+    const app = createTestApp({
+      testSessionRunner: createRunnerProxy(cluster.clients[0]!, describeRunner(runner)),
+    })
+    await mockDb.createWorkflow({
+      id: 'wf-1',
+      projectId: TEST_PROJECT_ID,
+      createdBy: TEST_USER_ID,
+      name: 'Test',
+    })
+    expect((await post(app, '/api/workflows/wf-1/versions', { ir: stepIR })).status).toBe(201)
+    runner.failStart = new GenerateInputError('A file escapes the workspace', 'compile', {
+      path: 'lib/x.ts',
+    })
+    const res = await post(app, '/api/workflows/wf-1/test-sessions')
+    expect(res.status).toBe(422)
+    expect(await res.json()).toMatchObject({ error: 'A file escapes the workspace' })
+  })
+
+  it('gives every request worker the same web-hop secret', async () => {
+    const cluster = clusterWith(runner)
+    cluster.supervisor.start(2)
+    await settle()
+    const secrets = await Promise.all(cluster.clients.map(fetchWebHopSecret))
+    expect(secrets).toEqual([HOP_SECRET, HOP_SECRET])
+  })
+
+  it('counts better-auth’s limits once for every request worker', async () => {
+    const cluster = clusterWith(runner)
+    cluster.supervisor.start(2)
+    await settle()
+    const [first, second] = cluster.clients.map(createAuthRateLimitStorage)
+    const rule = { window: 10, max: 3 }
+    const answers = [
+      await first!.consume('203.0.113.7/sign-in/email', rule),
+      await second!.consume('203.0.113.7/sign-in/email', rule),
+      await first!.consume('203.0.113.7/sign-in/email', rule),
+      await second!.consume('203.0.113.7/sign-in/email', rule),
+    ]
+    expect(answers.map((a) => a.allowed)).toEqual([true, true, true, false])
+    expect(answers[3]!.retryAfter).toBeGreaterThan(0)
+  })
+
+  it('renews a connection’s token in the background worker for every request worker, and only when it is due', async () => {
+    const renewed: string[] = []
+    const cluster = clusterWith(runner, {
+      refreshConnection: async (connection) => {
+        renewed.push(connection.id)
+        return null
+      },
+    })
+    cluster.supervisor.start(2)
+    await settle()
+    const due = (connection: Connection) => connection.id !== 'fresh'
+    const [first, second] = cluster.clients.map((c) => createConnectionRefreshProxy(c, due))
+    await first!({ id: 'conn-1' } as Connection)
+    await second!({ id: 'conn-1' } as Connection)
+    await second!({ id: 'fresh' } as Connection)
+    expect(renewed).toEqual(['conn-1', 'conn-1'])
+  })
+
+  it('keeps a running install up when a worker fails to start again, trying with a growing wait', async () => {
+    let backgroundStarts = 0
+    const cluster = inMemoryCluster({
+      onFork: (worker) => {
+        if (worker.role === 'background' && ++backgroundStarts === 2) {
+          worker.exit(1)
+          return
+        }
+        worker.port.send({ type: 'ready' })
+      },
+    })
+    cluster.supervisor.start(1)
+    await settle()
+    expect(cluster.startedCount()).toBe(1)
+
+    cluster.live('background')[0]!.exit(null, 'SIGKILL')
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    await settle()
+    expect(cluster.exits).toEqual([])
+    expect(backgroundStarts).toBe(3)
+    expect(cluster.live('background')).toHaveLength(1)
+    expect(cluster.logs).toContain(
+      'The background worker failed to start (code 1); trying again in 0s',
+    )
   })
 })
 
