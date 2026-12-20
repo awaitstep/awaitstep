@@ -4,6 +4,67 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0-beta.0](https://github.com/awaitstep/awaitstep/compare/v2.0.0...v2.1.0-beta.0) (2026-12-20)
+
+
+### Features
+
+* agent apps manage variables and the Library over MCP (sc-628) ([#415](https://github.com/awaitstep/awaitstep/issues/415)) ([1c402c3](https://github.com/awaitstep/awaitstep/commit/1c402c3710f6507abd2eb123f18f84ed4d7a31e7))
+* agent apps manage variables without seeing values ([6138e77](https://github.com/awaitstep/awaitstep/commit/6138e77041171895a18e5e1cb334463e043e6956))
+* agent apps read and write the Library ([869ef38](https://github.com/awaitstep/awaitstep/commit/869ef381d328a25f6f8947593144644e88fa3ae5))
+* agent apps sign in over OAuth and call /api/mcp ([d1f30a8](https://github.com/awaitstep/awaitstep/commit/d1f30a89622461a6bd90f376baefd31208b5426e))
+* agent apps take down and delete workflows ([e744dd2](https://github.com/awaitstep/awaitstep/commit/e744dd224f8f8e3570c4d01f8df281ab62dd8961))
+* agent apps take down and delete workflows; only a person unlocks (sc-634) ([#416](https://github.com/awaitstep/awaitstep/issues/416)) ([9238a94](https://github.com/awaitstep/awaitstep/commit/9238a94d90b26022f8c28bfe5527ca7c01964350))
+* agent apps test workflows before deploying ([acffbd7](https://github.com/awaitstep/awaitstep/commit/acffbd7cdf18fad79891ccfbd22cca59c764144f))
+* Connected apps page in your account ([ca58c7f](https://github.com/awaitstep/awaitstep/commit/ca58c7f09aea8976580736eced6712d112b38a39))
+* consent and sign-in pages for agent apps ([f4a3e43](https://github.com/awaitstep/awaitstep/commit/f4a3e430403d31705b725524f24e2e376982067e))
+* let agent apps build, deploy and run workflows over MCP ([9cc4ca8](https://github.com/awaitstep/awaitstep/commit/9cc4ca80d35b77100b57b318b8e0e7212ae5ed11))
+* list and disconnect your own agent apps ([9157db9](https://github.com/awaitstep/awaitstep/commit/9157db9210837cce8317291bff581c761ca51343))
+* only a person unlocks a version ([86c8774](https://github.com/awaitstep/awaitstep/commit/86c877459593779658ec91cbc3db7bdbe35585c5))
+* read a test run and its logs as JSON ([09b1b4c](https://github.com/awaitstep/awaitstep/commit/09b1b4cd65002832b456b3889f2659e92e028b08))
+* record a function's own runs, and read {{inputs.name}} in node fields ([#389](https://github.com/awaitstep/awaitstep/issues/389)) ([15b8c8e](https://github.com/awaitstep/awaitstep/commit/15b8c8e6f05e58e4c2ba7f272adb4e9dd9b46acd))
+* report runs from a deployed function ([c024929](https://github.com/awaitstep/awaitstep/commit/c02492919a064a0a45b887be941798370a37dbd1))
+* take a function's reports of its own runs ([fe706de](https://github.com/awaitstep/awaitstep/commit/fe706deb701130d63af81c28861d24c4782f85a5))
+
+
+### Bug Fixes
+
+* bound the field scope check's work on crafted graphs ([f013c93](https://github.com/awaitstep/awaitstep/commit/f013c93b8d896b6048ea9037bb8e5c0b7d725b23))
+* deploy a time-zone schedule as its own UTC triggers, not an every-minute one ([e45ae22](https://github.com/awaitstep/awaitstep/commit/e45ae22a163c9de56237dd4d57a0dc13abb5bd06))
+* disable Call for a function with HTTP off ([335aa38](https://github.com/awaitstep/awaitstep/commit/335aa3897461cbee89453139eb986366e0c433ba))
+* give a time-zone schedule no trigger for a clock jump its daily triggers already fire at ([e1de686](https://github.com/awaitstep/awaitstep/commit/e1de68651fcbd5e082ec9aa4af05fc0bc64716c6))
+* hide Call Workflow's wait settings in a function ([06b3fa2](https://github.com/awaitstep/awaitstep/commit/06b3fa200f7831b89182823140d06851ca60b34a))
+* hold a field's reads to what is in scope on every path ([0299cd6](https://github.com/awaitstep/awaitstep/commit/0299cd6fb91f6e5e54467cd9acf4b6a057c83f9e))
+* hold every duration to the way the canvas writes it ([a1341ba](https://github.com/awaitstep/awaitstep/commit/a1341babfed1e187d27ff5235cbdfaf9a22c0e3b))
+* hold version locks on the account, and let unreadable accounts be taken down, removed or fixed ([865c536](https://github.com/awaitstep/awaitstep/commit/865c536d73f33a709082d8878ab25ca7b5716550))
+* import by kind, lock kind after creation, steer skills to Functions ([#388](https://github.com/awaitstep/awaitstep/issues/388)) ([7718c52](https://github.com/awaitstep/awaitstep/commit/7718c5285396a20c259949920d77a575c58069e0))
+* import workflows and functions from their own cards ([3b51ca2](https://github.com/awaitstep/awaitstep/commit/3b51ca22fefb7c588a9885c3362372f0d0b4fd2d))
+* keep a deploy's time on one line ([83c68ca](https://github.com/awaitstep/awaitstep/commit/83c68ca65d44c75e750dabae765753a19614f284))
+* let a node's fields read what it is given as {{inputs.name}} ([3a36466](https://github.com/awaitstep/awaitstep/commit/3a36466b88a797d58a30c78394f38a24bfd69431))
+* lock a workflow or function's kind after creation ([8e45b78](https://github.com/awaitstep/awaitstep/commit/8e45b78a8d56c15d1a157b303d00ec9f7f98b23a))
+* mark agent apps on the keys pages ([b723fbf](https://github.com/awaitstep/awaitstep/commit/b723fbf333ae6e973d100c019143c51ac5dafe0b))
+* read {{inputs.name}} as the generated code has it ([4cb724d](https://github.com/awaitstep/awaitstep/commit/4cb724dcbb2d10b95deb98712eb9586bff032b50))
+* read HTTP off as a call does, and keep a run's time its own ([7ec895e](https://github.com/awaitstep/awaitstep/commit/7ec895e494a572f73fa34694c0ec8bcbfc2aed24))
+* refuse a sleep duration or wait timeout Cloudflare would misread ([0dc50b0](https://github.com/awaitstep/awaitstep/commit/0dc50b0d8c8030a55f2f1f0860d559a8b7eb8209))
+* refuse an inline break or continue that reaches no loop ([fb4ba9c](https://github.com/awaitstep/awaitstep/commit/fb4ba9c0953018938293332cdfa2a25e29fe5814))
+* refuse inline steps that declare too many names, and stop generating past 25 MB ([5911cc1](https://github.com/awaitstep/awaitstep/commit/5911cc112e3dd3655b2625d71c69bbc5900d0de1))
+* reserve the names a join's function binds ([d0414f4](https://github.com/awaitstep/awaitstep/commit/d0414f472953b5c98c2d819341982d26a86731ce))
+* run steps where branches and blocks meet in the place the canvas draws them ([fa88098](https://github.com/awaitstep/awaitstep/commit/fa88098b0cb32a1bdb3208ac2e1603b17691c190))
+* show a duration a save refuses as text, and flag every duration in the editor ([343e454](https://github.com/awaitstep/awaitstep/commit/343e454693631b918473d449cb574d21afbf2b0d))
+* show a parallel on the run canvas as done once its paths settle ([be40437](https://github.com/awaitstep/awaitstep/commit/be40437c379027c549ba62478a03644a32a6f979))
+* show each time-zone schedule's Cloudflare triggers in the Schedule tab ([7b0bef7](https://github.com/awaitstep/awaitstep/commit/7b0bef7763fb7d95a19bb4c40842eb776d2d0f70))
+* show no duration for a function run that was not measured ([42f7642](https://github.com/awaitstep/awaitstep/commit/42f7642602a503ce9fdc654928985aa49a915b4b))
+* show the import dialog's error once below both file cards ([bc13570](https://github.com/awaitstep/awaitstep/commit/bc135708f5738270f9a7689afd4ffc85bbf621c9))
+* turn off Call when a function has no URL to call, and say why ([d2b4d42](https://github.com/awaitstep/awaitstep/commit/d2b4d425aef3b7ee6fe86a740a14e6e27dd979cd))
+* type the local dev request body for Hono 5 ([78b3158](https://github.com/awaitstep/awaitstep/commit/78b3158a13903224df92cd4a9245de14d1d0b362))
+* wait for a called workflow until "Give up after" passes ([518ddd2](https://github.com/awaitstep/awaitstep/commit/518ddd2989ded3d58ed81dd7f8165180d02f882e))
+* write no carry-on marker after shared nodes that always end the run ([762c95f](https://github.com/awaitstep/awaitstep/commit/762c95fc14d4fb0a2cab0843c48558ed857d9414))
+
+
+### Maintenance
+
+* turn off agent skills from @tanstack/react-router ([5e3bf31](https://github.com/awaitstep/awaitstep/commit/5e3bf3196b643eee25e636db5a51e7ef96990a7e))
+
 ## [2.0.0](https://github.com/awaitstep/awaitstep/compare/v1.4.14...v2.0.0) (2026-12-16)
 
 Built from the beta releases: [2.0.0-beta.0](https://github.com/awaitstep/awaitstep/releases/tag/v2.0.0-beta.0), [2.0.0-beta.1](https://github.com/awaitstep/awaitstep/releases/tag/v2.0.0-beta.1), [2.0.0-beta.2](https://github.com/awaitstep/awaitstep/releases/tag/v2.0.0-beta.2), [2.0.0-beta.3](https://github.com/awaitstep/awaitstep/releases/tag/v2.0.0-beta.3), [2.0.0-beta.4](https://github.com/awaitstep/awaitstep/releases/tag/v2.0.0-beta.4).
