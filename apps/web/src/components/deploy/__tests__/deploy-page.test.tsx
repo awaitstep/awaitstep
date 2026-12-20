@@ -158,7 +158,9 @@ const TWO: ItemDeployAccounts = {
 
 let live: ItemDeployLive[] = []
 
-function renderPage(props: { connectionId?: string; kind?: 'workflow' | 'script' } = {}) {
+function renderPage(
+  props: { connectionId?: string; kind?: 'workflow' | 'script'; versionLocked?: boolean } = {},
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
     <QueryClientProvider client={queryClient}>
@@ -261,6 +263,13 @@ describe('DeployPage summary', () => {
     live = [liveOn('c-ownb84d', 12, { locked: true })]
     renderPage()
     expect(await screen.findByText('The version deployed on this account is locked.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
+  })
+
+  it('won’t send a locked version, live anywhere or not', async () => {
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    renderPage({ versionLocked: true })
+    expect(await screen.findByText('This version is locked. Unlock it to deploy it.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
   })
 

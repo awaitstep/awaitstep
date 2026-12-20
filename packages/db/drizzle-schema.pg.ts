@@ -356,6 +356,9 @@ export const connections = pgTable(
     tokenExpiresAt: timestamp('token_expires_at', { mode: 'string' }),
     tokenCheckedAt: timestamp('token_checked_at', { mode: 'string' }),
     accountSuffix: text('account_suffix'),
+    // The account the credentials deploy into, as the provider names it: a version lock holds on it,
+    // through any connection to it. '' when the provider names none; null: not derived yet.
+    accountId: text('account_id'),
     authKind: text('auth_kind'),
     canDeploy: boolean('can_deploy').notNull().default(true),
     projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
@@ -367,10 +370,10 @@ export const connections = pgTable(
     index('idx_connections_created_by').on(table.createdBy),
     index('idx_connections_token_checked').on(table.tokenCheckedAt),
     index('idx_connections_project_id').on(table.projectId),
-    // Empty once every row is derived: the pass that looks for one reads nothing.
+    // Rows not derived yet, and rows whose credentials can't be read (until a write stores their facts).
     index('idx_connections_facts_missing')
       .on(table.id)
-      .where(sql`${table.authKind} is null`),
+      .where(sql`${table.authKind} is null or ${table.accountId} is null`),
   ],
 )
 

@@ -1761,6 +1761,7 @@ const mockDb: DatabaseAdapter = {
       ...connection,
       liveVersion: live.versionNumber,
       liveLocked: version?.locked === 1,
+      lockedVersion: version?.locked === 1 ? live.versionNumber : null,
     }
   },
   async getConnectionDeployedWith(named, organizationId, workflowId) {
@@ -2023,7 +2024,7 @@ const mockDb: DatabaseAdapter = {
     const stored = store.connections.get(id)
     if (!stored || stored.organizationId !== organizationId || stored.projectId) return 'missing'
     const stillDeployed = stillDeployedWorkflows((d) => d.connectionId === id)
-    if (stillDeployed > 0) return { stillDeployed }
+    if (stillDeployed > 0) return { stillDeployed, names: [], locked: false }
     store.connections.delete(id)
     return {
       deleted: {
@@ -3637,6 +3638,7 @@ const mockDb: DatabaseAdapter = {
 function storedFacts(facts?: ConnectionFacts) {
   return {
     accountSuffix: facts?.accountSuffix ?? null,
+    accountId: facts?.accountId ?? null,
     authKind: facts?.authKind ?? 'api-token',
     canDeploy: facts?.canDeploy ?? true,
   }
@@ -3645,6 +3647,7 @@ function storedFacts(facts?: ConnectionFacts) {
 function factsOf(c: Connection): ConnectionFacts {
   return {
     accountSuffix: c.accountSuffix,
+    accountId: c.accountId,
     authKind: c.authKind === 'oauth' ? 'oauth' : 'api-token',
     canDeploy: c.canDeploy,
   }

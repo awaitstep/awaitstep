@@ -266,12 +266,14 @@ export type DeployedConnection = Connection & {
 
 /**
  * A connection a take down can act on, and the version its newest successful
- * deploy there carries: its number (null with no live deploy), and whether
- * that version is locked.
+ * deploy there carries: its number (null with no live deploy). `liveLocked`: a
+ * locked version is live on its account, through it or another connection to
+ * that account; `lockedVersion` is that version's number.
  */
 export type TakedownTarget = Connection & {
   liveVersion: number | null
   liveLocked: boolean
+  lockedVersion: number | null
 }
 
 /**
@@ -285,8 +287,22 @@ export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'deployed' | 'missing
  * such row was there, or how many workflows are still deployed with it (it
  * was not deleted: its credentials are the only way to take them down).
  */
+/** A workflow an account was deleted from anyway: recorded as down, its Worker left on the account. */
+export interface LeftRunning {
+  workflowId: string
+  name: string
+  projectId: string
+  workspaceId: string | null
+  version: number | null
+  worker: string
+}
+
 export type ConnectionDeleteOutcome =
-  { deleted: DeletedConnection } | 'missing' | { stillDeployed: number }
+  /** `left`: asked to leave what ran there, each workflow recorded as down with its Worker left. */
+  | { deleted: DeletedConnection; left?: LeftRunning[] }
+  | 'missing'
+  /** `names`: the first few still deployed, by name; `locked`: a locked version is live on the account. */
+  | { stillDeployed: number; names: string[]; locked: boolean }
 
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
@@ -609,11 +625,19 @@ export interface ConnectionTokenCheck {
 export interface ConnectionFacts {
   /** The account id's last characters; null when the credentials name none. */
   accountSuffix: string | null
+  /**
+   * The whole account id; null when the credentials name none. Not secret: it tells accounts apart.
+   * Left out, the maintenance pass reads it from the credentials later.
+   */
+  accountId?: string | null
   /** An OAuth grant renews itself; an API token is pasted and expires on its own. */
   authKind: 'api-token' | 'oauth'
   /** Whether the provider reads the credentials as able to deploy at all. */
   canDeploy: boolean
 }
+
+/** The facts a list shows: the whole account id stays with the rules that compare accounts. */
+export type ListedConnectionFacts = Omit<ConnectionFacts, 'accountId'>
 
 /**
  * Called after a connection is read and its credentials decrypted, so a
@@ -715,7 +739,7 @@ export interface ConnectionListOptions {
 }
 
 /** One of the organization's own accounts; its credentials are not read. */
-export interface ConnectionAccountRow extends ConnectionFacts {
+export interface ConnectionAccountRow extends ListedConnectionFacts {
   id: string
   provider: string
   name: string
@@ -730,7 +754,7 @@ export interface ConnectionAccountRow extends ConnectionFacts {
  */
 export interface ConnectionListRow
   extends
-    ConnectionFacts,
+    ListedConnectionFacts,
     Pick<
       Connection,
       | 'id'
@@ -774,7 +798,7 @@ export interface DeployConfigLookup {
 }
 
 /** One of a project's accounts as its Connections page lists it; its credentials are not read. */
-export interface ProjectConnectionRow extends ConnectionFacts {
+export interface ProjectConnectionRow extends ListedConnectionFacts {
   id: string
   provider: string
   name: string
@@ -827,7 +851,7 @@ export interface AvailableConnectionRow {
 }
 
 /** An account Deploy offers; `chosen` marks the workspace's, else the project's, default. */
-export interface DeployTargetRow extends ConnectionFacts {
+export interface DeployTargetRow extends ListedConnectionFacts {
   id: string
   provider: string
   name: string

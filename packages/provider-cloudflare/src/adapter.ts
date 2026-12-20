@@ -572,6 +572,15 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     return canDeployWithCredentials(credentials)
   }
 
+  /**
+   * Workers are named per account: any connection naming the account id reaches the same ones. Lower
+   * case, as an id is accepted in either case and must match itself whichever was typed.
+   */
+  deployAccountOf(credentials: Record<string, string>): string | null {
+    const accountId = credentials.accountId
+    return typeof accountId === 'string' && accountId.length > 0 ? accountId.toLowerCase() : null
+  }
+
   async verifyCredentials(config: ProviderConfig): Promise<CredentialsCheckResult> {
     const { accountId, apiToken } = extractCredentials(config)
     // An OAuth access token has no verify endpoint (its health is the account it can still

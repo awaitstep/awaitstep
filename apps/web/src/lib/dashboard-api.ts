@@ -938,20 +938,26 @@ export const dashboardApi = {
   updateConnection(
     org: string,
     id: string,
-    data: { name?: string; apiToken?: string } & ApiConnectionProjects,
+    data: { name?: string; apiToken?: string; accountId?: string } & ApiConnectionProjects,
   ): Promise<ConnectionSummary> {
-    const { apiToken, ...rest } = data
+    const { apiToken, accountId, ...rest } = data
     return request(apiPath`/connections/${id}` + query({ org }), {
       method: 'PATCH',
       body: JSON.stringify({
         ...rest,
-        ...(apiToken !== undefined && { credentials: { apiToken } }),
+        ...(apiToken !== undefined && {
+          credentials: { apiToken, ...(accountId && { accountId }) },
+        }),
       }),
     })
   },
 
-  deleteConnection(org: string, id: string): Promise<{ ok: true }> {
-    return request(apiPath`/connections/${id}` + query({ org }), { method: 'DELETE' })
+  /** `leaveRunning`: delete it with workflows still deployed, recording them as down and leaving their Workers. */
+  deleteConnection(org: string, id: string, leaveRunning = false): Promise<{ ok: true }> {
+    return request(
+      apiPath`/connections/${id}` + query({ org, ...(leaveRunning && { leaveRunning: 'true' }) }),
+      { method: 'DELETE' },
+    )
   },
 
   /** Resources › Nodes' filter bar: Show counts, categories, a chosen registry. */
@@ -1066,10 +1072,11 @@ export const dashboardApi = {
     projectId: string,
     connectionId: string,
     token: string,
+    accountId?: string,
   ): Promise<unknown> {
     return request(apiPath`/projects/${projectId}/connections/${connectionId}` + query({ org }), {
       method: 'PATCH',
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, ...(accountId && { accountId }) }),
     })
   },
 

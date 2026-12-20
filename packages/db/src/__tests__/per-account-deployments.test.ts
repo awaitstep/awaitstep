@@ -384,6 +384,129 @@ describe.each([
       })
     })
 
+    // sc-641: the Worker goes by the workflow's id on whichever account, so the lock holds the account.
+    it('holds every connection to the account it runs on, and no other', async () => {
+      async function onAccount(id: string, accountId: string | null, provider = 'cloudflare') {
+        await h.adapter.createConnection({
+          id,
+          organizationId: 'org-acme',
+          createdBy: 'u-ama',
+          provider,
+          name: id,
+          credentials: '{}',
+          facts: {
+            accountSuffix: accountId?.slice(-4) ?? null,
+            accountId,
+            authKind: 'api-token',
+            canDeploy: true,
+          },
+        })
+      }
+      await h.db
+        .update(h.schema.connections)
+        .set({ accountId: 'acct-one' })
+        .where(eq(h.schema.connections.id, 'c-a'))
+      await onAccount('c-a-again', 'acct-one')
+      await onAccount('c-two', 'acct-two')
+      await onAccount('c-unknown', null)
+      await onAccount('c-other-provider', 'acct-one', 'other')
+      // c-a-again went out once before, so it is a take-down target too.
+      await deploy('d-again1', 'v-enrich-1', 'c-a-again', '2026-10-20T00:00:00.000Z')
+      await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-21T00:00:00.000Z')
+      await lock('v-enrich-2')
+
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(true)
+      expect(await liveLocked('wf-enrich', 'c-a-again')).toBe(true)
+      // The refusal names the locked version, not the one this connection last sent.
+      expect(await h.adapter.getTakedownTarget('c-a-again', 'org-acme', 'wf-enrich')).toMatchObject(
+        { liveLocked: true, liveVersion: 1, lockedVersion: 2 },
+      )
+      // The dashboard draws the same rule: Deploy and Take down refused on both connections, and the
+      // locked version to unlock listed once, on the connection it went out through.
+      const deployPage = await h.adapter.getItemDeploy('wf-enrich', null)
+      expect(
+        Object.fromEntries((deployPage?.live ?? []).map((l) => [l.accountId, l.locked])),
+      ).toEqual({ 'c-a': true, 'c-a-again': true })
+      expect(
+        (await h.adapter.listItemLiveAccounts('wf-enrich')).map((l) => [l.accountId, l.locked]),
+      ).toEqual([
+        ['c-a', true],
+        ['c-a-again', true],
+      ])
+      expect(
+        (await h.adapter.getItemRemoval('wf-enrich', { userId: 'u-ama' }))?.lockedLive.map((l) => [
+          l.accountId,
+          l.version,
+        ]),
+      ).toEqual([['c-a', 2]])
+      expect(await liveLocked('wf-enrich', 'c-two')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-unknown')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-other-provider')).toBe(false)
+      // c-b has no account id stored: it matches only itself.
+      expect(await liveLocked('wf-enrich', 'c-b')).toBe(false)
+    })
+
+    // A newer deploy through another connection to the account replaced the locked one there: the lock
+    // no longer holds what runs, on either connection.
+    it('lets a newer deploy through another connection to the account replace the locked one', async () => {
+      for (const id of ['c-a', 'c-a-again']) {
+        if (id === 'c-a-again') {
+          await h.adapter.createConnection({
+            id,
+            organizationId: 'org-acme',
+            createdBy: 'u-ama',
+            provider: 'cloudflare',
+            name: id,
+            credentials: '{}',
+          })
+        }
+        await h.db
+          .update(h.schema.connections)
+          .set({ accountId: 'acct-one' })
+          .where(eq(h.schema.connections.id, id))
+      }
+      await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-21T00:00:00.000Z')
+      await lock('v-enrich-2')
+      await deploy('d-again1', 'v-enrich-1', 'c-a-again', '2026-10-22T00:00:00.000Z')
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-a-again')).toBe(false)
+    })
+
+    // Rows from before the account id was kept, until the maintenance pass reads them (or for good, when
+    // their credentials can't be read): matched by the account's last characters, in any case.
+    it('holds by the last characters while a connection’s whole account id is not known yet', async () => {
+      await h.db
+        .update(h.schema.connections)
+        .set({ accountId: 'acct-one', accountSuffix: '-one' })
+        .where(eq(h.schema.connections.id, 'c-a'))
+      await h.db
+        .update(h.schema.connections)
+        .set({ accountId: null, accountSuffix: '-ONE' })
+        .where(eq(h.schema.connections.id, 'c-b'))
+      await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-21T00:00:00.000Z')
+      await lock('v-enrich-2')
+      expect(await liveLocked('wf-enrich', 'c-b')).toBe(true)
+      await h.db
+        .update(h.schema.connections)
+        .set({ accountSuffix: '-two' })
+        .where(eq(h.schema.connections.id, 'c-b'))
+      expect(await liveLocked('wf-enrich', 'c-b')).toBe(false)
+    })
+
+    // '' is a provider that names no account: never one account shared by every such connection.
+    it('never treats connections that name no account as one', async () => {
+      for (const id of ['c-a', 'c-b']) {
+        await h.db
+          .update(h.schema.connections)
+          .set({ accountId: '' })
+          .where(eq(h.schema.connections.id, id))
+      }
+      await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-21T00:00:00.000Z')
+      await lock('v-enrich-2')
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(true)
+      expect(await liveLocked('wf-enrich', 'c-b')).toBe(false)
+    })
+
     it('is no take-down target without a live deploy, or for another organization', async () => {
       expect(await h.adapter.getTakedownTarget('c-a', 'org-acme', 'wf-enrich')).toBeNull()
       await h.adapter.createConnection({

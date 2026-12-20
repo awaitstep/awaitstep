@@ -29,6 +29,10 @@ export type GatedCheck =
   | { ok: true; inspection: CredentialsInspection; token: ConnectionTokenCheck }
   | { ok: false; response: Response }
 
+/** Why a new token alone can't be saved on an account whose stored credentials can't be read. */
+export const UNREADABLE_NEEDS_ACCOUNT =
+  'This account’s saved credentials can’t be read. Enter its account ID with the new token.'
+
 /**
  * Asks the provider about credentials behind the SA-12 lockout — every
  * check is a token probe, whichever route makes it. A token the provider
@@ -176,10 +180,18 @@ async function recheckOne(
 
 /** Stored credentials as an object; empty when they don't parse. */
 export function parseCredentials(json: string): Record<string, string> {
+  return readCredentials(json) ?? {}
+}
+
+/**
+ * Stored credentials as an object, or null when they can't be read: saved under another encryption key,
+ * they arrive still encrypted. An empty object is readable, whatever a provider keeps in it.
+ */
+export function readCredentials(json: string): Record<string, string> | null {
   try {
     const parsed: unknown = JSON.parse(json)
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : null
   } catch {
-    return {}
+    return null
   }
 }

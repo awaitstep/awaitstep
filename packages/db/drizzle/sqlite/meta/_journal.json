@@ -477,6 +477,13 @@
       "when": 1797613418018,
       "tag": "0067_agent_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1797738390049,
+      "tag": "0068_connection_account_id",
+      "breakpoints": true
     }
   ]
 }

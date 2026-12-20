@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { DeployRunOptions } from '@awaitstep/codegen'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
+import { TAKEDOWN_FAILED, UNREADABLE_CREDENTIALS } from '../routes/deploy.js'
 import {
   createTestApp,
   mockDb,
@@ -22,7 +23,8 @@ const outcome = {
   success: true,
   throws: false,
   uploads: false,
-  destroys: true,
+  /** `throws`: the provider call itself fails, e.g. the network. */
+  destroys: true as boolean | 'throws',
   detached: [] as string[],
 }
 /** The Workers a destroy was asked to delete. */
@@ -63,6 +65,9 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
           if (property === 'destroy') {
             return (name: string) => {
               destroyed.push(name)
+              if (outcome.destroys === 'throws') {
+                return Promise.reject(new Error('connect failed in /srv/build/acct-123'))
+              }
               return Promise.resolve(
                 outcome.destroys ? { success: true } : { success: false, error: 'Forbidden' },
               )
@@ -444,6 +449,66 @@ describe('deploys in the audit log', () => {
         'Production · Left awaitstep-wf-1 on the account · The account answered: Forbidden · Dashboard',
       ],
     ])
+  })
+
+  // sc-647: credentials saved under another encryption key can't be read. The take down crashed before
+  // "remove it here" was looked at, the account couldn't be deleted while deployed, and its token
+  // couldn't be replaced: nothing short of deleting the workflow got out.
+  it('never asks the provider with credentials it can’t read, and records the deploy as down when asked to forget it', async () => {
+    await mockDb.createConnection({
+      id: 'conn-old',
+      organizationId: TEST_ORG_ID,
+      createdBy: TEST_USER_ID,
+      provider: 'cloudflare',
+      name: 'Old account',
+      credentials: 'v1:sealed-under-another-key',
+    })
+    await mockDb.createDeployment({
+      id: 'dep-old',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-old',
+      serviceName: 'svc',
+      status: 'success',
+    })
+    const refused = await post(app, '/takedown', { connectionId: 'conn-old' })
+    expect(refused.status).toBe(422)
+    expect(await refused.json()).toEqual({ success: false, error: UNREADABLE_CREDENTIALS })
+    expect((await mockDb.listLiveDeployments('wf-1')).map((l) => l.id)).toEqual(['conn-old'])
+
+    const forgotten = await post(app, '/takedown', { connectionId: 'conn-old', forget: true })
+    expect(forgotten.status).toBe(200)
+    expect(await forgotten.json()).toEqual({ success: true, left: true })
+    expect(destroyed).toEqual([])
+    expect(await mockDb.listLiveDeployments('wf-1')).toEqual([])
+    expect(recordedAuditEvents().map((e) => [e.event, e.detail])).toEqual([
+      [
+        'workflow.takedown.forgotten',
+        'Old account · Left awaitstep-wf-1 on the account · Its saved credentials couldn’t be read · Dashboard',
+      ],
+    ])
+  })
+
+  it('answers a take down whose provider call threw without its message, and records it when asked to forget it', async () => {
+    await mockDb.createDeployment({
+      id: 'dep-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      serviceName: 'svc',
+      status: 'success',
+    })
+    outcome.destroys = 'throws'
+    const refused = await post(app, '/takedown', { connectionId: 'conn-1' })
+    expect(refused.status).toBe(500)
+    expect(await refused.json()).toEqual({ success: false, error: TAKEDOWN_FAILED })
+    expect((await mockDb.listLiveDeployments('wf-1')).map((l) => l.id)).toEqual(['conn-1'])
+
+    const forgotten = await post(app, '/takedown', { connectionId: 'conn-1', forget: true })
+    expect(await forgotten.json()).toEqual({ success: true, left: true })
+    expect(await mockDb.listLiveDeployments('wf-1')).toEqual([])
   })
 
   it('refuses a project member who asks to forget a deployment', async () => {

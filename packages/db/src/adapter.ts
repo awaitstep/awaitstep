@@ -1077,14 +1077,16 @@ export interface DatabaseAdapter
    * Deletes one of the organization's own connections unless a workflow is
    * still deployed with it (checked in the statement), and hands back what it
    * held (credentials decrypted, to withdraw its grant). Refused: how many
-   * workflows; `missing` when no such row was there. `clearNotices` are
-   * group-key prefixes of its notifications, deleted in the same unit once
-   * the row is gone.
+   * workflows and the first few names; `missing` when no such row was there.
+   * `clearNotices` are group-key prefixes of its notifications, deleted in the
+   * same unit once the row is gone. `leaveRunning`: its live deploys are
+   * recorded as taken down in the same unit first (never while one is on its
+   * way), and `left` names the Workers left on the account.
    */
   deleteConnection(
     id: string,
     organizationId: string,
-    options?: { clearNotices?: string[] },
+    options?: { clearNotices?: string[]; leaveRunning?: { takenDownBy: string | null } },
   ): Promise<ConnectionDeleteOutcome>
   /**
    * How many workflows are still deployed with the account; null when it is gone. For saying why a write

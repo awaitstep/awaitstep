@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { presetPermissions, STILL_DEPLOYED_REASONS, type ConnectionSummary } from '@awaitstep/ir'
 import { CONNECTION_NOT_SERVING, prepareDeploy } from '../lib/deploy-prepare.js'
-import { recheckConnectionTokens } from '../lib/connection-token.js'
+import { recheckConnectionTokens, UNREADABLE_NEEDS_ACCOUNT } from '../lib/connection-token.js'
 import { deriveConnectionFacts } from '../lib/connection-facts-pass.js'
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { runMaintenance } from '../lib/maintenance.js'
@@ -202,6 +202,33 @@ describe('connections on the API', () => {
       expect(await deriveConnectionFacts(h.adapter)).toBe(0)
     })
 
+    // sc-641: the whole account id came after the other facts; rows that have them are read again for it.
+    it('derives the whole account id for accounts stored with only its last characters', async () => {
+      const at = { createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }
+      await h.db.insert(h.schema.connections).values({
+        id: 'c-2-suffix-only',
+        organizationId: 'org-acme',
+        createdBy: 'u-ama',
+        provider: 'cloudflare',
+        name: 'Suffix only',
+        credentials: JSON.stringify({ accountId: ACCOUNT, apiToken: 'token' }),
+        accountSuffix: ACCOUNT.slice(-4),
+        authKind: 'api-token',
+        ...at,
+      })
+      const accountId = async () =>
+        (
+          await h.db
+            .select({ accountId: h.schema.connections.accountId })
+            .from(h.schema.connections)
+            .where(eq(h.schema.connections.id, 'c-2-suffix-only'))
+        )[0]?.accountId
+      expect(await accountId()).toBeNull()
+      expect(await deriveConnectionFacts(h.adapter)).toBe(1)
+      expect(await accountId()).toBe(ACCOUNT)
+      expect(await deriveConnectionFacts(h.adapter)).toBe(0)
+    })
+
     it('allows ten token replacements a minute per person, as creates', async () => {
       const { id } = await connected()
       for (let i = 0; i < 9; i++) {
@@ -292,7 +319,7 @@ describe('connections on the API', () => {
       })
       const refused = await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })
       expect(refused.status).toBe(409)
-      expect((await refused.json()).error).toBe(STILL_DEPLOYED_REASONS.account(1))
+      expect((await refused.json()).error).toBe(STILL_DEPLOYED_REASONS.account(1, ['In sales']))
       expect(await list()).toHaveLength(1)
 
       await h.adapter.takeDownDeploymentsOnConnection(
@@ -304,6 +331,142 @@ describe('connections on the API', () => {
       const gone = await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })
       expect(gone.status).toBe(200)
       expect(await list()).toEqual([])
+    })
+
+    // sc-647: an account whose token can't be fixed held its workflows, and they held it: nothing but
+    // deleting the workflows got out. Deleting anyway records them as down and leaves their Workers.
+    it('names what is still deployed, and deletes anyway for a person who asks, recording it as down', async () => {
+      const { id } = await connected()
+      await h.db.insert(h.schema.deployments).values({
+        id: 'd-sales',
+        workflowId: 'wf-sales',
+        connectionId: id,
+        serviceName: 'awaitstep-wf-sales',
+        status: 'success',
+        createdAt: '2026-10-21T00:00:00.000Z',
+      })
+      const refused = await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })
+      expect(refused.status).toBe(409)
+      expect((await refused.json()).error).toBe(STILL_DEPLOYED_REASONS.account(1, ['In sales']))
+
+      const asKey = await h.seed.key(
+        'k-org',
+        'u-ama',
+        { level: 'organization' },
+        presetPermissions('organization', 'full'),
+      )
+      const byKey = await h.app.request(`/api/connections/${id}?leaveRunning=true`, {
+        ...asKey,
+        method: 'DELETE',
+      })
+      expect(byKey.status).toBe(403)
+      expect(await list()).toHaveLength(1)
+
+      const gone = await call('u-ama', `/connections/${id}?org=acme&leaveRunning=true`, {
+        method: 'DELETE',
+      })
+      expect(gone.status).toBe(200)
+      expect(await list()).toEqual([])
+      const [row] = await h.db
+        .select({ status: h.schema.deployments.status, by: h.schema.deployments.takenDownBy })
+        .from(h.schema.deployments)
+        .where(eq(h.schema.deployments.id, 'd-sales'))
+      expect(row).toEqual({ status: 'taken_down', by: 'u-ama' })
+      const events = (await (await call('u-ama', '/audit-events?org=acme')).json()).data as {
+        event: string
+        detail: string
+      }[]
+      expect(events.find((e) => e.event === 'connection.delete')?.detail).toBe(
+        'Left awaitstep-wf-sales on the account · Dashboard',
+      )
+      // The workflow's own log says so too, as Remove here does.
+      expect(events.find((e) => e.event === 'workflow.takedown.forgotten')).toMatchObject({
+        target: expect.stringContaining('In sales'),
+        detail:
+          'Acme production · Left awaitstep-wf-sales on the account · Its account was deleted · Dashboard',
+      })
+    })
+
+    it('won’t delete anyway past a locked live version, and offers it only to a person', async () => {
+      const { id } = await connected()
+      await h.db.insert(h.schema.workflowVersions).values({
+        id: 'v-sales-1',
+        workflowId: 'wf-sales',
+        version: 1,
+        ir: '{}',
+        createdAt: '2026-10-20T00:00:00.000Z',
+      })
+      await h.db.insert(h.schema.deployments).values({
+        id: 'd-sales',
+        workflowId: 'wf-sales',
+        versionId: 'v-sales-1',
+        connectionId: id,
+        serviceName: 'svc',
+        status: 'success',
+        createdAt: '2026-10-21T00:00:00.000Z',
+      })
+      const asKey = await h.seed.key(
+        'k-org',
+        'u-ama',
+        { level: 'organization' },
+        presetPermissions('organization', 'full'),
+      )
+      const byKey = await h.app.request(`/api/connections/${id}`, { ...asKey, method: 'DELETE' })
+      // An organization key reads no workflow: it is told how many, not which.
+      expect(byKey.status).toBe(409)
+      expect(await byKey.json()).toEqual({ error: STILL_DEPLOYED_REASONS.account(1, [], false) })
+      const byPerson = await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })
+      expect(await byPerson.json()).toMatchObject({ field: 'leaveRunning' })
+
+      await h.db.update(h.schema.workflowVersions).set({ locked: 1 })
+      const locked = await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })
+      expect(await locked.json()).toEqual({
+        error: STILL_DEPLOYED_REASONS.account(1, ['In sales'], false),
+      })
+      const anyway = await call('u-ama', `/connections/${id}?org=acme&leaveRunning=true`, {
+        method: 'DELETE',
+      })
+      expect(anyway.status).toBe(409)
+      expect((await anyway.json()).error).toBe(STILL_DEPLOYED_REASONS.accountLocked)
+      expect(await list()).toHaveLength(1)
+    })
+
+    // A deploy on its way ends live: recording the account's rows as down now would leave it running unseen.
+    it('won’t delete anyway while a deploy is on its way there', async () => {
+      const { id } = await connected()
+      await h.db.insert(h.schema.deployments).values([
+        {
+          id: 'd-live',
+          workflowId: 'wf-sales',
+          connectionId: id,
+          serviceName: 'svc',
+          status: 'success',
+          createdAt: '2026-10-21T00:00:00.000Z',
+        },
+        {
+          id: 'd-going',
+          workflowId: 'wf-sales',
+          connectionId: id,
+          serviceName: 'svc',
+          status: 'deploying',
+          startedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      ])
+      const refused = await call('u-ama', `/connections/${id}?org=acme&leaveRunning=true`, {
+        method: 'DELETE',
+      })
+      expect(refused.status).toBe(409)
+      expect(await list()).toHaveLength(1)
+      const rows = await h.db
+        .select({ id: h.schema.deployments.id, status: h.schema.deployments.status })
+        .from(h.schema.deployments)
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { id: 'd-live', status: 'success' },
+          { id: 'd-going', status: 'deploying' },
+        ]),
+      )
     })
 
     // Pointed at another account, a takedown looked for the Worker there, found none, and said it was gone.
@@ -449,6 +612,68 @@ describe('connections on the API', () => {
       expect(JSON.parse(stored!.credentials)).toEqual({ accountId: ACCOUNT, apiToken: 'tok-2' })
     })
 
+    describe('on an account whose saved credentials can’t be read (sc-647)', () => {
+      const OTHER = 'b'.repeat(32)
+
+      async function sealed(facts: { accountId: string | null; accountSuffix: string | null }) {
+        const { id } = await connected()
+        await h.db
+          .update(h.schema.connections)
+          .set({ credentials: 'v1:sealed-under-another-key', ...facts })
+          .where(eq(h.schema.connections.id, id))
+        return id
+      }
+      const deployedWith = (id: string) =>
+        h.db.insert(h.schema.deployments).values({
+          id: 'd-sales',
+          workflowId: 'wf-sales',
+          connectionId: id,
+          serviceName: 'svc',
+          status: 'success',
+          createdAt: '2026-10-21T00:00:00.000Z',
+        })
+      const replace = (id: string, credentials: Record<string, string>) =>
+        send('u-ama', `/connections/${id}?org=acme`, { credentials }, 'PATCH')
+
+      it('asks for the account with the new token, then stores both', async () => {
+        const id = await sealed({ accountId: null, accountSuffix: null })
+        const asked = await replace(id, { apiToken: 'tok-2' })
+        expect(asked.status).toBe(400)
+        expect(await asked.json()).toEqual({ error: UNREADABLE_NEEDS_ACCOUNT, field: 'accountId' })
+
+        expect((await replace(id, { apiToken: 'tok-2', accountId: ACCOUNT })).status).toBe(200)
+        const stored = await h.adapter.getProviderConnectionById(id)
+        expect(JSON.parse(stored!.credentials)).toEqual({ accountId: ACCOUNT, apiToken: 'tok-2' })
+      })
+
+      it.each([
+        ['the kept account id', { accountId: ACCOUNT, accountSuffix: 'aaaa' }],
+        ['its last characters', { accountId: null, accountSuffix: 'aaaa' }],
+      ])(
+        'fixes a deployed account’s token when the account matches %s, and refuses another account',
+        async (_, facts) => {
+          const id = await sealed(facts)
+          await deployedWith(id)
+          answer = { status: 'active', accounts: [...ACME, { id: OTHER, name: 'Other' }] }
+          const moved = await replace(id, { apiToken: 'tok-2', accountId: OTHER })
+          expect(moved.status).toBe(409)
+          expect((await moved.json()).error).toBe(STILL_DEPLOYED_REASONS.accountChange(1))
+
+          expect((await replace(id, { apiToken: 'tok-2', accountId: ACCOUNT })).status).toBe(200)
+        },
+      )
+
+      it('refuses any account while deployed when nothing says which one it was', async () => {
+        const id = await sealed({ accountId: null, accountSuffix: null })
+        await deployedWith(id)
+        const refused = await replace(id, { apiToken: 'tok-2', accountId: ACCOUNT })
+        expect(refused.status).toBe(409)
+        expect((await refused.json()).error).toBe(STILL_DEPLOYED_REASONS.accountUnknown(1))
+        const stored = await h.adapter.getProviderConnectionById(id)
+        expect(stored!.credentials).toBe('v1:sealed-under-another-key')
+      })
+    })
+
     it('refuses an edit that would turn a pasted token into an OAuth grant', async () => {
       const { id } = await connected()
       const res = await send(
@@ -573,6 +798,43 @@ describe('connections on the API', () => {
         connectionId: id,
       })
       expect(prepared).toEqual({ error: CONNECTION_NOT_SERVING, status: 403 })
+    })
+
+    // sc-641: a second connection to the same account reached the locked live version's Worker.
+    it('refuses a deploy through another connection to the account a locked version is live on', async () => {
+      const first = await connected({ name: 'First' })
+      const second = await connected({ name: 'Second' })
+      const s = h.schema
+      await h.db.insert(s.workflowVersions).values({
+        id: 'v-sales-1',
+        workflowId: 'wf-sales',
+        version: 1,
+        ir: '{}',
+        locked: 1,
+        createdAt: '2026-10-20T00:00:00.000Z',
+      })
+      await h.db.insert(s.deployments).values({
+        id: 'd-sales',
+        workflowId: 'wf-sales',
+        versionId: 'v-sales-1',
+        connectionId: first.id,
+        serviceName: 'svc',
+        status: 'success',
+        createdAt: '2026-10-21T00:00:00.000Z',
+      })
+      const workflow = (await h.adapter.getWorkflowById('wf-sales'))!
+      const prepared = await prepareDeploy({
+        db: h.adapter,
+        workflow,
+        organizationId: 'org-acme',
+        projectId: 'p-101',
+        connectionId: second.id,
+      })
+      expect(prepared).toEqual({
+        error:
+          'The version deployed on this account is locked — unlock it in the dashboard before deploying',
+        status: 400,
+      })
     })
 
     it('triggers only through a connection the workflow was deployed with', async () => {

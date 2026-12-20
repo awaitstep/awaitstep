@@ -18,7 +18,7 @@ export const listDeployTargets = defineTool({
 export const takeDownWorkflow = defineTool({
   name: 'take_down_workflow',
   description:
-    'Take the workflow down from one account (connectionId from list_deploy_targets, where it is live): its Worker is removed there and runs stop. It stays deployed on other accounts. Refused while the version live there is locked; only a person can unlock it, in the dashboard. An HTTP 500 is the provider’s error: the Worker is still live there. Ask the person first.',
+    'Take the workflow down from one account (connectionId from list_deploy_targets, where it is live): its Worker is removed there and runs stop. It stays deployed on other accounts. Refused while the version live there is locked; only a person can unlock it, in the dashboard. An HTTP 500 is the provider’s error: the Worker is still live there. An HTTP 422 means the account’s saved credentials can’t be read: the person adds its token again, or removes the deployment in the dashboard. Ask the person first.',
   input: {
     id: workflowId,
     ...placeInput,

@@ -2960,6 +2960,12 @@ taken down anyway, answered `200` `{ "success": true, "left": true }` and audite
 left on the account, to delete in Cloudflare. `forget` is for project admins signed in to the dashboard:
 anyone else, and every API key, is answered `403`.
 
+When the account's saved credentials can't be read (saved under another encryption key), Cloudflare is
+never asked: the answer is `422` `{ "success": false, "error": "This account’s saved credentials can’t be
+read. Add its token again, or remove the deployment here." }`, and `forget` records it as above, audited
+with "Its saved credentials couldn’t be read". A take down whose call to Cloudflare fails outright answers
+`500` `{ "success": false, "error": "The take down failed unexpectedly. Try again." }`.
+
 Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it in the dashboard before taking it down." }`
 when the version live on that connection is locked, before the worker is touched. Other
 connections are unaffected. The refusal is recorded in the audit log as `workflow.takedown.blocked`.
@@ -3449,20 +3455,45 @@ accepted, unless the connection was written while the token was being checked
 (a reconnect, say): `409` "Something changed meanwhile. Reload and try again",
 and nothing changed.
 
+When the stored credentials can't be read (saved under another encryption
+key), a new token comes with its account: `{ "credentials": { "apiToken": "…",
+"accountId": "…" } }`. A token alone answers `400` `{ "error": "This account’s
+saved credentials can’t be read. Enter its account ID with the new token.",
+"field": "accountId" }`. While something is still deployed with it, the account
+ID is checked against the one kept beside the credentials (or its last
+characters): another answers `409` as above, and when nothing says which
+account it was, any answers `409` ("… its saved account can’t be read, so a new
+account ID can’t be checked against it."). `PATCH
+/projects/:id/connections/:connectionId` answers the same way.
+
 ### `DELETE /connections/:id`
 
 Delete a connection. Deployments and runs made with it keep their history.
 Refused with `409` and nothing deleted while a workflow or function is still
 deployed with it ("3 workflows or functions on this account are still
-deployed. Take them down first, …"): its credentials are the only way to take
-those Workers down. A Cloudflare sign-in is withdrawn only once the
+deployed (Billing, Leads, Sync), or delete the account anyway and remove their
+workers in Cloudflare."), naming up to three to a person (an API key is told how many): its credentials are the only way
+to take those Workers down. A Cloudflare sign-in is withdrawn only once the
 connection is deleted.
+
+`?leaveRunning=true` deletes it anyway: in one unit its live deployments
+are recorded as taken down (by the person who asked) and the connection is
+deleted, leaving their Workers on the account to delete in Cloudflare. Audited
+as `connection.delete` with "Left … on the account", and in each workflow's
+project as `workflow.takedown.forgotten` ("Its account was deleted"). Still refused with `409`
+while a deploy is on its way there ("A deploy to this account is still on its
+way…") or a locked version is live on the account ("A locked version is live on
+this account. Unlock it before deleting the account anyway."). It is for people
+signed in to the dashboard: an API key is answered `403`, and its `409` doesn't
+offer it. A refusal that a person can override carries `"field":
+"leaveRunning"`.
 
 **Permission:** `connections:delete` — organization owners and admins
 
-| Param | In   | Required | Description   |
-| ----- | ---- | -------- | ------------- |
-| `id`  | path | yes      | Connection ID |
+| Param          | In    | Required | Description                                                          |
+| -------------- | ----- | -------- | -------------------------------------------------------------------- |
+| `id`           | path  | yes      | Connection ID                                                        |
+| `leaveRunning` | query | no       | `true`: delete even with workflows deployed (dashboard sign-in only) |
 
 ## Project connections
 

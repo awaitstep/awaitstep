@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { KeyRound, Lock, Pencil, Plus } from 'lucide-react'
+import { Lock, Pencil, Plus } from 'lucide-react'
 import {
   useOrgAccountCards,
   useRemoveConnection,
@@ -21,6 +21,8 @@ import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
 import { AddAccountDialog } from './add-account-dialog'
 import { ConnectionCard } from './parts/connection-card'
 import { TextFieldDialog } from './text-field-dialog'
+import { ReplaceTokenDialog, type ReplacedToken } from '../connections/replace-token-dialog'
+import { ApiError } from '../../lib/api-client'
 import { useOrgScope } from './use-org-scope'
 
 type Overlay = { kind: 'rename' | 'token' | 'remove'; connection: Connection } | null
@@ -114,10 +116,10 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
     )
   }
 
-  function handleReplace(token: string) {
+  function handleReplace(value: ReplacedToken) {
     if (overlay?.kind !== 'token') return
     replace.mutate(
-      { connectionId: overlay.connection.id, token },
+      { connectionId: overlay.connection.id, ...value },
       { onSuccess: handleCloseOverlay },
     )
   }
@@ -128,7 +130,11 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
 
   function handleRemove() {
     if (overlay?.kind !== 'remove') return
-    remove.mutate(overlay.connection.id, { onSuccess: handleCloseOverlay })
+    // Refused because workflows are still deployed there: confirming again deletes it anyway.
+    remove.mutate(
+      { connectionId: overlay.connection.id, leaveRunning: stillDeployed },
+      { onSuccess: handleCloseOverlay },
+    )
   }
 
   function handleRetry() {
@@ -184,6 +190,8 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
     )
   }
 
+  // The server offers deleting it anyway only to a person, and never past a locked version.
+  const stillDeployed = remove.error instanceof ApiError && remove.error.field === 'leaveRunning'
   const removeBody =
     overlay?.kind === 'remove' &&
     (remove.error?.message ??
@@ -229,21 +237,11 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
         />
       )}
       {overlay?.kind === 'token' && (
-        <TextFieldDialog
-          title={`Replace the token for ${overlay.connection.name}`}
+        <ReplaceTokenDialog
+          name={overlay.connection.name}
           description="Paste a new token for this account. It replaces the old one."
-          leading={
-            <Tile tone="warn" size="lg">
-              <KeyRound />
-            </Tile>
-          }
-          label="API token"
-          hint="Encrypted when saved. You won’t see it again."
-          submitLabel="Replace token"
-          error={replace.error?.message}
+          error={replace.error}
           pending={replace.isPending}
-          monospace
-          type="password"
           onSubmit={handleReplace}
           onClose={handleCloseOverlay}
         />
@@ -254,7 +252,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
           onOpenChange={handleRemoveOpenChange}
           title={`Remove ${overlay.connection.name}?`}
           description={removeBody}
-          confirmLabel="Remove connection"
+          confirmLabel={stillDeployed ? 'Delete anyway' : 'Remove connection'}
           onConfirm={handleRemove}
           loading={remove.isPending}
         />

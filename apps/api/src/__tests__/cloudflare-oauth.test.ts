@@ -492,6 +492,61 @@ describe('Cloudflare OAuth routes', () => {
     )
   })
 
+  // sc-647: credentials that can't be read name no account, so any authorized account was taken, and the
+  // Workers still deployed there were left for take downs to look for elsewhere. The start refuses such a
+  // row (it reads as a pasted token); this is the callback's own check, for one sealed meanwhile.
+  it('won’t reconnect a deployed connection whose saved account can’t be told', async () => {
+    stubCloudflare()
+    const update = vi.spyOn(mockDb, 'updateConnection')
+    await mockDb.createConnection({
+      id: 'c-reconnect',
+      organizationId: TEST_ORG_ID,
+      createdBy: TEST_USER_ID,
+      provider: 'cloudflare',
+      credentials: JSON.stringify({
+        authKind: 'oauth',
+        accountId: 'acct-1',
+        apiToken: 'old-access',
+        refreshToken: 'old-refresh',
+      }),
+      name: 'Acme',
+      token: { status: 'active', expiresAt: null, checkedAt: new Date().toISOString() },
+    })
+    await mockDb.createWorkflow({
+      id: 'wf-1',
+      projectId: TEST_PROJECT_ID,
+      createdBy: TEST_USER_ID,
+      name: 'Sync',
+    })
+    await mockDb.createDeployment({
+      id: 'dep-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'c-reconnect',
+      serviceName: 'svc',
+      status: 'success',
+    })
+    const location = await postStart(app, `org=${TEST_ORG_SLUG}&connection=c-reconnect`)
+    const state = new URL(((await location.json()) as { url: string }).url).searchParams.get(
+      'state',
+    )!
+    patchStoredConnection('c-reconnect', { credentials: 'v1:sealed-under-another-key' })
+    const res = await app.request(
+      `/api/oauth/cloudflare/callback?code=code-1&state=${encodeURIComponent(state)}`,
+    )
+    const back = new URL(res.headers.get('location')!)
+    expect(back.searchParams.get('oauth')).toBe('error')
+    expect(back.searchParams.get('reason')).toBe('save')
+    expect(update).toHaveBeenCalledWith(
+      'c-reconnect',
+      expect.objectContaining({ unlessDeployed: true }),
+    )
+    expect((await mockDb.getProviderConnectionById('c-reconnect'))!.credentials).toBe(
+      'v1:sealed-under-another-key',
+    )
+  })
+
   it('saves nothing over a connection that changed while the person was signing in', async () => {
     const fetchMock = stubCloudflare()
     await mockDb.createConnection({
@@ -566,6 +621,7 @@ describe('Cloudflare OAuth routes', () => {
       tokenExpiresAt: null,
       tokenCheckedAt: new Date().toISOString(),
       accountSuffix: 'ct-1',
+      accountId: 'acct-1',
       authKind: 'oauth',
       canDeploy: true,
       createdAt: new Date().toISOString(),
@@ -747,6 +803,7 @@ describe('Cloudflare OAuth routes', () => {
       tokenExpiresAt: null,
       tokenCheckedAt: null,
       accountSuffix: 'ct-1',
+      accountId: 'acct-1',
       authKind: 'oauth',
       canDeploy: true,
       createdAt: new Date().toISOString(),

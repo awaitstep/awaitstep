@@ -56,8 +56,10 @@ describe('connectionFacts', () => {
     expect(connectionFacts(provider, stored(credentials)).canDeploy).toBe(expected)
   })
 
-  it('names the account by its last four characters and how it was granted, never the token', () => {
+  // The whole id is kept for the lock rule (one account, any connection to it); lists show the suffix only.
+  it('keeps the account id and its last four characters and how it was granted, never the token', () => {
     expect(connectionFacts('cloudflare', stored({}))).toEqual({
+      accountId: 'a'.repeat(28) + 'f00d',
       accountSuffix: 'f00d',
       authKind: 'api-token',
       canDeploy: true,
@@ -65,8 +67,16 @@ describe('connectionFacts', () => {
     expect(connectionFacts('cloudflare', stored({ authKind: 'oauth' })).authKind).toBe('oauth')
   })
 
+  // Cloudflare takes an account id in either case: two connections to one account match whichever was typed.
+  it('keeps the account id in lower case', () => {
+    expect(connectionFacts('cloudflare', stored({ accountId: 'A'.repeat(32) })).accountId).toBe(
+      'a'.repeat(32),
+    )
+  })
+
   it('names no account for credentials that could not be read', () => {
     expect(connectionFacts('cloudflare', {})).toEqual({
+      accountId: null,
       accountSuffix: null,
       authKind: 'api-token',
       canDeploy: true,

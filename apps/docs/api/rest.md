@@ -319,7 +319,7 @@ Ask a running deploy to stop. No body. Answers `202` `{ "status": "cancelling" }
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/takedown</span> <span class="api-scope">workflows:deploy</span>
 
-Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: a person unlocks it in the dashboard. Other accounts are not affected.
+Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: a person unlocks it in the dashboard. `422` when the account's saved credentials can't be read: add its token again, or remove the deployment in the dashboard. Other accounts are not affected.
 
 ---
 
@@ -579,11 +579,11 @@ Answers `{ "valid": true, "accounts": [{ "id", "name" }], "expiresAt": "…" }`.
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/connections/:id</span> <span class="api-scope">connections:write</span>
 
-Change `name`, `allProjects` or `projectIds`, or replace `credentials` (checked with Cloudflare first; `{ "apiToken" }` alone keeps the account).
+Change `name`, `allProjects` or `projectIds`, or replace `credentials` (checked with Cloudflare first; `{ "apiToken" }` alone keeps the account). When the saved credentials can't be read, send `accountId` with the new token: a token alone answers `400` naming the `accountId` field.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/connections/:id</span> <span class="api-scope">connections:delete</span>
 
-Delete a connection.
+Delete a connection. `409` while a workflow or function is still deployed with it (an API key is told how many, a person up to three by name): take them down first. A person in the dashboard can delete it anyway, leaving their Workers on the account; an API key can't.
 
 ### Project connections
 

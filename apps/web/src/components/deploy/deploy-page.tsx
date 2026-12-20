@@ -42,6 +42,8 @@ interface DeployPageProps {
   versionId?: string
   /** The number of the version this deploy sends, when known. */
   version?: number
+  /** The version this deploy sends is locked: nothing deploys it until it is unlocked. */
+  versionLocked?: boolean
   /** What each account runs; undefined while it loads. */
   live: ItemDeployLive[] | undefined
   /** The account to start on (Roll back on one account's row), when it is one offered. */
@@ -50,6 +52,7 @@ interface DeployPageProps {
 }
 
 const LOCKED_HERE = 'The version deployed on this account is locked.'
+const VERSION_LOCKED = 'This version is locked. Unlock it to deploy it.'
 const NO_SETTINGS: DeploymentConfigUiSchema = { groups: [] }
 
 /**
@@ -60,6 +63,7 @@ export function DeployPage({
   workflowId,
   versionId,
   version,
+  versionLocked = false,
   live: liveOnAccounts,
   connectionId: linkedConnectionId,
   kind,
@@ -254,7 +258,9 @@ export function DeployPage({
   else if (stream.state === 'cancelled') outcome = 'cancelled'
   else if (stream.state === 'error') outcome = stream.failure === 'connection' ? 'lost' : 'error'
   const verb = kind === 'script' ? 'Publish' : 'Deploy'
-  const blockedReason = live?.locked ? LOCKED_HERE : undefined
+  let blockedReason: string | undefined
+  if (versionLocked) blockedReason = VERSION_LOCKED
+  else if (live?.locked) blockedReason = LOCKED_HERE
   const provider = providerLabel(capabilities, selected?.provider ?? 'cloudflare')
 
   return (

@@ -114,9 +114,10 @@ export async function prepareDeploy(
   }
   const connection = found.connection
 
-  // Version lock check. The row is handed to the prepare below rather than
-  // read twice — the lock and the IR are two questions about one row.
-  const version = input.versionId ? (asked ?? undefined) : undefined
+  // Version lock check: on the version that goes out, named or (none named)
+  // the workflow's current one. The row is handed to the prepare below rather
+  // than read twice — the lock and the IR are two questions about one row.
+  const version = asked ?? undefined
   // Another workflow's version is not found (the read is held to this
   // workflow), before anything is said about its lock.
   if (input.versionId && !version) {
@@ -129,9 +130,8 @@ export async function prepareDeploy(
   // The raw IR is the only place a v2 workflow's `trigger.cron` still lives;
   // it was removed from the current schema with no deployment-config row to
   // hold it. Seed it once, while loading an old version for deploy.
-  const rawVersion = asked ?? undefined
   // The schedules come from the workflow's Trigger node, not the stored settings.
-  const schedules = triggerSchedulesFromIr(rawVersion?.ir)
+  const schedules = triggerSchedulesFromIr(version?.ir)
 
   // Initial adapter for config schema validation (no installed-node templates yet)
   const initialAdapter = resolveProvider(connection.provider, {
@@ -170,10 +170,10 @@ export async function prepareDeploy(
   // while the deploy is on its way and, once it is live, is the workflow's only one on that account, so what
   // an earlier deploy was given stops with that deploy. No secret: the token is this API's signature over it.
   const deploymentId = nanoid()
-  const reportKey = reports && rawVersion ? deploymentId : undefined
+  const reportKey = reports && version ? deploymentId : undefined
   // What its picked call targets are live as on this account waits on nothing the prepare does: their
   // ids are in the version read above. Read beside it.
-  const storedIr = rawVersion ? storedDocument(rawVersion.ir) : null
+  const storedIr = version ? storedDocument(version.ir) : null
   const [prepared, calls] = await Promise.all([
     prepareWorkflow({
       db,
@@ -186,12 +186,12 @@ export async function prepareDeploy(
       // prepare reads it no second time. Null only when the id names no row,
       // which the prepare answers with its own 404; passing it through would
       // claim the row was never asked for.
-      ...(rawVersion && { version: rawVersion }),
+      ...(version && { version: version }),
       provider: connection.provider,
       connectionId: connection.id,
       deploymentConfig: resolvedConfig.config,
       ...(reports &&
-        rawVersion &&
+        version &&
         reportKey && {
           deployEnv: {
             [REPORT_URL_VAR]: { value: reports.url, isSecret: false },
@@ -200,8 +200,8 @@ export async function prepareDeploy(
                 organizationId,
                 workflowId: workflow.id,
                 connectionId,
-                versionId: rawVersion.id,
-                versionNumber: rawVersion.version,
+                versionId: version.id,
+                versionNumber: version.version,
                 key: reportKey,
               }),
               isSecret: true,

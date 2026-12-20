@@ -48,6 +48,8 @@ export class ItemDeployAdapter extends ItemReads {
       id: v.id,
       number: v.version,
       latest: this.flag(latest),
+      // Locked: the API refuses to deploy it, named or not.
+      locked: this.flag(sql`${v.locked} = 1`),
       // The latest save, live on no account: never sent anywhere.
       draft: this.flag(
         sql`${latest} and not exists (select 1 ${FROM_LIVE} where ${LIVE.versionId} = ${v.id})`,
@@ -58,7 +60,8 @@ export class ItemDeployAdapter extends ItemReads {
       {
         accountId: LIVE.accountId,
         version: LIVE.version,
-        locked: this.flag(sql`${LIVE.locked} = 1`),
+        // A locked version is live on its account (through any connection to it): Deploy is refused there.
+        locked: this.flag(sql`${LIVE.held} = 1`),
         deployedAt: isoText(this.dialect, LIVE.createdAt),
       },
       NEWEST_LIVE,

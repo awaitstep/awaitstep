@@ -43,6 +43,7 @@ function connection(credentials: Record<string, unknown>): Connection {
     tokenExpiresAt: new Date(Date.now() - 60_000).toISOString(),
     tokenCheckedAt: now,
     accountSuffix: 'ct-1',
+    accountId: 'acct-1',
     authKind: 'oauth',
     canDeploy: true,
     projectId: null,

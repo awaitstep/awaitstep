@@ -13,14 +13,19 @@ import { zValidator } from '../lib/validation.js'
 import { recordAudit } from '../lib/audit.js'
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { noticeGroup } from '../lib/notify.js'
-import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
+import {
+  checkCredentialsGated,
+  parseCredentials,
+  providerNamed,
+  UNREADABLE_NEEDS_ACCOUNT,
+} from '../lib/connection-token.js'
 import {
   authKindOf,
   canDeployNow,
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
-  namesAnotherAccount,
+  accountMove,
   parseTokenStatus,
   storable,
 } from '../lib/connection-fields.js'
@@ -313,12 +318,8 @@ projectConnectionRoutes.patch(
       ...(body.accountId && { accountId: body.accountId }),
     }
     // Stored credentials that can't be read (another encryption key) lose the account in the merge.
-    if (!merged.accountId) {
-      return c.json(
-        { error: 'Enter the account ID again with the new token', field: 'accountId' },
-        400,
-      )
-    }
+    if (!merged.accountId)
+      return c.json({ error: UNREADABLE_NEEDS_ACCOUNT, field: 'accountId' }, 400)
     const invalid = credentialError(owned.provider, merged)
     if (invalid) return c.json(invalid, 400)
     const provider = providerNamed(owned.provider)
@@ -326,7 +327,7 @@ projectConnectionRoutes.patch(
     const check = await checkCredentialsGated(c, provider, merged)
     if (!check.ok) return check.response
 
-    const movesAccount = namesAnotherAccount(owned.credentials, merged)
+    const move = accountMove(owned, merged)
     const updated = await db.updateConnection(connectionId, {
       organizationId,
       ownedBy: projectId,
@@ -336,15 +337,17 @@ projectConnectionRoutes.patch(
       // The replaced token's warnings no longer hold, and go with the write.
       clearNotices: noticeGroup.connectionTokens(connectionId),
       // Decided in the write itself: a deploy may finish while the token is being checked.
-      unlessDeployed: movesAccount,
+      unlessDeployed: move !== 'same',
       // So may a reconnect: a token merged onto credentials that were replaced meanwhile would
       // overwrite the new grant, which nothing could then withdraw.
       expectedUpdatedAt: owned.updatedAt,
     })
     if (!updated) {
-      const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(connectionId) : 0
+      const stillDeployed =
+        move !== 'same' ? await db.countStillDeployedOnConnection(connectionId) : 0
       if (stillDeployed) {
-        return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
+        const reason = move === 'unknown' ? 'accountUnknown' : 'accountChange'
+        return c.json({ error: STILL_DEPLOYED_REASONS[reason](stillDeployed) }, 409)
       }
       const now = await db.getConnectionPlace(connectionId, organizationId)
       if (now?.projectId === projectId && now.updatedAt !== owned.updatedAt) {

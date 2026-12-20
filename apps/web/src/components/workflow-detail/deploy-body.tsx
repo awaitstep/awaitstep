@@ -111,6 +111,7 @@ export function DeployBody({
         workflowId={workflowId}
         versionId={versionId}
         version={version?.number}
+        versionLocked={version?.locked}
         live={deploy.data?.live}
         connectionId={connectionId}
         kind={deploy.data?.kind}
