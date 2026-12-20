@@ -17,6 +17,7 @@ export type {
   LocalDevSession,
   ProcessLogEntry,
   LocalDevOptions,
+  ProcessGroupWatcher,
   DeploymentConfigUiSchema,
   DeploymentConfigUiGroup,
   DeploymentConfigUiField,

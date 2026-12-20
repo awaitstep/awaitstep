@@ -1,12 +1,33 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { NO_VERSION_MESSAGE } from '../lib/blank-source.js'
-import { supportsLocalDev, splitEnvVars } from '@awaitstep/codegen'
+import { supportsLocalDev, splitEnvVars, TestSessionRefusal } from '@awaitstep/codegen'
 import type { AppEnv } from '../types.js'
 import { prepareWorkflow, isPrepareError } from '../lib/workflow-prepare.js'
 import type { LocalDevHost, LocalDevOwner } from '../lib/local-dev-host.js'
 
 const NO_SESSION = 'No active session — start local dev first'
 const UNSUPPORTED = 'Provider does not support local development'
+
+/**
+ * A host in another process refuses while that process restarts: said as
+ * it is, with when to try again, never as the server failing.
+ */
+function refused(c: Context<AppEnv>, err: unknown): Response | null {
+  if (!(err instanceof TestSessionRefusal)) return null
+  if (err.retryAfterSeconds !== undefined) c.header('Retry-After', String(err.retryAfterSeconds))
+  return c.json({ error: err.message }, err.status as 503)
+}
+
+/** Runs a host call, answering a refusal as one; anything else is thrown on. */
+async function asking<T>(c: Context<AppEnv>, call: () => Promise<T>): Promise<T | Response> {
+  try {
+    return await call()
+  } catch (err) {
+    const answer = refused(c, err)
+    if (answer) return answer
+    throw err
+  }
+}
 
 /** The local-dev routes, asking `host` for the one session this host runs. */
 export function localDevRoutes(host: LocalDevHost) {
@@ -43,22 +64,25 @@ export function localDevRoutes(host: LocalDevHost) {
         })
       : { vars: {}, secrets: {} }
 
-    const started = await host.start({
-      workflowId: workflow.id,
-      organizationId: c.get('organizationId'),
-      provider: prepared.adapter.name,
-      mode,
-      bundle: prepared.bundle,
-      options: {
+    const started = await asking(c, () =>
+      host.start({
         workflowId: workflow.id,
-        workflowName: workflow.name,
-        kind: prepared.ir.kind === 'script' ? 'script' : 'workflow',
-        ir: prepared.ir,
-        dependencies: prepared.dependencies,
-        ...(Object.keys(vars).length > 0 && { vars }),
-        ...(Object.keys(secrets).length > 0 && { secrets }),
-      },
-    })
+        organizationId: c.get('organizationId'),
+        provider: prepared.adapter.name,
+        mode,
+        bundle: prepared.bundle,
+        options: {
+          workflowId: workflow.id,
+          workflowName: workflow.name,
+          kind: prepared.ir.kind === 'script' ? 'script' : 'workflow',
+          ir: prepared.ir,
+          dependencies: prepared.dependencies,
+          ...(Object.keys(vars).length > 0 && { vars }),
+          ...(Object.keys(secrets).length > 0 && { secrets }),
+        },
+      }),
+    )
+    if (started instanceof Response) return started
     if (!started.ok) {
       if (started.reason === 'busy') {
         return c.json(
@@ -85,7 +109,8 @@ export function localDevRoutes(host: LocalDevHost) {
   localDev.get('/:workflowId/local-dev', async (c) => {
     const owner = ownerOf(c.get('workflow'), c.get('organizationId'))
     if (!owner) return c.json({ error: 'Not found' }, 404)
-    const session = await host.current(owner)
+    const session = await asking(c, () => host.current(owner))
+    if (session instanceof Response) return session
     if (!session) return c.json({ error: 'No active session' }, 404)
     return c.json({
       status: 'running',
@@ -103,7 +128,9 @@ export function localDevRoutes(host: LocalDevHost) {
   localDev.post('/:workflowId/local-dev/stop', async (c) => {
     const owner = ownerOf(c.get('workflow'), c.get('organizationId'))
     if (!owner) return c.json({ error: 'Not found' }, 404)
-    if (!(await host.stop(owner))) return c.json({ error: NO_SESSION }, 400)
+    const stopped = await asking(c, () => host.stop(owner))
+    if (stopped instanceof Response) return stopped
+    if (!stopped) return c.json({ error: NO_SESSION }, 400)
     return c.json({ status: 'stopped' })
   })
 
@@ -118,9 +145,12 @@ export function localDevRoutes(host: LocalDevHost) {
       if (!result) return c.json({ error: NO_SESSION }, 400)
       return c.json(result.data, result.status as 200)
     } catch (err) {
-      return c.json(
-        { error: err instanceof Error ? err.message : 'Failed to trigger local workflow' },
-        502,
+      return (
+        refused(c, err) ??
+        c.json(
+          { error: err instanceof Error ? err.message : 'Failed to trigger local workflow' },
+          502,
+        )
       )
     }
   })
@@ -135,9 +165,9 @@ export function localDevRoutes(host: LocalDevHost) {
       if (!result) return c.json({ error: NO_SESSION }, 400)
       return c.json(result.data, result.status as 200)
     } catch (err) {
-      return c.json(
-        { error: err instanceof Error ? err.message : 'Failed to get instance status' },
-        502,
+      return (
+        refused(c, err) ??
+        c.json({ error: err instanceof Error ? err.message : 'Failed to get instance status' }, 502)
       )
     }
   })
@@ -148,7 +178,8 @@ export function localDevRoutes(host: LocalDevHost) {
     const owner = ownerOf(c.get('workflow'), c.get('organizationId'))
     if (!owner) return c.json({ error: 'Not found' }, 404)
     const since = Number(c.req.query('since') ?? '0')
-    const logs = await host.logs(owner, since || undefined)
+    const logs = await asking(c, () => host.logs(owner, since || undefined))
+    if (logs instanceof Response) return logs
     if (!logs) return c.json({ error: NO_SESSION }, 400)
     return c.json(logs)
   })

@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { TestSessionRefusal } from '@awaitstep/codegen'
 import type {
   GeneratedBundle,
+  ProcessGroupWatcher,
   ProcessLogEntry,
   StartedTestSessionHandle,
   TestInstanceSteps,
@@ -79,6 +80,8 @@ export function releaseClaimedPorts(): void {
 export interface NodeTestSessionRunnerOptions {
   readyTimeoutMs?: number
   portRange?: { from: number; to: number }
+  /** Told of each session's process group as it is spawned and stopped. */
+  processGroups?: ProcessGroupWatcher
 }
 
 /**
@@ -95,6 +98,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   readonly runtime = 'node' as const
   private readyTimeoutMs: number
   private portRange: { from: number; to: number }
+  private processGroups: ProcessGroupWatcher | undefined
   /** Each running session's steps, by session id: they live as long as its process. */
   private steps = new Map<string, StepRecords>()
   /** Each running session's token, by session id: terminate carries it. */
@@ -105,6 +109,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   constructor(options?: NodeTestSessionRunnerOptions) {
     this.readyTimeoutMs = options?.readyTimeoutMs ?? READY_TIMEOUT_MS
     this.portRange = options?.portRange ?? TEST_SESSION_PORT_RANGE
+    this.processGroups = options?.processGroups
   }
 
   containerId(sessionId: string): string {
@@ -142,6 +147,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         { steps: marker, schedules: scheduleMarker(token) },
         records,
       )
+      if (child.pid) this.processGroups?.started(child.pid)
       // The schedules end with the worker: a crashed one frees its port.
       child.once('exit', () => this.endScheduleLoop(target.sessionId))
     } catch (err) {
@@ -326,6 +332,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
       } catch {
         // Already gone, or never started.
       }
+      this.processGroups?.stopped(pid)
     }
     this.endScheduleLoop(handle.sessionId)
     if (handle.port) claimedPorts.delete(handle.port)

@@ -1,4 +1,4 @@
-import { TestSessionRefusal } from '@awaitstep/codegen'
+import { GenerateInputError, TestSessionRefusal, type DiagnosticSource } from '@awaitstep/codegen'
 
 /**
  * Messages between the self-host entry's processes. Request workers and the
@@ -24,6 +24,8 @@ export interface EncodedError {
   message: string
   status?: number
   retryAfterSeconds?: number
+  /** Set for a `GenerateInputError` (or a subclass): the workflow's to fix, answered 422. */
+  generateInput?: { source: DiagnosticSource; path?: string; nodeId?: string }
 }
 
 export type ReplyMessage =
@@ -71,11 +73,26 @@ export function encodeError(err: unknown): EncodedError {
       ...(err.retryAfterSeconds !== undefined && { retryAfterSeconds: err.retryAfterSeconds }),
     }
   }
+  if (err instanceof GenerateInputError) {
+    return {
+      name: err.name,
+      message: err.message,
+      generateInput: {
+        source: err.source,
+        ...(err.path !== undefined && { path: err.path }),
+        ...(err.nodeId !== undefined && { nodeId: err.nodeId }),
+      },
+    }
+  }
   if (err instanceof Error) return { name: err.name, message: err.message }
   return { name: 'Error', message: String(err) }
 }
 
-/** The error back as its own class where a caller tells classes apart (`instanceof TestSessionRefusal`). */
+/**
+ * The error back as its own class where a caller tells classes apart
+ * (`instanceof TestSessionRefusal`, `instanceof GenerateInputError`). A
+ * subclass comes back as its base class, under its own name.
+ */
 export function decodeError(encoded: EncodedError): Error {
   if (encoded.name === 'TestSessionRefusal' && typeof encoded.status === 'number') {
     return new TestSessionRefusal(encoded.message, encoded.status, {
@@ -83,6 +100,15 @@ export function decodeError(encoded: EncodedError): Error {
         retryAfterSeconds: encoded.retryAfterSeconds,
       }),
     })
+  }
+  if (encoded.generateInput) {
+    const { source, path, nodeId } = encoded.generateInput
+    const error = new GenerateInputError(encoded.message, source, {
+      ...(path !== undefined && { path }),
+      ...(nodeId !== undefined && { nodeId }),
+    })
+    error.name = encoded.name
+    return error
   }
   const error = new Error(encoded.message)
   error.name = encoded.name

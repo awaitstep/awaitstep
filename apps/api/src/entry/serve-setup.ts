@@ -8,6 +8,8 @@ import { imageStoreFromEnv } from '../lib/image-store-env.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
+import type { CloudflareOAuthRuntime } from '../lib/cloudflare-oauth-config.js'
+import type { ConnectionRefresh } from '@awaitstep/db'
 import { serveAddressesFromEnv } from './serve-config.js'
 import { openNodeDatabase } from './node-database.js'
 
@@ -19,6 +21,11 @@ export interface ServeSetupOptions {
    * that starts the others does; they open what it migrated.
    */
   migrate: boolean
+  /**
+   * What renews a connection's OAuth token when it is read. Absent, this
+   * process renews it; a request worker hands it to the background worker.
+   */
+  refreshConnection?: (oauth: CloudflareOAuthRuntime | undefined) => ConnectionRefresh | undefined
 }
 
 /**
@@ -53,10 +60,8 @@ export async function openServeSetup(options: ServeSetupOptions) {
     isDev: false,
     originConfigured: Boolean(process.env['BETTER_AUTH_URL'] || process.env['WEB_URL']),
   })
-  const db = new DrizzleDatabaseAdapter(drizzleDb, dbSchema, {
-    tokenCrypto,
-    refreshConnection: createConnectionRefresh(cloudflareOAuth),
-  })
+  const refreshConnection = (options.refreshConnection ?? createConnectionRefresh)(cloudflareOAuth)
+  const db = new DrizzleDatabaseAdapter(drizzleDb, dbSchema, { tokenCrypto, refreshConnection })
   const imageStore = imageStoreFromEnv(process.env, db)
 
   // A self-hosted install: its own Instance settings, on their own tables.
@@ -87,6 +92,7 @@ export async function openServeSetup(options: ServeSetupOptions) {
     imageStore,
     extensions,
     policy: appPolicyOf(extensions),
+    refreshConnection,
     close,
   }
 }

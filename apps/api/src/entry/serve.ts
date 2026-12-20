@@ -6,11 +6,15 @@ import { createLogger } from '../lib/logger.js'
 import { createIpcClient } from './cluster/ipc-client.js'
 import { processPort, ROLE_ENV } from './cluster/node-ports.js'
 import {
+  createAuthRateLimitStorage,
+  createConnectionRefreshProxy,
   createLocalDevProxy,
   createRunnerProxy,
   createSharedLimitsProxy,
   describeRunner,
+  fetchWebHopSecret,
 } from './cluster/proxies.js'
+import { connectionNeedsRefresh, createConnectionRefresh } from '../lib/connection-refresh.js'
 import { startBackgroundWorker } from './serve-background.js'
 import { startHttpServer } from './serve-http.js'
 import { startMain } from './serve-main.js'
@@ -25,9 +29,20 @@ import { openServeSetup } from './serve-setup.js'
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
 async function startRequestWorker(): Promise<void> {
+  ignoreTerminalInterrupt()
   const port = processPort()
   const client = createIpcClient(port)
-  const setup = await openServeSetup({ appRoot, migrate: false })
+  const webHopSecret = await fetchWebHopSecret(client)
+  const setup = await openServeSetup({
+    appRoot,
+    migrate: false,
+    // Renewed in the background worker, once for every request worker; the
+    // same settings decide whether there is anything to renew.
+    refreshConnection: (oauth) =>
+      createConnectionRefresh(oauth)
+        ? createConnectionRefreshProxy(client, connectionNeedsRefresh)
+        : undefined,
+  })
   await startHttpServer({
     appRoot,
     setup,
@@ -36,12 +51,15 @@ async function startRequestWorker(): Promise<void> {
     testSessionRunner: createRunnerProxy(client, describeRunner(new NodeTestSessionRunner())),
     localDevHost: createLocalDevProxy(client),
     sharedLimits: createSharedLimitsProxy(client),
+    authRateLimitStorage: createAuthRateLimitStorage(client),
+    webHopSecret,
   })
   port.send({ type: 'ready' })
   stopWith(() => {})
 }
 
 async function startBackground(): Promise<void> {
+  ignoreTerminalInterrupt()
   const port = processPort()
   const setup = await openServeSetup({ appRoot, migrate: false })
   const stop = await startBackgroundWorker(port, setup)
@@ -50,10 +68,15 @@ async function startBackground(): Promise<void> {
 }
 
 /**
- * A worker stops when main asks (SIGTERM) or when main is gone. Ctrl-C
- * reaches every process in the terminal's group: main handles it and stops
- * the workers in order, so a worker does not end on it alone.
+ * Ctrl-C reaches every process in the terminal's group: main handles it and
+ * stops the workers in order, so a worker, ready or still starting, does not
+ * end on it alone.
  */
+function ignoreTerminalInterrupt(): void {
+  process.on('SIGINT', () => {})
+}
+
+/** A worker stops when main asks (SIGTERM) or when main is gone. */
 function stopWith(stop: () => void): void {
   const end = () => {
     stop()
@@ -61,7 +84,6 @@ function stopWith(stop: () => void): void {
   }
   process.on('SIGTERM', end)
   process.on('disconnect', end)
-  process.on('SIGINT', () => {})
 }
 
 function start(): Promise<void> {

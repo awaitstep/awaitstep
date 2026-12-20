@@ -1,7 +1,10 @@
 import type { TestSessionRunner } from '@awaitstep/codegen'
+import type { Connection, ConnectionRefresh } from '@awaitstep/db'
+import type { AuthRateLimitStorage } from '../../auth/config.js'
 import type { LocalDevHost } from '../../lib/local-dev-host.js'
 import type { SharedLimit, SharedLimits } from '../../lib/shared-limit.js'
 import type { IpcClient } from './ipc-client.js'
+import type { ConsumeResult } from './main-answers.js'
 
 /** The runner methods every runner has. */
 export const REQUIRED_RUNNER_METHODS = [
@@ -115,4 +118,44 @@ export function createSharedLimitsProxy(client: IpcClient): SharedLimits {
     signInAddress: limit('signInAddress'),
     runReports: limit('runReports'),
   }
+}
+
+/**
+ * better-auth's rate-limit storage, counted in main for every request worker,
+ * so its sign-in, two-factor and passkey limits hold for the whole install.
+ * A call that fails lets the request through, as a failed shared limit does.
+ */
+export function createAuthRateLimitStorage(client: IpcClient): AuthRateLimitStorage {
+  return {
+    consume: (key, rule) =>
+      client
+        .call<ConsumeResult>('main', 'auth.consume', [key, rule])
+        .catch(() => ({ allowed: true, retryAfter: null })),
+  }
+}
+
+/**
+ * Renews a connection's OAuth token in the background worker, one refresh at
+ * a time per connection for the whole install: a rotating refresh token spent
+ * twice marks the connection invalid. Only a connection that needs renewing
+ * is sent; if the background worker cannot be reached, the read goes on with
+ * the token it has.
+ */
+export function createConnectionRefreshProxy(
+  client: IpcClient,
+  needsRefresh: (connection: Connection) => boolean,
+): ConnectionRefresh {
+  return async (connection) => {
+    if (!needsRefresh(connection)) return null
+    return client
+      .call<Awaited<ReturnType<ConnectionRefresh>>>('background', 'connection.refresh', [
+        connection,
+      ])
+      .catch(() => null)
+  }
+}
+
+/** The web-hop secret every request worker shares, from main. */
+export function fetchWebHopSecret(client: IpcClient): Promise<string> {
+  return client.call<string>('main', 'hop.secret', [])
 }

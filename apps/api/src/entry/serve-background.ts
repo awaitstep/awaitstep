@@ -6,9 +6,13 @@ import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { createInProcessLocalDevHost } from '../lib/local-dev-host.js'
 import { useExtensionProviders } from '../lib/provider-registry.js'
-import { serveBackgroundCalls, trackingLocalDevHost, trackingRunner } from './cluster/background.js'
+import {
+  processGroupReporter,
+  serveBackgroundCalls,
+  watchedLocalDevHost,
+} from './cluster/background.js'
 import { killGroup } from './cluster/node-ports.js'
-import type { IpcPort, TrackMessage } from './cluster/protocol.js'
+import type { IpcPort } from './cluster/protocol.js'
 import type { ServeSetup } from './serve-setup.js'
 
 /**
@@ -23,24 +27,25 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
   // Local dev finds its provider by name, as the request workers' createApp does.
   useExtensionProviders(setup.extensions)
 
-  const groups = new Set<number>()
-  const report = (message: TrackMessage) => {
-    if (message.type === 'track') groups.add(message.pid)
-    else groups.delete(message.pid)
-    port.send(message)
-  }
-  const runner = trackingRunner(new NodeTestSessionRunner(), report)
-  const localDevHost = trackingLocalDevHost(createInProcessLocalDevHost(), report)
+  // Reported as each is spawned, before it is ready: a start this worker
+  // never finishes is still stopped if it dies.
+  const groups = processGroupReporter((message) => port.send(message))
+  const runner = new NodeTestSessionRunner({ processGroups: groups.watcher })
+  const localDevHost = watchedLocalDevHost(createInProcessLocalDevHost(), groups.watcher)
 
-  // Before anything reaps: the previous run's sessions name processes this
-  // host no longer has, and those numbers get reused. A background worker
-  // started again after a crash lands here too, once main has stopped them.
+  // Before anything reaps: the previous run's sessions name processes that
+  // are gone, and those numbers get reused. A background worker started
+  // again after a crash lands here too, once main has stopped its processes.
   const abandoned = await abandonStaleNodeSessions(db)
   if (abandoned > 0) {
     logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
   }
 
-  serveBackgroundCalls(port, { runner, localDevHost })
+  serveBackgroundCalls(port, {
+    runner,
+    localDevHost,
+    ...(setup.refreshConnection && { refreshConnection: setup.refreshConnection }),
+  })
   const stopMaintenance = startMaintenanceLoop(
     db,
     imageStore,
@@ -62,14 +67,13 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
     stopTestSessionReaper()
     // Main stops these too when this worker ends; here they also stop when
     // main is gone and cannot.
-    for (const pid of groups) {
+    for (const pid of groups.running()) {
       try {
         killGroup(pid)
       } catch {
         // Already gone.
       }
     }
-    groups.clear()
     // Claims only describe this process's in-flight starts.
     releaseClaimedPorts()
   }

@@ -1,11 +1,10 @@
-import { createBudget, type Budget } from '../../middleware/rate-limit.js'
 import {
   backgroundUnavailable,
+  encodeError,
   type CallMessage,
   type ClusterMessage,
   type EncodedError,
 } from './protocol.js'
-import { SHARED_LIMIT_NAMES, type SharedLimitName } from './proxies.js'
 
 export type WorkerRole = 'http' | 'background'
 
@@ -23,11 +22,16 @@ export interface SupervisorDeps {
   fork(role: WorkerRole): WorkerHandle
   /** Stops a process group the background worker started. */
   killGroup(pid: number): void
-  limits: Record<SharedLimitName, { windowMs: number; max: number }>
+  /** Answers a request worker's call to main itself; throws for one it does not know. */
+  answer(method: string, args: readonly unknown[]): unknown
   log: { info(message: string): void; warn(message: string): void; error(message: string): void }
   exit(code: number): void
+  /** Called once, when every worker of the first start is ready. */
+  onStarted?(): void
   /** How long shutdown waits for workers before it exits anyway. */
   shutdownGraceMs?: number
+  /** The first wait before starting again a worker that failed to start; it doubles, to a cap. */
+  restartDelayMs?: number
 }
 
 interface Child {
@@ -42,17 +46,21 @@ interface Relayed {
 }
 
 const SHUTDOWN_GRACE_MS = 10_000
+const RESTART_DELAY_MS = 1_000
+const MAX_RESTART_DELAY_MS = 30_000
 
 const ROLE_NAMES: Record<WorkerRole, string> = { http: 'request', background: 'background' }
 
 /**
  * The self-host entry's main process: starts the request workers and the one
  * background worker, starts again any that crash, and passes calls between
- * them. It holds the counts for the shared limits and the process groups the
- * background worker has running, and nothing else.
+ * them. It answers the calls that need one count for every worker, and holds
+ * the process groups the background worker has running.
  *
- * A worker that ends before it said it was ready failed to start: the whole
- * start fails, as a single process would, rather than restarting forever.
+ * Until the first start is complete, a worker that ends before it said it was
+ * ready fails the whole start, as a single process would. After that, a
+ * running install never stops for one: the worker is started again, waiting
+ * longer after each failed start (a database restarting, say).
  */
 export class Supervisor {
   private readonly deps: SupervisorDeps
@@ -63,19 +71,20 @@ export class Supervisor {
   private readonly relayed = new Map<number, Relayed>()
   private nextRelayId = 1
   private readonly groups = new Set<number>()
-  private readonly budgets: Record<SharedLimitName, Budget>
+  private started = false
+  private firstStart = 0
+  private readonly failedStarts: Record<WorkerRole, number> = { http: 0, background: 0 }
+  private readonly restarts = new Set<ReturnType<typeof setTimeout>>()
   private stopping = false
   private exitCode = 0
 
   constructor(deps: SupervisorDeps) {
     this.deps = deps
-    this.budgets = Object.fromEntries(
-      SHARED_LIMIT_NAMES.map((name) => [name, createBudget(deps.limits[name])]),
-    ) as Record<SharedLimitName, Budget>
   }
 
   start(httpWorkers: number): void {
-    this.spawnBackground()
+    this.firstStart = httpWorkers + 1
+    this.spawn('background')
     for (let i = 0; i < httpWorkers; i++) this.spawn('http')
   }
 
@@ -88,6 +97,8 @@ export class Supervisor {
     if (this.stopping) return
     this.stopping = true
     this.exitCode = code
+    for (const timer of this.restarts) clearTimeout(timer)
+    this.restarts.clear()
     if (this.children.size === 0) {
       this.finish(code)
       return
@@ -105,23 +116,18 @@ export class Supervisor {
     this.deps.exit(code)
   }
 
-  private spawnBackground(): void {
-    this.background = this.spawn('background')
-  }
-
-  private spawn(role: WorkerRole): Child {
+  private spawn(role: WorkerRole): void {
     const child: Child = { role, handle: this.deps.fork(role), ready: false }
     this.children.add(child)
+    if (role === 'background') this.background = child
     child.handle.onMessage((message) => this.onMessage(child, message))
     child.handle.onExit((code, signal) => this.onExit(child, code, signal))
-    return child
   }
 
   private onMessage(child: Child, message: ClusterMessage): void {
     switch (message.type) {
       case 'ready':
-        child.ready = true
-        if (child === this.background) this.flushQueue()
+        this.onReady(child)
         return
       case 'track':
         if (child === this.background) this.groups.add(message.pid)
@@ -138,27 +144,31 @@ export class Supervisor {
     }
   }
 
+  private onReady(child: Child): void {
+    if (child.ready) return
+    child.ready = true
+    this.failedStarts[child.role] = 0
+    if (child === this.background) this.flushQueue()
+    if (!this.started && --this.firstStart === 0) {
+      this.started = true
+      this.deps.onStarted?.()
+    }
+  }
+
   private onCall(from: Child, message: CallMessage): void {
     if (message.target === 'main') {
-      this.answerMain(from, message)
+      try {
+        const value = this.deps.answer(message.method, message.args)
+        send(from, { type: 'reply', id: message.id, ok: true, value })
+      } catch (err) {
+        this.reply(from, message.id, encodeError(err))
+      }
       return
     }
     if (this.background?.ready) this.relay(from, message)
-    else this.queued.push({ from, message })
-  }
-
-  private answerMain(from: Child, message: CallMessage): void {
-    const [name, key] = message.args as [unknown, unknown]
-    if (
-      message.method !== 'limit.take' ||
-      typeof key !== 'string' ||
-      !SHARED_LIMIT_NAMES.includes(name as SharedLimitName)
-    ) {
-      this.reply(from, message.id, { name: 'Error', message: `Unknown call: ${message.method}` })
-      return
-    }
-    const value = this.budgets[name as SharedLimitName].take(key, 1)
-    send(from, { type: 'reply', id: message.id, ok: true, value })
+    else if (this.background) this.queued.push({ from, message })
+    // Between a crash and the restart: nothing to wait for yet.
+    else this.reply(from, message.id, backgroundUnavailable())
   }
 
   private relay(from: Child, message: CallMessage): void {
@@ -199,28 +209,49 @@ export class Supervisor {
       return
     }
     const how = signal ? `signal ${signal}` : `code ${code}`
-    if (!child.ready) {
-      this.deps.log.error(`The ${ROLE_NAMES[child.role]} worker failed to start (${how}); stopping`)
+    const name = ROLE_NAMES[child.role]
+    if (!child.ready && !this.started) {
+      this.deps.log.error(`The ${name} worker failed to start (${how}); stopping`)
       this.shutdown(1)
       return
     }
-    this.deps.log.warn(`The ${ROLE_NAMES[child.role]} worker stopped (${how}); starting a new one`)
-    if (child.role === 'background') this.spawnBackground()
-    else this.spawn('http')
+    if (child.ready) {
+      this.deps.log.warn(`The ${name} worker stopped (${how}); starting a new one`)
+      this.spawn(child.role)
+      return
+    }
+    const failed = ++this.failedStarts[child.role]
+    const base = this.deps.restartDelayMs ?? RESTART_DELAY_MS
+    const delay = Math.min(MAX_RESTART_DELAY_MS, base * 2 ** (failed - 1))
+    this.deps.log.warn(
+      `The ${name} worker failed to start (${how}); trying again in ${Math.round(delay / 1000)}s`,
+    )
+    const timer = setTimeout(() => {
+      this.restarts.delete(timer)
+      if (!this.stopping) this.spawn(child.role)
+    }, delay)
+    this.restarts.add(timer)
   }
 
   /**
    * Its sessions are their own process groups and outlive it: stopped here,
    * before a new background worker starts and writes their records off. The
-   * calls it never answered fail as a restart worth retrying.
+   * calls it never answered, and the ones waiting for it, fail as a restart
+   * worth retrying.
    */
   private onBackgroundExit(): void {
     this.background = null
     this.stopGroups()
     for (const [id, relayed] of this.relayed) {
       this.relayed.delete(id)
-      if (this.children.has(relayed.from))
+      if (this.children.has(relayed.from)) {
         this.reply(relayed.from, relayed.id, backgroundUnavailable())
+      }
+    }
+    const queued = this.queued
+    this.queued = []
+    for (const { from, message } of queued) {
+      if (this.children.has(from)) this.reply(from, message.id, backgroundUnavailable())
     }
   }
 
