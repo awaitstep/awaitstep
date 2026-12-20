@@ -58,7 +58,7 @@ When review feedback is shared, work through **every** comment in it — in full
 
 ## Code Quality
 
-- Run `pnpm build` and `pnpm test:affected` before considering any task complete. Fix failures before moving on. It runs only the tests your changes reach (changed test files plus tests importing changed files) and skips `packages/db`. Do not run the full `pnpm test` or the db suite locally: both run in CI on every pull request that changes a file a test reads (`.github/workflows/ci.yml` lists the paths that skip them). Run `pnpm test:affected --with-db` only when the user asks.
+- Run `pnpm build` and `pnpm test:affected` before considering any task complete. Fix failures before moving on. It runs only the tests your changes reach (changed test files plus tests importing changed files) and skips `packages/db`. Do not run the full `pnpm test` or the db suite locally: CI runs them. A pull request to `dev` runs the tests of the packages it changes and of every package that depends on them (db included when it changes); a pull request to `main` runs the full suite (`.github/workflows/ci.yml` lists the paths that skip tests altogether). Run `pnpm test:affected --with-db` only when the user asks.
 - Run `pnpm lint` after writing new code. Fix lint errors immediately, don't leave them for later.
 - Never leave `console.log` debugging statements in committed code. Use proper logging if needed.
 - Prefer explicit types over `any`. If `any` is truly unavoidable, use `// eslint-disable-next-line` with a comment explaining why.
