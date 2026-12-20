@@ -1,9 +1,9 @@
 /**
  * A limit counted in one place for every copy of the app that runs. The limiters in
- * `middleware/rate-limit.ts` count in memory: right for one Node process, but on Workers each isolate
- * counts alone, so a limit there is the stated one times however many isolates serve. Where the entry
- * point has a counter they all share (a Workers Rate Limiting binding), the limits that guard a cost are
- * taken from it as well as from memory.
+ * `middleware/rate-limit.ts` count in memory, each process or isolate alone, so a limit is the stated
+ * one times however many serve. Where the entry point has a counter they all share (the Node entry's
+ * main process, a Workers Rate Limiting binding), the limits that guard a cost are taken from it as well
+ * as from memory.
  */
 export interface SharedLimit {
   /** Counts one against `key`; false when the key has had its share for now. Never throws. */
