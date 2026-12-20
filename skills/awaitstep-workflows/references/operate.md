@@ -144,9 +144,11 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/takedown$SCOPE" -H "$AUTH" \
 - Needs `workflows:deploy`. One account at a time: repeat it for every
   `liveDeployments` row the user wants gone.
 - `404` means the workflow was never deployed with that connection. `400`
-  means the version live there is locked: tell the user, and unlock it
-  (`PATCH /workflows/$WF/versions/$VERSION` with `{"locked": false}`) only if
-  they say so. `500` carries the provider's error; the worker is still live then.
+  means the version live there is locked: tell the user. Only a person can
+  unlock it, in the dashboard (a key's `{"locked": false}` answers `403`).
+  `500` carries the provider's error; the worker is still live then. `422`
+  means the account's saved credentials can't be read: tell the user to add
+  its token again, or remove the deployment in the dashboard.
 - The workflow, its versions and its deployment history stay.
 
 ## Rename, describe, share
@@ -175,16 +177,19 @@ curl -sS -X PATCH "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" \
 
 ```bash
 curl -sS -X DELETE "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH"
-# 200 { "ok": true }; 404 when it is already gone
+# 200 { "ok": true }, with brokenCallers when other workflows call it; 404 when it is already gone
 ```
 
 - Needs `workflows:delete`. It stops every test session of the workflow.
 - `400` while a locked version is live on any account; the sessions keep
-  running then. A locked live version also refuses its take down, so ask the
-  user before unlocking it.
-- **It does not take the worker down.** A deployed workflow keeps running on its
-  account. Take down each `liveDeployments` row first, unless the user says to
-  leave it running.
+  running then. A locked live version also refuses its take down; only the user
+  can unlock it, in the dashboard.
+- `409` while it is deployed on any account: take down each `liveDeployments`
+  row first. A deleted workflow's Worker would keep running with nothing left
+  to stop it.
+- `brokenCallers` (`{ count, first }`) counts the workflows that call it and
+  names the first you can see: their next deploy fails until they stop calling
+  it. Tell the user.
 - It cannot be undone. Name the workflow and ask first.
 
 A single version is `DELETE /workflows/$WF/versions/$VERSION`. It is refused

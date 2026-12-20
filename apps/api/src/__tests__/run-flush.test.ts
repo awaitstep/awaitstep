@@ -6,6 +6,7 @@ import { reportClaimsOf } from '../lib/run-report-token.js'
 const of = (target: Partial<Parameters<typeof flushTracker>[2]['target']> = {}) => ({
   organizationId: 'org-1',
   workflowId: 'wf-1',
+  kind: 'workflow',
   target: {
     connectionId: 'conn-1' as string | null,
     instanceId: 'run-42',
@@ -45,6 +46,17 @@ describe('asking a run’s tracker to deliver now', () => {
       connectionId: 'conn-1',
       key: 'dep-1',
     })
+  })
+
+  // What answers at a function's URL is its own code: a request there would run it, and be reported back
+  // as a call no one made. Its deploy has a key too, since it reports its own calls.
+  it('never calls a function’s Worker', async () => {
+    const callable = provider({ runUrl: (url: string) => url } as never)
+    await flushTracker(deps, callable, {
+      ...of({ instanceId: 'call_abcdefghijkl' }),
+      kind: 'script',
+    })
+    expect(flushRun).not.toHaveBeenCalled()
   })
 
   // A provider whose own runtime hosts the trackers is asked for the run itself: there is no Worker of the

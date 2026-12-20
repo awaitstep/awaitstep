@@ -3,6 +3,8 @@ import {
   sameSchedule,
   scheduleOf,
   scheduleProblemIn,
+  scheduleTriggers,
+  zoneOffsets,
   type Schedule,
   type ScheduleEntry,
 } from '@awaitstep/ir'
@@ -11,12 +13,9 @@ import { SCHEDULE_RUNTIME_SOURCE } from '../runtime/schedule-source.js'
 
 // Schedules on Cloudflare. A Cron Trigger runs in UTC and hands the worker
 // the expression that fired, so an entry in UTC is its own trigger. An entry
-// in another timezone has no trigger of its own: one every-minute trigger is
-// deployed and the generated `scheduled` asks, each minute, which of those
-// entries are due on their own clock.
-
-/** The trigger that drives every entry in a timezone other than UTC. */
-export const SCHEDULE_TICK = '* * * * *'
+// in another timezone gets the UTC triggers that fire whenever it can be due
+// (`scheduleTriggers`: at most one between all of them), and the generated
+// `scheduled` asks its own clock each time.
 
 export const SCHEDULE_MODULE_PATH = 'awaitstep/schedule.ts'
 const SCHEDULE_MODULE_IMPORT = '#awaitstep/schedule'
@@ -48,14 +47,9 @@ export function schedulesProblem(entries: readonly ScheduleEntry[] | undefined):
 
 const zoned = (schedule: Schedule) => schedule.timezone !== 'UTC'
 
-/** The Cron Triggers that drive these schedules. */
-export function scheduleCrons(schedules: readonly Schedule[]): string[] {
-  const crons: string[] = []
-  for (const schedule of schedules) {
-    const cron = zoned(schedule) ? SCHEDULE_TICK : schedule.cron
-    if (!crons.includes(cron)) crons.push(cron)
-  }
-  return crons
+/** The Cron Triggers that drive these schedules, each once. `now` picks the years the zones are read over. */
+export function scheduleCrons(schedules: readonly Schedule[], now?: number): string[] {
+  return [...new Set(scheduleTriggers(schedules, now).flat())]
 }
 
 /** What runs when a schedule fires and the project has no handler of its own. */
@@ -79,31 +73,69 @@ export function scheduledEmission(input: {
   schedules: readonly Schedule[]
   handler?: string
   fallback: DefaultScheduleRun
+  /**
+   * An identifier in scope that each due schedule's run goes through, called with the env, the execution
+   * context, the schedule's params and the run: a function that reports its own runs.
+   */
+  through?: string
+  /**
+   * Declared schedules something else runs (a legacy annotation naming the same cron): left out of the
+   * table, but still counted when the triggers are worked out, as the deploy counts them.
+   */
+  runElsewhere?: (schedule: Schedule) => boolean
+  /** Picks the years the zones are read over, as {@link scheduleTriggers} does; now when unset. */
+  now?: number
 }): ScheduledEmission | null {
-  const { schedules } = input
-  if (schedules.length === 0) return null
-  const hasZoned = schedules.some(zoned)
-  const table = schedules.map((schedule) => ({
+  const declared = scheduleTriggers(input.schedules, input.now)
+  const rows = input.schedules.flatMap((schedule, i) =>
+    input.runElsewhere?.(schedule) ? [] : [{ schedule, triggers: declared[i]! }],
+  )
+  if (rows.length === 0) return null
+  const hasZoned = rows.some((row) => zoned(row.schedule))
+  const table = rows.map(({ schedule, triggers }) => ({
     cron: schedule.cron,
     timezone: schedule.timezone,
+    ...(zoned(schedule) && {
+      triggers,
+      offsets: zoneOffsets(schedule.timezone, input.now),
+    }),
     ...(schedule.params !== undefined && { params: schedule.params }),
   }))
   // A schedule can also be named outright, timezone first ("UTC 0 8 * * *"):
   // whatever keeps time for itself fires exactly the one it means.
   const named = 'cron === schedule.timezone + " " + schedule.cron'
+  // A schedule in another timezone runs on the first of its triggers that fires in the minute, so two of
+  // them firing together run it once, and only when its own clock says it is due.
   const due = hasZoned
     ? `(schedule) =>
     ${named} ||
     (schedule.timezone === "UTC"
       ? schedule.cron === cron
-      : cron === ${JSON.stringify(SCHEDULE_TICK)} && awaitstepIsDue({ cron: awaitstepParseCron(schedule.cron), timeZone: schedule.timezone }, time))`
+      : awaitstepFirstTrigger(schedule, time) === cron &&
+        awaitstepIsDue({ cron: awaitstepParseCron(schedule.cron), timeZone: schedule.timezone }, time))`
     : `(schedule) => ${named} || schedule.cron === cron`
-  const helpers = `const AWAITSTEP_SCHEDULES: { cron: string; timezone: string; params?: unknown }[] = ${JSON.stringify(table, null, 2)};
+  const zonedHelpers = hasZoned
+    ? `
+
+/**
+ * The first of a schedule's triggers that fires in this minute. Its triggers were worked out from the
+ * offsets its zone kept at deploy: a zone whose rules changed since fires at other times until the
+ * next deploy, which is said in the log.
+ */
+function awaitstepFirstTrigger(schedule: { cron: string; timezone: string; triggers?: string[]; offsets?: number[] }, time: number) {
+  const offset = awaitstepOffsetIn(schedule.timezone, time);
+  if (schedule.offsets && !schedule.offsets.includes(offset)) {
+    console.error(\`The schedule "\${schedule.cron}" in \${schedule.timezone}: the zone's clock is now UTC\${offset >= 0 ? "+" : ""}\${offset / 60}, which it did not keep when this version was deployed. Deploy again so it fires at the right times.\`);
+  }
+  return (schedule.triggers ?? []).find((trigger) => awaitstepIsDue({ cron: awaitstepParseCron(trigger), timeZone: "UTC" }, time));
+}`
+    : ''
+  const helpers = `const AWAITSTEP_SCHEDULES: { cron: string; timezone: string; triggers?: string[]; offsets?: number[]; params?: unknown }[] = ${JSON.stringify(table, null, 2)};
 
 /** The declared schedules the trigger that fired stands for. */
 function awaitstepDueSchedules(cron: string, time: number) {
   return AWAITSTEP_SCHEDULES.filter(${due});
-}`
+}${zonedHelpers}`
 
   let run: string
   if (input.handler) {
@@ -122,6 +154,7 @@ function awaitstepDueSchedules(cron: string, time: number) {
   } else {
     run = `awaitstepScheduledCall(schedule.params, env, ctx)`
   }
+  if (input.through) run = `${input.through}(env, ctx, schedule.params, () => ${run})`
   // Every due schedule gets its turn: one that throws does not stop the rest.
   // What each run gave back is returned: the platform ignores it, a test
   // session shows it as a trigger's answer is shown.
@@ -142,7 +175,7 @@ function awaitstepDueSchedules(cron: string, time: number) {
     imports: [
       ...(hasZoned
         ? [
-            `import { isDue as awaitstepIsDue, parseCron as awaitstepParseCron } from "${SCHEDULE_MODULE_IMPORT}";`,
+            `import { isDue as awaitstepIsDue, offsetIn as awaitstepOffsetIn, parseCron as awaitstepParseCron } from "${SCHEDULE_MODULE_IMPORT}";`,
           ]
         : []),
       ...(!input.handler && input.fallback === 'trigger' ? [TRIGGER_RUN_IMPORT] : []),

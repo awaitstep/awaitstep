@@ -42,11 +42,13 @@ export {
   CONTAINER_TYPES,
   blockChain,
   buildAdjacencyList,
+  afterJoinsFor,
   collectChain,
   computeInDegree,
   containerArms,
   getEdgeLabels,
   topologicalSort,
+  upstreamScopeIn,
   upstreamVarNames,
   upstreamVarNamesOf,
 } from '../dag.js'

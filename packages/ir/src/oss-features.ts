@@ -14,6 +14,8 @@ export const OSS_FEATURES = {
     'Connecting a Cloudflare account of your own, by OAuth or pasted API token. Accounts already connected keep working.',
   docs: 'The Docs link in the rail and the account menu.',
   landing: 'The landing page at the app root: / opens the dashboard, or sign-in when signed out.',
+  agents:
+    'Agent apps (MCP clients) signing in: discovery, registration, the consent page and /api/mcp. Access already given stops working.',
 } as const satisfies Record<string, string>
 
 export type OssFeature = keyof typeof OSS_FEATURES

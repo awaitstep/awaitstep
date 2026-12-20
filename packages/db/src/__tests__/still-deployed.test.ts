@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // PGlite migrates a fresh database per test; under a parallel run that passes vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
+import { atomicallyReturningUnless } from '../adapters/atomic.js'
 import {
   type Harness,
   d1Harness,
@@ -58,7 +59,7 @@ describe.each([
     [
       'deleting its account',
       () => h.adapter.deleteConnection('c-seed', 'org-acme'),
-      { stillDeployed: 1 },
+      { stillDeployed: 1, names: ['Lead enrichment'], locked: false },
       { deleted: expect.objectContaining({ id: 'c-seed' }) },
     ],
     ['moving its project to another organization', move, 'org-acme', 'org-globex'],
@@ -70,6 +71,154 @@ describe.each([
     expect(await h.count('deployments', "workflow_id = 'wf-enrich'")).toBe(2)
     expect(await takeDown()).toBe(true)
     expect(await attempt()).toEqual(done)
+  })
+
+  // sc-647: an account whose token can't be fixed. Deleting it anyway records what ran there as down
+  // and leaves the Workers, in the delete's own unit, so nothing deployed loses its account unrecorded.
+  it('deletes an account anyway, recording its live deploys as down and naming the workers left', async () => {
+    const live = await h.db
+      .select({ id: h.schema.deployments.id })
+      .from(h.schema.deployments)
+      .where(eq(h.schema.deployments.status, 'success'))
+    const outcome = await h.adapter.deleteConnection('c-seed', 'org-acme', {
+      leaveRunning: { takenDownBy: 'u-ama' },
+    })
+    expect(outcome).toEqual({
+      deleted: expect.objectContaining({ id: 'c-seed' }),
+      left: [
+        {
+          workflowId: 'wf-enrich',
+          name: 'Lead enrichment',
+          projectId: 'p-101',
+          workspaceId: 'ws-sales',
+          // Its newest deploy there names the Worker.
+          version: 2,
+          worker: 'd-2',
+        },
+      ],
+    })
+    expect(await h.count('connections', "id = 'c-seed'")).toBe(0)
+    expect(await h.count('deployments', "status = 'success'")).toBe(0)
+    expect(await h.count('deployments', "status = 'taken_down' and taken_down_by = 'u-ama'")).toBe(
+      live.length,
+    )
+    expect(await h.adapter.getWorkflowDeleteBlock('wf-enrich')).toBe('none')
+  })
+
+  it('won’t delete an account anyway while a deploy is on its way there, nor in another organization', async () => {
+    await h.db.insert(h.schema.deployments).values({
+      id: 'd-under-way',
+      workflowId: 'wf-enrich',
+      versionId: 'v-enrich-2',
+      versionNumber: 2,
+      connectionId: 'c-seed',
+      serviceName: 'svc',
+      status: 'uploading',
+      startedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    })
+    const anyway = { leaveRunning: { takenDownBy: 'u-ama' } }
+    expect(await h.adapter.deleteConnection('c-seed', 'org-globex', anyway)).toBe('missing')
+    expect(await h.adapter.deleteConnection('c-seed', 'org-acme', anyway)).toEqual({
+      stillDeployed: 1,
+      names: ['Lead enrichment'],
+      locked: false,
+    })
+    expect(await h.count('connections', "id = 'c-seed'")).toBe(1)
+    expect(await h.count('deployments', "status = 'taken_down'")).toBe(0)
+  })
+
+  // A lock is lifted by unlocking, as for Remove here: deleting anyway would record it as down unseen.
+  it('won’t delete an account anyway while a locked version is live on it', async () => {
+    const [live] = await h.db
+      .select({ versionId: h.schema.deployments.versionId })
+      .from(h.schema.deployments)
+      .where(eq(h.schema.deployments.status, 'success'))
+      .orderBy(desc(h.schema.deployments.createdAt))
+      .limit(1)
+    await h.db
+      .update(h.schema.workflowVersions)
+      .set({ locked: 1 })
+      .where(eq(h.schema.workflowVersions.id, live!.versionId!))
+    expect(
+      await h.adapter.deleteConnection('c-seed', 'org-acme', {
+        leaveRunning: { takenDownBy: 'u-ama' },
+      }),
+    ).toEqual({ stillDeployed: 1, names: ['Lead enrichment'], locked: true })
+    expect(await h.count('connections', "id = 'c-seed'")).toBe(1)
+    expect(await h.count('deployments', "status = 'taken_down'")).toBe(0)
+  })
+
+  // Deleting a connection records only its own deploys as down: a lock reached through another connection
+  // to the account, or another organization's on it, is not this delete's to hold back.
+  it('holds a delete anyway back only by a lock on that connection’s own deploys', async () => {
+    await h.db.update(h.schema.connections).set({ accountId: 'acct-x' })
+    await h.adapter.createConnection({
+      id: 'c-sibling',
+      organizationId: 'org-acme',
+      createdBy: 'u-ama',
+      provider: 'cloudflare',
+      name: 'Sibling',
+      credentials: '{}',
+      facts: { accountSuffix: 'ct-x', accountId: 'acct-x', authKind: 'api-token', canDeploy: true },
+    })
+    const [version] = await h.db
+      .select({ id: h.schema.workflowVersions.id })
+      .from(h.schema.workflowVersions)
+      .where(eq(h.schema.workflowVersions.workflowId, 'wf-enrich'))
+      .limit(1)
+    await h.db
+      .update(h.schema.workflowVersions)
+      .set({ locked: 1 })
+      .where(eq(h.schema.workflowVersions.id, version!.id))
+    await h.db.insert(h.schema.deployments).values({
+      id: 'd-sibling',
+      workflowId: 'wf-enrich',
+      versionId: version!.id,
+      versionNumber: 1,
+      connectionId: 'c-sibling',
+      serviceName: 'svc',
+      status: 'success',
+      createdAt: '2020-01-01T00:00:00.000Z',
+    })
+    // c-seed's own live deploys carry other versions, unlocked: the sibling's lock doesn't hold them.
+    await h.db
+      .update(h.schema.deployments)
+      .set({ versionId: null })
+      .where(eq(h.schema.deployments.connectionId, 'c-seed'))
+    const outcome = await h.adapter.deleteConnection('c-seed', 'org-acme', {
+      leaveRunning: { takenDownBy: 'u-ama' },
+    })
+    expect(outcome).toMatchObject({ deleted: expect.objectContaining({ id: 'c-seed' }) })
+    expect(await h.count('deployments', "id = 'd-sibling' and status = 'success'")).toBe(1)
+  })
+
+  // Postgres runs the unit's statements one by one: a deploy that lands between the update and the delete
+  // holds the delete back, and the update must go with it. A batch (D1) has nothing between them.
+  it('undoes a unit whose later statement found nothing, where statements can be interleaved', async () => {
+    const outcome = await atomicallyReturningUnless<Record<string, unknown>>(
+      h.db,
+      (tx) => [
+        tx
+          .update(h.schema.connections)
+          .set({ name: 'Renamed' })
+          .where(eq(h.schema.connections.id, 'c-seed'))
+          .returning({ id: h.schema.connections.id }),
+        tx
+          .delete(h.schema.connections)
+          .where(eq(h.schema.connections.id, 'no-such'))
+          .returning({ id: h.schema.connections.id }),
+      ],
+      (results) => (results[1] ?? []).length === 0,
+    )
+    const name = (await h.adapter.getProviderConnectionById('c-seed'))?.name
+    if (_name === 'd1') {
+      expect(outcome).not.toBeNull()
+      expect(name).toBe('Renamed')
+    } else {
+      expect(outcome).toBeNull()
+      expect(name).toBe('Seed account')
+    }
   })
 
   // New credentials that name another account: a takedown would then look for the Worker there.

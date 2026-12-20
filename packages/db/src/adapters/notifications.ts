@@ -10,6 +10,7 @@ import type {
   ReleaseVisitRow,
 } from '../types.js'
 import { boundFields } from './insert-where.js'
+import { keyHomePlace } from './key-home.js'
 import { aliasedFrom, fieldOf, idList, isoText, type Dialect } from './json-array.js'
 import type { OverviewTables } from './overview-fields.js'
 import { RoleFields } from './role-fields.js'
@@ -248,18 +249,7 @@ export class NotificationsAdapter {
     const orgId = sql`${k.organizationId}`
     const last = sql`${k.expiresAt} <= ${check.lastWarnBefore}`
     const threshold = sql`(case when ${last} then '1d' else '7d' end)`
-    // The key's home place, read off its scope set: a single-project key sits
-    // at that project, a single-workspace key at that workspace, and a
-    // multi-scope key one level up (its projectId/workspaceId left null, a
-    // multi-workspace key named by its common project).
-    const akp = aliasedTable(this.t.apiKeyProjects, 'nkpr')
-    const akw = aliasedTable(this.t.apiKeyWorkspaces, 'nkws')
-    const akwp = aliasedTable(this.t.apiKeyWorkspaces, 'nkwp')
-    const nw = aliasedTable(this.t.workspaces, 'nkw2')
-    const projectCount = sql`(select count(*) from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id})`
-    const workspaceCount = sql`(select count(*) from ${aliasedFrom(akw)} where ${akw.keyId} = ${k.id})`
-    const homeWorkspaceId = sql`(case when ${k.level} = 'workspace' and ${workspaceCount} = 1 then (select ${akw.workspaceId} from ${aliasedFrom(akw)} where ${akw.keyId} = ${k.id} limit 1) else null end)`
-    const homeProjectId = sql`(case when ${k.level} = 'project' and ${projectCount} = 1 then (select ${akp.projectId} from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id} limit 1) when ${k.level} = 'workspace' then (select ${nw.projectId} from ${aliasedFrom(akwp)} inner join ${aliasedFrom(nw)} on ${nw.id} = ${akwp.workspaceId} where ${akwp.keyId} = ${k.id} limit 1) else null end)`
+    const { projectId: homeProjectId, workspaceId: homeWorkspaceId } = keyHomePlace(this.t, k, 'nk')
     const meta =
       this.dialect === 'pg'
         ? sql`json_build_object('name', ${k.name}, 'expiresAt', ${isoText(this.dialect, k.expiresAt)})::text`
@@ -296,6 +286,8 @@ export class NotificationsAdapter {
       .where(
         and(
           isNull(k.revokedAt),
+          // Keys only: an agent app's grant runs out by design, and the app asks again.
+          eq(k.source, 'key'),
           sql`${k.expiresAt} > ${check.now}`,
           sql`${k.expiresAt} <= ${check.warnBefore}`,
           // Still in the key's organization: an org-level place admits any member.

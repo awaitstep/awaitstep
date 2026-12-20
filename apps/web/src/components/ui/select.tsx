@@ -19,10 +19,25 @@ interface SelectProps extends TriggerAttributes {
   value: string
   onValueChange: (value: string) => void
   options: SelectOption[]
+  /** `inline`: no box of its own, for a select inside another control (`CopyCommand`'s `leading`). */
+  variant?: 'default' | 'inline'
   className?: string
 }
 
-export function Select({ value, onValueChange, options, className, ...triggerProps }: SelectProps) {
+const TRIGGER_VARIANT = {
+  default: 'h-10 rounded-md border border-input bg-transparent px-3 py-2',
+  // Its ring only for the keyboard: a mouse pick leaves the box it sits in plain.
+  inline: 'h-7 rounded bg-transparent px-2 hover:bg-muted/60 focus:ring-0 focus-visible:ring-2',
+}
+
+export function Select({
+  value,
+  onValueChange,
+  options,
+  variant = 'default',
+  className,
+  ...triggerProps
+}: SelectProps) {
   const selected = options.find((opt) => opt.value === value)
   return (
     <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
@@ -30,7 +45,8 @@ export function Select({ value, onValueChange, options, className, ...triggerPro
         type="button"
         {...triggerProps}
         className={cn(
-          'flex h-10 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span:first-child]:truncate [&>span:first-child]:min-w-0',
+          'flex items-center justify-between gap-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span:first-child]:truncate [&>span:first-child]:min-w-0',
+          TRIGGER_VARIANT[variant],
           className,
         )}
       >

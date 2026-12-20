@@ -63,6 +63,7 @@ describe('useImportItem on the API', () => {
     const item = await result.current.mutateAsync({
       fileName: 'simple.ir.json',
       content: JSON.stringify(exported),
+      kind: 'workflow',
     })
 
     const [create, version] = calls()
@@ -81,8 +82,8 @@ describe('useImportItem on the API', () => {
   it('creates nothing for a file that isn’t an export', async () => {
     const { result } = renderHook(() => useImportItem(sales), { wrapper: setup() })
     await expect(
-      result.current.mutateAsync({ fileName: 'x.json', content: '{"nodes": 3}' }),
-    ).rejects.toThrow(/isn’t a workflow export/)
+      result.current.mutateAsync({ fileName: 'x.json', content: '{"nodes": 3}', kind: 'workflow' }),
+    ).rejects.toThrow(/isn’t a workflow or function export/)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -93,7 +94,11 @@ describe('useImportItem on the API', () => {
       .mockResolvedValueOnce(json({ ok: true }))
     const { result } = renderHook(() => useImportItem(sales), { wrapper: setup() })
     await expect(
-      result.current.mutateAsync({ fileName: 'x.json', content: JSON.stringify(exported) }),
+      result.current.mutateAsync({
+        fileName: 'x.json',
+        content: JSON.stringify(exported),
+        kind: 'workflow',
+      }),
     ).rejects.toThrow('Invalid IR')
     const [, , remove] = calls()
     expect(remove[0]).toBe('/api/workflows/wf-new?org=acme&project=project-101')

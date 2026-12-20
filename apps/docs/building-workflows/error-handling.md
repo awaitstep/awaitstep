@@ -75,7 +75,7 @@ export default async function Refund({ env, event, inputs, ctx }) {
 ```
 
 :::tip
-The Try/Catch node has no output, and the error is not an expression reference. Read it as `inputs.error` in a step's code. After a failed HTTP node, `inputs.error.status` and `inputs.error.body` are set.
+The Try/Catch node has no output. On the catch path, read the error as `inputs.error` in a step's code, or as <code v-pre>{{inputs.error.message}}</code> in a settings field. After a failed HTTP node, `inputs.error.status` and `inputs.error.body` are set.
 :::
 
 ## NonRetryableError

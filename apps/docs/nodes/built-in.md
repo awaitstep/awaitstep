@@ -343,7 +343,7 @@ Call another deployed workflow, optionally waiting for it to complete. The node 
 | `inputs`            | `object`  | no           | none        | **Inputs**: one value per input the picked workflow declares. Used over `input` when set.     |
 | `input`             | `code`    | no           | none        | **Sent as**: what the workflow starts with, written as an object.                             |
 | `waitForCompletion` | `boolean` | no           | `true`      | **Wait for it to finish.** Off, this workflow moves on once it starts.                        |
-| `timeout`           | `string`  | no           | `5 minutes` | **Give up after**: then this step fails.                                                      |
+| `timeout`           | `string`  | no           | `5 minutes` | **Give up after**: then the node fails. A function ignores it.                                |
 | `params`            | `json`    | no           | none        | `params.cf`: `scriptName`, `workflowName`, `className` on Cloudflare; `binding`, `retention`. |
 | `export`            | `boolean` | no           | `true`      | **Return this value** in a function's response.                                               |
 | `exportAs`          | `string`  | no           | none        | **Response key** for the returned value.                                                      |
@@ -363,22 +363,17 @@ const Onboard__instance = await flow.step('Onboard (sub)--create', () =>
   flow.startWorkflow({
     workflow: 'Vx3kPq9aBc2d',
     waitForCompletion: true,
+    timeout: '5 minutes',
   }),
 )
-
-const Onboard = await flow.step(
-  'Onboard (sub)--await',
-  { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
-  async () => {
-    const status = await flow.workflowStatus(Onboard__instance.instanceId, {
-      workflow: 'Vx3kPq9aBc2d',
-      waitForCompletion: true,
-    })
-    if (status.status === 'complete' || status.status === 'succeeded') return status.output
-    // ... throws when the child failed, or while it is still running
-  },
-)
+const Onboard = await flow.awaitWorkflow('Onboard (sub)--await', Onboard__instance.instanceId, {
+  workflow: 'Vx3kPq9aBc2d',
+  waitForCompletion: true,
+  timeout: '5 minutes',
+})
 ```
+
+The wait checks the child's status in a step, then sleeps: 5 seconds at first and twice as long each time, up to 5 minutes (longer for a wait of days, so a wait makes about 500 checks at most). When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`, with the child's error or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](../concepts/cloudflare-limits.md) and the sleeps don't: a child that ends within a minute costs about 5 steps, a wait of days up to about 500.
 
 The provider's platform adapter maps those calls to its own primitive. On Cloudflare, the generated entry implements them over the workflow and service bindings. <Badge type="warning" text="Cloudflare Only" />
 

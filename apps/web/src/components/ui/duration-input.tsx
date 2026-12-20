@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { readDuration } from '@awaitstep/ir'
 import { Input } from './input'
 import { Select } from './select'
 
@@ -93,7 +94,11 @@ export function DurationInput({
   const parsed = parseDuration(value)
   // A stored value this control can't show ("2 weeks", "1.5 hours", an
   // expression) stays as text, so passing over the field never rewrites it.
-  const [asText] = useState(value.trim() !== '' && parsed === null)
+  // So does one it could show but a save refuses ("5 min", "30s"): shown as
+  // "5 | min" it would look right, and passing over it would change nothing.
+  const [asText] = useState(
+    value.trim() !== '' && (parsed === null || typeof readDuration(value) === 'string'),
+  )
   const hint = placeholder ? parseDuration(placeholder) : null
   const unit = parsed?.unit ?? hint?.unit ?? 'second'
   const shownAmount = parsed ? String(parsed.amount) : ''

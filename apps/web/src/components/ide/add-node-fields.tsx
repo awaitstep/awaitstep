@@ -22,6 +22,8 @@ interface AddNodeFieldsProps {
   missing: readonly string[]
   /** A field's `{{ … }}` problem, by field id: shown at once, it blocks Insert. */
   expressionErrors?: Readonly<Record<string, string>>
+  /** What the node is added to: in a function, the fields only a workflow shows are left out. */
+  kind: 'workflow' | 'script'
 }
 
 /**
@@ -39,6 +41,7 @@ export function AddNodeFields({
   onChangeNode,
   missing,
   expressionErrors = {},
+  kind,
 }: AddNodeFieldsProps) {
   const { customNodes } = useNodeRegistry()
   const visuals = getNodeVisuals(definition.id, definition.icon)
@@ -94,6 +97,7 @@ export function AddNodeFields({
         <DynamicFields
           configSchema={definition.configSchema}
           data={data}
+          kind={kind === 'script' ? 'function' : 'workflow'}
           onChange={onFieldChange}
           errors={{
             ...expressionErrors,

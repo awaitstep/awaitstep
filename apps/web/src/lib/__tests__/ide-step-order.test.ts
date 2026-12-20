@@ -162,6 +162,63 @@ describe('orderSteps', () => {
     expect(shape(orderSteps(nodes, edges))).toEqual(['o', '  i', '    p', '    q', '  J', '  z'])
   })
 
+  it('keeps the node a try/catch’s paths meet at in the parallel arm it sits in, as the code runs it', () => {
+    const nodes = [
+      n('prep', 'parallel'),
+      n('price', 'try_catch'),
+      n('live'),
+      n('cached'),
+      n('save'),
+      n('reserve'),
+      n('ship'),
+    ]
+    const edges = [
+      e('prep', 'price'),
+      e('prep', 'reserve'),
+      e('price', 'live', 'try'),
+      e('price', 'cached', 'catch'),
+      e('live', 'save'),
+      e('cached', 'save'),
+      e('prep', 'ship', 'then'),
+    ]
+    expect(shape(orderSteps(nodes, edges))).toEqual([
+      'prep',
+      '  price',
+      '    live',
+      '    cached',
+      '  save',
+      '  reserve',
+      'ship',
+    ])
+  })
+
+  it('keeps the node a branch’s arm and its then path meet at in the parallel arm it sits in', () => {
+    const nodes = [
+      n('prep', 'parallel'),
+      { id: 'gate', type: 'branch', data: { branches: [{ label: 'a', condition: 'x' }] } },
+      n('x'),
+      n('next'),
+      n('j'),
+      n('other'),
+    ]
+    const edges = [
+      e('prep', 'gate'),
+      e('prep', 'other'),
+      e('gate', 'x', 'a'),
+      e('gate', 'next', 'then'),
+      e('x', 'j'),
+      e('next', 'j'),
+    ]
+    expect(shape(orderSteps(nodes, edges))).toEqual([
+      'prep',
+      '  gate',
+      '    x',
+      '  next',
+      '  j',
+      '  other',
+    ])
+  })
+
   it('lists a node nothing leads to last instead of dropping it', () => {
     const rows = orderSteps([n('a'), n('stray', 'step', 0, 99), n('b')], [e('a', 'b')])
     expect(rows.map((r) => r.nodeId)).toEqual(['a', 'b', 'stray'])
@@ -325,7 +382,7 @@ describe('orderSteps: merged arms in the order the code runs them', () => {
     expect(rows.find((r) => r.nodeId === 'a1')?.thenRuns).toBeUndefined()
   })
 
-  it('repeats only the chain codegen repeats: a block inside it whose arms meet again runs that meeting point once, after', () => {
+  it('repeats the chain codegen repeats, on through where a block inside it meets again', () => {
     const rows = orderSteps(
       [
         {
@@ -353,7 +410,7 @@ describe('orderSteps: merged arms in the order the code runs them', () => {
         { source: 'p2', target: 'q' },
       ],
     )
-    // workflow.ts: each arm runs a1|b1, j, p{p1, p2}; q runs once after the if/else.
+    // workflow.ts: each arm runs a1|b1, then j, p{p1, p2}, q: where p's paths meet runs after p.
     expect(rows.map((r) => [r.nodeId, r.depth])).toEqual([
       ['b', 0],
       ['a1', 1],
@@ -361,13 +418,13 @@ describe('orderSteps: merged arms in the order the code runs them', () => {
       ['p', 1],
       ['p1', 2],
       ['p2', 2],
+      ['q', 1],
       ['b1', 1],
-      ['q', 0],
     ])
-    expect(rows.find((r) => r.nodeId === 'b1')?.thenRuns).toEqual(['j', 'p'])
+    expect(rows.find((r) => r.nodeId === 'b1')?.thenRuns).toEqual(['j', 'p', 'q'])
   })
 
-  it('stops a merge an arm leads straight into where codegen’s chain stops, too', () => {
+  it('runs a merge an arm leads straight into as far as codegen’s chain goes, too', () => {
     const rows = orderSteps(
       [
         {
@@ -393,8 +450,8 @@ describe('orderSteps: merged arms in the order the code runs them', () => {
         { source: 'p2', target: 'q' },
       ],
     )
-    expect(rows.find((r) => r.nodeId === 'q')).toMatchObject({ depth: 0, parentId: null })
-    expect(rows.find((r) => r.nodeId === 'b1')?.thenRuns).toEqual(['j', 'p'])
+    expect(rows.find((r) => r.nodeId === 'q')).toMatchObject({ depth: 1, parentId: 'b' })
+    expect(rows.find((r) => r.nodeId === 'b1')?.thenRuns).toEqual(['j', 'p', 'q'])
   })
 
   it('runs the merge only on the branch’s own arms, not under a label that is not one of them', () => {

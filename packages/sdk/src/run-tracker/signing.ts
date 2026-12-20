@@ -10,8 +10,8 @@ export const SIGNATURE_WINDOW_MS = 5 * 60_000
 /** What a key id may be: it has no `:`, so it can't run into the body in the signed text. */
 const KEY_ID = /^[A-Za-z0-9_-]{1,2048}$/
 
-/** Part of the signature, so a delivery can't pass as a flush call or the other way round. */
-export type SignedKind = 'run-report' | 'flush'
+/** Part of the signature, so a delivery can't pass as a flush call or a function's call report, or the other way round. */
+export type SignedKind = 'run-report' | 'flush' | 'call-report'
 
 /**
  * A deploy's report token as what a request is signed with. The token is two parts: the first says whose

@@ -1,4 +1,3 @@
-import { isBuiltinNodeType } from '@awaitstep/ir'
 import type { ScriptIR, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { RUNTIME_MODULE_SOURCE } from '@awaitstep/sdk/runtime-source'
 import { validateBundle, projectBundleFiles } from '../bundle.js'
@@ -15,7 +14,7 @@ import {
   RUNTIME_MODULE_PATH,
   workflowRuntimeImport,
 } from '../runtime.js'
-import { maskStepLabels, stepLabel } from '../naming.js'
+import { stepLabel } from '../naming.js'
 import type { GeneratorLookup } from '../node-generator.js'
 import { sanitizeIdentifier } from '../sanitize.js'
 import { normalizeStepModules } from '../step-module.js'
@@ -24,6 +23,7 @@ import type { TemplateResolver } from '../template-resolver.js'
 import type { GeneratedBundle, GeneratedFile } from '../types.js'
 import { buildOutputConsumption } from './consumption.js'
 import { exportPlan } from './export-plan.js'
+import { functionBindings } from './function-bindings.js'
 import { boundVarNames } from './export-plan.js'
 import {
   collectEnvRefNames,
@@ -31,7 +31,7 @@ import {
   endsWithReturn,
   extractImports,
   generateNodeCode,
-  resolveNodeExpressions,
+  resolveGraphExpressions,
   wrapModuleCalls,
 } from './generate-helpers.js'
 import { builtinGenerators } from './generator-registry.js'
@@ -158,10 +158,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
 
   const normalizedIR = normalizeStepModules(ir)
   const resolvedIR: WorkflowIR = useStateTracking
-    ? {
-        ...normalizedIR,
-        nodes: normalizedIR.nodes.map((node) => resolveNodeExpressions(node, varNameFor)),
-      }
+    ? resolveGraphExpressions(normalizedIR, varNameFor)
     : normalizedIR
 
   // A loop is one too: its list is built only when something reads it, so a
@@ -334,9 +331,6 @@ function moduleImportFor(file: GeneratedFile): string {
 /** The portable graph module a universal function bundle exposes as its entry. */
 export const UNIVERSAL_FUNCTION_PATH = 'awaitstep/function.ts'
 
-/** Kinds whose value is always bound, whether or not anything reads it. */
-const RESULT_CONTAINERS: ReadonlySet<string> = new Set(['parallel', 'loop'])
-
 export type UniversalFunctionOptions = UniversalGenerateOptions
 
 /**
@@ -407,7 +401,7 @@ function generateFunction(
   const useStateTracking = hasTemplateExpressions(ir.nodes)
   const inlineTargets = collectBranchInlineTargets(irAsWorkflow)
   const resolvedIR: ScriptIR = useStateTracking
-    ? { ...ir, nodes: ir.nodes.map((n) => resolveNodeExpressions(n, (id) => ctx.varName(id))) }
+    ? resolveGraphExpressions(ir, (id) => ctx.varName(id))
     : ir
 
   const bodyParts: string[] = []
@@ -441,37 +435,10 @@ function generateFunction(
   })
   let graphBody = strippedParts.join('\n\n')
 
-  const exportKeys = new Map<string, string>()
-  const hoistedVarNames: string[] = []
-  for (const node of resolvedSorted) {
-    const varName = ctx.varName(node.id)
-    const declRe = new RegExp(`^([ \\t]*)const ${varName}\\s*=`, 'm')
-    const match = declRe.exec(graphBody)
-    if (!match) continue
-    const planned = plan.get(node.id)
-    const isNested = match[1]!.length > 0
-    // A reference is the bare identifier: not the node's name inside a step
-    // label, not the `$name` module import at its call.
-    const refMatches = [
-      ...maskStepLabels(graphBody).matchAll(new RegExp(`(?<![$"'])\\b${varName}\\b(?!["'])`, 'g')),
-    ]
-    const isReferencedElsewhere = refMatches.length > 1
-
-    if (planned) {
-      exportKeys.set(varName, planned.key)
-      if (isNested) {
-        hoistedVarNames.push(varName)
-        graphBody = graphBody.replace(new RegExp(`\\bconst ${varName}\\s*=`, 'g'), `${varName} =`)
-      }
-    } else if (
-      !isReferencedElsewhere &&
-      !RESULT_CONTAINERS.has(node.type) &&
-      // A template node that returns a value keeps its binding, read or not.
-      isBuiltinNodeType(node.type)
-    ) {
-      graphBody = graphBody.replace(new RegExp(`\\bconst ${varName}\\s*=\\s*(await\\b)`, 'g'), '$1')
-    }
-  }
+  const settled = functionBindings(graphBody, resolvedSorted, (id) => ctx.varName(id), plan)
+  graphBody = settled.body
+  const exportKeys = settled.exportKeys
+  const hoistedVarNames = settled.hoisted
 
   const declStatement = hoistedVarNames.length > 0 ? `  let ${hoistedVarNames.join(', ')};\n` : ''
   graphBody = wrapModuleCalls(graphBody, 2)
@@ -480,14 +447,16 @@ function generateFunction(
   const usesFlow =
     hasSubCalls ||
     ctx.files.some((file) => file.role === 'module') ||
-    /\b(?:flow\??\.(?:step|sleep|sleepUntil|waitForEvent|http|startWorkflow|workflowStatus|getInstance|sendEvent|callScript))\(/.test(
+    /\b(?:flow\??\.(?:step|sleep|sleepUntil|waitForEvent|http|startWorkflow|workflowStatus|awaitWorkflow|getInstance|sendEvent|callScript))\(/.test(
       withoutComments(graphBody),
     )
   // A host is only needed where something runs through it: a step, a wait or
   // another artifact. A context that only makes HTTP calls goes without.
   const needsHost =
     hasSubCalls ||
-    /\b(?:flow\??\.(?:step|sleep|sleepUntil|waitForEvent))\(/.test(withoutComments(graphBody))
+    /\b(?:flow\??\.(?:step|sleep|sleepUntil|waitForEvent|awaitWorkflow))\(/.test(
+      withoutComments(graphBody),
+    )
   const contextLines = usesFlow
     ? [
         '  const flow = createWorkflowContext({',

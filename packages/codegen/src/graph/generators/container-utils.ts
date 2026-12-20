@@ -1,32 +1,68 @@
-import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
+  WAIT_ARM_FIELDS,
+  onlyArmsLeadInto,
+  type WorkflowIR,
+  type WorkflowNode,
+} from '@awaitstep/ir'
+import {
+  afterJoinsFor,
   buildAdjacencyList,
   childContext,
   computeVarNames,
   getEdgeLabels,
   stepLabel,
-  upstreamVarNames,
+  upstreamScopeIn,
   type GenerateMode,
   type GenerationContext,
 } from '../internal.js'
 import { collectChain, computeInDegree } from './branch.js'
 import { boundVarNames } from '../export-plan.js'
 import { declaresBinding } from '../../code-text.js'
+import { exitStatement } from './break.js'
 
 export interface ContainerContext {
   adj: Map<string, string[]>
   inDegree: Map<string, number>
   nodeMap: Map<string, WorkflowNode>
   edgeLabels: Map<string, Map<string, string | undefined>>
+  /** The connections into each node, by target. */
+  into: Map<string, WorkflowIR['edges']>
+  /** Where each container's ways meet after it, run next in its own block. */
+  afterOf: (containerId: string) => string | null
 }
 
 export function prepareContainerContext(ir: WorkflowIR): ContainerContext {
+  const into = new Map<string, WorkflowIR['edges']>()
+  for (const edge of ir.edges) {
+    const list = into.get(edge.target)
+    if (list) list.push(edge)
+    else into.set(edge.target, [edge])
+  }
   return {
     adj: buildAdjacencyList(ir),
     inDegree: computeInDegree(ir),
     nodeMap: new Map(ir.nodes.map((n) => [n.id, n])),
     edgeLabels: getEdgeLabels(ir),
+    into,
+    afterOf: afterJoinsFor(ir),
   }
+}
+
+/** Whether a wait other than `containerId` runs `join` from one of its paths by the field alone. */
+function runByAnotherWaitField(
+  containers: ContainerContext,
+  containerId: string,
+  join: string,
+): boolean {
+  for (const node of containers.nodeMap.values()) {
+    if (node.id === containerId || node.type !== 'wait_for_event') continue
+    for (const field of Object.values(WAIT_ARM_FIELDS)) {
+      if (node.data[field] !== join) continue
+      const connected = (containers.into.get(join) ?? []).some((edge) => edge.source === node.id)
+      if (!connected) return true
+    }
+  }
+  return false
 }
 
 /**
@@ -34,12 +70,18 @@ export function prepareContainerContext(ir: WorkflowIR): ContainerContext {
  * successor of every arm's last node that something else also points at. That
  * merge runs on each path, so each arm keeps its own scope.
  *
+ * Only the arms may lead there. A node also reached from outside them (an
+ * outer branch's other arm, the container's own `then`) runs on those paths
+ * too, so it is no merge of these arms: claimed here, it would be written
+ * inside them and skipped on the other paths. It is left to the level above.
+ *
  * Only a branch's arms and a wait's paths use this. A loop or a parallel runs
  * its children for reasons of its own, and a try/catch's arms must not carry
  * the code after them (a throw there would be caught by the same try).
  */
 export function joinTarget(
   containers: ContainerContext,
+  containerId: string,
   armTargets: string[],
 ): WorkflowNode | null {
   const targets = [...new Set(armTargets.filter((id) => id.length > 0))]
@@ -51,6 +93,7 @@ export function joinTarget(
       containers.inDegree,
       containers.nodeMap,
       containers.edgeLabels,
+      containers.afterOf,
     )
     return chain[chain.length - 1]?.id ?? id
   }
@@ -65,9 +108,22 @@ export function joinTarget(
     ...targets,
     ...targets.flatMap((target) => containers.adj.get(lastOf(target)) ?? []),
   ])
+  const container = containers.nodeMap.get(containerId)
+  const graph = {
+    into: (id: string) => containers.into.get(id) ?? [],
+    after: (id: string) => containers.adj.get(id) ?? [],
+  }
+  // Nothing but the arms leads there: written in them, it would be skipped on any other path.
+  // That includes another wait whose path runs it by its field alone, with no connection.
+  const onlyArmsEnter = (join: string): boolean =>
+    container !== undefined &&
+    onlyArmsLeadInto(container, targets, join, graph) &&
+    !runByAnotherWaitField(containers, containerId, join)
   const shared = [...candidates].filter(
     (id) =>
-      (containers.inDegree.get(id) ?? 0) >= 2 && targets.every((target) => reaches(target, id)),
+      (containers.inDegree.get(id) ?? 0) >= 2 &&
+      targets.every((target) => reaches(target, id)) &&
+      onlyArmsEnter(id),
   )
   // Two nodes every arm reaches: the one an arm leads straight into is the
   // merge (IR validation judges that one); otherwise there is none.
@@ -93,10 +149,17 @@ export function armContext(
   // Only names the emitter actually binds count: a sleep, a branch or an
   // inline step has no variable to pass.
   const names = computeVarNames(ir.nodes)
-  const scoped = upstreamVarNames(armIr, boundVarNames(armIr, names), () => false)
+  // Asked per node: the chain reads a few nodes' scopes, and a list for every node of the graph,
+  // made again for every arm, cost arms × nodes × names.
+  const scoped = upstreamScopeIn(armIr, boundVarNames(armIr, names), () => false)
+  const known = new Map<string, string[]>()
   return {
     ...childContext(ctx),
-    upstreamVars: (nodeId: string) => scoped.get(nodeId) ?? ctx.upstreamVars(nodeId),
+    upstreamVars: (nodeId: string) => {
+      let scope = known.get(nodeId)
+      if (!scope) known.set(nodeId, (scope = scoped(nodeId) ?? ctx.upstreamVars(nodeId)))
+      return scope
+    },
   }
 }
 
@@ -123,6 +186,7 @@ export function inlineChain(
     containers.inDegree,
     containers.nodeMap,
     containers.edgeLabels,
+    containers.afterOf,
   )
   return chain.map((n) => indentCode(generateNode(n, ir, override), spaces)).join('\n')
 }
@@ -144,10 +208,11 @@ export function getForkTargets(nodeId: string, ir: WorkflowIR): string[] {
 
 /**
  * A step primitive's call: what must never run inside another step. A wait
- * for an event is called through `waitForEventOrTimeout(flow, …)`.
+ * for an event is called through `waitForEventOrTimeout(flow, …)`, and a wait
+ * for a called workflow (`awaitWorkflow`) is steps and sleeps of its own.
  */
 export const STEP_CALL_RE =
-  /flow\.(?:step|sleep|sleepUntil|waitForEvent)\(|waitForEventOrTimeout\(flow, /
+  /flow\.(?:step|sleep|sleepUntil|waitForEvent|awaitWorkflow)\(|waitForEventOrTimeout\(flow, /
 
 /**
  * A parallel: its arms run at once and its value is one `allSettled` entry
@@ -192,6 +257,7 @@ export function generatePromiseContainer(
         containers.inDegree,
         containers.nodeMap,
         containers.edgeLabels,
+        containers.afterOf,
       )
       if (chain.length === 0) return null
       const code = chain.map((n) => generateNode(n, ir, armCtx)).join('\n')
@@ -216,7 +282,7 @@ export function generatePromiseContainer(
   const roundValue = ctx.loopRound
     ? `\nif (${variable} !== undefined) ${ctx.loopRound} = ${variable};`
     : ''
-  const after = `${roundValue}${exits ? `\nif (${loopExit.flag}) ${loopExit.leave}` : ''}`
+  const after = `${roundValue}${exits ? `\nif (${loopExit.flag}) ${exitStatement(ctx)}` : ''}`
   if (mode === 'script') {
     return `const ${ctx.varName(node.id)} = await Promise.allSettled([
 ${arms}

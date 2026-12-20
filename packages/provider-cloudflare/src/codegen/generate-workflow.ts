@@ -209,6 +209,8 @@ export interface GenerateOptions {
    * step object it handed over (`step.mark`). Not with `reportRuns`, whose journal takes them in the bundle.
    */
   stepMarks?: boolean
+  /** The root of each address the deploy answers at, beyond "/": the Trigger node answers at these. */
+  triggerRoots?: readonly string[]
 }
 
 /**
@@ -436,9 +438,9 @@ ${scope}${sendEvent}${indent(fetchHandlerEmission.body, 4)}
   // A declared schedule an annotation already names is that annotation's to run.
   const annotationCrons = scheduledHandlerEmissions.flatMap((handler) => handler.crons)
   const scheduled = scheduledEmission({
-    schedules: (opts.schedules ?? []).filter(
-      (schedule) => schedule.timezone !== 'UTC' || !annotationCrons.includes(schedule.cron),
-    ),
+    schedules: opts.schedules ?? [],
+    runElsewhere: (schedule) =>
+      schedule.timezone === 'UTC' && annotationCrons.includes(schedule.cron),
     ...(wiring?.scheduled && { handler: wiring.scheduled }),
     fallback: ir.trigger ? ('trigger' as const) : 'start-workflow',
   })
@@ -700,7 +702,7 @@ ${envFields.join('\n')}
     runtimeModuleFile(),
     ...(tracked ? runTrackerFiles() : []),
     ...(scheduled?.files ?? []),
-    ...triggerBundleFiles(ir.trigger, 'workflow'),
+    ...triggerBundleFiles(ir.trigger, 'workflow', { roots: opts.triggerRoots }),
   ]
 
   return {

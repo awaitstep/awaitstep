@@ -78,11 +78,13 @@ export {
   upstreamVarNames,
   upstreamVarNamesOf,
   upstreamScopeOf,
+  upstreamScopeIn,
   bindersAcrossMerges,
   MAX_MERGE_SCOPE_PASSES,
   MAX_MERGE_SCOPE_WORK,
   containerArms,
   blockChain,
+  afterJoinsFor,
   collectChain,
   computeInDegree,
   CONTAINER_TYPES,
@@ -178,10 +180,16 @@ export { extractImports, importBindings, importOrigin, mergeImports } from './im
 export { generatedCodeProblems, MAX_GENERATED_CODE_PROBLEMS } from './generated-code-problems.js'
 export { generatedNameProblems, MAX_NAME_PROBLEMS } from './generated-name-problems.js'
 export { placementProblems } from './placement-problems.js'
-export { inlineReturnProblems, returnsFromBody } from './inline-returns.js'
+export { alwaysLeaves, inlineReturnProblems, returnsFromBody } from './inline-returns.js'
+export { inlineJumpProblems, jumpsToOuterLoop } from './inline-jumps.js'
 export {
+  GENERATES_TOO_MUCH,
   MAX_CONTAINER_NESTING,
+  MAX_GENERATED_BYTES,
+  MAX_INLINE_NAMES,
+  MAX_INLINE_STEP_NAMES,
   MAX_REPEATED_NODES,
+  MAX_WRITTEN_BYTES,
   assertGenerationLimits,
   generationLimitProblems,
 } from './generation-limits.js'
@@ -193,7 +201,11 @@ export {
   nodeIdsByVarName,
   topologicalRanks,
 } from './expression-scope.js'
-export type { ExpressionScopes, NodeExpressionProblem } from './expression-scope.js'
+export type {
+  ExpressionGraphShape,
+  ExpressionScopes,
+  NodeExpressionProblem,
+} from './expression-scope.js'
 export type { ImportBinding, ImportSource } from './imports.js'
 export {
   MAX_STEP_CODE_LENGTH,
@@ -214,6 +226,10 @@ export {
   stepModuleProblem,
   stepModuleProblems,
 } from './step-module.js'
+export { graphScopeOf, inputNamesOf } from './input-names.js'
+export { pathScopeOf } from './path-scope.js'
+export type { PathScope, PathVerdict } from './path-scope.js'
+export type { GraphScope, InputNames, InputNamesGraph } from './input-names.js'
 export { followWaitArm, insertNode, insertStep } from './graph-edit.js'
 export type { InsertStepResult, NewNode, NewStep, StepPlacement } from './graph-edit.js'
 export { removeNode, removalBlocker } from './graph-remove.js'
@@ -266,6 +282,7 @@ export {
   collapseBlankLines,
   endsWithReturn,
   detectKind,
+  resolveGraphExpressions,
   resolveNodeExpressions,
   wrapModuleCalls,
 } from './graph/generate-helpers.js'
@@ -335,15 +352,19 @@ export {
   INPUTS_MODULE_PATH,
   NO_HTTP_TRIGGER_MESSAGE,
   NO_HTTP_FUNCTION_TRIGGER_MESSAGE,
+  TRIGGER_ROOT,
   TRIGGER_RUN_IMPORT,
   TRIGGER_RUN_INPUTS_IMPORT,
   TRIGGER_MODULE_PATH,
+  TRIGGER_TURNED_AWAY,
+  TRIGGER_TURNED_AWAY_IMPORT,
   triggerBundleFiles,
   triggerFetchScaffold,
   triggerModuleSource,
   triggerScheduledScaffold,
   withTriggerFetch,
 } from './trigger-module.js'
+export type { TriggerModuleOptions } from './trigger-module.js'
 export type { HandlerTarget } from './handlers.js'
 export {
   callsTrigger,
@@ -359,3 +380,4 @@ export {
 } from './trigger-save-notices.js'
 
 export { splitEnvVars } from './env-vars.js'
+export { functionBindings, type FunctionBindings } from './graph/function-bindings.js'

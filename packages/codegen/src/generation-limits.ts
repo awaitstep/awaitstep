@@ -1,26 +1,46 @@
 import {
   graphSizeProblem,
-  isArmEdgeOf,
   type ValidationError,
   type WorkflowIR,
   type WorkflowNode,
 } from '@awaitstep/ir'
-import { collectChain, containerArms, isArmContainer } from './dag.js'
-import { joinTarget, prepareContainerContext } from './graph/generators/container-utils.js'
+import { containerArms, isArmContainer } from './dag.js'
 import { GenerateInputError } from './errors.js'
+import { inlineStepNames } from './inline-declarations.js'
 
 /** The most containers a node may run inside: the code generator recurses once per level. */
 export const MAX_CONTAINER_NESTING = 50
 
 /**
- * The most extra copies of nodes the generated code may hold. A merge of a
- * branch's arms (or a wait's paths) is written out inside every arm, so
- * merges one after another double the code each time.
+ * How many nodes past the graph's own a generation may write before it stops. Every node is
+ * written once (what several arms run next is one function they call), so this is a backstop
+ * against a generator that would write one again.
  */
 export const MAX_REPEATED_NODES = 2000
 
-/** Said when generating would repeat more than {@link MAX_REPEATED_NODES} nodes. */
-export const REPEATED_TOO_MUCH = `Too many paths rejoin one after another: the nodes after each rejoin are repeated in every path, more than ${MAX_REPEATED_NODES} extra copies. Rejoin fewer paths in a row, or move part into a sub-workflow.`
+/** Said when a generation writes more than {@link MAX_REPEATED_NODES} nodes past the graph's own. */
+export const REPEATED_TOO_MUCH = `Generating this workflow wrote more than ${MAX_REPEATED_NODES} nodes past the ones it has. Move part of it into a sub-workflow.`
+
+/**
+ * The most names one inline step may declare at its top level. Every node after it can read them, so
+ * generating a workflow costs nodes × names: a module step keeps its names to itself.
+ */
+export const MAX_INLINE_STEP_NAMES = 500
+
+/** The most names a workflow's inline steps may declare at their top level, all together. */
+export const MAX_INLINE_NAMES = 5000
+
+/** The most code one node may generate, what runs inside it included. */
+export const MAX_GENERATED_BYTES = 5_000_000
+
+/**
+ * The most code a generation may write in all, counting what each container writes again around its
+ * children: nesting copies its children's lines once per level.
+ */
+export const MAX_WRITTEN_BYTES = 5 * MAX_GENERATED_BYTES
+
+/** Said when a generation writes more than {@link MAX_GENERATED_BYTES} for one node, or {@link MAX_WRITTEN_BYTES} in all. */
+export const GENERATES_TOO_MUCH = `This workflow generates too much code (over ${MAX_GENERATED_BYTES / 1_000_000} MB for one node, or ${MAX_WRITTEN_BYTES / 1_000_000} MB in all). Move part of it into a module step or a sub-workflow.`
 
 interface Limit {
   /** The node it is reported on; none for a graph that is too big as a whole. */
@@ -31,24 +51,19 @@ interface Limit {
 
 /**
  * Where a graph goes past what the code generator can emit: more nodes or
- * connections than the ceilings allow (`graphSizeProblem`), containers
+ * connections than the ceilings allow (`graphSizeProblem`), and containers
  * nested deeper than {@link MAX_CONTAINER_NESTING} (on the first container
- * too deep), and merges that repeat more than {@link MAX_REPEATED_NODES}
- * nodes (on the container whose merge repeats the most).
+ * too deep).
  */
 function generationLimits(ir: WorkflowIR): Limit[] {
   // Too many nodes or connections is said alone: the walk below is what takes long on such a graph.
   const tooBig = graphSizeProblem(ir)
   if (tooBig) return [{ path: tooBig.path, message: tooBig.message }]
+  // So are too many names: every check after this one reads them at every node.
+  const names = nameLimits(ir)
+  if (names.length > 0) return names
   const arms = containerArms(ir)
   const nodeById = new Map(ir.nodes.map((node) => [node.id, node]))
-  const armCount = new Map<string, number>()
-  for (const edge of ir.edges) {
-    const source = nodeById.get(edge.source)
-    if (source && isArmEdgeOf(source.type, edge.label)) {
-      armCount.set(source.id, (armCount.get(source.id) ?? 0) + 1)
-    }
-  }
   // A wait's selectors name its paths even with no edge, and the emitter
   // follows them: they nest like arms.
   const fieldOwner = new Map<string, string>()
@@ -62,10 +77,8 @@ function generationLimits(ir: WorkflowIR): Limit[] {
     }
   }
   const ownerOf = (id: string) => arms.get(id)?.owner ?? fieldOwner.get(id)
-  const merges = mergeCopies(ir)
 
   const depth = new Map<string, number>()
-  const copies = new Map<string, number>()
   const measure = (id: string): void => {
     // Up the owners to one already measured (or the top), then back down.
     const chain: string[] = []
@@ -77,122 +90,47 @@ function generationLimits(ir: WorkflowIR): Limit[] {
       current = ownerOf(current)
     }
     let level = current !== undefined ? (depth.get(current) ?? 0) : -1
-    let times = current !== undefined ? (copies.get(current) ?? 1) : 1
     for (let i = chain.length - 1; i >= 0; i--) {
       const member = chain[i]!
-      const owner = ownerOf(member)
-      if (owner === undefined) {
-        level = 0
-        times = 1
-      } else {
-        level += 1
-        const merge = merges.get(member)
-        if (merge?.owner === owner) times *= merge.times
-        else if (arms.get(member)?.merge) times *= Math.max(1, armCount.get(owner) ?? 1)
-      }
+      level = ownerOf(member) === undefined ? 0 : level + 1
       depth.set(member, level)
-      copies.set(member, times)
     }
   }
 
   const limits: Limit[] = []
-  let repeated = 0
-  let worst: { node: WorkflowNode; copies: number } | undefined
   for (const node of ir.nodes) {
     measure(node.id)
     if (isArmContainer(node.type) && depth.get(node.id) === MAX_CONTAINER_NESTING) {
       limits.push({
         node,
-        message: `"${node.name}" sits inside ${MAX_CONTAINER_NESTING} other containers, the most there can be. Flatten them, or move the inner part into a sub-workflow.`,
+        message: `"${node.name}" sits inside ${MAX_CONTAINER_NESTING} other containers (each place paths rejoin before it counts as one), the most there can be. Flatten them, or move the inner part into a sub-workflow.`,
       })
     }
-    const times = copies.get(node.id)!
-    repeated += times - 1
-    const mergeOwner = merges.get(node.id)?.owner ?? (arms.get(node.id)?.merge && ownerOf(node.id))
-    if (mergeOwner && (!worst || times > worst.copies)) {
-      worst = { node: nodeById.get(mergeOwner)!, copies: times }
-    }
-  }
-  if (repeated > MAX_REPEATED_NODES && worst) {
-    limits.push({
-      node: worst.node,
-      message: `Too many paths rejoin one after another up to "${worst.node.name}": the nodes after each rejoin are repeated in every path, ${repeated} extra copies (at most ${MAX_REPEATED_NODES}). Rejoin fewer paths in a row, or move part into a sub-workflow.`,
-    })
   }
   return limits
 }
 
-/**
- * The nodes a branch or a wait writes into each of its paths, by the
- * emitter's own rule (`joinTarget`): the chain from where the paths meet,
- * written once per path that has a node, including a path that leads
- * straight into the meeting node (which `containerArms` does not mark as a
- * merge), and the chain two paths both start at. Keyed by node: the container and how many times it writes it.
- */
-function mergeCopies(ir: WorkflowIR): Map<string, { owner: string; times: number }> {
-  const containers = prepareContainerContext(ir)
-  const merges = new Map<string, { owner: string; times: number }>()
+/** Inline steps that declare more top-level names than {@link MAX_INLINE_STEP_NAMES}, or all of them more than {@link MAX_INLINE_NAMES}. */
+function nameLimits(ir: WorkflowIR): Limit[] {
+  const limits: Limit[] = []
+  let total = 0
   for (const node of ir.nodes) {
-    const paths = pathTargets(node, containers.edgeLabels.get(node.id))
-    if (paths === null) continue
-    const filled = paths.filter((target) => target.length > 0)
-    const join = joinTarget(containers, paths)
-    // Two paths that name one node with no meeting point (a wait's two
-    // selectors) each write that node's chain too.
-    const written: [string, number][] = join
-      ? [[join.id, filled.length]]
-      : [...countOf(filled)].filter(([, times]) => times > 1)
-    for (const [start, times] of written) {
-      for (const member of collectChain(
-        start,
-        containers.adj,
-        containers.inDegree,
-        containers.nodeMap,
-        containers.edgeLabels,
-      )) {
-        if (!merges.has(member.id)) merges.set(member.id, { owner: node.id, times })
-      }
+    const count = inlineStepNames(node).length
+    total += count
+    if (count > MAX_INLINE_STEP_NAMES) {
+      limits.push({
+        node,
+        path: `nodes.${node.id}.data.code`,
+        message: `Inline step "${node.name}" declares ${count} names at its top level, more than the ${MAX_INLINE_STEP_NAMES} an inline step may. Turn off “Inline, no step” to make it a step of its own, whose names stay its own.`,
+      })
     }
   }
-  return merges
-}
-
-/** How many times each value occurs, in one pass. */
-function countOf(values: readonly string[]): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
-  return counts
-}
-
-/**
- * The node each path of a branch or a wait starts at, as its generator picks
- * them ('' for a path with none); null for any other node.
- */
-function pathTargets(
-  node: WorkflowNode,
-  labels: Map<string, string | undefined> | undefined,
-): string[] | null {
-  // The first target per label, as the generators' own scan finds it: one pass, not one per path.
-  const targetOf = new Map<string, string>()
-  for (const [target, edgeLabel] of labels ?? []) {
-    if (edgeLabel !== undefined && !targetOf.has(edgeLabel)) targetOf.set(edgeLabel, target)
+  if (limits.length === 0 && total > MAX_INLINE_NAMES) {
+    limits.push({
+      message: `This workflow's inline steps declare ${total} names at their top level, more than the ${MAX_INLINE_NAMES} a workflow may. Turn off “Inline, no step” on the largest, to make them steps of their own.`,
+    })
   }
-  const byLabel = (label: string): string => targetOf.get(label) ?? ''
-  if (node.type === 'branch') {
-    const branches = (node.data.branches ?? []) as { label?: unknown }[]
-    return branches.map((branch) => byLabel(String(branch.label ?? '')))
-  }
-  if (node.type === 'wait_for_event') {
-    const field = (name: string): string => {
-      const value = node.data[name]
-      return typeof value === 'string' ? value : ''
-    }
-    return [
-      field('onEventNode') || byLabel('onEvent'),
-      field('onTimeoutNode') || byLabel('onTimeout'),
-    ]
-  }
-  return null
+  return limits
 }
 
 /** {@link generationLimits} as validation problems, for save, Check and deploy. */
@@ -200,7 +138,9 @@ export function generationLimitProblems(
   ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'> & { kind?: string },
 ): ValidationError[] {
   return generationLimits(ir as WorkflowIR).map(({ node, path, message }) =>
-    node ? { path: `nodes.${node.id}`, nodeId: node.id, message } : { path: path ?? '', message },
+    node
+      ? { path: path ?? `nodes.${node.id}`, nodeId: node.id, message }
+      : { path: path ?? '', message },
   )
 }
 

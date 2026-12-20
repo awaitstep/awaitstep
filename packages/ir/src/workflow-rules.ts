@@ -1,4 +1,4 @@
-import { durationToMs } from '@awaitstep/sdk'
+import { readDuration } from './pause-duration.js'
 import { maskNonCode } from './code-mask.js'
 import { isBuiltinNodeType, type ValidationError, type WorkflowNode } from './types.js'
 
@@ -84,31 +84,69 @@ function runsAsTimedStep(node: WorkflowNode): boolean {
   }
 }
 
-/** The step timeout a node's generated step carries, with where it is kept. */
-function stepTimeouts(node: WorkflowNode): { path: string; value: unknown }[] {
+/**
+ * A step setting a node's generated step carries (its timeout or its retry delay), with where it is
+ * kept. A node's own config wins whole. Without one, a step, a durable HTTP request and a Call
+ * Function read the loose field, when it is set.
+ */
+function stepSetting(
+  node: WorkflowNode,
+  inConfig: (config: NonNullable<WorkflowNode['config']>) => unknown,
+  configPath: string,
+  dataField: string,
+): { path: string; value: unknown }[] {
   if (!runsAsTimedStep(node)) return []
-  // A node's own config wins whole. Without one, a step, a durable HTTP
-  // request and a Call Function read the loose field, when it is text.
   if (node.config) {
-    const timeout = node.config.timeout
-    return timeout === undefined ? [] : [{ path: 'config.timeout', value: timeout }]
+    const value = inConfig(node.config)
+    return value === undefined ? [] : [{ path: configPath, value }]
   }
   if (!isBuiltinNodeType(node.type)) return []
-  const loose = node.data.timeout
-  return typeof loose === 'string' && loose.trim() ? [{ path: 'data.timeout', value: loose }] : []
+  const loose = node.data[dataField]
+  if (loose === undefined || loose === null || (typeof loose === 'string' && !loose.trim()))
+    return []
+  return [{ path: `data.${dataField}`, value: loose }]
 }
 
 /**
- * Why `timeout` can't be a step's timeout, or null when it can: one that
- * can't be read, or one over {@link MAX_STEP_TIMEOUT_TEXT}.
+ * Why `timeout` can't be a step's timeout, or null when it can: one written other than the way
+ * every duration is ({@link readDuration}), or one over {@link MAX_STEP_TIMEOUT_TEXT}.
  */
 export function stepTimeoutProblem(timeout: unknown): string | null {
-  const ms = durationToMs(timeout)
-  if (ms === null) return `can't be read: write it like 30 seconds`
+  const ms = readDuration(timeout)
+  if (typeof ms === 'string') return ms
   if (ms > MAX_STEP_TIMEOUT_MS) {
     return `is over ${MAX_STEP_TIMEOUT_TEXT}. To wait longer, use Wait for Event, or check in a loop with a Sleep`
   }
   return null
+}
+
+/** A step's own `data` setting given as a number: the generated code reads only text there, and drops it. */
+function looseNumber(setting: { path: string; value: unknown }): boolean {
+  return setting.path.startsWith('data.') && typeof setting.value !== 'string'
+}
+
+/** A workflow step's durations, written the way the canvas writes them. */
+function stepSettingProblems(node: WorkflowNode, label: string): ValidationError[] {
+  const errors: ValidationError[] = []
+  const timeouts = stepSetting(node, (config) => config.timeout, 'config.timeout', 'timeout')
+  const delays = stepSetting(node, (config) => config.retries?.delay, 'config.retries.delay', 'retryDelay') // prettier-ignore
+  for (const [settings, what] of [
+    [timeouts, 'step timeout'],
+    [delays, 'retry delay'],
+  ] as const) {
+    for (const setting of settings) {
+      const problem = looseNumber(setting)
+        ? 'is a number here: write it as text, like 30 seconds'
+        : readDuration(setting.value)
+      if (typeof problem !== 'string') continue
+      errors.push({
+        path: `nodes.${node.id}.${setting.path}`,
+        message: `${label}: the ${what} ${problem}.`,
+        nodeId: node.id,
+      })
+    }
+  }
+  return errors
 }
 
 /**
@@ -129,8 +167,11 @@ export function workflowRuleProblems(
     errors.push({ path: `nodes.${node.id}`, message: `${label}: ${RACE_REMOVED_MESSAGE}`, nodeId: node.id }) // prettier-ignore
     return errors
   }
-  // A Function runs once per request: no replays, and no Cloudflare step to cap.
+  // A Function runs once per request: no replays, and no Cloudflare step to cap. Its runtime reads
+  // its steps' durations itself.
   if (kind === 'script') return errors
+  // Cloudflare reads a step's durations as written: "5 min" is five milliseconds to it.
+  errors.push(...stepSettingProblems(node, label))
   for (const field of pathFields(node)) {
     const call = replayUnsafeCall(field.value)
     if (!call) continue
@@ -140,7 +181,15 @@ export function workflowRuleProblems(
       nodeId: node.id,
     })
   }
-  for (const timeout of stepTimeouts(node)) {
+  for (const timeout of stepSetting(
+    node,
+    (config) => config.timeout,
+    'config.timeout',
+    'timeout',
+  )) {
+    const ms = readDuration(timeout.value)
+    // A timeout that can't be read, or that the code would drop, is refused above.
+    if (typeof ms === 'string' || looseNumber(timeout)) continue
     const problem = stepTimeoutProblem(timeout.value)
     if (!problem) continue
     errors.push({

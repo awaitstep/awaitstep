@@ -1,0 +1,122 @@
+import type { ReactNode } from 'react'
+import { Check, Clock, Lock, X } from 'lucide-react'
+import { AuthCard } from '../ui/auth-card'
+
+function Tile({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-muted text-foreground [&_svg]:size-5.5"
+    >
+      {children}
+    </span>
+  )
+}
+
+/** What the grant gave, on the way back to the app. */
+export interface GrantSummary {
+  where: string
+  can: string
+  until: string
+}
+
+export function AllowedView({ app, summary }: { app: string; summary: GrantSummary }) {
+  return (
+    <AuthCard
+      width="md"
+      avatar={
+        <Tile>
+          <Check />
+        </Tile>
+      }
+      title={`Returning you to ${app}…`}
+      lead="It finishes connecting on its own page. Nothing to do here."
+    >
+      <dl className="flex flex-col rounded-md border border-border text-sm">
+        <dt className="px-4 py-3 text-xs font-medium text-muted-foreground">What it got</dt>
+        <SummaryRow label="Where" value={summary.where} />
+        <SummaryRow label="Can" value={summary.can} />
+        <SummaryRow label="Until" value={summary.until} />
+      </dl>
+    </AuthCard>
+  )
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid grid-cols-[88px_1fr] gap-3 border-t border-border px-4 py-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-foreground">{value}</dd>
+    </div>
+  )
+}
+
+export function DeniedView({ app }: { app: string }) {
+  return (
+    <AuthCard
+      width="md"
+      avatar={
+        <Tile>
+          <X />
+        </Tile>
+      }
+      title={`Returning you to ${app}…`}
+      lead={`You said no, so nothing was shared. To try again, connect from ${app}.`}
+    />
+  )
+}
+
+export function ExpiredView({ app }: { app: string }) {
+  return (
+    <AuthCard
+      width="md"
+      avatar={
+        <Tile>
+          <Clock />
+        </Tile>
+      }
+      title="This request is too old"
+      lead={`Nothing was shared. Go back to ${app} and connect again; it opens a fresh page.`}
+    />
+  )
+}
+
+interface NowhereViewProps {
+  app: string
+  org: string
+  /** "Switch organization" and "Go back to <app>". */
+  actions: ReactNode
+}
+
+export function NowhereView({ app, org, actions }: NowhereViewProps) {
+  return (
+    <AuthCard
+      width="md"
+      avatar={
+        <Tile>
+          <Lock />
+        </Tile>
+      }
+      title={`You can’t give ${app} access in ${org}`}
+      lead={`That takes a role in a project or workspace. Ask a ${org} admin, or switch to another organization.`}
+      actions={actions}
+    />
+  )
+}
+
+/** Signed in, but in no organization: there is nowhere to give access. */
+export function NoOrganizationView({ app, actions }: { app: string; actions: ReactNode }) {
+  return (
+    <AuthCard
+      width="md"
+      avatar={
+        <Tile>
+          <Lock />
+        </Tile>
+      }
+      title={`You can’t give ${app} access yet`}
+      lead="You’re not in an organization. Create one or join one first."
+      actions={actions}
+    />
+  )
+}

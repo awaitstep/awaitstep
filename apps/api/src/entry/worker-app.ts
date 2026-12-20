@@ -64,6 +64,12 @@ import {
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import registryData from '../../../../nodes/registry.json' with { type: 'json' }
+import {
+  agentMcpDeps,
+  agentOAuthProvider,
+  agentSignInBlocked,
+  fetchClientMetadataByName,
+} from '../mcp/agent-sign-in.js'
 
 const DEFAULT_REGISTRY_URL = 'https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry'
 
@@ -275,7 +281,19 @@ export async function buildWorkerDeps(
   ]
   const policy = appPolicyOf(extensions)
   const runInBackground = await workerWaitUntil()
+  const hosts =
+    env.DEV_FOLLOW_HOST === '1'
+      ? parseAppOrigins(env.CORS_ORIGIN).map((origin) => new URL(origin).host)
+      : undefined
+  // Agent apps sign in through OAuth and reach the MCP endpoint, where the
+  // address allows it.
+  const agentsBlocked = agentSignInBlocked(baseURL, hosts)
+  if (agentsBlocked) logger.warn(`Agent apps can't sign in: ${agentsBlocked}`)
+  const oauthProvider = agentsBlocked
+    ? undefined
+    : agentOAuthProvider(db, baseURL, fetchClientMetadataByName)
   const authOptions: AuthOptions = {
+    ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
     signInChallenge: policy.signInChallenge,
     baseURL,
@@ -294,9 +312,7 @@ export async function buildWorkerDeps(
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
     database: database.authDatabase,
     trustedOrigins: [...new Set([baseURL, ...parseAppOrigins(env.CORS_ORIGIN)])],
-    ...(env.DEV_FOLLOW_HOST === '1' && {
-      hosts: parseAppOrigins(env.CORS_ORIGIN).map((origin) => new URL(origin).host),
-    }),
+    ...(hosts && { hosts }),
     sendMagicLink,
     signInAddressLimit: sharedLimitOf(env.SIGN_IN_ADDRESS_LIMIT),
     runInBackground,
@@ -330,6 +346,7 @@ export async function buildWorkerDeps(
   const appOrigins = parseAppOrigins(env.CORS_ORIGIN)
 
   const deps: AppDeps = {
+    ...(oauthProvider && { mcp: agentMcpDeps(auth, oauthProvider.resource) }),
     accountProviders: accountProvidersOf(authOptions),
     extensions,
     db,

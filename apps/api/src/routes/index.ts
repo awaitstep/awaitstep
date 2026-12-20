@@ -81,7 +81,7 @@ import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
 import { envVars } from './env-vars.js'
 import { projects } from './projects.js'
-import { nodes } from './nodes.js'
+import { nodeCatalog, nodes } from './nodes.js'
 import { marketplace } from './marketplace.js'
 import { localDev } from './local-dev.js'
 import { testSessions, workflowTestSessions } from './test-sessions.js'
@@ -93,6 +93,7 @@ import { projectPeople, workspaceInvitations } from './place-people.js'
 import { accessRequests, workspaceAccessRequests } from './access-requests.js'
 import { runsQuerySchema, workspaceRunFilter } from './runs-query.js'
 import { account } from './account.js'
+import { connectedApps } from './connected-apps.js'
 import { runStreamAccess } from '../middleware/stream-access.js'
 import { requireSecondStepSetup } from '../middleware/second-step-setup.js'
 import { createAccountConfirm } from './account-confirm.js'
@@ -109,6 +110,7 @@ import { deploymentPageRecord } from '../lib/list-records.js'
 const WORKFLOW_ITEM_PATHS = [
   '/workflows/:id',
   '/workflows/:id/full',
+  '/workflows/:id/graph',
   '/workflows/:id/summary',
   '/workflows/:workflowId/page/*',
   '/workflows/:id/share',
@@ -237,6 +239,7 @@ export function createRouter(
   // one it gets the public registry, with one the organization's installs —
   // membership checked either way, never an arbitrary id.
   router.use('/nodes/*', resolveOptionalOrganization)
+  router.use('/node-catalog', resolveOptionalOrganization)
 
   // A workflow's own page: its sections' reads (`routes/item-page.ts`). A
   // person's alone, said before anything is read for a key that cannot use it.
@@ -372,6 +375,8 @@ export function createRouter(
     '/workflows/:workflowId/versions/:versionId/revert',
     '/workflows/:workflowId/files/*',
     '/workflows/:workflowId/project/convert-handlers',
+    // A test runs the saved code with the workspace's secrets, and its logs show
+    // what that code prints: Editors only, as local dev. A key also needs `run`.
     '/workflows/:workflowId/test-sessions',
   ]) {
     router.use(path, requireWorkspaceCanWrite('edit'))
@@ -471,6 +476,7 @@ export function createRouter(
   router.patch('/connections/:id', key('connections', 'write'))
   router.delete('/connections/:id', key('connections', 'delete'))
   router.get('/nodes/*', key('resources', 'read', belowReads))
+  router.get('/node-catalog', key('resources', 'read', belowReads))
   router.get('/marketplace/*', key('resources', 'read', belowReads))
   router.post('/marketplace/install', key('resources', 'write'))
   router.post('/marketplace/update', key('resources', 'write'))
@@ -525,6 +531,7 @@ export function createRouter(
     '/workflows',
     '/workflows/:id',
     '/workflows/:id/full',
+    '/workflows/:id/graph',
     '/workflows/:workflowId/summary',
     '/workflows/:workflowId/versions',
     '/workflows/:workflowId/versions/:versionId',
@@ -535,6 +542,8 @@ export function createRouter(
     '/workflows/:workflowId/deploy-connections',
     '/workflows/:workflowId/test-sessions',
     '/test-sessions/:sessionId/stream',
+    '/test-sessions/:sessionId/instances/:instanceId',
+    '/test-sessions/:sessionId/logs',
   ]) {
     router.get(path, key('workflows', 'read'))
   }
@@ -560,7 +569,7 @@ export function createRouter(
   router.post('/workflows/:workflowId/versions/:versionId/revert', key('workflows', 'write'))
   router.put('/workflows/:workflowId/files/*', key('workflows', 'write'))
   router.post('/workflows/:workflowId/project/convert-handlers', key('workflows', 'write'))
-  router.post('/workflows/:workflowId/test-sessions', key('workflows', 'write'))
+  router.post('/workflows/:workflowId/test-sessions', key('workflows', 'run'))
   router.delete('/workflows/:id', key('workflows', 'delete'))
   router.delete('/workflows/:workflowId/versions/:versionId', key('workflows', 'delete'))
   router.delete('/workflows/:workflowId/files/*', key('workflows', 'delete'))
@@ -618,6 +627,7 @@ export function createRouter(
   router.delete('/account/sessions/:id', requireConfirmedOrNewSignIn)
   router.post('/account/export', requireConfirmedEachTime)
   router.post('/api-keys', requireConfirmed)
+  router.post('/api-keys/oauth-grant', requireConfirmed)
   router.delete('/api-keys/:id', requireConfirmed)
   router.delete('/api-keys/:id/scope', requireConfirmed)
   router.put('/members/:userId/access', requireConfirmed)
@@ -668,6 +678,10 @@ export function createRouter(
     keyGenerator: userKey,
     skipFailedRequests: true,
   })
+  // A client that can't hold the stream open polls one run: twice a second
+  // covers an agent's waits with room to spare, and each read is a read of
+  // the session's worker.
+  const testReadLimit = createRateLimiter({ windowMs: 60_000, max: 120, keyGenerator: userKey })
   const marketplaceLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
   const confirmLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
   const exportLimit = createRateLimiter({ windowMs: 60 * 60_000, max: 10, keyGenerator: userKey })
@@ -695,6 +709,8 @@ export function createRouter(
   router.post('/account/orgs/:orgId/leave', writeLimit)
   router.delete('/account/sessions', writeLimit)
   router.delete('/account/sessions/:id', writeLimit)
+  router.delete('/account/connected-apps', writeLimit)
+  router.delete('/account/connected-apps/:id', writeLimit)
   router.post('/account/export', exportLimit)
   router.put('/account/photo', imageLimit)
   router.delete('/account/photo', imageLimit)
@@ -761,6 +777,8 @@ export function createRouter(
   // sharing the deploy limiter let polling spend the budget for deploys.
   router.post('/workflows/:workflowId/test-sessions', deployLimit)
   router.post('/test-sessions/:sessionId/trigger', testTriggerLimit)
+  router.get('/test-sessions/:sessionId/instances/:instanceId', testReadLimit)
+  router.get('/test-sessions/:sessionId/logs', testReadLimit)
   // Each send or terminate reads the session's build and asks the runner afresh.
   router.post('/test-sessions/:sessionId/instances/:instanceId/events', writeLimit)
   router.post('/test-sessions/:sessionId/instances/:instanceId/terminate', writeLimit)
@@ -768,6 +786,8 @@ export function createRouter(
   router.on(['POST', 'DELETE'], '/test-sessions/:sessionId/schedules', writeLimit)
   router.use('/workflows/:workflowId/takedown', writeLimit)
   router.post('/api-keys', apiKeyCreateLimit)
+  // Approving an agent app makes a key too.
+  router.post('/api-keys/oauth-grant', apiKeyCreateLimit)
   router.post('/library/items', writeLimit)
   router.post('/library/items/:id/duplicate', writeLimit)
   router.post('/library/items/:id/move', writeLimit)
@@ -881,6 +901,7 @@ export function createRouter(
   router.route('/', scope)
   router.route('/providers', providers)
   router.route('/nodes', nodes)
+  router.route('/node-catalog', nodeCatalog)
   router.route('/library', library)
   router.route('/library', libraryTree)
   router.route('/library', libraryFiles)
@@ -892,6 +913,7 @@ export function createRouter(
   router.route('/releases', releases)
   router.route('/account/confirm', createAccountConfirm(auth))
   router.route('/account', account)
+  router.route('/account', connectedApps)
   router.route('/orgs', orgLogo)
   mountExtensions(router, options?.extensions ?? [])
 

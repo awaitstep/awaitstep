@@ -1,4 +1,10 @@
-import { isArmEdgeOf, type WorkflowIR, type WorkflowNode } from '@awaitstep/ir'
+import {
+  afterJoinsOf,
+  isArmEdgeOf,
+  onlyArmsLeadInto,
+  type WorkflowIR,
+  type WorkflowNode,
+} from '@awaitstep/ir'
 import { GenerateInputError } from './errors.js'
 
 /** The node kinds whose successors run inside a block of their own; only a `then` edge leaves it. */
@@ -108,12 +114,25 @@ export function computeInDegree(ir: WorkflowIR): Map<string, number> {
   return inDegree
 }
 
+const AFTER_BY_GRAPH = new WeakMap<object, (containerId: string) => string | null>()
+
+/** Where each container's ways meet after it (`afterJoinsOf`), read once per graph. */
+export function afterJoinsFor(
+  ir: Pick<WorkflowIR, 'nodes' | 'edges'>,
+): (containerId: string) => string | null {
+  let after = AFTER_BY_GRAPH.get(ir)
+  if (!after) AFTER_BY_GRAPH.set(ir, (after = afterJoinsOf(ir.nodes, ir.edges)))
+  return after
+}
+
 /**
  * The run of nodes a container inlines from one arm: from the arm's first
  * node along single successors with a single predecessor. It stops at a join
  * (two or more edges in), at a fan-out, and after a nested container unless
- * its `then` continuation is a plain single-entry node. What the chain leaves
- * out is emitted at the top level.
+ * its `then` continuation is a plain single-entry node, or the node its ways
+ * all meet at after it (`afterOf`): that runs next in this arm, as on the
+ * canvas, not after the outermost container. What the chain leaves out is
+ * emitted at the top level.
  */
 export function collectChain(
   startId: string,
@@ -121,8 +140,12 @@ export function collectChain(
   inDegree: Map<string, number>,
   nodeMap: Map<string, WorkflowNode>,
   edgeLabels: Map<string, Map<string, string | undefined>>,
+  afterOf: (containerId: string) => string | null,
 ): WorkflowNode[] {
   const chain: WorkflowNode[] = []
+  const inChain = new Set<string>()
+  // Where the containers passed meet after them: the chain runs on into those, past a join.
+  const owed = new Set<string>()
   let currentId: string | null = startId
 
   while (currentId) {
@@ -130,12 +153,15 @@ export function collectChain(
     if (!node) break
 
     chain.push(node)
+    inChain.add(node.id)
 
     if (isArmContainer(node.type)) {
       // Container's normal successors are emitted by the container's own
-      // generator (branches/body/etc.); the only thing that flows past it in
-      // the parent context is the `then` continuation. Follow it if present
-      // and not a join point — otherwise stop.
+      // generator (branches/body/etc.); what flows past it in the parent
+      // context is the `then` continuation, if not a join point, or the node
+      // its ways meet at after it.
+      const after = afterOf(currentId)
+      if (after !== null) owed.add(after)
       const labels = edgeLabels.get(currentId)
       let thenTarget: string | null = null
       if (labels) {
@@ -146,16 +172,27 @@ export function collectChain(
           }
         }
       }
-      if (thenTarget && (inDegree.get(thenTarget) ?? 0) === 1) {
+      const followable =
+        thenTarget !== null &&
+        ((inDegree.get(thenTarget) ?? 0) === 1 || owed.has(thenTarget)) &&
+        !inChain.has(thenTarget)
+      if (thenTarget && followable) {
         currentId = thenTarget
+        continue
+      }
+      // Only with no `then` of its own: a `then` path runs first, and leads on to the node itself.
+      if (thenTarget === null && after !== null && !inChain.has(after)) {
+        currentId = after
         continue
       }
       break
     }
 
     const successors: string[] = adj.get(currentId) ?? []
-    if (successors.length === 1 && (inDegree.get(successors[0]!) ?? 0) === 1) {
-      currentId = successors[0]!
+    const next = successors.length === 1 ? successors[0]! : undefined
+    const single = next !== undefined && (inDegree.get(next) ?? 0) === 1
+    if (next !== undefined && (single || owed.has(next)) && !inChain.has(next)) {
+      currentId = next
     } else {
       currentId = null
     }
@@ -170,7 +207,7 @@ export interface ArmBlock {
   owner: string
   /** The arm's first node. */
   arm: string
-  /** A merge of a branch's arms or a wait's paths: emitted once inside each arm. */
+  /** A merge of a branch's arms or a wait's paths: run at the end of each arm. */
   merge?: true
 }
 
@@ -196,10 +233,19 @@ export function containerArms(ir: WorkflowIR): Map<string, ArmBlock> {
   const nodeMap = new Map(nodes.map((node) => [node.id, node]))
   const edgeLabels = getEdgeLabels(graph)
   const bySource = new Map<string, WorkflowIR['edges']>()
+  const into = new Map<string, WorkflowIR['edges']>()
   for (const edge of edges) {
     const list = bySource.get(edge.source)
     if (list) list.push(edge)
     else bySource.set(edge.source, [edge])
+    const entering = into.get(edge.target)
+    if (entering) entering.push(edge)
+    else into.set(edge.target, [edge])
+  }
+  const afterOf = afterJoinsOf(nodes, edges)
+  const armGraph = {
+    into: (id: string) => into.get(id) ?? [],
+    after: (id: string) => adj.get(id) ?? [],
   }
   const blocks = new Map<string, ArmBlock>()
   for (const node of nodes) {
@@ -209,7 +255,7 @@ export function containerArms(ir: WorkflowIR): Map<string, ArmBlock> {
     )
     for (const edge of armEdges) {
       const block: ArmBlock = { owner: node.id, arm: edge.target }
-      for (const member of collectChain(edge.target, adj, inDegree, nodeMap, edgeLabels)) {
+      for (const member of collectChain(edge.target, adj, inDegree, nodeMap, edgeLabels, afterOf)) {
         if (member.id === node.id || blocks.has(member.id)) continue
         blocks.set(member.id, block)
       }
@@ -222,17 +268,19 @@ export function containerArms(ir: WorkflowIR): Map<string, ArmBlock> {
     const armTargets = armEdges.map((edge) => edge.target)
     if (armTargets.length < 2) continue
     const ends = armTargets.map((target) => {
-      const chain = collectChain(target, adj, inDegree, nodeMap, edgeLabels)
+      const chain = collectChain(target, adj, inDegree, nodeMap, edgeLabels, afterOf)
       return chain[chain.length - 1]?.id ?? target
     })
+    // As codegen's `joinTarget`: only the arms lead there, or it is no merge of theirs.
     const shared = (adj.get(ends[0]!) ?? []).filter(
       (id) =>
         ends.every((end) => end !== id && (adj.get(end) ?? []).includes(id)) &&
-        (inDegree.get(id) ?? 0) >= 2,
+        (inDegree.get(id) ?? 0) >= 2 &&
+        onlyArmsLeadInto(node, armTargets, id, armGraph),
     )
     if (shared.length !== 1) continue
     const mergeBlock: ArmBlock = { owner: node.id, arm: armTargets[0]!, merge: true }
-    for (const member of collectChain(shared[0]!, adj, inDegree, nodeMap, edgeLabels)) {
+    for (const member of collectChain(shared[0]!, adj, inDegree, nodeMap, edgeLabels, afterOf)) {
       if (blocks.has(member.id)) continue
       blocks.set(member.id, mergeBlock)
     }
@@ -310,20 +358,20 @@ export const MAX_MERGE_SCOPE_PASSES = 256
 
 /**
  * And at most this much work in them, in entries read: a pass reads every
- * node, every hoisted name once per container around it, and every name it
- * is asked about. A graph of five hundred nodes gets every pass, a larger or
- * deeper one fewer. A save asks this question of whatever document it is
- * sent, so its cost follows the document's size and not how its merges are
- * arranged.
+ * node, every hoisted name once per container around it, every name bound in
+ * a block a question reaches, and every name it is asked about. A graph of
+ * two hundred nodes that bind a name each gets every pass; a larger or
+ * deeper one, or one whose steps declare thousands of names, fewer. A save
+ * asks this question of whatever document it is sent, so its cost follows the
+ * document's size and not how its merges are arranged.
  */
 export const MAX_MERGE_SCOPE_WORK = 128_000
 
 /**
  * Which node's binding of a name is in scope at a node: the nearest one, in
  * the graph as it is and — for a node at or after a branch's or a wait's
- * merge — once per arm into that merge, since a merge chain is emitted
- * inside every arm it joins (the emitter's `armContext` reads it the same
- * way). Answers what is `asked` only, each node with the names asked of it;
+ * merge — once per arm into that merge, since a merge chain runs at the end
+ * of every arm it joins (the emitter's `armContext` reads it the same way). Answers what is `asked` only, each node with the names asked of it;
  * a merge with none of those nodes after it is not recomputed. Lists one
  * binder id per reading that finds one. The graph as it is is read when a
  * question comes; each merge reading is answered and let go before the next
@@ -375,7 +423,6 @@ export function bindersAcrossMerges(
     for (const source of new Set(sources)) {
       if (spent()) break
       passes += 1
-      work += main.work + questions
       const variant: WorkflowIR = {
         ...ir,
         edges: ir.edges.filter((edge) => edge.target !== join || edge.source === source),
@@ -392,6 +439,9 @@ export function bindersAcrossMerges(
           else byName.set(name, new Set([binder]))
         }
       }
+      // Billed once it is known what the reading indexed: a step that declares thousands of
+      // names makes each reading that reaches it cost that much.
+      work += scope.work + questions
     }
   }
   return (nodeId, name) => {
@@ -400,6 +450,19 @@ export function bindersAcrossMerges(
     const found = others.get(nodeId)?.get(name)
     return [...(binder === undefined ? [] : [binder]), ...(found ?? [])]
   }
+}
+
+/**
+ * `upstreamScopeOf` that says when the graph does not hold a node (one the entry does not reach):
+ * `undefined`, where a node with nothing in scope gives an empty list.
+ */
+export function upstreamScopeIn(
+  ir: WorkflowIR,
+  names: NodeBindings,
+  hoisted: (node: WorkflowNode) => boolean,
+): (nodeId: string) => string[] | undefined {
+  const scopes = scopeIndex(ir, names, hoisted)
+  return (nodeId) => (scopes.has(nodeId) ? scopes.of(nodeId) : undefined)
 }
 
 /** `upstreamVarNames` for one node, without building every other node's list. */
@@ -437,19 +500,42 @@ interface Reach {
   best: Entry[]
 }
 
-interface ScopeIndex {
+/** A graph's scopes, block by block: what `scopeIndex` builds. */
+export interface ScopeIndex {
   sorted: WorkflowNode[]
-  /** What building it read: every node, and every hoisted name per container around it. */
-  work: number
+  /**
+   * What it has read so far: every node, every hoisted name per container around it, and every
+   * name of each block a question reached.
+   */
+  readonly work: number
+  has(nodeId: string): boolean
   of(nodeId: string): string[]
   binders(nodeId: string): ScopeBinding[]
   binderOf(nodeId: string, name: string): string | undefined
 }
 
-function scopeIndex(
+/**
+ * A budget shared by several scope indexes: `charge` takes the entries a block is about to index,
+ * and says false (indexing nothing) when they don't fit.
+ */
+export interface ScopeBudget {
+  charge(entries: number): boolean
+}
+
+/** Thrown by a scope index whose budget can't pay for a block a question reaches. */
+export class ScopeBudgetSpent extends Error {
+  constructor() {
+    super('The scope budget is spent')
+  }
+}
+
+/** Indexes a graph's scopes; for this package's own readers (`path-scope.ts`). */
+export function scopeIndex(
   ir: WorkflowIR,
   names: NodeBindings,
   hoisted: (node: WorkflowNode) => boolean,
+  /** Pays for each block a question reaches; when it refuses, the question throws `ScopeBudgetSpent`. */
+  budget?: ScopeBudget,
 ): ScopeIndex {
   const sorted = topologicalSort(ir)
   const index = new Map(sorted.map((node, i) => [node.id, i]))
@@ -537,6 +623,14 @@ function scopeIndex(
   const reachOf = (key: string): Map<string, Reach> => {
     const known = reach.get(key)
     if (known) return known
+    const blockMembers = members.get(key) ?? []
+    if (budget) {
+      let cost = blockMembers.length
+      for (const member of blockMembers) {
+        cost += namesOf(names, member.id).length + (hoistedUnder.get(member.id)?.length ?? 0)
+      }
+      if (!budget.charge(cost)) throw new ScopeBudgetSpent()
+    }
     const byName = new Map<string, Reach>()
     const add = (at: number, entry: Entry) => {
       let held = byName.get(entry.name)
@@ -545,11 +639,14 @@ function scopeIndex(
       held.places.push(at)
       held.best.push(!last || entry.index > last.index ? entry : last)
     }
-    ;(members.get(key) ?? []).forEach((member, at) => {
+    blockMembers.forEach((member, at) => {
       place.set(member.id, at)
       const own = index.get(member.id)!
-      for (const name of namesOf(names, member.id)) add(at, { index: own, name, nodeId: member.id })
-      for (const entry of hoistedUnder.get(member.id) ?? []) add(at, entry)
+      const bound = namesOf(names, member.id)
+      const under = hoistedUnder.get(member.id) ?? []
+      work += bound.length + under.length
+      for (const name of bound) add(at, { index: own, name, nodeId: member.id })
+      for (const entry of under) add(at, entry)
     })
     reach.set(key, byName)
     return byName
@@ -598,7 +695,10 @@ function scopeIndex(
 
   return {
     sorted,
-    work,
+    get work() {
+      return work
+    },
+    has: (nodeId) => index.has(nodeId),
     of: (nodeId) => binders(nodeId).map((entry) => entry.name),
     binders,
     binderOf,

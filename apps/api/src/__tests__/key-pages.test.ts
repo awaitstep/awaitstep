@@ -14,6 +14,7 @@ const ROW = [
   'name',
   'permissions',
   'reaches',
+  'source',
 ]
 const keys = (value: unknown) => Object.keys(value as Record<string, unknown>).sort()
 

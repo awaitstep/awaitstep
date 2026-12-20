@@ -102,6 +102,10 @@ pass through you:
   dashboard under the project's or workspace's variables.
 - Never ask the user to paste a secret into the chat, and never put one in a
   command line.
+- Over an MCP connection, when the user gives you a secret's value and asks you
+  to set it, `set_variable` with `isSecret: true` sets it without a command
+  line. Never put it anywhere else (code, a file, a plain variable), and never
+  repeat it: every answer shows it masked.
 
 When the user explicitly asks you to set a **non-secret** shared value they gave
 you — configuration such as a region or a bucket name, never a credential — and

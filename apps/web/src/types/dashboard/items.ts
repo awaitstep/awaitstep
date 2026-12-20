@@ -78,4 +78,6 @@ export interface NewItemInput {
 export interface ImportItemInput {
   fileName: string
   content: string
+  /** The kind chosen on import: a file of the other kind is refused. */
+  kind: ItemKind
 }

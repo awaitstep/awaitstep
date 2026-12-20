@@ -3,7 +3,6 @@ import { Miniflare } from 'miniflare'
 import type { ScriptIR, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { generateScriptBundle, generateWorkflowBundle } from '../../codegen/generate.js'
 import {
-  SCHEDULE_TICK,
   configSchedules,
   scheduleCrons,
   scheduledEmission,
@@ -61,21 +60,37 @@ describe('the schedules a deployment config declares', () => {
     expect(configSchedules(undefined)).toEqual([])
   })
 
-  it('deploys a UTC schedule as its own trigger and the rest behind one every-minute trigger', () => {
+  it('deploys each schedule as the UTC triggers its times fall on', () => {
     const tokyo = { cron: '0 9 * * *', timezone: 'Asia/Tokyo' }
+    // 08:00 in Amsterdam is 07:00 UTC in winter and 06:00 in summer; Tokyo keeps UTC+9. The two
+    // outside UTC share one trigger, as they shared the every-minute one before.
     expect(scheduleCrons(configSchedules(['0 * * * *', amsterdam, tokyo]))).toEqual([
       '0 * * * *',
-      SCHEDULE_TICK,
+      '0 0,6,7 * * *',
     ])
     expect(buildCronTriggers(undefined, { cronTriggers: ['0 * * * *', amsterdam] })).toEqual([
       '0 * * * *',
-      '* * * * *',
+      '0 6,7 * * *',
     ])
-    // The same expression in two timezones is two schedules, one trigger.
-    expect(scheduleCrons(configSchedules([amsterdam, { ...tokyo, cron: amsterdam.cron }]))).toEqual(
-      [SCHEDULE_TICK],
-    )
+    // Two timezones whose clocks agree share their triggers.
+    expect(
+      scheduleCrons(configSchedules([amsterdam, { ...amsterdam, timezone: 'Europe/Berlin' }])),
+    ).toEqual(['0 6,7 * * *'])
     expect(buildCronTriggers(undefined, { cronTriggers: [] })).toBeUndefined()
+  })
+
+  it('never takes more than one trigger for the schedules outside UTC', () => {
+    const zoned = [1, 2, 3, 4, 5, 6].map((hour) => ({
+      cron: `0 ${hour} * * *`,
+      timezone: 'Asia/Tokyo',
+    }))
+    expect(scheduleCrons(configSchedules(['0 * * * *', ...zoned]))).toEqual([
+      '0 * * * *',
+      '0 16-21 * * *',
+    ])
+    // UTC schedules are their own triggers whatever their number.
+    const utc = [1, 2, 3, 4, 5, 6].map((hour) => `0 ${hour} * * *`)
+    expect(scheduleCrons(configSchedules(utc))).toEqual(utc)
   })
 
   it('names what is wrong with a schedule', () => {
@@ -92,6 +107,25 @@ describe('the schedules a deployment config declares', () => {
 })
 
 describe('the generated scheduled handler', () => {
+  it('works out the triggers from every declared schedule, the ones an annotation runs included', () => {
+    // As deployed: Tokyo's trigger is the UTC schedule's, so Amsterdam keeps its own.
+    const declared = configSchedules([
+      '0 7 * * *',
+      { cron: '30 8 * * *', timezone: 'Europe/Amsterdam' },
+      { cron: '0 16 * * *', timezone: 'Asia/Tokyo' },
+    ])
+    expect(scheduleCrons(declared)).toEqual(['0 7 * * *', '30 6,7 * * *'])
+    const emission = scheduledEmission({
+      schedules: declared,
+      fallback: 'start-workflow',
+      runElsewhere: (schedule) => schedule.timezone === 'UTC',
+    })
+    const table = JSON.parse(
+      /AWAITSTEP_SCHEDULES[^=]*= (\[[\s\S]*?\]);\n/.exec(emission!.helpers)![1]!,
+    ) as { triggers?: string[] }[]
+    expect(table.map((row) => row.triggers)).toEqual([['30 6,7 * * *'], ['0 7 * * *']])
+  })
+
   it('is absent when nothing is scheduled', () => {
     expect(scheduledEmission({ schedules: [], fallback: 'start-workflow' })).toBeNull()
     const bundle = generateWorkflowBundle(workflowIr)
@@ -118,7 +152,7 @@ describe('the generated scheduled handler', () => {
     const bundle = generateWorkflowBundle(workflowIr, { schedules: configSchedules([amsterdam]) })
     const entry = providerEntrySource(bundle)
     expect(entry).toContain(
-      'import { isDue as awaitstepIsDue, parseCron as awaitstepParseCron } from "#awaitstep/schedule";',
+      'import { isDue as awaitstepIsDue, offsetIn as awaitstepOffsetIn, parseCron as awaitstepParseCron } from "#awaitstep/schedule";',
     )
     const rules = bundle.files.find((file) => file.path === 'awaitstep/schedule.ts')!.source
     expect(rules).toContain('export function isDue(')
@@ -237,9 +271,9 @@ describe('a deployed function’s schedules, run in workerd', () => {
       [amsterdam, { cron: '30 6 * * *', params: { utc: true } }, '15 6 * * *'],
       [
         // 08:00 in Amsterdam is 07:00 UTC in winter; 06:00 UTC is not it.
-        { cron: '* * * * *', at: '2026-01-10T06:00:00Z' },
-        { cron: '* * * * *', at: '2026-01-10T07:00:00Z' },
-        { cron: '* * * * *', at: '2026-01-10T07:01:00Z' },
+        { cron: '0 6,7 * * *', at: '2026-01-10T06:00:00Z' },
+        { cron: '0 6,7 * * *', at: '2026-01-10T07:00:00Z' },
+        { cron: '0 6,7 * * *', at: '2026-01-10T07:01:00Z' },
         { cron: '30 6 * * *', at: '2026-01-10T06:30:00Z' },
         { cron: '15 6 * * *', at: '2026-01-10T06:15:00Z' },
       ],
@@ -260,13 +294,13 @@ describe('a deployed function’s schedules, run in workerd', () => {
     const { outcomes, seen } = await fire(
       [
         { cron: '0 8 * * *', timezone: 'Europe/Amsterdam', params: { fail: true } },
-        { cron: '0 16 * * *', timezone: 'Asia/Tokyo', params: { city: 'tokyo' } },
+        { cron: '0 8 * * *', timezone: 'Europe/Berlin', params: { city: 'berlin' } },
       ],
-      [{ cron: '* * * * *', at: '2026-01-10T07:00:00Z' }],
+      [{ cron: '0 6,7 * * *', at: '2026-01-10T07:00:00Z' }],
       [{ path: 'handlers/fetch.ts', source: record }],
     )
     expect(outcomes).toEqual(['exception'])
-    expect(seen).toEqual([{ via: 'fetch', body: { city: 'tokyo' } }])
+    expect(seen).toEqual([{ via: 'fetch', body: { city: 'berlin' } }])
   }, 120_000)
 
   it('runs one schedule alone when it is named with its timezone', async () => {
@@ -304,8 +338,8 @@ describe('a deployed function’s schedules, run in workerd', () => {
       [amsterdam],
       [
         // The clocks go forward on 29 March 2026: 08:00 is 06:00 UTC from then.
-        { cron: '* * * * *', at: '2026-03-30T06:00:00Z' },
-        { cron: '* * * * *', at: '2026-03-30T07:00:00Z' },
+        { cron: '0 6,7 * * *', at: '2026-03-30T06:00:00Z' },
+        { cron: '0 6,7 * * *', at: '2026-03-30T07:00:00Z' },
       ],
       [{ path: 'handlers/scheduled.ts', source: own }],
     )
@@ -317,5 +351,30 @@ describe('a deployed function’s schedules, run in workerd', () => {
         scheduledTime: Date.parse('2026-03-30T06:00:00Z'),
       },
     ])
+  }, 120_000)
+
+  it('runs a schedule once when two of its triggers fire in the same minute', async () => {
+    // 02:00 on Mondays (2) in New York: 07:00 UTC in winter, 06:00 in summer, and the jump on the
+    // spring-forward day at 07:00 UTC in March, a trigger the UTC schedule has anyway. On Monday
+    // 2 March both fire at 07:00 UTC.
+    const newYork = { cron: '0 2 * * 2', timezone: 'America/New_York', params: { city: 'ny' } }
+    const utc = { cron: '0 7 * 3 *', params: { utc: true } }
+    expect(scheduleCrons(configSchedules([newYork, utc]))).toEqual(['0 6,7 * * 2', '0 7 * 3 *'])
+    const { outcomes, seen } = await fire(
+      [newYork, utc],
+      [
+        { cron: '0 6,7 * * 2', at: '2026-03-02T07:00:00Z' },
+        { cron: '0 7 * 3 *', at: '2026-03-02T07:00:00Z' },
+      ],
+      [{ path: 'handlers/fetch.ts', source: record }],
+    )
+    expect(outcomes).toEqual(['ok', 'ok'])
+    expect(seen).toHaveLength(2)
+    expect(seen).toEqual(
+      expect.arrayContaining([
+        { via: 'fetch', body: { city: 'ny' } },
+        { via: 'fetch', body: { utc: true } },
+      ]),
+    )
   }, 120_000)
 })

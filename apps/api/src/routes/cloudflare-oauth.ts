@@ -23,7 +23,7 @@ import { createLogger } from '../lib/logger.js'
 import { recordAudit } from '../lib/audit.js'
 import { parseCredentials } from '../lib/connection-token.js'
 import { noticeGroup } from '../lib/notify.js'
-import { authKindOf, MANAGED_CONNECTION, storable } from '../lib/connection-fields.js'
+import { accountMove, authKindOf, MANAGED_CONNECTION, storable } from '../lib/connection-fields.js'
 import { featureOff, requireFeature } from '../lib/feature-switches.js'
 import { isInstanceOperated } from '../lib/provider-registry.js'
 import { DEFAULT_OAUTH_RETURN_PATH, oauthReturnUrl } from '../lib/oauth-return-path.js'
@@ -145,10 +145,10 @@ export function createCloudflareOAuthRoutes(options: Options) {
     if (!before || before.organizationId !== entry.orgId) {
       throw new Error('The connection is no longer there')
     }
-    const stored = parseCredentials(before.credentials).accountId
-    if (stored && stored !== accountId) {
-      throw new Error('A different Cloudflare account was authorized')
-    }
+    // As a pasted token: another account is refused, and one that can't be compared with what is stored
+    // (credentials saved under another key, no account kept beside them) only while nothing is deployed.
+    const move = accountMove(before, { accountId })
+    if (move === 'other') throw new Error('A different Cloudflare account was authorized')
     const updated = await c.get('db').updateConnection(before.id, {
       organizationId: entry.orgId,
       ...(grant.ownedBy && { ownedBy: grant.ownedBy }),
@@ -158,8 +158,15 @@ export function createCloudflareOAuthRoutes(options: Options) {
       token: { status: 'active', expiresAt: null, checkedAt: grant.checkedAt },
       expectedUpdatedAt: before.updatedAt,
       clearNotices: noticeGroup.connectionTokens(before.id),
+      unlessDeployed: move !== 'same',
     })
-    if (!updated) throw new Error('The connection changed while signing in')
+    if (!updated) {
+      throw new Error(
+        move === 'unknown'
+          ? 'The account it was deployed with can’t be told, and it is still deployed'
+          : 'The connection changed while signing in',
+      )
+    }
     await revokePrevious(before, grant.credentials.refreshToken)
     return updated
   }

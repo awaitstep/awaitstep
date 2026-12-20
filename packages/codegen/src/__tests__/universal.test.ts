@@ -188,6 +188,41 @@ describe('generateUniversalWorkflowBundle', () => {
     expect(code).toContain(call)
   })
 
+  it('waits for the child by reading its status until it ends or the time set has passed', () => {
+    const code = generateUniversalWorkflow(
+      ir([
+        node('sub', 'sub_workflow', 'Onboard', {
+          target: 'awaitstep',
+          workflowId: 'onboarding',
+          timeout: '2 hours',
+        }),
+      ]),
+    )
+    expect(code).toContain(
+      'const Onboard = await flow.awaitWorkflow("Onboard (sub)--await", Onboard__instance.instanceId, { workflow: "onboarding", waitForCompletion: true, timeout: "2 hours" });',
+    )
+    expect(code).not.toContain('Still running')
+  })
+
+  it('only starts the child in a function, whatever its saved wait settings say', () => {
+    const script = {
+      ...ir([
+        node('sub', 'sub_workflow', 'Onboard', {
+          target: 'awaitstep',
+          workflowId: 'onboarding',
+          waitForCompletion: true,
+          timeout: '2 hours',
+        }),
+      ]),
+      kind: 'script' as const,
+    }
+    const source = generateUniversalFunctionBundle(script).files.find(
+      (file) => file.path === UNIVERSAL_FUNCTION_PATH,
+    )!.source
+    expect(source).toContain('flow.startWorkflow({ workflow: "onboarding" })')
+    expect(source).not.toMatch(/awaitWorkflow|waitForCompletion|2 hours/)
+  })
+
   it('keeps a sub-workflow’s instance apart from a step named like it', () => {
     const code = generateUniversalWorkflow(
       ir(

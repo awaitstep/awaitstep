@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm'
 import { IN_FLIGHT_DEPLOYMENT_STATUSES } from '../deployment-status.js'
-import { aliasedFrom } from './json-array.js'
+import { aliasedFrom, type Dialect } from './json-array.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -26,4 +26,16 @@ export function settledAttempt(d: AnyTable): SQL {
  */
 export function liveOnItsAccount(d: AnyTable, newer: AnyTable): SQL {
   return sql`${d.status} = 'success' and ${d.connectionId} is not null and not exists (select 1 from ${aliasedFrom(newer)} where ${newer.workflowId} = ${d.workflowId} and ${newer.connectionId} = ${d.connectionId} and ${newer.status} = 'success' and (${newer.createdAt} > ${d.createdAt} or (${newer.createdAt} = ${d.createdAt} and ${newer.id} > ${d.id})))`
+}
+
+/**
+ * The version `v` has a Trigger node with HTTP off: nothing answers a request to it. A Trigger node is
+ * told as a call tells it, by its `inputs` list: a `trigger` of an older shape is not one, and that
+ * version is called as one with none. Null, not false, where the version is gone, or its graph is one
+ * SQLite's JSON functions refuse (nested past their limit): they would fail the statement otherwise.
+ */
+export function triggerHttpOff(dialect: Dialect, v: AnyTable): SQL {
+  return dialect === 'pg'
+    ? sql`(json_typeof((${v.ir})::json->'trigger'->'inputs') = 'array' and json_typeof((${v.ir})::json->'trigger'->'http') is distinct from 'object')`
+    : sql`(case when json_valid(${v.ir}) then json_type(${v.ir}, '$.trigger.inputs') = 'array' and json_type(${v.ir}, '$.trigger.http') is not 'object' end)`
 }

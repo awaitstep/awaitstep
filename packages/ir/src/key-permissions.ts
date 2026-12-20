@@ -5,7 +5,14 @@
 // offers exactly the cells the API backs (dashboard IA, O10). Labels and
 // hints live in the web; this is the data and the rules.
 
-import type { ScopeLevel } from './access.js'
+import {
+  ACCESS_REASONS,
+  isOrgAdmin,
+  type OrgRole,
+  type ProjectRole,
+  type ScopeLevel,
+  type WorkspaceRole,
+} from './access.js'
 
 export type KeyLevel = ScopeLevel
 
@@ -118,6 +125,118 @@ function samePermissions(level: KeyLevel, a: KeyPermissions, b: KeyPermissions):
     JSON.stringify(normalisePermissions(level, a)) ===
     JSON.stringify(normalisePermissions(level, b))
   )
+}
+
+/** The roles a person holds at the place an agent grant is addressed to. */
+export interface GrantRoles {
+  orgRole: OrgRole | null
+  projectRole: ProjectRole | null
+  workspaceRole: WorkspaceRole | null
+}
+
+export type GrantCeiling =
+  { allowed: true; ceiling: KeyPermissions } | { allowed: false; reason: string }
+
+// What an editor's own role lets them do in a project or a workspace: build,
+// deploy, run and delete workflows, read runs and variables, and keep the
+// library. Settings, people and variables' values are the admins'.
+const EDITOR_CEILING: Record<'project' | 'workspace', KeyPermissions> = {
+  project: {
+    workspaces: ['read'],
+    workflows: ['read', 'write', 'delete', 'deploy', 'run'],
+    runs: ['read'],
+    variables: ['read'],
+    library: ['read', 'write', 'delete'],
+    members: ['read'],
+  },
+  workspace: {
+    workflows: ['read', 'write', 'delete', 'deploy', 'run'],
+    runs: ['read'],
+    variables: ['read'],
+    library: ['read', 'write', 'delete'],
+  },
+}
+
+// What a workspace viewer may hand an agent: reading what they can open.
+// Not variables, and not runs started: an agent of theirs only reads.
+const VIEWER_CEILING: KeyPermissions = {
+  workflows: ['read'],
+  runs: ['read'],
+  library: ['read'],
+}
+
+/**
+ * The most an agent app may be granted at `level` by someone holding
+ * `roles` there: everything for the place's admins, an editor's own reach
+ * for editors (a project member edits every workspace in it), and reading
+ * for a workspace's viewers. Each request is still checked against the
+ * person's role at the time; this keeps a grant from holding cells the role
+ * could never use.
+ */
+export function agentGrantCeiling(level: KeyLevel, roles: GrantRoles): GrantCeiling {
+  const full = presetPermissions(level, 'full')
+  if (level === 'organization') {
+    return isOrgAdmin(roles.orgRole)
+      ? { allowed: true, ceiling: full }
+      : { allowed: false, reason: ACCESS_REASONS.orgAdmins }
+  }
+  const role = level === 'project' ? roles.projectRole : roles.workspaceRole
+  if (role === 'admin') return { allowed: true, ceiling: full }
+  if (role === 'member' || role === 'editor') {
+    return { allowed: true, ceiling: EDITOR_CEILING[level] }
+  }
+  if (role === 'viewer') return { allowed: true, ceiling: VIEWER_CEILING }
+  return { allowed: false, reason: ACCESS_REASONS.needsEditor }
+}
+
+/** Cells `value` holds above `ceiling`, as "workflows: deploy": a grant with any is refused. */
+export function grantsAboveCeiling(ceiling: KeyPermissions, value: KeyPermissions): string[] {
+  return Object.entries(value).flatMap(([resource, actions]) =>
+    (actions ?? [])
+      .filter((action) => !hasGrant(ceiling, resource as KeyResource, action))
+      .map((action) => `${resource}: ${action}`),
+  )
+}
+
+/** `value` with every cell above `ceiling` dropped: a preset as far as a role reaches. */
+export function capToCeiling(ceiling: KeyPermissions, value: KeyPermissions): KeyPermissions {
+  const capped: KeyPermissions = {}
+  for (const [resource, actions] of Object.entries(value) as [KeyResource, KeyAction[]][]) {
+    const kept = actions.filter((action) => hasGrant(ceiling, resource, action))
+    if (kept.length > 0) capped[resource] = kept
+  }
+  return capped
+}
+
+/**
+ * The preset `value` is once each is capped at `ceiling`, or `custom`: for
+ * someone whose role caps what they may give, Full access is everything
+ * their role allows.
+ */
+export function matchCappedPreset(
+  level: KeyLevel,
+  ceiling: KeyPermissions,
+  value: KeyPermissions,
+): KeyPreset | 'custom' {
+  const match = KEY_PRESETS[level].find((preset) =>
+    samePermissions(level, value, capToCeiling(ceiling, presetPermissions(level, preset))),
+  )
+  return match ?? 'custom'
+}
+
+/**
+ * The presets worth offering someone capped at `ceiling`: each that still
+ * gives something and differs from every earlier one once capped. A
+ * workspace viewer's Deploy & run and Full access are both Read only.
+ */
+export function cappedPresets(level: KeyLevel, ceiling: KeyPermissions): KeyPreset[] {
+  return KEY_PRESETS[level].filter((preset) => {
+    const capped = capToCeiling(ceiling, presetPermissions(level, preset))
+    return (
+      Object.keys(normalisePermissions(level, capped)).length > 0 &&
+      matchCappedPreset(level, ceiling, capped) === preset
+    )
+  })
 }
 
 /** The preset `value` is exactly, or `custom` when it matches none. */

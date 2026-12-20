@@ -7,6 +7,7 @@ import {
   hiddenFields,
   isBuiltinNodeType,
   isSleepUntilTimestamp,
+  durationFieldProblems,
   invalidOptionFields,
   missingRequiredFields,
   SLEEP_UNTIL_TIMESTAMP_RULE,
@@ -21,11 +22,10 @@ import {
   type WorkflowTrigger,
   type WorkflowNode,
 } from '@awaitstep/ir'
-import { generatedCodeProblems, nestedStepProblem } from '@awaitstep/codegen'
+import { expressionScopes, generatedCodeProblems, nestedStepProblem } from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
-import { findEntryNodeId } from './build-ir'
+import { graphOnScreen } from './build-ir'
 import { TRIGGER_NODE_ID } from './trigger/trigger-view'
-import { computeUpstreamSets, nodeIdsByVarName } from './expressions/upstream'
 import { z } from 'zod'
 
 export type IssueSeverity = 'error' | 'warning'
@@ -68,29 +68,6 @@ export const workflowSettingsSchema = z.object({
 })
 
 const EVENT_TYPE_PATTERN = /^[a-zA-Z0-9_-]+$/
-
-const UNIT_TO_SECONDS: Record<string, number> = {
-  second: 1,
-  seconds: 1,
-  minute: 60,
-  minutes: 60,
-  hour: 3600,
-  hours: 3600,
-  day: 86400,
-  days: 86400,
-}
-
-const MAX_SECONDS = 365 * 86400
-
-function parseDurationToSeconds(value: string | number): number {
-  if (typeof value === 'number') return value
-  const match = value.match(/^(\d+)\s*(.+)$/)
-  if (!match) return 0
-  const amount = Number(match[1])
-  const unit = match[2]!.trim().toLowerCase()
-  const unitSeconds = UNIT_TO_SECONDS[unit] ?? 0
-  return amount * unitSeconds
-}
 
 function hasCycle(nodes: FlowNode[], edges: Edge[]): boolean {
   return graphHasCycle(
@@ -263,10 +240,9 @@ export function validateWorkflowForPublish(
     add('error', issue.nodeId ?? null, name, issue.message)
   }
 
-  // ── Expression validation setup (topo-sort for upstream tracking) ──
-  const allNodeIds = new Set(nodes.map((n) => n.id))
-  const upstreamSets = computeUpstreamSets(nodes, edges)
-  const idByName = nodeIdsByVarName(nodes.map((n) => ({ id: n.id, name: n.data.irNode.name })))
+  // ── Expression validation setup: what the generated code has in scope at each node ──
+  const onScreen = graphOnScreen(nodes, edges, kind)
+  const scopes = expressionScopes(onScreen.nodes, onScreen.edges, onScreen)
 
   // ── Per-node ──
   const LINEAR_TYPES = new Set(['step', 'sleep', 'sleep_until', 'http_request', 'custom'])
@@ -308,6 +284,15 @@ export function validateWorkflowForPublish(
       const label = fields[fieldId]?.label ?? fieldId
       add('warning', id, name, `${label} isn’t one of its options`)
     }
+    // Durations as the canvas writes them: a built-in node's are refused on save, a custom node's on
+    // Check and Deploy.
+    for (const { label, problem } of durationFieldProblems(
+      ir,
+      definition,
+      kind === 'script' ? 'function' : 'workflow',
+    )) {
+      add(isBuiltinNodeType(ir.type) ? 'error' : 'warning', id, name, `${label} ${problem}`)
+    }
 
     // Script-incompatibility check — scripts run in a fetch handler with no
     // durable runtime, so any node that requires one (sleep, sleep_until,
@@ -342,13 +327,6 @@ export function validateWorkflowForPublish(
         if (!code.trim()) add('error', id, name, 'Step code is empty')
         const nested = nestedStepProblem(ir)
         if (nested) add('error', id, name, nested)
-        break
-      }
-
-      case 'sleep': {
-        const seconds = parseDurationToSeconds(ir.data.duration as string | number)
-        if (seconds <= 0) add('error', id, name, 'Duration is 0 or negative')
-        if (seconds > MAX_SECONDS) add('error', id, name, 'Duration exceeds 365 days')
         break
       }
 
@@ -440,14 +418,8 @@ export function validateWorkflowForPublish(
         } else if (!EVENT_TYPE_PATTERN.test(eventType)) {
           add('error', id, name, 'Event type has invalid characters')
         }
-        const timeout = ir.data.timeout
-        if (timeout === undefined || timeout === '') {
-          add('error', id, name, 'Timeout is required')
-        } else {
-          const seconds = parseDurationToSeconds(timeout as string | number)
-          if (seconds <= 0) add('error', id, name, 'Timeout is not a valid duration')
-          else if (seconds > MAX_SECONDS) add('error', id, name, 'Timeout exceeds 365 days')
-        }
+        // How it is written is checked with every duration above.
+        if (ir.data.timeout === undefined) add('error', id, name, 'Timeout is required')
         const outgoing = edges.filter((edge) => edge.source === id)
         const waitLabels = ['onEvent', 'onTimeout', 'then']
         const labels = outgoing.map((edge) => String(edge.label ?? ''))
@@ -477,8 +449,8 @@ export function validateWorkflowForPublish(
       }
     }
 
-    // ── Template expressions: well formed, and naming a step that runs before ──
-    const scope = { nodeId: id, upstream: upstreamSets.get(id) ?? new Set(), allNodeIds, idByName }
+    // ── Template expressions: well formed, and naming what is in scope where the node runs ──
+    const scope = scopes.scopeOf(id)
     const fieldDefinition = nodeRegistry?.get(ir.type)
     const codeFields = codeFieldsOf(fieldDefinition, ir.type)
     for (const problem of nodeExpressionProblems(
@@ -494,21 +466,8 @@ export function validateWorkflowForPublish(
 
   // ── Names the generated code also binds, and nodes it would run outside their container ──
   if (!hasCycle(nodes, edges)) {
-    const irNodes = nodes.map((node) => node.data.irNode)
-    const irEdges = edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      ...(edge.label ? { label: String(edge.label) } : {}),
-    }))
-    const entryNodeId = findEntryNodeId(irNodes, irEdges)
     // The API's save refuses on the same list, in the same words.
-    for (const problem of generatedCodeProblems({
-      nodes: irNodes,
-      edges: irEdges,
-      entryNodeId,
-      kind,
-    })) {
+    for (const problem of generatedCodeProblems(onScreen)) {
       const node = problem.nodeId ? nodeById.get(problem.nodeId) : undefined
       add('error', problem.nodeId ?? null, node?.data.irNode.name ?? null, problem.message)
     }

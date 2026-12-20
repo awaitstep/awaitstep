@@ -19,5 +19,16 @@ export function prettyBody(body: string, contentType: string | null): string {
   }
 }
 
+/** How a function gets a URL to be called at. */
+export const NO_URL_FIX =
+  'Turn on its workers.dev subdomain or add a route in its deploy settings, then deploy again.'
+
 /** Why a deployment can't be called: no URL, or only one the server won't call (a route's). */
-export const NOT_CALLABLE = 'This deployment has no URL AwaitStep can call.'
+export const NOT_CALLABLE = `This deployment has no URL AwaitStep can call. ${NO_URL_FIX}`
+
+/** Why a function can't be called again, or null when it can: HTTP off, or no URL to call it at. */
+export function callOffReason(off: { httpOff?: boolean; noUrl?: boolean }): string | null {
+  if (off.httpOff) return 'HTTP is off on its Trigger node'
+  if (off.noUrl) return `It has no URL to call. ${NO_URL_FIX}`
+  return null
+}

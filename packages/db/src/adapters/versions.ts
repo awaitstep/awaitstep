@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm'
 import type {
   CreateVersionData,
+  LatestGraph,
   LatestVersionForSave,
   VersionLockRecord,
   VersionDeleteCheck,
@@ -157,6 +158,18 @@ export class VersionsAdapter {
     if (!row) return null
     const { everDeployed, ...version } = row
     return { version, everDeployed: truthy(everDeployed) }
+  }
+
+  /** The newest version's graph, with only what an agent reading it needs. */
+  async latestGraph(workflowId: string): Promise<LatestGraph | null> {
+    const v = this.table
+    const rows = await this.db
+      .select({ id: v.id, version: v.version, ir: v.ir, createdAt: v.createdAt })
+      .from(v)
+      .where(eq(v.workflowId, workflowId))
+      .orderBy(desc(v.version))
+      .limit(1)
+    return (rows[0] as LatestGraph | undefined) ?? null
   }
 
   /** By version number, not `createdAt`: an in-place save moves `createdAt`, and clocks can disagree. */

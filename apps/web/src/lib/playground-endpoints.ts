@@ -53,6 +53,16 @@ export const endpoints: EndpointDef[] = [
     hasBody: false,
   },
   {
+    id: 'get-workflow-graph',
+    group: 'Workflows',
+    method: 'GET',
+    path: '/api/workflows/:id/graph',
+    label: 'Get workflow graph (newest version and its hash)',
+    permission: 'workflows:read',
+    params: [{ name: 'id', in: 'path', required: true }],
+    hasBody: false,
+  },
+  {
     id: 'get-workflow-full',
     group: 'Workflows',
     method: 'GET',
@@ -302,7 +312,7 @@ export const endpoints: EndpointDef[] = [
     group: 'Versions',
     method: 'PATCH',
     path: '/api/workflows/:workflowId/versions/:versionId',
-    label: 'Lock/unlock version',
+    label: 'Lock version',
     permission: 'workflows:write',
     params: [
       { name: 'workflowId', in: 'path', required: true },
@@ -944,6 +954,18 @@ export const endpoints: EndpointDef[] = [
     hasBody: false,
   },
 
+  // Nodes
+  {
+    id: 'node-catalog',
+    group: 'Nodes',
+    method: 'GET',
+    path: '/api/node-catalog',
+    label: 'Node catalog: one line per node',
+    permission: 'resources:read',
+    belowPermission: 'workflows:read',
+    params: [],
+    hasBody: false,
+  },
   // Connections
   {
     id: 'list-connections',
@@ -1326,7 +1348,7 @@ export const endpoints: EndpointDef[] = [
     method: 'POST',
     path: '/api/workflows/:workflowId/test-sessions',
     label: 'Start or re-attach a test session',
-    permission: 'workflows:write',
+    permission: 'workflows:run',
     params: [
       { name: 'workflowId', in: 'path', required: true },
       { name: 'stopOthers', in: 'query', required: false },
@@ -1365,6 +1387,33 @@ export const endpoints: EndpointDef[] = [
       { name: 'sessionId', in: 'path', required: true },
       { name: 'after', in: 'query', required: false },
       { name: 'instanceId', in: 'query', required: false },
+    ],
+    hasBody: false,
+  },
+  {
+    id: 'read-test-session-run',
+    group: 'Test sessions',
+    method: 'GET',
+    path: '/api/test-sessions/:sessionId/instances/:instanceId',
+    label: 'Read one test run',
+    permission: 'workflows:read',
+    params: [
+      { name: 'sessionId', in: 'path', required: true },
+      { name: 'instanceId', in: 'path', required: true },
+    ],
+    hasBody: false,
+  },
+  {
+    id: 'read-test-session-logs',
+    group: 'Test sessions',
+    method: 'GET',
+    path: '/api/test-sessions/:sessionId/logs',
+    label: 'Read test session logs',
+    permission: 'workflows:read',
+    params: [
+      { name: 'sessionId', in: 'path', required: true },
+      { name: 'after', in: 'query', required: false },
+      { name: 'at', in: 'query', required: false },
     ],
     hasBody: false,
   },

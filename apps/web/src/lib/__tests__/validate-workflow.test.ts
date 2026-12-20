@@ -167,42 +167,6 @@ describe('validateWorkflowForPublish', () => {
     })
   })
 
-  // ── sleep ──
-
-  describe('sleep', () => {
-    it('errors when duration is 0', () => {
-      const node = makeFlowNode({
-        id: 's1',
-        type: 'sleep',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { duration: 0 },
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
-      expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Duration is 0 or negative' }),
-      )
-    })
-
-    it('errors when duration exceeds 365 days', () => {
-      const node = makeFlowNode({
-        id: 's1',
-        type: 'sleep',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { duration: '366 days' },
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
-      expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Duration exceeds 365 days' }),
-      )
-    })
-  })
-
   // ── sleep-until ──
 
   describe('sleep_until', () => {
@@ -601,15 +565,15 @@ describe('validateWorkflowForPublish', () => {
       )
     })
 
-    it('errors when the timeout is omitted', () => {
-      const result = validateWorkflowForPublish(makeMetadata(), [waitNode({ timeout: '' })], [])
-      expect(result.issues).toContainEqual(
-        expect.objectContaining({
-          nodeId: 'w1',
-          severity: 'error',
-          message: 'Timeout is required',
-        }),
-      )
+    it.each([
+      ['omitted', undefined, 'Timeout is required'],
+      // In the save's own words: blank would be written into the code as it is.
+      ['blank', '', 'Timeout is empty'],
+    ])('errors when the timeout is %s', (_what, timeout, message) => {
+      const result = validateWorkflowForPublish(makeMetadata(), [waitNode({ timeout })], [])
+      expect(
+        result.issues.filter((i) => i.nodeId === 'w1' && i.message.startsWith('Timeout')),
+      ).toEqual([expect.objectContaining({ severity: 'error', message })])
     })
 
     it('passes with a step after the wait', () => {
@@ -762,6 +726,68 @@ describe('validateWorkflowForPublish', () => {
     it('says nothing without the node definitions', () => {
       const result = validateWorkflowForPublish(makeMetadata(), [node({})], [])
       expect(result.issues.filter((i) => i.nodeId === 'ai')).toEqual([])
+    })
+  })
+
+  describe('durations', () => {
+    const waiter = {
+      id: 'waiter',
+      name: 'Waiter',
+      version: '1.0.0',
+      description: 'Waits',
+      category: 'Utilities',
+      author: 'test',
+      license: 'MIT',
+      providers: ['cloudflare'],
+      configSchema: {
+        settings: {
+          label: 'Settings',
+          fields: {
+            pause: { type: 'string', label: 'Pause for', validation: { format: 'duration' } },
+          },
+        },
+      },
+      outputSchema: {},
+    } as unknown as NodeDefinition
+    const registry = new NodeRegistry()
+    registry.register(waiter)
+    const unreadable =
+      'can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds'
+    const issuesOf = (irNode: Omit<WorkflowNode, 'position' | 'version' | 'provider'>) =>
+      validateWorkflowForPublish(
+        makeMetadata(),
+        [
+          makeFlowNode({
+            position: { x: 0, y: 0 },
+            version: '1.0.0',
+            provider: 'cloudflare',
+            ...irNode,
+          }),
+        ],
+        [],
+        registry,
+      )
+        .issues.filter((i) => i.nodeId === 'n')
+        .map((i) => [i.severity, i.message])
+
+    it('refuses how long a Call Workflow waits, written other than as the canvas writes it, as the save does', () => {
+      expect(
+        issuesOf({
+          id: 'n',
+          type: 'sub_workflow',
+          name: 'Call',
+          data: { workflowId: 'w', timeout: '5 min' },
+        }),
+      ).toContainEqual(['error', `Give up after ${unreadable}`])
+    })
+
+    it('warns about a custom node’s duration, which Check and Deploy refuse', () => {
+      expect(issuesOf({ id: 'n', type: 'waiter', name: 'Hold', data: { pause: '30s' } })).toEqual([
+        ['warning', `Pause for ${unreadable}`],
+      ])
+      expect(
+        issuesOf({ id: 'n', type: 'waiter', name: 'Hold', data: { pause: '30 seconds' } }),
+      ).toEqual([])
     })
   })
 
@@ -929,6 +955,39 @@ describe('expression references by node name', () => {
     expect(expressionErrors('{{0of2ji3lqt72.result}}')).toEqual([])
   })
 
+  it('holds {{inputs.name}} to what the node is handed, a loop’s item and index among them', () => {
+    const loop = makeFlowNode({
+      id: 'lp',
+      type: 'loop',
+      name: 'Each row',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { loopType: 'forEach', collection: '[1, 2]', itemVar: 'row' },
+    })
+    const hello = (id: string, value: string) =>
+      makeFlowNode({
+        id,
+        type: 'custom:abc',
+        name: `say ${id}`,
+        position: { x: 0, y: 100 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: { name: value },
+      })
+    const inputProblems = validateWorkflowForPublish(
+      makeMetadata(),
+      [
+        loop,
+        hello('inside', '{{inputs.row}} {{inputs.index}}'),
+        hello('outside', '{{inputs.row}}'),
+      ],
+      [makeEdge('lp', 'inside', 'body'), makeEdge('lp', 'outside')],
+    ).issues.filter((issue) => issue.message.includes('Nothing before this node'))
+    // Inside the loop both names are there; after it, neither is.
+    expect(inputProblems.map((issue) => issue.nodeId)).toEqual(['outside'])
+  })
+
   it('still refuses a name no node has', () => {
     expect(expressionErrors('{{nope.result}}')[0]?.message).toBe(
       'There’s no step called “nope” in this workflow.',
@@ -955,7 +1014,7 @@ describe('expression references by node name', () => {
 
   it('refuses an empty or unclosed expression', () => {
     expect(expressionErrors('{{}}')[0]?.message).toBe(
-      '“{{}}” isn’t a valid expression. Use {{step.field}}, {{event.payload.field}} or {{env.NAME}}.',
+      '“{{}}” isn’t a valid expression. Use {{step.field}}, {{inputs.name}}, {{event.payload.field}} or {{env.NAME}}.',
     )
     expect(expressionErrors('Hi {{sample_step.result')[0]?.message).toBe(
       '“{{sample_step.result” is never closed with }}.',

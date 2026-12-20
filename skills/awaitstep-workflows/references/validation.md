@@ -73,9 +73,15 @@ not know these rules, so they are yours to keep:
   loop's body, or from only some paths of a `branch` or `try_catch`, and also
   joined from elsewhere would run after the container instead: "… is connected
   inside … but would run after it instead". Connect it to one node inside the
-  container, or to the container's `then`.
-- **The size limits** in `references/ir.md`: containers 50 deep, and the copies
-  that rejoining paths make.
+  container, or to the container's `then`. A node an inner branch's arms meet
+  at that an outer arm also leads to counts as joined from elsewhere: it runs
+  after the outer branch, so every path through that branch must reach it. A
+  node every way through a nested block meets at, and only those ways lead
+  to, is fine: it runs right after that block, inside the same arm. Any other
+  node that only one arm of a `parallel` leads to is refused: after the
+  parallel it would wait for the other arms and run even when its arm failed.
+- **The size limits** in `references/ir.md`: containers 50 deep, each rejoin in
+  a row counting as a level.
 
 ## Node by node
 
@@ -128,7 +134,8 @@ All of these are Publish Check errors, so an imported document fails on them:
 - `eventType` is not empty and is **letters, digits, `-` and `_` only**
   (`^[a-zA-Z0-9_-]+$`, 100 characters at most). Dots are refused:
   `refund-decision`, not `refund.decision`.
-- `timeout` is set, is a valid duration and is at most 365 days.
+- `timeout` is set, is a valid duration and is at most 365 days. A save refuses
+  one it can't read **(Save)**; the Publish Check also wants it set.
 - **`onEventNode` and `onTimeoutNode` are both set**, to existing nodes, and are
   **different nodes**. The edges labelled `onEvent` and `onTimeout` are not
   enough on their own: set the two fields to the same two target ids.
@@ -137,7 +144,8 @@ All of these are Publish Check errors, so an imported document fails on them:
 
 ### `sleep`
 
-- `duration` is above zero and at most 365 days.
+- `duration` is a fixed duration (see Durations below), above zero and at most
+  365 days **(Save)**, with `Sleep "<name>": Duration …`.
 
 ### `sleep_until`
 
@@ -178,18 +186,28 @@ All of these are Publish Check errors, so an imported document fails on them:
 
 ## Values that look right and are not
 
-- **Durations** are a whole number, then one of `second`, `seconds`, `minute`,
-  `minutes`, `hour`, `hours`, `day`, `days`: `"90 seconds"`, `"2 days"`. The
-  Publish Check reads a bare `"30"`, `"1 week"`, `"3 months"` or `"2h"` as zero
-  for a sleep and a wait's `timeout` ("Duration is 0 or negative"). Use the same
-  units for a step's `retryDelay` and `timeout`, which share the `duration`
-  format; the Publish Check does not read them.
-- **Timeouts** on a step, an HTTP request, a call node or a registry node are
-  kept short (no fixed cap is enforced, the provider's limits apply). Only a wait's `timeout` goes up to 365 days.
+- **Durations** are a whole number, a space, then one of `second`, `seconds`,
+  `minute`, `minutes`, `hour`, `hours`, `day`, `days` in lower case:
+  `"90 seconds"`, `"2 days"`, exactly as the canvas writes them. Every duration
+  follows it: a sleep's `duration`, a wait's `timeout`, a Call Workflow's
+  `timeout`, a workflow step's `retryDelay` and `timeout` (`data` or
+  `config.timeout` / `config.retries.delay`), and a custom node's fields with
+  `format: "duration"`. A save refuses a bare `"30"`, `"5 min"`, `"30s"`,
+  `"10 Minutes"`, `"1 week"`, `"1day"` or a `{{…}}` expression with
+  `… can’t be read: write a number, a space and seconds, minutes, hours or days
+in lower case, like 30 seconds`: Cloudflare would read those as milliseconds
+  or not at all. A custom node's field is refused on Check, deploy and test
+  runs. A Function's step settings are read by its own runtime and not held to
+  this.
+- **Timeouts** on a step, a durable HTTP request, a Call Function or a registry
+  node are at most 30 minutes; a save refuses a longer one. A Sleep, a wait's
+  `timeout` and a Call Workflow's `timeout` go up to 365 days.
 - **Event types** carry no dots or spaces (see the wait above).
 - **`exportAs`** is a plain identifier (`^[A-Za-z_$][A-Za-z0-9_$]*$`).
-- **Expressions** name only nodes that run before the node, never the node
-  itself (`references/expressions.md`). Save does not check this; the Publish
+- **Expressions** name only nodes whose value is in scope where the node runs
+  (earlier in its block or one around it, on every path into a join), never
+  the node itself, and `{{inputs.name}}` only a name in that same scope
+  (`references/expressions.md`). Save does not check this; the Publish
   Check and `source/check` do.
 - **Step code** is a module whose function is named exactly the step's variable
   name, and never calls `step.*` (`references/step-code.md`).

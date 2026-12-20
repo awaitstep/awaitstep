@@ -1,4 +1,4 @@
-import { CONTINUE_LABEL, armJoins, isArmEdgeOf, labelledArmsOf } from '@awaitstep/ir'
+import { CONTINUE_LABEL, afterJoinsOf, armJoins, isArmEdgeOf, labelledArmsOf } from '@awaitstep/ir'
 
 export interface OrderNode {
   id: string
@@ -31,9 +31,9 @@ export interface StepRow {
   container: boolean
   /**
    * This arm's path ends by running more: the nodes from where a branch's or
-   * wait's arms meet on, which the generated code runs inside each arm, in
-   * order. Their own rows are under the arm that leads straight to them; a
-   * view shows them again here, as the code runs them twice.
+   * wait's arms meet on, which the generated code runs at the end of each
+   * arm, in order. Their own rows are under the arm that leads straight to
+   * them; a view shows them again here, as every arm runs them.
    */
   thenRuns?: string[]
 }
@@ -95,8 +95,11 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
   const rows: StepRow[] = []
   const visited = new Set<string>()
   // Read once: where each branch's and wait's arms meet (the generated code
-  // runs that node inside each arm), and whether an arm leads straight there.
+  // runs that node from each arm), and whether an arm leads straight there.
   const joins = armJoins(nodes, edges)
+  // Where a container's ways meet after it: the generated code runs that node
+  // next in the container's own arm, so it continues this lane.
+  const afterOf = afterJoinsOf(nodes, edges)
 
   const ready = (id: string): boolean => (incoming.get(id) ?? []).every((from) => visited.has(from))
   const isJoin = (id: string): boolean => (incoming.get(id) ?? []).length > 1
@@ -116,7 +119,7 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
     /** The first node is entered though other paths reach it too (an arm into the merge). */
     enterJoin = false,
     /**
-     * Walk only the chain codegen repeats inside each arm (its `collectChain`):
+     * Walk only the chain codegen runs from each arm (its `collectChain`):
      * through a block only by a `then` into a node nothing else reaches; any
      * other way on is handed back to the level above.
      */
@@ -131,9 +134,11 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
     let fromAbove = false
     // A rejoin point was chosen by its container, so it is not stopped at again.
     let rejoined = enterJoin
+    // Where the blocks on this lane meet after them: the lane runs on into those, past a join.
+    const owed = new Set<string>()
     while (id !== null) {
       if (visited.has(id)) return null
-      if (stopAtUnready && !rejoined && isJoin(id)) return id
+      if (stopAtUnready && !rejoined && !owed.has(id) && isJoin(id)) return id
       rejoined = false
       visited.add(id)
       const node: OrderNode = byId.get(id)!
@@ -162,7 +167,7 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
       const rejoin: string[] = []
       const firstArmRow = rows.length
       // A branch or wait whose arm leads straight into where the others end:
-      // the generated code runs that node inside each arm, so it shows as that
+      // the generated code runs that node from each arm, so it shows as that
       // arm, not after the block. That arm is walked last (the others stop at
       // the merge first), then the arms are put back in their own order.
       const join = joins.get(node.id) ?? null
@@ -245,10 +250,23 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
         }
       }
 
+      const after: string | null = arms.length > 0 ? afterOf(id) : null
+      if (after !== null) owed.add(after)
+      // Only with no way on of its own but that node: a `then` path runs first, and leads on to it.
+      const meetsAfter: string | null =
+        after !== null && !visited.has(after) && onward.every((edge) => edge.target === after)
+          ? after
+          : null
       if (isFanOut && chainOnly) {
         const then = onward.find(
           (edge) => (incoming.get(edge.target) ?? []).length === 1 && !visited.has(edge.target),
         )
+        if (then === undefined && meetsAfter !== null) {
+          id = meetsAfter
+          rejoined = true
+          fromAbove = true
+          continue
+        }
         if (then === undefined) {
           const handBack = [...onward.map((e) => e.target), ...rejoin]
           return handBack.find((c) => !visited.has(c)) ?? null
@@ -266,8 +284,12 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
         inside.add(id)
         const owned = (candidate: string) =>
           (incoming.get(candidate) ?? []).every((from) => inside.has(from))
-        const candidates = [...onward.map((e) => e.target), ...rejoin]
-        const next = candidates.find(
+        const candidates: string[] = [
+          ...(meetsAfter !== null ? [meetsAfter] : []),
+          ...onward.map((e) => e.target),
+          ...rejoin,
+        ]
+        const next: string | undefined = candidates.find(
           (c) => !visited.has(c) && ready(c) && (!stopAtUnready || owned(c)),
         )
         if (next === undefined) return candidates.find((c) => !visited.has(c)) ?? null
@@ -281,9 +303,16 @@ export function orderSteps(nodes: readonly OrderNode[], edges: readonly OrderEdg
       const first: OrderEdge | undefined = onward[0]
       const rest = onward.slice(1)
       for (const edge of rest) walk(edge.target, depth + 1, id, edge.label ?? null, true, true)
+      if (rest.length > 0) row.container = true
+      // A block with no `then` whose ways meet after it (a try/catch's try and catch paths).
+      if (first === undefined && meetsAfter !== null) {
+        id = meetsAfter
+        rejoined = true
+        fromAbove = true
+        continue
+      }
       id = first ? first.target : null
       if (first) fromAbove = true
-      if (rest.length > 0) row.container = true
     }
     return null
   }

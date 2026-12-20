@@ -84,7 +84,7 @@ export function EmptyOrg({ org }: EmptyOrgProps) {
               className={buttonVariants({ size: 'lg', variant: 'outline' })}
             >
               <Download aria-hidden="true" />
-              Import a workflow
+              Import a file
             </ShellLink>
           </span>
         </div>

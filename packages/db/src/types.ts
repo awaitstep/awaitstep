@@ -266,12 +266,14 @@ export type DeployedConnection = Connection & {
 
 /**
  * A connection a take down can act on, and the version its newest successful
- * deploy there carries: its number (null with no live deploy), and whether
- * that version is locked.
+ * deploy there carries: its number (null with no live deploy). `liveLocked`: a
+ * locked version is live on its account, through it or another connection to
+ * that account; `lockedVersion` is that version's number.
  */
 export type TakedownTarget = Connection & {
   liveVersion: number | null
   liveLocked: boolean
+  lockedVersion: number | null
 }
 
 /**
@@ -285,8 +287,22 @@ export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'deployed' | 'missing
  * such row was there, or how many workflows are still deployed with it (it
  * was not deleted: its credentials are the only way to take them down).
  */
+/** A workflow an account was deleted from anyway: recorded as down, its Worker left on the account. */
+export interface LeftRunning {
+  workflowId: string
+  name: string
+  projectId: string
+  workspaceId: string | null
+  version: number | null
+  worker: string
+}
+
 export type ConnectionDeleteOutcome =
-  { deleted: DeletedConnection } | 'missing' | { stillDeployed: number }
+  /** `left`: asked to leave what ran there, each workflow recorded as down with its Worker left. */
+  | { deleted: DeletedConnection; left?: LeftRunning[] }
+  | 'missing'
+  /** `names`: the first few still deployed, by name; `locked`: a locked version is live on the account. */
+  | { stillDeployed: number; names: string[]; locked: boolean }
 
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
@@ -400,6 +416,48 @@ export type RunDeliveryOutcome =
    */
   | { taken: false; why: 'key' | 'gone' | 'cap' | 'unrecorded' }
 
+/** One call as its own function reported it (`recordCallReport`). */
+export interface CallReportRecord {
+  /** Whose deploy sent it: from the token it was signed with, never from what it says. */
+  organizationId: string
+  workflowId: string
+  connectionId: string
+  /** The key of the deploy that signed it. */
+  key: string
+  versionId: string
+  versionNumber: number
+  /**
+   * When it was taken (ISO). The run is recorded as of then, as a run started outside the app is recorded
+   * when the app first hears of it: the minute a function's room is counted over is by this clock, never
+   * by one the report brings.
+   */
+  at: string
+  /** The run it is recorded as, if there is none under that instance id. */
+  run: {
+    id: string
+    instanceId: string
+    trigger: Extract<RunTrigger, 'schedule' | 'workflow' | 'direct'>
+    params: string | null
+    contentType: string | null
+    status: string
+    output: string | null
+    error: string | null
+    responseStatus: number | null
+    /** How long it took by the function's own clock; null where that clock counted nothing. */
+    durationMs: number | null
+    /** When the function says the call began and ended (ISO). */
+    startedAt: string
+    endedAt: string
+  }
+}
+
+/**
+ * What became of a call report. `added`: it is the run's record; not when the report was sent twice.
+ * `key`, `gone`, `cap`: as a delivery's.
+ */
+export type CallReportOutcome =
+  { taken: true; runId: string; added: boolean } | { taken: false; why: 'key' | 'gone' | 'cap' }
+
 /** A run to record: a workflow run as it starts, or a function call once it has answered. */
 export interface CreateRunData {
   id: string
@@ -470,6 +528,10 @@ export interface RunPageRow extends Omit<RunDetail, 'workflowId' | 'versionId'> 
    * project's.
    */
   account: { name: string; accountSuffix: string | null } | null
+  /** What the run's account runs of it now has HTTP off on its Trigger node: nothing answers a request there. */
+  httpOff: boolean
+  /** What the run's account runs of it now has no URL to call it at. */
+  noUrl: boolean
 }
 
 /**
@@ -563,11 +625,19 @@ export interface ConnectionTokenCheck {
 export interface ConnectionFacts {
   /** The account id's last characters; null when the credentials name none. */
   accountSuffix: string | null
+  /**
+   * The whole account id; null when the credentials name none. Not secret: it tells accounts apart.
+   * Left out, the maintenance pass reads it from the credentials later.
+   */
+  accountId?: string | null
   /** An OAuth grant renews itself; an API token is pasted and expires on its own. */
   authKind: 'api-token' | 'oauth'
   /** Whether the provider reads the credentials as able to deploy at all. */
   canDeploy: boolean
 }
+
+/** The facts a list shows: the whole account id stays with the rules that compare accounts. */
+export type ListedConnectionFacts = Omit<ConnectionFacts, 'accountId'>
 
 /**
  * Called after a connection is read and its credentials decrypted, so a
@@ -669,7 +739,7 @@ export interface ConnectionListOptions {
 }
 
 /** One of the organization's own accounts; its credentials are not read. */
-export interface ConnectionAccountRow extends ConnectionFacts {
+export interface ConnectionAccountRow extends ListedConnectionFacts {
   id: string
   provider: string
   name: string
@@ -684,7 +754,7 @@ export interface ConnectionAccountRow extends ConnectionFacts {
  */
 export interface ConnectionListRow
   extends
-    ConnectionFacts,
+    ListedConnectionFacts,
     Pick<
       Connection,
       | 'id'
@@ -728,7 +798,7 @@ export interface DeployConfigLookup {
 }
 
 /** One of a project's accounts as its Connections page lists it; its credentials are not read. */
-export interface ProjectConnectionRow extends ConnectionFacts {
+export interface ProjectConnectionRow extends ListedConnectionFacts {
   id: string
   provider: string
   name: string
@@ -781,7 +851,7 @@ export interface AvailableConnectionRow {
 }
 
 /** An account Deploy offers; `chosen` marks the workspace's, else the project's, default. */
-export interface DeployTargetRow extends ConnectionFacts {
+export interface DeployTargetRow extends ListedConnectionFacts {
   id: string
   provider: string
   name: string
@@ -1048,8 +1118,8 @@ export type ApiKeyRecord = Pick<
   | 'createdAt'
 >
 
-/** A key as a revoke answers it: the record, and the hash anything caching keys forgets it by. */
-export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash'>
+/** A revoke's answer: the record, the hash a cache forgets it by, and whose and what kind it was. */
+export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash' | 'createdBy' | 'source'>
 
 /**
  * An API key as request-time auth reads it: what a request is judged by (its
@@ -1075,6 +1145,8 @@ export type ApiKeyAuth = Pick<
   | 'createdBy'
   | 'parentKeyId'
 > & {
+  /** `oauth`: an agent app's grant, reached by its id from an access token, never by a secret. */
+  source: 'key' | 'oauth'
   createdByIsMember: boolean
   /** The creator's role in the key's organization: a key acts with the standing of whoever minted it. */
   createdByRole: string | null
@@ -1105,6 +1177,41 @@ export type ApiKeyListItem = ApiKeyRecord & {
  * it carries. A multi-scope key is a set of >1; a single scope is a set of
  * one — the same code path. Every key carries its organization (the binding).
  */
+/** The access an agent app already holds from one person: what the consent page says it replaces. */
+/** A workflow's newest version: its graph as stored text, and which version it is. */
+export interface LatestGraph {
+  id: string
+  version: number
+  ir: string
+  createdAt: string
+}
+
+/** A project or workspace a key reaches, by name. */
+export interface KeyPlace {
+  kind: 'project' | 'workspace'
+  id: string
+  name: string
+  slug: string
+  /** The project it is in: its own id for a project. */
+  projectId: string | null
+}
+
+/** A grant approved on the consent page, waiting for its app's first token. */
+export interface PendingOAuthGrant {
+  id: string
+  /** The app it was approved for. */
+  clientId: string
+}
+
+export interface LiveOAuthGrant {
+  level: 'organization' | 'project' | 'workspace'
+  permissions: string
+  expiresAt: string | null
+  /** The project or workspace it reaches; null for the whole organization. */
+  placeId: string | null
+  placeName: string | null
+}
+
 export type CreateApiKeyData = {
   id: string
   createdBy: string
@@ -1119,6 +1226,8 @@ export type CreateApiKeyData = {
   scopes: string
   expiresAt?: string | null
   parentKeyId?: string | null
+  /** A grant an agent app got through OAuth: the client, and the session approving it. */
+  oauth?: { clientId: string; sessionId: string }
 } & (
   | { level: 'organization'; organizationId: string }
   | { level: 'project'; organizationId: string; projectIds: string[] }

@@ -173,7 +173,7 @@ Share a workflow or function to its project, or stop. Body `{ "shared": true }`.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/workflows/:id</span> <span class="api-scope">workflows:delete</span>
 
-Delete a workflow with its versions, deployments and runs. Answers `{ "ok": true }`. The deployed Worker is not removed from Cloudflare: take it down first with `POST /workflows/:workflowId/takedown`. `400` while a locked version is live on any of its accounts: unlock it first. A refused delete leaves the workflow's test sessions running.
+Delete a workflow with its versions, deployments and runs. Answers `{ "ok": true }`, with `brokenCallers` when other workflows call it. `409` while it is deployed, or being deployed, on any account: take it down from each first with `POST /workflows/:workflowId/takedown`. `400` while a locked version is live on any of its accounts: a person unlocks it in the dashboard. A refused delete leaves the workflow's test sessions running.
 
 ---
 
@@ -183,7 +183,7 @@ A function is a workflow with `kind: "script"`. It uses the same routes and vers
 
 - **No durable nodes.** Validation rejects `sleep`, `sleep_until` and `wait_for_event` in a function.
 - **No run lifecycle.** A function has no steps, and `pause`, `resume` and `terminate` do not apply to a call.
-- **`kind` is fixed.** Set it when you create the function. `PATCH` does not accept it.
+- **`kind` is fixed.** Set it when you create the function. `PATCH` with `kind` answers `422`, and saving or reverting to a document of the other kind answers `400 Invalid IR` on `kind`.
 - **HTTP entry.** The entry is `handlers/fetch.ts`. A new function has a Trigger node, and its `handlers/fetch.ts` calls the node, which answers `Response.json(graph)`, where `graph` holds the nodes marked **Return this value**. With HTTP off on the node, a function cannot be called.
 - **Calling it.** `POST /workflows/:id/trigger` answers `400` for a function: it is called, not triggered. Call it with [`POST /run/:workflowId`](./run) and a key, or send a request to its own URL. A call through `POST /run/:workflowId` is recorded as a run.
 
@@ -220,7 +220,7 @@ Snapshot the live project files into the current version. No body. It follows th
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId</span> <span class="api-scope">workflows:write</span>
 
-Lock or unlock a version: `{ "locked": true }`. A locked version cannot be deleted. While it is live on an account it cannot be replaced or taken down there, and the workflow cannot be deleted.
+Lock or unlock a version: `{ "locked": true }`. A locked version cannot be deleted. While it is live on an account it cannot be replaced or taken down there, and the workflow cannot be deleted. An API key can lock a version but not unlock it (`403`): only a person unlocks one, in the dashboard.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId/revert</span> <span class="api-scope">workflows:write</span>
 
@@ -319,7 +319,7 @@ Ask a running deploy to stop. No body. Answers `202` `{ "status": "cancelling" }
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/takedown</span> <span class="api-scope">workflows:deploy</span>
 
-Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: unlock it first. Other accounts are not affected.
+Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: a person unlocks it in the dashboard. `422` when the account's saved credentials can't be read: add its token again, or remove the deployment in the dashboard. Other accounts are not affected.
 
 ---
 
@@ -409,17 +409,19 @@ Pause a run. `…/resume` resumes a paused run and `…/terminate` stops one. Al
 
 A test session runs a workflow before you deploy it, in a disposable worker. Nothing is deployed and test runs are never recorded as runs. Sessions belong to the user who started one (for a key, its creator). Another user gets `404`. A session that timed out answers `410`. Where sessions are off, a start answers `503`, and where they are not available at all, every endpoint answers `501`.
 
-| Endpoint                                                                                              | Scope             | Purpose                                                                                                                          |
-| ----------------------------------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| <span class="api-method post">POST</span> `/workflows/:workflowId/test-sessions`                      | `workflows:write` | Start a session, or get the one you have (`200`, `reused: true`). A new one is `201`. A key cannot pass `stopOthers`             |
-| <span class="api-method get">GET</span> `/workflows/:workflowId/test-sessions`                        | `workflows:read`  | Your live session for the workflow, or `{ "session": null }`                                                                     |
-| <span class="api-method post">POST</span> `/test-sessions/:sessionId/trigger`                         | `workflows:run`   | Invoke the session's `fetch` handler with `{ "payload": {} }` (under 100 KB). Answers `{ status, body }`                         |
-| <span class="api-method post">POST</span> `/test-sessions/:sessionId/schedules`                       | `workflows:run`   | Start schedule: the session fires the Trigger node's schedules at their cron times until stopped. No body. Answers `{ session }` |
-| <span class="api-method delete">DELETE</span> `/test-sessions/:sessionId/schedules`                   | `workflows:run`   | Stop schedule. The session stays up. Stopping when nothing runs is not an error                                                  |
-| <span class="api-method get">GET</span> `/test-sessions/:sessionId/stream`                            | `workflows:read`  | Server-Sent Events: `logs`, `instance`, `closed`. `?after=` continues from a cursor, `?instanceId=` also streams that run        |
-| <span class="api-method post">POST</span> `/test-sessions/:sessionId/instances/:instanceId/events`    | `workflows:run`   | Send `{ "type", "payload" }` to a run the session started                                                                        |
-| <span class="api-method post">POST</span> `/test-sessions/:sessionId/instances/:instanceId/terminate` | `workflows:run`   | End one run. The session stays up                                                                                                |
-| <span class="api-method delete">DELETE</span> `/test-sessions/:sessionId`                             | `workflows:run`   | Stop the session                                                                                                                 |
+| Endpoint                                                                                              | Scope            | Purpose                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| <span class="api-method post">POST</span> `/workflows/:workflowId/test-sessions`                      | `workflows:run`  | Start a session, or get the one you have (`200`, `reused: true`). A new one is `201`. Editors and Admins only. A key cannot pass `stopOthers` |
+| <span class="api-method get">GET</span> `/workflows/:workflowId/test-sessions`                        | `workflows:read` | Your live session for the workflow, or `{ "session": null }`                                                                                  |
+| <span class="api-method post">POST</span> `/test-sessions/:sessionId/trigger`                         | `workflows:run`  | Invoke the session's `fetch` handler with `{ "payload": {} }` (under 100 KB). Answers `{ status, body }`                                      |
+| <span class="api-method get">GET</span> `/test-sessions/:sessionId/instances/:instanceId`             | `workflows:read` | One run as JSON: `{ instance, settled }`, its status and steps, and whether it has settled. `404` for a run the session did not start         |
+| <span class="api-method get">GET</span> `/test-sessions/:sessionId/logs`                              | `workflows:read` | The session's logs after `after` as JSON: `{ entries, cursor }`. Read before a trigger, the cursor starts that run's logs                     |
+| <span class="api-method post">POST</span> `/test-sessions/:sessionId/schedules`                       | `workflows:run`  | Start schedule: the session fires the Trigger node's schedules at their cron times until stopped. No body. Answers `{ session }`              |
+| <span class="api-method delete">DELETE</span> `/test-sessions/:sessionId/schedules`                   | `workflows:run`  | Stop schedule. The session stays up. Stopping when nothing runs is not an error                                                               |
+| <span class="api-method get">GET</span> `/test-sessions/:sessionId/stream`                            | `workflows:read` | Server-Sent Events: `logs`, `instance`, `closed`. `?after=` continues from a cursor, `?instanceId=` also streams that run                     |
+| <span class="api-method post">POST</span> `/test-sessions/:sessionId/instances/:instanceId/events`    | `workflows:run`  | Send `{ "type", "payload" }` to a run the session started                                                                                     |
+| <span class="api-method post">POST</span> `/test-sessions/:sessionId/instances/:instanceId/terminate` | `workflows:run`  | End one run. The session stays up                                                                                                             |
+| <span class="api-method delete">DELETE</span> `/test-sessions/:sessionId`                             | `workflows:run`  | Stop the session                                                                                                                              |
 
 A session reports `schedules`: `null` when its code has no Trigger node schedules, otherwise `{ running, upcoming }`, whether Start schedule is on and the next fires (ISO, at most ten). Its `capabilities` include `schedules`, which is `false` when the runner cannot fire them. Start schedule answers `409` when the session's code has no schedules or none fires while a session can live, and `501` when the runner cannot run them. A new session starts with schedules off. See [Schedules](../deploying/schedules.md#try-schedules-in-a-test-session).
 
@@ -449,7 +451,7 @@ Update `name`, `slug` or `description`.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/projects/:id</span> <span class="api-scope">projects:delete</span>
 
-Delete a project with its workspaces and workflows. `409`, with nothing deleted, while the project or one of its workspaces has its deletion lock on. Turning a lock off takes a session.
+Delete a project with its workspaces and workflows. `409`, with nothing deleted, while the project or one of its workspaces has its deletion lock on, or while anything in it is still deployed. Turning a lock off takes a session.
 
 ---
 
@@ -481,7 +483,7 @@ Rename, re-slug, describe or recolour. `409` for a slug a sibling uses.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/workspaces/:id</span> <span class="api-scope">workspaces:delete</span>
 
-Delete a workspace with its workflows. Deployed Workers keep running on Cloudflare. `409` when the workspace or its project is locked, or when it is the project's last workspace.
+Delete a workspace with its workflows. `409` when the workspace or its project is locked, when anything in it is still deployed (take it down first), or when it is the project's last workspace.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workspaces/:id/move-workflows</span> <span class="api-scope">workspaces:write</span>
 
@@ -577,11 +579,11 @@ Answers `{ "valid": true, "accounts": [{ "id", "name" }], "expiresAt": "…" }`.
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/connections/:id</span> <span class="api-scope">connections:write</span>
 
-Change `name`, `allProjects` or `projectIds`, or replace `credentials` (checked with Cloudflare first; `{ "apiToken" }` alone keeps the account).
+Change `name`, `allProjects` or `projectIds`, or replace `credentials` (checked with Cloudflare first; `{ "apiToken" }` alone keeps the account). When the saved credentials can't be read, send `accountId` with the new token: a token alone answers `400` naming the `accountId` field.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/connections/:id</span> <span class="api-scope">connections:delete</span>
 
-Delete a connection.
+Delete a connection. `409` while a workflow or function is still deployed with it (an API key is told how many, a person up to three by name): take them down first. A person in the dashboard can delete it anyway, leaving their Workers on the account; an API key can't.
 
 ### Project connections
 

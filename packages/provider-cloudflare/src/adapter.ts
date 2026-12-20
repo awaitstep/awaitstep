@@ -35,7 +35,7 @@ import type {
 import { InstanceExistsError } from '@awaitstep/codegen'
 import { callFunction, isCallableUrl } from './call-function.js'
 import { flushRun } from './run-flush.js'
-import { deployedWorkerUrl } from './deploy/worker-url.js'
+import { deployedWorkerUrl, routeRoots } from './deploy/worker-url.js'
 import { compileBundle } from './compile-bundle.js'
 import {
   CLOUDFLARE_PRIMITIVES_IMPORT,
@@ -325,6 +325,22 @@ function goneOr(err: unknown): unknown {
 /** The project file a Cloudflare profile lives in. */
 const CLOUDFLARE_PROFILE_PATH = 'providers/cloudflare.ts'
 
+/**
+ * The routes a deploy's options name: its deployment config's, or without those the one route of the
+ * settings that came before it. One reading for the code that is generated and the deploy that is made.
+ */
+function configuredRoutes(
+  options: Record<string, unknown> | undefined,
+): Array<{ pattern: string; zoneName: string }> | undefined {
+  const routes = (options?.['deploymentConfig'] as CloudflareDeploymentConfig | undefined)?.routes
+  if (routes) return routes.map((r) => ({ pattern: r.pattern, zoneName: r.zoneName }))
+  const legacy = options?.['deployConfig'] as
+    { route?: { pattern: string; zoneName: string } } | undefined
+  return legacy?.route
+    ? [{ pattern: legacy.route.pattern, zoneName: legacy.route.zoneName }]
+    : undefined
+}
+
 export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevProvider {
   readonly name = 'cloudflare'
   readonly bindingProfile: BindingProfile = {
@@ -354,6 +370,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
   private templateResolver?: TemplateResolver
   private deployer?: WranglerDeployer
   private hostTracksRuns: boolean
+  private triggerRoots: string[]
   /** What a deployed Worker records unless its own deploy settings say (self-host's instance default). */
   private deployLogging: DeployLogging
 
@@ -367,6 +384,11 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
      */
     hostTracksRuns?: boolean
     /**
+     * Paths a deployed Worker is reached at besides "/" and its routes' roots: where a deployer that mounts
+     * each Worker under a path of its own puts it (`/fn/abc`). A Trigger node answers at these too.
+     */
+    triggerRoots?: readonly string[]
+    /**
      * What a deployed Worker records when its deploy settings say nothing. Absent, the built-in
      * default: logs and traces on, not kept, one event per request.
      */
@@ -375,6 +397,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     this.templateResolver = options?.templateResolver
     this.deployer = options?.deployer
     this.hostTracksRuns = options?.hostTracksRuns === true
+    this.triggerRoots = (options?.triggerRoots ?? []).filter((root) => root.startsWith('/'))
     this.deployLogging = options?.deployLogging ?? DEFAULT_DEPLOY_LOGGING
     this.deploymentConfigSchema = options?.deployLogging
       ? cloudflareDeploymentConfigSchemaFor(options.deployLogging)
@@ -549,6 +572,15 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     return canDeployWithCredentials(credentials)
   }
 
+  /**
+   * Workers are named per account: any connection naming the account id reaches the same ones. Lower
+   * case, as an id is accepted in either case and must match itself whichever was typed.
+   */
+  deployAccountOf(credentials: Record<string, string>): string | null {
+    const accountId = credentials.accountId
+    return typeof accountId === 'string' && accountId.length > 0 ? accountId.toLowerCase() : null
+  }
+
   async verifyCredentials(config: ProviderConfig): Promise<CredentialsCheckResult> {
     const { accountId, apiToken } = extractCredentials(config)
     // An OAuth access token has no verify endpoint (its health is the account it can still
@@ -623,6 +655,8 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       CloudflareDeploymentConfig | undefined
     const retention = deploymentConfig?.retention
     const schedules = configSchedules(deploymentConfig?.cronTriggers)
+    // A worker mounted under a route is reached at that route's root, not at "/".
+    const triggerRoots = [...routeRoots(configuredRoutes(config?.options)), ...this.triggerRoots]
     if (ir.kind === 'script') {
       // A function deploys as a bundle too: the fetch entry, one module per
       // step (run by the in-request host), the runtime, the project files.
@@ -632,6 +666,10 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
         triggerCode,
         retention,
         schedules,
+        triggerRoots,
+        // A function reports its own calls when its deploy was given somewhere to report. Not where the
+        // Worker that runs the code records them itself.
+        reportRuns: !this.hostTracksRuns && Boolean(config?.envVars?.[REPORT_TOKEN_VAR]),
       })
     }
     // Workflows deploy as multi-file bundles: step code lives in per-node
@@ -642,6 +680,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       triggerCode,
       retention,
       schedules,
+      triggerRoots,
       // Every deployed workflow carries the tracker's class; its runs are journaled when they have
       // somewhere to report. A test session's are journaled too: its entry prints what the journal says,
       // which is where the session's steps come from (`test-sessions/test-entry.ts`). None of it where the
@@ -817,17 +856,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     // Read typed deployment config (new path) with legacy fallback
     const deploymentConfig = config.options?.['deploymentConfig'] as
       CloudflareDeploymentConfig | undefined
-    const legacyDeployConfig = config.options?.['deployConfig'] as
-      { route?: { pattern: string; zoneName: string } } | undefined
-
-    // Build wrangler routes from deployment config or legacy format
-    const configRoutes = deploymentConfig?.routes
-    const legacyRoute = legacyDeployConfig?.route
-    const routeEntries = configRoutes
-      ? configRoutes.map((r) => ({ pattern: r.pattern, zoneName: r.zoneName }))
-      : legacyRoute
-        ? [{ pattern: legacyRoute.pattern, zoneName: legacyRoute.zoneName }]
-        : undefined
+    const routeEntries = configuredRoutes(config.options)
 
     const routes = routeEntries
       ? routeEntries.flatMap((r) => {
@@ -1292,8 +1321,8 @@ export function buildCronTriggers(
       // Ignore — codegen path raises this as a structured DeployResult.
     }
   }
-  // A schedule in UTC is its own trigger; those in another timezone share
-  // the every-minute one the generated entry checks them on.
+  // A schedule in UTC is its own trigger; one in another timezone has the UTC
+  // triggers its times fall on, checked against its own clock when they fire.
   for (const cron of scheduleCrons(configSchedules(deploymentConfig?.cronTriggers))) {
     if (!seen.has(cron)) {
       seen.add(cron)

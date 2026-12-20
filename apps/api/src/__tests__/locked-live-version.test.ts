@@ -127,7 +127,7 @@ describe('a locked live version', () => {
     const res = await postTakedown('conn-1')
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({
-      error: 'Version 1 is locked on Production. Unlock it before taking it down.',
+      error: 'Version 1 is locked on Production. Unlock it in the dashboard before taking it down.',
     })
     expect(destroyed).toEqual([])
     const { data } = await mockDb.listDeploymentsByWorkflow('wf-1')
@@ -205,7 +205,7 @@ describe('a locked live version', () => {
     const refused = await app.request(url(''), { method: 'DELETE' })
     expect(refused.status).toBe(400)
     expect(await refused.json()).toEqual({
-      error: 'A live version is locked. Unlock it before deleting.',
+      error: 'A live version is locked. Unlock it in the dashboard before deleting.',
     })
     expect(runner.stopped).toEqual([])
     expect(await mockDb.getWorkflowById('wf-1')).not.toBeNull()
@@ -245,7 +245,7 @@ describe('a locked live version', () => {
     const res = await app.request(url(''), { method: 'DELETE' })
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({
-      error: 'A live version is locked. Unlock it before deleting.',
+      error: 'A live version is locked. Unlock it in the dashboard before deleting.',
     })
     expect(await mockDb.getWorkflowById('wf-1')).not.toBeNull()
     expect(recordedAuditEvents().map((e) => e.event)).toEqual(['workflow.delete.blocked'])
@@ -287,11 +287,13 @@ describe('a locked live version', () => {
     const takedown = await postTakedown('conn-1', headers)
     expect(takedown.status).toBe(400)
     expect((await takedown.json()).error).toBe(
-      'Version 1 is locked on Production. Unlock it before taking it down.',
+      'Version 1 is locked on Production. Unlock it in the dashboard before taking it down.',
     )
 
     const remove = await app.request(url(''), { method: 'DELETE', headers })
     expect(remove.status).toBe(400)
-    expect((await remove.json()).error).toBe('A live version is locked. Unlock it before deleting.')
+    expect((await remove.json()).error).toBe(
+      'A live version is locked. Unlock it in the dashboard before deleting.',
+    )
   })
 })

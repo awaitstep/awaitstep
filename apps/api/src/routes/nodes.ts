@@ -44,3 +44,23 @@ nodes.get('/:nodeId', async (c) => {
   if (!def) return c.json({ error: 'Node definition not found' }, 404)
   return c.json(def)
 })
+
+/**
+ * `GET /node-catalog`: one short line per node the caller may place, for an
+ * agent choosing which to read in full (`GET /nodes/:nodeId`). Its own path,
+ * so no node id can shadow it.
+ */
+export const nodeCatalog = new Hono<AppEnv>()
+
+nodeCatalog.get('/', async (c) => {
+  const registry = await callerRegistry(c)
+  return c.json(
+    (registry?.registry.getAll() ?? []).map(({ id, name, version, category, description }) => ({
+      id,
+      name,
+      version,
+      category,
+      description,
+    })),
+  )
+})

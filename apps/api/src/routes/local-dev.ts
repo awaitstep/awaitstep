@@ -40,7 +40,7 @@ localDev.post('/:workflowId/local-dev/start', async (c) => {
     return c.json({ error: 'Provider does not support local development' }, 501)
   }
 
-  const body = await c.req.json().catch(() => ({}))
+  const body = await c.req.json<{ mode?: unknown } | null>().catch(() => null)
   const mode = body?.mode === 'ide' ? 'ide' : 'canvas'
   const claim = claimLocalDevSession({
     workflowId: workflow.id,

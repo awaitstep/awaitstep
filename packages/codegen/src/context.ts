@@ -1,7 +1,13 @@
 import { buildVarNameMap, sanitizeIdentifier } from './sanitize.js'
 import type { GeneratedFile } from './types.js'
 import { GenerateInputError } from './errors.js'
-import { MAX_REPEATED_NODES, REPEATED_TOO_MUCH } from './generation-limits.js'
+import {
+  GENERATES_TOO_MUCH,
+  MAX_GENERATED_BYTES,
+  MAX_REPEATED_NODES,
+  MAX_WRITTEN_BYTES,
+  REPEATED_TOO_MUCH,
+} from './generation-limits.js'
 
 /**
  * Per-generation state threaded through code generators. Replaces the old
@@ -36,10 +42,15 @@ export interface GenerationContext {
   isOutputConsumed?(nodeId: string): boolean
   /**
    * Counts one node written out, and throws once the generation has written
-   * {@link MAX_REPEATED_NODES} more than the graph holds: merges inlined
-   * into every arm can otherwise double the code per rejoin and never end.
+   * {@link MAX_REPEATED_NODES} more than the graph holds: a backstop, as every
+   * node is written once.
    */
   countEmitted?(): void
+  /**
+   * Counts the code a node was written as, what runs inside it included, and throws past
+   * {@link MAX_GENERATED_BYTES} for the node or {@link MAX_WRITTEN_BYTES} for the generation.
+   */
+  countWritten?(code: string): void
   /** True inside a container's arm: the node is emitted in a block, not at the top level. */
   readonly inContainer?: boolean
   /**
@@ -58,7 +69,9 @@ export interface GenerationContext {
    * Inside a loop's body: how an Exit leaves the loop from here. In the body
    * itself `leave` is `break;`. A parallel's arm is a function of its own, so
    * there `leave` sets `flag` (declared once per round) and ends the arm, and
-   * the parallel leaves the loop once all its arms have settled.
+   * the parallel leaves the loop once all its arms have settled. In a join's
+   * function (see `joinFunction`) `leave` is `return;`, and the arm's call
+   * leaves the loop.
    */
   readonly loopExit?: LoopExit
 }
@@ -123,10 +136,18 @@ export function createGenerationContext(
   const upstream = options?.upstream
   let emitted = 0
   const budget = nodes.length + MAX_REPEATED_NODES
+  let written = 0
+  const countWritten = (code: string): void => {
+    written += code.length
+    if (code.length > MAX_GENERATED_BYTES || written > MAX_WRITTEN_BYTES) {
+      throw new GenerateInputError(GENERATES_TOO_MUCH)
+    }
+  }
   return {
     countEmitted(): void {
       if (++emitted > budget) throw new GenerateInputError(REPEATED_TOO_MUCH)
     },
+    countWritten,
     varName(nodeId: string): string {
       // Truthiness (not just nullish) check for exact parity with the old
       // global-map fallback: an empty mapped name falls back to the id.
@@ -136,6 +157,9 @@ export function createGenerationContext(
     emitModules: options?.emitModules ?? false,
     files,
     addFile(file: GeneratedFile): void {
+      // A module is written once per node, its template's whole body included: it counts as
+      // what the node writes.
+      countWritten(file.source)
       files.push(file)
     },
     upstreamVars(nodeId: string): string[] {

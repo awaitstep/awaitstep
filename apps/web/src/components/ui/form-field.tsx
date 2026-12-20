@@ -119,11 +119,23 @@ interface FieldGroupProps {
   error?: ReactNode
   /** The legend's size; `sm` by default. */
   size?: FieldTitleSize
+  /**
+   * Where the hint or error sits: under the legend (default), or at the end, under the controls,
+   * where a refusal about the controls (a row of file cards) reads best.
+   */
+  messageAt?: 'legend' | 'end'
   children: ReactNode
 }
 
 /** A titled group of related controls: swatches, radio cards, checkboxes. */
-export function FieldGroup({ legend, hint, error, size = 'sm', children }: FieldGroupProps) {
+export function FieldGroup({
+  legend,
+  hint,
+  error,
+  size = 'sm',
+  messageAt = 'legend',
+  children,
+}: FieldGroupProps) {
   const messageId = useId()
   const message = fieldMessage(hint, error, undefined)
   return (
@@ -133,12 +145,21 @@ export function FieldGroup({ legend, hint, error, size = 'sm', children }: Field
       className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0"
     >
       <legend className={`mb-2.5 p-0 ${TITLE_SIZE_CLASS[size]}`}>{legend}</legend>
-      {message && (
+      {message && messageAt === 'legend' && (
         <p id={messageId} className={`-mt-2.5 text-xs ${MESSAGE_TONE_CLASS[message.tone]}`}>
           {message.text}
         </p>
       )}
       {children}
+      {message && messageAt === 'end' && (
+        <p
+          id={messageId}
+          role={message.tone === 'error' ? 'alert' : undefined}
+          className={`text-xs ${MESSAGE_TONE_CLASS[message.tone]}`}
+        >
+          {message.text}
+        </p>
+      )}
     </fieldset>
   )
 }

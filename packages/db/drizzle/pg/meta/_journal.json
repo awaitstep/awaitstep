@@ -463,6 +463,20 @@
       "when": 1797061566347,
       "tag": "0065_deployment_live_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797613419621,
+      "tag": "0066_agent_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797738391549,
+      "tag": "0067_connection_account_id",
+      "breakpoints": true
     }
   ]
 }

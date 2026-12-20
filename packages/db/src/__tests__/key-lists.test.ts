@@ -157,6 +157,7 @@ describe.each([
       expiresAt: LATER,
       lastUsedAt: null,
       createdByName: 'Ama Mensah',
+      source: 'key',
       reaches: { count: 1, first: ['Sales'] },
     })
   })

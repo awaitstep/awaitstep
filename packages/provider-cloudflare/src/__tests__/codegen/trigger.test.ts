@@ -10,6 +10,7 @@ import {
 } from '@awaitstep/codegen'
 import { generateWorkflowBundle } from '../../codegen/generate-workflow.js'
 import { generateScriptBundle } from '../../codegen/generate-script.js'
+import { CloudflareWorkflowsAdapter } from '../../adapter.js'
 import { loadBundleModule } from './fixtures/run-bundle.js'
 import { bundleTypeErrors } from './fixtures/type-check-bundle.js'
 
@@ -223,6 +224,92 @@ describe('the Trigger node HTTP entry', () => {
     const bad = await fetch(call('POST', {}), {}, ctx)
     expect(bad.status).toBe(422)
   })
+})
+
+describe('where the Trigger node answers', () => {
+  // A browser asks for /favicon.ico after the page: that started a second run.
+  it.each(['favicon.ico', 'hooks/crm'])(
+    'finds nothing at /%s, and starts nothing',
+    async (path) => {
+      const WORKFLOW = binding()
+      const request = new Request(`https://wf.example.com/${path}`, { method: 'POST', body: '{}' })
+      const response = await entryFetch(workflow(signup))(request, { WORKFLOW }, ctx)
+      expect(response.status).toBe(404)
+      expect(WORKFLOW.create).not.toHaveBeenCalled()
+    },
+  )
+
+  it('answers at the root of a route the deploy is mounted under, and at no path beneath it', async () => {
+    const bundle = generateWorkflowBundle(workflow(signup), { triggerRoots: ['/v1/'] })
+    const fetch = (loadBundleModule(bundle, 'awaitstep/entry.ts').default as { fetch: Fetch }).fetch
+    const at = (path: string) =>
+      fetch(
+        new Request(`https://acme.com${path}`, { method: 'POST', body: '{"email":"a@b.co"}' }),
+        { WORKFLOW: binding() },
+        ctx,
+      ).then((response) => response.status)
+    expect(await Promise.all(['/', '/v1/', '/v1', '/v1/?x=1'].map(at))).toEqual([
+      202, 202, 202, 202,
+    ])
+    expect(await Promise.all(['/v1/hooks', '/v2', '/v10'].map(at))).toEqual([404, 404, 404])
+  })
+
+  it('answers at the roots a deploy’s routes and its deployer give, for a workflow and a function', async () => {
+    // `hostTracksRuns`: the bundle carries no tracker class, which this loader has no platform to run.
+    const adapter = new CloudflareWorkflowsAdapter({ hostTracksRuns: true, triggerRoots: ['/fn/abc', 'not-a-path'] }) // prettier-ignore
+    const routed = { options: { deploymentConfig: { routes: [{ pattern: 'acme.com/v1/*', zoneName: 'acme.com' }] } } } // prettier-ignore
+    const script = { ...workflow(signup), kind: 'script' } as unknown as ScriptIR
+    for (const ir of [workflow(signup), script]) {
+      const fetch = (loadBundleModule(adapter.generate(ir, routed), 'awaitstep/entry.ts').default as { fetch: Fetch }).fetch // prettier-ignore
+      const at = (path: string) =>
+        fetch(
+          new Request(`https://acme.com${path}`, { method: 'POST', body: '{"email":"a@b.co"}' }),
+          { WORKFLOW: binding() },
+          ctx,
+        ).then((response) => response.status)
+      const taken = ir === script ? 200 : 202
+      expect(await Promise.all(['/', '/v1/', '/fn/abc'].map(at))).toEqual([taken, taken, taken])
+      expect(await Promise.all(['/v2', '/fn', '/not-a-path'].map(at))).toEqual([404, 404, 404])
+    }
+    // Settings from before the deployment config name one route, which a deploy still mounts it under.
+    const older = { options: { deployConfig: { route: { pattern: 'acme.com/old/*', zoneName: 'acme.com' } } } } // prettier-ignore
+    const trigger = adapter.generate(workflow(signup), older).files.find((file) => file.path === TRIGGER_MODULE_PATH)! // prettier-ignore
+    expect(trigger.source).toContain('"/old"')
+  })
+
+  const get: WorkflowTrigger = { inputs: [], http: { method: 'GET' } }
+  it.each([
+    ['the Trigger node’s own entry', get, undefined, [404, 405, 200], [200]],
+    ['a handlers/fetch.ts that calls the trigger', get, [{ path: 'handlers/fetch.ts', source: triggerFetchScaffold() }], [404, 405, 200], [200]], // prettier-ignore
+    ['HTTP off', { inputs: [], schedules: ['0 9 * * *'] }, undefined, [404, 404, 404], []],
+  ] as const)(
+    'has a function that reports its runs report none for what the trigger turned away: %s',
+    async (_, trigger, files, answers, reported) => {
+      const script = { ...workflow(trigger, files as never), kind: 'script' }
+      const bundle = generateScriptBundle(script as unknown as ScriptIR, { reportRuns: true })
+      const fetch = (loadBundleModule(bundle, 'awaitstep/entry.ts').default as { fetch: Fetch })
+        .fetch
+      const reports: string[] = []
+      vi.stubGlobal('fetch', async (_url: unknown, init: { body: string }) => {
+        reports.push(init.body)
+        return new Response('{"ok":true}', { status: 202 })
+      })
+      const background: Promise<unknown>[] = []
+      const env = { AWAITSTEP_REPORT_URL: 'https://app.test/api/run-reports', AWAITSTEP_REPORT_TOKEN: 'claims.secret' } // prettier-ignore
+      const answer = (path: string, method: string) =>
+        fetch(new Request(`https://fn.example.com${path}`, { method }), env, {
+          waitUntil: (promise: Promise<unknown>) => background.push(promise),
+        }).then((response) => response.status)
+      try {
+        const got = [await answer('/favicon.ico', 'GET'), await answer('/', 'POST'), await answer('/', 'GET')] // prettier-ignore
+        expect(got).toEqual(answers)
+        await Promise.all(background)
+        expect(reports.map((body) => JSON.parse(body).responseStatus)).toEqual(reported)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    },
+  )
 })
 
 describe('the built-in send-event route beside the Trigger node', () => {

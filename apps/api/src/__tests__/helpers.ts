@@ -1,4 +1,5 @@
 import type {
+  ApiKeyAuth,
   DatabaseAdapter,
   Workflow,
   WorkflowVersion,
@@ -114,7 +115,12 @@ const keyRecordOf = (k: ApiKey): ApiKeyRecord => ({
   revokedAt: k.revokedAt,
   createdAt: k.createdAt,
 })
-const revokedKeyOf = (k: ApiKey): RevokedApiKey => ({ ...keyRecordOf(k), keyHash: k.keyHash })
+const revokedKeyOf = (k: ApiKey): RevokedApiKey => ({
+  ...keyRecordOf(k),
+  keyHash: k.keyHash,
+  createdBy: k.createdBy,
+  source: k.source,
+})
 const toKeyListItem = (k: ApiKey): ApiKeyListItem => ({
   ...keyRecordOf(k),
   createdByName: null,
@@ -1399,6 +1405,12 @@ const mockDb: DatabaseAdapter = {
   async purgeExpiredVerifications() {
     return 0
   },
+  async purgeExpiredOAuthTokens() {
+    return 0
+  },
+  async purgeUnusedOAuthClients() {
+    return 0
+  },
   async getReleaseVisit() {
     return notMocked('getReleaseVisit')
   },
@@ -1553,6 +1565,14 @@ const mockDb: DatabaseAdapter = {
   async getWorkflowVersion(workflowId, id) {
     const version = store.versions.get(id)
     return version?.workflowId === workflowId ? version : null
+  },
+  async getLatestGraph(workflowId) {
+    const latest = [...store.versions.values()]
+      .filter((v) => v.workflowId === workflowId)
+      .sort((a, b) => b.version - a.version)[0]
+    return latest
+      ? { id: latest.id, version: latest.version, ir: latest.ir, createdAt: latest.createdAt }
+      : null
   },
   async getLatestVersion(workflowId) {
     return (
@@ -1741,6 +1761,7 @@ const mockDb: DatabaseAdapter = {
       ...connection,
       liveVersion: live.versionNumber,
       liveLocked: version?.locked === 1,
+      lockedVersion: version?.locked === 1 ? live.versionNumber : null,
     }
   },
   async getConnectionDeployedWith(named, organizationId, workflowId) {
@@ -1912,6 +1933,9 @@ const mockDb: DatabaseAdapter = {
   async listSwitcherProjects() {
     return notMocked('listSwitcherProjects')
   },
+  async listConsentPlaces() {
+    return notMocked('listConsentPlaces')
+  },
   async listInvitePlaces() {
     return notMocked('listInvitePlaces')
   },
@@ -2000,7 +2024,7 @@ const mockDb: DatabaseAdapter = {
     const stored = store.connections.get(id)
     if (!stored || stored.organizationId !== organizationId || stored.projectId) return 'missing'
     const stillDeployed = stillDeployedWorkflows((d) => d.connectionId === id)
-    if (stillDeployed > 0) return { stillDeployed }
+    if (stillDeployed > 0) return { stillDeployed, names: [], locked: false }
     store.connections.delete(id)
     return {
       deleted: {
@@ -2094,6 +2118,35 @@ const mockDb: DatabaseAdapter = {
         r.instanceId === data.instanceId,
     )
     return taken ? null : mockDb.createRun(data)
+  },
+  async recordCallReport(c) {
+    // As the real statement: the key is the function's on that account, and a run under that id stands.
+    const at = `${c.workflowId}:${c.connectionId}`
+    const live =
+      store.reportKeys.get(at) === c.key &&
+      (store.deployments.get(c.key)?.status ?? 'success') === 'success'
+    if (!live) {
+      const there = store.workflows.has(c.workflowId) && store.connections.has(c.connectionId)
+      return { taken: false, why: there ? 'key' : 'gone' }
+    }
+    const held = [...store.runs.values()].find(
+      (r) =>
+        r.workflowId === c.workflowId &&
+        r.connectionId === c.connectionId &&
+        r.instanceId === c.run.instanceId,
+    )
+    if (held) return { taken: true, runId: held.id, added: false }
+    const { startedAt: _startedAt, endedAt: _endedAt, ...run } = c.run
+    const made = await mockDb.createRun({
+      ...run,
+      createdAt: c.at,
+      updatedAt: c.at,
+      workflowId: c.workflowId,
+      versionId: c.versionId,
+      versionNumber: c.versionNumber,
+      connectionId: c.connectionId,
+    })
+    return { taken: true, runId: made.id, added: true }
   },
   async recordRunDelivery(d) {
     // As the real statements: the key is the workflow's on that account, the live deploy's or one on its way.
@@ -2277,7 +2330,7 @@ const mockDb: DatabaseAdapter = {
       held && held.organizationId === organizationId
         ? { name: held.name, accountSuffix: held.accountSuffix }
         : null
-    return { ...page, account }
+    return { ...page, account, httpOff: false, noUrl: false }
   },
   async getRunParams(runId, workflowId, connectionId) {
     const run = store.runs.get(runId)
@@ -2899,6 +2952,9 @@ const mockDb: DatabaseAdapter = {
       lastUsedAt: null,
       revokedAt: null,
       createdAt: now(),
+      source: data.oauth ? 'oauth' : 'key',
+      oauthClientId: data.oauth?.clientId ?? null,
+      oauthSessionId: data.oauth?.sessionId ?? null,
     }
     // All-or-nothing: every scope must be in the key's organization (the one
     // test user is the org owner, so they open every project/workspace).
@@ -2929,36 +2985,82 @@ const mockDb: DatabaseAdapter = {
     }
     return key
   },
+  async getApiKeyAuthByOAuthGrant(id, clientId) {
+    const grant = store.apiKeys.get(id)
+    if (!grant || grant.revokedAt || grant.source !== 'oauth' || grant.oauthClientId !== clientId)
+      return null
+    return keyAuthOf(grant)
+  },
+  // Connected apps are read through the real statement (sqlite-app tests); the mock has none.
+  async listConnectedApps() {
+    return []
+  },
+  async revokeConnectedApps() {
+    return []
+  },
+  async keyPlaces(organizationId, projectIds, workspaceIds) {
+    const projects = projectIds
+      .map((id) => store.projects.get(id))
+      .filter((p) => p?.organizationId === organizationId)
+      .map((p) => ({
+        kind: 'project' as const,
+        id: p!.id,
+        name: p!.name,
+        slug: p!.slug,
+        projectId: p!.id,
+      }))
+    const workspaces = workspaceIds
+      .map((id) => store.workspaces.get(id))
+      .filter((w) => w && store.projects.get(w.projectId)?.organizationId === organizationId)
+      .map((w) => ({
+        kind: 'workspace' as const,
+        id: w!.id,
+        name: w!.name,
+        slug: w!.slug,
+        projectId: w!.projectId,
+      }))
+    return [...projects, ...workspaces]
+  },
+  async claimLiveOAuthGrant(id, userId) {
+    const key = store.apiKeys.get(id)
+    return (
+      !!key &&
+      key.source === 'oauth' &&
+      key.createdBy === userId &&
+      !key.revokedAt &&
+      (!key.expiresAt || Date.parse(key.expiresAt) > Date.now())
+    )
+  },
+  async getLiveOAuthGrant() {
+    return null
+  },
+  async revokeOtherOAuthGrants(userId, clientId, keepId) {
+    const kept = store.apiKeys.get(keepId)
+    const others = [...store.apiKeys.values()].filter(
+      (k) =>
+        k.createdBy === userId &&
+        k.source === 'oauth' &&
+        k.oauthClientId === clientId &&
+        !k.revokedAt &&
+        k.id !== keepId &&
+        k.organizationId === kept?.organizationId &&
+        k.createdAt < kept.createdAt,
+    )
+    return others.map((k) => {
+      const revoked = { ...k, revokedAt: now() }
+      store.apiKeys.set(k.id, revoked)
+      return { ...revokedKeyOf(revoked), organizationId: k.organizationId }
+    })
+  },
+  async findPendingOAuthGrant() {
+    return null
+  },
   async getApiKeyAuthByHash(keyHash) {
     const key =
-      [...store.apiKeys.values()].find((k) => k.keyHash === keyHash && !k.revokedAt) ?? null
-    if (!key) return null
-    const parent = key.parentKeyId ? store.apiKeys.get(key.parentKeyId) : undefined
-    return {
-      // As the real read: what a request is judged by, never the hash or the rest of the row.
-      id: key.id,
-      name: key.name,
-      keyPrefix: key.keyPrefix,
-      keySuffix: key.keySuffix,
-      level: key.level,
-      permissions: key.permissions,
-      expiresAt: key.expiresAt,
-      lastUsedAt: key.lastUsedAt,
-      organizationId: key.organizationId,
-      createdBy: key.createdBy,
-      parentKeyId: key.parentKeyId,
-      // The same membership rule as the scope reads above.
-      createdByIsMember: key.createdBy === TEST_USER_ID && key.organizationId === TEST_ORG_ID,
-      createdByRole: key.organizationId === TEST_ORG_ID ? testOrgRole : null,
-      projectScopes: liveKeyProjects(key.id),
-      workspaceScopes: liveKeyWorkspaces(key.id),
-      keyProjectId: key.level === 'workspace' ? keyWorkspaceProject(key.id) : null,
-      parentKeyLive:
-        !key.parentKeyId ||
-        (!!parent &&
-          !parent.revokedAt &&
-          (!parent.expiresAt || Date.parse(parent.expiresAt) > Date.now())),
-    }
+      [...store.apiKeys.values()].find(
+        (k) => k.keyHash === keyHash && !k.revokedAt && (k.source ?? 'key') === 'key',
+      ) ?? null
+    return key && keyAuthOf(key)
   },
   async listApiKeysByOrganization(organizationId) {
     return {
@@ -3536,6 +3638,7 @@ const mockDb: DatabaseAdapter = {
 function storedFacts(facts?: ConnectionFacts) {
   return {
     accountSuffix: facts?.accountSuffix ?? null,
+    accountId: facts?.accountId ?? null,
     authKind: facts?.authKind ?? 'api-token',
     canDeploy: facts?.canDeploy ?? true,
   }
@@ -3544,6 +3647,7 @@ function storedFacts(facts?: ConnectionFacts) {
 function factsOf(c: Connection): ConnectionFacts {
   return {
     accountSuffix: c.accountSuffix,
+    accountId: c.accountId,
     authKind: c.authKind === 'oauth' ? 'oauth' : 'api-token',
     canDeploy: c.canDeploy,
   }
@@ -3580,6 +3684,37 @@ export function lastAuthHandlerRequest(): Request | null {
 /** The headers the app last looked a session up with. */
 export function lastSessionHeaders(): Headers | null {
   return lastSessionLookupHeaders
+}
+
+/** A key as request-time auth reads it, the way the real statement shapes it. */
+function keyAuthOf(key: ApiKey): ApiKeyAuth {
+  const parent = key.parentKeyId ? store.apiKeys.get(key.parentKeyId) : undefined
+  return {
+    // As the real read: what a request is judged by, never the hash or the rest of the row.
+    id: key.id,
+    source: key.source ?? 'key',
+    name: key.name,
+    keyPrefix: key.keyPrefix,
+    keySuffix: key.keySuffix,
+    level: key.level,
+    permissions: key.permissions,
+    expiresAt: key.expiresAt,
+    lastUsedAt: key.lastUsedAt,
+    organizationId: key.organizationId,
+    createdBy: key.createdBy,
+    parentKeyId: key.parentKeyId,
+    // The same membership rule as the scope reads above.
+    createdByIsMember: key.createdBy === TEST_USER_ID && key.organizationId === TEST_ORG_ID,
+    createdByRole: key.organizationId === TEST_ORG_ID ? testOrgRole : null,
+    projectScopes: liveKeyProjects(key.id),
+    workspaceScopes: liveKeyWorkspaces(key.id),
+    keyProjectId: key.level === 'workspace' ? keyWorkspaceProject(key.id) : null,
+    parentKeyLive:
+      !key.parentKeyId ||
+      (!!parent &&
+        !parent.revokedAt &&
+        (!parent.expiresAt || Date.parse(parent.expiresAt) > Date.now())),
+  }
 }
 
 const mockAuth = {
@@ -3779,6 +3914,7 @@ export function createTestApp(options?: {
   runReports?: AppDeps['runReports']
   runInBackground?: AppDeps['runInBackground']
   sharedLimits?: AppDeps['sharedLimits']
+  mcp?: AppDeps['mcp']
 }) {
   seedTestProject()
 
@@ -3805,6 +3941,7 @@ export function createTestApp(options?: {
     ...(options?.oauthReturnPath !== undefined && { oauthReturnPath: options.oauthReturnPath }),
     ...(options?.acceptedAuth && { acceptedAuth: options.acceptedAuth }),
     ...(options?.publicRunUrl !== undefined && { publicRunUrl: options.publicRunUrl }),
+    ...(options?.mcp && { mcp: options.mcp }),
   })
 }
 

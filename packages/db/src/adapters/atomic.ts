@@ -32,14 +32,46 @@ export async function atomicallyReturning<Row>(
   return (await runAtomically(db, build, true)) as Row[][]
 }
 
+/**
+ * As `atomicallyReturning`, undone when `undo` says so of what the statements returned: null then, and
+ * nothing committed. For a later statement whose guard can see a row that landed after an earlier one ran
+ * (Postgres runs them one by one in a read-committed transaction). A batch (D1) runs its statements with
+ * nothing between them, so a guard the first checked still holds for the next: it is never undone.
+ */
+export async function atomicallyReturningUnless<Row>(
+  db: AnyDb,
+  build: (tx: AnyDb) => PendingQuery[],
+  undo: (results: Row[][]) => boolean,
+): Promise<Row[][] | null> {
+  try {
+    return (await runAtomically(
+      db,
+      build,
+      true,
+      undo as (results: unknown[][]) => boolean,
+    )) as Row[][]
+  } catch (error) {
+    if (error === UNDONE) return null
+    throw error
+  }
+}
+
+/** Thrown inside a transaction to roll it back on purpose. */
+const UNDONE = Symbol('undone')
+
 async function runAtomically(
   db: AnyDb,
   build: (tx: AnyDb) => PendingQuery[],
   returning: boolean,
+  undo?: (results: unknown[][]) => boolean,
 ): Promise<unknown[][]> {
+  const kept = (results: unknown[][]) => {
+    if (undo?.(results)) throw UNDONE
+    return results
+  }
   if (db.resultKind === 'sync') {
     return db.transaction((tx: AnyDb) =>
-      build(tx).map((query) => (returning ? query.all() : (query.run(), []))),
+      kept(build(tx).map((query) => (returning ? query.all() : (query.run(), [])))),
     )
   }
   const queries = build(db)
@@ -49,6 +81,6 @@ async function runAtomically(
   return db.transaction(async (tx: AnyDb) => {
     const results: unknown[][] = []
     for (const query of build(tx)) results.push((await query) as unknown[])
-    return results
+    return kept(results)
   })
 }

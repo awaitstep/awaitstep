@@ -199,7 +199,10 @@ export default withMermaid(
         },
         {
           text: 'For AI agents',
-          items: [{ text: 'Agent skills', link: '/agents/' }],
+          items: [
+            { text: 'Agent skills', link: '/agents/' },
+            { text: 'Connect an agent app', link: '/agents/connect' },
+          ],
         },
         { text: 'Configuration Reference', link: '/configuration' },
         {

@@ -23,7 +23,7 @@ import { prepareContainerContext, indentCode, STEP_CALL_RE } from './container-u
 // Pre-compiled regex for step name suffixing (hot path in large workflows):
 // every step primitive's name, a wait's through `waitForEventOrTimeout` too.
 const STEP_NAME_RE =
-  /(flow\.(?:step|sleep|sleepUntil|waitForEvent)\(|waitForEventOrTimeout\(flow, )"([^"]+)"/g
+  /(flow\.(?:step|sleep|sleepUntil|waitForEvent|awaitWorkflow)\(|waitForEventOrTimeout\(flow, )"([^"]+)"/g
 
 function suffixStepNames(code: string, counterVar: string): string {
   return code.replace(STEP_NAME_RE, (_, call, name) => `${call}\`${name} [\${${counterVar}}]\``)
@@ -46,6 +46,7 @@ export function generateLoop(
         containers.inDegree,
         containers.nodeMap,
         containers.edgeLabels,
+        containers.afterOf,
       )
     : []
 
@@ -89,7 +90,10 @@ export function generateLoop(
     const reads = moduleInputReads(String(candidate.data.code ?? ''))
     return reads.all || reads.names.has('index')
   })
-  const needsCounter = needsStepCounter || readsIndex
+  // A field's `{{inputs.index}}` reads it too: in the body where a built-in node stands, and in
+  // what a template node's call hands it. Either way the body's own text names the counter.
+  const namesCounter = new RegExp(`\\b${counterVar}\\b`).test(rawBody)
+  const needsCounter = needsStepCounter || readsIndex || namesCounter
   const suffixed = needsStepCounter ? suffixStepNames(rawBody, counterVar) : rawBody
   // The round's value is pushed in `finally`, so the round that hit a Break counts too.
   const roundBody = usesOutput

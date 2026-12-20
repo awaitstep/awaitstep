@@ -44,8 +44,14 @@ export const apiKeys = pgTable(
     // stamped too), so request-time auth need only read this and the set.
     revokedAt: isoTimestamp('revoked_at'),
     createdAt: isoTimestamp('created_at').notNull(),
+    // See the SQLite schema.
+    source: text('source').$type<'key' | 'oauth'>().notNull().default('key'),
+    oauthClientId: text('oauth_client_id'),
+    oauthSessionId: text('oauth_session_id'),
   },
   (table) => [
+    index('idx_api_keys_oauth_session').on(table.oauthSessionId),
+    index('idx_api_keys_oauth_client').on(table.oauthClientId, table.createdBy),
     index('idx_api_keys_organization_id').on(table.organizationId),
     index('idx_api_keys_parent_key_id').on(table.parentKeyId),
   ],

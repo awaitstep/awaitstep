@@ -1,5 +1,6 @@
 import type { ExpressionAST, ExpressionLiteral } from './parse.js'
 import { scanExpressions } from './parse.js'
+import { inputsRead } from './refs.js'
 
 const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 
@@ -8,17 +9,26 @@ function literalToJs(literal: ExpressionLiteral): string {
 }
 
 /**
+ * Places what an expression names in the code being written: a ref (a node id, or a reserved ref
+ * like `env`/`event`) as its JavaScript variable, and, with `input` set, the name of an
+ * `{{inputs.name}}` read. That one is a name already, never a node id: it is not looked up as one.
+ */
+export type ExpressionNameResolver = (ref: string, input?: boolean) => string
+
+/**
  * Compiles a parsed expression to the JavaScript that accesses the value.
  *
- * @param nameResolver - Maps the expression ref (node id or reserved ref like
- *   `env`/`event`) to its JavaScript variable reference.
+ * @param nameResolver - Maps the expression ref to its JavaScript variable reference, and the name
+ *   of an `{{inputs.name}}` read to where that value is.
  */
 export function compileExpression(
   ast: ExpressionAST,
-  nameResolver: (ref: string) => string = (ref) => ref,
+  nameResolver: ExpressionNameResolver = (ref) => ref,
 ): string {
-  let js = nameResolver(ast.ref)
-  for (const segment of ast.segments) {
+  const read = inputsRead(ast)
+  const named = read?.name ?? null
+  let js = named === null ? nameResolver(ast.ref) : nameResolver(named, true)
+  for (const segment of named === null ? ast.segments : read!.segments) {
     if (segment.kind === 'prop') {
       // Digit-prefixed words like `0th` parse as props but are not valid JS
       // dot access — emit bracket access so the generated code stays valid.
@@ -50,7 +60,7 @@ export function compileExpression(
  */
 export function resolveExpressions(
   input: string,
-  nameResolver: (nodeId: string) => string = (id) => id,
+  nameResolver: ExpressionNameResolver = (id) => id,
   context: 'code' | 'interpolation' = 'code',
 ): string {
   const spans = scanExpressions(input)

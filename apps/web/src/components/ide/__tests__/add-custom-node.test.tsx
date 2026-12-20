@@ -81,7 +81,13 @@ beforeEach(() => {
   useIdeLayoutStore.setState({ sideBarTab: 'steps' })
   useWorkflowStore.getState().reset()
   loadGraph(
-    [irNode('sample', 'Sample step'), irNode('next', 'Next')],
+    [
+      // It returns a value, so a field after it may read it.
+      irNode('sample', 'Sample step', 'step', {
+        code: 'export default async function sample() {\n  return { team: "ops" }\n}\n',
+      }),
+      irNode('next', 'Next'),
+    ],
     [{ id: 'e1', source: 'sample', target: 'next' }],
   )
 })
@@ -224,7 +230,7 @@ describe('Add → Custom node with an expression', () => {
     fireEvent.change(targetInput(), { target: { value: '{{}}' } })
     expect(
       await screen.findByText(
-        '“{{}}” isn’t a valid expression. Use {{step.field}}, {{event.payload.field}} or {{env.NAME}}.',
+        '“{{}}” isn’t a valid expression. Use {{step.field}}, {{inputs.name}}, {{event.payload.field}} or {{env.NAME}}.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByText('Fix the expression in Who to greet')).toBeInTheDocument()

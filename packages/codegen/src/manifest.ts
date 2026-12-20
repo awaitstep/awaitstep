@@ -39,22 +39,30 @@ export interface StepManifest {
 export { contentHash } from '@awaitstep/ir'
 
 const LOOP_SUFFIX = / \[\d+\]$/
+/** A wait for a called workflow is several steps under its label: `<label> [check 3]`, `[wait 3]`, `[failed]`. */
+const WAIT_PART_SUFFIX = / \[(?:failed|(?:check|wait) \d+)\]$/
 const DERIVED_SEPARATOR = '--'
 /** `<name> (<id>)`, optionally with a derived `--<suffix>`: the id is in the brackets. */
 const NAMED_LABEL = / \(([A-Za-z0-9_-]+)\)(?:--[A-Za-z0-9_-]+)?$/
 /** The occurrence count a provider appends to a step's name (`<label>-1`, `-2`, …). */
 const OCCURRENCE_SUFFIX = /-\d+$/
 
-/** A label with the provider's occurrence count dropped, then the loop iteration. */
+/** A label with the wait part (`[check 3]`) and then the loop iteration dropped. */
+function withoutRound(label: string): string {
+  return label.replace(WAIT_PART_SUFFIX, '').replace(LOOP_SUFFIX, '')
+}
+
+/** A label with the provider's occurrence count dropped, then the wait part and the loop iteration. */
 function bareLabel(label: string): string {
-  return label.replace(OCCURRENCE_SUFFIX, '').replace(LOOP_SUFFIX, '')
+  return withoutRound(label.replace(OCCURRENCE_SUFFIX, ''))
 }
 
 /**
  * The node id a generated step label was derived from: the id in a named
  * label's `(<id>)` tail, otherwise (an id-only label) the label with the
- * provider's occurrence count (`<id>-1`), the loop iteration suffix
- * (`<id> [3]`) and the derived multi-step suffix (`<id>--create`) stripped. Container
+ * provider's occurrence count (`<id>-1`), a called workflow's wait part
+ * (`<id>--await [check 2]`), the loop iteration suffix (`<id> [3]`) and the
+ * derived multi-step suffix (`<id>--create`) stripped. Container
  * children run under their bare node id as label, so this is also how
  * consumers attribute labels the manifest does not list.
  */
@@ -73,13 +81,13 @@ export function stepLabelBase(label: string): string {
  * step with no node attribution rather than guessing.
  */
 export function resolveStepNode(manifest: StepManifest, label: string): string | undefined {
-  for (const candidate of [label.replace(LOOP_SUFFIX, ''), bareLabel(label)]) {
+  for (const candidate of [withoutRound(label), bareLabel(label)]) {
     const byLabel = manifest.steps.find((s) => s.stepName === candidate)
     if (byLabel) return byLabel.nodeId
   }
   // The node id: with the occurrence count dropped, or — for a node id that ends in
   // `-<digits>` and a provider that adds no count — with only the other suffixes dropped.
-  for (const base of [stepLabelBase(label), derivedBase(label.replace(LOOP_SUFFIX, ''))]) {
+  for (const base of [stepLabelBase(label), derivedBase(withoutRound(label))]) {
     const byId = manifest.steps.find((s) => s.nodeId === base)
     if (byId) return byId.nodeId
   }

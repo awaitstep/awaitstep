@@ -36,7 +36,11 @@ import { prepareDeploy, isDeployError, CONNECTION_NOT_SERVING } from '../lib/dep
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { createDeployRecord, runDeploy } from '../lib/deploy-run.js'
 import { deployConnections } from '../lib/connection-fields.js'
+import { readCredentials } from '../lib/connection-token.js'
+import { createLogger } from '../lib/logger.js'
 import { liveDeploymentRecords } from '../lib/live-deployments.js'
+
+const log = createLogger('deploy')
 
 export { unexpectedDeployFailure } from '../lib/deploy-run.js'
 
@@ -485,8 +489,43 @@ async function startRun(
 
 /** Why Take down is refused: the version live on that account is locked. */
 function lockedTakedownRefusal(target: TakedownTarget): string {
-  const version = target.liveVersion !== null ? `Version ${target.liveVersion}` : 'The live version'
-  return `${version} is locked on ${target.name}. Unlock it before taking it down.`
+  const version =
+    target.lockedVersion !== null ? `Version ${target.lockedVersion}` : 'The live version'
+  return `${version} is locked on ${target.name}. Unlock it in the dashboard before taking it down.`
+}
+
+/** A take down whose provider call threw. */
+export const TAKEDOWN_FAILED = 'The take down failed unexpectedly. Try again.'
+
+/** Why a take down never reached the account: what is stored for it can't be read. */
+export const UNREADABLE_CREDENTIALS =
+  'This account’s saved credentials can’t be read. Add its token again, or remove the deployment here.'
+
+/**
+ * The provider's destroy as an answer, never a throw: credentials that can't be read (saved under another
+ * encryption key, so they arrive still encrypted) are a failed take down that never reached the account, and
+ * a destroy that throws is a failed one too. Either way "remove it here" can then record what was left.
+ */
+async function destroyWorker(
+  adapter: ReturnType<typeof resolveProvider>,
+  name: string,
+  target: { provider: string; credentials: string },
+  kind: string,
+): Promise<{ success: boolean; error?: string; unreadable?: true }> {
+  const credentials = readCredentials(target.credentials)
+  if (credentials === null)
+    return { success: false, error: UNREADABLE_CREDENTIALS, unreadable: true }
+  try {
+    return await adapter.destroy(name, {
+      provider: target.provider,
+      credentials,
+      options: { kind },
+    })
+  } catch (error) {
+    // What it threw may name paths on this server: logged here, never sent, as with a deploy that throws.
+    log.error('The provider failed to take a deployment down', error)
+    return { success: false, error: TAKEDOWN_FAILED }
+  }
 }
 
 deploy.post(
@@ -523,7 +562,7 @@ deploy.post(
         event: 'workflow.takedown.blocked',
         facts: {
           name: workflow.name,
-          version: target.liveVersion ?? undefined,
+          version: target.lockedVersion ?? undefined,
           provider: target.name,
           reason: 'Its live version is locked',
         },
@@ -535,22 +574,20 @@ deploy.post(
 
     // Rows written after this (a deploy finishing meanwhile) describe a live worker.
     const startedAt = new Date().toISOString()
-    const creds = JSON.parse(target.credentials) as { accountId: string; apiToken: string }
     const adapter = resolveProvider(target.provider, {
       templateResolver: c.get('nodeRegistry')?.templateResolver,
     })
     const name = adapter.deploymentName?.(workflow.id) ?? workflow.id
-    const result = await adapter.destroy(name, {
-      provider: target.provider,
-      credentials: creds,
-      options: { kind: workflow.kind },
-    })
+    const result = await destroyWorker(adapter, name, target, workflow.kind)
 
     // The account may never answer again (closed, or its token gone for good), and what is recorded as
     // live there holds back every delete above it. Asked to, a take down that failed is recorded anyway,
     // saying the Worker was left: only after the provider was tried, so nothing reachable is ever left.
     const forgotten = !result.success && forget === true
-    if (!result.success && !forgotten) return c.json(result, 500)
+    if (!result.success && !forgotten) {
+      // Credentials that can't be read are this instance's to fix, not a provider's error to retry.
+      return c.json({ success: false, error: result.error }, result.unreadable ? 422 : 500)
+    }
     const answer = forgotten ? { success: true, left: true } : result
 
     // Only this account's rows, kept as its history: the workflow may still be live
@@ -572,7 +609,10 @@ deploy.post(
         name: workflow.name,
         provider: target.name,
         // What was left and why, so an owner can find it and tell a closed account from a passing error.
-        ...(forgotten && { worker: name, reason: (result.error ?? '').slice(0, 200) || undefined }),
+        ...(forgotten &&
+          (result.unreadable
+            ? { worker: name, change: 'Its saved credentials couldn’t be read' }
+            : { worker: name, reason: (result.error ?? '').slice(0, 200) || undefined })),
       },
       projectId: workflow.projectId,
       workspaceId: workflow.workspaceId,

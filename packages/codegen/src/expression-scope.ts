@@ -8,15 +8,18 @@ import {
   type ExpressionScope,
   type FieldExpressionProblem,
   type NodeId,
+  type WorkflowIR,
+  type WorkflowNode,
 } from '@awaitstep/ir'
 import { computeVarNames } from './context.js'
+import { graphScopeOf } from './input-names.js'
 import type { SourceDiagnostic } from './types.js'
 
 /**
  * Each node's place in the order generated code runs the graph (a
- * topological order), the same semantics expression validation and codegen
- * share: a node may name any node earlier in it, its value being in scope
- * there. A node on a cycle has no place.
+ * topological order). An expression check falls back on it where the graph
+ * cannot be read for scopes (`graphScopeOf`): a node may then name any node
+ * earlier in it. A node on a cycle has no place.
  */
 export function topologicalRanks(
   nodes: readonly { id: string }[],
@@ -61,24 +64,69 @@ export interface ExpressionScopes {
   scopeOf(nodeId: NodeId): ExpressionScope
 }
 
+/** The graph the scopes are of, whole: what says which names `{{inputs.name}}` may read. */
+export interface ExpressionGraphShape {
+  nodes: readonly WorkflowNode[]
+  edges?: WorkflowIR['edges']
+  entryNodeId?: string | null
+  kind?: string
+}
+
+/**
+ * `graph` is the same graph with its nodes whole: given, a `{{step.field}}` or an `{{inputs.name}}`
+ * is held to what the generated code has in scope where the node runs (`graphScopeOf`). Without
+ * it, or for a graph that cannot be read in order, a step is held to running earlier and any
+ * `inputs` name passes.
+ */
 export function expressionScopes(
   nodes: readonly { id: string; name: string }[],
   edges: readonly { source: string; target: string }[],
+  graph?: ExpressionGraphShape,
 ): ExpressionScopes {
   const ranks = topologicalRanks(nodes, edges)
   const allNodeIds = new Set(nodes.map((node) => node.id))
   const idByName = nodeIdsByVarName(nodes)
+  // Read only when an expression asks for a name: a graph with no expressions pays nothing.
+  const scope =
+    graph &&
+    graphScopeOf({
+      nodes: [...graph.nodes],
+      ...(graph.edges && { edges: graph.edges }),
+      ...(graph.entryNodeId && { entryNodeId: graph.entryNodeId }),
+      ...(graph.kind && { kind: graph.kind }),
+    })
   return {
     scopeOf(nodeId) {
       const own = ranks.get(nodeId)
+      const earlier = (id: string) => {
+        const rank = ranks.get(id)
+        return own !== undefined && rank !== undefined && rank < own
+      }
       return {
         nodeId,
         allNodeIds,
         idByName,
+        ...(scope?.reached(nodeId) && {
+          inputNames: {
+            has: (name: string) => scope.at(nodeId).has(name),
+            gap: (name: string) => scope.at(nodeId).gap?.(name),
+          },
+        }),
         upstream: {
           has: (id: string) => {
-            const rank = ranks.get(id)
-            return own !== undefined && rank !== undefined && rank < own
+            // A node the entry does not reach has no scope: it is reported as unconnected.
+            if (!scope?.exact || !scope.reached(nodeId)) return earlier(id)
+            const name = scope.varOf(id)
+            return name !== undefined && scope.at(nodeId).has(name)
+          },
+          gap: (id: string) => {
+            // A node that runs after this one is said to: nothing more to explain.
+            if (!scope?.exact || !scope.reached(nodeId) || scope.later(nodeId, id)) {
+              return undefined
+            }
+            const name = scope.varOf(id)
+            if (name === undefined) return { kind: 'no-value' }
+            return scope.at(nodeId).gap?.(name) ?? { kind: 'out-of-reach' }
           },
         },
       }
@@ -94,15 +142,16 @@ export interface NodeExpressionProblem extends FieldExpressionProblem {
 
 /**
  * Every `{{ … }}` in the graph that wouldn't work: one that isn't a valid
- * expression, or names a node that doesn't exist, runs later, or is the node
- * itself. The one check the editors, the canvas's validation and a deploy
+ * expression, or reads a node or a name the generated code does not have
+ * where the node runs (missing, later, the node itself, or not on every path
+ * to it). The one check the editors, the canvas's validation and a deploy
  * all run.
  */
 export function graphExpressionProblems(
-  ir: Pick<ArtifactIR, 'nodes' | 'edges'>,
+  ir: Pick<ArtifactIR, 'nodes' | 'edges'> & Partial<Pick<ArtifactIR, 'entryNodeId' | 'kind'>>,
   definitionOf?: (type: string) => Pick<NodeDefinition, 'configSchema'> | undefined,
 ): NodeExpressionProblem[] {
-  const scopes = expressionScopes(ir.nodes, ir.edges)
+  const scopes = expressionScopes(ir.nodes, ir.edges, ir)
   // A node whose definition isn't known (not installed) is reported as such
   // elsewhere; without its schema its code fields can't be told apart.
   const known = (type: string) => !definitionOf || isBuiltinNodeType(type) || !!definitionOf(type)
@@ -131,7 +180,7 @@ const SHOWN_DIAGNOSTICS = 50
  * to a limit, so a response never grows past what the request sent.
  */
 export function expressionDiagnostics(
-  ir: Pick<ArtifactIR, 'nodes' | 'edges'>,
+  ir: Pick<ArtifactIR, 'nodes' | 'edges'> & Partial<Pick<ArtifactIR, 'entryNodeId' | 'kind'>>,
   definitionOf?: (type: string) => Pick<NodeDefinition, 'configSchema'> | undefined,
 ): SourceDiagnostic[] {
   const problems = graphExpressionProblems(ir, definitionOf)

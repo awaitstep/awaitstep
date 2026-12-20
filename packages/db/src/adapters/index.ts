@@ -32,6 +32,7 @@ import type {
   WorkspaceWelcomeRow,
 } from '../place-page-types.js'
 import type {
+  ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
   MoveOrgRow,
@@ -111,6 +112,8 @@ import type {
   RunStepsMark,
   RunDetail,
   CreateRunData,
+  CallReportOutcome,
+  CallReportRecord,
   RunDeliveryOutcome,
   RunDeliveryRecord,
   RunFailure,
@@ -171,6 +174,10 @@ import type {
   ApiKeyListItem,
   ResentInvitation,
   RemovedMember,
+  KeyPlace,
+  LatestGraph,
+  LiveOAuthGrant,
+  PendingOAuthGrant,
   RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
@@ -293,6 +300,8 @@ import { AccountPagesAdapter } from './account-pages.js'
 import type { AccountPageReads } from '../account-page-types.js'
 import { MemberListsAdapter } from './member-lists.js'
 import { KeyListsAdapter } from './key-lists.js'
+import { ConnectedAppsAdapter } from './connected-apps.js'
+import type { ConnectedAppRevoked, ConnectedAppRow } from '../connected-app-types.js'
 import type { MemberListReads } from '../member-list-types.js'
 import type { KeyListOf, KeyListPage, KeyListQuery } from '../key-list-types.js'
 import type { HomeProjectRow, HomeProjectsQuery } from '../org-home-types.js'
@@ -377,6 +386,12 @@ export interface SchemaRef {
   account?: unknown
   /** One-time proofs (sign-in links): purged once they have run out. */
   verification?: unknown
+  /** Agent apps' tokens and used client assertions: purged once they have run out. */
+  oauthAccessToken?: unknown
+  oauthRefreshToken?: unknown
+  oauthClientAssertion?: unknown
+  /** Agent apps, for their names on each person's Connected apps list. */
+  oauthClient?: unknown
   twoFactor?: unknown
   passkey?: unknown
   invitation?: unknown
@@ -455,6 +470,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _itemDeploy: ItemDeployAdapter
   private _orgHome: OrgHomeAdapter
   private _keyLists: KeyListsAdapter
+  private _connectedApps: ConnectedAppsAdapter
   private _accountPages: AccountPagesAdapter
   private _memberLists: MemberListsAdapter
   private _pickers: PickersAdapter
@@ -737,6 +753,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     }
     this._apiKeys = new ApiKeysAdapter(db, keyTables, this._dialect, roles)
     this._keyLists = new KeyListsAdapter(db, keyTables, this._dialect)
+    this._connectedApps = new ConnectedAppsAdapter(
+      db,
+      { ...keyTables, organization: schema.organization, oauthClient: schema.oauthClient },
+      this._dialect,
+      roles,
+    )
     this._memberLists = new MemberListsAdapter(db, tables, this._dialect)
     this._envVars = new EnvVarsAdapter(
       db,
@@ -1127,8 +1149,26 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listKeyRows(of: KeyListOf, query: KeyListQuery): Promise<KeyListPage> {
     return this._keyLists.list(of, query)
   }
+  listConnectedApps(
+    userId: string,
+    now: string,
+    keepExpiredMs: number,
+  ): Promise<ConnectedAppRow[]> {
+    return this._connectedApps.list(userId, now, keepExpiredMs)
+  }
+  revokeConnectedApps(
+    userId: string,
+    id: string | null,
+    now: string,
+    keepExpiredMs: number,
+  ): Promise<ConnectedAppRevoked[]> {
+    return this._connectedApps.revoke(userId, id, now, keepExpiredMs)
+  }
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
     return this._pickers.switcherProjects(organizationId, viewerId)
+  }
+  listConsentPlaces(organizationId: string, viewerId: string): Promise<ConsentPlaceRow[]> {
+    return this._pickers.consentPlaces(organizationId, viewerId)
   }
   listInvitePlaces(organizationId: string, viewerId: string): Promise<InvitePlaceRow[]> {
     return this._pickers.invitePlaces(organizationId, viewerId)
@@ -1809,6 +1849,50 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     const rows = await this._db.delete(v).where(lt(v.expiresAt, before)).returning({ id: v.id })
     return rows.length
   }
+  /**
+   * Agent apps' access and refresh tokens that ran out before `before`, and
+   * used client assertions past their expiry. A revoked refresh token stays
+   * until it runs out: the sign-in server reads it to catch an old token used
+   * again, and then cuts off the chain it belongs to.
+   */
+  async purgeExpiredOAuthTokens(before: string): Promise<number> {
+    // Auth tables, absent from a schema with app tables only.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const schema = this._schema as any
+    const { oauthAccessToken: a, oauthRefreshToken: r, oauthClientAssertion: ca } = schema
+    if (!a || !r || !ca) return 0
+    // Three tables, nothing read across them: one statement each, at once.
+    const [access, refresh, assertions] = await Promise.all([
+      this._db.delete(a).where(lt(a.expiresAt, before)).returning({ id: a.id }),
+      this._db.delete(r).where(lt(r.expiresAt, before)).returning({ id: r.id }),
+      this._db.delete(ca).where(lt(ca.expiresAt, before)).returning({ id: ca.id }),
+    ])
+    return access.length + refresh.length + assertions.length
+  }
+  /**
+   * Agent apps registered before `before` that no one ever approved and that
+   * hold no refresh token: anyone may register one, and one no person
+   * consented to can get no token. Its other rows go with it.
+   */
+  async purgeUnusedOAuthClients(before: string): Promise<number> {
+    // Auth tables, absent from a schema with app tables only.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const schema = this._schema as any
+    const { oauthClient: client, oauthConsent: consent, oauthRefreshToken: refresh } = schema
+    if (!client || !consent || !refresh) return 0
+    const rows = await this._db
+      .delete(client)
+      .where(
+        and(
+          lt(client.createdAt, before),
+          sql`not exists (select 1 from ${consent} where ${consent.clientId} = ${client.clientId})`,
+          sql`not exists (select 1 from ${refresh} where ${refresh.clientId} = ${client.clientId})`,
+        ),
+      )
+      .returning({ id: client.id })
+    return rows.length
+  }
+
   getReleaseVisit(userId: string): Promise<ReleaseVisitRow | null> {
     return this._notifications.getReleaseVisit(userId)
   }
@@ -1822,6 +1906,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null> {
     return this._versions.getForWorkflow(workflowId, id)
+  }
+  getLatestGraph(workflowId: string): Promise<LatestGraph | null> {
+    return this._versions.latestGraph(workflowId)
   }
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null> {
     return this._versions.getLatest(workflowId)
@@ -1961,7 +2048,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   deleteConnection(
     id: string,
     organizationId: string,
-    options?: { clearNotices?: string[] },
+    options?: { clearNotices?: string[]; leaveRunning?: { takenDownBy: string | null } },
   ): Promise<ConnectionDeleteOutcome> {
     return this._connections.delete(id, organizationId, options)
   }
@@ -2053,6 +2140,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   recordRunDelivery(delivery: RunDeliveryRecord): Promise<RunDeliveryOutcome> {
     return this._runDeliveries.record(delivery)
   }
+  recordCallReport(report: CallReportRecord): Promise<CallReportOutcome> {
+    return this._runDeliveries.recordCall(report)
+  }
   markRunsNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number> {
     return this._runDeliveries.markNotHeardFrom(before, neverBefore, at)
   }
@@ -2105,8 +2195,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
     organizationId: string,
     projectId: string,
+    options?: { httpOff?: boolean },
   ): Promise<RunPageRow | null> {
-    return this._connections.getRunPage(runId, workflowId, organizationId, projectId)
+    return this._connections.getRunPage(runId, workflowId, organizationId, projectId, options)
   }
 
   getRunParams(
@@ -2445,6 +2536,36 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getApiKeyAuthByHash(keyHash: string): Promise<ApiKeyAuth | null> {
     return this._apiKeys.getAuthByHash(keyHash)
+  }
+  getApiKeyAuthByOAuthGrant(id: string, clientId: string): Promise<ApiKeyAuth | null> {
+    return this._apiKeys.getAuthByOAuthGrant(id, clientId)
+  }
+  findPendingOAuthGrant(sessionId: string, withinMs: number): Promise<PendingOAuthGrant | null> {
+    return this._apiKeys.findPendingOAuthGrant(sessionId, withinMs)
+  }
+  keyPlaces(
+    organizationId: string,
+    projectIds: string[],
+    workspaceIds: string[],
+  ): Promise<KeyPlace[]> {
+    return this._apiKeys.keyPlaces(organizationId, projectIds, workspaceIds)
+  }
+  claimLiveOAuthGrant(id: string, userId: string): Promise<boolean> {
+    return this._apiKeys.claimLiveOAuthGrant(id, userId)
+  }
+  getLiveOAuthGrant(
+    userId: string,
+    clientId: string,
+    organizationId: string,
+  ): Promise<LiveOAuthGrant | null> {
+    return this._apiKeys.liveOAuthGrant(userId, clientId, organizationId)
+  }
+  revokeOtherOAuthGrants(
+    userId: string,
+    clientId: string,
+    keepId: string,
+  ): Promise<(RevokedApiKey & { organizationId: string })[]> {
+    return this._apiKeys.revokeOtherOAuthGrants(userId, clientId, keepId)
   }
   listApiKeysByProject(
     organizationId: string,

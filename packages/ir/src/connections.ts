@@ -242,9 +242,24 @@ export const STILL_DEPLOYED_REASONS = {
   inside: (n: number) => `${deployed(n, 'in it')}.`,
   /** A project being moved: its Workers report, and are taken down, in the organization they were deployed in. */
   move: (n: number) => `${deployed(n, 'in it')}, then deploy again after the move.`,
-  /** An organization's account being deleted. */
-  account: (n: number) =>
-    `${deployed(n, 'on this account')}, or the workers keep running with no way to stop them from here.`,
+  /**
+   * An organization's account being deleted, naming the first few workflows: a delete anyway records them
+   * as down here and leaves their Workers on the account.
+   */
+  account: (n: number, names: readonly string[] = [], anyway = true) => {
+    const named = names.length === 0 ? '' : ` (${names.join(', ')}${n > names.length ? ', …' : ''})`
+    return anyway
+      ? `${deployed(n, 'on this account')}${named}, or delete the account anyway and remove ${n === 1 ? 'its worker' : 'their workers'} in Cloudflare.`
+      : `${deployed(n, 'on this account')}${named}, or the workers keep running with no way to stop them from here.`
+  },
+  /** Deleting an account anyway while a locked version is live on it. */
+  accountLocked:
+    'A locked version is live on this account. Unlock it before deleting the account anyway.',
+  /** Deleting an account anyway while a deploy to it is on its way: that one ends live. */
+  accountDeploying: 'A deploy to this account is still on its way. Try again once it finishes.',
+  /** A token given for an account whose saved one can't be read: the two can't be compared. */
+  accountUnknown: (n: number) =>
+    `${deployed(n, 'on this account')}, or remove ${n === 1 ? 'it' : 'them'} here: its saved account can’t be read, so a new account ID can’t be checked against it.`,
   /** A connection being given another account's id: a takedown would look for the Workers there. */
   accountChange: (n: number) =>
     `${deployed(n, 'on this account')}, before it is pointed at another account.`,

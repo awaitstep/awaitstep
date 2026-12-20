@@ -128,6 +128,11 @@ export async function runMaintenance(
     // A day past their end: nothing reads one that has run out, and each sign-in link asked for wrote one.
     'sign-in link purge': () =>
       db.purgeExpiredVerifications(new Date(now.getTime() - 24 * 60 * 60_000).toISOString()),
+    // Agent apps' tokens once they ran out: every refresh writes new rows.
+    'agent token purge': () => db.purgeExpiredOAuthTokens(now.toISOString()),
+    // Agent apps registered a day ago or more that no one approved: anyone may register one.
+    'agent app purge': () =>
+      db.purgeUnusedOAuthClients(new Date(now.getTime() - 24 * 60 * 60_000).toISOString()),
     'key expiry check': () => notifyExpiringKeys(db, now),
     'quiet runs': () =>
       db.markRunsNotHeardFrom(

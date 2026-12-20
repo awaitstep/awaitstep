@@ -11,6 +11,7 @@ export type {
   TakedownTarget,
   WorkflowDeleteOutcome,
   ConnectionDeleteOutcome,
+  LeftRunning,
   LiveService,
   RunControlTarget,
   RunTrackerTarget,
@@ -21,6 +22,8 @@ export type {
   RunStepShown,
   RunDetail,
   CreateRunData,
+  CallReportOutcome,
+  CallReportRecord,
   RunDeliveryOutcome,
   RunDeliveryRecord,
   RunFailure,
@@ -44,6 +47,7 @@ export type {
   ConnectionListRow,
   ConnectionPlace,
   ConnectionFacts,
+  ListedConnectionFacts,
   DeletedConnection,
   ConnectionRefresh,
   ConnectionTokenCheck,
@@ -91,6 +95,10 @@ export type {
   InvitationWording,
   ResentInvitation,
   RemovedMember,
+  KeyPlace,
+  LatestGraph,
+  LiveOAuthGrant,
+  PendingOAuthGrant,
   RevokedApiKey,
   ApiKeyProjectScope,
   ApiKeyWorkspaceScope,
@@ -375,6 +383,12 @@ export {
   type WorkspaceWelcomeRow,
 } from './place-page-types.js'
 export type {
+  ConnectedAppPlace,
+  ConnectedAppReads,
+  ConnectedAppRevoked,
+  ConnectedAppRow,
+} from './connected-app-types.js'
+export type {
   KeyListOf,
   KeyListPage,
   KeyListQuery,
@@ -400,6 +414,7 @@ export type {
 export type { HomeProjectRow, HomeProjectsQuery, OrgHomeReads } from './org-home-types.js'
 export type {
   FacesRow,
+  ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
   MoveOrgRow,

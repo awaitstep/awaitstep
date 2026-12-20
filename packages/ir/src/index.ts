@@ -96,6 +96,12 @@ export {
   type NodeTabsOptions,
 } from './field-visibility.js'
 export { invalidOptionFields, missingRequiredFields } from './required-fields.js'
+export {
+  durationFieldProblems,
+  durationFields,
+  type DurationField,
+  type DurationFieldProblem,
+} from './duration-fields.js'
 
 export {
   workflowNodeSchema,
@@ -120,12 +126,17 @@ export {
 } from './validate.js'
 export type { ValidateNodeDataOptions } from './validate.js'
 export { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
+export { MAX_PAUSE_MS, pauseDurationProblem, readDuration } from './pause-duration.js'
 export {
   CONTINUE_LABEL,
   WAIT_ARM_FIELDS,
   armJoins,
   type ArmJoin,
   armMergeTargets,
+  takesAnArmEveryRun,
+  onlyArmsLeadInto,
+  afterJoinsOf,
+  type ArmGraph,
   type ArmEdge,
   type ArmNode,
   isArmContainerType,
@@ -269,11 +280,14 @@ export {
   nodeExpressionProblems,
   valueExpressionProblems,
   RESERVED_EXPRESSION_REFS,
+  INPUTS_REF,
+  inputsRead,
   type ExpressionProblem,
   type ExpressionScope,
   type FieldExpressionProblem,
   type ParsedExpression,
   type ExpressionAST,
+  type ExpressionNameResolver,
   type ExpressionSegment,
   type ExpressionLiteral,
   type ExpressionSpan,
@@ -282,6 +296,8 @@ export {
   type TextFields,
   type NodeDefinitionLookup,
   type ExpressionValidationError,
+  type ScopeGap,
+  type ScopedNames,
 } from './expressions.js'
 export { NodeRegistry } from './node-registry.js'
 export type { NodeBundle } from './node-bundle.js'
@@ -377,6 +393,13 @@ export {
   type KeyPermissions,
   type KeyPreset,
   type KeyResource,
+  agentGrantCeiling,
+  capToCeiling,
+  matchCappedPreset,
+  cappedPresets,
+  grantsAboveCeiling,
+  type GrantCeiling,
+  type GrantRoles,
 } from './key-permissions.js'
 export {
   ACCESS_REASONS,
@@ -530,6 +553,7 @@ export {
   SECOND_STEP_SETUP_REQUIRED,
   SECOND_STEP_SETUP_MESSAGE,
 } from './account.js'
+export { CONNECTED_APP_KEEP_EXPIRED_MS, type ConnectedApp } from './connected-apps.js'
 export { JS_RESERVED_WORDS, isIdentifierName } from './identifiers.js'
 export {
   GENERATED_BODY_NAMES,
@@ -601,6 +625,9 @@ export {
   scheduleOf,
   scheduleProblemIn,
   timetableOf,
+  scheduleTriggers,
+  utcCrons,
+  zoneOffsets,
 } from './schedule/index.js'
 export type {
   ClockTime,

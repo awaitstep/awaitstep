@@ -70,6 +70,96 @@ before the endpoint's own limits are considered.
 
 ---
 
+## MCP
+
+### `POST /mcp`
+
+The [Model Context Protocol](https://modelcontextprotocol.io) endpoint agent
+apps (Claude Code, Cursor) connect to. It takes only an agent app's OAuth
+access token, issued when a person approves the app in the dashboard; an API
+key gets `401`. Each tool calls this API as that approval, so the same
+permission and role checks apply.
+
+A refused request (no token, an expired or revoked approval) answers `401`
+with a `WWW-Authenticate: Bearer resource_metadata="…"` header naming the
+discovery document, from which the app starts signing the person in again.
+
+Tokens are plain bearer tokens: tokens bound to an app's key (DPoP) aren't
+offered, and asking for one is refused. The endpoint keeps no session, so
+`GET` and `DELETE` answer `405` with `Allow: POST`.
+
+| Path                                               | What it is                                     |
+| -------------------------------------------------- | ---------------------------------------------- |
+| `/.well-known/oauth-protected-resource/api/mcp`    | Where the endpoint's tokens come from          |
+| `/.well-known/oauth-authorization-server/api/auth` | The sign-in server: authorize, token, register |
+
+Tools, and the route each one calls as the app's approval:
+
+| Tool                      | Calls                                                                                                                                                                                                             | Marked           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `whoami`                  | — (the approval's own level, ids and permissions)                                                                                                                                                                 | read only        |
+| `list_places`             | — (the approval's projects and workspaces, by name; an organization approval gets none and a note)                                                                                                                | read only        |
+| `list_workspaces`         | `GET /workspaces`                                                                                                                                                                                                 | read only        |
+| `list_skills`             | — (each skill's name and what it is for)                                                                                                                                                                          | read only        |
+| `read_skill`              | — (a skill of the agent skills pack)                                                                                                                                                                              | read only        |
+| `read_skill_file`         | — (one reference or example file of a skill)                                                                                                                                                                      | read only        |
+| `list_nodes`              | `GET /node-catalog`                                                                                                                                                                                               | read only        |
+| `get_node`                | `GET /nodes/:nodeId`                                                                                                                                                                                              | read only        |
+| `list_workflows`          | `GET /workflows`                                                                                                                                                                                                  | read only        |
+| `get_workflow`            | `GET /workflows/:id` (its own variables by name only)                                                                                                                                                             | read only        |
+| `get_workflow_graph`      | `GET /workflows/:id/graph`                                                                                                                                                                                        | read only        |
+| `create_workflow`         | `POST /workflows`                                                                                                                                                                                                 | writes           |
+| `save_workflow`           | `POST /workflows/:workflowId/versions`                                                                                                                                                                            | writes, replaces |
+| `check_workflow`          | `POST /workflows/:workflowId/source/check`                                                                                                                                                                        | read only        |
+| `test_workflow`           | `POST /workflows/:workflowId/test-sessions`, `POST /test-sessions/:sessionId/trigger`, then `GET /test-sessions/:sessionId/instances/:instanceId` until the run settles (at most 60 s)                            | acts outside     |
+| `get_test_run`            | `GET /test-sessions/:sessionId/instances/:instanceId`                                                                                                                                                             | read only        |
+| `test_schedules`          | `POST` or `DELETE /test-sessions/:sessionId/schedules`                                                                                                                                                            | acts outside     |
+| `stop_test`               | `DELETE /test-sessions/:sessionId`                                                                                                                                                                                | writes           |
+| `list_variables`          | `GET /env-vars` (id, name, secrecy and level; no values)                                                                                                                                                          | read only        |
+| `list_workflow_variables` | `GET /workflows/:id`, then `GET /env-vars/resolved` at its workspace (names, secrecy and level; its own variables by name only)                                                                                   | read only        |
+| `use_shared_variables`    | `GET /workflows/:id` and `GET /env-vars/resolved`, then `PATCH /workflows/:id` with `envVarsBase`, adding `{{global.env.NAME}}` references for shared names it lacks; a secret only when also listed in `secrets` | writes, replaces |
+| `set_variable`            | `POST /env-vars`; on `409`, `PATCH /env-vars/:id` of that name                                                                                                                                                    | writes, replaces |
+| `delete_variable`         | `DELETE /env-vars/:id`                                                                                                                                                                                            | writes, replaces |
+| `list_library`            | `GET /library/tree`                                                                                                                                                                                               | read only        |
+| `get_library_item`        | `GET /library/items/:id`, `/project` and `/versions`                                                                                                                                                              | read only        |
+| `read_library_file`       | `GET /library/items/:id/files/*`                                                                                                                                                                                  | read only        |
+| `check_library_item`      | `POST /library/items/:id/check`                                                                                                                                                                                   | read only        |
+| `create_library_item`     | `POST /library/items`                                                                                                                                                                                             | writes           |
+| `write_library_file`      | `PUT /library/items/:id/files/*` with `If-Match` of the hash read (or `If-None-Match: *` for a new file)                                                                                                          | writes, replaces |
+| `publish_library_item`    | `POST /library/items/:id/versions`                                                                                                                                                                                | writes           |
+| `delete_library_file`     | `DELETE /library/items/:id/files/*` with `If-Match`                                                                                                                                                               | writes, replaces |
+| `delete_library_item`     | `DELETE /library/items/:id`                                                                                                                                                                                       | writes, replaces |
+| `list_deploy_targets`     | `GET /workflows/:workflowId/deploy-connections`                                                                                                                                                                   | read only        |
+| `get_deploy_preview`      | `GET /workflows/:workflowId/deploy-config/:connectionId`                                                                                                                                                          | read only        |
+| `deploy_workflow`         | `POST /workflows/:workflowId/deploy`                                                                                                                                                                              | acts outside     |
+| `run_workflow`            | `POST /run/:workflowId`                                                                                                                                                                                           | acts outside     |
+| `list_runs`               | `GET /workflows/:workflowId/runs`                                                                                                                                                                                 | read only        |
+| `get_run`                 | `GET /workflows/:workflowId/runs/:runId`                                                                                                                                                                          | read only        |
+| `get_run_steps`           | `GET /workflows/:workflowId/runs/:runId/steps`                                                                                                                                                                    | read only        |
+| `get_run_step`            | `GET /workflows/:workflowId/runs/:runId/steps/:stepId`                                                                                                                                                            | read only        |
+| `take_down_workflow`      | `POST /workflows/:workflowId/takedown`                                                                                                                                                                            | acts outside     |
+| `delete_workflow`         | `DELETE /workflows/:id`                                                                                                                                                                                           | writes, replaces |
+
+"Read only" tools carry `readOnlyHint`; "acts outside" ones `destructiveHint`
+and `openWorldHint`, and "replaces" ones `destructiveHint`, so apps ask before
+each call. An id of `.` or `..` is refused before any call. No tool shows a
+secret variable's value: the API masks it in every answer. No tool locks or
+unlocks a version, and an agent app's `{ "locked": false }` answers `403`: only
+a person unlocks one.
+
+On connecting, the server's instructions list the agent skills (name and
+description), say how their REST calls map to these tools, and ask the agent
+to read the matching skill before building. `read_skill` repeats the REST-to-tool
+map at the top of every skill, for apps that don't pass instructions on.
+
+Each connection may make 120 requests a minute (`429` past that), and the
+calls its tools make count against the app's own address like any request.
+A JSON-RPC batch answers `400`: send one message per request. When the
+instance turns **Agent apps** off, the endpoint and the discovery documents
+answer `404`, and tokens already issued get `401` everywhere.
+
+---
+
 ## Instance
 
 ### `GET /instance`
@@ -215,6 +305,30 @@ Get a workflow with its current version, all version summaries, and `liveDeploym
 | `id`      | path  | yes      | Workflow ID                 |
 | `version` | query | no       | Specific version ID to load |
 
+### `GET /workflows/:id/graph`
+
+The newest version's graph and the hash a save checks: what an agent reads
+before it changes a workflow. `ir` is the parsed document, migrated to the
+current IR version as a save reads it; `version`, `ir` and `graphHash` are null
+before the first save, and `ir` alone is null for a stored version that can't
+be read.
+
+**Permission:** `workflows:read`
+
+```json
+{
+  "workflow": {
+    "id": "wf_1",
+    "name": "Order follow-up",
+    "kind": "workflow",
+    "workspaceId": "ws_1"
+  },
+  "version": { "id": "v_1", "number": 1, "createdAt": "2026-12-19T00:00:00.000Z" },
+  "ir": { "irVersion": 3, "entryNodeId": "fetch_order", "nodes": [], "edges": [] },
+  "graphHash": "9f2c…"
+}
+```
+
 ### `POST /workflows`
 
 Create a new workflow or script.
@@ -234,11 +348,11 @@ Create a new workflow or script.
 parameter, else the project's oldest workspace. One that is not the
 project's answers `404`.
 
-| Field         | Required | Description                                                                                                                                                                                                                                                                   |
-| ------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`        | yes      | Display name                                                                                                                                                                                                                                                                  |
-| `description` | no       | Optional description                                                                                                                                                                                                                                                          |
-| `kind`        | no       | `"workflow"` (default) or `"script"`. Scripts are fetch-only Cloudflare Workers — they have no durable runtime, no instance lifecycle, and no Runs. Set at create time only; cannot be changed via `PATCH`. See [Scripts](#scripts) for constraints and invocation semantics. |
+| Field         | Required | Description                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | yes      | Display name                                                                                                                                                                                                                                                                                                                                                                                 |
+| `description` | no       | Optional description                                                                                                                                                                                                                                                                                                                                                                         |
+| `kind`        | no       | `"workflow"` (default) or `"script"` (a Function). A Function runs its whole graph in one invocation, with no durable runtime or instance lifecycle; calls through `POST /run/:id` are recorded as runs. Set at create (or import) only: `PATCH` refuses it, and a version whose document is of the other kind is refused. See [Scripts](#scripts) for constraints and invocation semantics. |
 
 ### `PATCH /workflows/:id`
 
@@ -265,6 +379,8 @@ Update a workflow's name, description, environment variables, trigger code, depe
   }
 }
 ```
+
+`kind` cannot be sent: it is set when the workflow or function is created and never changes. A body with `kind`, whatever its value, answers `422` (`Validation failed`, on `kind`) and saves nothing.
 
 `envVars` replaces the whole list. A name is capital letters, digits and underscores and can appear once; a name starting with `SECRET_` must have `isSecret: true`. Secrets are read back as `••••••••`: send that mask unchanged, as a secret of the same name, to keep the stored value. A mask for any other name, or sent as a plain value, answers `400` and saves nothing.
 
@@ -328,7 +444,7 @@ when other workflows call it, named as for an unshare above. Deleting it is
 still allowed: the callers keep what is deployed until they are deployed again,
 and that deploy can no longer resolve the target.
 
-Refused with `400` `{ "error": "A live version is locked. Unlock it before deleting." }`
+Refused with `400` `{ "error": "A live version is locked. Unlock it in the dashboard before deleting." }`
 while a locked version is live on any of the workflow's accounts, and with `409`
 `{ "error": "It is still deployed. Take it down from every account first." }` while it
 is deployed, or being deployed, on any account: deleted then, its Worker would go on
@@ -348,7 +464,7 @@ POST /workflows
 { "name": "Webhook Forwarder", "kind": "script" }
 ```
 
-The `kind` field is immutable after creation.
+The `kind` field is immutable after creation: `PATCH /workflows/:id` answers `422` to a body with `kind`, and `POST /versions` or a revert answers `400 Invalid IR` to a document of the other kind. The dashboard's Import asks which kind a file is and refuses a file of the other kind.
 
 ### Constraints
 
@@ -356,7 +472,7 @@ Scripts run inside an `async fetch(request, env)` handler with no durable runtim
 
 | Constraint                 | Detail                                                                                                                                                                                                          |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trigger must be HTTP       | A script's `kind` is its HTTP entry; invocation is always an HTTP request to the deployed Worker URL.                                                                                                           |
+| One invocation per run     | A script runs on an HTTP request (its Worker URL, or `POST /run/:id`) or a Trigger node's schedule. Only calls through AwaitStep (`POST /run/:id`, the dashboard) are recorded as runs.                         |
 | No durable-runtime nodes   | `sleep`, `sleep_until`, and `wait_for_event` are rejected at validation time. They require a durable instance the script doesn't have. Use a workflow if you need any of these.                                 |
 | No `WORKFLOW` self-binding | The generated Worker has no Workflow binding to itself (it isn't a Workflow). Sub-workflow bindings (calls into other deployed workflows) and resource bindings (KV/D1/R2/etc.) are still detected and emitted. |
 | No instance lifecycle      | No pause/resume/terminate. `POST /workflows/:id/trigger` returns 400 for scripts. Each HTTP request is a fresh invocation; calls through `POST /run/:id` are recorded as runs.                                  |
@@ -386,7 +502,7 @@ export async function runGraph(env: Env, event: { payload: any }) {
 }
 ```
 
-The host is the in-request one: a step's body runs right there, in the request, with `ctx.attempt`, the node's retries (`retryLimit` counts retries after the first attempt, as on Cloudflare; delay and backoff between them) and its per-attempt timeout — but nothing is persisted. A step retries by default as in a workflow (2 retries, 5 seconds apart, exponential) unless the node sets `retryLimit` (`0` disables retries), and times out only when the node sets `timeout`. The host caps what a node can ask for: at most 10 attempts, and at most 30 seconds for any one backoff pause or attempt timeout. A timed-out attempt is abandoned, not aborted: with retries, the next attempt may run while it still does, so a body that is not idempotent should not combine the two. The body's `return` is the step's value; a later step that names it receives it as an input, and the node's **Return this value** switch (`data.export`) puts it in the response (below). A step's code is handed no `step` object, in a function as in a workflow: it already runs inside a step, and a step does not start another (Cloudflare's rules of Workflows: avoid nested steps). Code that calls `step.do`, `step.sleep`, `step.sleepUntil` or `step.waitForEvent`, as a module or inline, is refused on save (`400 Invalid IR`, on the step) and on deploy or test start, with ``\`step.do\` cannot be called from a step’s code: a step does not start another step. Move it into its own node.`` A module saved with the older `({ env, event, inputs, step, ctx })` signature still runs (its `step` is `undefined`) and loses the parameter on its next save. The names the generated body binds or uses — `flow`, `step`, `env`, `event`, `ctx`, `inputs`, `runGraph`, `workflow`, `_results`, `_round`, `err`, the runtime's own exports — and the runtime's globals (`fetch`, `console`, `crypto`, `Date`, `Response`, `JSON`, `URL`, …) are reserved: a node called one of them gets a `_node` suffix in generated code. A step marked `inline` is the exception: its code is pasted raw into `runGraph`, owns the surrounding scope, and has no retries or timeout. A `return` in it (outside a function it defines) leaves the function it lands in, so it is allowed only where nothing runs after it: the last step of the run, which gives the output, or the last of a parallel's path. Anywhere else, and straight in a loop's body (a parallel's path inside a loop is still a path), a save answers `400 Invalid IR` naming the step, Check lists it and a deploy answers `400`, with `Inline step "<name>" returns while more is still to run: …`. In a Function it may not return the response while any node has **Return this value** on.
+The host is the in-request one: a step's body runs right there, in the request, with `ctx.attempt`, the node's retries (`retryLimit` counts retries after the first attempt, as on Cloudflare; delay and backoff between them) and its per-attempt timeout — but nothing is persisted. A step retries by default as in a workflow (2 retries, 5 seconds apart, exponential) unless the node sets `retryLimit` (`0` disables retries), and times out only when the node sets `timeout`. The host caps what a node can ask for: at most 10 attempts, and at most 30 seconds for any one backoff pause or attempt timeout. A timed-out attempt is abandoned, not aborted: with retries, the next attempt may run while it still does, so a body that is not idempotent should not combine the two. The body's `return` is the step's value; a later step that names it receives it as an input, and the node's **Return this value** switch (`data.export`) puts it in the response (below). A step's code is handed no `step` object, in a function as in a workflow: it already runs inside a step, and a step does not start another (Cloudflare's rules of Workflows: avoid nested steps). Code that calls `step.do`, `step.sleep`, `step.sleepUntil` or `step.waitForEvent`, as a module or inline, is refused on save (`400 Invalid IR`, on the step) and on deploy or test start, with ``\`step.do\` cannot be called from a step’s code: a step does not start another step. Move it into its own node.`` A module saved with the older `({ env, event, inputs, step, ctx })` signature still runs (its `step` is `undefined`) and loses the parameter on its next save. The names the generated body binds or uses — `flow`, `step`, `env`, `event`, `ctx`, `inputs`, `runGraph`, `workflow`, `_results`, `_round`, `err`, the runtime's own exports — and the runtime's globals (`fetch`, `console`, `crypto`, `Date`, `Response`, `JSON`, `URL`, …) are reserved: a node called one of them gets a `_node` suffix in generated code. A step marked `inline` is the exception: its code is pasted raw into `runGraph`, owns the surrounding scope, and has no retries or timeout. A `return` in it (outside a function it defines) leaves the function it lands in, so it is allowed only where nothing runs after it: the last step of the run, which gives the output, or the last of a parallel's path. Anywhere else, and straight in a loop's body (a parallel's path inside a loop is still a path), a save answers `400 Invalid IR` naming the step, Check lists it and a deploy answers `400`, with `Inline step "<name>" returns while more is still to run: …`. In a Function it may not return the response while any node has **Return this value** on. An inline step's `break` or `continue` (with no loop or `switch` of its own) must reach a loop around it: outside a loop, in a parallel's path, or after a branch's or wait's paths join (those nodes run in a function the paths call), it is refused the same way with ``Inline step "<name>" uses `break` or `continue` where no loop is around it…``; use an Exit node to leave a loop.
 
 `GET /source` therefore lists a function's `steps/*.ts` modules and `awaitstep/runtime.ts` beside `worker.ts`, and its `manifest.steps` names each top-level node and each step inside a container, with `filePath` for every step module. Other node kinds (`http_request`, `sub_script`, custom nodes, containers) run in a function without a step boundary, as before.
 
@@ -411,8 +527,8 @@ export default async function sample_step({ env, event, inputs, ctx }) {
 - **A body is still accepted.** Code without `export default` (an older version, an older client, an agent writing statements) is wrapped into the module on save and on load — imports to the top, `const { … } = inputs;` for the earlier steps and the container bindings (`item`, `index: _loop_i`, `error: err`) it named bare — so the version is stored in module form from its next save and generates as it always did. A body that declares one of the module's own parameter names (`const ctx = …`) runs nested inside the function, so the declaration cannot clash. Re-posting an old body-shaped document unchanged is still a no-op save.
 - **Inline is the exception**: `inline: true` keeps raw statements pasted into the surrounding scope, no signature, no module; an inline step holding a module is refused. Because it shares that scope, an inline step may not declare or import at its top level a name the generated code binds beside it (`env`, `event`, `flow`, `step`, `stepArgs`, `waitForEventOrTimeout`, `createWorkflowContext`, `createInlineHost`, `createAwaitstepPlatform`, `platform`; inside a loop also `_loop_i`, `_loop_turns`, `_loop_exit`, `_results` and `_round`, and inside a catch block `err`; nor another node's `$<name>`, a step module's import, or a sub-workflow's `<name>__instance`): a save answers `400 Invalid IR`, Check lists it on the step and a deploy answers `400`, with ``Inline step "<name>" declares `step`, which generated code uses. Rename it.`` (or ``… imports `stepArgs` from "<module>", which generated code uses. Rename it with `as`.``). A declaration inside a block or a nested function, or in a comment or string, doesn't count. Importing a runtime name from `#awaitstep/runtime` under its own name is fine: imports of one module are merged into one statement in the generated file, and a name bound to two different modules is refused (two type-only imports are let through; they are erased at build).
 - **A node runs where it is connected**: the generated code runs a node that a container's chain stops at (a join, or a node after a fan-out) after the outermost container. So a node reached from inside a loop's body, or one that not every way through that container reaches, is refused: a branch with no else path counts the run no path matches, and a try/catch counts its catch path. A save answers `400 Invalid IR`, Check lists it on the node and a deploy answers `400`, with `"<node>" is connected inside "<container>" (after "<previous>"), but would run after it instead. Connect it to one node inside "<container>", or to the "then" connection of the container whose paths it joins.` The join of a top-level Parallel's or try/catch's paths, a node after the merge of a branch with an else path, and a path joining its container's `then` node are fine.
-- **Containers nest at most 50 deep**: a branch, loop, parallel, try/catch or wait inside 50 others is refused, as the code generator recurses once per level. `POST /versions` and a revert answer `400 Invalid IR` with the message below; Check lists it on that container and a deploy answers `400` with `"<container>" sits inside 50 other containers, the most there can be. Flatten them, or move the inner part into a sub-workflow.`
-- **At most 2,000 repeated nodes**: when a branch's paths (or a wait's) rejoin, the nodes after the rejoin are written into every path, so rejoins in a row double the code each time. A path that leads straight into the rejoin counts, and so do a wait's two selectors naming one node. Past 2,000 extra copies, `POST /versions` and a revert answer `400 Invalid IR`, Check lists it on the last branch, and a deploy answers `400`/`422` with `Too many paths rejoin one after another…`.
+- **Containers nest at most 50 deep**: a branch, loop, parallel, try/catch or wait inside 50 others is refused, as the code generator recurses once per level. The nodes after a branch's or wait's paths rejoin run inside it, so each rejoin in a row counts as a level. `POST /versions` and a revert answer `400 Invalid IR` with the message below; Check lists it on that container and a deploy answers `400` with `"<container>" sits inside 50 other containers (each place paths rejoin before it counts as one), the most there can be. Flatten them, or move the inner part into a sub-workflow.`
+- **Rejoining paths are written once**: when a branch's paths (or a wait's) rejoin, or a wait's two selectors name one node, the nodes from there on are one function each path calls, so rejoins in a row do not grow the code. A node another path also leads to (an outer branch's arm, or the branch's `then` when a run can skip its arms) is no rejoin of these paths: it runs after the outer container, and is accepted only when every path through that container reaches it. A node where every way through a block meets (a branch, a wait, a try/catch's try and catch, a parallel's paths) runs right after that block, in the arm or loop body the block sits in.
 - `event.payload` is the request body and `ctx.attempt` the attempt number. There is no `step`.
 
 ### The HTTP entry: `handlers/fetch.ts`
@@ -1264,11 +1380,15 @@ With `baseGraphHash`, the save only goes through while the latest version's `gra
 
 A document's `runtime.files` seeds the project-file table only on a workflow's first version and only while the table is empty (an import); every path it would create is held to the path, handler and manifest rules a `PUT /files` write meets, so a generated path, one under `steps/`, a handler look-alike (`handlers/Fetch.ts`) or an invalid `package.json` answers `422` `{ error: "Invalid project file path", details: [{ path, message }] }` (or `400` where the IR schema catches it first) and nothing is saved. Inline `runtime.triggerCode` / `runtime.dependencies` are honoured on a workflow's first version and, after that, only while the latest stored version itself carries that setting (see [Project files](#project-files)); the same holds for a `runtime.files` snapshot. A field the latest stored version does not carry — one it dropped when the file that owns it was created, one deleted since, or one the workflow never had — is ignored, and a document that differs from the current version only by such a field is an unchanged save (`200`, nothing written). To add trigger code, a dependency or a file to an existing workflow, write `handlers/…`, `package.json` or the file with `PUT /files`.
 
+The document's `kind` must be the workflow's: a `"script"` document on a workflow, or a `"workflow"` document on a function, answers `400` with `{ "error": "Invalid IR", "details": [{ "path": "kind", "message": "This is a function: kind is set when a workflow or function is created and cannot change" }] }` and writes nothing.
+
 How big a workflow or function may be is checked first:
 
 - **At most 300 nodes and 1,000 connections**, whatever the node limit: past either, `400 Invalid IR` with `details: [{ "path": "nodes", "message": "A workflow can have at most 300 nodes; this one has 301. Move part of it into a sub-workflow." }]` (or `"path": "edges"` and `…at most 1,000 connections…`). Branch conditions are capped at 1,000 across the document too (`…at most 1,000 branch conditions…`). Check and a deploy refuse the same. These ceilings are fixed.
 - **The node limit**: each organization's own, at or under the ceiling: 100 unless the install sets `WORKFLOW_NODE_LIMIT` or an instance owner sets one in Instance settings (50 to 300). Over it, `422 { "error": "Too many nodes", "details": [{ "path": "nodes", "message": "This workflow has 101 nodes, and the limit is 100. Remove 1 node, or move part of it into a sub-workflow." }] }`. A workflow already over a limit lowered since still saves while it has no more nodes than its latest version, and keeps deploying.
-- **Nesting and rejoins**: containers nested more than 50 deep, or branches rejoining so often in a row that more than 2,000 extra node copies would be written, are `400 Invalid IR` with the messages in [A step is a module](#a-step-is-a-module).
+- **Nesting**: containers nested more than 50 deep (each rejoin in a row counts as a level) are `400 Invalid IR` with the message in [A step is a module](#a-step-is-a-module).
+- **Names inline steps declare**: at most 500 at one inline step's top level (`details: [{ "path": "nodes.<id>.data.code", "nodeId": "<id>", "message": "Inline step \"<name>\" declares 501 names at its top level, more than the 500 an inline step may. Turn off “Inline, no step” to make it a step of its own, whose names stay its own." }]`), and 5,000 across a workflow's inline steps (`"path": ""`, `This workflow's inline steps declare 5001 names at their top level, more than the 5000 a workflow may. …`). Both are `400 Invalid IR` on save, and Check and a deploy refuse the same.
+- **Generated code**: generation stops once one node's code (what runs inside it included) passes 5 MB, or the code written passes 25 MB in all: deep nesting writes its children again at every level, and each template node writes its own module with the template's whole body. Check, a deploy and a test start answer `422` with `Bundle validation failed: This workflow generates too much code (over 5 MB for one node, or 25 MB in all). Move part of it into a module step or a sub-workflow.`, the same line as a diagnostic.
 
 A Trigger node must start runs some way: with HTTP off and no schedules the save is `400` (`details[0].path` is `trigger`). A workflow that needs neither drops the node.
 
@@ -1277,7 +1397,8 @@ What the generated code could not run as drawn is refused on save as well as on 
 Cloudflare's rules of Workflows are checked on save, and again on deploy and test start. Each refusal is `400 Invalid IR`, with the node's id in `details[].nodeId` and the field in `details[].path`:
 
 - **A condition or a loop's collection may not change when the run is replayed.** A branch condition (`nodes.<id>.data.branches.<i>.condition`), a while loop's condition or a loop's collection (`nodes.<id>.data.condition`, `nodes.<id>.data.collection`) and a Break's condition that calls `Date.now()`, `new Date()` (no argument), `Math.random()` or `crypto.randomUUID()` is refused with `<name>: the condition uses Date.now(), which changes when the run is replayed. Compute it in a step first and use its result.` `new Date(inputs.date)` reads its argument and is allowed, and the calls are not looked for inside strings or comments.
-- **A step's timeout is 30 minutes or less.** `config.timeout`, and the `data.timeout` a Step, a durable HTTP request and a Call Function read when the node has no `config`, are refused over 30 minutes with `<name>: the step timeout is over 30 minutes. To wait longer, use Wait for Event, or check in a loop with a Sleep.`, and when they can't be read (a number is milliseconds; text is like `30 seconds`, `5 minutes`) with `<name>: the step timeout can't be read: write it like 30 seconds.` A Sleep, a Wait for Event's timeout and a Call Workflow's wait for its child are not capped. A custom node definition's `runtime.defaultTimeout` follows the same rule.
+- **A step's timeout is 30 minutes or less.** `config.timeout`, and the `data.timeout` a Step, a durable HTTP request and a Call Function read when the node has no `config`, are refused over 30 minutes with `<name>: the step timeout is over 30 minutes. To wait longer, use Wait for Event, or check in a loop with a Sleep.` A Sleep, a Wait for Event's timeout and a Call Workflow's wait for its child are not capped. A custom node definition's `runtime.defaultTimeout` follows the same rule.
+- **Every duration is written the way the canvas writes it**: a whole number, a space and `second`, `minute`, `hour` or `day` in lower case, with or without an `s` (`30 seconds`, `1 minute`), or a whole number of milliseconds. That covers a workflow step's `timeout` and `retryDelay` (`data.timeout`, `data.retryDelay`, `config.timeout`, `config.retries.delay`), a Sleep's `duration`, a Wait for Event's `timeout` and a Call Workflow's `timeout` while it waits. Anything else (`5 min`, `30s`, `10 Minutes`, an expression) is refused with `<name>: the step timeout can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds.` (`the retry delay` for a delay; `Sleep "<name>": Duration …`, `Wait for Event "<name>": Timeout …` and `Call Workflow "<name>": Give up after …` for the others, each also refused over 365 days). A custom node's fields marked `format: "duration"` follow the same rule on Check, deploy and test start (`<name>: <field label> can’t be read: …`). A Function's step settings are read by its own runtime and are not held to it.
 - **Race was removed.** A stored `race` node is refused with ``<name>: Race was removed: put the arms' work in one step and use `Promise.race` in its code.``
 
 A save that changes how runs start says so in `triggerNotices`, a list beside the version (absent when there is nothing to say). The dashboard asks about the same things before it saves:
@@ -1308,6 +1429,10 @@ Snapshot the live project files into the current version, under the same rule as
 Lock or unlock a version. Locked versions cannot be deployed or deleted, and a locked version
 live on an account can't be replaced there.
 
+Only a person signed in to the dashboard can unlock: `{ "locked": false }` from an API key or
+an agent app answers `403` `{ "error": "Only a person can unlock a version. Unlock it in the dashboard." }`.
+Keys can still lock.
+
 **Permission:** `workflows:write`
 
 | Param        | In   | Required | Description |
@@ -1329,7 +1454,7 @@ A version that is not this workflow's answers `404`.
 
 Revert to a previous version. Creates a new version with the target version's IR and sets it as the current version.
 
-A revert is judged as a save of that IR: past the size ceilings it answers `400 Invalid IR`, and with more nodes than both the node limit and the current latest version `422 Too many nodes`, with the same `details` as [`POST /versions`](#post-workflowsworkflowidversions). Nothing is written then.
+A revert is judged as a save of that IR: a version whose document is of the other kind (stored before kinds were locked) answers `400 Invalid IR` on `kind`; past the size ceilings it answers `400 Invalid IR`, and with more nodes than both the node limit and the current latest version `422 Too many nodes`, with the same `details` as [`POST /versions`](#post-workflowsworkflowidversions). Nothing is written then.
 
 **Permission:** `workflows:write`
 
@@ -1696,7 +1821,13 @@ starts is given (at most 100 KB). Expressions are Cloudflare's five fields:
 weekdays are `1` (Sunday) to `7` or names (`MON-FRI`), with `L`, `W` and `#`
 as Cron Triggers read them. On the two days a year a timezone's clock changes
 a schedule still fires once: a time the clock jumps over fires at the jump,
-and a time that comes round twice fires the first time. Without a
+and a time that comes round twice fires the first time. A schedule in UTC is
+its own Cron Trigger; one in another timezone deploys the UTC triggers its
+times can fall on (`0 9 * * *` in America/New_York is `0 13,14 * * *`), and
+the Worker checks its own clock when they fire. The schedules outside UTC add
+at most one trigger between them: when theirs would add more, they share one
+made of all their times. The triggers follow the zone's rules at deploy; a
+later rule change needs a redeploy (the Worker logs an error until then). Without a
 `handlers/scheduled.ts` a schedule starts the workflow with its `params` as
 the payload, or calls the function with them as the JSON body; with one, the
 module is handed `{ cron, scheduledTime, params }` of the schedule that is
@@ -2720,8 +2851,33 @@ here is recorded as one of the function's runs (`runId` in the answer):
 or `{"name":"CallFailed",…}` when no answer came), with `responseStatus`,
 `durationMs`, the body sent as its payload (`GET …/runs/:runId/params`) and the
 answer (first 64 KB) as its `output`. A failed call tells the function's watchers,
-as a failed run does. Requests sent straight to the function's URL don't pass
-through AwaitStep and aren't recorded.
+as a failed run does.
+
+A call made here or through `POST /run/:workflowId` is recorded by AwaitStep,
+with what came back or that nothing did. Every other run is recorded by the
+deployed function itself, which reports each one to AwaitStep after it has
+answered: a run started by a schedule, by a request to the function's own URL
+or by another workflow or function appears under its runs with `trigger`
+`schedule`, `direct` or `workflow`. Such a run is listed from the moment its
+report arrives (`createdAt`). Its `durationMs` is the time the function spent
+waiting on other services, by its own clock; a run that waited on none has
+`null`, because that clock stands still while code runs. One that threw or answered
+5xx tells the function's watchers, and so does any failed scheduled run; a 4xx
+to a request from outside is recorded as `errored` and tells no one. A request
+the Trigger node turns away runs nothing and is not recorded: one to any path
+but the root of the function's URL (`404`, as a browser's request for
+`/favicon.ico` is), one with another method (`405`), or any at all while HTTP
+is off. A request
+with no body keeps its query string as the run's payload. The run keeps what
+the request sent (its body, or that query string) and what the function
+answered, whoever the caller was, for as long as runs are kept: anyone who can
+read the function's runs can read them, so a function that takes secrets or
+personal data in its URL or body stores them here. Not recorded: a run
+the platform stopped before it could report (CPU or memory), a WebSocket
+upgrade, a queue's delivery, and anything past 120 such runs a minute for one
+function on one account. A function deployed before it reported its own runs
+records only calls made through AwaitStep until it is deployed again, and so
+does one deployed while AwaitStep's address (`RUN_REPORT_URL`) is a local one.
 
 The function is called at the URL its deployment has: a custom domain, else a
 route's URL, else its `https://<name>.workers.dev` address. A deployment with
@@ -2804,7 +2960,13 @@ taken down anyway, answered `200` `{ "success": true, "left": true }` and audite
 left on the account, to delete in Cloudflare. `forget` is for project admins signed in to the dashboard:
 anyone else, and every API key, is answered `403`.
 
-Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it before taking it down." }`
+When the account's saved credentials can't be read (saved under another encryption key), Cloudflare is
+never asked: the answer is `422` `{ "success": false, "error": "This account’s saved credentials can’t be
+read. Add its token again, or remove the deployment here." }`, and `forget` records it as above, audited
+with "Its saved credentials couldn’t be read". A take down whose call to Cloudflare fails outright answers
+`500` `{ "success": false, "error": "The take down failed unexpectedly. Try again." }`.
+
+Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it in the dashboard before taking it down." }`
 when the version live on that connection is locked, before the worker is touched. Other
 connections are unaffected. The refusal is recorded in the audit log as `workflow.takedown.blocked`.
 
@@ -3293,20 +3455,45 @@ accepted, unless the connection was written while the token was being checked
 (a reconnect, say): `409` "Something changed meanwhile. Reload and try again",
 and nothing changed.
 
+When the stored credentials can't be read (saved under another encryption
+key), a new token comes with its account: `{ "credentials": { "apiToken": "…",
+"accountId": "…" } }`. A token alone answers `400` `{ "error": "This account’s
+saved credentials can’t be read. Enter its account ID with the new token.",
+"field": "accountId" }`. While something is still deployed with it, the account
+ID is checked against the one kept beside the credentials (or its last
+characters): another answers `409` as above, and when nothing says which
+account it was, any answers `409` ("… its saved account can’t be read, so a new
+account ID can’t be checked against it."). `PATCH
+/projects/:id/connections/:connectionId` answers the same way.
+
 ### `DELETE /connections/:id`
 
 Delete a connection. Deployments and runs made with it keep their history.
 Refused with `409` and nothing deleted while a workflow or function is still
 deployed with it ("3 workflows or functions on this account are still
-deployed. Take them down first, …"): its credentials are the only way to take
-those Workers down. A Cloudflare sign-in is withdrawn only once the
+deployed (Billing, Leads, Sync), or delete the account anyway and remove their
+workers in Cloudflare."), naming up to three to a person (an API key is told how many): its credentials are the only way
+to take those Workers down. A Cloudflare sign-in is withdrawn only once the
 connection is deleted.
+
+`?leaveRunning=true` deletes it anyway: in one unit its live deployments
+are recorded as taken down (by the person who asked) and the connection is
+deleted, leaving their Workers on the account to delete in Cloudflare. Audited
+as `connection.delete` with "Left … on the account", and in each workflow's
+project as `workflow.takedown.forgotten` ("Its account was deleted"). Still refused with `409`
+while a deploy is on its way there ("A deploy to this account is still on its
+way…") or a locked version is live on the account ("A locked version is live on
+this account. Unlock it before deleting the account anyway."). It is for people
+signed in to the dashboard: an API key is answered `403`, and its `409` doesn't
+offer it. A refusal that a person can override carries `"field":
+"leaveRunning"`.
 
 **Permission:** `connections:delete` — organization owners and admins
 
-| Param | In   | Required | Description   |
-| ----- | ---- | -------- | ------------- |
-| `id`  | path | yes      | Connection ID |
+| Param          | In    | Required | Description                                                          |
+| -------------- | ----- | -------- | -------------------------------------------------------------------- |
+| `id`           | path  | yes      | Connection ID                                                        |
+| `leaveRunning` | query | no       | `true`: delete even with workflows deployed (dashboard sign-in only) |
 
 ## Project connections
 
@@ -3692,6 +3879,26 @@ Get a single node definition.
 | -------- | ---- | -------- | ------------ |
 | `nodeId` | path | yes      | Node type ID |
 
+### `GET /node-catalog`
+
+One short line per node the caller may place: the same merged set as `GET
+/nodes`, without each node's settings and output schemas. Read a node in full
+with `GET /nodes/:nodeId`.
+
+**Permission:** `resources:read` (project and workspace keys: `workflows:read`)
+
+```json
+[
+  {
+    "id": "http_request",
+    "name": "HTTP Request",
+    "version": "1.0.0",
+    "category": "HTTP",
+    "description": "Make an HTTP API call. …"
+  }
+]
+```
+
 ### `GET /workflows/:workflowId/custom-nodes`
 
 The Library custom nodes this workflow can place: its workspace's and its
@@ -3759,7 +3966,9 @@ would be built now (the same version, project files, Library versions,
 variables and dependencies); otherwise it is stopped and a new one starts
 (`reused: false`, status `201`).
 
-**Permission:** `workflows:write`
+**Permission:** `workflows:run`, for an Editor or Admin of the workflow's
+workspace: a test runs the saved code with the workspace's secrets, and its
+logs show what that code prints.
 
 | Param        | In    | Required | Description                                                                                                                                                                                                                                                                                                        |
 | ------------ | ----- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -3842,6 +4051,38 @@ minute), so a run is never reaped mid-flight.
 | `sessionId`  | path  | yes      | Session ID                        |
 | `after`      | query | no       | Cursor from the last `logs` event |
 | `instanceId` | query | no       | Also stream this run's status     |
+
+### `GET /test-sessions/:sessionId/instances/:instanceId`
+
+One run of the session as JSON, for a client that can't hold the stream open:
+`{ instance, settled }`. `instance` is what the stream's `instance` event
+carries (the runner's `status`, `output` and `error`, with `steps` where the
+runner keeps them). `settled` is `true` once the status is final
+(`complete`, `errored`, `terminated`) and no step still reads as running or
+waiting. `404` for a run the session did not start. Reading writes nothing:
+it does not keep the session alive.
+
+**Permission:** `workflows:read`
+
+| Param        | In   | Required | Description               |
+| ------------ | ---- | -------- | ------------------------- |
+| `sessionId`  | path | yes      | Session ID                |
+| `instanceId` | path | yes      | The run, from the trigger |
+
+### `GET /test-sessions/:sessionId/logs`
+
+The session's logs as JSON: `{ entries, cursor }`, the entries after `after`.
+Without `after`, everything so far; read just before a trigger, its `cursor`
+is where that run's logs start; `at=end` sends only that cursor. The cursor is
+opaque. Reading writes nothing. Both reads take 120 a minute per user.
+
+**Permission:** `workflows:read`
+
+| Param       | In    | Required | Description                        |
+| ----------- | ----- | -------- | ---------------------------------- |
+| `sessionId` | path  | yes      | Session ID                         |
+| `after`     | query | no       | Cursor from the last read          |
+| `at`        | query | no       | `end`: only the cursor, no entries |
 
 ### `POST /test-sessions/:sessionId/instances/:instanceId/events`
 

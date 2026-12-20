@@ -2,6 +2,7 @@ import type { NoticesToClear } from './adapters/notice-clearing.js'
 import type { AccountPageReads } from './account-page-types.js'
 import type { ItemPageReads } from './item-page-types.js'
 import type { KeyListReads } from './key-list-types.js'
+import type { ConnectedAppReads } from './connected-app-types.js'
 import type { MemberListReads } from './member-list-types.js'
 import type { OrgHomeReads } from './org-home-types.js'
 import type { PickerReads } from './picker-types.js'
@@ -70,6 +71,8 @@ import type {
   RunStepsMark,
   RunDetail,
   CreateRunData,
+  CallReportOutcome,
+  CallReportRecord,
   RunDeliveryOutcome,
   RunDeliveryRecord,
   RunFailure,
@@ -138,6 +141,10 @@ import type {
   ApiKeyListItem,
   ResentInvitation,
   RemovedMember,
+  KeyPlace,
+  LatestGraph,
+  LiveOAuthGrant,
+  PendingOAuthGrant,
   RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
@@ -297,6 +304,7 @@ export interface ResolvedEnvVar {
 export interface DatabaseAdapter
   extends
     AccountPageReads,
+    ConnectedAppReads,
     ItemPageReads,
     KeyListReads,
     MemberListReads,
@@ -898,6 +906,10 @@ export interface DatabaseAdapter
   purgeNotifications(before: string): Promise<number>
   /** Deletes the sign-in links and other one-time proofs that ran out before `before` (ISO); how many went. */
   purgeExpiredVerifications(before: string): Promise<number>
+  /** Agent apps' tokens that ran out or were revoked before `before`, and used client assertions; how many went. */
+  purgeExpiredOAuthTokens(before: string): Promise<number>
+  /** Agent apps registered before `before` that no one approved; returns how many. */
+  purgeUnusedOAuthClients(before: string): Promise<number>
   getReleaseVisit(userId: string): Promise<ReleaseVisitRow | null>
   setReleaseVisit(userId: string, at: string, seenIds: string[]): Promise<ReleaseVisitRow>
 
@@ -907,6 +919,8 @@ export interface DatabaseAdapter
   getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null>
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>
+  /** The newest version's id, number and graph; null before the first save. */
+  getLatestGraph(workflowId: string): Promise<LatestGraph | null>
   /** A version to revert to, with the node count of the workflow's latest version. */
   getVersionForRevert(workflowId: string, id: string): Promise<VersionForRevert | null>
   /**
@@ -1063,14 +1077,16 @@ export interface DatabaseAdapter
    * Deletes one of the organization's own connections unless a workflow is
    * still deployed with it (checked in the statement), and hands back what it
    * held (credentials decrypted, to withdraw its grant). Refused: how many
-   * workflows; `missing` when no such row was there. `clearNotices` are
-   * group-key prefixes of its notifications, deleted in the same unit once
-   * the row is gone.
+   * workflows and the first few names; `missing` when no such row was there.
+   * `clearNotices` are group-key prefixes of its notifications, deleted in the
+   * same unit once the row is gone. `leaveRunning`: its live deploys are
+   * recorded as taken down in the same unit first (never while one is on its
+   * way), and `left` names the Workers left on the account.
    */
   deleteConnection(
     id: string,
     organizationId: string,
-    options?: { clearNotices?: string[] },
+    options?: { clearNotices?: string[]; leaveRunning?: { takenDownBy: string | null } },
   ): Promise<ConnectionDeleteOutcome>
   /**
    * How many workflows are still deployed with the account; null when it is gone. For saying why a write
@@ -1169,6 +1185,12 @@ export interface DatabaseAdapter
    */
   recordRunDelivery(delivery: RunDeliveryRecord): Promise<RunDeliveryOutcome>
   /**
+   * Takes a function's report of one of its own calls: recorded as a run unless one is there under that
+   * instance id, which is left as it is. Nothing is written unless the report's key is the function's own
+   * on that account and both are still the organization's.
+   */
+  recordCallReport(report: CallReportRecord): Promise<CallReportOutcome>
+  /**
    * Marks as lost the open runs nothing is heard of: those whose trackers last delivered before `before`
    * (milliseconds), and those of workflows that no tracker has delivered and that were recorded before
    * `neverBefore` (ISO). How many.
@@ -1226,12 +1248,14 @@ export interface DatabaseAdapter
   /**
    * A run as its page opens on it, with its account when that is the
    * organization's and whether it is still one of `projectId`'s; one read.
+   * `httpOff` is read only when asked for, and is false otherwise.
    */
   getRunPage(
     runId: string,
     workflowId: string,
     organizationId: string,
     projectId: string,
+    options?: { httpOff?: boolean },
   ): Promise<RunPageRow | null>
   /**
    * The payload a run was started with, and a call's body type; with an account, only a run
@@ -1524,6 +1548,30 @@ export interface DatabaseAdapter
    * one read. The addressed place is matched against the set at request time.
    */
   getApiKeyAuthByHash(keyHash: string): Promise<ApiKeyAuth | null>
+  /** An OAuth grant (an `oauth` key row) for the client its token was issued to. */
+  getApiKeyAuthByOAuthGrant(id: string, clientId: string): Promise<ApiKeyAuth | null>
+  /** The newest live grant this session approved within `withinMs`, or null. */
+  findPendingOAuthGrant(sessionId: string, withinMs: number): Promise<PendingOAuthGrant | null>
+  /** A token was issued for the grant: it no longer waits on its session. */
+  claimLiveOAuthGrant(id: string, userId: string): Promise<boolean>
+  /** The projects and workspaces among a key's scope ids that belong to its organization, by name. */
+  keyPlaces(
+    organizationId: string,
+    projectIds: string[],
+    workspaceIds: string[],
+  ): Promise<KeyPlace[]>
+  /** The newest live grant this person gave the client in the organization, or null. */
+  getLiveOAuthGrant(
+    userId: string,
+    clientId: string,
+    organizationId: string,
+  ): Promise<LiveOAuthGrant | null>
+  /** Revokes this person's other live grants to the client: a new approval replaces them. */
+  revokeOtherOAuthGrants(
+    userId: string,
+    clientId: string,
+    keepId: string,
+  ): Promise<(RevokedApiKey & { organizationId: string })[]>
   /**
    * A project's keys page: its own single-project keys and the keys reaching it
    * from elsewhere (expired bundles excluded). `fullReach` (an organization

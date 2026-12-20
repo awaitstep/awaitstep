@@ -88,7 +88,7 @@ export interface AuditFacts {
   name: string
   /** The person an access event is about. */
   person?: string
-  /** Where something moved to: a workspace or project's name. */
+  /** Where something moved to: a workspace or project's name. Of a key's revoke, the one place it was revoked in while it lives on elsewhere. */
   place?: string
   /** A role given, or the role after a change. */
   role?: string
@@ -149,6 +149,8 @@ const roleChange = (f: AuditFacts) =>
     : roleDetail(f)
 const joined = (...parts: (string | undefined)[]) =>
   parts.filter((part): part is string => Boolean(part)).join(' · ') || undefined
+// A revoke of one place's slice of a key that reaches others (`place` set).
+const onlyHere = (f: AuditFacts) => f.place && `Only in ${f.place}; it still works elsewhere`
 const versioned = (f: AuditFacts) => (f.version !== undefined ? `${f.name} v${f.version}` : f.name)
 const possessive = (person: string | undefined) => `${person ?? 'someone'}’s`
 
@@ -202,6 +204,7 @@ export const AUDIT_EVENTS = {
       joined(
         f.provider,
         f.worker ? `Left ${f.worker} on the account` : 'Its worker was left on the account',
+        f.change,
         f.reason ? `The account answered: ${f.reason}` : undefined,
       ),
   },
@@ -218,7 +221,21 @@ export const AUDIT_EVENTS = {
     action: fixed('created the API key'),
     detail: (f) => f.summary,
   },
-  'api_key.revoke': { kind: 'key', action: fixed('revoked the API key') },
+  'api_key.revoke': {
+    kind: 'key',
+    action: fixed('revoked the API key'),
+    detail: (f) => onlyHere(f),
+  },
+  'agent_app.connect': {
+    kind: 'key',
+    action: fixed('connected the agent app'),
+    detail: (f) => f.summary,
+  },
+  'agent_app.revoke': {
+    kind: 'key',
+    action: fixed('revoked the agent app'),
+    detail: (f) => joined(onlyHere(f), f.reason),
+  },
   'connection.create': {
     kind: 'key',
     action: fixed('added the connection'),
@@ -229,7 +246,12 @@ export const AUDIT_EVENTS = {
     action: fixed('changed the connection'),
     detail: (f) => f.change,
   },
-  'connection.delete': { kind: 'key', action: fixed('deleted the connection') },
+  // Deleted anyway: what still ran there was recorded as down, its workers left on the account.
+  'connection.delete': {
+    kind: 'key',
+    action: fixed('deleted the connection'),
+    detail: (f) => (f.worker ? `Left ${f.worker} on the account` : undefined),
+  },
   'project_connection.add': { kind: 'key', action: fixed('added the account') },
   'project_connection.create': {
     kind: 'key',

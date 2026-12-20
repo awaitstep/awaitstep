@@ -1,12 +1,12 @@
 import { Plus } from 'lucide-react'
 import { useEditRequest, useRequestEditAccess } from '../../data/dashboard/requests'
-import { workspacePath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
+import { withNewDialog, workspacePath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
 import type { ItemKind } from '../../types/dashboard/items'
 import { Button, buttonVariants } from '../ui/button'
 import { RequestAction } from '../ui/request-action'
 import { RolePill } from '../ui/role-pill'
 import { ShellLink } from '../ui/shell-link'
-import { ITEM_KIND_LABEL } from './item-kind'
+import { ITEM_KIND_LABEL, ITEM_KIND_PAGE } from './item-kind'
 import { NewItemDialog } from './new-item-dialog'
 import { useNewItem, type NewItem } from './use-new-item'
 
@@ -53,6 +53,23 @@ export function NewItemButton({
   )
 }
 
+interface ImportItemButtonProps {
+  /** The page that opens the import dialog on `?new=import`. */
+  pagePath: string
+}
+
+/** Import: opens the page's import dialog, which takes a workflow or a function file. */
+export function ImportItemButton({ pagePath }: ImportItemButtonProps) {
+  return (
+    <ShellLink
+      href={withNewDialog(pagePath, 'import')}
+      className={buttonVariants({ variant: 'outline', size: 'sm' })}
+    >
+      Import
+    </ShellLink>
+  )
+}
+
 interface EditAccessRequestProps {
   slugs: WorkspaceSlugs
 }
@@ -91,14 +108,10 @@ interface ItemActionsProps {
 /** The top bar of Workflows and Functions: Import + New, or a Viewer's request. */
 export function ItemActions({ slugs, kind, readOnly, loading }: ItemActionsProps) {
   if (readOnly) return <EditAccessRequest slugs={slugs} />
-  const importHref = `${workspacePath(slugs, 'workflows')}?new=import`
+  const listPath = workspacePath(slugs, ITEM_KIND_PAGE[kind])
   return (
     <>
-      {kind === 'workflow' && !loading && (
-        <ShellLink href={importHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-          Import
-        </ShellLink>
-      )}
+      {!loading && <ImportItemButton pagePath={listPath} />}
       <NewItemButton slugs={slugs} kind={kind} disabled={loading} />
     </>
   )

@@ -91,6 +91,58 @@ describe.each([
       })
     })
 
+    it('has HTTP off, for a function, only when no account’s live version answers a request', async () => {
+      await h.db
+        .update(h.schema.workflows)
+        .set({ kind: 'script' })
+        .where(eq(h.schema.workflows.id, 'wf-enrich'))
+      const ir = (trigger: unknown) =>
+        h.db
+          .update(h.schema.workflowVersions)
+          .set({ ir: JSON.stringify({ trigger }) })
+          .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
+      await ir({ inputs: [], http: { method: 'POST' } })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+      await ir({ inputs: [], schedules: [{ cron: '0 9 * * *' }] })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(true)
+      // A trigger of an older shape is no Trigger node: that version is called as one with none.
+      await ir({ type: 'http' })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+      await ir({ inputs: [], schedules: [{ cron: '0 9 * * *' }] })
+      // A second account runs v1, which has no Trigger node: that one answers.
+      await account('c-two', 'Second')
+      await deploy({ id: 'd-two', connectionId: 'c-two' })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+      // A graph nested deeper than SQLite reads is no Trigger node, and the head still answers.
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ ir: `{"trigger":{"schedules":[],"deep":${'['.repeat(1100)}${']'.repeat(1100)}}}` })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+      await h.db.update(h.schema.deployments).set({ connectionId: null })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
+    })
+
+    it('has no URL, for a function, only when no account it is live on has one to call it at', async () => {
+      await h.db
+        .update(h.schema.workflows)
+        .set({ kind: 'script' })
+        .where(eq(h.schema.workflows.id, 'wf-enrich'))
+      await h.db.update(h.schema.deployments).set({ serviceUrl: null })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.noUrl).toBe(true)
+      // A second account answers at its workers.dev address: it can be called there.
+      await account('c-two', 'Second')
+      await deploy({ id: 'd-two', connectionId: 'c-two', serviceUrl: 'https://w.acme.workers.dev' })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.noUrl).toBe(false)
+      // A workflow is started without its URL: it never says so.
+      await h.db
+        .update(h.schema.workflows)
+        .set({ kind: 'workflow' })
+        .where(eq(h.schema.workflows.id, 'wf-enrich'))
+      await h.db.update(h.schema.deployments).set({ serviceUrl: null })
+      expect((await h.adapter.getItemHead('wf-enrich'))?.noUrl).toBeUndefined()
+    })
+
     it('is blocked only when every account runs a locked version', async () => {
       await lock('v-enrich-2')
       expect(await h.adapter.getItemHead('wf-enrich')).toMatchObject({

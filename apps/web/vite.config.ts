@@ -47,6 +47,19 @@ export default defineConfig({
     port: 3000,
     allowedHosts: appHosts,
     proxy: {
+      // OAuth discovery for agent apps (MCP) lives at the origin's root.
+      '/.well-known/oauth-': {
+        target: process.env.API_PROXY_TARGET ?? nodeApiBase(process.env),
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq, req) => {
+            if (!req.headers['x-forwarded-host'] && req.headers.host) {
+              proxyReq.setHeader('x-forwarded-host', req.headers.host)
+              proxyReq.setHeader('x-forwarded-proto', 'http')
+            }
+          })
+        },
+      },
       '/api/': {
         // Override when the API dev server runs on a non-default port.
         // API_URL (the SSR fetch target) doubles as a fallback since both

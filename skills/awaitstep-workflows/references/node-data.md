@@ -87,9 +87,9 @@ after the text has been parsed: when later nodes need fields, make the call in a
 
 ### `sleep`
 
-`data.duration` — a whole number and one unit of `second(s)`, `minute(s)`,
-`hour(s)` or `day(s)`, e.g. `"10 seconds"`, `"2 days"`; up to 365 days. `"1 week"`
-reads as zero and is refused. No output.
+`data.duration` — a whole number, a space and one lower-case unit of `second(s)`, `minute(s)`,
+`hour(s)` or `day(s)`, e.g. `"10 seconds"`, `"2 days"`, or a whole number of milliseconds; up to 365 days. Fixed: a `{{…}}` expression,
+`"1 week"` or any other text is refused by a save. No output.
 Refused in a Function.
 
 ### `sleep_until`
@@ -123,6 +123,8 @@ refused on save. No output. Refused in a Function.
   the canvas writes — a plain condition.
 - A shared next node that every arm reaches is the join; codegen runs it inside
   each arm. An optional `then` edge is the block's way on when there is no join.
+  A field at or after the join may read only what every arm has: a step or a
+  name only one arm gives is refused there (`references/expressions.md`, Scope).
 
 No output.
 
@@ -318,7 +320,13 @@ checked. Keys must be input names (letters, digits, `_`, `$`).
 With the default
 `waitForCompletion: true` the node's value is the child's **output**; with
 `waitForCompletion: false` (or always in a Function) it is the instance handle
-`{ instanceId }`. Set `export: true` (optionally `exportAs`) to return the
+`{ instanceId }`. While waiting, the run checks the child's status and sleeps in
+between, 5 seconds at first and twice as long each time, up to 5 minutes (longer
+for a very long `timeout`, so a wait makes about 500 checks at most). It fails
+when the child fails, or with `Gave up after <timeout>: the workflow it called is
+still running` once `timeout` (`"5 minutes"` when left out, at most 365 days) has passed. A Function
+never waits: it ignores `waitForCompletion` and `timeout`, and the canvas hides
+them there. Set `export: true` (optionally `exportAs`) to return the
 handle from a Function; it defaults to exported there.
 
 **A workflow has no output unless a step returns one.** A workflow's

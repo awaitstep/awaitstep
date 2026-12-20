@@ -11,10 +11,15 @@ canvas resolves it at code-generation time.
 {{nodeId.arrayField[0].name}}
 {{nodeId.headers["content-type"]}}
 {{nodeId.property ?? "fallback"}}
+{{inputs.name}}
+{{inputs.name.nested.property}}
 ```
 
 - `nodeId` is the **node id** (or its generated variable name; the validator
   accepts either, the id is stable).
+- `inputs.name` is a value by its **name** where the node runs (see Scope).
+  It is the only way a field reads what an inline step declares: an inline
+  step has no value of its own, so `{{inline_step.message}}` reads nothing.
 - The path is property access, `[n]` for an array index, `["key"]` for a key
   that is not an identifier.
 - `?? literal` supplies a default when the value is `null` or `undefined`;
@@ -43,10 +48,31 @@ and `crypto.randomUUID()` are refused in them; compute those in a step.
 
 ## Scope
 
-- A node may name any node that runs **before** it. A later node, a missing node,
-  or the node itself is an error, but **the API save does not check it**: a
-  `POST /versions` with one succeeds. `source/check` reports it, and deploys and
-  test runs refuse it. Run the check after every save.
+- A node may name a node whose value is **in scope where it runs**: one that
+  ran before it in the same block or in a block around it, and that holds a
+  value (a step with a `return`; never a sleep, a branch or an inline step).
+  The generated code writes the name as a variable, so scope is the code's:
+  - a node inside a branch arm, a loop body, a try/catch path or a parallel
+    branch is out of reach once that block has ended, and from a sibling arm;
+  - a node after the join of a branch or a wait runs at the end of every arm,
+    so it may read only what **every** arm into the join has. To use a value
+    one arm makes, read it inside that arm, or declare it before the branch in
+    an inline step (`let message = "none"`) and assign it in the arm.
+  - in a Function the same holds for a returned value: it is read only where
+    it is set, though the code declares it at the top so it can be returned.
+    A later node, a missing node, the node itself or one out of scope is an
+    error, but **the API save does not check it**: a `POST /versions` with one
+    succeeds. `source/check` reports it, and deploys and test runs refuse it.
+    Run the check after every save.
+- `{{inputs.name}}` reads a value by the name it has where the node runs: an
+  earlier node's variable name, a name an earlier **inline** step declares at
+  its top level (`const message = …` → `{{inputs.message}}`), or what the
+  node's container binds (`{{inputs.<itemVar>}}` and `{{inputs.index}}` in a
+  loop body, `{{inputs.error}}` on a catch path). It is the same value a step's
+  code reads as `inputs.name`. Only a name that holds a value counts: not a
+  step with no `return`, and not an inline step's own name. The same scope
+  holds: a name nothing before the node gives, or one only some arms into a
+  join set, is an error.
 - `event`, `env` and `trigger` are always in scope. `event.payload` is the
   trigger body. The reliable way to pass trigger data downstream is a step that
   returns the fields you need, then reference that step.

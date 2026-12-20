@@ -10,6 +10,7 @@ import {
 } from '@awaitstep/codegen'
 import type { DeployedConnection, WorkflowRun, WorkflowScope } from '@awaitstep/db'
 import { inputSourceOf, validateInputs, type WorkflowTrigger } from '@awaitstep/ir'
+import { CALL_TICKET_HEADER } from '@awaitstep/sdk'
 import { NOT_JSON, triggerRequestOf } from './trigger-request.js'
 import { resolveProvider } from './provider-resolver.js'
 import { deployedSettings } from './stored-deploy-config.js'
@@ -28,6 +29,7 @@ import {
 } from './run-record.js'
 import { startThroughUrl } from './run-through-url.js'
 import { withQuery } from './run-request.js'
+import { signCallTicket } from './call-ticket.js'
 
 export {
   MAX_RUN_PAYLOAD_BYTES,
@@ -277,6 +279,11 @@ function eventFailure(provider: string, err: unknown): string {
  * the function's watchers. The provider decides which URLs it will call from
  * the server. `readBody` runs alongside the account read; null from it means
  * the call to repeat isn't there.
+ *
+ * A deployed function reports the calls that reach it to the app, which
+ * records them. This one is recorded here, with what came back or that
+ * nothing did, so it carries a ticket: the function hands it back with its
+ * report, and the app then keeps no second run of the same call.
  */
 export async function callFunctionRun(
   deps: RunStartDeps,
@@ -329,6 +336,11 @@ export async function callFunctionRun(
   const shaped = triggerRequestOf(trigger?.http?.method ?? 'POST', { params, body })
   // Inputs a GET or DELETE can't carry in its query string break its rules: 422.
   if (!shaped.ok) return { ok: false, status: 422, error: shaped.error }
+  // No ticket where no function is given anywhere to report: there is no report for it to come back with.
+  const ticket =
+    deps.runReports && !deps.runReports.unreachable
+      ? await signCallTicket(deps.runReports.secret, { workflowId: workflow.id, at: Date.now() })
+      : null
   const startedAt = Date.now()
   const result = await adapter.callFunction(
     {
@@ -336,6 +348,7 @@ export async function callFunctionRun(
       body: shaped.body ?? '',
       method: shaped.method,
       ...(contentType && { contentType }),
+      ...(ticket && { headers: { [CALL_TICKET_HEADER]: ticket } }),
     },
     deps.publicFetch,
   )

@@ -1,5 +1,6 @@
 import { aliasedTable, and, asc, desc, eq, ne, sql, type SQL } from 'drizzle-orm'
 import type {
+  ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
   MoveOrgRow,
@@ -102,6 +103,31 @@ export class PickersAdapter {
       .where(this.openProjects(p, organizationId, viewerId))
       .orderBy(desc(p.createdAt), desc(p.id))
     return rows.map((row: InvitePlaceRow & { workspaces: unknown }) => ({
+      ...row,
+      workspaces: readJsonArray(row.workspaces),
+    }))
+  }
+
+  async consentPlaces(organizationId: string, viewerId: string): Promise<ConsentPlaceRow[]> {
+    const p = aliasedTable(this.t.projects, 'pkp')
+    const roles = this.fields.roles
+    const rows = await this.db
+      .select({
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        projectGrant: roles.projectGrantOf(viewerId, p.id),
+        workspaces: this.workspacesOf(p, viewerId, (w) => ({
+          id: w.id,
+          name: w.name,
+          slug: w.slug,
+          workspaceGrant: roles.workspaceGrantOf(viewerId, w.id),
+        })),
+      })
+      .from(p)
+      .where(this.openProjects(p, organizationId, viewerId))
+      .orderBy(asc(p.name), asc(p.id))
+    return rows.map((row: ConsentPlaceRow & { workspaces: unknown }) => ({
       ...row,
       workspaces: readJsonArray(row.workspaces),
     }))

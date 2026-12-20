@@ -8,6 +8,7 @@ export type {
   AccountExport,
   AccountProviders,
   AccountSession,
+  ConnectedApp,
   SessionDevice,
   SignInMethod,
   SignInProvider,

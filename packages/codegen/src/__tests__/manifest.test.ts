@@ -68,6 +68,11 @@ describe('resolveStepNode', () => {
     expect(resolveStepNode(named, 'Child run (sub-1)--create-1')).toBe('sub-1')
     expect(stepLabelBase('Send email (k3-9)-1')).toBe('k3-9')
     expect(stepLabelBase('Child run (sub-1)--await')).toBe('sub-1')
+    // A wait for the child is several steps and sleeps, each with its part after the label.
+    expect(resolveStepNode(named, 'Child run (sub-1)--await [check 12]-1')).toBe('sub-1')
+    expect(resolveStepNode(named, 'Child run (sub-1)--await [3] [wait 2]')).toBe('sub-1')
+    expect(stepLabelBase('Child run (sub-1)--await [failed]')).toBe('sub-1')
+    expect(stepLabelBase('sub-1--await [4] [check 1]-1')).toBe('sub-1')
   })
 
   it('returns undefined for labels the manifest cannot claim', () => {

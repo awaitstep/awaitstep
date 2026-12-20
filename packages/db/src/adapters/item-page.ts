@@ -46,6 +46,7 @@ import {
   type ItemPageTables,
 } from './item-reads.js'
 import { stillDeployed } from './still-deployed.js'
+import { triggerHttpOff } from './live-deployment.js'
 import { libraryUpdatesOf, tookPercentile } from './workflow-fields.js'
 import {
   callersOf,
@@ -62,8 +63,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const RECENT_RUNS = 6
 
 const LIVE_LOCKED = sql`(${LIVE.locked} = 1)`
-/** How many accounts run a version that isn't locked. */
-const UNLOCKED = sql<number>`(select count(*) ${FROM_LIVE} where not ${LIVE_LOCKED})`
+/** A locked version is live on the account, through this connection or another to it: refused there. */
+const LIVE_HELD = sql`(${LIVE.held} = 1)`
+/** How many accounts a deploy can still go out to: none holds a locked version live. */
+const UNLOCKED = sql<number>`(select count(*) ${FROM_LIVE} where not ${LIVE_HELD})`
 
 /**
  * A workflow's or function's own page: one statement per section, each
@@ -100,6 +103,13 @@ export class ItemPageAdapter extends ItemReads {
         deployCount: this.countOf(this.t.deployments, wf),
         live: sql`(select ${newest} ${FROM_LIVE} order by ${NEWEST_LIVE} limit 1)`,
         unlocked: UNLOCKED.mapWith(Number),
+        // A function's only: a workflow is started without its URL, so its head never asks.
+        answering:
+          sql<number>`case when ${wf.kind} = 'script' then ${this.answering()} end`.mapWith(Number),
+        reachable:
+          sql<number>`case when ${wf.kind} = 'script' then (select count(*) ${FROM_LIVE} where ${LIVE.serviceUrl} is not null) end`.mapWith(
+            Number,
+          ),
         stamp: this.headStamp(wf),
       })
       .from(wf)
@@ -108,9 +118,28 @@ export class ItemPageAdapter extends ItemReads {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { unlocked, live: found, ...head } = row
+    const { unlocked, answering, reachable, live: found, ...head } = row
     const live = readJsonObject<ItemHeadRow['live']>(found)
-    return { ...head, live, deployBlocked: live !== null && unlocked === 0 }
+    return {
+      ...head,
+      live,
+      deployBlocked: live !== null && unlocked === 0,
+      // A function is called at its URL: an account with no workers.dev address and no route has none.
+      ...(head.kind === 'script' && {
+        httpOff: live !== null && answering === 0,
+        noUrl: live !== null && reachable === 0,
+      }),
+    }
+  }
+
+  /**
+   * How many accounts run a version that answers a request: one with no Trigger node, or one whose
+   * Trigger node has HTTP on. A version that is gone counts, as a call to it is still tried.
+   */
+  private answering(): SQL<number> {
+    const v = aliasedTable(this.t.workflowVersions, 'ihv')
+    const off = triggerHttpOff(this.dialect, v)
+    return sql<number>`(select count(*) ${FROM_LIVE} left join ${aliasedFrom(v)} on ${v.id} = ${LIVE.versionId} where (${off}) is not true)`
   }
 
   /** The Overview's band and Recent runs. */
@@ -300,7 +329,7 @@ export class ItemPageAdapter extends ItemReads {
     const u = aliasedTable(this.t.user, 'idu')
     const lu = aliasedTable(this.t.user, 'idlu')
     const where = and(sql`${d.workflowId} = ${wf.id}`, afterCursor(d, pagination?.cursor))
-    const inner = sql`select ${d.id} as id, ${staleView(d).status} as status, ${d.versionId} as version_id, ${versionOf(d, v)} as version, ${d.connectionId} as connection_id, ${c.name} as account, ${isoText(this.dialect, d.createdAt)} as at, ${u.name} as by_name, ${this.flag(isLive(d))} as live, ${this.flag(this.offered(c, p))} as offered, ${this.flag(lockedIs(v))} as locked, ${this.flag(sql`exists (select 1 ${FROM_LIVE} where ${LIVE.accountId} = ${d.connectionId} and ${LIVE_LOCKED})`)} as account_locked from ${aliasedFrom(d)} left join ${aliasedFrom(c)} on ${c.id} = ${d.connectionId} and ${c.organizationId} = ${p.organizationId} left join ${aliasedFrom(v)} on ${v.id} = ${d.versionId} left join ${aliasedFrom(u)} on ${u.id} = ${d.createdBy} where ${where} order by ${d.createdAt} desc, ${d.id} desc limit ${limit + 1}`
+    const inner = sql`select ${d.id} as id, ${staleView(d).status} as status, ${d.versionId} as version_id, ${versionOf(d, v)} as version, ${d.connectionId} as connection_id, ${c.name} as account, ${isoText(this.dialect, d.createdAt)} as at, ${u.name} as by_name, ${this.flag(isLive(d))} as live, ${this.flag(this.offered(c, p))} as offered, ${this.flag(lockedIs(v))} as locked, ${this.flag(sql`exists (select 1 ${FROM_LIVE} where ${LIVE.accountId} = ${d.connectionId} and ${LIVE_HELD})`)} as account_locked from ${aliasedFrom(d)} left join ${aliasedFrom(c)} on ${c.id} = ${d.connectionId} and ${c.organizationId} = ${p.organizationId} left join ${aliasedFrom(v)} on ${v.id} = ${d.versionId} left join ${aliasedFrom(u)} on ${u.id} = ${d.createdBy} where ${where} order by ${d.createdAt} desc, ${d.id} desc limit ${limit + 1}`
     // sqlite forgets a nested value is JSON on its way out of a subquery.
     const bool = (column: SQL) => (this.dialect === 'pg' ? column : sql`json(${column})`)
     const list = jsonArrayOf(
@@ -391,7 +420,8 @@ export class ItemPageAdapter extends ItemReads {
         versionId: LIVE.versionId,
         version: LIVE.version,
         deployedAt: isoText(this.dialect, LIVE.createdAt),
-        locked: this.flag(LIVE_LOCKED),
+        // Take down is refused there.
+        locked: this.flag(LIVE_HELD),
       },
       NEWEST_LIVE,
     )
@@ -424,7 +454,8 @@ export class ItemPageAdapter extends ItemReads {
       .select({
         versions: this.countOf(this.t.workflowVersions, wf),
         runs: this.countOf(this.t.workflowRuns, wf),
-        lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED})`,
+        // The rows whose own version is the locked one holding the account: the versions to unlock.
+        lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED} and ${LIVE_HELD})`,
         deployed: stillDeployed(this.t, { workflowId }),
         calledByCount: fieldOf(calledBy.count),
         calledByFirst: fieldOf(calledBy.first),

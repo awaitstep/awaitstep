@@ -55,6 +55,10 @@ export interface RunPageRun extends RunPageRecord {
   isCall: boolean
   /** A call's HTTP status, null when no answer came; a run has none. */
   responseStatus?: number | null
+  /** A function's call: its account's live version has HTTP off on its Trigger node, so it can't be called again. */
+  httpOff?: boolean
+  /** A function's call: its account's live deploy has no URL to call it at (no workers.dev, no route). */
+  noUrl?: boolean
   /** The account it went out on, while the organization still has it; `suffix` while the project still uses it. */
   account: { name: string; suffix: string | null } | null
 }

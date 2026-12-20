@@ -55,7 +55,7 @@ A key carries a grid of `resource:action` cells. Ask for the smallest set:
 | Read a workflow's generated source (`GET /source`)     | `workflows:read`, `library:read`                        |
 | Create or change workflows, Functions, files, versions | `workflows:write`                                       |
 | Create or change Library items, publish, restore       | `library:write`                                         |
-| Start a test session                                   | `workflows:write`                                       |
+| Start a test session                                   | `workflows:run`                                         |
 | Run a workflow (`POST /run/:id`) or trigger a session  | `workflows:run`, `runs:read`                            |
 | Pause, resume or terminate a run                       | `workflows:run`, `runs:read`                            |
 | Deploy, take down, change a deploy config or schedule  | `workflows:deploy`                                      |
@@ -153,18 +153,25 @@ The checks are not a design review. Read
 graph: it lists the shapes that save, pass `source/check` and still fail at
 run time, each with what to build instead. It applies to Functions too.
 
+## Function or workflow
+
+`kind` is fixed at create. Prefer a **Function**: it costs less and answers
+with its result. Build a **workflow** when something sleeps or waits, the
+work may outlast one invocation, or a step needs long retries that must not
+repeat the steps before it. Read `references/function-or-workflow.md` before creating.
+
 ## Which skill to use
 
-| The user wants                                                                   | Skill                    |
-| -------------------------------------------------------------------------------- | ------------------------ |
-| A durable workflow: steps, branches, loops, waits, retries, runs                 | `awaitstep-workflows`    |
-| A Cloudflare resource read from `env`: KV, D1, R2, queues, AI and the rest       | `awaitstep-bindings`     |
-| An HTTP endpoint, webhook, proxy or transform (no sleeping, no durable instance) | `awaitstep-functions`    |
-| Shared code imported by workflows, Functions or nodes                            | `awaitstep-modules`      |
-| A reusable integration or step type in the canvas palette                        | `awaitstep-custom-nodes` |
-| To work on the graph the way the canvas does (layout, edges, arms)               | `awaitstep-canvas`       |
-| Files, handlers, `package.json`, `#app` imports, Code/IDE mode                   | `awaitstep-ide`          |
-| To convert an n8n workflow export                                                | `awaitstep-n8n`          |
+| The user wants                                                             | Skill                    |
+| -------------------------------------------------------------------------- | ------------------------ |
+| A durable workflow: steps, branches, loops, waits, retries, runs           | `awaitstep-workflows`    |
+| A Cloudflare resource read from `env`: KV, D1, R2, queues, AI and the rest | `awaitstep-bindings`     |
+| A Function: endpoint, webhook or scheduled job, no sleep or wait           | `awaitstep-functions`    |
+| Shared code imported by workflows, Functions or nodes                      | `awaitstep-modules`      |
+| A reusable integration or step type in the canvas palette                  | `awaitstep-custom-nodes` |
+| To work on the graph the way the canvas does (layout, edges, arms)         | `awaitstep-canvas`       |
+| Files, handlers, `package.json`, `#app` imports, Code/IDE mode             | `awaitstep-ide`          |
+| To convert an n8n workflow export                                          | `awaitstep-n8n`          |
 
 The word **script** is overloaded. Ask which one the user means when the request
 does not make it clear:

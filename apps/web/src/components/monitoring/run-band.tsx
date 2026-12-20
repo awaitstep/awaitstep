@@ -56,7 +56,7 @@ export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandP
             failed ? 'text-status-error' : 'text-foreground',
           )}
         >
-          <RunDuration run={run} />
+          <RunDuration run={run} call={call} />
         </span>
         <span className="truncate text-xs text-muted-foreground">{whereabouts}</span>
       </div>
@@ -128,10 +128,12 @@ function durationLabel(status: string): string {
 }
 
 /** Live while it runs (a second's tick), else from its start to its last update */
-function RunDuration({ run }: { run: RunPageRun }) {
+function RunDuration({ run, call }: { run: RunPageRun; call: boolean }) {
   const startMs = new Date(run.createdAt).getTime()
   const live = isGoingRunStatus(run.status)
   const elapsed = useElapsedSeconds(live ? startMs : null)
+  // A call is recorded once, when it is over: with no time of its own there is none to work out.
+  if (call && elapsed === null && run.durationMs == null) return <>—</>
   const ms =
     elapsed !== null
       ? elapsed * 1000

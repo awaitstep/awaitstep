@@ -10,7 +10,7 @@ export type {
 } from './deployer.js'
 export { validateSecretKey, redactSensitive, safeFilename } from './deployer.js'
 export { attachedModuleType } from './module-rules.js'
-export { deployedWorkerUrl, routeUrl, type WorkerAddresses } from './worker-url.js'
+export { deployedWorkerUrl, routeRoots, routeUrl, type WorkerAddresses } from './worker-url.js'
 export { NodeWranglerDeployer } from './node-deployer.js'
 export { SandboxWranglerDeployer, type SandboxDeployerOptions } from './sandbox-deployer.js'
 export {

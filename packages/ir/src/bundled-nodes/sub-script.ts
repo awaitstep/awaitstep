@@ -47,8 +47,9 @@ export const subScriptDefinition: NodeDefinition = {
           label: 'Path',
           required: true,
           default: '/',
-          placeholder: '/contacts',
-          description: 'The path the function sees on the request.',
+          placeholder: '/',
+          description:
+            'The path the function sees on the request. A function with a Trigger node answers at "/" only; another path needs its own handlers/fetch.ts to answer it.',
         },
         headers: {
           type: 'json',

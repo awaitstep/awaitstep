@@ -60,7 +60,7 @@ describe('applyGraphOps — replay', () => {
     const ops: GraphOp[] = [
       insertAfter('a', 'load', 'Load profile'),
       { kind: 'remove', nodeId: 'x' },
-      { kind: 'fields', nodeId: 'load', edited: { timeout: '5s' }, base: {} },
+      { kind: 'fields', nodeId: 'load', edited: { timeout: '5 seconds' }, base: {} },
     ]
     const { ir, dropped } = applyGraphOps(chain(), ops)
     expect(dropped).toEqual([])
@@ -69,7 +69,7 @@ describe('applyGraphOps — replay', () => {
       { id: 'load-in', source: 'a', target: 'load' },
       { id: 'load-out', source: 'load', target: 'b' },
     ])
-    expect(ir.nodes.find((n) => n.id === 'load')?.data.timeout).toBe('5s')
+    expect(ir.nodes.find((n) => n.id === 'load')?.data.timeout).toBe('5 seconds')
     expect(validateArtifact(ir).ok).toBe(true)
   })
 

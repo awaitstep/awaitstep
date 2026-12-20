@@ -35,6 +35,7 @@ import {
   loadArtifact,
   invalidOptionFields,
   missingRequiredFields,
+  durationFieldProblems,
   parsePackageManifest,
   projectHandlerModules,
   triggerDependencyProblem,
@@ -63,6 +64,7 @@ import { graphHash } from './graph-hash.js'
 import { foldProjectFiles, foldProjectHandlers, foldWorkflowRuntime } from './runtime-fold.js'
 import { reconcileTriggerEntries } from './trigger-entry-files.js'
 import { withTriggerSchedules } from './schedule-config.js'
+import { kindMismatch, withItemKind } from './kind-lock.js'
 
 export interface WorkflowContext {
   adapter: WorkflowProvider
@@ -265,14 +267,19 @@ export async function prepareWorkflow(
       })),
     }
   }
-  const parsedIr = loaded.value
-  // Stamp kind from the workflow row when the stored IR predates the
-  // discriminator. Existing workflows have no `kind` in their stored IR.
-  // Stamp kind from the workflow row when the stored IR predates the
-  // discriminator. A script's kind is its HTTP entry; no trigger block.
-  let ir: ArtifactIR = parsedIr
-  if (ir.kind === undefined && workflow.kind === 'script') {
-    ir = { ...ir, kind: 'script' } as ArtifactIR
+  // A stored document with no kind (saved before the field existed) is the
+  // item's; one that declares the other kind is not built as it.
+  let ir: ArtifactIR = withItemKind(loaded.value, workflow.kind)
+  const wrongKind = kindMismatch(ir, workflow.kind)
+  if (wrongKind.length > 0) {
+    return {
+      error: 'IR validation failed',
+      status: 400,
+      details: wrongKind,
+      checked,
+      finding: true,
+      diagnostics: wrongKind.map((error) => ({ source: 'ir' as const, message: error.message })),
+    }
   }
   // A run (not a read) of the live files brings the Trigger node's entry
   // files in line first, as a save would have.
@@ -447,6 +454,24 @@ export async function prepareWorkflow(
       }
     }
     if (lenient) diagnostics.push(...unfilled)
+  }
+
+  // A custom node's durations are written as the canvas writes them: its code hands them on as
+  // they are, and a platform reads "5 min" as five milliseconds. Never waved through.
+  const durations = durationProblems(ir, (type) => nodeRegistry.registry.get(type))
+  if (durations.length > 0) {
+    if (!lenient) {
+      const [first, ...rest] = durations
+      return {
+        error: first!.message,
+        status: 400,
+        ...(rest.length > 0 && { details: durations }),
+        diagnostics: durations,
+        checked,
+        finding: true,
+      }
+    }
+    diagnostics.push(...durations)
   }
 
   // The artifact can name its runtime itself, which is what lets a canvas or
@@ -906,6 +931,26 @@ function requiredFieldProblems(
         message: `${node.name}: ${fields[fieldId]?.label ?? fieldId} isn’t one of its options`,
         severity: 'warning',
       })
+    }
+  }
+  return problems
+}
+
+// "<Node>: <Field> can't be read …" for each custom or marketplace node duration not written as the
+// canvas writes it. Built-in nodes' durations are refused when the version is saved.
+function durationProblems(
+  ir: ArtifactIR,
+  definitionOf: (type: string) => NodeDefinition | undefined,
+): PrepareDiagnostic[] {
+  const problems: PrepareDiagnostic[] = []
+  for (const node of ir.nodes) {
+    if (isBuiltinNodeType(node.type)) continue
+    for (const { label, problem } of durationFieldProblems(
+      node,
+      definitionOf(node.type),
+      ir.kind === 'script' ? 'function' : 'workflow',
+    )) {
+      problems.push({ source: 'ir', nodeId: node.id, message: `${node.name}: ${label} ${problem}` })
     }
   }
   return problems

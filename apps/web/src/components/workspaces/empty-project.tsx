@@ -164,11 +164,11 @@ export function EmptyProject({
               cta="Create function"
             />
             <ActionCard
-              href={`${workspacePath(slugs, 'workflows')}?new=import`}
+              href={withNewDialog(workspacePath(slugs, 'overview'), 'import')}
               icon={Upload}
               tone="warn"
               title="Import"
-              description="Bring in a workflow file you exported"
+              description="Bring in a workflow or function you exported"
               cta="Choose a file"
             />
           </div>

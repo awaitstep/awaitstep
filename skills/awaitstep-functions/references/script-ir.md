@@ -82,14 +82,19 @@ place imports. Do not import `#app/worker` from a handler; that creates a cycle.
 
 ## Constraints that come from the kind
 
+- **Schedules work.** `trigger.schedules` deploys as Cloudflare cron triggers
+  and a scheduled handler, as in a workflow. Each tick runs the graph once
+  with the schedule's `params` as `event.payload`, inside one invocation
+  (15 minutes at most). With no `http`, the Function's URL answers `404`.
+
 - **No durable instance lifecycle.** A call is recorded as a run and listed
   under Runs, but there is no pause/resume/terminate and no
   `POST /workflows/:id/trigger` (that route is session-only anyway).
 - **No self workflow binding.** A `sub_workflow` can call another deployed
   workflow; the Function has no binding to itself.
-- **Sub-workflows are fire-and-forget.** There is no durable host to poll to
-  completion, so `waitForCompletion` has nothing to wait on. Read the returned
-  `instanceId` from the response.
+- **Sub-workflows are fire-and-forget.** A Function cannot sleep, so it never
+  waits for the child: `waitForCompletion` and `timeout` are ignored and the
+  canvas hides them. Read the returned `instanceId` from the response.
 - **Calls run inline.** A `sub_script` here is a plain call, not a step: its
   `retryLimit` and `timeout` do nothing, and the canvas shows no Retries tab
   for it. Pick what it calls (`target: "awaitstep"`, `scriptId`) or name a

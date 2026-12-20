@@ -18,6 +18,7 @@ import type { ImageStore } from '@awaitstep/storage'
 import type { TestSessionLimits } from './lib/test-session-policy.js'
 import type { ProviderFactory } from './lib/provider-registry.js'
 import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
+import type { OAuthTokenVerifier } from './mcp/oauth-tokens.js'
 import type { AppNodeRegistry, ExtensionNode } from './lib/node-registry.js'
 import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
 import type {
@@ -38,6 +39,8 @@ import type {
  */
 export interface ApiKeyContext {
   id: string
+  /** `oauth`: an agent app acting through the grant a person gave it (MCP). */
+  source: 'key' | 'oauth'
   /** The key's name and its "ask_p1…a71d" form, for the audit log (B7). */
   name: string
   display: string
@@ -211,6 +214,8 @@ export interface AppEnv {
     /** The caller's address, resolved once per request — the rate limiters' key. */
     clientIp: string | undefined
     apiKey: ApiKeyContext | null
+    /** Reads an agent app's OAuth access token, where this deployment issues them. */
+    oauthTokens: OAuthTokenVerifier | undefined
     /**
      * Set by the permission mapping a route carries once it has judged the
      * key; the catch-all registered after every mapping refuses a key whose

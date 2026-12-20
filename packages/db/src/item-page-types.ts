@@ -21,6 +21,10 @@ export interface ItemHeadRow {
   deployCount: number
   live: { versionId: string | null; version: number | null; locked: boolean } | null
   deployBlocked: boolean
+  /** A function's only. */
+  httpOff?: boolean
+  /** A function's only. */
+  noUrl?: boolean
   stamp: string
 }
 
@@ -160,7 +164,7 @@ export interface ItemDeployRow {
   name: string
   kind: 'workflow' | 'script'
   /** The version named, else the latest save; null when there is none. */
-  version: { id: string; number: number; latest: boolean; draft: boolean } | null
+  version: { id: string; number: number; latest: boolean; locked: boolean; draft: boolean } | null
   live: { accountId: string; version: number | null; locked: boolean; deployedAt: string }[]
 }
 

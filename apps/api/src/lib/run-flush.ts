@@ -21,7 +21,8 @@ export function canFlush(provider: WorkflowProvider): boolean {
  * workflow's own Worker is called, signed with the token its deploy on that account was given, made again
  * here from what that deploy was (the token is stored nowhere). Never throws, and says nothing back: a
  * tracker that can't be reached (no public URL, a version since deleted, an older deploy's token) delivers
- * at its own pace.
+ * at its own pace. A function's Worker is never called: it has no tracker, and what answers at its URL
+ * is its own code, which would take the request for a call.
  */
 export async function flushTracker(
   deps: FlushDeps,
@@ -29,6 +30,8 @@ export async function flushTracker(
   of: {
     organizationId: string
     workflowId: string
+    /** The workflow's kind: `script` is a function. */
+    kind: string
     target: Pick<RunTrackerTarget, 'connectionId' | 'instanceId' | 'live' | 'reportKey'>
   },
 ): Promise<void> {
@@ -48,6 +51,7 @@ export async function flushTracker(
     }
     return
   }
+  if (of.kind === 'script') return
   // The token names the version that was deployed: without it (the version deleted since) none can be made.
   if (!provider.flushRun || !reports || !connectionId || !reportKey) return
   if (!live.versionId || live.versionNumber === null) return

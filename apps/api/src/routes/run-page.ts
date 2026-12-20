@@ -18,7 +18,7 @@ function isCall(kind: string, run: Pick<RunPageRow, 'instanceId' | 'trigger'>): 
   return kind === 'script' || isCallRun(run)
 }
 
-function runOf(row: RunPageRow, call: boolean): RunPageRun {
+function runOf(row: RunPageRow, call: boolean, kind = 'workflow'): RunPageRun {
   const { account } = row
   return {
     id: row.id,
@@ -35,6 +35,8 @@ function runOf(row: RunPageRow, call: boolean): RunPageRun {
     durationMs: row.durationMs,
     isCall: call,
     ...(call && { responseStatus: row.responseStatus }),
+    // A function is called again over HTTP; a workflow's run starts again without it.
+    ...(kind === 'script' && { httpOff: row.httpOff, noUrl: row.noUrl }),
     // Named while the project has it or the workflow is live on it; its account id only for the first.
     account: account && { name: account.name, suffix: account.accountSuffix },
   }
@@ -52,9 +54,12 @@ runPage.get('/:workflowId/page/runs/:runId', async (c) => {
   const organizationId = c.get('organizationId')
 
   if (workflow.kind === 'script') {
-    const row = await db.getRunPage(runId, workflow.id, organizationId, workflow.projectId)
+    // A function is called again over HTTP: whether its account still answers is read with the run.
+    const row = await db.getRunPage(runId, workflow.id, organizationId, workflow.projectId, {
+      httpOff: true,
+    })
     if (!row) return c.json({ error: 'Run not found' }, 404)
-    return c.json({ run: runOf(row, true) } satisfies RunPage)
+    return c.json({ run: runOf(row, true, workflow.kind) } satisfies RunPage)
   }
 
   const [row, steps, graph] = await Promise.all([

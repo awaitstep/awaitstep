@@ -139,7 +139,7 @@ describe('mapRunStepsToNodeStatuses', () => {
 })
 
 describe('the canvas overlay of a run', () => {
-  // entry → branch; the branch's then-path runs a, its else-path b; a try/catch holds c;
+  // entry → branch; the branch's yes path runs a, its no path b; a try/catch holds c;
   // a wait w with a timeout.
   const node = (id: string, type: string) =>
     ({
@@ -164,8 +164,8 @@ describe('the canvas overlay of a run', () => {
     ],
     edges: [
       { id: 'e1', source: 'entry', target: 'br' },
-      { id: 'e2', source: 'br', target: 'a', label: 'then' },
-      { id: 'e3', source: 'br', target: 'b', label: 'else' },
+      { id: 'e2', source: 'br', target: 'a', label: 'yes' },
+      { id: 'e3', source: 'br', target: 'b', label: 'no' },
       { id: 'e4', source: 'tc', target: 'c', label: 'try' },
       { id: 'e5', source: 'tc', target: 'h', label: 'catch' },
     ],
@@ -361,6 +361,115 @@ describe('the canvas overlay of a run', () => {
     )
     expect(statuses.c).toBe('errored')
     expect(statuses.tc).toBe('complete')
+  })
+
+  // A parallel hands every path's outcome to the next step: a failed path doesn't fail it.
+  it.each<[string, Parameters<typeof step>[0][], string, string | undefined]>([
+    [
+      'one path failed and the other completed',
+      [{ stepName: 'x', status: 'errored' }, { stepName: 'y' }, { stepName: 'par', kind: 'block' }],
+      'complete',
+      'complete',
+    ],
+    [
+      'every path failed',
+      [
+        { stepName: 'x', status: 'errored' },
+        { stepName: 'y', status: 'errored' },
+      ],
+      'complete',
+      'complete',
+    ],
+    [
+      'the block itself failed',
+      [{ stepName: 'x' }, { stepName: 'par', kind: 'block', status: 'errored' }],
+      'errored',
+      'errored',
+    ],
+    [
+      'the run ended with a path cut off',
+      [
+        { stepName: 'x', status: 'errored' },
+        { stepName: 'y', status: 'running', endedAt: null },
+        { stepName: 'par', kind: 'block', status: 'running', endedAt: null },
+      ],
+      'terminated',
+      'pending',
+    ],
+    [
+      'a path still runs',
+      [
+        { stepName: 'x', status: 'errored' },
+        { stepName: 'y', status: 'running', endedAt: null },
+      ],
+      'running',
+      'running',
+    ],
+  ])('reads a parallel where %s', (_case, records, runStatus, expected) => {
+    const parallel = {
+      nodes: [node('par', 'parallel'), node('x', 'step'), node('y', 'step')],
+      edges: [
+        { id: 'p1', source: 'par', target: 'x' },
+        { id: 'p2', source: 'par', target: 'y' },
+      ],
+    }
+    const statuses = mapRunStepsToNodeStatuses(
+      ['par', 'x', 'y'],
+      records.map((record) => step(record)),
+      runStatus,
+      graphShapeOf(parallel),
+    )
+    expect(statuses.par).toBe(expected)
+  })
+
+  it('reads a parallel as done while the steps after it run, and its failed path’s step red', () => {
+    // fan → fails | works, then → before → pause: the run sleeps in pause.
+    const flow = {
+      nodes: [
+        node('fan', 'parallel'),
+        node('fails', 'step'),
+        node('works', 'step'),
+        node('before', 'step'),
+        node('pause', 'sleep'),
+      ],
+      edges: [
+        { id: 'f1', source: 'fan', target: 'fails' },
+        { id: 'f2', source: 'fan', target: 'works' },
+        { id: 'f3', source: 'fan', target: 'before', label: 'then' },
+        { id: 'f4', source: 'before', target: 'pause' },
+      ],
+    }
+    const statuses = mapRunStepsToNodeStatuses(
+      ['fan', 'fails', 'works', 'before', 'pause'],
+      [
+        step({ stepName: 'fails', status: 'errored' }),
+        step({ stepName: 'works' }),
+        step({ stepName: 'fan', kind: 'block' }),
+        step({ stepName: 'before' }),
+        step({ stepName: 'pause', kind: 'sleep', status: 'running', endedAt: null }),
+      ],
+      'running',
+      graphShapeOf(flow),
+    )
+    expect(statuses).toMatchObject({ fan: 'complete', fails: 'errored', pause: 'running' })
+  })
+
+  it('reads a branch around a parallel by the parallel, not by its failed path', () => {
+    const nested = {
+      nodes: [node('br', 'branch'), node('par', 'parallel'), node('x', 'step'), node('y', 'step')],
+      edges: [
+        { id: 'n1', source: 'br', target: 'par', label: 'yes' },
+        { id: 'n2', source: 'par', target: 'x' },
+        { id: 'n3', source: 'par', target: 'y' },
+      ],
+    }
+    const statuses = mapRunStepsToNodeStatuses(
+      ['br', 'par', 'x', 'y'],
+      [step({ stepName: 'x', status: 'errored' }), step({ stepName: 'y' })],
+      'complete',
+      graphShapeOf(nested),
+    )
+    expect(statuses).toMatchObject({ br: 'complete', par: 'complete', x: 'errored' })
   })
 
   it('reads a branch the completed run went through as done, and neither arm', () => {

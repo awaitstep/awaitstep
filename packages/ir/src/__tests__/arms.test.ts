@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  afterJoinsOf,
   armJoins,
   armMergeTargets,
   isArmEdgeOf,
@@ -7,6 +8,8 @@ import {
   validateArmsIntoJoins,
   waitArmEdgeOverridden,
   withoutWaitArmTo,
+  type ArmEdge,
+  type ArmNode,
 } from '../arms.js'
 import { validateIR } from '../validate.js'
 import branchingWorkflow from './fixtures/branching-workflow.json'
@@ -442,6 +445,77 @@ describe('armJoins', () => {
     expect(straight.get('b')).toEqual({ join: 'j', straight: true })
   })
 
+  it.each([
+    [
+      'not when an outer arm leads there too',
+      [
+        { source: 'o', target: 'b', label: 'in' },
+        { source: 'o', target: 'o1', label: 'out' },
+        { source: 'o1', target: 'j' },
+      ],
+      false,
+    ],
+    [
+      'not when its then leads there and a run can skip its arms',
+      [{ source: 'b', target: 'j', label: 'then' }],
+      false,
+    ],
+    [
+      'when its then leads there and every run takes an arm',
+      [{ source: 'b', target: 'j', label: 'then' }],
+      true,
+    ],
+  ])('takes the node a branch’s arms meet at as their join %s', (_case, extra, joins) => {
+    // The Steps list shows a join under each arm: it must be the generator's, or a row shows where nothing runs.
+    const gate = joins
+      ? {
+          ...branch,
+          data: {
+            branches: [
+              { label: 'a', condition: 'x' },
+              { label: 'b', condition: '' },
+            ],
+          },
+        }
+      : {
+          ...branch,
+          data: {
+            branches: [
+              { label: 'a', condition: 'x' },
+              { label: 'b', condition: 'y' },
+            ],
+          },
+        }
+    const outer = {
+      id: 'o',
+      type: 'branch',
+      data: {
+        branches: [
+          { label: 'in', condition: 'x' },
+          { label: 'out', condition: '' },
+        ],
+      },
+    }
+    const found = armJoins(
+      [
+        outer,
+        gate,
+        { id: 'o1', type: 'step' },
+        { id: 'a1', type: 'step' },
+        { id: 'b1', type: 'step' },
+        { id: 'j', type: 'step' },
+      ],
+      [
+        { source: 'b', target: 'a1', label: 'a' },
+        { source: 'b', target: 'b1', label: 'b' },
+        { source: 'a1', target: 'j' },
+        { source: 'b1', target: 'j' },
+        ...extra,
+      ],
+    )
+    expect(found.get('b')).toEqual(joins ? { join: 'j', straight: false } : undefined)
+  })
+
   it('finds none when the arms never meet', () => {
     const joins = armJoins(
       [branch, { id: 'a1', type: 'step' }, { id: 'b1', type: 'step' }],
@@ -451,5 +525,112 @@ describe('armJoins', () => {
       ],
     )
     expect(joins.size).toBe(0)
+  })
+})
+
+describe('afterJoinsOf', () => {
+  // A refused draft (a cycle, a wait field back up the graph) still orders the Code view's Steps list.
+  it.each<[string, ArmNode[], ArmEdge[], string, string]>([
+    [
+      'a cycle after a branch',
+      [
+        { id: 'S', type: 'step' },
+        {
+          id: 'C',
+          type: 'branch',
+          data: {
+            branches: [
+              { label: 'a', condition: 'x > 1' },
+              { label: 'b', condition: '' },
+            ],
+          },
+        },
+        ...['A', 'B', 'X', 'Y'].map((id) => ({ id, type: 'step' })),
+      ],
+      [
+        { source: 'S', target: 'C' },
+        { source: 'C', target: 'A', label: 'a' },
+        { source: 'C', target: 'B', label: 'b' },
+        { source: 'A', target: 'X' },
+        { source: 'B', target: 'Y' },
+        { source: 'X', target: 'Y' },
+        { source: 'Y', target: 'X' },
+      ],
+      'C',
+      'Y',
+    ],
+    [
+      'a wait field back to a loop above it',
+      [
+        { id: 'S', type: 'step' },
+        { id: 'R', type: 'try_catch' },
+        { id: 'L', type: 'loop' },
+        { id: 'W', type: 'wait_for_event', data: { onEventNode: 'L' } },
+        { id: 'T', type: 'step' },
+      ],
+      [
+        { source: 'S', target: 'R' },
+        { source: 'R', target: 'W', label: 'catch' },
+        { source: 'R', target: 'L', label: 'try' },
+        { source: 'L', target: 'W', label: 'body' },
+        { source: 'L', target: 'T', label: 'then' },
+        { source: 'W', target: 'T', label: 'onTimeout' },
+      ],
+      'R',
+      'T',
+    ],
+  ])(
+    'reads ways in the order the generator does, through %s',
+    (_shape, nodes, edges, container, meets) => {
+      expect(afterJoinsOf(nodes, edges)(container)).toBe(meets)
+    },
+  )
+
+  it('works out where a Parallel’s paths meet past a 20,000-step path without running out of stack', () => {
+    const nodes: ArmNode[] = [
+      { id: 'P', type: 'parallel' },
+      { id: 'short', type: 'step' },
+      { id: 'j', type: 'step' },
+    ]
+    const edges: ArmEdge[] = [
+      { source: 'P', target: 'c0' },
+      { source: 'P', target: 'short' },
+      { source: 'short', target: 'j' },
+      { source: 'c19999', target: 'j' },
+    ]
+    for (let i = 0; i < 20_000; i++) {
+      nodes.push({ id: `c${i}`, type: 'step' })
+      if (i > 0) edges.push({ source: `c${i - 1}`, target: `c${i}` })
+    }
+    expect(afterJoinsOf(nodes, edges)('P')).toBe('j')
+  })
+
+  it('works out where 70 try/catches in a row meet after each, at once', () => {
+    // Each try path and the try/catch's then lead to the next one's step.
+    const nodes: ArmNode[] = [{ id: 's0', type: 'step' }]
+    const edges: ArmEdge[] = []
+    let previous = 's0'
+    for (let i = 0; i < 70; i++) {
+      nodes.push(
+        { id: `T${i}`, type: 'try_catch' },
+        { id: `t${i}`, type: 'step' },
+        { id: `c${i}`, type: 'step' },
+        { id: `k${i}`, type: 'step' },
+      )
+      edges.push(
+        { source: previous, target: `T${i}` },
+        { source: `T${i}`, target: `t${i}`, label: 'try' },
+        { source: `T${i}`, target: `c${i}`, label: 'catch' },
+        { source: `t${i}`, target: `k${i}` },
+        { source: `T${i}`, target: `k${i}`, label: 'then' },
+      )
+      previous = `k${i}`
+    }
+    const started = performance.now()
+    const afterOf = afterJoinsOf(nodes, edges)
+    expect(
+      nodes.filter((node) => node.type === 'try_catch').map((node) => afterOf(node.id)),
+    ).toEqual(Array.from({ length: 70 }, (_, i) => `k${i}`))
+    expect(performance.now() - started).toBeLessThan(1000)
   })
 })

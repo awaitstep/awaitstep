@@ -17,12 +17,7 @@ export {
   scheduleProblem,
   withConversionSettings,
 } from './codegen/handler-modules.js'
-export {
-  SCHEDULE_TICK,
-  configSchedules,
-  scheduleCrons,
-  schedulesProblem,
-} from './codegen/schedules.js'
+export { configSchedules, scheduleCrons, schedulesProblem } from './codegen/schedules.js'
 export type {
   HandlerConversion,
   HandlerTarget,
@@ -84,6 +79,7 @@ export {
   runToEnd,
   throwIfCancelled,
   deployedWorkerUrl,
+  routeRoots,
   routeUrl,
   attachedModuleType,
 } from './deploy/index.js'

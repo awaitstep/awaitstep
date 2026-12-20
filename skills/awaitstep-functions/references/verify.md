@@ -90,8 +90,8 @@ curl -sS -X POST "$AWAITSTEP_API_URL/run/$WF" -H "$AUTH" \
 - A Function is called at its deploy's URL: a custom domain, else a route's
   URL, else its `workers.dev` address (`workersDev` is on by default). `/run`
   answers `400` when the deployment has no URL; the URL is never returned by the
-  API. A route or custom domain is public, and calls made there directly are
-  not recorded.
+  API. A route or custom domain is public; calls made there directly are
+  recorded as runs started outside AwaitStep.
 - To give a Function a URL of its own before deploying, set `customDomains` or
   `routes` in the deploy config (`PUT /workflows/$WF/deploy-config/$CONNECTION`,
   needs `workflows:deploy`). A browser should call that URL, not `/run` (never

@@ -8,6 +8,7 @@ import { blockChain, containerArms, type ArmBlock } from './dag.js'
 
 type Graph = Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>
 type Edge = WorkflowIR['edges'][number]
+type Entry = { source: WorkflowNode; outer: WorkflowNode; loop: boolean }
 
 /**
  * Nodes connected inside a container that the generated code would run
@@ -17,9 +18,10 @@ type Edge = WorkflowIR['edges'][number]
  * when every way through that container reaches the node, as the join of a
  * top-level Parallel's paths, or a node after the merge of a branch with an
  * else path, does. It is not when the node is reached from a loop's body (it
- * would run once, not every round) or from only some paths (it would run on
- * the others too, or outside the `try` meant to catch it). Reported on the
- * misplaced node.
+ * would run once, not every round), from only some paths (it would run on
+ * the others too, or outside the `try` meant to catch it), or from only one
+ * arm of a Parallel (it would wait for the other arms, and run even when its
+ * own arm failed). Reported on the misplaced node.
  */
 export function placementProblems(ir: Graph): ValidationError[] {
   const arms = containerArms(ir as WorkflowIR)
@@ -29,7 +31,6 @@ export function placementProblems(ir: Graph): ValidationError[] {
   // The nodes to judge: emitted at the top level, but entered from inside an
   // arm. Every such edge counts: one from a loop's body, or from a container
   // not every way through reaches it from, is enough to refuse it.
-  type Entry = { source: WorkflowNode; outer: WorkflowNode; loop: boolean }
   const entries = new Map<string, Entry[]>()
   for (const edge of ir.edges) {
     const target = nodes.get(edge.target)
@@ -46,9 +47,37 @@ export function placementProblems(ir: Graph): ValidationError[] {
   if (entries.size === 0) return []
 
   const always = alwaysReached(ir, nodes, arms, [...entries.keys()])
+  const into = new Map<string, Edge[]>()
+  for (const edge of ir.edges) {
+    if (!reachable.has(edge.source)) continue
+    const list = into.get(edge.target)
+    if (list) list.push(edge)
+    else into.set(edge.target, [edge])
+  }
+  // A node only one arm of a Parallel leads into belongs in that arm: written
+  // after the Parallel, it would wait for the other arms, and run even when
+  // its own arm failed before it.
+  const oneParallelArm = (targetId: string): Entry | undefined => {
+    let shared: Map<string, string> | undefined
+    for (const edge of into.get(targetId) ?? []) {
+      const here = new Map(
+        blockChain(arms, edge.source)
+          .filter((block) => nodes.get(block.owner)?.type === 'parallel')
+          .map((block) => [block.owner, block.arm]),
+      )
+      shared = new Map([...(shared ?? here)].filter(([owner, arm]) => here.get(owner) === arm))
+      if (shared.size === 0) return undefined
+    }
+    const owner = shared && [...shared.keys()][0]
+    const source = (into.get(targetId) ?? [])[0]?.source
+    if (owner === undefined || source === undefined) return undefined
+    return { source: nodes.get(source)!, outer: nodes.get(owner)!, loop: false }
+  }
   const problems: ValidationError[] = []
   for (const [targetId, list] of entries) {
-    const wrong = list.find((entry) => entry.loop || !always(entry.outer.id, targetId))
+    const wrong =
+      list.find((entry) => entry.loop || !always(entry.outer.id, targetId)) ??
+      oneParallelArm(targetId)
     if (!wrong) continue
     const target = nodes.get(targetId)!
     const { source, outer } = wrong
@@ -78,12 +107,18 @@ function alwaysReached(
   const words = Math.ceil(targets.length / 32)
   const bitOf = new Map(targets.map((id, index) => [id, index]))
   const out = new Map<string, Edge[]>()
+  // Each node's first connection under each label: the one codegen follows.
+  const firstUnder = new Map<string, Map<string, string>>()
   for (const edge of ir.edges) {
     const list = out.get(edge.source)
     if (list) list.push(edge)
     else out.set(edge.source, [edge])
+    if (edge.label === undefined) continue
+    const labels = firstUnder.get(edge.source) ?? new Map<string, string>()
+    firstUnder.set(edge.source, labels)
+    if (!labels.has(edge.label)) labels.set(edge.label, edge.target)
   }
-  const thenOf = (id: string) => out.get(id)?.find((edge) => edge.label === 'then')?.target
+  const thenOf = (id: string) => firstUnder.get(id)?.get('then')
   // What runs after the end of a node's arm: the nearest container's `then`.
   const fallThrough = (id: string): string | undefined => {
     const passed = new Set<string>()
@@ -98,8 +133,7 @@ function alwaysReached(
     }
     return undefined
   }
-  const armTarget = (node: WorkflowNode, label: string) =>
-    out.get(node.id)?.find((edge) => edge.label === label)?.target
+  const armTarget = (node: WorkflowNode, label: string) => firstUnder.get(node.id)?.get(label)
 
   // Each node's rule, over the nodes whose answers it needs.
   type Rule = { node: string; onward?: string; all?: (string | undefined)[]; any?: string[] }

@@ -168,11 +168,11 @@ straight in a loop's body, a save refuses it. It has no retry, no timeout and no
 step boundary, and in a workflow no durability. Use it for small glue; use a
 module for work worth retrying or seeing in a run.
 
-Three things about an inline step that a save refuses or that fail silently:
+Four things about an inline step that a save refuses or that fail silently:
 
 - **It has no value of its own.** Nothing reads `inputs.<inline_step>`. Later
   nodes read the names it declares: `inputs.total` in a module, `total` in
-  inline code. A loop whose body is inline code only gives no list either, so
+  inline code, `{{inputs.total}}` in a settings field. A loop whose body is inline code only gives no list either, so
   `inputs.<loop>` is `undefined`.
 - **It never returns straight in a loop's body.** A round's value is a module
   step's `return`; inline code there only declares names for the steps after it.
@@ -181,6 +181,11 @@ Three things about an inline step that a save refuses or that fail silently:
   `platform`, in a loop's body `_loop_i`, `_loop_turns`, `_loop_exit`,
   `_results`, `_round`, in a catch arm `err`. The whole list is in
   `validation.md`.
+- **It declares at most 500 names at its top level**, and a workflow's inline
+  steps 5,000 in all: every node after it can read them. A save refuses more
+  (`Inline step "<name>" declares 501 names at its top level, more than the
+500 an inline step may. …`). Put a long list in a module step, or in one
+  object.
 
 ## How many steps: cost
 
@@ -303,6 +308,9 @@ uncaught error is a retry and then a failed run, which is usually what you want.
   convert the module to statements.
 - **"Inline step … returns while more is still to run"** — remove the `return`,
   or make it a module step (always, inside a loop's body).
+- **"Inline step … uses `break` or `continue` where no loop is around it"** —
+  use an Exit node, or move the step before the paths split (after a join, or
+  in a parallel's path, the step runs in a function of its own).
 - **"Inline step … declares `x`, which generated code uses"** — rename `x`.
 - **Step code is longer than 250,000 characters** — split it into a project
   helper (`#app/…`) or a Library module.

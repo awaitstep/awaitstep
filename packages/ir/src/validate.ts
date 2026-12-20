@@ -11,10 +11,11 @@ import { GENERATED_BODY_NAMES } from './generated-names.js'
 import { isBuiltinNodeType } from './types.js'
 import { bundledNodeDefinitions } from './bundled-nodes/index.js'
 import { configFields, controlValueRule, invalidControlFields } from './field-visibility.js'
+import { durationFieldProblems } from './duration-fields.js'
 import { builtinNodeDataSchemas, scriptIRSchema, workflowIRSchema } from './schema.js'
 import { validateDependencySpecs } from './dependencies.js'
 import { validateProjectFiles } from './project-files.js'
-import { validateArmsIntoJoins } from './arms.js'
+import { isArmEdgeOf, validateArmsIntoJoins } from './arms.js'
 import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
 import { MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS, MAX_STEP_RETRIES } from './ceilings.js'
 import { triggerSizeProblem, triggerProblems } from './trigger/trigger.js'
@@ -198,7 +199,7 @@ function validateStructure(ir: ArtifactIR): ValidationError[] {
   for (const error of validateLoopAndBreakNodes(ir)) errors.push(error)
   const kind = ir.kind === 'script' ? 'script' : 'workflow'
   for (const node of ir.nodes) {
-    errors.push(...validateNodeData(node))
+    errors.push(...validateNodeData(node, { kind }))
     errors.push(...workflowRuleProblems(node, kind))
   }
 
@@ -216,6 +217,8 @@ export interface ValidateNodeDataOptions {
    * cannot run (a Sleep Until date that would be an Invalid Date).
    */
   strict?: boolean
+  /** Where the node is placed: in a function, the fields only a workflow shows are not checked. */
+  kind?: 'workflow' | 'script'
 }
 
 /**
@@ -358,6 +361,16 @@ export function validateNodeData(
     }
   }
 
+  // Every duration a built-in node shows, as the canvas writes it and at most a year.
+  const placement = options?.kind === 'script' ? 'function' : 'workflow'
+  for (const { id, label, problem } of durationFieldProblems(node, undefined, placement)) {
+    errors.push({
+      path: `nodes.${node.id}.data.${id}`,
+      message: `${definition?.name ?? node.type} "${node.name}": ${label} ${problem}`,
+      nodeId: node.id,
+    })
+  }
+
   if (node.type === 'sleep_until' && !isSleepUntilTimestamp(node.data.timestamp)) {
     errors.push({
       path: `nodes.${node.id}.data.timestamp`,
@@ -490,26 +503,26 @@ export function buildContainmentMap(ir: ArtifactIR): Map<string, ContainerInfo> 
   const containment = new Map<string, ContainerInfo>()
   const nodeMap = new Map(ir.nodes.map((n) => [n.id, n]))
   const containerTypes = new Set(['branch', 'parallel', 'try_catch', 'loop'])
+  // Only a container's arms hold its children: its `then` leads past it.
+  const arms = (node: WorkflowNode) => (edge: ArtifactIR['edges'][number]) =>
+    isArmEdgeOf(node.type, edge.label)
 
+  // A graph with a cycle sorts only partly: every container still gets its children.
   for (const node of ir.nodes) {
     if (!containerTypes.has(node.type)) continue
-    const contained = collectContainedNodes(node.id, undefined, ir)
-    for (const childId of contained) {
-      // Innermost container wins — check if already set by a more specific container
+    for (const childId of collectContainedNodes(node.id, arms(node), ir)) {
       if (!containment.has(childId)) {
         containment.set(childId, { containerId: node.id, type: node.type })
       }
     }
   }
 
-  // Re-run in reverse topo order so innermost containers overwrite outer ones
-  const sorted = topoSort(ir)
-  sorted.reverse()
-  for (const nodeId of sorted) {
+  // A container sits in its outer container's arm, so it sorts after it: in this
+  // order the innermost container is written last and wins.
+  for (const nodeId of topoSort(ir)) {
     const node = nodeMap.get(nodeId)
     if (!node || !containerTypes.has(node.type)) continue
-    const contained = collectContainedNodes(node.id, undefined, ir)
-    for (const childId of contained) {
+    for (const childId of collectContainedNodes(node.id, arms(node), ir)) {
       containment.set(childId, { containerId: node.id, type: node.type })
     }
   }
@@ -544,18 +557,18 @@ function graphShape(ir: ArtifactIR): GraphShape {
 }
 
 /**
- * The nodes inside a container's arms (those behind `label`, or all). The
- * walk does not follow an edge `skip` accepts.
+ * The nodes inside a container's arms: those behind the edges labelled
+ * `arms`, or that `arms` accepts. The walk does not follow an edge `skip` accepts.
  */
 function collectContainedNodes(
   containerId: string,
-  label: string | undefined,
+  arms: string | ((edge: ArtifactIR['edges'][number]) => boolean),
   ir: ArtifactIR,
   skip?: (edge: ArtifactIR['edges'][number]) => boolean,
 ): Set<string> {
   const { adj, inDegree, bySource } = graphShape(ir)
   const startIds = (bySource.get(containerId) ?? [])
-    .filter((e) => label === undefined || e.label === label)
+    .filter((e) => (typeof arms === 'string' ? e.label === arms : arms(e)))
     .map((e) => e.target)
 
   const contained = new Set<string>()

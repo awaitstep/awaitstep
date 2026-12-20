@@ -323,12 +323,12 @@ const SPECIFIER_PATTERNS = [
 
 /** A hand-written call of another artifact through `flow`. */
 const FLOW_PLATFORM_CALL_RE =
-  /\bflow\??\.(?:startWorkflow|workflowStatus|getInstance|sendEvent|callScript)\(/
+  /\bflow\??\.(?:startWorkflow|workflowStatus|awaitWorkflow|getInstance|sendEvent|callScript)\(/
 
 /**
  * Whether a graph reaches another deployed artifact, so its context needs the
  * provider's platform adapter: a Call Workflow / Call Function node, or code
- * that calls `flow.startWorkflow`, `flow.workflowStatus`, `flow.getInstance`,
+ * that calls `flow.startWorkflow`, `flow.workflowStatus`, `flow.awaitWorkflow`, `flow.getInstance`,
  * `flow.sendEvent` or `flow.callScript` itself (inline code runs where `flow`
  * is in scope).
  */

@@ -6,10 +6,11 @@ import { isTerminalRunStatus } from '../../lib/run-steps'
 import { runPath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { useApi } from '../../contexts/api-client-context'
 import { useGoTo } from '../navigation/router-shell-link'
-import { Button } from '../ui/button'
 import { CopyIconButton } from '../ui/copy-icon-button'
+import { GuardedButton } from '../ui/guarded-button'
 import { RunActions } from './run-actions'
 import { RunStatusBadge } from './run-status-badge'
+import { callOffReason } from '../workflow-detail/function-call'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
 // It opens the new run: that says it worked.
@@ -32,6 +33,8 @@ export function RunHead({ slugs, workflowId, run, call = false }: RunHeadProps) 
   const queryClient = useQueryClient()
   const goTo = useGoTo()
   const connectionId = run.connectionId
+  // A function's call is made again at its account's URL: HTTP off or no URL there, it can't be.
+  const callOff = callOffReason(run)
 
   const again = useMutation({
     meta: { toast: RUN_AGAIN_TOAST },
@@ -60,10 +63,16 @@ export function RunHead({ slugs, workflowId, run, call = false }: RunHeadProps) 
           <RunActions workflowId={workflowId} runId={run.id} status={run.status} />
         )}
         {(call || RETRYABLE.has(run.status)) && connectionId && (
-          <Button size="sm" className="gap-1.5" disabled={again.isPending} onClick={handleRunAgain}>
+          <GuardedButton
+            size="sm"
+            className="gap-1.5"
+            offReason={callOff}
+            disabled={again.isPending}
+            onClick={handleRunAgain}
+          >
             <Play aria-hidden="true" className="size-3.5" />
             {call ? 'Call again' : 'Run again'}
-          </Button>
+          </GuardedButton>
         )}
       </div>
       {/* The id an event is sent to (`instanceId`); a call has none of its own. */}

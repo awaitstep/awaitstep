@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deployedWorkerUrl, routeUrl } from '../deploy/worker-url.js'
+import { deployedWorkerUrl, routeRoots, routeUrl } from '../deploy/worker-url.js'
 import { CloudflareWorkflowsAdapter } from '../adapter.js'
 
 describe('routeUrl', () => {
@@ -90,5 +90,23 @@ describe('runUrl: a recorded URL judged against the deploy’s own settings', ()
     ['no URL', null, route('wf.acme.com/v1/*')],
   ])('is null for %s', (_, recorded, settings) => {
     expect(adapter.runUrl(recorded, settings)).toBeNull()
+  })
+})
+
+describe('routeRoots', () => {
+  it('gives each route’s root as a path, whatever its host, and none for a route with no single root', () => {
+    const routes = [
+      'acme.com/*',
+      'wf.acme.com/v1/*',
+      '*.acme.com/hooks*',
+      'acme.com/a/*/b',
+      'acme.com/v1/*',
+    ]
+    expect(routeRoots(routes.map((pattern) => ({ pattern })))).toEqual(['/', '/v1/', '/hooks'])
+    expect(routeRoots(undefined)).toEqual([])
+    // No URL can be made of it: no root, and nothing thrown.
+    expect(routeRoots([{ pattern: 'acme.com//[x/*' }])).toEqual([])
+    // As a request's URL spells it.
+    expect(routeRoots([{ pattern: 'acme.com/café/*' }])).toEqual(['/caf%C3%A9/'])
   })
 })

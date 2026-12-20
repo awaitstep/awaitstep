@@ -65,9 +65,11 @@
   color: var(--color-code-ink);
   font: clamp(1rem, 0.55vw + 0.8rem, 1.3125rem) / 1.7 var(--font-mono);
 }
-/* A wrapped line indents under its text, past its mark. */
+/* A wrapped line indents under its text, past its mark; an address too long for the line breaks
+   inside it rather than widening the block. */
 .term__body p {
   max-width: none;
+  overflow-wrap: anywhere;
   padding-left: 2ch;
   text-indent: -2ch;
 }

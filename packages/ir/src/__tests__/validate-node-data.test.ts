@@ -142,6 +142,74 @@ describe('validateNodeData', () => {
     ).toEqual([])
   })
 
+  const UNREADABLE =
+    'can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds'
+
+  it.each([
+    [
+      'an expression',
+      '{{get_price.wait}} seconds',
+      'is a fixed length of time: an expression can’t set it',
+    ],
+    ['a unit it does not know', '2 weeks', UNREADABLE],
+    ['text with no number', 'soon', UNREADABLE],
+    // The engine reads each of these as milliseconds, or as no number at all.
+    ['a unit in capitals', '2 Hours', UNREADABLE],
+    ['no space before the unit', '1day', UNREADABLE],
+    ['a space before it', ' 5 minutes', UNREADABLE],
+    ['a short unit', '30s', UNREADABLE],
+    ['two spaces', '5  seconds', UNREADABLE],
+    ['part of a millisecond', 1.5, 'is not a whole number of milliseconds'],
+    ['nothing', undefined, 'is empty'],
+    ['zero', '0 minutes', 'is 0 or negative'],
+    ['more than a year', '366 days', 'is over 365 days'],
+  ])('refuses a Sleep whose duration is %s', (_, duration, problem) => {
+    const errors = validateNodeData(makeNode('sleep', { duration }))
+    expect(errors.map((e) => [e.path, e.message])).toEqual([
+      ['nodes.n1.data.duration', `Sleep "Node": Duration ${problem}`],
+    ])
+  })
+
+  it.each(['30 seconds', '1 seconds', '5 minutes', '1 hour', '365 days', 60_000])(
+    'accepts a Sleep of %s',
+    (duration) => {
+      expect(validateNodeData(makeNode('sleep', { duration }))).toEqual([])
+    },
+  )
+
+  it('holds a Wait for Event’s timeout to the same rule, and lets one with none take the default', () => {
+    const wait = (timeout?: unknown) =>
+      validateNodeData(makeNode('wait_for_event', { eventType: 'approved', timeout }))
+    expect(wait('{{x}} hours').map((e) => [e.path, e.message])).toEqual([
+      [
+        'nodes.n1.data.timeout',
+        'Wait for Event "Node": Timeout is a fixed length of time: an expression can’t set it',
+      ],
+    ])
+    expect(wait('1 hour')).toEqual([])
+    expect(wait()).toEqual([])
+    // Blank is no default: the generated code would hand Cloudflare an empty timeout.
+    expect(wait('  ').map((e) => e.message)).toEqual(['Wait for Event "Node": Timeout is empty'])
+  })
+
+  it('holds how long a Call Workflow waits to the same rule, while it waits', () => {
+    const call = (data: Record<string, unknown>) =>
+      validateNodeData(makeNode('sub_workflow', { workflowId: 'w', ...data }))
+    expect(call({ timeout: '5 min' }).map((e) => [e.path, e.message])).toEqual([
+      [
+        'nodes.n1.data.timeout',
+        'Call Workflow "Node": Give up after can’t be read: write a number, a space and seconds, minutes, hours or days in lower case, like 30 seconds',
+      ],
+    ])
+    expect(call({ timeout: '400 days' }).map((e) => e.message)).toEqual([
+      'Call Workflow "Node": Give up after is over 365 days',
+    ])
+    expect(call({ timeout: '10 minutes' })).toEqual([])
+    expect(call({ timeout: '' })).toEqual([])
+    // Not waiting hides the field, and its value is never written into the code.
+    expect(call({ waitForCompletion: false, timeout: '5 min' })).toEqual([])
+  })
+
   it('skips custom (non-builtin) node types entirely', () => {
     expect(validateNodeData(makeNode('google-gemini', { anything: 1 }))).toEqual([])
   })

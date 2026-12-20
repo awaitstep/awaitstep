@@ -57,6 +57,7 @@ import type {
   ProjectWorkspaceConnection,
   AccountExport,
   AccountSession,
+  ConnectedApp,
   AccountProfile,
   AccountSignIn,
   SecondStep,
@@ -937,20 +938,26 @@ export const dashboardApi = {
   updateConnection(
     org: string,
     id: string,
-    data: { name?: string; apiToken?: string } & ApiConnectionProjects,
+    data: { name?: string; apiToken?: string; accountId?: string } & ApiConnectionProjects,
   ): Promise<ConnectionSummary> {
-    const { apiToken, ...rest } = data
+    const { apiToken, accountId, ...rest } = data
     return request(apiPath`/connections/${id}` + query({ org }), {
       method: 'PATCH',
       body: JSON.stringify({
         ...rest,
-        ...(apiToken !== undefined && { credentials: { apiToken } }),
+        ...(apiToken !== undefined && {
+          credentials: { apiToken, ...(accountId && { accountId }) },
+        }),
       }),
     })
   },
 
-  deleteConnection(org: string, id: string): Promise<{ ok: true }> {
-    return request(apiPath`/connections/${id}` + query({ org }), { method: 'DELETE' })
+  /** `leaveRunning`: delete it with workflows still deployed, recording them as down and leaving their Workers. */
+  deleteConnection(org: string, id: string, leaveRunning = false): Promise<{ ok: true }> {
+    return request(
+      apiPath`/connections/${id}` + query({ org, ...(leaveRunning && { leaveRunning: 'true' }) }),
+      { method: 'DELETE' },
+    )
   },
 
   /** Resources › Nodes' filter bar: Show counts, categories, a chosen registry. */
@@ -1065,10 +1072,11 @@ export const dashboardApi = {
     projectId: string,
     connectionId: string,
     token: string,
+    accountId?: string,
   ): Promise<unknown> {
     return request(apiPath`/projects/${projectId}/connections/${connectionId}` + query({ org }), {
       method: 'PATCH',
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, ...(accountId && { accountId }) }),
     })
   },
 
@@ -1456,6 +1464,16 @@ export const dashboardApi = {
 
   revokeOtherAccountSessions(): Promise<{ count: number }> {
     return request('/account/sessions?scope=others', { method: 'DELETE' })
+  },
+
+  listConnectedApps(): Promise<{ data: ConnectedApp[] }> {
+    return request('/account/page/connected-apps')
+  },
+
+  /** One of the person's own agent apps, or every one when no id is given. */
+  disconnectApps(id?: string): Promise<{ count: number }> {
+    const path = id ? apiPath`/account/connected-apps/${id}` : '/account/connected-apps'
+    return request(path, { method: 'DELETE' })
   },
 
   exportAccount(): Promise<AccountExport> {

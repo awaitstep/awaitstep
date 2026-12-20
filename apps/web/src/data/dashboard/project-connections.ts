@@ -178,12 +178,18 @@ export function useCreateProjectConnection(org: string, project: string) {
 }
 
 export function useReplaceProjectConnectionToken(org: string, project: string) {
-  return useProjectMutation<{ connectionId: string; token: string }>(
+  return useProjectMutation<{ connectionId: string; token: string; accountId?: string }>(
     org,
     project,
     { success: 'Token replaced', error: 'Couldn’t replace the token' },
     (projectId, v) =>
-      dashboardApi.replaceProjectConnectionToken(org, projectId, v.connectionId, v.token.trim()),
+      dashboardApi.replaceProjectConnectionToken(
+        org,
+        projectId,
+        v.connectionId,
+        v.token.trim(),
+        v.accountId?.trim() || undefined,
+      ),
   )
 }
 

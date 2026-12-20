@@ -187,6 +187,29 @@ describe('workflow routes', () => {
       expect(body.name).toBe('New')
     })
 
+    it.each(['workflow', 'script'])(
+      'refuses a kind (%s) and keeps the stored one',
+      async (kind) => {
+        await mockDb.createWorkflow({
+          id: 'wf-1',
+          projectId: TEST_PROJECT_ID,
+          createdBy: TEST_USER_ID,
+          name: 'Fixed',
+          kind: 'script',
+        })
+
+        const res = await app.request(url('/api/workflows/wf-1'), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Renamed', kind }),
+        })
+        expect(res.status).toBe(422)
+        expect(JSON.stringify(await res.json())).toContain('cannot change')
+        const stored = await mockDb.getWorkflowById('wf-1')
+        expect(stored).toMatchObject({ kind: 'script', name: 'Fixed' })
+      },
+    )
+
     it('returns 404 for another projects workflow', async () => {
       await mockDb.createWorkflow({
         id: 'wf-1',
