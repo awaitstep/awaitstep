@@ -208,7 +208,7 @@ export const KINDS = {
 
 export const TEAMS = {
   title: 'Built for teams, and their agents.',
-  line: 'Roles, scoped keys and a skill pack, so people and their coding agents build in the same place.',
+  line: 'Roles, scoped keys and an MCP server, so people and their agents build in the same place.',
   rows: [
     {
       title: 'Orgs, projects, workspaces',
@@ -219,12 +219,13 @@ export const TEAMS = {
       body: 'One workspace, or several at once. Start runs from your own systems.',
     },
     {
-      title: 'Your coding agent',
-      body: 'Install the skill pack, give it a project key, and describe the job you want done.',
+      title: 'Your agent app',
+      body: 'Connect Claude Code, Codex or any MCP app, sign in and approve what it may do. No key to paste.',
     },
   ],
   terminal: {
-    install: 'npx skills add awaitstep/awaitstep',
+    install: 'claude mcp add --transport http awaitstep https://awaitstep.example.com/api/mcp',
+    connected: 'Signed in. Access approved for one workspace.',
     prompt: 'Email a reminder when a cart sits unpaid for two hours.',
   },
 }
@@ -285,7 +286,7 @@ export const FAQ: readonly FaqEntry[] = [
   {
     id: 'agents',
     q: 'Can my coding agent build with it?',
-    a: 'Yes. Install the skill pack from the docs and give your agent a project API key.',
+    a: 'Yes. Connect it over MCP and sign in, or install the skill pack and give it a project API key.',
   },
 ]
 
