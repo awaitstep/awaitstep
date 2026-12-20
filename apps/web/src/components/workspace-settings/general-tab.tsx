@@ -222,13 +222,7 @@ export function GeneralTab({ slugs, scope, general, projectName }: GeneralTabPro
           description={deleteSummary}
           action={
             <BlockedAction reason={deleteReason}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="border-destructive/40 text-status-error"
-                onClick={handleOpenDelete}
-              >
+              <Button type="button" variant="danger-outline" size="sm" onClick={handleOpenDelete}>
                 Delete {workspace.name}
               </Button>
             </BlockedAction>

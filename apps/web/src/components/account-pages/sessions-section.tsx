@@ -19,8 +19,6 @@ const DEVICE_ICON = {
   terminal: <SquareTerminal />,
 }
 
-const DANGER_OUTLINE = 'border-destructive/40 text-status-error'
-
 /** Which sign-out the dialog asks about: one other device, or all of them. */
 type Asking = { kind: 'one'; session: AccountSession } | { kind: 'others'; count: number }
 
@@ -64,13 +62,7 @@ export function SessionsSection() {
         caption={list && plural(list.length, 'session')}
         action={
           others > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={DANGER_OUTLINE}
-              onClick={handleAskOthers}
-            >
+            <Button type="button" variant="danger-outline" size="sm" onClick={handleAskOthers}>
               Sign out all other sessions
             </Button>
           )
@@ -153,9 +145,8 @@ function SessionRow({ session, onAsk }: SessionRowProps) {
           ) : (
             <Button
               type="button"
-              variant="outline"
+              variant="danger-outline"
               size="sm"
-              className={DANGER_OUTLINE}
               aria-label={`Sign out ${session.device}`}
               onClick={handleAsk}
             >

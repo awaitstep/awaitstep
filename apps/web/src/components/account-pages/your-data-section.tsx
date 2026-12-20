@@ -65,13 +65,7 @@ export function YourDataSection({ account }: YourDataSectionProps) {
           description="Signs you out everywhere and removes you from every organization."
           action={
             <BlockedAction reason={account.deleteBlockedReason ?? undefined}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="border-destructive/40 text-status-error"
-                onClick={handleOpenDelete}
-              >
+              <Button type="button" variant="danger-outline" size="sm" onClick={handleOpenDelete}>
                 Delete account
               </Button>
             </BlockedAction>

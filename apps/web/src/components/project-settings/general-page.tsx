@@ -271,13 +271,7 @@ function GeneralSettings({ slugs, scope, general, orgName }: GeneralSettingsProp
             description={deleteSummary}
             action={
               <BlockedAction reason={deleteReason}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="border-destructive/40 text-status-error"
-                  onClick={handleOpenDelete}
-                >
+                <Button type="button" variant="danger-outline" size="sm" onClick={handleOpenDelete}>
                   Delete project
                 </Button>
               </BlockedAction>

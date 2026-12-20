@@ -359,7 +359,12 @@ export class ApiKeysAdapter {
 
   /** A revoke's answer: the record, and the hash a cache of keys forgets it by. */
   private revokedColumns(k: AnyTable) {
-    return { ...this.recordColumns(k), keyHash: k.keyHash }
+    return {
+      ...this.recordColumns(k),
+      keyHash: k.keyHash,
+      createdBy: k.createdBy,
+      source: k.source,
+    }
   }
 
   // ---- request-time auth --------------------------------------------------

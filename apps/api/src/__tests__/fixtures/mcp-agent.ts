@@ -3,14 +3,16 @@ import { eq } from 'drizzle-orm'
 import { bundledNodeDefinitions, presetPermissions, type KeyPreset } from '@awaitstep/ir'
 import { buildNodeRegistry } from '../../lib/node-registry.js'
 import { createSqliteApp, type SqliteApp } from '../sqlite-app.js'
+import type { FakeTestSessionRunner } from '../helpers.js'
 
 // An agent app calling the MCP endpoint of a SQLite test app: grants stored
 // as OAuth keys, opened by `agent-<grantId>` tokens as the real verifier would.
 
 export const AGENT_CLIENT_ID = 'https://agent.example/client.json'
 
-export function createAgentApp(): SqliteApp {
+export function createAgentApp(testSessionRunner?: FakeTestSessionRunner): SqliteApp {
   return createSqliteApp({
+    ...(testSessionRunner && { testSessionRunner }),
     // The client's address comes from one header, as behind Cloudflare.
     clientIpPolicy: { mode: 'edge', header: 'cf-connecting-ip' },
     nodeRegistry: buildNodeRegistry({ definitions: [...bundledNodeDefinitions], templates: {} }),

@@ -110,6 +110,7 @@ const ITEM_PAGE_LABEL: Record<ItemDetailPage, string> = {
 const ACCOUNT_PAGE_LABEL: Record<AccountPage, string> = {
   profile: 'Profile',
   sessions: 'Sessions and sign-in',
+  apps: 'Connected apps',
 }
 
 export function pageLabel(page: DashboardPage): string {
@@ -145,6 +146,7 @@ export function pageTitle(page: DashboardPage): string {
 /** The open-source feature a page belongs to, which an instance can switch off; null for the rest. */
 export function pageFeature(page: DashboardPage): OssFeature | null {
   if (page.kind === 'playground') return 'playground'
+  if (page.kind === 'account' && page.page === 'apps') return 'agents'
   if ((page.kind === 'org' || page.kind === 'project') && page.page === 'connections') {
     return 'connections.ui'
   }

@@ -16,7 +16,7 @@ import {
 } from '@awaitstep/codegen'
 import type { TestSession } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
-import { followTestSession } from '../lib/test-session-stream.js'
+import { followTestSession, instanceEvent, instanceSettled } from '../lib/test-session-stream.js'
 import { zValidator } from '../lib/validation.js'
 import { testSessionCutoffs, type TestSessionLimits } from '../lib/test-session-policy.js'
 import { readSessionSchedules, scheduleFires } from '../lib/test-session-schedules.js'
@@ -309,6 +309,91 @@ testSessions.get(
   },
 )
 
+// ── One instance as JSON ───────────────────────────────
+
+const NO_SUCH_INSTANCE = 'No such instance in this test session'
+
+const logsQuerySchema = z.object({
+  after: z.string().max(64).optional(),
+  at: z.literal('end').optional(),
+})
+
+/**
+ * The session's logs after `after` as JSON, for a client that can't hold the
+ * stream open (an agent app). `at=end` sends only the cursor at their end:
+ * read before a trigger, it starts that run's own logs. Reading changes
+ * nothing, so it writes nothing.
+ */
+testSessions.get(
+  '/test-sessions/:sessionId/logs',
+  zValidator('query', logsQuerySchema),
+  async (c) => {
+    const context = deps(c)
+    if (!context) return c.json({ error: 'Test sessions are not available here' }, 501)
+
+    const resolved = await resolveTestSession(
+      context,
+      c.req.param('sessionId'),
+      c.get('userId'),
+      c.get('projectId'),
+      c.get('workspaceId'),
+    )
+    if (!resolved.ok) return c.json({ error: resolved.error }, resolved.status as 404)
+
+    const { session } = resolved
+    try {
+      const { after, at } = c.req.valid('query')
+      const page = await context.runner.logs(
+        sessionHandle(session) as StartedTestSessionHandle,
+        after,
+      )
+      return c.json({ entries: at === 'end' ? [] : page.entries, cursor: page.cursor })
+    } catch (err) {
+      return runnerFailure(c, context, session, err)
+    }
+  },
+)
+
+/**
+ * One run of the session as JSON, for a client that can't hold the stream
+ * open: its status and steps, as the stream's `instance` event, and whether
+ * it has settled. A poll, so it writes nothing: the trigger used the session.
+ */
+testSessions.get(
+  '/test-sessions/:sessionId/instances/:instanceId',
+  zValidator('param', instanceParamSchema),
+  async (c) => {
+    const context = deps(c)
+    if (!context) return c.json({ error: 'Test sessions are not available here' }, 501)
+
+    const { sessionId, instanceId } = c.req.valid('param')
+    const resolved = await resolveTestSession(
+      context,
+      sessionId,
+      c.get('userId'),
+      c.get('projectId'),
+      c.get('workspaceId'),
+    )
+    if (!resolved.ok) return c.json({ error: resolved.error }, resolved.status as 404)
+
+    const { session } = resolved
+    const handle = sessionHandle(session) as StartedTestSessionHandle
+    try {
+      const [status, steps] = await Promise.all([
+        context.runner.instanceStatus(handle, instanceId),
+        context.runner.instanceSteps?.(handle, instanceId),
+      ])
+      if (status.status === 404) return c.json({ error: NO_SUCH_INSTANCE }, 404)
+      return c.json({
+        instance: instanceEvent(status.body, steps),
+        settled: instanceSettled(status.body, steps),
+      })
+    } catch (err) {
+      return runnerFailure(c, context, session, err)
+    }
+  },
+)
+
 // ── One instance: send an event, terminate ─────────────
 
 /**
@@ -335,8 +420,6 @@ async function waitsForEvents(
   const builtFrom = readSessionManifest(session.files).graphHash
   return builtFrom === null || builtFrom === graphHash(version.ir) ? 'yes' : 'behind'
 }
-
-const NO_SUCH_INSTANCE = 'No such instance in this test session'
 
 /** The runner's answer for one instance: its 404 is ours to say, the rest passes through. */
 function instanceAnswer(c: Context<AppEnv>, response: TestSessionResponse) {

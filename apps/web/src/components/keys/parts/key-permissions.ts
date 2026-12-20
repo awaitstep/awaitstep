@@ -106,13 +106,24 @@ export function describeGrantCount(level: KeyLevel, value: KeyPermissions): stri
   return `${count} ${count === 1 ? 'permission' : 'permissions'} selected`
 }
 
-/** One line per resource: "Workflows & functions: read · deploy · run". */
-export function describeGrants(level: KeyLevel, value: KeyPermissions): string[] {
+/** One granted resource in words: "Workflows & functions" and "read, deploy, run". */
+export interface GrantLine {
+  resource: string
+  actions: string
+}
+
+/** Each resource the grid grants, in the catalog's order. */
+export function grantLines(level: KeyLevel, value: KeyPermissions): GrantLine[] {
   const normalised = normalisePermissions(level, value)
   return KEY_CATALOG[level].flatMap((resource) => {
     const actions = normalised[resource.id]
-    return actions ? [`${resource.label}: ${actions.join(', ')}`] : []
+    return actions ? [{ resource: resource.label, actions: actions.join(', ') }] : []
   })
+}
+
+/** One line per resource: "Workflows & functions: read, deploy, run". */
+export function describeGrants(level: KeyLevel, value: KeyPermissions): string[] {
+  return grantLines(level, value).map((line) => `${line.resource}: ${line.actions}`)
 }
 
 interface ReachNames {

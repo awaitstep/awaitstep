@@ -4,12 +4,12 @@ import type { ProductPageCopy } from './page'
 export const API: ProductPageCopy = {
   path: '/product/api',
   name: 'API and agents',
-  menuLine: 'Scoped keys, a REST API and agent skills',
-  title: 'Workflow REST API and coding agent skills | AwaitStep',
+  menuLine: 'Scoped keys, a REST API and agent apps',
+  title: 'Workflow REST API, MCP and agent skills | AwaitStep',
   description:
-    'Build and run workflows from anywhere: start runs over a REST API with scoped, expiring keys, and let your coding agent build with the AwaitStep skill pack.',
+    'Build and run workflows from anywhere: start runs over a REST API with scoped, expiring keys, and let your agent app build over MCP with the AwaitStep skills.',
   heading: 'Build & run\nfrom anywhere.',
-  line: 'Your coding agent builds with the skill pack, and your own code starts runs with a scoped key.',
+  line: 'Your agent app builds over MCP, and your own code starts runs with a scoped key.',
   tour: {
     title: 'A key that reaches only what it needs.',
     beats: [
@@ -61,6 +61,17 @@ export const API: ProductPageCopy = {
       ],
     },
     {
+      id: 'mcp',
+      name: 'MCP',
+      claim: 'Connect your agent app.',
+      body: 'Add AwaitStep as an MCP server and sign in. You choose where it works and what it may do, and it reads the AwaitStep skills over the connection. It asks you before each deploy, take-down or delete. Your install serves it at /api/mcp on its own address.',
+      code: {
+        label: 'Connect Claude Code',
+        lang: 'sh',
+        text: 'claude mcp add --transport http awaitstep https://awaitstep.example.com/api/mcp',
+      },
+    },
+    {
       id: 'skills',
       name: 'Agent skills',
       claim: 'A skill pack for coding agents.',
@@ -74,6 +85,7 @@ export const API: ProductPageCopy = {
   ],
   docs: [
     { label: 'Agents', href: `${DOCS_URL}/agents/` },
+    { label: 'Connect an agent app', href: `${DOCS_URL}/agents/connect` },
     { label: 'REST API', href: `${DOCS_URL}/api/rest` },
     { label: 'Triggers', href: `${DOCS_URL}/api/triggers` },
     { label: 'Triggering workflows', href: `${DOCS_URL}/building-workflows/triggering` },
@@ -86,7 +98,7 @@ export const API: ProductPageCopy = {
     },
     {
       q: 'Can an agent deploy on its own?',
-      a: 'The skills leave deploys, deletes, publishing and secret changes for a person to confirm.',
+      a: 'Only within what you approved when you connected it, and agent apps ask you before each deploy, take-down or delete.',
     },
     {
       q: 'How do I start a workflow from my app?',

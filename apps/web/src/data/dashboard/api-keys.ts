@@ -70,6 +70,7 @@ export function useRevokeProjectKey(org: string, project: string) {
         dashKeys.inProject('keys', org, project),
         dashKeys.setup(org, project),
         dashKeys.inOrg('settings-counts', org),
+        dashKeys.connectedApps(),
       ]),
   })
 }
@@ -92,6 +93,7 @@ export function useRevokeProjectKeyScope(org: string, project: string) {
         dashKeys.setup(org, project),
         dashKeys.inOrg('settings-counts', org),
         dashKeys.orgKeys(org),
+        dashKeys.connectedApps(),
       ]),
   })
 }
@@ -120,6 +122,7 @@ export function useRevokeWorkspaceKey(slugs: Required<ScopeSlugs>) {
       invalidateAll(client, [
         dashKeys.inProject('keys', slugs.org, slugs.project),
         dashKeys.inOrg('settings-counts', slugs.org),
+        dashKeys.connectedApps(),
       ]),
   })
 }
@@ -138,6 +141,7 @@ export function useRevokeWorkspaceKeyScope(slugs: Required<ScopeSlugs>) {
       invalidateAll(client, [
         dashKeys.inProject('keys', slugs.org, slugs.project),
         dashKeys.inOrg('settings-counts', slugs.org),
+        dashKeys.connectedApps(),
       ]),
   })
 }
@@ -167,6 +171,7 @@ export function useRevokeOrgKey(org: string) {
         dashKeys.inOrg('keys', org),
         dashKeys.inOrg('setup', org),
         dashKeys.inOrg('settings-counts', org),
+        dashKeys.connectedApps(),
       ]),
   })
 }
@@ -186,6 +191,7 @@ export function useCreateKey(org: string) {
         dashKeys.inOrg('setup', org),
         dashKeys.orgKeys(org),
         dashKeys.inOrg('settings-counts', org),
+        dashKeys.connectedApps(),
       ]),
   })
 }

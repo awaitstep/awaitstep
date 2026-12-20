@@ -47,7 +47,7 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/source/check$SCOPE" \
 `source: null` asks what deleting that file would break. This is the way to
 avoid publishing a broken intermediate state: ask first, write once.
 
-## 2. Test session (`workflows:write` to start, `workflows:run` to trigger)
+## 2. Test session (`workflows:run` to start and trigger)
 
 A test session runs the entry in a local runtime; no deploy, no Cloudflare
 account. It runs the real code with the project's variables and secrets, so its HTTP

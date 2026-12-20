@@ -4,6 +4,7 @@ import type {
   OssFeature,
 } from '@awaitstep/ir'
 import {
+  accountPath,
   orgDestinationPath,
   projectPagePath,
   workspacePath,
@@ -25,7 +26,15 @@ export function notificationHref(org: string, to: NotificationTarget): string {
       return orgDestinationPath(org, to.page)
     case 'project-connections':
       return projectPagePath({ org, project: to.project }, 'connections')
+    case 'account':
+      return accountPath(to.page)
   }
+}
+
+/** The feature a target's page belongs to, which an instance can switch off; null for the rest. */
+function targetFeature(to: NotificationTarget): OssFeature | null {
+  if (isConnectionsTarget(to)) return 'connections.ui'
+  return to.kind === 'account' && to.page === 'apps' ? 'agents' : null
 }
 
 /** Whether the target is a Connections page. */
@@ -46,6 +55,7 @@ export function inboxNotification(
 ): InboxNotification {
   const { link, ...rest } = n
   if (!link) return rest
-  if (isConnectionsTarget(link.to) && disabled.includes('connections.ui')) return rest
+  const feature = targetFeature(link.to)
+  if (feature && disabled.includes(feature)) return rest
   return { ...rest, link: { label: link.label, href: notificationHref(org, link.to) } }
 }

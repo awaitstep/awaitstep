@@ -13,9 +13,19 @@ The MCP endpoint is your AwaitStep address followed by `/api/mcp`.
 ```sh
 # Claude Code
 claude mcp add --transport http awaitstep https://awaitstep.example.com/api/mcp
+
+# Codex (it signs in with its own command)
+codex mcp add awaitstep --url https://awaitstep.example.com/api/mcp
+codex mcp login awaitstep
+
+# Gemini CLI
+gemini mcp add --transport http awaitstep https://awaitstep.example.com/api/mcp
+
+# VS Code
+code --add-mcp '{"name":"awaitstep","type":"http","url":"https://awaitstep.example.com/api/mcp"}'
 ```
 
-In Cursor and other apps, add an HTTP (streamable) MCP server with the same URL.
+In Cursor and other apps, add an HTTP (streamable) MCP server with the same URL. When you have no apps connected, **Your account → Connected apps** shows the line for each app with your own address filled in.
 
 The first time the app connects, it opens your browser:
 
@@ -56,20 +66,25 @@ With these tools an app can build a workflow, deploy it, run it, take it down an
 | `create_workflow`                                       | A new, empty workflow or function                                                      | Write             |
 | `save_workflow`                                         | Saves a graph as the next version, with the canvas's checks                            | Write             |
 | `check_workflow`                                        | Checks the saved project the way a deploy builds it                                    | Read              |
+| `test_workflow`, `get_test_run`                         | Tests the saved version once with a payload, and reads each step's result and the logs | Run               |
+| `test_schedules`, `stop_test`                           | Fires the Trigger node's schedules in a test, and ends the test                        | Run               |
 | `list_deploy_targets`                                   | The accounts it can deploy to                                                          | Read              |
+| `get_deploy_preview`                                    | What a deploy to one account would set, schedules included                             | Read              |
 | `deploy_workflow`                                       | Deploys to one of those accounts                                                       | Deploy            |
 | `run_workflow`                                          | Starts a deployed workflow, or calls a function                                        | Run               |
 | `list_runs`, `get_run`, `get_run_steps`, `get_run_step` | Runs, and what each step did and returned                                              | Read (runs)       |
 | `take_down_workflow`                                    | Takes a workflow down from one account                                                 | Deploy            |
 | `delete_workflow`                                       | Deletes a workflow that's deployed nowhere, and names the workflows that call it       | Delete            |
 
-`deploy_workflow`, `run_workflow` and `take_down_workflow` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. Deleting is marked as replacing, so apps ask before it too; creating and saving are marked as changes. A locked version stops a take down or delete, and only you can unlock it, in the dashboard.
+`deploy_workflow`, `run_workflow`, `take_down_workflow`, `test_workflow` and `test_schedules` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. A test runs your code with the workspace's variables, so its calls and writes happen too. Deleting is marked as replacing, so apps ask before it too; creating and saving are marked as changes. A locked version stops a take down or delete, and only you can unlock it, in the dashboard. Tests need a server that runs test sessions, and an Editor or Admin of the workspace.
 
 ## How long access lasts
 
 Access lasts 30 days, then the app asks you to approve it again. Signing in again with an app whose access ended, or was revoked, opens the browser the same way.
 
-Admins see each app's access in **API keys** where it works and can revoke it there. If you're an editor or a viewer, ask an admin to revoke it sooner, or approve the app again to replace it.
+To see the apps you connected, open **Your account → Connected apps**. Each shows where it works, what it may do and when it was last used. **Disconnect** cuts it off right away: its next call is refused.
+
+Admins also see agent apps in **API keys** where they work, marked **Agent app** with who connected them, and can revoke them there. When an admin revokes your app, your Inbox tells you.
 
 ## Self-hosting
 
