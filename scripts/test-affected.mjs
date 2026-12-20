@@ -2,7 +2,8 @@
 // runs the test files that import them (`vitest related`) plus any changed test files. The db
 // package is left out (its suite runs on pull requests, in CI) unless `--with-db` is passed.
 // Packages that only depend on a changed package are not re-run here: type-check covers their
-// use of its API, and the full suite runs in CI on every pull request that changes a file a test reads.
+// use of its API. In CI, a pull request to dev runs the tests of the packages it changes and of their
+// dependents, and a pull request to main runs the full suite.
 //
 //   pnpm test:affected                 changes since the branch point, committed or not
 //   pnpm test:affected --base <ref>    changes since <ref>
