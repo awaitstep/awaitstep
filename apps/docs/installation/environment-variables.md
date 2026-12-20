@@ -43,6 +43,16 @@ flowchart LR
 
 The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000` to Caddy only. Caddy is what you reach. Railway, Render and App Platform send everything to the dashboard's port. When `PORT` is set there, `API_PORT=8080` keeps the API off it.
 
+## Workers
+
+| Variable  | Default | Description                                                                                                                                                                                                                                  |
+| --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WORKERS` | `2`     | How many processes answer requests, all on the same ports. More workers handle more requests at once, and each one needs its own memory. Never more than the machine's CPUs: a larger number starts one worker per CPU, and the log says so. |
+
+Alongside the request workers, one background worker runs test sessions and the clean-up jobs. A worker that crashes is started again. If the background worker crashes, the test sessions it was running stop, as they would on a restart.
+
+The CPU count is the CPUs the container may use. A Docker `--cpus` limit doesn't change that count, so set `WORKERS` to match the limit yourself.
+
 ## Database
 
 | Variable       | Default       | Description                                                                                                                                                                   |
