@@ -18,7 +18,7 @@ import { appPolicyOf } from '../lib/access-policy.js'
 import { loadExtensionsPackage, EXTENSIONS_PACKAGE } from '../lib/extensions-package-fs.js'
 import { accountProvidersOf, type AuthOptions } from '../auth/config.js'
 import { parseAppOrigins } from '../lib/app-origins.js'
-import { cleanupLocalDevSessions } from '../routes/local-dev.js'
+import { createInProcessLocalDevHost } from '../lib/local-dev-host.js'
 import { createTokenCrypto } from '../lib/token-crypto.js'
 import { createLogger } from '../lib/logger.js'
 import { imageStoreFromEnv } from '../lib/image-store-env.js'
@@ -240,6 +240,7 @@ async function start() {
     logLink: (message) => logger.warnAsIs(message),
   })
 
+  const localDevHost = createInProcessLocalDevHost()
   const app = createApp({
     ...(oauthProvider && { mcp: agentMcpDeps(auth, oauthProvider.resource) }),
     // Its own address is local, so a deploy warns that runs can't report
@@ -255,6 +256,7 @@ async function start() {
     corsOrigin: corsOrigins,
     isDev,
     enableLocalDev: true,
+    localDevHost,
     // No real client in a dev .env: the API's own stub answers, so the flow
     // can be clicked through without a Cloudflare account.
     cloudflareOAuth,
@@ -308,12 +310,12 @@ async function start() {
 
   process.on('SIGTERM', async () => {
     stopBackground()
-    await cleanupLocalDevSessions()
+    await localDevHost.stopAll()
     process.exit(0)
   })
   process.on('SIGINT', async () => {
     stopBackground()
-    await cleanupLocalDevSessions()
+    await localDevHost.stopAll()
     process.exit(0)
   })
 }
