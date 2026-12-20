@@ -1,5 +1,5 @@
 import { listPlaces, listWorkspaces, whoami } from './account.js'
-import { deployWorkflow, listDeployTargets } from './deploy.js'
+import { deployWorkflow, listDeployTargets, takeDownWorkflow } from './deploy.js'
 import { getNode, listNodes } from './nodes.js'
 import { getRun, getRunStep, getRunSteps, listRuns, runWorkflow } from './runs.js'
 import {
@@ -25,6 +25,7 @@ import {
 import {
   checkWorkflow,
   createWorkflow,
+  deleteWorkflow,
   getWorkflow,
   getWorkflowGraph,
   listWorkflows,
@@ -74,4 +75,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
   getRun,
   getRunSteps,
   getRunStep,
+  takeDownWorkflow,
+  deleteWorkflow,
 ] as McpTool[]

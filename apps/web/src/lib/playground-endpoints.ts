@@ -312,7 +312,7 @@ export const endpoints: EndpointDef[] = [
     group: 'Versions',
     method: 'PATCH',
     path: '/api/workflows/:workflowId/versions/:versionId',
-    label: 'Lock/unlock version',
+    label: 'Lock version',
     permission: 'workflows:write',
     params: [
       { name: 'workflowId', in: 'path', required: true },

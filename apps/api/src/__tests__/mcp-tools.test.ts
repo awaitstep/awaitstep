@@ -257,6 +257,8 @@ describe('reaching outside the grant', () => {
     ['deploy_workflow', { connectionId: 'c-1' }],
     ['get_deploy_preview', { connectionId: 'c-1' }],
     ['test_workflow', {}],
+    ['take_down_workflow', { connectionId: 'c-1' }],
+    ['delete_workflow', {}],
     ['run_workflow', {}],
     ['list_runs', {}],
     ['get_run', { runId: 'r-ops' }],

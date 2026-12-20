@@ -110,3 +110,17 @@ export const checkWorkflow = defineTool({
     )
   },
 })
+
+export const deleteWorkflow = defineTool({
+  name: 'delete_workflow',
+  description:
+    'Delete a workflow or function for good, with its versions and runs. Only once it is deployed nowhere: take it down from every account first (take_down_workflow). Refused while a live version is locked. brokenCallers in the answer counts the workflows whose calls to it now break, and names those this connection can see. Ask the person first.',
+  input: { id: workflowId, ...placeInput },
+  effect: 'write',
+  replaces: true,
+  async run(args, { callApi }) {
+    return apiResult(
+      await callApi(apiPath('/api/workflows/:id', { id: args.id }, args), { method: 'DELETE' }),
+    )
+  },
+})

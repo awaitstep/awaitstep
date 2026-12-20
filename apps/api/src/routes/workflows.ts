@@ -449,7 +449,7 @@ workflows.put('/:id/share', zValidator('json', shareBodySchema), async (c) => {
 })
 
 /** Why Delete is refused; the dashboard names each locked version. */
-const DELETE_LOCKED = 'A live version is locked. Unlock it before deleting.'
+const DELETE_LOCKED = 'A live version is locked. Unlock it in the dashboard before deleting.'
 
 /** A refused delete leaves a row in the audit log, as a blocked project or workspace delete does. */
 async function refuseLockedDelete(c: Context<AppEnv>, workflowId: string) {
