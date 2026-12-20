@@ -83,7 +83,8 @@ import { envVars } from './env-vars.js'
 import { projects } from './projects.js'
 import { nodeCatalog, nodes } from './nodes.js'
 import { marketplace } from './marketplace.js'
-import { localDev } from './local-dev.js'
+import { localDevRoutes } from './local-dev.js'
+import { createInProcessLocalDevHost, type LocalDevHost } from '../lib/local-dev-host.js'
 import { testSessions, workflowTestSessions } from './test-sessions.js'
 import { workspaces } from './workspaces.js'
 import { scope } from './scope.js'
@@ -141,6 +142,8 @@ export function createRouter(
   auth: Auth,
   options?: {
     enableLocalDev?: boolean
+    /** Where the local-dev session runs; this process when absent. */
+    localDevHost?: LocalDevHost
     /** Absent, no Cloudflare OAuth routes exist (a deployment with none configured). */
     cloudflareOAuth?: CloudflareOAuthRuntime
     /** The web app's origin, for the OAuth callback to send the browser back. */
@@ -840,7 +843,12 @@ export function createRouter(
   router.use('/oauth/*', requireSessionAuth)
 
   // Routes
-  if (options?.enableLocalDev) router.route('/workflows', localDev)
+  if (options?.enableLocalDev) {
+    router.route(
+      '/workflows',
+      localDevRoutes(options.localDevHost ?? createInProcessLocalDevHost()),
+    )
+  }
   // The page asks whether OAuth is available whichever way this deployment is
   // configured; start/callback only exist when there is a client.
   router.route('/oauth/cloudflare', createCloudflareOAuthStatusRoutes(options?.cloudflareOAuth))
