@@ -1445,10 +1445,14 @@ export interface DatabaseAdapter
    * the ones in the way of a new start under a per-user cap of `keep + 1`.
    */
   listTestSessionsInTheWay(userId: string, keep: number): Promise<TestSession[]>
-  /** Writes off a runtime's sessions without touching their workers (boot cleanup). */
+  /**
+   * Writes off a runtime's sessions without touching their workers (boot
+   * cleanup); with `reservedBefore`, only those reserved before then.
+   */
   markTestSessionRuntimeAbandoned(
     runtime: TestSession['runtime'],
     error: string,
+    reservedBefore?: string,
   ): Promise<TestSession[]>
 
   // Deployments

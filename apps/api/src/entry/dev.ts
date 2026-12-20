@@ -296,7 +296,10 @@ async function start() {
     { db, runner: testSessionRunner, limits: resolveTestSessionLimits(testSessionLimits) },
     30_000,
   )
-  const abandoned = await abandonStaleNodeSessions(db)
+  const abandoned = await abandonStaleNodeSessions(
+    db,
+    new Date(performance.timeOrigin).toISOString(),
+  )
   if (abandoned > 0) {
     logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
   }
