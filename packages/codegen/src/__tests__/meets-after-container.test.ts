@@ -208,8 +208,8 @@ describe('a node a container’s ways meet at after it, inside an arm', () => {
         [
           node('prep', 'parallel'),
           branch('pick', [
-            ['a', 'x'],
-            ['b', 'y'],
+            ['a', 'event.payload.x'],
+            ['b', 'event.payload.y'],
             ['c', ''],
           ]),
           step('a'),
@@ -260,7 +260,7 @@ describe('a node a container’s ways meet at after it, inside an arm', () => {
         [
           node('prep', 'parallel'),
           branch('gate', [
-            ['a', 'x'],
+            ['a', 'event.payload.x'],
             ['b', ''],
           ]),
           step('xa'),
