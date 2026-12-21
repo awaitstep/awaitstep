@@ -114,8 +114,8 @@ curl -sS -X DELETE "$AWAITSTEP_API_URL/test-sessions/$SESSION$SCOPE" -H "$AUTH"
       it (or its name starts with `EXPORT_`), else `null`. A step inside a
       branch, wait, try/catch or loop always keeps its value. A loop or
       parallel with steps inside has no entry of its own, only its steps' (one
-      per round): two items give two entries. One of inline code only is one
-      step, and so one entry.
+      per round): two items give two entries. One of inline code only has no
+      entry.
     - The `flow.step("<name> (<id>)", …)` calls in `awaitstep/workflow.ts`
       (`GET /workflows/$WF/source`) show the durable steps. To check one
       node's value, `console.log` it and read the `logs` event.

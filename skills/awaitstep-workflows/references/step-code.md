@@ -294,8 +294,14 @@ and restart; finished steps answer from their records. So:
   `crypto.randomUUID()`: a save refuses it. Compute the value in a step and test
   its result. `new Date(inputs.date)` is fine.
 - Code inside a step may use them: its result is recorded once.
-- A step never runs another step inside it. Loops and parallels with steps in
-  them are plain code; each step is its own, named per loop round.
+- A step never runs another step inside it. Loops and parallels are plain
+  code; each step in them is its own, named per loop round.
+- Inline code runs again on a resume, a step's code does not. A value set inside
+  a step survives only if the step returns it; inline code that sets an outer
+  variable sets it again. Inline code that sends or writes sends again, and a
+  non-durable HTTP Request asks again and may get a different answer: make it
+  a step, or a durable HTTP Request, when it sends or when later steps go
+  through its result.
 
 Throw on failure. A caught error is a step that succeeded with a value; an
 uncaught error is a retry and then a failed run, which is usually what you want.

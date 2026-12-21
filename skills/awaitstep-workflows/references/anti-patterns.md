@@ -68,8 +68,8 @@ must also do reads.
 ### Inline steps for durable work
 
 `"inline": true` runs raw statements in the surrounding scope: no step boundary,
-no retry, no timeout, no checkpoint - and in a workflow no durability. It also
-re-runs whenever the step around it retries.
+no retry, no timeout, no checkpoint - and in a workflow no durability. It runs
+again whenever the run resumes after a sleep or wait, in a loop or parallel too.
 
 **Instead:** inline only for glue that is cheap to repeat (reshaping, a sum).
 Anything that calls out, writes, charges or sends is a module step.
@@ -99,10 +99,14 @@ A step's return value is stored and shown in the run. `return { env }` or
 
 A module-level `let cache = {}` or a variable from an earlier step used as if it
 were live: after a restart the module is evaluated again and nothing you did not
-`return` from a step is there.
+`return` from a step is there. A module step that changes a variable outside it
+(`total += …`, `list.push(…)`) loses the change on a resume: the step answers
+from its record and its code does not run.
 
 **Instead:** pass values through step returns, or `wait_for_event` payloads, or
-your own store.
+your own store. Inline code may set an outer variable (an inline step's
+`let total = 0`, then `total += invoice.amount` in an inline loop body): it runs
+again on a resume, from the same inputs.
 
 ## Containers (reading results)
 

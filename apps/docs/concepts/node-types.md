@@ -76,7 +76,7 @@ Run several paths at once. Execution resumes after every path has finished. A pa
 | -------- | ---- | -------- | -------------------------------------------- |
 | _(none)_ | -    | -        | Paths are the outgoing edges from this node. |
 
-In a workflow each path is a function and each step in it is a step of its own. `flow.block` is not a step: it tells the run's page where the fan-out began and ended. Paths of inline code only are one `flow.step` instead:
+In a workflow each path is a function and each step in it is a step of its own. `flow.block` is not a step: it tells the run's page where the fan-out began and ended. Paths of inline code only are the same block with no step inside, and run again when the run resumes:
 
 ```typescript
 const Fan_out = await flow.block('Fan out (c)', async () => {
@@ -112,7 +112,7 @@ Repeat a set of steps with `forEach`, `while`, or a fixed count. Nested loops ar
 
 **Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a branch's arm or a try/catch too), or `null` when none did.
 
-In a workflow a loop with a step, sleep or wait in its body is plain code around them: each is a step of its own, never one inside another, and `flow.block` tells the run's page where the loop began and ended. A loop of inline code only is one `flow.step`. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
+In a workflow a loop with a step, sleep or wait in its body is plain code around them: each is a step of its own, never one inside another, and `flow.block` tells the run's page where the loop began and ended. A loop of inline code only is the same block with no step inside, and runs again when the run resumes. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
 
 ```typescript
 // forEach
