@@ -12,8 +12,9 @@ export interface WorkflowTypeContextInput {
   kind: 'workflow' | 'script'
   nodes: { id: string; name: string; type: string }[]
   /**
-   * Names inline code reads bare beside the node outputs (`inlineScopeNames`):
-   * what inline steps declare, a loop's item, a catch arm's `err`.
+   * Names code reads bare beside the node outputs (`bareScopeNames`): what
+   * inline steps declare, a loop's item, a catch arm's `err`, for inline code
+   * and for conditions and loop collections.
    */
   scopeNames?: readonly string[]
   /** Declared env var names (values never reach the browser). */
@@ -111,7 +112,8 @@ export function buildWorkflowContextDts(input: WorkflowTypeContextInput): string
     declared.add(name)
     inScope.push(`declare const ${name}: any;`)
   }
-  if (inScope.length > 0) lines.push('', '// In scope for inline step code.', ...inScope)
+  if (inScope.length > 0)
+    lines.push('', '// In scope for inline step code, conditions and loop collections.', ...inScope)
 
   if (input.kind === 'script') {
     const exports = input.nodes
