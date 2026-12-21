@@ -33,13 +33,12 @@ describe('inline nodes in a generated workflow', () => {
   const bundle = generateWorkflowBundle(workflow)
   const entry = bundle.files.map((f) => f.source).join('\n')
 
-  it('runs an inline step’s code as the inline node it is, handing back what it declares', () => {
+  it('puts an inline step’s code between its marks, in the run’s own scope', () => {
     expect(entry).toContain(
       [
-        'const { tidied } = await flow.inline("Tidy (tidy)", async () => {',
-        '  const tidied = Charge.charged + 1;',
-        '  return { tidied };',
-        '});',
+        'flow.mark("Tidy (tidy)", "start");',
+        'const tidied = Charge.charged + 1;',
+        'flow.mark("Tidy (tidy)", "end");',
       ]
         .map((line) => `    ${line}`)
         .join('\n'),

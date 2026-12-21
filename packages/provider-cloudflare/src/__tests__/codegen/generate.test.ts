@@ -297,7 +297,7 @@ describe('generateWorkflow', () => {
       'const $$join_New_step = async ({ sunny }: { sunny?: Awaited<ReturnType<typeof $sunny>> }) => {',
     )
     expect(code).toMatch(
-      /typeof wait_for_sunny === "symbol"\) \{\s*await flow\.inline\("nosunny \(nosunny\)", async \(\) => \{[^}]*\}\);\s*await \$\$join_New_step\(\{\}\);\s*\} else/,
+      /typeof wait_for_sunny === "symbol"\) \{[^}]*await \$\$join_New_step\(\{\}\);\s*\} else/,
     )
     expect(code).toMatch(/\} else \{[\s\S]*await \$\$join_New_step\(\{ sunny \}\);/)
     // One module, called from both arms.
