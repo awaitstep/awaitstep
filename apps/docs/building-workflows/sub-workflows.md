@@ -67,7 +67,7 @@ The wait checks the child's status in a step, then sleeps: 5 seconds at first an
 ### With `waitForCompletion: false`
 
 ```typescript
-const Order__instance = await flow.step('Order (s)--create', () =>
+const Order = await flow.step('Order (s)--create', () =>
   flow.startWorkflow({
     workflow: 'Vx3kPq9aBc2d',
     input: { id: 1 },
@@ -77,6 +77,8 @@ const Order__instance = await flow.step('Order (s)--create', () =>
 ```
 
 The parent continues immediately after creating the child instance, and the node's value is `{ instanceId }`. Use this for fire-and-forget scenarios.
+
+A node's value is declared only when something reads it. When nothing reads `Order`, the step is written without `const` and saves nothing, and a waiting call keeps `Order__instance` but drops `const Order =`. The same goes for a step, an HTTP Request, a Call Function, a custom node or a Parallel.
 
 ## Wrangler bindings <Badge type="warning" text="Cloudflare Only" />
 
