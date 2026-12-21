@@ -130,8 +130,8 @@ describe.skipIf(process.platform === 'win32')('a self-hosted test session, live'
     ])
     const fetched = waiting!.steps[0]!
     expect(fetched.attemptCount).toBe(1)
-    // Nothing reads its return, so nothing of it is kept: as Cloudflare keeps it.
-    expect(fetched.output).toBeUndefined()
+    // Nothing reads its return, yet it is kept, so the run shows what the step gave.
+    expect(fetched.output).toEqual({ ok: true })
 
     const sent = await runner.sendEvent(handle, instanceId, 'approve', {
       by: 'ada',

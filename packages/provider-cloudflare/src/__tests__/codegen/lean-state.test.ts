@@ -81,7 +81,7 @@ describe('buildOutputConsumption', () => {
   })
 })
 
-describe('lean stored state in generated workflows', () => {
+describe('values nothing reads in generated workflows', () => {
   it('stores a step a whole-inputs reader receives', () => {
     const demo = ir(
       [
@@ -96,10 +96,9 @@ describe('lean stored state in generated workflows', () => {
     )
     const code = workflowSource(generateWorkflowBundle(demo))
     expect(code).toMatch(/const Node_producer = await flow\.step\("Node producer \(producer\)"/)
-    expect(code).not.toContain('async (ctx) => {')
   })
 
-  it('a sleep-separated unreferenced step swallows its return; a referenced one stores it', () => {
+  it('a step nothing reads gets no const but still returns its value; a read one is declared', () => {
     const demo = ir(
       [
         node('used', 'step', { code: 'return 1;' }),
@@ -119,10 +118,10 @@ describe('lean stored state in generated workflows', () => {
     const entry = workflowSource(generateWorkflowBundle(demo))
     // Referenced through an http url expression → stored.
     expect(entry).toContain('const Node_used = await flow.step("Node used (used)"')
-    // Unreferenced → no const, return discarded by the braced wrapper.
+    // Unreferenced → no const, but the step returns the value, so the run shows it.
     expect(entry).not.toContain('const Node_unused')
     expect(entry).toMatch(
-      /await flow\.step\("Node unused \(unused\)", \{ retries: [^\n]*\}, async \(ctx\) => \{\s+await \$Node_unused\(/,
+      /await flow\.step\("Node unused \(unused\)", \{ retries: [^\n]*\}, \(ctx\) =>\s+\$Node_unused\(/,
     )
   })
 
@@ -206,8 +205,8 @@ describe('lean stored state in generated workflows', () => {
     [
       'a Call Workflow that does not wait, nothing reading it',
       ir([call(false)], []),
-      ['await flow.step("Node call (call)--create", async () => { await flow.startWorkflow('],
-      ['const Node_call', '__instance'],
+      ['await flow.step("Node call (call)--create", () => flow.startWorkflow('],
+      ['const Node_call', '__instance', '{ await flow.startWorkflow('],
     ],
     [
       'a Call Workflow that does not wait, read later',
@@ -224,8 +223,8 @@ describe('lean stored state in generated workflows', () => {
     [
       'a durable HTTP request nothing reads',
       ir([node('hit', 'http_request', { url: 'https://example.com', method: 'POST', durable: true })], []), // prettier-ignore
-      ['async () => { await flow.http({'],
-      ['const Node_hit ='],
+      ['}, async () => flow.http({'],
+      ['const Node_hit =', '{ await flow.http('],
     ],
     [
       'a step in a wait’s path that nothing reads',
@@ -274,8 +273,8 @@ describe('lean stored state in generated workflows', () => {
     [
       'a Call Function nothing reads',
       ir([node('fn', 'sub_script', { scriptId: 'child', method: 'POST', url: '/' })], []),
-      ['async () => { await flow.callScript({'],
-      ['const Node_fn ='],
+      ['}, () => flow.callScript({'],
+      ['const Node_fn =', '{ await flow.callScript('],
     ],
     [
       'an HTTP request (not durable) nothing reads',

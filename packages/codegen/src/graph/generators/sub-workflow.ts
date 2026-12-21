@@ -52,12 +52,9 @@ export function generateSubWorkflow(
   const read = ctx.isOutputConsumed?.(node.id) ?? true
   const label = derivedStepLabel(node, 'create')
   const start = `await flow.step("${label}", () => flow.startWorkflow(${options}));`
-  // Not waiting, the call's value is the started instance: one name, or none (and nothing saved)
-  // when nothing reads it.
-  if (!waitForCompletion) {
-    if (read) return `const ${varName} = ${start}`
-    return `await flow.step("${label}", async () => { await flow.startWorkflow(${options}); });`
-  }
+  // Not waiting, the call's value is the started instance: one name, or none when nothing reads
+  // it. The step returns it either way, so the run shows which instance was started.
+  if (!waitForCompletion) return read ? `const ${varName} = ${start}` : start
 
   // Read, sleep, read again until the child ends or "Give up after" has passed (the runtime's
   // `awaitWorkflow`): steps that read its status, sleeps that cost no step between them.

@@ -79,8 +79,10 @@ describe('generateWorkflowBundle', () => {
     expect(entry).toContain(
       'const Fetch_data = await flow.step("Fetch data (fetch)", { retries: { limit: 3, delay: "5 seconds" } }, (ctx) =>\n      $Fetch_data(stepArgs({ env, event, inputs: {}, ctx })),\n    );',
     )
+    // Nothing reads its value: no const, but the step still returns it.
+    expect(entry).not.toContain('const Report')
     expect(entry).toMatch(
-      /await flow\.step\("Report \(report\)", \{ retries: [\s\S]*?async \(ctx\) => \{\s+await \$Report\(stepArgs\(\{ env, event, inputs: \{ Fetch_data \}, ctx \}\)\);/,
+      /await flow\.step\("Report \(report\)", \{ retries: [^\n]*\}, \(ctx\) =>\s+\$Report\(stepArgs\(\{ env, event, inputs: \{ Fetch_data \}, ctx \}\)\),\s+\);/,
     )
     // No user code left in the entry to need env rewriting.
     expect(entry).not.toContain('z.object')
@@ -194,9 +196,10 @@ export default async function(ctx) {
   it('entry calls the custom module and hoists no class definition', () => {
     const entry = workflowSource(bundle)
     expect(entry).toContain('import $Post_webhook from "#app/nodes/Post_webhook.js";')
-    // Nothing reads its value: the step saves none. Wrapped: the call outgrows the line.
+    // Nothing reads its value: no const, but the step still returns it.
+    expect(entry).not.toContain('const Post_webhook')
     expect(entry).toMatch(
-      /await flow\.step\("Post webhook \(hook\)", async \(\) => \{\n\s*await \$Post_webhook\(\{ env, inputs: \{ Fetch_data \} \}\);\n\s*\}\);/,
+      /await flow\.step\("Post webhook \(hook\)", \(\) => \$Post_webhook\(\{ env, inputs: \{ Fetch_data \} \}\)\);/,
     )
     expect(entry).not.toContain('runTemplate')
   })

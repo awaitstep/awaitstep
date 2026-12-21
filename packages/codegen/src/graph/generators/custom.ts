@@ -603,7 +603,7 @@ ${fieldEntries}
     ctx.addFile({ path, source: moduleSource, role: 'module' })
   }
 
-  // A value nothing reads gets no `const`, and the step saves none.
+  // A value nothing reads gets no `const`; the step still returns it, so the run shows it.
   const read = mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true)
   const hasReturn = /\breturn\b/.test(body)
   const prefix = hasReturn && read ? `const ${varName} = ` : ''
@@ -618,8 +618,7 @@ ${fieldEntries}
   }
   const config = generateStepConfig(templateStepConfig(node, options.runtime))
   const configArg = config ? `, ${config}` : ''
-  const run = hasReturn && !read ? `async () => { await ${invoke}; }` : `() => ${invoke}`
-  return `${prefix}await flow.step("${stepLabel(node)}"${configArg}, ${run});`
+  return `${prefix}await flow.step("${stepLabel(node)}"${configArg}, () => ${invoke});`
 }
 
 /**
@@ -698,7 +697,7 @@ ${paramsEntries}
     const config = generateStepConfig(templateStepConfig(node, options.runtime))
     const configArg = config ? `, ${config}` : ''
     stepCode = `${prefix}await flow.step("${stepLabel(node)}"${configArg}, async () => {
-  ${hasReturn && !read ? 'await' : 'return'} ${indent(call, 2).trimStart()};
+  return ${indent(call, 2).trimStart()};
 });`
   }
 

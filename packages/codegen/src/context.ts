@@ -32,12 +32,14 @@ export interface GenerationContext {
    */
   upstreamVars(nodeId: string): string[]
   /**
-   * Whether the node's value must be declared and stored here: something reads
-   * it. Absent — or returning true — means store it; a generator may only
-   * leave out a value's `const` (and its saved step result) when this answers
-   * false. A container's children get {@link readsOutput}, except where the
-   * container's own code reads them: every value in a loop body that builds a
-   * list, and a parallel arm's last value when the parallel's is read.
+   * Whether the node's value must be declared here: something reads it.
+   * Absent — or returning true — means declare it; a generator may only leave
+   * out a value's `const` when this answers false. A step returns its value
+   * either way, so the run shows it; only a list or results the generator
+   * builds itself (a loop's, a parallel's) are left unbuilt. A container's
+   * children get {@link readsOutput}, except where the container's own code
+   * reads them: every value in a loop body that builds a list, and a parallel
+   * arm's last value when the parallel's is read.
    */
   isOutputConsumed?(nodeId: string): boolean
   /**

@@ -189,6 +189,25 @@ describe('generateCustomNode', () => {
     expect(code).toContain('"previous_step": "step_1"')
   })
 
+  it('returns the value of a node nothing reads, without declaring it', () => {
+    const node: WorkflowNode = {
+      id: 'my-node',
+      name: 'My Node',
+      type: 'webhook-post',
+      version: '1.0.0',
+      provider: 'cloudflare',
+      position: { x: 0, y: 0 },
+      data: { webhookUrl: 'https://hook.example.com' },
+    }
+    const unread = createGenerationContext([{ id: 'my-node', name: 'My Node' }], {
+      readsOutput: () => false,
+    })
+    const code = generateCustomNodeImpl(node, template, unread)
+    expect(code).not.toContain('const My_Node =')
+    expect(code).toContain('await flow.step("My Node (my-node)"')
+    expect(code).toContain('return WebhookPostNode.execute(env, {')
+  })
+
   it('handles templates with no return in the step call', () => {
     const noReturnTemplate = `export default async function(ctx) {
   console.log(ctx.config.message);

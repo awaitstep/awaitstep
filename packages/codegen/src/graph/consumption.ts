@@ -4,12 +4,12 @@ import { moduleInputReads } from '../module-inputs.js'
 
 export interface OutputConsumption {
   /**
-   * True when the node's output must be stored: its name carries the
+   * True when the node's value must be declared: its name carries the
    * EXPORT_ marker, or any other node references its variable name as a whole identifier in node data — code,
    * expressions, conditions, inputs. Identifier-token matching over node
    * data is the same contract module `inputs` filtering uses: dynamic
    * access the generator cannot see is out of scope by design, and false
-   * positives only keep a value that lean emission would have dropped.
+   * positives only declare a value nothing names.
    */
   isConsumed(nodeId: string): boolean
 }
