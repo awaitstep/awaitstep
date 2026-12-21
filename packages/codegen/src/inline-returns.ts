@@ -64,6 +64,9 @@ export function returnsFromBody(code: string): boolean {
       let before = open - 1
       while (before >= 0 && /\s/.test(text[before]!)) before -= 1
       const word = wordBefore(open - 1)
+      // `case kind("a"): {` is a case's block, not a method's body.
+      const statement = text.slice(Math.max(0, open - RETURN_TYPE_REACH), open)
+      if (/(?<![\w$.])case(?![\w$])[^;{}]*$/.test(statement)) return false
       return text[before] === '>' || (word !== '' && !BLOCK_KEYWORDS.has(word))
     }
     const open = openOf.get(i)
@@ -374,4 +377,40 @@ export function inlineReturnProblems(
       }
       return []
     })
+}
+
+const LOOP_JUMP_RE = /(?<![\w$.])(?:break|continue)(?![\w$])/
+
+/**
+ * Whether inline code can run in a callback of its own and hand back the
+ * names it declares, as the code it was pasted into: no `return` from the
+ * run, no `break` or `continue` (which may act on a loop around the step),
+ * no `var` inside a bracket, which the code after the step could read, and
+ * brackets that balance, so none closes the callback (pasted, such code
+ * stays the syntax error it is).
+ * One pass over the code with strings, comments and regular expressions blanked.
+ */
+export function runsInOwnScope(code: string): boolean {
+  if (returnsFromBody(code)) return false
+  const masked = maskRegexLiterals(maskNonCode(code))
+  if (LOOP_JUMP_RE.test(masked)) return false
+  let depth = 0
+  for (let i = 0; i < masked.length; i++) {
+    const char = masked[i]!
+    if (char === '{' || char === '(' || char === '[') depth += 1
+    else if (char === '}' || char === ')' || char === ']') {
+      // A bracket closed that the code didn't open would close the callback.
+      if (depth === 0) return false
+      depth -= 1
+    } else if (
+      depth > 0 &&
+      char === 'v' &&
+      masked.startsWith('var', i) &&
+      !/[\w$.]/.test(masked[i - 1] ?? '') &&
+      !/[\w$]/.test(masked[i + 3] ?? '')
+    ) {
+      return false
+    }
+  }
+  return depth === 0
 }
