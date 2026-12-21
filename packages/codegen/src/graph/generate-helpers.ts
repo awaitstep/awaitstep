@@ -297,10 +297,12 @@ export function detectKind(part: string, label: string): StepKind | undefined {
 /** Columns a line of generated code may take once indented into its function. */
 const LINE_WIDTH = 100
 
+// A step module's call (`stepArgs(…)`) or a custom node module's (`{ env, inputs }`).
 const MODULE_CALL_LINE =
-  /^([ \t]*)((?:(?:const )?[A-Za-z0-9_]+ = )?await flow\.step\(.*?, \(ctx\) =>) (\$[A-Za-z0-9_]+\(stepArgs\(\{ env, event, inputs: \{[^}]*\}, (?:step, )?ctx \}\)\))\);$/gm
-const LEAN_CALL_LINE =
-  /^([ \t]*)(await flow\.step\(.*?, async \((?:ctx)?\) =>) \{ (await \$[A-Za-z0-9_]+\((?:stepArgs\(\{ env, event, inputs: \{[^}]*\}, (?:step, )?ctx \}\)|\{ env(?:, inputs: \{[^}]*\})? \})\);) \}\);$/gm
+  /^([ \t]*)((?:(?:const )?[A-Za-z0-9_]+ = )?await flow\.step\(.*?, \((?:ctx)?\) =>) (\$[A-Za-z0-9_]+\((?:stepArgs\(\{ env, event, inputs: \{[^}]*\}, (?:step, )?ctx \}\)|\{ env(?:, inputs: \{[^}]*\})? \})\))\);$/
+// The pattern rescans a line for every `, (` in it: a line longer than any call the generator
+// writes (a person's inline code can be one huge line) is left as it is.
+const MOST_WRAPPED_LINE = 4096
 
 /**
  * Wraps the module calls that outgrow the line, as a person would format
@@ -312,10 +314,13 @@ const LEAN_CALL_LINE =
 export function wrapModuleCalls(body: string, indentWidth: number): string {
   const fits = (line: string) => line.length + indentWidth <= LINE_WIDTH
   return body
-    .replace(MODULE_CALL_LINE, (line, indent: string, head: string, call: string) =>
-      fits(line) ? line : `${indent}${head}\n${indent}  ${call},\n${indent});`,
-    )
-    .replace(LEAN_CALL_LINE, (line, indent: string, head: string, statement: string) =>
-      fits(line) ? line : `${indent}${head} {\n${indent}  ${statement}\n${indent}});`,
-    )
+    .split('\n')
+    .map((line) => {
+      if (fits(line) || line.length > MOST_WRAPPED_LINE) return line
+      const call = MODULE_CALL_LINE.exec(line)
+      if (!call) return line
+      const [, indent, head, invoke] = call
+      return `${indent}${head}\n${indent}  ${invoke},\n${indent});`
+    })
+    .join('\n')
 }

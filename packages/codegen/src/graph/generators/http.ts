@@ -61,7 +61,7 @@ export function generateHttp(
   const config = generateStepConfig(resolveStepConfig(node) ?? DEFAULT_STEP_CONFIG)
   const configArg = config ? `, ${config}` : ''
   const varName = ctx.varName(node.id)
-  // A response nothing reads gets no `const`, and a durable request then saves none.
+  // A response nothing reads gets no `const`; a durable request still returns it, so the run shows it.
   const read = ctx.isOutputConsumed?.(node.id) ?? true
   const declare = read ? `const ${varName} = ` : ''
 
@@ -72,8 +72,7 @@ export function generateHttp(
     const made = mode === 'script' ? call : inlineCall(stepLabel(node), call)
     return `${declare}await ${made};`
   }
-  const run = read ? call : `{ await ${call}; }`
-  return `${declare}await flow.step("${stepLabel(node)}"${configArg}, async () => ${run});`
+  return `${declare}await flow.step("${stepLabel(node)}"${configArg}, async () => ${call});`
 }
 
 function recordField(value: unknown): Record<string, unknown> | undefined {
