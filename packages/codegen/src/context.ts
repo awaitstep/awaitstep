@@ -32,14 +32,20 @@ export interface GenerationContext {
    */
   upstreamVars(nodeId: string): string[]
   /**
-   * Whether the node's step output is consumed anywhere the generator can
-   * see (downstream references, exports). Absent — or returning true — means
-   * the output must be stored; generators may only lean a step's return
-   * when this explicitly answers false. Emitters set it for nodes where the
-   * analysis is sound (top-level steps); container children must always
-   * store, since container glue references their vars invisibly.
+   * Whether the node's value must be declared and stored here: something reads
+   * it. Absent — or returning true — means store it; a generator may only
+   * leave out a value's `const` (and its saved step result) when this answers
+   * false. A container's children get {@link readsOutput}, except where the
+   * container's own code reads them: every value in a loop body that builds a
+   * list, and a parallel arm's last value when the parallel's is read.
    */
   isOutputConsumed?(nodeId: string): boolean
+  /**
+   * Whether any node or export reads the node's value, judged from the graph
+   * alone (`buildOutputConsumption`). What {@link childContext} gives a
+   * container's children; absent means every value is read.
+   */
+  readsOutput?(nodeId: string): boolean
   /**
    * Counts one node written out, and throws once the generation has written
    * {@link MAX_REPEATED_NODES} more than the graph holds: a backstop, as every
@@ -96,6 +102,9 @@ export interface GenerationContextOptions {
   emitModules?: boolean
   /** nodeId → upstream var names, provided by the emitter from its topo order. */
   upstream?: Map<string, string[]>
+  /** Whether something reads the node's value: see {@link GenerationContext.readsOutput}. */
+  readsOutput?(nodeId: string): boolean
+  /** @deprecated The earlier name of {@link readsOutput}; used when that is not given. */
   isOutputConsumed?(nodeId: string): boolean
 }
 
@@ -111,19 +120,21 @@ export function computeVarNames(nodes: { id: string; name: string }[]): Map<stri
 
 /**
  * The context a container hands its children: the same var names and file
- * sink, the container's bindings added to `inputs`, and no leaning — the
- * container's glue (a loop's value capture, a parallel's results) reads the
- * children's vars outside anything the consumption scan can see.
+ * sink, the container's bindings added to `inputs`, and a child's value
+ * stored only when something reads it. In a loop body that builds a list
+ * every value is kept, branches and other blocks inside it included: the
+ * round's value is set from whichever node gave one last (`withRoundValue`).
  */
 export function childContext(
   ctx: GenerationContext,
   blockInputs: Readonly<Record<string, string>> = {},
 ): GenerationContext {
+  const reads = ctx.readsOutput
   return {
     ...ctx,
     inContainer: true,
     blockInputs: { ...ctx.blockInputs, ...blockInputs },
-    isOutputConsumed: () => true,
+    isOutputConsumed: ctx.loopRound !== undefined || !reads ? () => true : reads,
   }
 }
 
@@ -132,6 +143,7 @@ export function createGenerationContext(
   options?: GenerationContextOptions,
 ): GenerationContext {
   const names = computeVarNames(nodes)
+  const reads = options?.readsOutput ?? options?.isOutputConsumed
   const files: GeneratedFile[] = []
   const upstream = options?.upstream
   let emitted = 0
@@ -165,6 +177,6 @@ export function createGenerationContext(
     upstreamVars(nodeId: string): string[] {
       return upstream?.get(nodeId) ?? []
     },
-    ...(options?.isOutputConsumed && { isOutputConsumed: options.isOutputConsumed }),
+    ...(reads && { readsOutput: reads, isOutputConsumed: reads }),
   }
 }

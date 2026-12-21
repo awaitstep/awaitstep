@@ -194,9 +194,9 @@ export default async function(ctx) {
   it('entry calls the custom module and hoists no class definition', () => {
     const entry = workflowSource(bundle)
     expect(entry).toContain('import $Post_webhook from "#app/nodes/Post_webhook.js";')
-    // Wrapped: the call outgrows the line once indented into `run`.
+    // Nothing reads its value: the step saves none. Wrapped: the call outgrows the line.
     expect(entry).toMatch(
-      /await flow\.step\("Post webhook \(hook\)", \(\) =>\s*\$Post_webhook\(\{ env, inputs: \{ Fetch_data \} \}\)/,
+      /await flow\.step\("Post webhook \(hook\)", async \(\) => \{\n\s*await \$Post_webhook\(\{ env, inputs: \{ Fetch_data \} \}\);\n\s*\}\);/,
     )
     expect(entry).not.toContain('runTemplate')
   })

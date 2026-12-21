@@ -603,8 +603,10 @@ ${fieldEntries}
     ctx.addFile({ path, source: moduleSource, role: 'module' })
   }
 
+  // A value nothing reads gets no `const`, and the step saves none.
+  const read = mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true)
   const hasReturn = /\breturn\b/.test(body)
-  const prefix = hasReturn ? `const ${varName} = ` : ''
+  const prefix = hasReturn && read ? `const ${varName} = ` : ''
   const invoke =
     entries.size > 0
       ? `$${varName}({ env, inputs: { ${[...entries].map(([key, expr]) => (key === expr ? key : `${key}: ${expr}`)).join(', ')} } })`
@@ -616,7 +618,8 @@ ${fieldEntries}
   }
   const config = generateStepConfig(templateStepConfig(node, options.runtime))
   const configArg = config ? `, ${config}` : ''
-  return `${prefix}await flow.step("${stepLabel(node)}"${configArg}, () => ${invoke});`
+  const run = hasReturn && !read ? `async () => { await ${invoke}; }` : `() => ${invoke}`
+  return `${prefix}await flow.step("${stepLabel(node)}"${configArg}, ${run});`
 }
 
 /**
@@ -679,8 +682,9 @@ ${indent(run, 4)}
   }
 }`
 
+  const read = mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true)
   const hasReturn = /\breturn\b/.test(body)
-  const prefix = hasReturn ? `const ${ctx.varName(node.id)} = ` : ''
+  const prefix = hasReturn && read ? `const ${ctx.varName(node.id)} = ` : ''
   const call = `${className}.execute(env, {
 ${paramsEntries}
 })`
@@ -694,7 +698,7 @@ ${paramsEntries}
     const config = generateStepConfig(templateStepConfig(node, options.runtime))
     const configArg = config ? `, ${config}` : ''
     stepCode = `${prefix}await flow.step("${stepLabel(node)}"${configArg}, async () => {
-  return ${indent(call, 2).trimStart()};
+  ${hasReturn && !read ? 'await' : 'return'} ${indent(call, 2).trimStart()};
 });`
   }
 

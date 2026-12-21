@@ -199,7 +199,7 @@ describe('generateUniversalWorkflowBundle', () => {
       ]),
     )
     expect(code).toContain(
-      'const Onboard = await flow.awaitWorkflow("Onboard (sub)--await", Onboard__instance.instanceId, { workflow: "onboarding", waitForCompletion: true, timeout: "2 hours" });',
+      'await flow.awaitWorkflow("Onboard (sub)--await", Onboard__instance.instanceId, { workflow: "onboarding", waitForCompletion: true, timeout: "2 hours" });',
     )
     expect(code).not.toContain('Still running')
   })

@@ -349,7 +349,7 @@ describe('generateWorkflow', () => {
       ],
     }
     const code = programOf(ir)
-    expect(code.match(/const Join = await flow\.step\("Join \(join\)"/g)).toHaveLength(1)
+    expect(code.match(/await flow\.step\("Join \(join\)"/g)).toHaveLength(1)
     const inputs = /\$Join2\(stepArgs\(\{ env, event, inputs: \{ ([^}]*) \}/.exec(code)
     expect(inputs?.[1]).toBe('Side')
   })
@@ -527,7 +527,9 @@ describe('generateWorkflow with custom nodes', () => {
     expect(code).toContain('return $runTemplate({ env, config: $fields, inputs: $fields });')
     // Step calls use the modules
     expect(code).toContain('const Fetch_Data = await flow.step("Fetch Data (step-1)"')
-    expect(code).toContain('const Send_Webhook = await flow.step("Send Webhook (webhook-1)"')
+    // Nothing reads its value: no `const`, and the step saves none.
+    expect(code).toContain('await flow.step("Send Webhook (webhook-1)"')
+    expect(code).not.toContain('const Send_Webhook =')
     expect(code).toContain('"url": "https://hook.example.com/endpoint"')
     expect(code).toContain('retries: { limit: 3, delay: "5 seconds" }')
     // Env vars from template are in the Env interface
