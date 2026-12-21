@@ -1,4 +1,4 @@
-import type { WorkflowIR } from '@awaitstep/ir'
+import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
   GenerateInputError,
   LOOP_COUNTER_VAR,
@@ -9,7 +9,12 @@ import {
   sanitizeIdentifier,
   upstreamVarNamesOf,
 } from '@awaitstep/codegen'
-import { boundVarNames, exportPlan, inlineStepNames } from '@awaitstep/codegen'
+import {
+  boundVarNames,
+  exportPlan,
+  inlineStepNames,
+  reassignableInlineNames,
+} from '@awaitstep/codegen'
 
 export interface StepScope {
   /** The node's variable name in generated code: how later steps and the response name it. */
@@ -151,4 +156,30 @@ export function bareScopeNames(
   } catch {
     return []
   }
+}
+
+/**
+ * The names inline steps declare with `let` or `var` (saved code and Code's
+ * unsaved text): a later step may set them, so the editor must not call
+ * them constant.
+ */
+export function reassignableScopeNames(
+  nodes: readonly WorkflowNode[],
+  draftOf: (nodeId: string) => string | undefined = () => undefined,
+): string[] {
+  const names = new Set<string>()
+  for (const node of nodes) {
+    if (node.type !== 'step' || node.data.inline !== true) continue
+    for (const name of reassignableInlineNames(node)) names.add(name)
+    const draft = draftOf(node.id)
+    if (draft !== undefined) {
+      for (const name of reassignableInlineNames({
+        ...node,
+        data: { ...node.data, code: draft },
+      })) {
+        names.add(name)
+      }
+    }
+  }
+  return [...names]
 }

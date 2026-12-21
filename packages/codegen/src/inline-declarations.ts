@@ -145,7 +145,11 @@ function startsDeclaration(text: string, at: number): boolean {
  * brackets (a block, a nested function, a type argument list) or a named
  * function or class expression (`const f = function step() {}`).
  */
-export function topLevelDeclarations(code: string): string[] {
+export function topLevelDeclarations(
+  code: string,
+  /** Only the names these keywords declare (`let`, `var`, …); all of them when left out. */
+  kinds?: ReadonlySet<string>,
+): string[] {
   const masked = maskRegexLiterals(maskNonCode(code))
   const names: string[] = []
   let depth = 0
@@ -166,7 +170,7 @@ export function topLevelDeclarations(code: string): string[] {
     if (!isDeclarator) {
       if (masked[at] === '*') at = skipWhitespace(masked, at + 1)
       const name = identifierAt(masked, at)
-      if (name) names.push(name)
+      if (name && (!kinds || kinds.has(keyword))) names.push(name)
       continue
     }
     // The declarator list runs to the first top-level `;` or line end that
@@ -179,7 +183,8 @@ export function topLevelDeclarations(code: string): string[] {
       else if (CLOSE.has(c)) nest -= 1
       if (nest < 0 || (nest === 0 && (c === ';' || c === '\n'))) break
     }
-    for (const declarator of topLevelParts(masked.slice(at, end))) {
+    const wanted = !kinds || kinds.has(keyword)
+    for (const declarator of wanted ? topLevelParts(masked.slice(at, end)) : []) {
       const assign = topLevelAssign(declarator)
       let target = assign >= 0 ? declarator.slice(0, assign) : declarator
       // `name: Type` — the type annotation isn't a binding.
@@ -192,6 +197,26 @@ export function topLevelDeclarations(code: string): string[] {
   }
   return names
 }
+
+/**
+ * The names an inline step declares at its top level with `let` or `var`:
+ * code after it may set them again (`total += x` in a later step).
+ */
+export function reassignableInlineNames(node: WorkflowNode): string[] {
+  if (node.type !== 'step' || node.data.inline !== true) return []
+  const code = String(node.data.code ?? '')
+  const known = REASSIGNABLE_BY_NODE.get(node)
+  if (known?.code === code) return known.names
+  const { body } = extractImports(code)
+  const names = [...new Set(topLevelDeclarations(body, REASSIGNABLE))].filter(
+    (name) => isIdentifierName(name) && !RESERVED.has(name),
+  )
+  REASSIGNABLE_BY_NODE.set(node, { code, names })
+  return names
+}
+
+const REASSIGNABLE: ReadonlySet<string> = new Set(['let', 'var'])
+const REASSIGNABLE_BY_NODE = new WeakMap<WorkflowNode, { code: string; names: string[] }>()
 
 /**
  * The names an inline step binds in the body around it: what its code
