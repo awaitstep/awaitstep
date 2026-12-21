@@ -130,7 +130,6 @@ const outboundWebhook: WorkflowTemplate = {
             'webhook-signature': 'v1,${sign_payload.signature}',
           },
           body: '{{sign_payload.body}}',
-          durable: true,
         },
         {
           retries: { limit: 5, delay: '10 seconds', backoff: 'exponential' },
