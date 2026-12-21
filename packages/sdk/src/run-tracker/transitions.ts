@@ -103,8 +103,9 @@ export function finish(
 }
 
 /**
- * An inline node reports its end only by reaching it, so one that is open when the run's own code says the run
- * is over never will. In a run that completed it ended. In one that failed it is where the code stopped,
+ * An inline node run by `flow.inline` reports its end, or its failure, itself. One written between two marks (code
+ * that returns the run's value or jumps in a loop) reports its end only by reaching it, so one that is open when
+ * the run's own code says the run is over never will. In a run that completed it ended. In one that failed it is where the code stopped,
  * provided nothing else of the run was said after it began: with a step heard from since, the node was left
  * without reaching its end (a `continue`, a `return`) or its end was lost, and how it came out is not known.
  * "After" is by the code's own clock, not by what reached the tracker last: two calls made in the same
