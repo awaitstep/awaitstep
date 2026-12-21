@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   detectBindings,
+  detectBindingsFromSource,
   selfFedQueues,
   validateCallBindings,
   deriveQueueName,
@@ -191,6 +192,46 @@ describe('detectBindings', () => {
     const bindings = detectBindings(ir)
     const aiBindings = bindings.filter((b) => b.type === 'ai')
     expect(aiBindings).toHaveLength(0)
+  })
+
+  it.each([
+    ['a commented-out line', '// const row = await env.DB.prepare(sql).first()\nreturn 1'],
+    ['a block comment', '/* env.KV_CACHE.get(key) */ return 1'],
+    ['a string', "const hint = 'set env.DB.prepare in the Bindings panel'"],
+    ["a template literal's text", 'const hint = `env.AI.run(model)`'],
+    ['a secret passed to fetch', 'await fetch(env.DB_URL)'],
+    ['a token in a header', 'const auth = `Bearer ${env.AI_GATEWAY_TOKEN}`'],
+    ['a URL read as a string', 'const base = env.SERVICE_URL.trim()'],
+    ['a value assigned', 'const key = env.KV_PREFIX'],
+    ['a string method on a setting', 'const parts = env.DB_CONN.split(";")'],
+  ])('finds no binding in %s', (_, code) => {
+    expect(detectBindings(makeIR([stepNode(code)]))).toEqual([])
+    expect(detectBindingsFromSource(code)).toEqual([])
+  })
+
+  it.each([
+    ['d1', 'DB', 'const row = await env.DB.prepare(sql).first()'],
+    ['d1', 'DB', 'const row = await ctx.env?.DB?.prepare(sql).first()'],
+    ['ai', 'AI', 'const out = await env.AI.run(model, { prompt: `${env.AI.name}` })'],
+    ['browser', 'BROWSER', 'const browser = await puppeteer.launch(env.BROWSER)'],
+    ['d1', 'DB', 'const db = drizzle(env.DB)'],
+    ['d1', 'DB', 'const db = env.DB\nawait db.prepare(sql).run()'],
+    ['d1', 'DB', 'await env.DB!.prepare(sql).run()'],
+    ['d1', 'DB', 'await (env.DB as D1Database).prepare(sql).run()'],
+    ['ai', 'AI', 'const model = createWorkersAI({ binding: env.AI })'],
+    ['kv', 'KV_CACHE', 'const hit = await cacheGet(env.KV_CACHE, key)'],
+    ['service', 'SERVICE_SEARCH', 'const hits = await env.SERVICE_SEARCH.search(q)'],
+  ] as const)('still finds a %s binding %s used as a resource', (type, name, code) => {
+    expect(detectBindings(makeIR([stepNode(code)]))).toEqual([
+      { name, type, source: 'code-scan', nodeId: 's1' },
+    ])
+  })
+
+  it('reads a large field in linear time, however many reads look like a cast', () => {
+    const hostile = 'env.DB as X<'.repeat(40_000)
+    const started = performance.now()
+    detectBindingsFromSource(hostile)
+    expect(performance.now() - started).toBeLessThan(1_000)
   })
 
   it('returns empty for no bindings', () => {
