@@ -150,6 +150,9 @@ const usageSync: WorkflowTemplate = {
         },
         // Encoded, so an "&" or "=" in a value can't add a form field.
         body: "new URLSearchParams({ event_name: 'api_requests', identifier: record.id, 'payload[stripe_customer_id]': record.customerId, 'payload[value]': String(record.quantity) }).toString()",
+        // Durable: each customer's report is a step of its own, sent once and retried on its own.
+        // Not durable, a run that resumes after a retry's wait would send every report again.
+        durable: true,
       }),
       slackMessage(
         'post_summary',
