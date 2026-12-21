@@ -110,6 +110,12 @@ describe('generatedNameProblems: inline steps', () => {
     },
   )
 
+  it('finds a declaration after a regular expression that follows an if’s condition', () => {
+    // The `{` in `/{/` once read as a block, hiding what came after it.
+    const code = 'if (ok) /{/.test("x")\nconst stepArgs = () => "mine"'
+    expect(generatedNameProblems(inline(code)).map((problem) => problem.nodeId)).toEqual(['i'])
+  })
+
   it('ignores the name in a comment, a string, or a nested scope', () => {
     for (const code of [
       '// const step = 1',

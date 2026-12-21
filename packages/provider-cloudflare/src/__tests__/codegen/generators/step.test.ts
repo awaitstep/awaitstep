@@ -141,17 +141,47 @@ describe('generateStep', () => {
   })
 
   describe('inline (workflow mode)', () => {
-    // Statements, not a callback: what the code declares stays in scope for the nodes after it.
-    it('emits the code as it is, between the two marks that say the node ran', () => {
-      const code = generateStep(makeNode({ data: { code: 'const n = 42;', inline: true } }))
-      expect(code).toBe(
-        'flow.mark("Do work (step-1)", "start");\nconst n = 42;\nflow.mark("Do work (step-1)", "end");',
-      )
+    const run = (body: string) =>
+      `await flow.inline("Do work (step-1)", async () => {\n${body}\n});`
+    it.each([
+      [
+        'hands back what it declares',
+        'const n = 42;',
+        `const { n } = ${run('  const n = 42;\n  return { n };')}`,
+      ],
+      ['hands back nothing when it declares nothing', 'tidy() // done', run('  tidy() // done')],
+      [
+        'leaves a string’s continued line as it is',
+        'const s = "a\\\nb"',
+        `const { s } = ${run('const s = "a\\\nb"\nreturn { s };')}`,
+      ],
+    ])('runs the code inside flow.inline and %s', (_what, code, expected) => {
+      expect(generateStep(makeNode({ data: { code, inline: true } }))).toBe(expected)
     })
 
-    it('keeps the end mark out of a comment the code ends with', () => {
-      const code = generateStep(makeNode({ data: { code: 'tidy() // done', inline: true } }))
-      expect(code.split('\n').at(-1)).toBe('flow.mark("Do work (step-1)", "end");')
+    // A callback can't leave the code around it, nor let a block's `var` out.
+    it.each([
+      ['returns the run’s value', 'return { done: true }', false],
+      ['continues a loop around it', 'if (skip) continue\nconst n = 1', true],
+      ['declares a var inside a block', 'if (ok) { var seen = 1 }', true],
+      ['declares a let, which a closure in it would keep apart', "let outcome = 'new'", true],
+      ['declares a var, which reaches past the block it is in', 'var picked = 1', true],
+      [
+        'declares a then, which would make what it hands back a promise',
+        'const then = () => 1',
+        true,
+      ],
+      [
+        'closes a bracket it never opened',
+        'tidy()\n}); const stepArgs = 1; (async () => {\nvoid 0',
+        true,
+      ],
+      ['declares a function, hoisted above the step', 'function f() {}', true],
+    ])('pastes code that %s between two marks', (_what, code, ends) => {
+      const lines = generateStep(makeNode({ data: { code, inline: true } })).split('\n')
+      expect(lines[0]).toBe('flow.mark("Do work (step-1)", "start");')
+      expect(lines.at(-1) === 'flow.mark("Do work (step-1)", "end");').toBe(ends)
+      expect(lines.join('\n')).not.toContain('flow.inline(')
     })
 
     it.each(['', '  \n'])('emits nothing to report for code that is empty (%j)', (empty) => {

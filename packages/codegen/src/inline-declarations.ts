@@ -16,27 +16,45 @@ const CLOSE = new Set(['}', ')', ']'])
 /** The characters after which a `/` starts a regular expression, not a division. */
 const REGEX_PRECEDERS = new Set('(,=:[!&|?{};+-*%<>~^'.split(''))
 const REGEX_KEYWORD_RE = /\b(?:return|typeof|case|in|of|yield|await|void|delete|throw|new|else|do)$/
+/** A `(` that opens a statement's condition: `if (`, `while (`, `for (`, `with (`. */
+const CONDITION_HEAD_RE = /(?<![\w$.])(?:if|while|for|with)\s*$/
 
 /**
  * `masked` (strings and comments already blank) with each regular
  * expression literal blanked too, so a bracket inside one (`/}/`, `/[{]/`)
  * does not move the depth a declaration scan keeps. A `/` starts one where
  * a value is expected: at the start, after an operator or opening
- * punctuation, or after a keyword such as `return`. One line at most; a
+ * punctuation, after a keyword such as `return`, or after the `)` that
+ * closes an `if`, `while`, `for` or `with` condition (`if (ok) /x/.test(s)`;
+ * after any other `)` it divides: `(a + b) / 2`). One line at most; a
  * line with an unclosed one is left as it is from there on, so each
  * character is scanned once.
  */
 export function maskRegexLiterals(masked: string): string {
   if (!masked.includes('/')) return masked
   const out = masked.split('')
+  // Each open `(`, and whether it is an `if`/`while`/`for`/`with` condition's;
+  // the `)` positions that close one. A `/` after such a `)` starts a value.
+  const parens: boolean[] = []
+  const closesCondition = new Set<number>()
   for (let i = 0; i < masked.length; i++) {
-    if (masked[i] !== '/') continue
+    const char = masked[i]
+    if (char === '(') {
+      parens.push(CONDITION_HEAD_RE.test(masked.slice(Math.max(0, i - 8), i)))
+      continue
+    }
+    if (char === ')') {
+      if (parens.pop()) closesCondition.add(i)
+      continue
+    }
+    if (char !== '/') continue
     let before = i - 1
     while (before >= 0 && /\s/.test(masked[before]!)) before -= 1
     const prev = before < 0 ? '' : masked[before]!
     const startsValue =
       before < 0 ||
       REGEX_PRECEDERS.has(prev) ||
+      (prev === ')' && closesCondition.has(before)) ||
       REGEX_KEYWORD_RE.test(masked.slice(Math.max(0, before - 9), before + 1))
     if (!startsValue) continue
     let end = i + 1
@@ -123,11 +141,18 @@ function targetNames(target: string, depth = 0): string[] {
  * than an expression (`= function step() {}`, `return class {}`): it starts
  * the code or a statement, or follows `async`/`export`/`default`.
  */
-function startsDeclaration(text: string, at: number): boolean {
+function startsDeclaration(text: string, code: string, at: number): boolean {
   let i = at - 1
   let newline = false
   while (i >= 0 && /\s/.test(text[i]!)) {
     if (text[i] === '\n') newline = true
+    else if (!/\s/.test(code[i]!)) {
+      // A string, template or regular expression blanked here ends a value: a
+      // line break after it ends the statement. A blanked comment doesn't.
+      const comment = commentStart(code, text, i)
+      if (comment === -1) return newline
+      i = comment
+    }
     i -= 1
   }
   if (i < 0) return true
@@ -137,6 +162,23 @@ function startsDeclaration(text: string, at: number): boolean {
   // A line break ends a statement unless the line ends in an operator.
   return newline && !'=(,:?!&|+-*/<>.'.includes(before) && !/\breturn$/.test(text.slice(0, i + 1))
 }
+
+/**
+ * Where the comment the blanked character at `at` is part of starts, or -1
+ * when it is a literal's: the first blanked character on its line before it
+ * starts `//` or `/*` (after a literal, the value has ended either way).
+ * Literals are blanked whole, quotes included.
+ */
+function commentStart(code: string, masked: string, at: number): number {
+  let start = at
+  for (let j = at - 1; j >= 0 && masked[j] !== '\n' && /\s/.test(masked[j]!); j--) {
+    if (!/\s/.test(code[j]!)) start = j
+  }
+  return code.startsWith('//', start) || code.startsWith('/*', start) ? start : -1
+}
+
+/** A line that ends in one of these goes on to the next: `const a = 1,` then `  b = 2`. */
+const LIST_GOES_ON = '=(,:?!&|+-*/<>.['
 
 /**
  * The names code declares at its own top level: `const`/`let`/`var`
@@ -150,8 +192,13 @@ export function topLevelDeclarations(
   /** Only the names these keywords declare (`let`, `var`, …); all of them when left out. */
   kinds?: ReadonlySet<string>,
 ): string[] {
+  return declarationGroups(code, kinds).flat()
+}
+
+/** {@link topLevelDeclarations}, one list per declaration (a `const` list, a `function`). */
+function declarationGroups(code: string, kinds?: ReadonlySet<string>): string[][] {
   const masked = maskRegexLiterals(maskNonCode(code))
-  const names: string[] = []
+  const groups: string[][] = []
   let depth = 0
   for (let i = 0; i < masked.length; i++) {
     const char = masked[i]!
@@ -165,12 +212,12 @@ export function topLevelDeclarations(
     // `obj.class`, `x.const`: a property, not a keyword.
     if (masked.slice(0, i).trimEnd().endsWith('.')) continue
     const isDeclarator = keyword === 'const' || keyword === 'let' || keyword === 'var'
-    if (!isDeclarator && !startsDeclaration(masked, i)) continue
+    if (!isDeclarator && !startsDeclaration(masked, code, i)) continue
     let at = skipWhitespace(masked, i + keyword.length)
     if (!isDeclarator) {
       if (masked[at] === '*') at = skipWhitespace(masked, at + 1)
       const name = identifierAt(masked, at)
-      if (name && (!kinds || kinds.has(keyword))) names.push(name)
+      if (!kinds || kinds.has(keyword)) groups.push(name ? [name] : [])
       continue
     }
     // The declarator list runs to the first top-level `;` or line end that
@@ -181,8 +228,10 @@ export function topLevelDeclarations(
       const c = masked[end]!
       if (OPEN.has(c)) nest += 1
       else if (CLOSE.has(c)) nest -= 1
-      if (nest < 0 || (nest === 0 && (c === ';' || c === '\n'))) break
+      if (nest < 0 || (nest === 0 && c === ';')) break
+      if (nest === 0 && c === '\n' && !listGoesOn(masked, code, end)) break
     }
+    const names: string[] = []
     const wanted = !kinds || kinds.has(keyword)
     for (const declarator of wanted ? topLevelParts(masked.slice(at, end)) : []) {
       const assign = topLevelAssign(declarator)
@@ -191,11 +240,62 @@ export function topLevelDeclarations(
       if (!/^\s*[{[]/.test(target)) target = target.split(':')[0]!
       names.push(...targetNames(target))
     }
+    groups.push(names)
     // Resume after the list: rescanning it from each keyword inside would
     // make a long one-line list quadratic.
     i = Math.max(i, end - 1)
   }
-  return names
+  return groups
+}
+
+/**
+ * Whether a declarator list goes on past the line break at `at`: the line
+ * ends in an operator or a comma (a literal blanked before it ends a value),
+ * or the next one starts with a comma (`, b = 2`).
+ */
+function listGoesOn(masked: string, code: string, at: number): boolean {
+  let before = at - 1
+  while (before >= 0 && masked[before] !== '\n' && /\s/.test(masked[before]!)) {
+    if (!/\s/.test(code[before]!)) {
+      const comment = commentStart(code, masked, before)
+      if (comment === -1) return false
+      before = comment
+    }
+    before -= 1
+  }
+  if (before >= 0 && LIST_GOES_ON.includes(masked[before]!)) return true
+  const after = skipWhitespace(masked, at)
+  return masked[after] === ','
+}
+
+/** Words that, at code's top level, declare something a step can't hand back. */
+const OWN_SCOPE_BREAKERS =
+  /(?<![\w$.])(?:let|var|function|class|enum|namespace|module|declare|abstract|using|interface)(?![\w$])|(?<![\w$.])type\s+[A-Za-z_$][\w$]*\s*[=<]/
+
+/**
+ * The names inline code hands back when it runs in a callback of its own:
+ * what it declares at its top level, when every one of them is a `const`.
+ * `null` when it declares anything else at its top level (a `let`, which a
+ * closure in it would keep apart from the copy handed back; a `var`, which
+ * reaches past the block it is in; a `function`, hoisted above the step; a
+ * type, an `enum`), or a `const` whose names weren't read: such code is
+ * pasted as it is instead.
+ */
+export function ownScopeNames(node: WorkflowNode): string[] | null {
+  const { body } = extractImports(String(node.data.code ?? ''))
+  const masked = maskRegexLiterals(maskNonCode(body))
+  let depth = 0
+  let top = ''
+  for (const char of masked) {
+    if (OPEN.has(char)) depth += 1
+    else if (CLOSE.has(char)) depth = Math.max(0, depth - 1)
+    top += depth === 0 && !OPEN.has(char) && !CLOSE.has(char) ? char : ' '
+  }
+  if (OWN_SCOPE_BREAKERS.test(top)) return null
+  const consts = [...top.matchAll(/(?<![\w$.])const(?![\w$])/g)].length
+  const groups = declarationGroups(body)
+  if (groups.length !== consts || groups.some((names) => names.length === 0)) return null
+  return inlineStepNames(node)
 }
 
 /**
