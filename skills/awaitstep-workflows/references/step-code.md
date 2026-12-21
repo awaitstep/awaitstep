@@ -312,6 +312,13 @@ uncaught error is a retry and then a failed run, which is usually what you want.
   use an Exit node, or move the step before the paths split (after a join, or
   in a parallel's path, the step runs in a function of its own).
 - **"Inline step … declares `x`, which generated code uses"** — rename `x`.
+- **"Branch … reads `x` in its … condition, which isn't in scope there"** (or
+  a loop's collection, a while or Exit condition) — the value is set later,
+  or inside a try, a parallel's path or another branch's path the node is
+  outside. Read something earlier on its path; in a catch path the error is
+  `err` (`inputs.error` in a step module).
+- **"Step … reads `inputs.x`, which isn't in scope where it runs"** — the same
+  rule for a step module's inputs.
 - **Step code is longer than 250,000 characters** — split it into a project
   helper (`#app/…`) or a Library module.
 - **A reference to a downstream step** — expressions and `inputs` only see
