@@ -239,9 +239,26 @@ export function generatePromiseContainer(
   // flag and ends the arm; the parallel leaves the loop once every arm settled.
   const loopExit = ctx.loopExit
   const armUse = { used: false }
+  const chains = targets
+    .map((targetId) =>
+      collectChain(
+        targetId,
+        containers.adj,
+        containers.inDegree,
+        containers.nodeMap,
+        containers.edgeLabels,
+        containers.afterOf,
+      ),
+    )
+    .filter((chain) => chain.length > 0)
+  // The parallel's value is its arms' last values: those are kept when it is read.
+  const valueRead = mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true)
+  const armValues = new Set(valueRead ? chains.map((chain) => chain[chain.length - 1]!.id) : [])
+  const childCtx = childContext(ctx)
   const armCtx: GenerationContext = {
-    ...childContext(ctx),
+    ...childCtx,
     loopRound: undefined,
+    isOutputConsumed: (id) => armValues.has(id) || (childCtx.isOutputConsumed?.(id) ?? true),
     loopExit: loopExit && {
       flag: loopExit.flag,
       leave: `{ ${loopExit.flag} = true; return; }`,
@@ -249,28 +266,17 @@ export function generatePromiseContainer(
       use: armUse,
     },
   }
-  const branches = targets
-    .map((targetId) => {
-      const chain = collectChain(
-        targetId,
-        containers.adj,
-        containers.inDegree,
-        containers.nodeMap,
-        containers.edgeLabels,
-        containers.afterOf,
-      )
-      if (chain.length === 0) return null
-      const code = chain.map((n) => generateNode(n, ir, armCtx)).join('\n')
-      // If the last node in the branch bound a variable, surface it as the
-      // branch's promise value so callers can destructure it from the
-      // allSettled results. Side-effect-only nodes get no return: the branch
-      // resolves to undefined.
-      const lastNode = chain[chain.length - 1]!
-      const lastVar = ctx.varName(lastNode.id)
-      const tail = declaresBinding(code, lastVar) ? `\n      return ${lastVar};` : ''
-      return { code, fn: `    async () => {\n${indentCode(code, 6)}${tail}\n    }` }
-    })
-    .filter((branch) => branch !== null)
+  const branches = chains.map((chain) => {
+    const code = chain.map((n) => generateNode(n, ir, armCtx)).join('\n')
+    // If the last node in the branch bound a variable, surface it as the
+    // branch's promise value so callers can destructure it from the
+    // allSettled results. Side-effect-only nodes get no return: the branch
+    // resolves to undefined.
+    const lastNode = chain[chain.length - 1]!
+    const lastVar = ctx.varName(lastNode.id)
+    const tail = declaresBinding(code, lastVar) ? `\n      return ${lastVar};` : ''
+    return { code, fn: `    async () => {\n${indentCode(code, 6)}${tail}\n    }` }
+  })
 
   const arms = branches.map((branch) => branch.fn).join(',\n')
   const exits = loopExit !== undefined && armUse.used
@@ -283,8 +289,9 @@ export function generatePromiseContainer(
     ? `\nif (${variable} !== undefined) ${ctx.loopRound} = ${variable};`
     : ''
   const after = `${roundValue}${exits ? `\nif (${loopExit.flag}) ${exitStatement(ctx)}` : ''}`
+  const declare = valueRead ? `const ${variable} = ` : ''
   if (mode === 'script') {
-    return `const ${ctx.varName(node.id)} = await Promise.allSettled([
+    return `const ${variable} = await Promise.allSettled([
 ${arms}
 ].map(fn => fn()));${after}`
   }
@@ -295,8 +302,10 @@ ${arms}
   // run page, as the inline steps in it do; a step there would nest in that step.
   const durable = exits || branches.some((branch) => STEP_CALL_RE.test(branch.code))
   const wrap = durable ? 'flow.block' : 'flow.step'
-  return `const ${ctx.varName(node.id)} = await ${wrap}("${stepLabel(node)}", async () => {
-  return await Promise.allSettled([
+  // Read or not, every arm runs to its end; a value nobody reads is not returned, so a parallel
+  // run as one step saves nothing.
+  return `${declare}await ${wrap}("${stepLabel(node)}", async () => {
+  ${valueRead ? 'return ' : ''}await Promise.allSettled([
 ${arms}
   ].map(fn => fn()));
 });${after}`

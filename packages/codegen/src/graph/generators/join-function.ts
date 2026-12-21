@@ -269,7 +269,15 @@ function joinFunction(
   // in a string is passed in for nothing; one the code reads is never missed.
   const mentioned = new Set<string>()
   for (const [word] of body.matchAll(/[A-Za-z_$][\w$]*/g)) mentioned.add(word)
-  const params = upstreamVars(join.id).filter((name) => !before.has(name) && mentioned.has(name))
+  // A path's value nothing reads has no `const` (the read check sees what the body's code
+  // reads, not a name only in one of its strings), so it is never passed.
+  const declared = (name: string): boolean => {
+    const id = nodeOfVar(ir, ctx).get(name)
+    return id === undefined || (shared.isOutputConsumed?.(id) ?? true)
+  }
+  const params = upstreamVars(join.id).filter(
+    (name) => !before.has(name) && mentioned.has(name) && declared(name),
+  )
   const name = `$$join_${ctx.varName(join.id)}`
   const leavesEarly = mentioned.has('return')
   // Every path through it leaves (each arm of a last branch ends the run): there is no carrying on
@@ -305,4 +313,13 @@ function joinFunction(
       return indentCode(`const ${result} = ${call};\nif (${result} !== ${name}) ${leave}`, 2)
     },
   }
+}
+
+const NODE_OF_VAR = new WeakMap<WorkflowIR, Map<string, string>>()
+
+/** Variable name → node id, per graph: a join asks it for each name it may pass. */
+function nodeOfVar(ir: WorkflowIR, ctx: GenerationContext): Map<string, string> {
+  let map = NODE_OF_VAR.get(ir)
+  if (!map) NODE_OF_VAR.set(ir, (map = new Map(ir.nodes.map((n) => [ctx.varName(n.id), n.id]))))
+  return map
 }

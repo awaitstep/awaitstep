@@ -73,8 +73,10 @@ export function generateLoop(
   // the round's (see `withRoundValue`), so the list has one entry per round.
   const exitUse = { used: false }
   const bodyCtx: GenerationContext = {
-    ...childContext(ctx, loopBindings(node)),
-    loopRound: usesOutput ? LOOP_ROUND_VAR : undefined,
+    ...childContext(
+      { ...ctx, loopRound: usesOutput ? LOOP_ROUND_VAR : undefined },
+      loopBindings(node),
+    ),
     loopExit: { leave: 'break;', flag: LOOP_EXIT_VAR, setsFlag: false, use: exitUse },
   }
   const generatedBody = bodyChain.map((child) => generateNode(child, ir, bodyCtx)).join('\n')

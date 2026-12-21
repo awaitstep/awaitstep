@@ -72,9 +72,10 @@ describe('a node a container’s ways meet at after it, inside an arm', () => {
       ),
       [
         [{}, [], ['load', 'live', 'reserve', 'save', 'ship']],
-        [{}, ['live'], ['load', 'live', 'cached', 'reserve', 'save', 'ship']],
+        // A step that saves nothing fails a tick later, once the other arm has started.
+        [{}, ['live'], ['load', 'live', 'reserve', 'cached', 'save', 'ship']],
         // Its arm failed before it: the parallel goes on, it does not run.
-        [{}, ['live', 'cached'], ['load', 'live', 'cached', 'reserve', 'ship']],
+        [{}, ['live', 'cached'], ['load', 'live', 'reserve', 'cached', 'ship']],
       ],
     ],
     [

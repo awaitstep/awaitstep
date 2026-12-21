@@ -47,6 +47,10 @@ export function generateSubScript(
 
   const config = generateStepConfig(resolveStepConfig(node) ?? DEFAULT_STEP_CONFIG)
   const configArg = config ? `, ${config}` : ''
+  // An answer nothing reads gets no `const`, and the step saves none.
+  if (!(ctx.isOutputConsumed?.(node.id) ?? true)) {
+    return `await flow.step("${stepLabel(node)}"${configArg}, async () => { await ${call}; });`
+  }
   return `const ${varName} = await flow.step("${stepLabel(node)}"${configArg}, () => ${call});`
 }
 
