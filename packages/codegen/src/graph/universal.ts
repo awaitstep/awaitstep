@@ -163,8 +163,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
 
   // A value nothing reads gets no `const` (a step still returns it, so the run
   // shows it): each generator that can leave one out asks. A loop's list is
-  // built only when something reads it, so a loop of inline code (one step)
-  // stores nothing.
+  // built only when something reads it.
   const consumption = buildOutputConsumption(resolvedIR, varNameFor, upstream)
 
   const ctx = createGenerationContext(ir.nodes, {

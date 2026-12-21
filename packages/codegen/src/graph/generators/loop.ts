@@ -62,8 +62,7 @@ export function generateLoop(
     blockChain(arms, candidate.id).some((block) => block.owner === node.id),
   )
 
-  // In a workflow, a loop nothing reads builds no list: a loop of inline code
-  // is one step, and its list would be stored for nobody.
+  // A loop nothing reads builds no list: it would be kept for nobody.
   const usesOutput =
     nodeYieldsValue(ir, node, arms) &&
     (mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true))
@@ -169,10 +168,10 @@ export function generateLoop(
     if (usesOutput) return `${prefix}await (async () => ${body})();`
     return body
   }
-  // Steps, sleeps or waits in the body: plain code around them, reported to
-  // the run as one block. Inline code only: one step keeps the whole loop,
-  // its list of values included.
-  if (needsStepCounter)
-    return `${prefix}await flow.block("${stepLabel(node)}", async () => ${body});`
-  return `${prefix}await flow.step("${stepLabel(node)}", async (ctx) => ${body});`
+  // Plain code, reported to the run as one block: a step, sleep or wait in the
+  // body is a step of its own. Never one step around the loop: a run resumed
+  // after a sleep would get that step's record back without running the body,
+  // and what its inline code set outside it (`total += …`, `list.push(…)`)
+  // would be lost. Inline code runs again on a resume, as it does anywhere.
+  return `${prefix}await flow.block("${stepLabel(node)}", async () => ${body});`
 }

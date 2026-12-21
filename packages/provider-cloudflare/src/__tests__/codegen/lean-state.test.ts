@@ -306,8 +306,7 @@ describe('values nothing reads in generated workflows', () => {
 })
 
 describe('a loop of inline code', () => {
-  // A loop with no step inside is one step, and Cloudflare stores what a step returns (at most 1 MiB): a
-  // list of every round's value that nothing reads is stored for nobody, and can outgrow the limit.
+  // A list of every round's value that nothing reads is built for nobody.
   const loopOf = (after: WorkflowNode) =>
     ir(
       [
@@ -329,7 +328,7 @@ describe('a loop of inline code', () => {
     const code = workflowSource(
       generateWorkflowBundle(loopOf(node('done', 'step', { code: 'return 1;' }))),
     )
-    expect(code).toContain('await flow.step("Node each (each)"')
+    expect(code).toContain('await flow.block("Node each (each)"')
     expect(code).not.toContain('_results')
     expect(code).not.toContain('_round')
   })
@@ -337,7 +336,7 @@ describe('a loop of inline code', () => {
   it('builds the list when a later step reads it', () => {
     const reader = node('done', 'step', { code: 'return inputs.Node_each.length;' })
     const code = workflowSource(generateWorkflowBundle(loopOf(reader)))
-    expect(code).toContain('const Node_each = await flow.step("Node each (each)"')
+    expect(code).toContain('const Node_each = await flow.block("Node each (each)"')
     expect(code).toContain('_results.push(_round);')
   })
 })
