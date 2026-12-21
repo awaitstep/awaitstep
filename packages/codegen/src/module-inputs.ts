@@ -91,6 +91,8 @@ export function moduleInputReads(code: string): ModuleInputReads {
     if (destructured.has(at)) continue
     if (params && at > params.open && at < params.close) continue
     let k = skipWhitespace(masked, at + 6)
+    // A key named `inputs` in an object (`{ inputs: [...] }`) names a property, not this value.
+    if (masked[k] === ':' && /[{,]\s*$/.test(masked.slice(Math.max(0, at - 200), at))) continue
     let member = false
     if (masked[k] === '?' && masked[k + 1] === '.') {
       k = skipWhitespace(masked, k + 2)
