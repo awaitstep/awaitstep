@@ -219,8 +219,8 @@ Calls, and nodes not installed: `references/import-export.md`.
 
 - **A loop's body steps are steps of their own.** Each step, sleep or wait in
   the body runs as its own step, named per round, and counts toward the run's
-  steps; a body of only inline code runs as one step and gives no list. Inline
-  code never returns there. See `references/anti-patterns.md`.
+  steps; a body of only inline code reruns on a resume and gives no list.
+  Inline code never returns there. See `references/anti-patterns.md`.
 
 - **Expressions use the node id, code uses the variable name.** Mixing them is
   the most common "Cannot find name" or wrong-value bug.

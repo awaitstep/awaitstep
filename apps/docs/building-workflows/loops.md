@@ -8,7 +8,13 @@ The **Loop** node repeats a sequence of steps. Three loop types are supported: `
 
 Connect the steps to repeat to the loop's body. Each body step runs once per pass.
 
-A loop with a step, sleep or wait in its body runs as plain code: each of those is a step of its own, named per pass, and none runs inside another step, as Cloudflare's [rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) ask. After a sleep or wait, Cloudflare runs the workflow's code again from the top: finished steps answer from their records and are not run again. A loop whose body is only inline code stays one step.
+A loop with a step, sleep or wait in its body runs as plain code: each of those is a step of its own, named per pass, and none runs inside another step, as Cloudflare's [rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) ask. After a sleep or wait, Cloudflare runs the workflow's code again from the top: finished steps answer from their records and are not run again. A loop whose body is only inline code is plain code too, and uses no step.
+
+### What runs again when a run resumes
+
+Inline code is not durable: when the run resumes, it runs again, in a loop as anywhere else. A step's code does not: its result comes back from the record. So a value inline code sets before a sleep is set again after it, and a value set inside a step is kept only if the step returns it.
+
+For example, an inline step declares `let total = 0`, a loop's inline body adds `total += invoice.amount`, then a sleep, then a step sends `total`. When the run resumes after the sleep, the inline code and the loop run again from the same invoices, and the step sends the same total. Inline code that sends or writes something (a `fetch`, a non-durable HTTP Request, an Inline node) runs again too: make that work a step, or turn on **Durable** on the HTTP Request, to send it once. Inline code must also give the same result each time it runs: `Date.now()`, `Math.random()` or a non-durable HTTP Request whose answer can change give a different list after a resume, and steps after the loop that go through that list by position then answer from the records of other items. Make such a request durable, so its answer is recorded once. And inline code has no retries or timeout: an error in it fails the run unless a Try/Catch catches it.
 
 ## Loop types
 
