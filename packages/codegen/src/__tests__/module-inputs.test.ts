@@ -52,6 +52,16 @@ describe('moduleInputReads', () => {
     expect(moduleInputReads('export default async function x({ env, inputs }) {}').all).toBe(false)
   })
 
+  it.each([
+    ['a key named inputs in an object', 'const body = { inputs: [1], id: inputs.order }', false],
+    ['a key after another', 'send({ id: 1, inputs: [] }, inputs.order)', false],
+    ['inputs as a ternary’s value', 'const x = ok ? inputs : null', true],
+  ])('reads inputs whole only where code uses its value: %s', (_case, code, whole) => {
+    expect(moduleInputReads(`export default async function x({ inputs }) { ${code} }`).all).toBe(
+      whole,
+    )
+  })
+
   it('exposes the names alone for callers that only need them', () => {
     expect([...moduleInputNames('return inputs.a + inputs.b;')].sort()).toEqual(['a', 'b'])
   })
