@@ -75,11 +75,18 @@ POST/PUT/PATCH; it accepts an expression or a JSON/JS literal. A secret is not
 an expression: to send an authenticated request, use a `step` that reads
 `env.<NAME>` and calls `fetch`, never a header config carrying the value.
 
-The node is **not durable by default**: `retryLimit`, `timeout` and the step
-record apply only with `"durable": true`. `durable` is not in the catalog's
-`configSchema`; set it in `data` anyway. Without it the request runs in the
-surrounding body and a failure throws there, and it is sent again whenever the
-run resumes after a sleep or wait.
+In a workflow the node is **durable by default** (in a Function it is plain
+unless `"durable": true`): it runs as a step with `retryLimit` and
+`timeout`, and its response is recorded (it must fit 1 MiB). `durable` is not in
+the catalog's `configSchema`; set `"durable": false` in `data` only for a
+response larger than that. Then the request runs in the surrounding body, a
+failure throws there, and it is sent again whenever the run resumes after a
+sleep or wait.
+
+A durable request's response shows on the run page and through the API: don't
+make one return tokens or personal data. It is retried on failure, so a POST
+that isn't safe to send twice can go out again: give it `"retryLimit": 0`, or
+send an idempotency key taken from an earlier step.
 
 There is no `.body`, `.status` or `.headers` on the value. Because the value is
 the reply text, a field expression such as `{{fetch_order.id}}` is only safe

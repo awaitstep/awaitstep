@@ -119,15 +119,15 @@ export default async function Send_email({ env, event, inputs, ctx }) {
 
 ### Example: http_request node
 
-A plain HTTP node is a request, not a step. A **Durable** node is wrapped in a step with retries. Both call `flow.http`. Real output for the same node, plain and durable:
+An HTTP node is **Durable** by default: wrapped in a step with retries. With Durable off it is a plain request, not a step. Both call `flow.http`. Real output for the same node, durable off and on:
 
 ```typescript
-// plain
+// Durable off
 const Fetch_user = await flow.inline('Fetch user (h)', () =>
   flow.http({ url: 'https://api.example.com/u' }),
 )
 
-// durable, with a POST body
+// durable (the default), with a POST body
 const Fetch_user = await flow.step(
   'Fetch user (h)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },

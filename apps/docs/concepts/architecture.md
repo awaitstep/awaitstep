@@ -108,4 +108,4 @@ Only the Cloudflare adapter exists. Node definitions list `inngest`, `temporal` 
 
 **Web-API-only templates.** Custom node templates for Cloudflare must use Web APIs only (`fetch`, `crypto`, `URL`). No Node.js APIs. This keeps templates running correctly in V8 isolates.
 
-**Throw on errors.** Node templates and step code must throw on failure. In a workflow, every step is wrapped in `flow.step()` unless it is marked Inline, and an HTTP node is wrapped only when it is Durable. The provider host maps `flow.step()` to the platform's own durable step, with automatic retries. In a function, an error propagates to your `handlers/fetch.ts`, which decides the response.
+**Throw on errors.** Node templates and step code must throw on failure. In a workflow, every step is wrapped in `flow.step()` unless it is marked Inline, and an HTTP node unless its **Durable** switch is off. The provider host maps `flow.step()` to the platform's own durable step, with automatic retries. In a function, an error propagates to your `handlers/fetch.ts`, which decides the response.
