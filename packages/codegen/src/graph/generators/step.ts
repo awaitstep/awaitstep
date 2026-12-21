@@ -76,18 +76,13 @@ export function generateStep(
   if (node.data.inline === true) return inlineStatements(node, mode)
 
   const { varName, call, hasReturn } = stepModuleCall(node, ctx)
-  // Lean stored state: an unconsumed return is swallowed so Cloudflare
-  // stores no step state for it — only when the emitter's consumption
-  // analysis explicitly says nothing reads it (absent analysis = store).
-  const lean = hasReturn && !(ctx.isOutputConsumed?.(node.id) ?? true)
-  const prefix = hasReturn && !lean ? `const ${varName} = ` : ''
+  // A value nothing reads gets no `const`, but the step still returns it: the
+  // run's step log and the platform show what the step gave.
+  const read = ctx.isOutputConsumed?.(node.id) ?? true
+  const prefix = hasReturn && read ? `const ${varName} = ` : ''
   const config = generateStepConfig(resolveStepConfig(node) ?? DEFAULT_STEP_CONFIG)
   const configArg = config ? `, ${config}` : ''
 
-  if (lean) {
-    // Braced body discards the module's return value: nothing is stored.
-    return `await flow.step("${stepLabel(node)}"${configArg}, async (ctx) => { await $${varName}(${call}); });`
-  }
   // One line here; the emitter wraps what outgrows the line once the body is
   // final (`wrapModuleCalls`), after any `const` prefix may have been dropped.
   return `${prefix}await flow.step("${stepLabel(node)}"${configArg}, (ctx) => $${varName}(${call}));`

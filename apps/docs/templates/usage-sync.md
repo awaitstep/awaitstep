@@ -56,7 +56,7 @@ An empty body runs with no params. See [Triggers](../api/triggers.md). Self-host
 
 ## Generated code
 
-The generated workflow, trimmed. The HTTP node is not durable, so the loop has no step inside it and runs as one step. Nothing reads the loop's value, so it keeps no list of the responses. Turn on **Durable** on the HTTP node and each customer's request becomes a step of its own, retried and kept apart.
+The generated workflow, trimmed. The HTTP node is durable, so each customer's request is a step of its own, sent once, retried on its own and named per round. Each customer is one step, so a run's step limit caps how many it reports; see [Cloudflare limits](../concepts/cloudflare-limits.md). Nothing reads the loop's value, so it keeps no list of the responses.
 
 ```typescript
 // awaitstep/workflow.ts
@@ -66,14 +66,17 @@ const collect_usage = await flow.step(
   (ctx) => $collect_usage(stepArgs({ env, event, inputs: {}, ctx })),
 )
 
-await flow.step('each_customer (each_customer)', async (ctx) => {
-  for (const record of collect_usage.records) {
-    const report_usage = await flow.inline('report_usage (report_usage)', () =>
-      flow.http({
-        method: 'POST',
-        url: 'https://api.stripe.com/v1/billing/meter_events',
-        /* headers, body */
-      }),
+await flow.block('each_customer (each_customer)', async () => {
+  for (const [_loop_i, record] of collect_usage.records.entries()) {
+    await flow.step(
+      `report_usage (report_usage) [${_loop_i}]`,
+      { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+      async () =>
+        flow.http({
+          method: 'POST',
+          url: 'https://api.stripe.com/v1/billing/meter_events',
+          /* headers, body */
+        }),
     )
   }
 })

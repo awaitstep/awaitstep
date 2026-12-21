@@ -165,10 +165,14 @@
       "label": "onTimeout"
     },
     {
-      "id": "p-e7",
-      "source": "await_shipment",
-      "target": "close_order",
-      "label": "then"
+      "id": "confirm_shipped-close_order",
+      "source": "confirm_shipped",
+      "target": "close_order"
+    },
+    {
+      "id": "flag_delayed-close_order",
+      "source": "flag_delayed",
+      "target": "close_order"
     }
   ],
   "runtime": {

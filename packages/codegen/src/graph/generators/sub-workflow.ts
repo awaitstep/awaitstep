@@ -49,21 +49,21 @@ export function generateSubWorkflow(
     return `const ${varName} = await flow.startWorkflow(${options});`
   }
 
-  const instanceVar = subWorkflowInstanceVar(varName)
-  const lines = [
-    `const ${instanceVar} = await flow.step("${derivedStepLabel(node, 'create')}", () => flow.startWorkflow(${options}));`,
-  ]
-  if (!waitForCompletion) {
-    lines.push(`const ${varName} = ${instanceVar};`)
-    return lines.join('\n')
-  }
+  const read = ctx.isOutputConsumed?.(node.id) ?? true
+  const label = derivedStepLabel(node, 'create')
+  const start = `await flow.step("${label}", () => flow.startWorkflow(${options}));`
+  // Not waiting, the call's value is the started instance: one name, or none when nothing reads
+  // it. The step returns it either way, so the run shows which instance was started.
+  if (!waitForCompletion) return read ? `const ${varName} = ${start}` : start
 
   // Read, sleep, read again until the child ends or "Give up after" has passed (the runtime's
   // `awaitWorkflow`): steps that read its status, sleeps that cost no step between them.
-  lines.push(
-    `const ${varName} = await flow.awaitWorkflow("${derivedStepLabel(node, 'await')}", ${instanceVar}.instanceId, ${options});`,
-  )
-  return lines.join('\n')
+  const instanceVar = subWorkflowInstanceVar(varName)
+  const declare = read ? `const ${varName} = ` : ''
+  return [
+    `const ${instanceVar} = ${start}`,
+    `${declare}await flow.awaitWorkflow("${derivedStepLabel(node, 'await')}", ${instanceVar}.instanceId, ${options});`,
+  ].join('\n')
 }
 
 function callOptions(entries: Array<[string, string | undefined | false]>): string {

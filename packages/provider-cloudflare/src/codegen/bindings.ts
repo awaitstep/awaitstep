@@ -7,6 +7,7 @@ import {
   pickedCallTarget,
 } from '@awaitstep/ir'
 import type { ArtifactIR, ValidationError, WorkflowIR } from '@awaitstep/ir'
+import { guessedBindingUses } from './guessed-bindings.js'
 import { subScriptBindingName } from './generators/sub-script.js'
 import { subWorkflowBindingName } from './generators/sub-workflow.js'
 import { extractCloudflareSource } from './provider-profile.js'
@@ -114,19 +115,6 @@ export function toCFQueueName(input: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
-const BINDING_PATTERNS: Array<{ pattern: RegExp; type: BindingType }> = [
-  { pattern: /env\.(KV\w*)/g, type: 'kv' },
-  { pattern: /env\.(DB\w*)/g, type: 'd1' },
-  { pattern: /env\.(BUCKET\w*)/g, type: 'r2' },
-  { pattern: /env\.(QUEUE\w*)/g, type: 'queue' },
-  { pattern: /env\.(AI(?:_\w+)?)(?=[.\s,;)\]}]|$)/g, type: 'ai' },
-  { pattern: /env\.(VECTORIZE\w*)/g, type: 'vectorize' },
-  { pattern: /env\.(ANALYTICS\w*)/g, type: 'analytics_engine' },
-  { pattern: /env\.(HYPERDRIVE\w*)/g, type: 'hyperdrive' },
-  { pattern: /env\.(BROWSER)/g, type: 'browser' },
-  { pattern: /env\.(SERVICE\w*)/g, type: 'service' },
-]
-
 function detectProfileBindings(ir: WorkflowIR): BindingRequirement[] {
   const sources: Array<{ source: string; nodeId?: string }> = []
   for (const node of ir.nodes) {
@@ -214,18 +202,10 @@ export function detectBindings(
   }
 
   for (const node of ir.nodes) {
-    const codeStrings: string[] = []
-    for (const v of Object.values(node.data)) {
-      if (typeof v === 'string') codeStrings.push(v)
-    }
-
-    for (const code of codeStrings) {
-      for (const { pattern, type } of BINDING_PATTERNS) {
-        const regex = new RegExp(pattern.source, 'g')
-        let match: RegExpExecArray | null
-        while ((match = regex.exec(code)) !== null) {
-          add({ name: match[1]!, type, source: 'code-scan', nodeId: node.id })
-        }
+    for (const value of Object.values(node.data)) {
+      if (typeof value !== 'string') continue
+      for (const { name, type } of guessedBindingUses(value)) {
+        add({ name, type, source: 'code-scan', nodeId: node.id })
       }
     }
   }
@@ -234,21 +214,7 @@ export function detectBindings(
 }
 
 export function detectBindingsFromSource(source: string): BindingRequirement[] {
-  const seen = new Set<string>()
-  const bindings: BindingRequirement[] = []
-
-  for (const { pattern, type } of BINDING_PATTERNS) {
-    const regex = new RegExp(pattern.source, 'g')
-    let match: RegExpExecArray | null
-    while ((match = regex.exec(source)) !== null) {
-      const key = `${type}:${match[1]!}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      bindings.push({ name: match[1]!, type, source: 'code-scan' })
-    }
-  }
-
-  return bindings
+  return guessedBindingUses(source).map(({ name, type }) => ({ name, type, source: 'code-scan' }))
 }
 
 const BINDING_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/

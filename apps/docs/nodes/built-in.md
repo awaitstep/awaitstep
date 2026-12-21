@@ -82,7 +82,7 @@ Run several paths at once. Execution resumes after every path has finished. A pa
 
 **Output:** the `Promise.allSettled` array: one `{ status, value }` or `{ status, reason }` entry per path, in the order they were connected.
 
-**Generated code:** each step in a path is a step of its own; `flow.block` tells the run's page where the fan-out began and ended. Paths of inline code only are one `flow.step` instead.
+**Generated code:** each step in a path is a step of its own; `flow.block` tells the run's page where the fan-out began and ended. Paths of inline code only are the same block with no step inside, and run again when the run resumes.
 
 ```typescript
 const Fan_out = await flow.block('Fan out (c)', async () => {

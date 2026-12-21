@@ -72,6 +72,7 @@ describe('a node a container’s ways meet at after it, inside an arm', () => {
       ),
       [
         [{}, [], ['load', 'live', 'reserve', 'save', 'ship']],
+        // A stub that throws fails at once: its catch runs before the other arm starts.
         [{}, ['live'], ['load', 'live', 'cached', 'reserve', 'save', 'ship']],
         // Its arm failed before it: the parallel goes on, it does not run.
         [{}, ['live', 'cached'], ['load', 'live', 'cached', 'reserve', 'ship']],
@@ -208,8 +209,8 @@ describe('a node a container’s ways meet at after it, inside an arm', () => {
         [
           node('prep', 'parallel'),
           branch('pick', [
-            ['a', 'x'],
-            ['b', 'y'],
+            ['a', 'event.payload.x'],
+            ['b', 'event.payload.y'],
             ['c', ''],
           ]),
           step('a'),
@@ -260,7 +261,7 @@ describe('a node a container’s ways meet at after it, inside an arm', () => {
         [
           node('prep', 'parallel'),
           branch('gate', [
-            ['a', 'x'],
+            ['a', 'event.payload.x'],
             ['b', ''],
           ]),
           step('xa'),

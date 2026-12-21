@@ -12,10 +12,13 @@ export interface WorkflowTypeContextInput {
   kind: 'workflow' | 'script'
   nodes: { id: string; name: string; type: string }[]
   /**
-   * Names inline code reads bare beside the node outputs (`inlineScopeNames`):
-   * what inline steps declare, a loop's item, a catch arm's `err`.
+   * Names code reads bare beside the node outputs (`bareScopeNames`): what
+   * inline steps declare, a loop's item, a catch arm's `err`, for inline code
+   * and for conditions and loop collections.
    */
   scopeNames?: readonly string[]
+  /** Of `scopeNames`, those declared with `let` or `var`: a later step may set them. */
+  reassignableNames?: readonly string[]
   /** Declared env var names (values never reach the browser). */
   envVarNames: string[]
   bindings: ResourceDeclaration[]
@@ -91,13 +94,15 @@ export function buildWorkflowContextDts(input: WorkflowTypeContextInput): string
   lines.push('')
 
   const varNames = computeVarNames(input.nodes)
+  // An inline step whose own `let` has its node's name is still reassignable.
+  const reassignable = new Set(input.reassignableNames)
   for (const node of input.nodes) {
     const varName = varNames.get(node.id)
     if (!varName) continue
     const schema = input.resolveDefinition(node.type)?.outputSchema
     const type = schema && Object.keys(schema).length > 0 ? outputSchemaToType(schema) : 'any'
     lines.push(comment(`Output of node "${node.name}" (${node.type})`))
-    lines.push(`declare const ${varName}: ${type};`)
+    lines.push(`declare ${reassignable.has(varName) ? 'let' : 'const'} ${varName}: ${type};`)
   }
 
   // Declared for every file, as the node outputs are: the language service
@@ -109,9 +114,10 @@ export function buildWorkflowContextDts(input: WorkflowTypeContextInput): string
   for (const name of input.scopeNames ?? []) {
     if (declared.has(name) || !isIdentifierName(name)) continue
     declared.add(name)
-    inScope.push(`declare const ${name}: any;`)
+    inScope.push(`declare ${reassignable.has(name) ? 'let' : 'const'} ${name}: any;`)
   }
-  if (inScope.length > 0) lines.push('', '// In scope for inline step code.', ...inScope)
+  if (inScope.length > 0)
+    lines.push('', '// In scope for inline step code, conditions and loop collections.', ...inScope)
 
   if (input.kind === 'script') {
     const exports = input.nodes

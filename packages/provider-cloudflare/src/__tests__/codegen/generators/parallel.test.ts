@@ -126,7 +126,7 @@ describe('generateParallel', () => {
     expect(code).toContain('return await Promise.allSettled')
   })
 
-  it('keeps arms of inline code only in one step, which keeps their results', () => {
+  it('runs arms of inline code only as plain code, so a resumed run runs them again', () => {
     const ir = makeIR([
       {
         id: 'a',
@@ -140,8 +140,8 @@ describe('generateParallel', () => {
     ])
     const node = ir.nodes[0]!
     const code = generateParallel(node, ir, generateNodeCode)
-    expect(code).toContain('await flow.step("Run in parallel (parallel-1)"')
-    expect(code).not.toContain('flow.block(')
+    expect(code).toContain('await flow.block("Run in parallel (parallel-1)"')
+    expect(code).not.toContain('flow.step(')
   })
 
   it('returns each branch step variable so allSettled values are usable', () => {

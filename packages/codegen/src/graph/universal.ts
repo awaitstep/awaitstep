@@ -161,23 +161,15 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
     ? resolveGraphExpressions(normalizedIR, varNameFor)
     : normalizedIR
 
-  // A loop is one too: its list is built only when something reads it, so a
-  // loop of inline code (one step) does not store a value nobody uses.
-  const leanCandidates = new Set(
-    ir.nodes
-      .filter(
-        (node) => (node.type === 'step' || node.type === 'loop') && !inlineTargets.has(node.id),
-      )
-      .map((n) => n.id),
-  )
+  // A value nothing reads gets no `const` (a step still returns it, so the run
+  // shows it): each generator that can leave one out asks. A loop's list is
+  // built only when something reads it.
   const consumption = buildOutputConsumption(resolvedIR, varNameFor, upstream)
-  const mustStore = (nodeId: string): boolean =>
-    !leanCandidates.has(nodeId) || consumption.isConsumed(nodeId)
 
   const ctx = createGenerationContext(ir.nodes, {
     emitModules: true,
     upstream,
-    isOutputConsumed: (nodeId) => mustStore(nodeId),
+    readsOutput: (nodeId) => consumption.isConsumed(nodeId),
   })
 
   const bodyParts: string[] = []

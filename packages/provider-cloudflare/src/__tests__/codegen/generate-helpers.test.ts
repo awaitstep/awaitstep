@@ -19,11 +19,18 @@ describe('wrapModuleCalls', () => {
     )
   })
 
-  it('wraps the lean form as a block', () => {
-    const lean =
-      '  await flow.step("report", async (ctx) => { await $Report(stepArgs({ env, event, inputs: { Fetch_data }, ctx })); });'
-    expect(wrapModuleCalls(lean, 4)).toBe(
-      '  await flow.step("report", async (ctx) => {\n    await $Report(stepArgs({ env, event, inputs: { Fetch_data }, ctx }));\n  });',
+  it('leaves a huge line of inline code alone, at once', () => {
+    const huge = `await flow.step("x"${', () => $a({ env, inputs: { '.repeat(40_000)}`
+    const started = performance.now()
+    expect(wrapModuleCalls(huge, 2)).toBe(huge)
+    expect(performance.now() - started).toBeLessThan(100)
+  })
+
+  it('wraps a custom node module call the same way', () => {
+    const long =
+      '  await flow.step("Post webhook (hook)", { retries: { limit: 3, delay: "5 seconds" } }, () => $Post_webhook({ env, inputs: { Fetch_data } }));'
+    expect(wrapModuleCalls(long, 4)).toBe(
+      '  await flow.step("Post webhook (hook)", { retries: { limit: 3, delay: "5 seconds" } }, () =>\n    $Post_webhook({ env, inputs: { Fetch_data } }),\n  );',
     )
   })
 })

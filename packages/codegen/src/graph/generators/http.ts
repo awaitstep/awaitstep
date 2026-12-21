@@ -61,15 +61,18 @@ export function generateHttp(
   const config = generateStepConfig(resolveStepConfig(node) ?? DEFAULT_STEP_CONFIG)
   const configArg = config ? `, ${config}` : ''
   const varName = ctx.varName(node.id)
+  // A response nothing reads gets no `const`; a durable request still returns it, so the run shows it.
+  const read = ctx.isOutputConsumed?.(node.id) ?? true
+  const declare = read ? `const ${varName} = ` : ''
 
   // Not durable: the request runs in the surrounding body — no retries, no
   // timeout, no durability. Opted into, it is a step like any other.
   if (node.data.durable !== true) {
     // In a workflow the run still says the request was made; a function reports no steps.
     const made = mode === 'script' ? call : inlineCall(stepLabel(node), call)
-    return `const ${varName} = await ${made};`
+    return `${declare}await ${made};`
   }
-  return `const ${varName} = await flow.step("${stepLabel(node)}"${configArg}, async () => ${call});`
+  return `${declare}await flow.step("${stepLabel(node)}"${configArg}, async () => ${call});`
 }
 
 function recordField(value: unknown): Record<string, unknown> | undefined {

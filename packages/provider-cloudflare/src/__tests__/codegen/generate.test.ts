@@ -86,15 +86,15 @@ describe('generateWorkflow', () => {
         async run(flow) {
           const env = flow.env;
           const event = flow.event;
-          await flow.step("Fetch data (step-1)", { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" }, timeout: "30 seconds" }, async (ctx) => {
-            await $Fetch_data(stepArgs({ env, event, inputs: {}, ctx }));
-          });
+          await flow.step("Fetch data (step-1)", { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" }, timeout: "30 seconds" }, (ctx) =>
+            $Fetch_data(stepArgs({ env, event, inputs: {}, ctx })),
+          );
 
           await flow.sleep("Wait 10s (sleep-1)", "10 seconds");
 
-          await flow.step("Process data (step-2)", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" } }, async (ctx) => {
-            await $Process_data(stepArgs({ env, event, inputs: {}, ctx }));
-          });
+          await flow.step("Process data (step-2)", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" } }, (ctx) =>
+            $Process_data(stepArgs({ env, event, inputs: {}, ctx })),
+          );
         },
       });
       "
@@ -349,7 +349,7 @@ describe('generateWorkflow', () => {
       ],
     }
     const code = programOf(ir)
-    expect(code.match(/const Join = await flow\.step\("Join \(join\)"/g)).toHaveLength(1)
+    expect(code.match(/await flow\.step\("Join \(join\)"/g)).toHaveLength(1)
     const inputs = /\$Join2\(stepArgs\(\{ env, event, inputs: \{ ([^}]*) \}/.exec(code)
     expect(inputs?.[1]).toBe('Side')
   })
@@ -527,7 +527,11 @@ describe('generateWorkflow with custom nodes', () => {
     expect(code).toContain('return $runTemplate({ env, config: $fields, inputs: $fields });')
     // Step calls use the modules
     expect(code).toContain('const Fetch_Data = await flow.step("Fetch Data (step-1)"')
-    expect(code).toContain('const Send_Webhook = await flow.step("Send Webhook (webhook-1)"')
+    // Nothing reads its value: no `const`, but the step still returns it.
+    expect(code).toMatch(
+      /await flow\.step\("Send Webhook \(webhook-1\)", [^\n]*\(\) =>\n\s+\$Send_Webhook\(\{ env, inputs: \{ Fetch_Data \} \}\),\n\s+\);/,
+    )
+    expect(code).not.toContain('const Send_Webhook =')
     expect(code).toContain('"url": "https://hook.example.com/endpoint"')
     expect(code).toContain('retries: { limit: 3, delay: "5 seconds" }')
     // Env vars from template are in the Env interface

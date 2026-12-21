@@ -7,7 +7,7 @@ import { useWorkflowStore } from '../../stores/workflow-store'
 import { useIrNodes } from '../../hooks/use-ir-nodes'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { findEntryNodeId } from '../build-ir'
-import { inlineScopeNames } from '../step-scope'
+import { bareScopeNames, reassignableScopeNames } from '../step-scope'
 import { buildWorkflowContextDts, setWorkflowTypeContext } from './context-dts'
 import {
   clearProviderTypePack,
@@ -49,8 +49,13 @@ export function useWorkflowTypeContext(): void {
     useShallow((s) => inlineIds.map((id) => s.drafts[stepSourcePath(id)]?.source)),
   )
 
-  // What inline code reads bare beside the node outputs: without these, a
-  // loop's item reads as an unknown name there, and the error holds the save.
+  // What code reads bare beside the node outputs: without these, a loop's
+  // item or a catch path's `err` reads as an unknown name in inline code and
+  // in a condition, and in a file the error holds the save.
+  const drafts = useMemo(
+    () => new Map(inlineIds.map((id, at) => [id, inlineDrafts[at]])),
+    [inlineIds, inlineDrafts],
+  )
   const scopeNames = useMemo(() => {
     const irEdges = edges.map((edge) => ({
       id: edge.id,
@@ -58,12 +63,15 @@ export function useWorkflowTypeContext(): void {
       target: edge.target,
       ...(edge.label ? { label: String(edge.label) } : {}),
     }))
-    const drafts = new Map(inlineIds.map((id, at) => [id, inlineDrafts[at]]))
-    return inlineScopeNames(
+    return bareScopeNames(
       { nodes: irNodes, edges: irEdges, entryNodeId: findEntryNodeId(irNodes, irEdges) },
       (id) => drafts.get(id),
     )
-  }, [irNodes, edges, inlineIds, inlineDrafts])
+  }, [irNodes, edges, drafts])
+  const reassignableNames = useMemo(
+    () => reassignableScopeNames(irNodes, (id) => drafts.get(id)),
+    [irNodes, drafts],
+  )
 
   const providerTypes = useMemo(
     () =>
@@ -83,12 +91,22 @@ export function useWorkflowTypeContext(): void {
         kind: kind === 'script' ? 'script' : 'workflow',
         nodes: irNodes.map((n) => ({ id: n.id, name: n.name, type: n.type })),
         scopeNames,
+        reassignableNames,
         envVarNames: workflowEnvVars.map((v) => v.name),
         bindings: runtimeResources,
         providerTypes,
         resolveDefinition: (nodeType) => registry.get(nodeType),
       }),
-    [kind, irNodes, scopeNames, workflowEnvVars, runtimeResources, providerTypes, registry],
+    [
+      kind,
+      irNodes,
+      scopeNames,
+      reassignableNames,
+      workflowEnvVars,
+      runtimeResources,
+      providerTypes,
+      registry,
+    ],
   )
 
   useEffect(() => {

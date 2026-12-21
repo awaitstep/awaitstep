@@ -107,9 +107,12 @@ The other two ways declare the same list:
 
 Declare every binding the workflow uses. Reading `env.NAME` without a
 declaration only works through the legacy name-prefix scan (`env.KV…`,
-`env.DB…`, `env.BUCKET…`, `env.QUEUE…`, `env.AI`, …), and that scan is skipped
-as soon as `runtime.resources` holds any declaration. Two declarations of one
-name with different kinds are refused.
+`env.DB…`, `env.BUCKET…`, `env.QUEUE…`, `env.AI`, …). It reads code only, never
+comments or strings, and skips a name ending like a setting (`env.DB_URL`,
+`env.AI_GATEWAY_TOKEN`) or one code calls a string method on
+(`env.KV_PREFIX.trim()`). The scan is skipped as soon as
+`runtime.resources` holds any declaration. Two declarations of one name with
+different kinds are refused.
 
 ## 3. Map the resource on the connection
 

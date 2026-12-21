@@ -176,9 +176,29 @@ export function ExpressionEditor({
     if (!model) return
     setExpressionContext(model.uri.toString(), ctxRef.current)
     validateExpressionModel(monaco, model, ctxRef.current)
-    // Single-line field: Enter never inserts a newline; the suggest widget
-    // still accepts with Enter because its keybinding has priority context.
-    instance.addCommand(monaco.KeyCode.Enter, () => {}, '!suggestWidgetVisible')
+    // Single-line field: no key adds a line. Enter and Shift+Enter still
+    // accept a suggestion that changes the text; ⌘↵ and ⌘⇧↵ (insert a line
+    // after / before) never apply. An action's key binding applies to its own
+    // editor only and goes with it; `addCommand` registers in the service
+    // every editor shares, and swallowed Enter in all of them for good.
+    const { KeyCode, KeyMod } = monaco
+    const enter = instance.addAction({
+      id: 'awaitstep.singleLine.enter',
+      label: 'Keep the field on one line',
+      keybindings: [KeyCode.Enter, KeyMod.Shift | KeyCode.Enter],
+      keybindingContext: '!suggestWidgetVisible || !suggestionMakesTextEdit',
+      run: () => {},
+    })
+    const newLine = instance.addAction({
+      id: 'awaitstep.singleLine.newLine',
+      label: 'Keep the field on one line',
+      keybindings: [KeyMod.CtrlCmd | KeyCode.Enter, KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter],
+      run: () => {},
+    })
+    instance.onDidDispose(() => {
+      enter.dispose()
+      newLine.dispose()
+    })
   }, [])
 
   const insertBinding = useCallback((expression: string) => {

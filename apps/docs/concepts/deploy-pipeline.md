@@ -66,6 +66,8 @@ AwaitStep detects which Cloudflare resources a workflow needs from the names it 
 | `env.BROWSER`     | Browser          |
 | `env.SERVICE…`    | Service binding  |
 
+Only code counts: a name in a comment or a string is not a binding. A name ending like a setting (`env.DB_URL`, `env.AI_GATEWAY_TOKEN`, other `_KEY`, `_TOKEN` or `_ID` names) is a variable or secret, and so is a name code calls a string method on (`env.KV_PREFIX.trim()`). Any other read counts, a method call (`env.DB.prepare(…)`) or the binding passed on whole (`drizzle(env.DB)`). This name check is used only when the workflow declares no bindings.
+
 A binding can also be declared in the provider profile or by using a helper such as `kv(env, 'KV_USERS')`. See [Compilation](./compilation.md#provider-profiles-and-connection-mappings). Every `sub_workflow` and `sub_script` node adds a binding for its target. <Badge type="warning" text="Cloudflare Only" />
 
 A KV namespace, D1 database or Hyperdrive config also needs a resource ID. Map each binding to its resource for the account you deploy to, in the **Bindings** settings of that account. The older route still works as a fallback: set an environment variable named `<BINDING>_BINDING_ID`, for example `KV_USERS_BINDING_ID`.

@@ -55,7 +55,7 @@ const Fan_out = await flow.block('Fan out (p)', async () => {
 await flow.step(/* After (c), the node on the then connection */)
 ```
 
-When every path holds only inline code, the whole fan-out is one `flow.step` instead, which keeps the paths' results.
+When every path holds only inline code, it is the same `flow.block` with no step inside. Inline code runs again when a run resumes, so the paths run again then; see [Loops](./loops.md#what-runs-again-when-a-run-resumes).
 
 ### Reading the results
 

@@ -1,0 +1,111 @@
+{
+  "kind": "workflow",
+  "irVersion": 3,
+  "metadata": {
+    "name": "Monthly invoice digest",
+    "version": 1,
+    "createdAt": "2026-12-21T00:00:00.000Z",
+    "updatedAt": "2026-12-21T00:00:00.000Z"
+  },
+  "entryNodeId": "start_total",
+  "nodes": [
+    {
+      "id": "start_total",
+      "type": "step",
+      "name": "start_total",
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "inline": true,
+        "code": "const invoices = (event.payload as { invoices: { id: string; amount: number }[] }).invoices\nlet total = 0"
+      }
+    },
+    {
+      "id": "add_invoices",
+      "type": "loop",
+      "name": "add_invoices",
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "data": {
+        "loopType": "forEach",
+        "collection": "invoices",
+        "itemVar": "invoice"
+      }
+    },
+    {
+      "id": "add_amount",
+      "type": "step",
+      "name": "add_amount",
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "position": {
+        "x": 300,
+        "y": 200
+      },
+      "data": {
+        "inline": true,
+        "code": "total += invoice.amount"
+      }
+    },
+    {
+      "id": "wait_for_month_end",
+      "type": "sleep",
+      "name": "wait_for_month_end",
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "position": {
+        "x": 600,
+        "y": 0
+      },
+      "data": {
+        "duration": "10 minutes"
+      }
+    },
+    {
+      "id": "send_digest",
+      "type": "step",
+      "name": "send_digest",
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "position": {
+        "x": 900,
+        "y": 0
+      },
+      "data": {
+        "code": "export default async function send_digest({ inputs }) {\n  return { ok: true, total: inputs.total }\n}\n"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start_total",
+      "target": "add_invoices"
+    },
+    {
+      "id": "e2",
+      "source": "add_invoices",
+      "target": "add_amount",
+      "label": "body"
+    },
+    {
+      "id": "e3",
+      "source": "add_invoices",
+      "target": "wait_for_month_end",
+      "label": "then"
+    },
+    {
+      "id": "e4",
+      "source": "wait_for_month_end",
+      "target": "send_digest"
+    }
+  ]
+}

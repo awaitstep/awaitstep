@@ -603,8 +603,10 @@ ${fieldEntries}
     ctx.addFile({ path, source: moduleSource, role: 'module' })
   }
 
+  // A value nothing reads gets no `const`; the step still returns it, so the run shows it.
+  const read = mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true)
   const hasReturn = /\breturn\b/.test(body)
-  const prefix = hasReturn ? `const ${varName} = ` : ''
+  const prefix = hasReturn && read ? `const ${varName} = ` : ''
   const invoke =
     entries.size > 0
       ? `$${varName}({ env, inputs: { ${[...entries].map(([key, expr]) => (key === expr ? key : `${key}: ${expr}`)).join(', ')} } })`
@@ -679,8 +681,9 @@ ${indent(run, 4)}
   }
 }`
 
+  const read = mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true)
   const hasReturn = /\breturn\b/.test(body)
-  const prefix = hasReturn ? `const ${ctx.varName(node.id)} = ` : ''
+  const prefix = hasReturn && read ? `const ${ctx.varName(node.id)} = ` : ''
   const call = `${className}.execute(env, {
 ${paramsEntries}
 })`
