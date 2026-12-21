@@ -194,7 +194,11 @@ export {
   assertGenerationLimits,
   generationLimitProblems,
 } from './generation-limits.js'
-export { inlineStepNames, topLevelDeclarations } from './inline-declarations.js'
+export {
+  inlineStepNames,
+  reassignableInlineNames,
+  topLevelDeclarations,
+} from './inline-declarations.js'
 export {
   expressionDiagnostics,
   expressionScopes,
