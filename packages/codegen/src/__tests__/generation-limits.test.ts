@@ -33,7 +33,7 @@ const node = (id: string, type: string, data: Record<string, unknown> = {}): Wor
 const ifElse = (id: string) =>
   node(id, 'branch', {
     branches: [
-      { label: 'x', condition: 'ok' },
+      { label: 'x', condition: 'event.payload.ok' },
       { label: 'else', condition: '' },
     ],
   })
@@ -140,7 +140,7 @@ describe('generation limits', () => {
   it(`accepts and generates ${MAX_CONTAINER_NESTING} containers nested in each other`, () => {
     const ir = nested(MAX_CONTAINER_NESTING)
     expect(generationLimitProblems(ir)).toEqual([])
-    expect(generateUniversalWorkflow(ir)).toContain('if (ok)')
+    expect(generateUniversalWorkflow(ir)).toContain('if (event.payload.ok)')
   })
 
   it('refuses one level more, on the container that opens it', () => {
