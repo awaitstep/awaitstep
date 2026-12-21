@@ -333,6 +333,7 @@ export {
   parallelDefinition,
   httpRequestDefinition,
   HTTP_BODY_METHODS,
+  isDurableHttpRequest,
   waitForEventDefinition,
   tryCatchDefinition,
   loopDefinition,

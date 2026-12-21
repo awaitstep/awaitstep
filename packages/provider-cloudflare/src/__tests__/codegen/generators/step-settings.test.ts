@@ -120,15 +120,32 @@ describe('appliedStepSettings agrees with what the generators emit', () => {
   it('an http request that is not durable takes neither, as it emits no step', () => {
     expect(
       appliedStepSettings(
-        node('http_request', { url: 'https://x', retryLimit: 4, timeout: '30 seconds' }),
+        node('http_request', {
+          url: 'https://x',
+          durable: false,
+          retryLimit: 4,
+          timeout: '30 seconds',
+        }),
       ),
     ).toEqual({ retries: false, timeout: false, config: undefined })
   })
 
-  it('a durable http request applies the loose fields, as its generator does', () => {
-    const applied = appliedStepSettings(node('http_request', { durable: true, retryLimit: 5 }))
+  it.each([
+    ['says durable: true', { durable: true }],
+    ['says nothing, in a workflow', {}],
+  ])('an http request that %s applies the loose fields, as its generator does', (_, setting) => {
+    const applied = appliedStepSettings(node('http_request', { ...setting, retryLimit: 5 }))
     expect(applied.config).toEqual({ retries: { limit: 5, delay: '5 seconds' } })
     expect(applied.retries).toBe(true)
+  })
+
+  it('an http request that says nothing takes neither in a function, as it emits no step there', () => {
+    const applied = appliedStepSettings(
+      node('http_request', { retryLimit: 5 }),
+      undefined,
+      'script',
+    )
+    expect(applied).toEqual({ retries: false, timeout: false, config: undefined })
   })
 
   it('wait_for_event takes a timeout only', () => {

@@ -1,4 +1,4 @@
-import { httpRequestDefinition, visibleFields } from '@awaitstep/ir'
+import { httpRequestDefinition, isDurableHttpRequest, visibleFields } from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
 import { stepLabel, type GenerateMode, type GenerationContext } from '../internal.js'
 import { generateStepConfig } from './config.js'
@@ -9,9 +9,10 @@ import { DEFAULT_STEP_CONFIG, resolveStepConfig } from './step.js'
 
 /**
  * One HTTP node: a single `flow.http({...})` call carrying the node's config.
- * A request is not durable by default — a node says `durable: true` to be
- * wrapped in a step, which buys retries, a timeout and (in a workflow)
- * persistence. The runtime owns the request itself — URL building, body
+ * In a workflow a request is durable unless the node says `durable: false`:
+ * it is wrapped in a step, which buys retries, a timeout and a recorded
+ * response, so a resumed run doesn't send it again. In a function it is plain
+ * unless the node says `durable: true` (see {@link isDurableHttpRequest}). The runtime owns the request itself — URL building, body
  * encoding, the `Content-Type` header — so the wrapper is the only thing
  * codegen decides.
  *
@@ -67,7 +68,7 @@ export function generateHttp(
 
   // Not durable: the request runs in the surrounding body — no retries, no
   // timeout, no durability. Opted into, it is a step like any other.
-  if (node.data.durable !== true) {
+  if (!isDurableHttpRequest(node, mode)) {
     // In a workflow the run still says the request was made; a function reports no steps.
     const made = mode === 'script' ? call : inlineCall(stepLabel(node), call)
     return `${declare}await ${made};`

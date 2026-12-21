@@ -240,9 +240,9 @@ describe('generateWorkflow', () => {
     const code = programOf(parallelWorkflow as unknown as WorkflowIR)
     expect(code).toContain('Promise.allSettled')
     expect(code).toContain('flow.step("Task A (task_a)"')
-    // task_b is an HTTP node: a plain request, not a step, unless it is durable.
+    // task_b is an HTTP node: durable unless it says otherwise, so a step of its own.
     expect(code).toContain('flow.http({ url: "https://api.example.com/data"')
-    expect(code).not.toContain('flow.step("Task B (task_b)"')
+    expect(code).toContain('flow.step("Task B (task_b)"')
   })
 
   it('runs the merge after a wait on both paths, each with its own scope', () => {

@@ -1,5 +1,10 @@
 import type { ConfigField, NodeDefinition, StepConfig, WorkflowNode } from '@awaitstep/ir'
-import { HTTP_SETTINGS_FIELDS, MAX_STEP_TIMEOUT_TEXT, STEP_SETTINGS_FIELDS } from '@awaitstep/ir'
+import {
+  HTTP_SETTINGS_FIELDS,
+  MAX_STEP_TIMEOUT_TEXT,
+  STEP_SETTINGS_FIELDS,
+  isDurableHttpRequest,
+} from '@awaitstep/ir'
 import { appliedStepSettings } from '@awaitstep/codegen'
 import { SwitchField } from '../../ui/switch-field'
 import { NodeField } from '../dynamic-fields'
@@ -8,6 +13,7 @@ import { InlineSwitch } from '../inline-switch'
 interface RetriesTabProps {
   node: WorkflowNode
   definition: NodeDefinition
+  kind: 'workflow' | 'script'
   onChange: (fieldId: string, value: unknown) => void
   /** Problems by field: shown under the field. */
   errors: Readonly<Record<string, string>>
@@ -67,9 +73,11 @@ function SettingsGrid({
  * retries and timeout it runs with. A library node's retries are its
  * author's, in node.json, so they show as a line rather than fields.
  */
-export function RetriesTab({ node, definition, onChange, errors }: RetriesTabProps) {
+export function RetriesTab({ node, definition, kind, onChange, errors }: RetriesTabProps) {
+  // Only a choice that differs from the kind's default is stored (Off in a workflow, On in a function).
   function handleDurableChange(checked: boolean) {
-    onChange('durable', checked)
+    const byDefault = isDurableHttpRequest({ data: {} }, kind)
+    onChange('durable', checked === byDefault ? undefined : checked)
   }
 
   // A step's code is converted with the switch; a library node's data stays
@@ -80,12 +88,12 @@ export function RetriesTab({ node, definition, onChange, errors }: RetriesTabPro
   }
 
   if (node.type === 'http_request') {
-    const durable = node.data.durable === true
+    const durable = isDurableHttpRequest(node, kind)
     return (
       <>
         <SwitchField
           label="Durable"
-          hint="Runs as a step, so it can retry and time out."
+          hint="Runs as a step: it retries, times out and its reply is saved with the run."
           checked={durable}
           onCheckedChange={handleDurableChange}
         />
@@ -127,7 +135,7 @@ export function RetriesTab({ node, definition, onChange, errors }: RetriesTabPro
     )
   }
 
-  const applied = appliedStepSettings(node, definition.runtime)
+  const applied = appliedStepSettings(node, definition.runtime, kind)
   // A config saved on the node (by the API or an older version) wins over node.json.
   const origin = node.config ? 'set on this node' : 'from node.json'
   return (

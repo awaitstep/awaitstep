@@ -278,7 +278,16 @@ describe('values nothing reads in generated workflows', () => {
     ],
     [
       'an HTTP request (not durable) nothing reads',
-      ir([node('hit', 'http_request', { url: 'https://example.com', method: 'POST' })], []),
+      ir(
+        [
+          node('hit', 'http_request', {
+            url: 'https://example.com',
+            method: 'POST',
+            durable: false,
+          }),
+        ],
+        [],
+      ),
       ['await flow.inline("Node hit (hit)", () => flow.http({'],
       ['const Node_hit ='],
     ],
