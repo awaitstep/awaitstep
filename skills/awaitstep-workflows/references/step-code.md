@@ -299,9 +299,9 @@ and restart; finished steps answer from their records. So:
 - Inline code runs again on a resume, a step's code does not. A value set inside
   a step survives only if the step returns it; inline code that sets an outer
   variable sets it again. Inline code that sends or writes sends again, and a
-  non-durable HTTP Request asks again and may get a different answer: make it
-  a step, or a durable HTTP Request, when it sends or when later steps go
-  through its result.
+  non-durable HTTP Request (`durable: false`) asks again and may get a
+  different answer: make it a step, or keep the HTTP Request durable (the
+  default), when it sends or when later steps go through its result.
 
 Throw on failure. A caught error is a step that succeeded with a value; an
 uncaught error is a retry and then a failed run, which is usually what you want.
