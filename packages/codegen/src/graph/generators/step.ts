@@ -12,9 +12,7 @@ import {
 import { STEP_ARGS } from '../../runtime.js'
 import { generateStepConfig } from './config.js'
 import { inlineMark } from './inline.js'
-import { leavesUnconditionally, runsInOwnScope } from '../../inline-returns.js'
-import { ownScopeNames } from '../../inline-declarations.js'
-import { indentCode } from './container-utils.js'
+import { leavesUnconditionally } from '../../inline-returns.js'
 
 /**
  * Builds a StepConfig from node.data fields (retryLimit, retryDelay, backoff, timeout).
@@ -89,36 +87,21 @@ export function generateStep(
 }
 
 /**
- * An inline step's code as it goes into a workflow's body: run by
- * `flow.inline`, which reports when it began and how it ended (an error
- * included), and handing back the `const` names it declares at its top
- * level, so the nodes after it read them as before. Only code that runs the
- * same in a callback of its own is written so (`runsInOwnScope`,
- * `ownScopeNames`): no `return` from the run, `break` or `continue`,
- * brackets that balance, and nothing declared at its top level but `const`s
- * (and no `const then`, which would make the object handed back a promise).
- *
- * Other code is pasted between two marks, into the run's own scope. Code
- * that always leaves first then gets no end mark, which could never run; the
- * run tracker closes the node when the run ends (`closeInline`). A function
- * reports no steps, and code that is empty has nothing to report.
+ * An inline step's code as it goes into a workflow's body: between two marks,
+ * so the run can say the node ran. Statements, not a callback: what the code
+ * declares stays in scope for the nodes after it. A function reports no
+ * steps, and code that is empty has nothing to report. Code that always
+ * leaves first (an Exit's `return`) gets no end mark, which could never run.
+ * The node is then left open, as it always was: when the run ends, the run
+ * tracker closes it (`closeInline`); one left by a loop's `break` or a
+ * caught `throw` stays open until then.
  */
 function inlineStatements(node: WorkflowNode, mode: GenerateMode): string {
   const code = String(node.data.code ?? '')
   if (mode === 'script' || !code.trim()) return code
   const label = stepLabel(node)
-  const names = runsInOwnScope(code) ? ownScopeNames(node) : null
-  // A `then` handed back would make the object a promise, which `await` would follow.
-  if (names === null || names.includes('then')) {
-    const end = leavesUnconditionally(code) ? [] : [inlineMark(label, 'end')]
-    return [inlineMark(label, 'start'), code, ...end].join('\n')
-  }
-  const body = names.length > 0 ? `${code}\nreturn { ${names.join(', ')} };` : code
-  // A template literal's lines, and a string's after a `\` line break, are its
-  // text: indenting them would change it.
-  const shown = code.includes('`') || /\\\r?\n/.test(code) ? body : indentCode(body, 2)
-  const call = `await flow.inline("${label}", async () => {\n${shown}\n});`
-  return names.length > 0 ? `const { ${names.join(', ')} } = ${call}` : call
+  const end = leavesUnconditionally(code) ? [] : [inlineMark(label, 'end')]
+  return [inlineMark(label, 'start'), code, ...end].join('\n')
 }
 
 /**

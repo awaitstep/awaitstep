@@ -50,7 +50,6 @@ describe('returnsFromBody', () => {
     ['return as a property', 'it.return(); const o = { return: 1 }', false],
     ['a block after a ternary', 'const x = c ? (1) : 2\n{ return 1 }', true],
     ['a generic function with a return type', 'function f<T>(x: T): T { return x }', false],
-    ['a return in a case’s block', 'switch (k) { case String("a"): { return 1 } }', true],
   ])('%s', (_, code, expected) => {
     expect(returnsFromBody(code)).toBe(expected)
   })

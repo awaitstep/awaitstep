@@ -41,9 +41,6 @@ interface Ran {
   /** Those asked for while another step's callback was running. */
   nested: string[]
   blocks: string[]
-  /** The inline nodes run in `flow.inline`, and those of them that failed. */
-  inline: string[]
-  failed: string[]
   value: unknown
 }
 
@@ -63,7 +60,7 @@ async function run(
   })
   const code = generateNodeCode(top, ir, ctx, undefined, undefined, mode)
   const inStep = new AsyncLocalStorage<string>()
-  const ran: Ran = { names: [], nested: [], blocks: [], inline: [], failed: [], value: undefined }
+  const ran: Ran = { names: [], nested: [], blocks: [], value: undefined }
   const asked = (name: string) => {
     ran.names.push(name)
     const outer = inStep.getStore()
@@ -87,15 +84,6 @@ async function run(
       return fn()
     },
     mark() {},
-    async inline(name: string, fn: () => Promise<unknown>) {
-      ran.inline.push(name)
-      try {
-        return await fn()
-      } catch (error) {
-        ran.failed.push(name)
-        throw error
-      }
-    },
   }
   // A wait whose id starts with `late` times out, as the runtime's helper reports it: a symbol.
   const waitForEventOrTimeout = async (f: typeof flow, name: string) => {
@@ -576,70 +564,5 @@ describe('a return after a join', () => {
     const ir = graph([fan('fan'), ...base.nodes, step('c')], [edge('fan', 'gate'), ...base.edges, edge('fan', 'c')]) // prettier-ignore
     const paths = (await run(ir, { pick: true })).value as { status: string; value?: unknown }[]
     expect(paths[0]).toEqual({ status: 'fulfilled', value: { done: true } })
-  })
-})
-
-describe('an inline step, run in flow.inline or pasted as it is', () => {
-  const code = (id: string, text: string) => node(id, 'step', { code: text, inline: true })
-  /** A try around the steps, its catch saying what went wrong: what the steps see is in `out`. */
-  async function runInTry(steps: WorkflowNode[]) {
-    const chain = steps.slice(1).map((s, i) => edge(steps[i]!.id, s.id))
-    const ir = graph(
-      [node('guard', 'try_catch'), ...steps, code('caught', 'out.push(`caught ${err}`)')],
-      [edge('guard', steps[0]!.id, 'try'), edge('guard', 'caught', 'catch'), ...chain],
-    )
-    const out: unknown[] = []
-    const ran = await run(ir, { out })
-    return { out, ...ran }
-  }
-
-  it.each<[string, string[], unknown[]]>([
-    ['consts listed over two lines', ['const a = 1,\n  b = 2', 'out.push(a + b)'], [3]],
-    [
-      'a function after a line ending in a string',
-      ["const BASE = 'x'\nfunction url(p) { return BASE + p }", "out.push(url('/y'))"],
-      ['x/y'],
-    ],
-    [
-      'a let a closure shares',
-      [
-        'let attempts = 0\nconst bump = () => { attempts += 1 }',
-        'bump(); bump()',
-        'out.push(attempts)',
-      ],
-      [2],
-    ],
-    [
-      'a let a later step sets and a closure reads',
-      [
-        "let mode = 'test'\nconst isLive = () => mode === 'live'",
-        "mode = 'live'",
-        'out.push(isLive())',
-      ],
-      [true],
-    ],
-  ])('gives the nodes after it %s, as the code wrote them', async (_, texts, expected) => {
-    const { out } = await runInTry(texts.map((text, i) => code(`s${i}`, text)))
-    expect(out).toEqual(expected)
-  })
-
-  it('hands back the consts it declares from flow.inline', async () => {
-    const {
-      out,
-      code: generated,
-      inline,
-    } = await runInTry([
-      code('parse', 'const order = { total: 5 }\nconst { total } = order'),
-      code('use', 'out.push(total)'),
-    ])
-    expect(generated).toContain('const { order, total } = await flow.inline("parse (parse)"')
-    expect(inline).toEqual(['parse (parse)', 'use (use)'])
-    expect(out).toEqual([5])
-  })
-
-  it('reports a step that throws as failed, and the catch path still runs', async () => {
-    const { out, failed } = await runInTry([code('parse', "const order = JSON.parse('{')")])
-    expect(failed).toEqual(['parse (parse)'])
-    expect(out).toEqual([expect.stringMatching(/^caught SyntaxError/)])
   })
 })
