@@ -78,7 +78,7 @@ const Order = await flow.step('Order (s)--create', () =>
 
 The parent continues immediately after creating the child instance, and the node's value is `{ instanceId }`. Use this for fire-and-forget scenarios.
 
-A node's value is declared only when something reads it. When nothing reads `Order`, the step is written without `const` and saves nothing, and a waiting call keeps `Order__instance` but drops `const Order =`. The same goes for a step, an HTTP Request, a Call Function, a custom node or a Parallel.
+A node's value is declared only when something reads it. When nothing reads `Order`, the step is written without `const` but still returns the instance, so the run shows it, and a waiting call keeps `Order__instance` but drops `const Order =`. The same goes for a step, an HTTP Request, a Call Function and a custom node. A Parallel nothing reads builds no list of its paths' values.
 
 ## Wrangler bindings <Badge type="warning" text="Cloudflare Only" />
 

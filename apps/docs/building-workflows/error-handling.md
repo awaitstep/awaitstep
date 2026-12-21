@@ -33,7 +33,7 @@ const Fetch_data = await flow.step(
 
 ### HTTP nodes
 
-A plain HTTP node is not a step. It has no retries and no timeout, and it runs again whenever the run's code does. Turn on **Durable** to run the request inside a step, with retries and a timeout.
+A plain HTTP node is not a step. It has no retries and no timeout, and it runs again whenever the run's code does. Turn on **Durable** to run the request inside a step, with retries and a timeout. A durable request keeps its response as the step's result, read or not, so the response must fit Cloudflare's 1 MiB limit for a step's result.
 
 A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status`, `statusText`, `body`, `method` and `url`. See [Node Types](../concepts/node-types.md#http-request).
 
