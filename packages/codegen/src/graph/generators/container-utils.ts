@@ -219,8 +219,8 @@ export const STEP_CALL_RE =
  * per arm, in the order the arms were connected. Arms with a step, sleep or
  * wait run as plain code around them, so each is a step of its own and none
  * runs inside another (Cloudflare's rule); the run reports the parallel as
- * one block. Arms of inline code only stay in one step, which keeps their
- * results.
+ * one block. Arms of inline code only are plain code too, so a resumed run
+ * runs them again rather than losing what they set outside the parallel.
  */
 export function generatePromiseContainer(
   node: WorkflowNode,
@@ -295,16 +295,9 @@ export function generatePromiseContainer(
 ${arms}
 ].map(fn => fn()));${after}`
   }
-  // An arm that can stop the loop runs as plain code even with no step in it:
-  // in one step a replay gets the step's saved value back without running the
-  // arm, so the stop flag would never be set again and the loop would go on.
-  // In a loop of inline code, which runs as one step, the block only marks the
-  // run page, as the inline steps in it do; a step there would nest in that step.
-  const durable = exits || branches.some((branch) => STEP_CALL_RE.test(branch.code))
-  const wrap = durable ? 'flow.block' : 'flow.step'
-  // Read or not, every arm runs to its end; a value nobody reads is not returned, so a parallel
-  // run as one step saves nothing.
-  return `${declare}await ${wrap}("${stepLabel(node)}", async () => {
+  // Plain code, reported as one block, never one step around the arms: see the
+  // loop's (`generateLoop`). Read or not, every arm runs to its end.
+  return `${declare}await flow.block("${stepLabel(node)}", async () => {
   ${valueRead ? 'return ' : ''}await Promise.allSettled([
 ${arms}
   ].map(fn => fn()));

@@ -196,10 +196,10 @@ describe('loops and parallels follow the rules of Workflows', () => {
   it.each([
     ['a loop', graph([times('each'), inline('note')], [edge('each', 'note', 'body')])],
     ['a parallel', graph([fan('fan'), inline('one'), inline('two')], [edge('fan', 'one'), edge('fan', 'two')])], // prettier-ignore
-  ])('keeps %s of inline code only in one step', async (_what, ir) => {
+  ])('runs %s of inline code only as plain code, with no step around it', async (_what, ir) => {
     const ran = await run(ir)
-    expect(ran.names).toEqual([`${ir.nodes[0]!.id} (${ir.nodes[0]!.id})`])
-    expect(ran.blocks).toEqual([])
+    expect(ran.names).toEqual([])
+    expect(ran.blocks).toEqual([`${ir.nodes[0]!.id} (${ir.nodes[0]!.id})`])
   })
 })
 

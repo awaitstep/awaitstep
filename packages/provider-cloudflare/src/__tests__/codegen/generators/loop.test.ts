@@ -61,12 +61,12 @@ describe('generateLoop', () => {
     expect(code).toContain('for (let _loop_i')
   })
 
-  it('keeps a loop of inline code only in one step, which keeps its list of values', () => {
+  it('runs a loop of inline code only as plain code, so a resumed run runs it again', () => {
     const inline = { ...step('work', 'Do Work'), data: { code: 'const x = 1;', inline: true } }
     const ir = makeLoopIR({ loopType: 'times', count: 3 }, [inline])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toContain('await flow.step("My Loop (loop-1)", async (ctx) => {')
-    expect(code).not.toContain('flow.block(')
+    expect(code).toContain('await flow.block("My Loop (loop-1)", async () => {')
+    expect(code).not.toContain('flow.step(')
   })
 
   it('generates forEach loop using .entries() when body has step.do calls (counter inline)', () => {
