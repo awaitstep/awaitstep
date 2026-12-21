@@ -1,4 +1,5 @@
 import { readDuration } from './pause-duration.js'
+import { isDurableHttpRequest } from './bundled-nodes/http-request.js'
 import { maskNonCode } from './code-mask.js'
 import { isBuiltinNodeType, type ValidationError, type WorkflowNode } from './types.js'
 
@@ -76,7 +77,7 @@ function runsAsTimedStep(node: WorkflowNode): boolean {
     case 'step':
       return node.data.inline !== true
     case 'http_request':
-      return node.data.durable === true
+      return isDurableHttpRequest(node)
     case 'sub_script':
       return true
     default:

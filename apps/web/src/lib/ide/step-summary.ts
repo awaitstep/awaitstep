@@ -1,6 +1,7 @@
 import {
   CUSTOM_NODE_TYPE_PREFIX,
   isBuiltinNodeType,
+  isDurableHttpRequest,
   type RuntimeHints,
   type StepConfig,
 } from '@awaitstep/ir'
@@ -89,11 +90,11 @@ export function stepSettings(node: SummaryNode, options?: StepSettingsOptions): 
   if (runsInline(node)) {
     return { retries: 'Not used — runs inline', timeout: 'Not used — runs inline' }
   }
-  const applied = appliedStepSettings(node, options?.runtime)
+  const applied = appliedStepSettings(node, options?.runtime, options?.kind)
   const runsAsStep =
     node.type === 'step' ||
     !isBuiltinNodeType(node.type) ||
-    (node.type === 'http_request' && node.data.durable === true)
+    (node.type === 'http_request' && isDurableHttpRequest(node, options?.kind))
   if (options?.kind === 'script') {
     if (!runsAsStep) {
       const unused = 'Not used in a function'
@@ -200,7 +201,7 @@ export interface NodeMetaOptions {
 /** A short line for the Steps list: "retries 3", or "timeout 30s", or nothing. */
 export function stepMeta(node: SummaryNode, options?: StepSettingsOptions): string | null {
   const settings = stepSettings(node, options)
-  const applied = appliedStepSettings(node, options?.runtime)
+  const applied = appliedStepSettings(node, options?.runtime, options?.kind)
   const parts: string[] = []
   const limit = applied.config?.retries?.limit
   if (limit !== undefined && settings.retries !== null && !settings.retries.startsWith('Not')) {

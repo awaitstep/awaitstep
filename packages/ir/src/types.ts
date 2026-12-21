@@ -117,9 +117,10 @@ export interface HttpRequestNodeData extends ExportableNodeData {
   retryLimit?: number
   timeout?: string
   /**
-   * Run the request inside a step: retries, timeout and (in a workflow)
-   * durability. Off by default — an HTTP call is a request, not a unit of
-   * work, and retrying a non-idempotent POST is not something to do unsaid.
+   * Run the request inside a step: retries, a timeout and, in a workflow, a
+   * recorded response, so a resumed run doesn't send it again. On by default
+   * in a workflow (`false` turns it off); off by default in a function, which
+   * never resumes. Read it through `isDurableHttpRequest`.
    */
   durable?: boolean
 }

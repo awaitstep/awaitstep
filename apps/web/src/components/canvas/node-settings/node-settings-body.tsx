@@ -321,7 +321,15 @@ function TabContent({
         />
       )
     case 'retries':
-      return <RetriesTab node={node} definition={definition} onChange={onChange} errors={errors} />
+      return (
+        <RetriesTab
+          node={node}
+          definition={definition}
+          kind={kind}
+          onChange={onChange}
+          errors={errors}
+        />
+      )
     case 'output':
       return (
         <OutputTab

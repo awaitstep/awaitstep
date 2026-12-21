@@ -1,5 +1,6 @@
 import {
   isBuiltinNodeType,
+  isDurableHttpRequest,
   type RuntimeHints,
   type StepConfig,
   type WorkflowNode,
@@ -44,6 +45,8 @@ export interface AppliedStepSettings {
 export function appliedStepSettings(
   node: SettingsNode,
   runtime?: RuntimeHints,
+  /** The artifact's kind: an HTTP request's default differs between the two. */
+  kind: 'workflow' | 'script' = 'workflow',
 ): AppliedStepSettings {
   const none = { retries: false, timeout: false, config: undefined }
   if (node.type === 'step') {
@@ -66,7 +69,7 @@ export function appliedStepSettings(
   // A durable HTTP node reads its loose fields, like a step; its generator
   // resolves them. Not durable, it runs with no step at all, so it takes neither.
   if (node.type === 'http_request') {
-    if (node.data.durable !== true) return none
+    if (!isDurableHttpRequest(node, kind)) return none
     return {
       retries: true,
       timeout: true,
