@@ -29,7 +29,9 @@ interface DeploySummaryCardProps {
   blockedReason?: string
   /** Nothing to send yet: the settings are still loading. */
   pending: boolean
+  /** Where Cancel leads when there is no dialog to close. */
   cancelHref: string
+  onCancel?: () => void
   onDeploy: () => void
 }
 
@@ -64,6 +66,7 @@ export function DeploySummaryCard({
   blockedReason,
   pending,
   cancelHref,
+  onCancel,
   onDeploy,
 }: DeploySummaryCardProps) {
   const label = version !== undefined ? `${verb} v${version}` : verb
@@ -86,12 +89,18 @@ export function DeploySummaryCard({
           <Rocket aria-hidden="true" />
           {label}
         </Button>
-        <RouterShellLink
-          href={cancelHref}
-          className={buttonVariants({ variant: 'outline', className: 'w-full' })}
-        >
-          Cancel
-        </RouterShellLink>
+        {onCancel ? (
+          <Button type="button" variant="outline" className="w-full" onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : (
+          <RouterShellLink
+            href={cancelHref}
+            className={buttonVariants({ variant: 'outline', className: 'w-full' })}
+          >
+            Cancel
+          </RouterShellLink>
+        )}
         {foot && <span className="text-center text-xs text-muted-foreground">{foot}</span>}
       </div>
     </OverviewCard>
