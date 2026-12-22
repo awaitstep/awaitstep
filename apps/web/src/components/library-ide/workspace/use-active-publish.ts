@@ -3,7 +3,7 @@ import { useLibraryCheck } from '../../../data/dashboard/library'
 import type { LibraryWorkspace } from '../../../hooks/use-library-workspace'
 import type { DependencyConflict } from '../../../lib/monaco/library-config'
 import { checkProblems, conflictProblems } from '../../../lib/library/check-problems'
-import { itemRoot } from '../../../lib/library/ide-index'
+import { draftFolderOf, itemRoot } from '../../../lib/library/ide-index'
 import { publishState } from '../publish-state'
 
 /**
@@ -15,18 +15,28 @@ export function useActivePublish(ws: LibraryWorkspace, conflicts: readonly Depen
   const activeItem = ws.activeItemId ? (ws.index.itemById.get(ws.activeItemId) ?? null) : null
   const check = useLibraryCheck(activeItem?.id ?? null, { enabled: ws.canEdit })
   const [publishing, setPublishing] = useState(false)
+  // A published node with no new version started has nothing wrong with it: the button says why it is off.
+  const nothingNew =
+    activeItem?.kind === 'node' &&
+    activeItem.latestVersion !== null &&
+    draftFolderOf(activeItem) === null
   const saved = useMemo(
     () => [
-      ...(activeItem && check.data ? checkProblems(activeItem, check.data.problems) : []),
+      ...(activeItem && check.data && !nothingNew
+        ? checkProblems(activeItem, check.data.problems)
+        : []),
       ...conflictProblems(conflicts),
     ],
-    [activeItem, check.data, conflicts],
+    [activeItem, check.data, conflicts, nothingNew],
   )
   const itemDirty = activeItem
     ? [...ws.dirty].some((path) => path.startsWith(`${itemRoot(activeItem)}/`))
     : false
-  const publish = activeItem
-    ? publishState(check.data, check.isFetching, itemDirty, check.isError)
-    : null
+  let publish = null
+  if (nothingNew) {
+    publish = { label: 'Publish', disabledReason: 'Nothing to publish. Start a new version first' }
+  } else if (activeItem) {
+    publish = publishState(check.data, check.isFetching, itemDirty, check.isError)
+  }
   return { activeItem, check, saved, publish, publishing, setPublishing }
 }

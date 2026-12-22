@@ -15,9 +15,9 @@ import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStepsStore } from '../../stores/ide-steps-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
-import { Button } from '../ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
+import { TooltipProvider } from '../ui/tooltip'
 import { VARIABLES_BUTTON, type SideBarTools } from './side-bar-tools'
+import { StripButton } from './strip-button'
 import { useStepSync } from './step-sync-context'
 
 const STEP_HEIGHT = 40
@@ -211,55 +211,5 @@ function StepStripButton({
     <StripButton label={name} current={current} onClick={handleClick}>
       {children}
     </StripButton>
-  )
-}
-
-function StripButton({
-  label,
-  tip = label,
-  current = false,
-  off = false,
-  className,
-  onClick,
-  children,
-  ...rest
-}: {
-  label: string
-  /** The tooltip, when it says more than the name. */
-  tip?: string
-  current?: boolean
-  /** Refused, but still focusable, so its tooltip can say why. */
-  off?: boolean
-  className?: string
-  onClick: (event: MouseEvent<HTMLButtonElement>) => void
-  children: ReactNode
-}) {
-  function handleClick(event: MouseEvent<HTMLButtonElement>) {
-    if (!off) onClick(event)
-  }
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={handleClick}
-          aria-label={label}
-          aria-current={current || undefined}
-          aria-disabled={off || undefined}
-          className={cn(
-            'size-9 shrink-0 text-muted-foreground',
-            current && 'ring-1 ring-inset ring-primary-ink',
-            off && 'cursor-not-allowed opacity-45 hover:bg-transparent',
-            className,
-          )}
-          {...rest}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="right">{tip}</TooltipContent>
-    </Tooltip>
   )
 }

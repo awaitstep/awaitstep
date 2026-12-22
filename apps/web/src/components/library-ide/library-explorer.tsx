@@ -28,8 +28,8 @@ interface LibraryExplorerProps extends ExplorerWrites {
 
 /**
  * The Library IDE's Files tree (28d/28f): `/modules` and `/nodes`, each
- * item a folder. Add lives on the header and on each root; new items, new
- * files and renames are named in the tree itself.
+ * item a folder. New module and New node sit under their own lists; new items,
+ * new files and renames are named in the tree itself.
  */
 export function LibraryExplorer(props: LibraryExplorerProps) {
   const { index, placeName, dirty, activeItemId, canEdit, canCreate } = props
@@ -51,7 +51,7 @@ export function LibraryExplorer(props: LibraryExplorerProps) {
 
   return (
     <nav aria-label="Files" className="flex h-full min-h-0 flex-col bg-card">
-      <ExplorerHeader placeName={placeName} canCreate={canCreate} onNewItem={state.beginNewItem} />
+      <ExplorerHeader />
       <div className="min-h-0 flex-1 overflow-auto py-1">
         {roots.map((root) => (
           <ExplorerRoot
@@ -59,6 +59,7 @@ export function LibraryExplorer(props: LibraryExplorerProps) {
             root={root}
             ctx={ctx}
             canCreate={canCreate}
+            placeName={placeName}
             activeItemId={activeItemId}
             onSelectItem={props.onSelectItem}
           />

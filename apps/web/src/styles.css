@@ -614,3 +614,13 @@ html.light {
     bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom) + 16px) !important;
   }
 }
+
+/*
+ * Monaco paints the editor's colour three times: on the editor, the gutter and a 16-million-pixel
+ * code layer. Some GPUs draw that layer's empty part in a different shade, a dark block under the
+ * last line. The editor's own background is enough.
+ */
+.monaco-editor .overflow-guard > .margin,
+.monaco-editor .lines-content.monaco-editor-background {
+  background-color: transparent;
+}

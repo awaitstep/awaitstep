@@ -74,6 +74,7 @@ export function PublishDialog({
         </span>
       }
       confirmLabel={`Publish v${version}`}
+      variant="default"
       loading={publish.isPending}
       onConfirm={handleConfirm}
     />

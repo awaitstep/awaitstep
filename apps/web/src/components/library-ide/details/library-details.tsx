@@ -1,13 +1,17 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { Package, X } from 'lucide-react'
+import { IDE_SHORTCUTS, formatShortcut } from '../../../lib/ide/shortcuts'
+import { isMacPlatform } from '../../../lib/platform'
+import { useIdeLayoutStore } from '../../../stores/ide-layout-store'
 import { useIdeStore } from '../../../stores/ide-store'
 import type { ApiLibraryTreeItem } from '../../../lib/library-api'
-import { itemRoot } from '../../../lib/library/ide-index'
 import { manifestSummary } from '../../../lib/library/manifest-summary'
 import { Button } from '../../ui/button'
 import { DynamicFields } from '../../canvas/dynamic-fields'
 import { KIND_LABEL } from '../../library/library-format'
 import { LibraryKindTile } from '../../library/parts/library-kind-tile'
-import { DetailsEmpty, DetailsSection, DotRow } from './details-section'
+import { AboutSection } from './about-section'
+import { DetailsEmpty, DetailsRow, DetailsSection } from './details-section'
 import { UsedBySection } from './used-by-section'
 import { VersionsSection } from './versions-section'
 
@@ -27,9 +31,8 @@ function defaultsOf(schema: Record<string, { default?: unknown }>): Record<strin
 }
 
 /**
- * The side pane's Details (28d/28e): what the item is, its manifest, its
- * versions, its dependencies or (for a node) how it looks on the canvas,
- * and who uses it. Everything is read from the files as edited.
+ * The side pane's Details: what the item is, how a node looks on the canvas,
+ * its versions, its packages and who uses it. Read from the files as edited.
  */
 export function LibraryDetails({
   item,
@@ -43,9 +46,11 @@ export function LibraryDetails({
 
   if (!item) {
     return (
-      <p className="p-4 text-xs text-muted-foreground">
-        Pick a module or a node to see its details.
-      </p>
+      <DetailsFrame>
+        <p className="p-4 text-xs text-muted-foreground">
+          Pick a module or a node to see its details.
+        </p>
+      </DetailsFrame>
     )
   }
 
@@ -53,7 +58,7 @@ export function LibraryDetails({
   const manifestName = summary?.rows.find((row) => row.label === 'name')?.value
   const previewName = manifestName && manifestName !== '—' ? manifestName : item.name
 
-  function handleEdit() {
+  function handleOpenFile() {
     if (summary) openFile(summary.path)
   }
 
@@ -65,108 +70,85 @@ export function LibraryDetails({
     onHistory(item!)
   }
 
+  const settings = summary?.configSchema ?? {}
+  const dependencies = summary?.dependencies ?? []
+
   return (
-    <div
-      className="flex h-full min-h-0 flex-col gap-4 overflow-auto bg-card p-3.5"
-      aria-label="Details"
-    >
-      <div className="flex items-center gap-2.5">
-        <LibraryKindTile kind={item.kind} className="size-8 rounded-lg text-xs" />
+    <DetailsFrame>
+      <div className="flex items-center gap-3 border-b border-border px-4 py-3.5">
+        <LibraryKindTile kind={item.kind} className="size-9 rounded-lg text-xs" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-semibold text-foreground">{item.name}</span>
           <span className="truncate text-2xs text-muted-foreground">
-            {KIND_LABEL[item.kind]} · /{itemRoot(item)}
+            {KIND_LABEL[item.kind]} · {item.slug}
           </span>
         </div>
       </div>
-      <DetailsSection
-        label="Manifest"
-        title={
-          <span className="font-mono normal-case tracking-normal">
-            {summary?.path ?? (item.kind === 'module' ? 'package.json' : 'node.json')}
-          </span>
-        }
-        action={
-          summary ? (
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              className="h-auto p-0"
-              onClick={handleEdit}
-            >
-              Edit
-            </Button>
-          ) : undefined
-        }
-        note={
-          item.kind === 'module'
-            ? 'Name, description and dependencies live in package.json. Edit the file to change them.'
-            : 'Everything here is read from node.json. Edit the file to change it.'
-        }
-      >
-        {summary ? (
-          <dl className="overflow-hidden rounded-lg border border-border bg-background">
-            {summary.rows.map((row) => (
-              <div
-                key={row.label}
-                className="flex items-start gap-2.5 border-t border-border px-2.5 py-2 first:border-t-0"
-              >
-                <dt className="w-20 shrink-0 font-mono text-2xs leading-5 text-muted-foreground">
-                  {row.label}
-                </dt>
-                <dd className="min-w-0 flex-1 break-words font-mono text-xs leading-5 text-foreground">
-                  {row.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <DetailsEmpty>Loading…</DetailsEmpty>
-        )}
-      </DetailsSection>
+      <AboutSection item={item} summary={summary} canEdit={canEdit} onOpen={handleOpenFile} />
+      {item.kind === 'node' && (
+        <DetailsSection title="On the canvas">
+          <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3">
+            <div className="flex items-center gap-2">
+              <LibraryKindTile kind="node" className="size-6 rounded-md text-2xs" />
+              <span className="truncate text-sm font-semibold text-foreground">{previewName}</span>
+            </div>
+            {Object.keys(settings).length > 0 ? (
+              <DynamicFields
+                configSchema={settings}
+                data={defaultsOf(settings)}
+                onChange={noop}
+                readOnly
+              />
+            ) : (
+              <DetailsEmpty>No settings to fill in.</DetailsEmpty>
+            )}
+          </div>
+        </DetailsSection>
+      )}
       <VersionsSection
         item={item}
         canEdit={canEdit}
         onRestore={handleRestore}
         onHistory={handleHistory}
       />
-      {item.kind === 'module' ? (
-        <DetailsSection title="Dependencies" note="Resolved from package.json. Bundled at deploy.">
-          {summary && summary.dependencies.length > 0 ? (
-            <ul className="flex flex-col font-mono">
-              {summary.dependencies.map((dep) => (
-                <DotRow key={dep.name}>
-                  <span className="min-w-0 flex-1 truncate text-foreground">{dep.name}</span>
-                  <span className="text-muted-foreground">{dep.range}</span>
-                </DotRow>
-              ))}
-            </ul>
-          ) : (
-            <DetailsEmpty>None.</DetailsEmpty>
-          )}
-        </DetailsSection>
-      ) : (
-        <DetailsSection title="How it looks on canvas" note="Drawn from configSchema.">
-          <div className="flex flex-col gap-2.5 rounded border border-border bg-background p-3">
-            <div className="flex items-center gap-2">
-              <LibraryKindTile kind="node" className="size-6 rounded-md text-2xs" />
-              <span className="truncate text-sm font-semibold text-foreground">{previewName}</span>
-            </div>
-            {summary?.configSchema && Object.keys(summary.configSchema).length > 0 ? (
-              <DynamicFields
-                configSchema={summary.configSchema}
-                data={defaultsOf(summary.configSchema)}
-                onChange={noop}
-                readOnly
-              />
-            ) : (
-              <DetailsEmpty>No settings.</DetailsEmpty>
-            )}
-          </div>
+      {dependencies.length > 0 && (
+        <DetailsSection title="Packages">
+          <ul className="flex flex-col">
+            {dependencies.map((dep) => (
+              <DetailsRow key={dep.name} icon={<Package />} note={dep.range}>
+                {dep.name}
+              </DetailsRow>
+            ))}
+          </ul>
         </DetailsSection>
       )}
       <UsedBySection item={item} />
+    </DetailsFrame>
+  )
+}
+
+/** The pane's bar, like the Code view's canvas pane, over what scrolls. */
+function DetailsFrame({ children }: { children: ReactNode }) {
+  const togglePreview = useIdeLayoutStore((s) => s.togglePreview)
+  const hint = formatShortcut(IDE_SHORTCUTS.togglePreview, isMacPlatform())
+
+  return (
+    <div aria-label="Details" className="flex h-full min-h-0 flex-col bg-card">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border pl-4 pr-2">
+        <span className="text-xs font-semibold text-foreground">Details</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={togglePreview}
+          title={`Hide details (${hint})`}
+          aria-label="Hide details"
+          className="size-7 text-muted-foreground"
+        >
+          <X />
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
     </div>
   )
 }

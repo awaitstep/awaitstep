@@ -1,11 +1,7 @@
-import { PanelBottom, PanelLeft, PanelRight, Rocket, Save, Search } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { Rocket } from 'lucide-react'
 import type { ApiLibraryTreeItem } from '../../lib/library-api'
 import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
 import { isMacPlatform } from '../../lib/platform'
-import { cn } from '../../lib/utils'
-import { useIdeLayoutStore } from '../../stores/ide-layout-store'
-import { useIdeStore } from '../../stores/ide-store'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { ShellLink } from '../ui/shell-link'
@@ -24,39 +20,7 @@ interface LibraryIdeHeaderProps {
   onPublish: () => void
 }
 
-function ToggleButton({
-  label,
-  pressed,
-  onClick,
-  children,
-}: {
-  label: string
-  pressed: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={label}
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={cn('size-7 text-muted-foreground', pressed && 'text-foreground')}
-    >
-      {children}
-    </Button>
-  )
-}
-
-/** A thin rule between the top bar's groups (28d). */
-function Divider() {
-  return <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
-}
-
-/** The Library IDE's top bar (28d): where you are, Save with its count, the panes, and Publish. */
+/** The Library IDE's top bar (28d): where you are, Save all while something is unsaved, and Publish. */
 export function LibraryIdeHeader({
   libraryHref,
   placeName,
@@ -69,24 +33,9 @@ export function LibraryIdeHeader({
   onPublish,
 }: LibraryIdeHeaderProps) {
   const isMac = isMacPlatform()
-  const layout = useIdeLayoutStore(
-    useShallow((s) => ({
-      explorerOpen: s.explorerOpen,
-      dockOpen: s.dockOpen,
-      previewOpen: s.previewOpen,
-      toggleExplorer: s.toggleExplorer,
-      toggleDock: s.toggleDock,
-      togglePreview: s.togglePreview,
-    })),
-  )
-  const showDialog = useIdeStore((s) => s.showDialog)
-
-  function handleQuickOpen() {
-    showDialog('quickOpen')
-  }
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-3 text-sm">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-4 text-sm">
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2">
         <ShellLink href={libraryHref} className="text-muted-foreground hover:text-foreground">
           Scripts & nodes
@@ -108,56 +57,27 @@ export function LibraryIdeHeader({
       )}
       <Badge variant="neutral">{placeName}</Badge>
       <span className="flex-1" />
-      {canEdit && (
+      {canEdit && dirtyCount > 0 && (
+        <span className="px-2 text-xs text-status-warning">{dirtyCount} unsaved</span>
+      )}
+      {canEdit && (saving || dirtyCount > 0) && (
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
           onClick={onSave}
-          disabled={dirtyCount === 0}
           loading={saving}
-          title={`Save (${formatShortcut(IDE_SHORTCUTS.save, isMac)})`}
+          title={`Save all changes (${formatShortcut(IDE_SHORTCUTS.save, isMac)})`}
+          className="h-8 px-3 text-xs"
         >
-          <Save aria-hidden="true" />
-          Save
-          {dirtyCount > 0 && <Badge variant="warning">{dirtyCount}</Badge>}
+          Save all
         </Button>
       )}
-      {canEdit && <Divider />}
-      <ToggleButton
-        label={`Toggle explorer (${formatShortcut(IDE_SHORTCUTS.toggleExplorer, isMac)})`}
-        pressed={layout.explorerOpen}
-        onClick={layout.toggleExplorer}
-      >
-        <PanelLeft className="size-4" aria-hidden="true" />
-      </ToggleButton>
-      <ToggleButton
-        label={`Toggle panel (${formatShortcut(IDE_SHORTCUTS.toggleDock, isMac)})`}
-        pressed={layout.dockOpen}
-        onClick={layout.toggleDock}
-      >
-        <PanelBottom className="size-4" aria-hidden="true" />
-      </ToggleButton>
-      <ToggleButton
-        label="Toggle details"
-        pressed={layout.previewOpen}
-        onClick={layout.togglePreview}
-      >
-        <PanelRight className="size-4" aria-hidden="true" />
-      </ToggleButton>
-      <Divider />
-      <ToggleButton
-        label={`Go to file (${formatShortcut(IDE_SHORTCUTS.quickOpen, isMac)})`}
-        pressed={false}
-        onClick={handleQuickOpen}
-      >
-        <Search className="size-4" aria-hidden="true" />
-      </ToggleButton>
-      {canEdit && publish && <Divider />}
       {canEdit && publish && (
         <Button
           type="button"
           size="sm"
+          className="h-8 gap-1.5 px-2.5 text-xs"
           onClick={onPublish}
           disabled={publish.disabledReason !== null}
           title={publish.disabledReason ?? undefined}
