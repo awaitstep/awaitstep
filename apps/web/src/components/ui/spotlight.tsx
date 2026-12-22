@@ -11,6 +11,9 @@ interface SpotlightDialogProps {
   title: string
   /** Escape while the field holds text: return `true` to keep the dialog open (it cleared the text). */
   onEscape?: () => boolean
+  /** Where focus goes on closing; back to where it was unless prevented. */
+  onCloseAutoFocus?: (event: Event) => void
+  className?: string
   children: ReactNode
 }
 
@@ -23,6 +26,8 @@ export function SpotlightDialog({
   onOpenChange,
   title,
   onEscape,
+  onCloseAutoFocus,
+  className,
   children,
 }: SpotlightDialogProps) {
   function handleEscapeKeyDown(event: KeyboardEvent) {
@@ -34,7 +39,11 @@ export function SpotlightDialog({
       <DialogContent
         aria-describedby={undefined}
         onEscapeKeyDown={handleEscapeKeyDown}
-        className="top-[14vh] flex w-[640px] -translate-y-0 flex-col overflow-hidden rounded-xl border-border/80 p-0 shadow-2xl"
+        onCloseAutoFocus={onCloseAutoFocus}
+        className={cn(
+          'top-[14vh] flex w-[640px] -translate-y-0 flex-col overflow-hidden rounded-xl border-border/80 p-0 shadow-2xl',
+          className,
+        )}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {children}
@@ -68,13 +77,21 @@ export function SpotlightResults({ className, ...props }: ComponentProps<'div'>)
   )
 }
 
-/** Classes for a group heading in the results (also applied to cmdk's group heading). */
+/** Classes for a group heading in the results. */
 export const SPOTLIGHT_HEADING_CLASS =
   'px-3 pb-1 pt-3 text-2xs font-medium uppercase tracking-wider text-muted-foreground/80'
+
+/** cmdk draws its own group heading: the same look, written out for Tailwind. */
+export const SPOTLIGHT_GROUP_CLASS =
+  '[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground/80'
 
 /** Classes for one result row: label on the left, keys or detail on the right. */
 export const SPOTLIGHT_ROW_CLASS =
   'flex h-9 items-center justify-between gap-4 rounded-lg px-3 text-sm text-foreground/85'
+
+/** Added to a row cmdk selects, by the pointer or the arrow keys. */
+export const SPOTLIGHT_ITEM_CLASS =
+  'cursor-pointer outline-none data-[selected=true]:bg-muted data-[selected=true]:text-foreground'
 
 /** What the results show when nothing matches. */
 export function SpotlightEmpty({ children }: { children: ReactNode }) {

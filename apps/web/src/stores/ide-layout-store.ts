@@ -5,7 +5,7 @@ import { browserStorage } from './ssr-safe-storage'
 
 export type SideBarTab = 'explorer' | 'search' | 'steps'
 
-export const SIDE_BAR_TABS: readonly SideBarTab[] = ['explorer', 'search', 'steps']
+export const SIDE_BAR_TABS: readonly SideBarTab[] = ['steps', 'explorer', 'search']
 
 export type DockTab = 'problems' | 'session' | 'quickTest'
 
@@ -20,7 +20,6 @@ export function normalizeDockTab(stored: unknown): DockTab {
   return DOCK_TABS.find((tab) => tab === stored) ?? 'problems'
 }
 
-/** The two resizable groups: explorer | main, and editor / dock inside main. */
 /**
  * Layouts are remembered per set of panels showing: the library only applies a
  * saved layout when it names exactly the panels mounted, so the workspace
@@ -31,7 +30,7 @@ export type IdeLayoutKey = string
 interface IdeLayoutState {
   explorerOpen: boolean
   dockOpen: boolean
-  /** The read-only graph floating over the editor. */
+  /** The read-only graph beside the editor. */
   previewOpen: boolean
   dockTab: DockTab
   /** Which view the side bar shows; remembered across reloads. */
@@ -56,12 +55,12 @@ export const useIdeLayoutStore = create<IdeLayoutState>()(
   persist(
     (set, get) => ({
       explorerOpen: true,
-      dockOpen: true,
-      // Open by default: the graph is what the code workspace was missing,
-      // and a panel nobody knows to open is a panel nobody uses.
-      previewOpen: true,
+      // Closed until asked for: the status bar names both, and a test or a
+      // problem opens the panel itself.
+      dockOpen: false,
+      previewOpen: false,
       dockTab: 'problems',
-      sideBarTab: 'explorer',
+      sideBarTab: 'steps',
       layouts: {},
       toggleExplorer: () => set({ explorerOpen: !get().explorerOpen }),
       toggleDock: () => set({ dockOpen: !get().dockOpen }),
@@ -80,7 +79,7 @@ export const useIdeLayoutStore = create<IdeLayoutState>()(
           ...current,
           ...stored,
           dockTab: normalizeDockTab(stored.dockTab),
-          sideBarTab: SIDE_BAR_TABS.find((tab) => tab === stored.sideBarTab) ?? 'explorer',
+          sideBarTab: SIDE_BAR_TABS.find((tab) => tab === stored.sideBarTab) ?? 'steps',
         }
       },
     },

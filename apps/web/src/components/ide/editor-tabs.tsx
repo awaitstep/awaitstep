@@ -67,7 +67,7 @@ export function EditorTabs({ files, dirty, onRevertFile }: EditorTabsProps) {
     <div
       role="tablist"
       onKeyDown={handleTabListKeyDown}
-      className="flex h-9 shrink-0 items-stretch overflow-x-auto bg-card [scrollbar-width:thin]"
+      className="flex h-11 shrink-0 items-stretch overflow-x-auto bg-card [scrollbar-width:thin]"
     >
       {openPaths.map((path) => (
         <EditorTab
@@ -90,8 +90,8 @@ export function EditorTabs({ files, dirty, onRevertFile }: EditorTabsProps) {
 /** What a tab shows as its name: a file's own, or the review and Compare tabs' titles. */
 function tabLabel(path: string, kind: TabKind, labels: FileLabels): string {
   if (kind === 'review') return 'Unsaved changes'
-  if (kind === 'compare') return `Compare · ${labels.name(compareTabPath(path) ?? path)}`
-  return labels.name(path)
+  if (kind === 'compare') return `Compare · ${labels.title(compareTabPath(path) ?? path)}`
+  return labels.title(path)
 }
 
 function EditorTab({

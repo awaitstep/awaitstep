@@ -1,9 +1,20 @@
-import { CircleX, Lock, TriangleAlert } from 'lucide-react'
-import { fileLanguage } from '../../lib/ide/file-tree'
-import { unsavedLabel, type SessionStatus, type StatusTone } from '../../lib/ide/status-bar'
+import {
+  CircleCheck,
+  CircleX,
+  Command,
+  Lock,
+  PanelBottom,
+  Search,
+  TriangleAlert,
+  Workflow,
+} from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
+import { IDE_SHORTCUTS, formatShortcut, type IdeShortcutId } from '../../lib/ide/shortcuts'
+import type { SessionStatus, StatusTone } from '../../lib/ide/status-bar'
+import { isMacPlatform } from '../../lib/platform'
 import { cn } from '../../lib/utils'
+import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
-import { LayoutToggles } from './layout-toggles'
 
 const DOT: Record<StatusTone, string> = {
   idle: 'bg-muted-foreground',
@@ -14,94 +25,99 @@ const DOT: Record<StatusTone, string> = {
 }
 
 interface StatusBarProps {
-  /** The version on screen, and whether it is an older one. Null: never saved on the canvas. */
-  version: number | null
-  historical: boolean
-  session: SessionStatus
+  /** Null while the workflow has no test session. */
+  session: SessionStatus | null
   errors: number
   warnings: number
-  /** Unsaved files, in the order they should be listed. */
-  /** Files with unsaved text plus pending graph edits. */
-  unsaved: number
-  canEdit: boolean
   activePath: string | null
   readOnly: boolean
-  onOpenLatest: () => void
   onShowSession: () => void
   onShowProblems: () => void
-  /** Opens the Unsaved changes tab. */
-  onReview: () => void
 }
 
-/** The line under the workspace: where you are, what is unsaved, what the session runs. */
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** The line under the workspace: what is wrong, how to find things, and the two panels to show. */
 export function StatusBar({
-  version,
-  historical,
   session,
   errors,
   warnings,
-  unsaved,
-  canEdit,
   activePath,
   readOnly,
-  onOpenLatest,
   onShowSession,
   onShowProblems,
-  onReview,
 }: StatusBarProps) {
   const cursor = useIdeStore((s) => s.cursor)
-  const unsavedText = unsavedLabel(unsaved)
-
-  // Not `onClick={onReview}`: the click event would arrive as the path to review.
-  function handleReview() {
-    onReview()
-  }
+  const showDialog = useIdeStore((s) => s.showDialog)
+  const { dockOpen, previewOpen, toggleDock, togglePreview } = useIdeLayoutStore(
+    useShallow((s) => ({
+      dockOpen: s.dockOpen,
+      previewOpen: s.previewOpen,
+      toggleDock: s.toggleDock,
+      togglePreview: s.togglePreview,
+    })),
+  )
+  const isMac = isMacPlatform()
+  const hint = (id: IdeShortcutId) => formatShortcut(IDE_SHORTCUTS[id], isMac)
 
   function handleGoToLine() {
     useIdeStore.getState().editorHandle?.trigger('editor.action.gotoLine')
   }
 
+  function handleQuickOpen() {
+    showDialog('quickOpen')
+  }
+
+  function handlePalette() {
+    showDialog('palette')
+  }
+
   return (
     <div
       aria-label="Workspace status"
-      className="flex h-6 shrink-0 items-center gap-0.5 border-t border-border bg-card px-1.5 text-2xs text-muted-foreground"
+      className="flex h-8 shrink-0 items-center gap-0.5 border-t border-border bg-card px-2 text-2xs text-muted-foreground"
     >
-      {version === null ? (
-        <span
-          className="px-2"
-          title="Generated files appear after the first version is saved on the canvas"
-        >
-          No version yet
-        </span>
-      ) : historical ? (
-        <Item onClick={onOpenLatest} title="You’re viewing an older version. Open the latest." warn>
-          Viewing v{version}
+      <Item onClick={onShowProblems} title="Show problems">
+        {errors === 0 && warnings === 0 ? (
+          <>
+            <CircleCheck aria-hidden="true" className="size-3.5 text-status-success" />
+            No problems
+          </>
+        ) : (
+          <>
+            {errors > 0 && (
+              <span className="flex items-center gap-1 text-status-error">
+                <CircleX aria-hidden="true" className="size-3.5" />
+                {count(errors, 'error')}
+              </span>
+            )}
+            {warnings > 0 && (
+              <span className="flex items-center gap-1 text-status-warning">
+                <TriangleAlert aria-hidden="true" className="size-3.5" />
+                {count(warnings, 'warning')}
+              </span>
+            )}
+          </>
+        )}
+      </Item>
+      <Item onClick={handleQuickOpen} title="Go to file">
+        <Search aria-hidden="true" className="size-3.5" />
+        Go to file
+        <Keys>{hint('quickOpen')}</Keys>
+      </Item>
+      <Item onClick={handlePalette} title="Every command, by name">
+        <Command aria-hidden="true" className="size-3.5" />
+        Commands
+        <Keys>{hint('commandPalette')}</Keys>
+      </Item>
+      {session && (
+        <Item onClick={onShowSession} title="Show the test session">
+          <span className={cn('h-1.5 w-1.5 rounded-full', DOT[session.tone])} />
+          <span className={cn(session.tone === 'warn' && 'text-status-warning')}>
+            {session.label}
+          </span>
         </Item>
-      ) : (
-        <span className="px-2 font-mono" title="The version you are looking at">
-          v{version}
-        </span>
       )}
-      <Item onClick={onShowSession} title="Show the test session">
-        <span className={cn('h-1.5 w-1.5 rounded-full', DOT[session.tone])} />
-        <span className={cn(session.tone === 'warn' && 'text-status-warning')}>
-          {session.label}
-        </span>
-      </Item>
-      <Item
-        onClick={onShowProblems}
-        title="Show problems"
-        label={`${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`}
-      >
-        <span className={cn('flex items-center gap-1', errors > 0 && 'text-status-error')}>
-          <CircleX aria-hidden="true" className="size-3" />
-          {errors}
-        </span>
-        <span className={cn('flex items-center gap-1', warnings > 0 && 'text-status-warning')}>
-          <TriangleAlert aria-hidden="true" className="size-3" />
-          {warnings}
-        </span>
-      </Item>
       <span className="flex-1" />
       {readOnly && (
         <span
@@ -112,48 +128,47 @@ export function StatusBar({
           Read-only
         </span>
       )}
-      {unsavedText && canEdit && (
-        <button
-          type="button"
-          onClick={handleReview}
-          title="Review the unsaved changes"
-          className="inline-flex h-5 items-center rounded bg-status-warning/10 px-2 text-status-warning transition-colors hover:bg-status-warning/20"
-        >
-          {unsavedText}
-        </button>
-      )}
       {activePath && (
-        <>
-          <Item onClick={handleGoToLine} title="Go to line">
-            <span className="tabular-nums">
-              Ln {cursor.line}, Col {cursor.column}
-            </span>
-          </Item>
-          <span className="px-2" title="The language of this file">
-            {fileLanguage(activePath)}
+        <Item onClick={handleGoToLine} title="Go to line">
+          <span className="tabular-nums">
+            Ln {cursor.line}, Col {cursor.column}
           </span>
-          <span className="px-2" title="Indentation is fixed at 2 spaces">
-            Spaces: 2
-          </span>
-        </>
+        </Item>
       )}
-      <LayoutToggles />
+      <Item
+        onClick={toggleDock}
+        title={`Problems, Test session and Quick test (${hint('toggleDock')})`}
+        on={dockOpen}
+      >
+        <PanelBottom aria-hidden="true" className="size-3.5" />
+        {dockOpen ? 'Hide panel' : 'Show panel'}
+      </Item>
+      <Item
+        onClick={togglePreview}
+        title={`The canvas beside the code (${hint('togglePreview')})`}
+        on={previewOpen}
+      >
+        <Workflow aria-hidden="true" className="size-3.5" />
+        {previewOpen ? 'Hide canvas' : 'Show canvas'}
+      </Item>
     </div>
   )
+}
+
+function Keys({ children }: { children: string }) {
+  return <kbd className="font-sans text-muted-foreground/80">{children}</kbd>
 }
 
 function Item({
   onClick,
   title,
-  label,
-  warn,
+  on = false,
   children,
 }: {
   onClick: () => void
   title: string
-  /** The accessible name when the visible content is icons and numbers. */
-  label?: string
-  warn?: boolean
+  /** What it shows is on screen. */
+  on?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -161,10 +176,9 @@ function Item({
       type="button"
       onClick={onClick}
       title={title}
-      aria-label={label}
       className={cn(
-        'inline-flex h-5 items-center gap-1.5 rounded px-2 transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        warn && 'bg-status-warning/10 text-status-warning',
+        'inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        on && 'bg-muted/70 text-foreground',
       )}
     >
       {children}

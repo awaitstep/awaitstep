@@ -38,8 +38,3 @@ export function sessionStatus(
       }
   }
 }
-
-/** "2 unsaved ›", or null when nothing is. */
-export function unsavedLabel(count: number): string | null {
-  return count === 0 ? null : `${count} unsaved ›`
-}

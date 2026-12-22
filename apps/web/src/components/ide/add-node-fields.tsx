@@ -20,7 +20,7 @@ interface AddNodeFieldsProps {
   onChangeNode: () => void
   /** Required fields to mark "Required": edited and left empty. */
   missing: readonly string[]
-  /** A field's `{{ … }}` problem, by field id: shown at once, it blocks Insert. */
+  /** A field's `{{ … }}` problem, by field id: shown at once, it blocks adding. */
   expressionErrors?: Readonly<Record<string, string>>
   /** What the node is added to: in a function, the fields only a workflow shows are left out. */
   kind: 'workflow' | 'script'
@@ -28,7 +28,7 @@ interface AddNodeFieldsProps {
 
 /**
  * The picked custom node, as a canvas drop would start it: its name, its
- * fields (required ones marked) and whether it runs Inline. Insert waits
+ * fields (required ones marked) and whether it runs Inline. Adding waits
  * until the required ones are filled.
  */
 export function AddNodeFields({

@@ -1,15 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { DEFAULT_TRIGGER, type WorkflowTrigger } from '@awaitstep/ir'
-import { useShallow } from 'zustand/react/shallow'
 import { actionToast } from '../../lib/action-toast'
-import { SAVE_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { TRIGGER_VISUALS } from '../../lib/node-icon-map'
 import { isTriggerNodeId, triggerIssue, triggerSummary } from '../../lib/trigger/trigger-view'
 import { useIdeStore } from '../../stores/ide-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { useNodeEdit, type NodeEditValue } from '../ide/node-edit-context'
+import { SettingsCard } from '../ide/settings-card'
 import { Button } from '../ui/button'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet'
 import { TriggerPanel } from './trigger-panel'
 
 /** Records a trigger change as a pending edit; false when Code refused it. */
@@ -23,13 +21,13 @@ export function recordTrigger(edit: NodeEditValue | null, next: WorkflowTrigger 
   if (next === null) {
     const ide = useIdeStore.getState()
     if (isTriggerNodeId(ide.selectedNodeId)) ide.selectNode(null)
-    ide.setTriggerSheetOpen(false)
+    ide.closeTriggerSettings()
   }
   return true
 }
 
 /**
- * The Trigger node in Code's Steps view: a row that opens its settings sheet,
+ * The Trigger node in Code's Steps view: a row that opens its settings,
  * or adds the node when there is none.
  */
 export function CodeTriggerEntry() {
@@ -37,8 +35,11 @@ export function CodeTriggerEntry() {
   const edit = useNodeEdit()
   const canEdit = !!edit?.canEdit && !!edit.saveTrigger
 
+  // The row, not its button: adding swaps the button under the settings it opens.
+  const rowRef = useRef<HTMLDivElement>(null)
+
   function handleOpen() {
-    useIdeStore.getState().setTriggerSheetOpen(true)
+    if (rowRef.current) useIdeStore.getState().toggleTriggerSettings(rowRef.current, 'right')
   }
 
   function handleAdd() {
@@ -48,7 +49,7 @@ export function CodeTriggerEntry() {
   if (!trigger) {
     if (!canEdit) return null
     return (
-      <div className="border-b border-border px-2 py-1">
+      <div ref={rowRef} className="border-b border-border px-2 py-1">
         <Button
           type="button"
           variant="ghost"
@@ -65,7 +66,7 @@ export function CodeTriggerEntry() {
 
   const issue = triggerIssue(trigger)
   return (
-    <div className="border-b border-border px-2 py-1">
+    <div ref={rowRef} className="border-b border-border px-2 py-1">
       <Button
         type="button"
         variant="ghost"
@@ -100,58 +101,63 @@ function TriggerIcon() {
 }
 
 /**
- * The Trigger node's settings in Code, opened from the Steps row or the
- * canvas preview. Each change is a pending edit written with Save.
+ * The Trigger node's settings in Code, beside whichever control opened them:
+ * the Steps row, the folded side bar or the canvas preview.
  */
-export function CodeTriggerSheet() {
-  const { trigger, kind } = useWorkflowStore(
-    useShallow((s) => ({ trigger: s.trigger, kind: s.kind })),
-  )
-  const open = useIdeStore((s) => s.triggerSheetOpen)
+export function CodeTriggerSettings() {
+  const trigger = useWorkflowStore((s) => s.trigger)
+  const opened = useIdeStore((s) => s.triggerSettings)
+  if (!trigger || !opened) return null
+  return <TriggerSettingsCard trigger={trigger} {...opened} />
+}
+
+function TriggerSettingsCard({
+  trigger,
+  anchor,
+  side,
+}: {
+  trigger: WorkflowTrigger
+  anchor: HTMLElement
+  side: 'right' | 'bottom'
+}) {
+  const kind = useWorkflowStore((s) => s.kind)
   const edit = useNodeEdit()
-  // What the sheet shows while it is open: the store catches up a render
+  // What the card shows while it is open: the store catches up a render
   // later (Code rebuilds it from the pending edits), which would put typed
   // text back for a frame and move the caret.
   const [draft, setDraft] = useState<WorkflowTrigger | null>(null)
   const canEdit = !!edit?.canEdit && !!edit.saveTrigger
-  const shown = open && draft ? draft : trigger
 
-  function save(next: WorkflowTrigger | null) {
+  function handleChange(next: WorkflowTrigger) {
     if (recordTrigger(edit, next)) setDraft(next)
   }
 
-  function handleOpenChange(next: boolean) {
-    useIdeStore.getState().setTriggerSheetOpen(next)
-    if (!next) setDraft(null)
+  function handleClose() {
+    useIdeStore.getState().closeTriggerSettings()
   }
 
   function handleRemove() {
-    save(null)
-    handleOpenChange(false)
+    recordTrigger(edit, null)
+    handleClose()
   }
-
-  function handleClose() {
-    handleOpenChange(false)
-  }
-
-  if (!shown) return null
 
   return (
-    <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="right" size="lg" layout="sectioned" {...{ [SAVE_KEYS_ATTRIBUTE]: '' }}>
-        <SheetTitle className="sr-only">Trigger settings</SheetTitle>
-        <SheetDescription className="sr-only">
-          {canEdit ? 'Changes wait for Save.' : 'Read-only.'}
-        </SheetDescription>
-        <TriggerPanel
-          trigger={shown}
-          kind={kind}
-          readOnly={!canEdit}
-          onChange={save}
-          onRemove={handleRemove}
-          onClose={handleClose}
-        />
-      </SheetContent>
-    </Sheet>
+    <SettingsCard
+      anchor={anchor}
+      title="Trigger settings"
+      readOnly={!canEdit}
+      side={side}
+      align="start"
+      onClose={handleClose}
+    >
+      <TriggerPanel
+        trigger={draft ?? trigger}
+        kind={kind}
+        readOnly={!canEdit}
+        onChange={handleChange}
+        onRemove={handleRemove}
+        onClose={handleClose}
+      />
+    </SettingsCard>
   )
 }

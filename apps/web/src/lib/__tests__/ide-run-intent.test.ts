@@ -35,7 +35,7 @@ describe('runIntent', () => {
     for (const s of [null, session(), session('starting')]) {
       expect(runIntent(input({ isStep: true, session: s, unsavedCount: 3 }))).toEqual({
         kind: 'quickTest',
-        label: 'Quick test step',
+        label: 'Test step',
         needsSave: false,
       })
     }

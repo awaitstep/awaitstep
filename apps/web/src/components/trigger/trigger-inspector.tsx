@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { Maximize2, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { projectHandlerModules } from '@awaitstep/ir'
 import { useSwitchView } from '../../hooks/use-switch-view'
@@ -38,8 +39,8 @@ export function TriggerInspector() {
     useIdeStore.getState().selectNode(null)
   }
 
-  function handleOpenSettings() {
-    useIdeStore.getState().setTriggerSheetOpen(true)
+  function handleToggleSettings(event: MouseEvent<HTMLButtonElement>) {
+    useIdeStore.getState().toggleTriggerSettings(event.currentTarget, 'bottom')
   }
 
   function handleEditOnCanvas() {
@@ -115,7 +116,7 @@ export function TriggerInspector() {
       <div className="flex flex-wrap gap-2 px-3 pb-2.5">
         <ActionButton
           icon={<SlidersHorizontal className="h-3 w-3" />}
-          onClick={handleOpenSettings}
+          onClick={handleToggleSettings}
           title="HTTP, inputs and schedules"
         >
           Settings

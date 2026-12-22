@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { openUsedFile } from '../../lib/ide/step-actions'
 import { useFileLabel } from './file-labels-context'
 
@@ -38,7 +38,7 @@ export function ActionButton({
   children,
 }: {
   icon: ReactNode
-  onClick: () => void
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void
   disabled?: boolean
   title: string
   children: ReactNode

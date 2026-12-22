@@ -4,7 +4,7 @@ import { MAX_TRIGGER_PAYLOAD_BYTES, canTrigger } from '../../lib/ide/session-log
 import { Button } from '../ui/button'
 import { PANE_HEADER } from './session-bars'
 
-const LIMIT = `up to ${MAX_TRIGGER_PAYLOAD_BYTES / 1024} KB`
+const LIMIT = `JSON, up to ${MAX_TRIGGER_PAYLOAD_BYTES / 1024} KB`
 
 /**
  * The trigger payload. It is free text rather than a form: a trigger is an
@@ -31,13 +31,17 @@ export function TriggerPayload({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className={PANE_HEADER}>
-        <label htmlFor="trigger-payload" className="text-2xs font-medium text-foreground">
-          Trigger payload <span className="font-normal text-muted-foreground">· {LIMIT}</span>
+        <label
+          htmlFor="trigger-payload"
+          className="min-w-0 truncate text-2xs font-medium text-foreground"
+        >
+          Payload <span className="font-normal text-muted-foreground">· {LIMIT}</span>
         </label>
         <Button
           size="sm"
-          variant="outline"
-          className="ml-auto h-6 px-2 text-2xs"
+          // The next thing to press once the session runs.
+          variant={triggerable ? 'default' : 'outline'}
+          className="ml-auto h-7 shrink-0 px-2.5 text-xs"
           disabled={!triggerable}
           onClick={onTrigger}
         >

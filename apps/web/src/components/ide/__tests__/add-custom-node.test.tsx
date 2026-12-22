@@ -44,7 +44,6 @@ function setup(canEdit = true, onCreateStep = created()) {
   render(
     <SyncHarness>
       <StepsView
-        tabs={<span>tabs</span>}
         onEscape={vi.fn()}
         canEdit={canEdit}
         readOnlyMessage={canEdit ? null : 'You can view this workflow but not edit it.'}
@@ -70,7 +69,7 @@ function targetInput() {
 }
 
 async function openCustom(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Add' }))
+  await user.click(screen.getByRole('button', { name: 'Add step' }))
   await user.click(screen.getByRole('tab', { name: 'Custom node' }))
 }
 
@@ -99,8 +98,8 @@ describe('Add → Custom node', () => {
     await openCustom(user)
     await user.click(screen.getByRole('button', { name: /Say hello/ }))
     await user.type(targetInput(), 'ops')
-    await user.click(screen.getByRole('switch', { name: 'Inline, no step' }))
-    await user.click(screen.getByRole('button', { name: 'Insert' }))
+    await user.click(screen.getByRole('switch', { name: 'Run inline' }))
+    await user.click(screen.getByRole('button', { name: 'Add node' }))
     await waitFor(() =>
       expect(onCreateStep).toHaveBeenCalledWith({ after: 'sample' }, 'Say hello', 'say_hello', {
         type: 'custom:hello',
@@ -114,7 +113,7 @@ describe('Add → Custom node', () => {
 
   it('offers no Add to someone who cannot edit', () => {
     setup(false)
-    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add step' })).toBeDisabled()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -141,7 +140,7 @@ describe('Add → Custom node', () => {
     setup(true, onCreateStep)
     await openCustom(user)
     await user.click(screen.getByRole('button', { name: /Resend/ }))
-    await user.click(screen.getByRole('button', { name: 'Insert' }))
+    await user.click(screen.getByRole('button', { name: 'Add node' }))
     expect(
       await screen.findByText('That step is not in this version any more.'),
     ).toBeInTheDocument()
@@ -155,7 +154,7 @@ describe('Add → Custom node with required fields', () => {
     const { onCreateStep } = setup()
     await openCustom(user)
     await user.click(screen.getByRole('button', { name: /Say hello/ }))
-    expect(screen.getByRole('button', { name: 'Insert' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add node' })).toBeDisabled()
     expect(screen.getByText('Fill in Who to greet')).toBeInTheDocument()
     // No "Required" on a field nobody has touched; Enter doesn't insert.
     expect(screen.queryByText('Required')).toBeNull()
@@ -168,7 +167,7 @@ describe('Add → Custom node with required fields', () => {
     await user.type(targetInput(), 'ops')
     await user.tab()
     await waitFor(() => expect(screen.queryByText('Required')).toBeNull())
-    expect(screen.getByRole('button', { name: 'Insert' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Add node' })).toBeEnabled()
     expect(screen.queryByText(/^Fill in/)).toBeNull()
   })
 
@@ -178,7 +177,7 @@ describe('Add → Custom node with required fields', () => {
     await openCustom(user)
     await user.click(screen.getByRole('button', { name: /Say hello/ }))
     await user.type(targetInput(), '   ')
-    expect(screen.getByRole('button', { name: 'Insert' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add node' })).toBeDisabled()
   })
 })
 
@@ -190,19 +189,40 @@ describe('Add → Custom node on a branch arm', () => {
     await user.click(screen.getByRole('button', { name: 'Step actions for Paid?' }))
     await user.hover(screen.getByRole('menuitem', { name: 'Add to a branch' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Into paid' }))
-    expect(screen.getByText('Where should it go?')).toBeInTheDocument()
+    expect(screen.getByText('In paid, before Ship order')).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Custom node' }))
     await user.click(screen.getByRole('button', { name: /Say hello/ }))
-    // Back on the map, with the node's fields under it.
-    expect(screen.getByText('Where should it go?')).toBeInTheDocument()
+    expect(screen.getByText('In paid, before Ship order')).toBeInTheDocument()
     await user.type(targetInput(), 'ops')
-    await user.click(screen.getByRole('button', { name: 'Insert' }))
+    await user.click(screen.getByRole('button', { name: 'Add node' }))
     await waitFor(() =>
       expect(onCreateStep).toHaveBeenCalledWith(
         { after: 'check', edgeId: 'e3' },
         'Say hello',
         'say_hello',
         { type: 'custom:hello', data: { greeting: 'Hello', target: 'ops' } },
+      ),
+    )
+  })
+})
+
+describe('Add → picking a branch on the map', () => {
+  it('goes back to the form with the name kept, and adds the step in that branch', async () => {
+    loadGraph()
+    const user = userEvent.setup()
+    const { onCreateStep } = setup()
+    await user.click(screen.getByRole('button', { name: 'Add step' }))
+    await user.type(screen.getByRole('textbox', { name: 'Step name' }), 'Thank them')
+    await user.click(screen.getByRole('button', { name: 'Put it in a branch' }))
+    await user.click(screen.getByRole('button', { name: 'Add here: In late, before Wait 2 days' }))
+    expect(screen.getByRole('textbox', { name: 'Step name' })).toHaveValue('Thank them')
+    expect(screen.getByText('In late, before Wait 2 days')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add step' }))
+    await waitFor(() =>
+      expect(onCreateStep).toHaveBeenCalledWith(
+        { after: 'check', edgeId: 'e4' },
+        'Thank them',
+        'thank_them',
       ),
     )
   })
@@ -224,7 +244,7 @@ describe('Add → Custom node with an expression', () => {
     const { onCreateStep } = setup()
     await openCustom(user)
     await user.click(screen.getByRole('button', { name: /Say hello/ }))
-    const insert = screen.getByRole('button', { name: 'Insert' })
+    const insert = screen.getByRole('button', { name: 'Add node' })
 
     // The field reports a change after its short debounce.
     fireEvent.change(targetInput(), { target: { value: '{{}}' } })

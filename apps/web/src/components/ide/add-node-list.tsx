@@ -9,7 +9,7 @@ import { AddNodeMarketplace } from './add-node-marketplace'
 
 interface AddNodeListProps {
   onPick: (definition: NodeDefinition) => void
-  /** Why the last Insert failed, or that none is picked yet. */
+  /** Why the last add failed, or that none is picked yet. */
   error: string | null
 }
 

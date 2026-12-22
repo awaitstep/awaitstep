@@ -1,4 +1,4 @@
-import { FileCode2, FileJson, FileText } from 'lucide-react'
+import { Code, FileCode2, FileJson, FileText } from 'lucide-react'
 import type { GeneratedFileRole } from '@awaitstep/codegen'
 import { cn } from '../../lib/utils'
 
@@ -26,7 +26,7 @@ export function FileIcon({ role, className }: { role: GeneratedFileRole; classNa
     case 'handlers':
       return <FileCode2 className={cn(classes, 'text-status-success/80')} />
     case 'source':
-      return <FileCode2 className={cn(classes, 'text-status-info/80')} />
+      return <Code className={cn(classes, 'text-status-info')} />
     case 'config':
       return <FileJson className={cn(classes, 'text-status-warning/80')} />
     case 'meta':
