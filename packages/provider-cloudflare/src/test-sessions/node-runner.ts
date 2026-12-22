@@ -1,7 +1,6 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { tmpdir } from 'node:os'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { TestSessionRefusal } from '@awaitstep/codegen'
 import {
@@ -38,6 +37,7 @@ import {
 } from './schedule-records.js'
 import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
 import { isPortListening } from '../local-dev.js'
+import { SESSIONS_DIR, endLeftoverGroups, workspaceArgs } from '../leftover-groups.js'
 import { logPageFromEntries, type LineTaken } from './log-page.js'
 import { wranglerCommand, wranglerEnv } from '../wrangler-exec.js'
 import {
@@ -50,7 +50,6 @@ import {
   scheduleLoopFires,
 } from './schedule-loop.js'
 
-const SESSIONS_DIR = join(tmpdir(), 'awaitstep-test-sessions')
 const LOG_FILE = 'output.log'
 
 /**
@@ -61,10 +60,12 @@ export function nodeTestSessionDirectory(sessionId: string): string {
   return join(SESSIONS_DIR, sessionId)
 }
 
-/** Removes what sessions of an earlier run of this process left on disk, by session id. */
-export async function removeNodeTestSessionWorkspaces(
-  sessionIds: readonly string[],
-): Promise<void> {
+/**
+ * Clears up after an earlier run that ended without doing so: the workers it
+ * left running, and these sessions' workspaces.
+ */
+export async function clearLeftNodeTestSessions(sessionIds: readonly string[]): Promise<void> {
+  await endLeftoverGroups()
   await Promise.all(sessionIds.map((id) => removeWorkspace(nodeTestSessionDirectory(id))))
 }
 
@@ -160,6 +161,8 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     // a refused or failed start removes its own directory, or the user's code
     // and its installed dependencies stay on the host.
     const discard = () => removeWorkspace(dir)
+    // One left by an API that was killed holds a port, and its workflow still runs.
+    await endLeftoverGroups()
     await discard()
     holdWorkspace(dir)
     // Only this runner and the test entry know it: the code cannot print a
@@ -429,12 +432,16 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     // Detached so the child leads its own process group — node is a wrapper
     // here too, and signalling it alone leaves workerd running.
     const wrangler = wranglerCommand()
-    const child = spawn(wrangler.command, [...wrangler.args, 'dev', '--port', String(port)], {
-      cwd: dir,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: true,
-      env: wranglerEnv(),
-    })
+    const child = spawn(
+      wrangler.command,
+      [...wrangler.args, 'dev', '--port', String(port), ...workspaceArgs(dir)],
+      {
+        cwd: dir,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: true,
+        env: wranglerEnv(),
+      },
+    )
 
     // Without this listener a spawn failure (ENOENT, EMFILE) is an unhandled
     // 'error' event, which takes the whole API process down.

@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import type { WorkflowIR } from '@awaitstep/ir'
 import type { StartedTestSessionHandle, TestInstanceSteps } from '@awaitstep/codegen'
 import { CloudflareWorkflowsAdapter } from '../../adapter.js'
+import { leftoverGroups } from '../../leftover-groups.js'
 import { NodeTestSessionRunner } from '../../test-sessions/node-runner.js'
 
 /** Real wrangler dev: what a self-hosted test session runs. */
@@ -104,6 +107,21 @@ describe.skipIf(process.platform === 'win32')('a self-hosted test session, live'
 
   afterAll(async () => {
     if (handle) await runner.stop(handle)
+  })
+
+  it('runs under a command line a later API can find it by', async () => {
+    const { stdout } = await promisify(execFile)('ps', [
+      '-ww',
+      '-o',
+      'pid=,pgid=,command=',
+      '-p',
+      handle.processId,
+    ])
+    const [, pid, group, command] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(stdout.trim())!
+    // As listed once the API that started it is gone.
+    expect(leftoverGroups(`${pid} 1 ${group} ${command}`)).toEqual([
+      { group: Number(handle.processId), workspace: handle.containerId },
+    ])
   })
 
   it('reports each step as it goes, keeps step lines out of Output, and ends one instance', async () => {

@@ -58,8 +58,9 @@ export async function endProcessGroup(pid: number, graceMs = END_GRACE_MS): Prom
 
 /**
  * Kills every group still watched and removes every workspace still held.
- * Runs when this process exits: in their own groups they outlive it, and the
- * next run cannot stop them, since their ids may be someone else's by then.
+ * Runs when this process exits, since in their own groups they outlive it.
+ * What a killed process could not end, the next run looks for
+ * (`leftover-groups.ts`).
  */
 function endEverything(): void {
   // The installs and build checks of starts still under way: they write there.

@@ -1,7 +1,7 @@
 import {
   NodeTestSessionRunner,
   releaseClaimedPorts,
-  removeNodeTestSessionWorkspaces,
+  clearLeftNodeTestSessions,
 } from '@awaitstep/provider-cloudflare'
 import { createLogger } from '../lib/logger.js'
 import { maintenanceOptionsFromEnv, startMaintenanceLoop } from '../lib/maintenance.js'
@@ -38,14 +38,15 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
   const localDevHost = watchedLocalDevHost(createInProcessLocalDevHost(), groups.watcher)
 
   // Before anything reaps: the previous run's sessions name processes that
-  // are gone, and those numbers get reused. A background worker started
+  // are not this one's, and those numbers get reused. Any still running are
+  // found by their command and ended. A background worker started
   // again after a crash lands here too, once main has stopped its processes.
   // Starts sent while it was coming up reserved their sessions after this
   // process began, and wait for it: those are kept.
   const abandoned = await abandonStaleNodeSessions(
     db,
     processStartedAt(),
-    removeNodeTestSessionWorkspaces,
+    clearLeftNodeTestSessions,
   )
   if (abandoned > 0) {
     logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
