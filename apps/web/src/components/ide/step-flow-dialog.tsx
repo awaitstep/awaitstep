@@ -11,6 +11,7 @@ import { fieldExpressionErrors, scopeForNewNode } from '../../lib/expressions/fi
 import { InlineSwitch } from '../canvas/inline-switch'
 import { useAddNodeDraft, type AddKind } from '../../hooks/use-add-node-draft'
 import type { CreateStepOutcome, NewTemplateNode } from '../../lib/ide/step-create'
+import { placeLabel } from '../../lib/ide/placement-map'
 import type { PlacementChoice } from '../../lib/ide/step-placements'
 import type { StepRow } from '../../lib/ide/step-order'
 import {
@@ -24,7 +25,6 @@ import {
   type FlowSide,
 } from '../../lib/ide/step-flow-choices'
 import { escapeCss } from '../../lib/ide/css-escape'
-import { useWorkflowStore } from '../../stores/workflow-store'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { AddNodeFields } from './add-node-fields'
 import { AddNodeList } from './add-node-list'
@@ -32,6 +32,7 @@ import { StepFlowFast } from './step-flow-fast'
 import { StepFlowFooter } from './step-flow-footer'
 import { StepFlowHeader } from './step-flow-header'
 import { StepFlowMap } from './step-flow-map'
+import { StepNameField } from './step-name-field'
 import type { StepSyncEdge } from './step-sync-context'
 import { useFileLabel } from './file-labels-context'
 import { newStepFileLabel } from '../../lib/ide/step-labels'
@@ -42,7 +43,7 @@ const NEW_NODE_ID = '__new_node__'
 interface StepFlowDialogProps {
   open: boolean
   preferredNodeId: string | null
-  /** A connection chosen from a row menu; opens on it (the map for an arm). */
+  /** A connection chosen from a row menu; the form opens with it as the place. */
   initialPlacement: StepPlacement | null
   rows: readonly StepRow[]
   nodes: ReadonlyMap<string, WorkflowNode>
@@ -64,7 +65,7 @@ type Mode = 'fast' | 'map'
 
 /**
  * Add a step or a custom node: the fast path places it after/before one step;
- * the map is for branches, where a + on the flow picks the spot. A custom
+ * the map only picks a place, branches included, and goes back to the form. A custom
  * node is picked from the palette's list first, then named and filled in.
  * The name, header, footer, fast form, node list and map each live in their
  * own file.
@@ -88,7 +89,8 @@ export function StepFlowDialog({
   const [mode, setMode] = useState<Mode>('fast')
   const [side, setSide] = useState<FlowSide>('after')
   const [anchorId, setAnchorId] = useState<string | null>(null)
-  const [mapPlacement, setMapPlacement] = useState<StepPlacement | null>(null)
+  // Picked on the map, where "after" or "before" one step can't say it.
+  const [branchPlacement, setBranchPlacement] = useState<StepPlacement | null>(null)
   const [error, setError] = useState<string | null>(null)
   const wasOpen = useRef(false)
   // A created step's editor focus must not be replaced by the Steps row when
@@ -97,7 +99,6 @@ export function StepFlowDialog({
   // A custom node added by this open: the close focuses its Steps row.
   const createdNodeId = useRef<string | null>(null)
 
-  const edgeById = useMemo(() => new Map(edges.map((edge) => [edge.id, edge])), [edges])
   const allChoices = useMemo(
     () => flowChoices(open, rows, nodes, edges, entryNodeId),
     [open, rows, nodes, edges, entryNodeId],
@@ -109,16 +110,12 @@ export function StepFlowDialog({
   )
   const fastChoices = side === 'after' ? afters : befores
   const fastChoice = fastChoices.find((choice) => choice.nodeId === anchorId) ?? fastChoices[0]
-  const fastPlacement = fastChoice?.placement ?? null
-  const mapChoice =
-    mapPlacement === null
+  // Dropped when the workflow no longer has that place.
+  const branchChoice =
+    branchPlacement === null
       ? undefined
-      : allChoices.find((choice) => choiceKey(choice) === placementKey(mapPlacement))
-  // A menu can clear the map placement; the first choice is a safe default, so
-  // the map always has a ghost and the footer always names a spot.
-  const effectiveMapChoice = mapChoice ?? allChoices[0]
-  const effectiveMapPlacement = effectiveMapChoice?.placement ?? null
-  const activePlacement = mode === 'fast' ? fastPlacement : effectiveMapPlacement
+      : allChoices.find((choice) => choiceKey(choice) === placementKey(branchPlacement))
+  const activePlacement = (branchChoice ?? fastChoice)?.placement ?? null
 
   // Reset once per open: the dialog stays mounted between opens.
   useEffect(() => {
@@ -135,53 +132,38 @@ export function StepFlowDialog({
     setMode('fast')
     setSide('after')
     setAnchorId(afters[0]?.nodeId ?? null)
-    setMapPlacement(
-      afters[0]?.placement ?? befores[0]?.placement ?? allChoices[0]?.placement ?? null,
-    )
+    setBranchPlacement(null)
 
     if (rows.length === 0) {
-      setMode('map')
-      setMapPlacement(allChoices[0]?.placement ?? null)
+      setBranchPlacement(allChoices[0]?.placement ?? null)
       return
     }
     if (initialPlacement !== null) {
-      setMapPlacement(initialPlacement)
       if ('first' in initialPlacement) {
         setSide('before')
         setAnchorId(entryNodeId)
-        setMode('fast')
       } else if (isPlainAfter(initialPlacement)) {
-        setSide('after')
         setAnchorId(initialPlacement.after)
-        setMode('fast')
       } else {
-        setMode('map')
+        setBranchPlacement(initialPlacement)
       }
       return
     }
     if (preferredNodeId === null) return
-    const after = afters.find((choice) => choice.nodeId === preferredNodeId)
-    if (after) {
-      setSide('after')
-      setAnchorId(after.nodeId)
-      setMapPlacement(after.placement)
+    if (afters.some((choice) => choice.nodeId === preferredNodeId)) {
+      setAnchorId(preferredNodeId)
       return
     }
-    const onMap =
-      allChoices.find((choice) => {
-        if (choice.nodeId !== preferredNodeId) return false
-        return 'first' in choice.placement ? false : !isPlainAfter(choice.placement)
-      }) ?? allChoices.find((choice) => choice.nodeId === preferredNodeId)
-    if (onMap) {
-      setMode('map')
-      setMapPlacement(onMap.placement)
+    const inBranch = allChoices.find(
+      (choice) => choice.nodeId === preferredNodeId && !('first' in choice.placement),
+    )
+    if (inBranch) {
+      setBranchPlacement(inBranch.placement)
       return
     }
-    const before = befores.find((choice) => choice.nodeId === preferredNodeId)
-    if (before) {
+    if (befores.some((choice) => choice.nodeId === preferredNodeId)) {
       setSide('before')
-      setAnchorId(before.nodeId)
-      setMapPlacement(before.placement)
+      setAnchorId(preferredNodeId)
     }
   }, [
     open,
@@ -204,13 +186,10 @@ export function StepFlowDialog({
     return computeVarNames([...nodes.values(), { id: placeholder, name: trimmed }]).get(placeholder)
   }, [open, name, nodes])
 
-  const workflowName = useWorkflowStore((state) => state.metadata.name)
-  const triggerLabel = kind === 'script' ? 'HTTP request' : `POST /${workflowName || 'workflow'}`
   const newStepId = uniqueStepId(name, nodes, takenStepIds)
   // What the file shows as once made (`stepFileLabels`), which can differ from its id.
   const labels = useFileLabel()
   const fileStem = newStepFileLabel(name, stepSourcePath(newStepId), labels).replace(/\.ts$/, '')
-  const mapSummary = effectiveMapChoice?.label ?? 'Choose a place'
   const pickedFields = picked ? configFields(picked) : {}
   const missing =
     draft.kind === 'custom' && picked ? missingRequiredFields(picked, draft.fields) : []
@@ -249,6 +228,10 @@ export function StepFlowDialog({
     activePlacement !== null &&
     previewName !== null
   const noun = draft.kind === 'step' ? 'step' : 'node'
+  // The map adds something only where a flow splits or has an empty branch, or nothing fits here.
+  const mapHasMore =
+    fastChoice === undefined ||
+    allChoices.some((choice) => !('first' in choice.placement) && !isPlainAfter(choice.placement))
 
   function handleNameChange(next: string) {
     draft.setName(next)
@@ -266,8 +249,14 @@ export function StepFlowDialog({
   }
 
   function handleMapSelect(next: StepPlacement) {
-    setMapPlacement(next)
-    setError(null)
+    const list = 'first' in next ? befores : isPlainAfter(next) ? afters : []
+    const same = list.find((choice) => choiceKey(choice) === placementKey(next))
+    if (same) {
+      setSide('first' in next ? 'before' : 'after')
+      setAnchorId(same.nodeId)
+    }
+    setBranchPlacement(same ? null : next)
+    openForm()
   }
 
   function chooseSide(next: FlowSide) {
@@ -285,37 +274,20 @@ export function StepFlowDialog({
   }
 
   function openMap() {
-    setMapPlacement(fastPlacement ?? effectiveMapPlacement)
     setMode('map')
     setError(null)
   }
 
-  function openFast() {
-    let nextSide: FlowSide = 'after'
-    let nextAnchor: string | null = afters[0]?.nodeId ?? null
-    if (effectiveMapPlacement !== null) {
-      if ('first' in effectiveMapPlacement) {
-        nextSide = 'before'
-        nextAnchor = entryNodeId
-      } else if (isPlainAfter(effectiveMapPlacement) || 'arm' in effectiveMapPlacement) {
-        // An empty arm has no node to stand before: the nearest is its block.
-        nextSide = 'after'
-        nextAnchor = effectiveMapPlacement.after
-      } else {
-        nextSide = 'before'
-        const edgeId = effectiveMapPlacement.edgeId
-        nextAnchor = edgeId === undefined ? null : (edgeById.get(edgeId)?.target ?? null)
-      }
-    }
-    const list = nextSide === 'after' ? afters : befores
-    if (!list.some((choice) => choice.nodeId === nextAnchor)) {
-      nextSide = 'after'
-      nextAnchor = afters[0]?.nodeId ?? null
-    }
-    setSide(nextSide)
-    setAnchorId(nextAnchor)
+  function openForm() {
     setMode('fast')
     setError(null)
+  }
+
+  // Esc on the map goes back, as its arrow does.
+  function handleEscape(event: KeyboardEvent) {
+    if (mode !== 'map') return
+    event.preventDefault()
+    openForm()
   }
 
   function closeDialog() {
@@ -347,7 +319,7 @@ export function StepFlowDialog({
       setError('Choose a node to add.')
       return
     }
-    // Insert is disabled meanwhile; this only guards a submit that slips through.
+    // Add is disabled meanwhile; this only guards a submit that slips through.
     if (missing.length > 0 || badLabels.length > 0) return
     if (trimmed === '') {
       setError(`Enter a ${noun} name.`)
@@ -380,8 +352,7 @@ export function StepFlowDialog({
       <InlineSwitch checked={draft.stepInline} onChange={draft.setStepInline} />
     ) : undefined
 
-  // The picked custom node's name, fields and Inline switch; it replaces the
-  // step name in the fast form and sits under the map otherwise.
+  // What is being added: a new step's name, or the picked custom node's fields.
   const nodeForm =
     draft.kind === 'custom' && picked ? (
       <AddNodeFields
@@ -396,83 +367,72 @@ export function StepFlowDialog({
         onFieldChange={draft.setField}
         onChangeNode={handleChangeNode}
       />
-    ) : undefined
+    ) : (
+      <StepNameField
+        name={name}
+        fileStem={fileStem}
+        error={error}
+        onNameChange={handleNameChange}
+      />
+    )
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : closeDialog())}>
       <DialogContent
         className="top-[10%] flex max-h-[85vh] w-[460px] max-w-[calc(100vw-2rem)] -translate-y-0 flex-col overflow-hidden p-0"
         onCloseAutoFocus={handleCloseAutoFocus}
+        onEscapeKeyDown={handleEscape}
       >
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <StepFlowHeader
-            mode={picking ? 'fast' : mode}
+            mode={mode}
             kind={draft.kind}
             onKindChange={handleKindChange}
-            fileStem={fileStem}
-            name={name}
-            onNameChange={handleNameChange}
             onClose={closeDialog}
-            onBack={openFast}
+            onBack={openForm}
           />
-          {picking ? (
-            <AddNodeList onPick={draft.pick} error={error} />
-          ) : mode === 'fast' ? (
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <StepFlowFast
+          {mode === 'map' ? (
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              <StepFlowMap
+                rows={rows}
+                nodes={nodes}
+                edges={edges}
+                entryNodeId={entryNodeId}
+                reachable={reachable}
                 name={name}
-                error={error}
-                side={side}
-                fastChoice={fastChoice}
-                fastChoices={fastChoices}
-                fileStem={fileStem}
-                onNameChange={handleNameChange}
-                onSideChange={chooseSide}
-                onAnchorChange={chooseAnchor}
-                onOpenMap={openMap}
-                nodeForm={nodeForm}
-                stepOptions={stepOptions}
+                choices={allChoices}
+                placement={activePlacement}
+                onSelect={handleMapSelect}
               />
             </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="max-h-[52vh] min-h-[240px] overflow-y-auto px-4 py-3">
-                <StepFlowMap
-                  rows={rows}
-                  nodes={nodes}
-                  edges={edges}
-                  entryNodeId={entryNodeId}
-                  reachable={reachable}
-                  kind={kind}
-                  name={name}
-                  choices={allChoices}
-                  triggerLabel={triggerLabel}
-                  placement={effectiveMapPlacement}
-                  onSelect={handleMapSelect}
-                />
-              </div>
-              {(nodeForm ?? stepOptions) && (
-                <div className="border-t border-border px-4 py-3">{nodeForm ?? stepOptions}</div>
+            <>
+              {picking ? (
+                <AddNodeList onPick={draft.pick} error={error} />
+              ) : (
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  <StepFlowFast
+                    side={side}
+                    fastChoice={fastChoice}
+                    fastChoices={fastChoices}
+                    onSideChange={chooseSide}
+                    onAnchorChange={chooseAnchor}
+                    onOpenMap={mapHasMore ? openMap : undefined}
+                    place={branchChoice ? placeLabel(branchChoice, edges, nodes) : undefined}
+                    nodeForm={nodeForm}
+                    stepOptions={stepOptions}
+                  />
+                </div>
               )}
-              {error !== null && nodeForm === undefined && (
-                <p role="alert" className="px-4 pb-2 text-2xs text-destructive">
-                  {error}
-                </p>
-              )}
-            </div>
+              <StepFlowFooter
+                picking={picking}
+                notice={missingNotice}
+                noun={noun}
+                canInsert={canInsert}
+                onCancel={closeDialog}
+              />
+            </>
           )}
-
-          <StepFlowFooter
-            mode={picking ? 'fast' : mode}
-            picking={picking}
-            notice={missingNotice}
-            name={name}
-            side={side}
-            fastChoiceName={fastChoice?.nodeName ?? null}
-            mapSummary={mapSummary}
-            canInsert={canInsert}
-            onCancel={closeDialog}
-          />
         </form>
       </DialogContent>
     </Dialog>

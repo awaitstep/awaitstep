@@ -48,7 +48,7 @@ const NO_STEPS: StepSources = {
   byNode: new Map(),
   byPath: new Map(),
   collisions: [],
-  names: { labels: new Map(), taken: new Set() },
+  names: { labels: new Map(), stepNames: new Map(), taken: new Set() },
 }
 
 /**
@@ -311,11 +311,9 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
     editedDoc: version?.doc ?? null,
     /** Which module each node is in: the edited bundle's while graph edits are pending. */
     manifest: pendingCode?.manifest ?? source?.manifest ?? null,
-    waitingGraphOps,
     fileOps: shownFileOps,
     pendingNodes,
     unsavedCount,
-    newStepPaths,
     shownDirty,
     isHistorical,
     readOnlyVersion,

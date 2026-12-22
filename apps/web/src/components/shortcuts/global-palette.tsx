@@ -5,7 +5,9 @@ import { isMacPlatform } from '../../lib/platform'
 import { cn } from '../../lib/utils'
 import { useShortcutsStore } from '../../stores/shortcuts-store'
 import {
+  SPOTLIGHT_GROUP_CLASS,
   SPOTLIGHT_INPUT_CLASS,
+  SPOTLIGHT_ITEM_CLASS,
   SPOTLIGHT_ROW_CLASS,
   SpotlightDialog,
   SpotlightResults,
@@ -52,7 +54,11 @@ export function GlobalPalette({ groups, onSelect }: GlobalPaletteProps) {
               Nothing matches
             </CommandEmpty>
             {groups.map((group) => (
-              <CommandGroup key={group.heading} heading={group.heading} className={HEADING_CLASS}>
+              <CommandGroup
+                key={group.heading}
+                heading={group.heading}
+                className={SPOTLIGHT_GROUP_CLASS}
+              >
                 {group.items.map((item) => (
                   <PaletteRow
                     key={item.id}
@@ -70,10 +76,6 @@ export function GlobalPalette({ groups, onSelect }: GlobalPaletteProps) {
     </SpotlightDialog>
   )
 }
-
-/** cmdk draws its own group heading: the Spotlight heading's look (`SPOTLIGHT_HEADING_CLASS`), written out for Tailwind. */
-const HEADING_CLASS =
-  '[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground/80'
 
 function PaletteRow({
   item,
@@ -95,11 +97,7 @@ function PaletteRow({
       value={item.id}
       keywords={[item.label, ...keywords]}
       onSelect={handleSelect}
-      className={cn(
-        SPOTLIGHT_ROW_CLASS,
-        'cursor-pointer outline-none',
-        'data-[selected=true]:bg-muted/70 data-[selected=true]:text-foreground',
-      )}
+      className={cn(SPOTLIGHT_ROW_CLASS, SPOTLIGHT_ITEM_CLASS)}
     >
       <span>{item.label}</span>
       {item.shortcut && <KeyCaps presses={shortcutPresses(APP_SHORTCUTS[item.shortcut], isMac)} />}

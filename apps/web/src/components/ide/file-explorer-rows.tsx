@@ -6,7 +6,6 @@ import {
   Folder,
   FolderInput,
   FolderOpen,
-  Lock,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -142,18 +141,18 @@ export function ExplorerRow(props: ExplorerRowProps) {
       onContextMenu={handleContextMenu}
       onFocus={handleFocus}
       className={cn(
-        'group flex w-full cursor-pointer items-center gap-1 pr-1 outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
-        isSection
-          ? 'h-6 px-2 text-xs font-semibold text-muted-foreground hover:text-foreground'
-          : 'h-6 text-xs',
+        'group mx-2 flex h-8 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
+        isSection ? 'pl-1 pr-2 font-semibold text-foreground hover:bg-muted/40' : '',
         !isSection &&
           (selected
-            ? 'bg-primary-ink/10 text-foreground shadow-[inset_2px_0_0_var(--color-primary)]'
+            ? 'bg-muted text-foreground'
             : active
               ? 'bg-muted/70 text-foreground'
-              : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'),
+              : isFile
+                ? 'text-foreground hover:bg-muted/40'
+                : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'),
       )}
-      style={isSection ? undefined : { paddingLeft: `${8 + row.depth * 12 + (isFile ? 16 : 0)}px` }}
+      style={isSection ? undefined : { paddingLeft: `${row.depth * 12 + (isFile ? 18 : 0)}px` }}
     >
       {isSection ? (
         <>
@@ -169,16 +168,15 @@ export function ExplorerRow(props: ExplorerRowProps) {
             />
           )}
           {row.section !== 'project' && (
-            <span className="ml-auto inline-flex items-center gap-1 text-2xs font-normal normal-case tracking-normal text-muted-foreground">
-              <Lock className="h-2.5 w-2.5" />
-              read-only
-            </span>
+            <span className="ml-auto text-2xs font-normal text-muted-foreground">Read-only</span>
           )}
         </>
       ) : isFile ? (
         <>
           <FileIcon role={row.node!.role} />
-          <span className={cn('min-w-0 flex-1 truncate', virtual && 'italic')}>{row.name}</span>
+          <span className={cn('min-w-0 flex-1 truncate', virtual && 'italic')}>
+            {labels.title(row.path)}
+          </span>
           {dirty && (
             <span
               aria-label="Unsaved changes"

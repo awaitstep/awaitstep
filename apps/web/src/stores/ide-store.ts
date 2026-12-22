@@ -133,8 +133,8 @@ export interface IdeSessionState extends TabState {
    * and the IDE only reads the graph.
    */
   selectedNodeId: string | null
-  /** Whether the Trigger node's settings sheet is open (from Steps or the preview). */
-  triggerSheetOpen: boolean
+  /** The control the Trigger node's settings were opened from (Steps or the preview); null while closed. */
+  triggerSettings: { anchor: HTMLElement; side: 'right' | 'bottom' } | null
   /** A request to put the keyboard in the Steps list once it is showing. */
   stepsFocusRequested: boolean
   /**
@@ -190,7 +190,9 @@ export interface IdeSessionState extends TabState {
   setCursor: (cursor: CursorPosition) => void
   setEditorHandle: (handle: EditorHandle | null) => void
   selectNode: (nodeId: string | null) => void
-  setTriggerSheetOpen: (open: boolean) => void
+  /** Opens the Trigger node's settings on that side of `anchor`, or closes them if they are open there. */
+  toggleTriggerSettings: (anchor: HTMLElement, side: 'right' | 'bottom') => void
+  closeTriggerSettings: () => void
   requestStepsFocus: () => void
   consumeStepsFocus: () => void
   requestEditorFocus: () => void
@@ -224,7 +226,7 @@ const initialSession = {
   dismissedOutside: {} as Readonly<Record<string, string | null>>,
   editorHandle: null as EditorHandle | null,
   selectedNodeId: null as string | null,
-  triggerSheetOpen: false,
+  triggerSettings: null,
   stepsFocusRequested: false,
   editorFocusRequested: false,
 }
@@ -326,7 +328,11 @@ export const useIdeStore = create<IdeSessionState>()((set, get) => ({
   selectNode: (selectedNodeId) => {
     if (get().selectedNodeId !== selectedNodeId) set({ selectedNodeId })
   },
-  setTriggerSheetOpen: (triggerSheetOpen) => set({ triggerSheetOpen }),
+  toggleTriggerSettings: (anchor, side) =>
+    set((s) => ({
+      triggerSettings: s.triggerSettings?.anchor === anchor ? null : { anchor, side },
+    })),
+  closeTriggerSettings: () => set({ triggerSettings: null }),
   moveFile: (from, to) => {
     const state = get()
     const draft = state.drafts[from]

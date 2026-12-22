@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { FlaskConical, Maximize2, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { removalBlocker } from '@awaitstep/codegen'
 import { requestNodeRemoval } from '../../lib/ide/remove-request'
@@ -19,9 +19,7 @@ import {
 import { timeAgoOrDay } from '../../lib/time'
 import { useIdeStore } from '../../stores/ide-store'
 import { useNodeEdit } from './node-edit-context'
-import type { NodeWriter } from '../canvas/node-config-panel'
-import { NodeSettingsSheet } from './node-settings-sheet'
-import { useCodeNodeWriter } from './code-node-writer'
+import { StepSettingsCard } from './step-settings-card'
 import { useStepSync } from './step-sync-context'
 import { ActionButton, Field, FileLink } from './inspector-parts'
 
@@ -33,7 +31,7 @@ const TONE_CLASS: Record<LastRunSummary['tone'], string> = {
 
 /**
  * What the selected node is and how it last did. Settings opens all its
- * settings in their own panel — the canvas's (`NodeSettingsPanel`): name,
+ * settings in their own card — the canvas's (`NodeSettingsPanel`): name,
  * fields, arms and branches. Each change is a pending edit, written with the
  * workspace's Save. A step's code stays in its source file.
  * The panel mounts only while a step is selected, so the run requests it
@@ -48,8 +46,7 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
   const node = nodes.get(nodeId)
   const info = map.byNode.get(nodeId)
   const lastRun = useLastRunSteps(workflowId, node !== undefined)
-  const writer = useCodeNodeWriter()
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null)
 
   if (!node || !info) return null
 
@@ -67,8 +64,12 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
     useIdeStore.getState().selectNode(null)
   }
 
-  function handleOpenSettings() {
-    setSettingsOpen(true)
+  function handleToggleSettings(event: MouseEvent<HTMLButtonElement>) {
+    setSettingsAnchor(settingsAnchor ? null : event.currentTarget)
+  }
+
+  function handleCloseSettings() {
+    setSettingsAnchor(null)
   }
 
   function handleRunStep() {
@@ -178,7 +179,7 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
       <div className="flex flex-wrap gap-2 px-3 pb-2.5">
         <ActionButton
           icon={<SlidersHorizontal className="h-3 w-3" />}
-          onClick={handleOpenSettings}
+          onClick={handleToggleSettings}
           title="Name, fields and where its paths go"
         >
           Settings
@@ -193,7 +194,7 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
               : 'Run this step on its own in Quick test'
           }
         >
-          Run step
+          Test step
         </ActionButton>
         <ActionButton
           icon={<Maximize2 className="h-3 w-3" />}
@@ -213,14 +214,15 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
           </ActionButton>
         )}
       </div>
-      <NodeSettingsSheet
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        nodeId={nodeId}
-        nodeName={node.name}
-        readOnly={!edit?.canEdit || writer === null}
-        writer={writer ?? READ_ONLY_WRITER}
-      />
+      {settingsAnchor && (
+        <StepSettingsCard
+          nodeId={nodeId}
+          nodeName={node.name}
+          anchor={settingsAnchor}
+          align="start"
+          onClose={handleCloseSettings}
+        />
+      )}
     </section>
   )
 }
@@ -263,11 +265,4 @@ function LastRun({
       </p>
     </div>
   )
-}
-
-/** Outside the workspace (a preview) nothing is written: the panel is read-only. */
-const READ_ONLY_WRITER: NodeWriter = {
-  setField: () => {},
-  rename: () => {},
-  setOutgoing: () => {},
 }

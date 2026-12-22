@@ -92,13 +92,13 @@ export function InstancePane({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className={PANE_HEADER}>
-        <span className="shrink-0 text-2xs font-medium text-foreground">Instance</span>
-        <InstancePicker state={state} />
+        <span className="shrink-0 text-2xs font-medium text-foreground">Run</span>
+        {state.selected && <InstancePicker state={state} />}
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            aria-label="Hide instance"
+            aria-label="Back to output"
             className="ml-auto flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted/60 hover:text-foreground"
           >
             <X className="h-3.5 w-3.5" />
@@ -115,9 +115,14 @@ export function InstancePane({
             graph={graph}
           />
         ) : (
-          <p className="text-2xs text-muted-foreground">
-            Trigger the workflow to watch its instance here, or paste an instance id.
-          </p>
+          <div className="mx-auto flex h-full max-w-64 flex-col justify-center gap-3 text-center">
+            <p className="text-xs text-muted-foreground">
+              Press Trigger to run the workflow and watch each step here.
+            </p>
+            <div className="flex">
+              <InstancePicker state={state} />
+            </div>
+          </div>
         )}
       </div>
     </div>
@@ -154,26 +159,26 @@ function InstancePicker({ state }: { state: TestInstanceState }) {
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
+    <div className="flex min-w-0 grow items-center gap-2">
       {options.length > 0 && (
         <Select
           aria-label="Instance"
           value={state.selected?.id ?? ''}
           onValueChange={handlePick}
           options={options}
-          className="h-6 min-w-0 max-w-56 flex-1 px-2 text-2xs"
+          className="h-7 min-w-0 max-w-56 flex-1 px-2 text-2xs"
         />
       )}
       <Input
         value={pasted}
         onChange={handlePasted}
         onKeyDown={handlePasteKey}
-        placeholder="Paste an instance id"
+        placeholder="Or paste an instance id"
         aria-label="Paste an instance id"
         aria-invalid={error !== null}
         title={error ?? 'Press Enter to watch it'}
         spellCheck={false}
-        className="h-6 min-w-24 flex-1 px-2 font-mono text-2xs"
+        className="h-7 min-w-24 flex-1 px-2 text-2xs"
       />
     </div>
   )
@@ -193,7 +198,9 @@ function SelectedInstance({
   const view = instance.view
   const status = view?.status
   const settled = isFinalInstanceStatus(status)
-  const canTerminate = session.capabilities?.terminate === true && !settled && view !== undefined
+  // A run ends with its session: after that nothing reaches it.
+  const live = !settled && session.status === 'running'
+  const canTerminate = session.capabilities?.terminate === true && live && view !== undefined
 
   function handleTerminate() {
     void state.terminate()
@@ -221,9 +228,14 @@ function SelectedInstance({
           </Button>
         )}
       </div>
+      {!settled && !live && (
+        <p className="text-2xs text-muted-foreground">
+          The session stopped before this run finished. This is the last that was seen of it.
+        </p>
+      )}
       <InstanceResult view={view} />
       <InstanceSteps session={session} view={view} graph={graph} />
-      {!settled && <SendEventForm state={state} graph={graph} />}
+      {live && <SendEventForm state={state} graph={graph} />}
     </div>
   )
 }

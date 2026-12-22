@@ -1,57 +1,33 @@
 import { Button } from '../ui/button'
 
 interface StepFlowFooterProps {
-  mode: 'fast' | 'map'
-  name: string
-  side: 'after' | 'before'
-  fastChoiceName: string | null
-  mapSummary: string
   canInsert: boolean
   onCancel: () => void
-  /** Custom node chosen, none picked yet. */
-  picking?: boolean
-  /** What still stops Insert ("Fill in Action and User Message"), in place of the summary. */
-  notice?: string | null
+  /** Custom node chosen, none picked yet: picking one is the way on. */
+  picking: boolean
+  /** What still stops Add ("Fill in Action and User Message"). */
+  notice: string | null
+  noun: 'step' | 'node'
 }
 
 export function StepFlowFooter({
-  mode,
-  name,
-  side,
-  fastChoiceName,
-  mapSummary,
   canInsert,
   onCancel,
-  picking = false,
-  notice = null,
+  picking,
+  notice,
+  noun,
 }: StepFlowFooterProps) {
   return (
-    <div className="mt-auto flex shrink-0 items-center justify-between gap-3 border-t border-border px-5 py-3">
-      {notice ? (
-        <p className="min-w-0 truncate text-xs text-muted-foreground">{notice}</p>
-      ) : picking ? (
-        <p className="min-w-0 truncate text-xs text-muted-foreground">Choose a node to add</p>
-      ) : mode === 'fast' ? (
-        <p className="min-w-0 truncate text-xs text-muted-foreground">
-          <span className="font-mono text-foreground">{name.trim() || 'new_step'}</span>
-          {' → '}
-          <span className="text-primary-ink">
-            {fastChoiceName !== null ? `${side} ${fastChoiceName}` : 'choose a step'}
-          </span>
-        </p>
-      ) : (
-        <p className="min-w-0 truncate text-xs text-primary-ink">{mapSummary}</p>
-      )}
-      <div className="flex shrink-0 items-center gap-2">
-        {mode === 'fast' && (
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-        <Button type="submit" size="sm" disabled={!canInsert}>
-          Insert
+    <div className="mt-auto flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
+      {notice && <p className="mr-auto min-w-0 truncate text-xs text-muted-foreground">{notice}</p>}
+      <Button type="button" variant="ghost" size="sm" onClick={onCancel} className="shrink-0">
+        Cancel
+      </Button>
+      {!picking && (
+        <Button type="submit" size="sm" disabled={!canInsert} className="shrink-0">
+          {`Add ${noun}`}
         </Button>
-      </div>
+      )}
     </div>
   )
 }

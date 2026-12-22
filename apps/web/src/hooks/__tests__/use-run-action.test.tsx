@@ -68,7 +68,7 @@ describe('useRunAction', () => {
   it('quick-tests a step file, opens Quick test, and returns focus to the editor', () => {
     const s = state()
     const { result } = setup(s, STEP)
-    expect(result.current.intent.label).toBe('Quick test step')
+    expect(result.current.intent.label).toBe('Test step')
     act(() => result.current.run())
     expect(useIdeLayoutStore.getState()).toMatchObject({ dockTab: 'quickTest', dockOpen: true })
     expect(s.trigger).not.toHaveBeenCalled()

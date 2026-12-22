@@ -45,7 +45,7 @@ export interface RunIntentInput {
 export function runIntent(input: RunIntentInput): RunIntent {
   if (!input.hasVersion)
     return { kind: 'noVersion', label: 'Save a version first', needsSave: false }
-  if (input.isStep) return { kind: 'quickTest', label: 'Quick test step', needsSave: false }
+  if (input.isStep) return { kind: 'quickTest', label: 'Test step', needsSave: false }
   if (input.stopping) return { kind: 'busy', label: 'Stopping…', needsSave: false }
   if (input.triggering) return { kind: 'busy', label: 'Running…', needsSave: false }
   const status = input.session?.status

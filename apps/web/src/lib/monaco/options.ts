@@ -12,7 +12,7 @@ export const BASE_EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = 
   domReadOnly: false,
   minimap: { enabled: false },
   fontFamily: CODE_FONT_FAMILY,
-  fontSize: 11,
+  fontSize: 12,
   lineNumbers: 'on',
   scrollBeyondLastLine: false,
   wordWrap: 'on',
@@ -46,7 +46,7 @@ export const READONLY_EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOption
  */
 export const IDE_EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
   ...BASE_EDITOR_OPTIONS,
-  fontSize: 12,
+  fontSize: 13,
   lineNumbersMinChars: 4,
   padding: { top: 12, bottom: 12 },
   minimap: { enabled: true, renderCharacters: false },
@@ -76,7 +76,7 @@ export const IDE_READONLY_EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOp
 /** Fullscreen editing surface — roomier type, minimap, folding. */
 export const FULLSCREEN_EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
   ...BASE_EDITOR_OPTIONS,
-  fontSize: 13,
+  fontSize: 14,
   lineNumbersMinChars: 4,
   padding: { top: 16, bottom: 16 },
   minimap: { enabled: true },

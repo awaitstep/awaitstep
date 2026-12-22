@@ -13,7 +13,6 @@ import { hitKey } from '../../lib/ide/search-results'
 import { useIdeSearchStore } from '../../stores/ide-search-store'
 import { SearchBox } from './search-box'
 import { SearchResultsList } from './search-results-list'
-import { SideBarTabs } from './side-bar-tabs'
 
 interface SearchPanelProps {
   files: ReadonlyMap<string, GeneratedFile>
@@ -102,9 +101,6 @@ export function SearchPanel({ files, active, onEscape }: SearchPanelProps) {
   const searching = status === 'searching' && query !== ''
   return (
     <div ref={panelRef} className="flex h-full flex-col bg-card">
-      <div className="flex h-9 shrink-0 items-center border-b border-border px-3">
-        <SideBarTabs view="search" />
-      </div>
       <SearchBox
         inputRef={inputRef}
         onKeyDown={handleInputKeyDown}
