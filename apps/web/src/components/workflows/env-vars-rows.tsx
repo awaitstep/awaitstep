@@ -1,49 +1,41 @@
-import { useState } from 'react'
-import { Braces, Eye, EyeOff, Globe, Link2, Lock, Plus, Trash2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Braces, Eye, EyeOff, Globe, Lock, Plus, Trash2, Unlink } from 'lucide-react'
 import { MASKED_SECRET_VALUE, splitSecretName } from '../../lib/env-var-parser'
-import {
-  linkedGlobal,
-  needsValue,
-  type DraftEnvRow,
-  type EnvGroup,
-} from '../../lib/workflows/env-vars'
+import { linkedGlobal, needsValue, type DraftEnvRow } from '../../lib/workflows/env-vars'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 
-const GROUP_LABEL: Record<EnvGroup, string> = {
-  attention: 'Needs attention',
-  secrets: 'Secrets',
-  variables: 'Variables',
-}
+const COLUMNS = 'grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center'
 
-/** A group's heading: its name, how many rows it holds, and a rule to the edge. */
-export function EnvGroupHeading({ group, count }: { group: EnvGroup; count: number }) {
-  const alert = group === 'attention'
+/** The list every variable sits in, under one line of column names. */
+export function EnvVarsList({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
-    <div
-      className={cn(
-        'mb-2 mt-4 flex items-center gap-2 text-2xs font-semibold first:mt-1',
-        alert ? 'text-status-warning' : 'text-muted-foreground',
-      )}
-    >
-      {GROUP_LABEL[group]}
-      <span
-        className={cn(
-          'rounded-full px-1.5 text-2xs font-medium normal-case tracking-normal',
-          alert ? 'bg-status-warning/15 text-status-warning' : 'bg-muted text-foreground/80',
-        )}
+    <div className="overflow-hidden rounded-lg border border-border">
+      <div
+        aria-hidden="true"
+        className={cn(COLUMNS, 'h-8 bg-muted/40 text-2xs font-medium text-muted-foreground')}
       >
-        {count}
-      </span>
-      <span className="h-px flex-1 bg-border" />
+        <span className="pl-9">Name</span>
+        <span className="pl-3">Value</span>
+      </div>
+      <ul className="divide-y divide-border border-t border-border">{children}</ul>
+      {footer && <div className="border-t border-border p-1">{footer}</div>}
     </div>
   )
 }
 
+/** A field that is the list's own cell: no box until it is typed in. */
+const CELL_INPUT =
+  'h-9 rounded-none border-0 font-mono text-xs focus-visible:ring-1 focus-visible:ring-inset'
+
 interface EnvRowFieldsProps {
   row: DraftEnvRow
+  /** Whether the list is on screen: put away, it covers a revealed secret again. */
+  shown: boolean
   disabled: boolean
+  /** Just added: the name is what comes next. */
+  autoFocus: boolean
   onChange: (patch: Partial<DraftEnvRow>) => void
   onToggleLink: () => void
   onRemove: () => void
@@ -52,12 +44,15 @@ interface EnvRowFieldsProps {
 /** One variable: name, value (or the global it points at), link and delete. */
 export function EnvRowFields({
   row,
+  shown,
   disabled,
+  autoFocus,
   onChange,
   onToggleLink,
   onRemove,
 }: EnvRowFieldsProps) {
   const [revealed, setRevealed] = useState(false)
+  if (!shown && revealed) setRevealed(false)
   const { isSecret } = splitSecretName(row.name.trim())
   const global = linkedGlobal(row.value)
   const missing = needsValue(row) && global === null
@@ -76,28 +71,41 @@ export function EnvRowFields({
     setRevealed((shown) => !shown)
   }
 
+  const KindIcon = isSecret ? Lock : Braces
+
   return (
-    <div className="grid grid-cols-[minmax(0,184px)_minmax(0,1fr)_28px_28px] items-center gap-2">
-      <Input
-        aria-label="Variable name"
-        value={row.name}
-        onChange={handleName}
-        disabled={disabled}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="MY_API_KEY"
-        className={cn('h-8 font-mono text-xs', missing && 'border-status-warning/50')}
-      />
-      {global !== null ? (
-        <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-muted/30 px-2.5 text-xs text-muted-foreground">
-          <span className="inline-flex h-5 items-center gap-1 rounded bg-primary-ink/10 px-1.5 text-2xs font-medium text-primary-ink">
-            <Globe className="h-3 w-3" />
-            Global
-          </span>
-          <span className="truncate font-mono text-sm text-foreground/80">{global}</span>
-        </div>
-      ) : (
-        <div className="relative flex items-center">
+    <li className={cn(COLUMNS, 'min-h-9 transition-colors hover:bg-muted/20')}>
+      <div className="relative flex items-center">
+        <span
+          title={isSecret ? 'Encrypted' : undefined}
+          className={cn(
+            'pointer-events-none absolute left-3',
+            isSecret ? 'text-primary-ink' : 'text-muted-foreground/60',
+          )}
+        >
+          <KindIcon className="size-3.5" aria-hidden="true" />
+          {isSecret && <span className="sr-only">Encrypted</span>}
+        </span>
+        <Input
+          aria-label="Variable name"
+          value={row.name}
+          onChange={handleName}
+          disabled={disabled}
+          autoComplete="off"
+          autoFocus={autoFocus}
+          spellCheck={false}
+          placeholder="NAME"
+          className={cn(CELL_INPUT, 'pl-9')}
+        />
+      </div>
+      <div className="flex h-9 min-w-0 items-center border-l border-border pr-1">
+        {global !== null ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-3 text-xs">
+            <Globe className="size-3.5 shrink-0 text-primary-ink" aria-hidden="true" />
+            <span className="shrink-0 text-muted-foreground">From global</span>
+            <span className="truncate font-mono text-foreground">{global}</span>
+          </div>
+        ) : (
           <Input
             aria-label="Value"
             type={isSecret && !revealed ? 'password' : 'text'}
@@ -109,67 +117,79 @@ export function EnvRowFields({
             onChange={handleValue}
             disabled={disabled}
             spellCheck={false}
-            placeholder={missing ? 'Needs a value' : 'value'}
-            className={cn(
-              'h-8 font-mono text-xs',
-              missing && 'border-status-warning/60',
-              isSecret && 'pr-28',
-            )}
+            placeholder={missing ? 'Needs a value' : 'Value'}
+            className={cn(CELL_INPUT, missing && 'placeholder:text-status-warning')}
           />
-          {isSecret && (
-            <span className="absolute right-1.5 flex items-center gap-1">
-              <span className="inline-flex h-5 items-center gap-1 rounded bg-primary-ink/10 px-1.5 text-2xs font-medium text-primary-ink">
-                <Lock className="h-3 w-3" />
-                Encrypted
-              </span>
-              {typed && (
-                <button
-                  type="button"
-                  onClick={handleReveal}
-                  aria-label={revealed ? 'Hide value' : 'Reveal value'}
-                  aria-pressed={revealed}
-                  className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                </button>
-              )}
-            </span>
-          )}
-        </div>
-      )}
-      {disabled ? (
-        <>
-          <span />
-          <span />
-        </>
-      ) : (
-        <>
-          <button
+        )}
+        {global === null && isSecret && typed && (
+          <RowButton
+            label={revealed ? 'Hide value' : 'Reveal value'}
+            pressed={revealed}
+            onClick={handleReveal}
+          >
+            {revealed ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+          </RowButton>
+        )}
+        {/* In words while there is nothing to lose; typed over, it steps back to its icon. */}
+        {missing && !disabled && (
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onToggleLink}
-            aria-label={global !== null ? 'Unlink from global' : 'Link to global'}
-            aria-pressed={global !== null}
-            title={
-              global !== null ? 'Unlink from global' : 'Link to a global variable of this name'
-            }
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground',
-              global !== null && 'text-primary-ink',
+            title="Read the global variable of this name"
+            className="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground [&_svg]:size-3.5"
+          >
+            <Globe aria-hidden="true" />
+            Use global
+          </Button>
+        )}
+        {!disabled && (
+          <>
+            {!missing && row.name.trim() !== '' && (
+              <RowButton
+                label={global !== null ? 'Stop using the global' : 'Use the global of this name'}
+                pressed={global !== null}
+                onClick={onToggleLink}
+              >
+                {global !== null ? <Unlink aria-hidden="true" /> : <Globe aria-hidden="true" />}
+              </RowButton>
             )}
-          >
-            <Link2 className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            aria-label="Delete variable"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        </>
+            <RowButton label="Delete variable" onClick={onRemove} danger>
+              <Trash2 aria-hidden="true" />
+            </RowButton>
+          </>
+        )}
+      </div>
+    </li>
+  )
+}
+
+interface RowButtonProps {
+  label: string
+  pressed?: boolean
+  danger?: boolean
+  onClick: () => void
+  children: ReactNode
+}
+
+function RowButton({ label, pressed, danger, onClick, children }: RowButtonProps) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        'size-7 shrink-0 text-muted-foreground [&_svg]:size-3.5',
+        danger ? 'hover:text-destructive' : 'hover:text-foreground',
       )}
-    </div>
+    >
+      {children}
+    </Button>
   )
 }
 
@@ -182,7 +202,7 @@ interface EmptyEnvVarsProps {
 /** Shown when there are no variables: what they are for, and the two ways to start. */
 export function EmptyEnvVars({ canEdit, onAdd, onImport }: EmptyEnvVarsProps) {
   return (
-    <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border px-6 py-8 text-center">
+    <div className="flex flex-col items-center gap-1 px-6 py-6 text-center">
       <span className="mb-1 flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
         <Braces className="h-5 w-5" />
       </span>

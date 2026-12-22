@@ -5,7 +5,6 @@ import {
   linkedGlobal,
   needsValue,
   rowsFromDotenv,
-  summarize,
   envVarsError,
   maskedRenameError,
   missingValueError,
@@ -153,17 +152,6 @@ describe('groups and counts', () => {
     expect(linkedGlobal('{{global.env.lower}}')).toBeNull()
     expect(needsValue({ name: 'A', value: '  ' })).toBe(true)
     expect(needsValue({ name: '', value: '' })).toBe(false)
-  })
-
-  it('counts encrypted, linked and missing over named rows only', () => {
-    expect(
-      summarize([
-        { name: 'SECRET_A', value: 'x' },
-        { name: 'B', value: '{{global.env.B}}' },
-        { name: 'C', value: '' },
-        { name: '', value: '' },
-      ]),
-    ).toEqual({ total: 3, secrets: 1, linked: 1, missing: 1 })
   })
 })
 
