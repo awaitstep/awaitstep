@@ -49,7 +49,7 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
   const isLive = live !== null
   const locked = live?.locked ?? false
   const draft = neverDeployed(head)
-  const editorHref = links.editor(head.currentVersionId ? 'ide' : 'canvas')
+  const editorHref = links.editor('canvas')
   // A function is called over HTTP at its URL: with HTTP off on its Trigger node, or no URL, the API refuses the call.
   const callOff = isFunction ? callOffReason(head) : null
   const canStart = isLive && callOff === null
