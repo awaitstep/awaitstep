@@ -125,6 +125,37 @@ describe('NodeTestSessionRunner', () => {
     })
   })
 
+  it.each(['trigger', 'instanceStatus', 'sendEvent', 'terminate'] as const)(
+    '%s is refused once the worker is gone: its port may be another session’s',
+    async (method) => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      const runner = new NodeTestSessionRunner()
+      const handle = { sessionId: 'crashed', containerId: '/tmp/s', processId: '1', port: 8800 }
+      const call = runner[method] as (...args: unknown[]) => Promise<unknown>
+      await expect(call.call(runner, handle, 'inst-1', 'approval', {})).rejects.toMatchObject({
+        status: 410,
+      })
+      expect(await runner.isLive(handle)).toBe(false)
+      expect(fetchMock).not.toHaveBeenCalled()
+      vi.unstubAllGlobals()
+    },
+  )
+
+  it('a stop leaves the port claim of the start that was given its port next', async () => {
+    const runner = new NodeTestSessionRunner({ portRange: { from: 8800, to: 8801 } })
+    // @ts-expect-error reaching the private allocator
+    const claim = () => runner.claimPort() as Promise<number>
+    expect(await claim()).toBe(8800)
+    await runner.stop({
+      sessionId: 'ended',
+      containerId: join(tmpdir(), 'awaitstep-none'),
+      processId: '1',
+      port: 8800,
+    })
+    expect(await claim()).toBe(8801)
+  })
+
   describe('sendEvent', () => {
     afterEach(() => {
       vi.unstubAllGlobals()
