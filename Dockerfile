@@ -40,7 +40,7 @@ RUN pnpm build
 FROM base AS production
 WORKDIR /app
 ENV NODE_ENV=production
-RUN apt-get update && apt-get install -y --no-install-recommends psmisc curl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends tini psmisc curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 # Native module: better-sqlite3 (only runtime dep not bundled by tsup).
 # It ships N-API prebuilds for every platform inside the package, so the copy
@@ -73,4 +73,7 @@ COPY apps/web/package.json apps/web/
 EXPOSE 8080 3000
 VOLUME /app/data
 
+# Test sessions end by process group, and what is left of one is cleared away
+# only by an init: Node as process 1 does not do it.
+ENTRYPOINT ["tini", "--"]
 CMD ["node", "apps/api/dist/entry/serve.js"]
