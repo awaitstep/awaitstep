@@ -147,7 +147,7 @@ With `IMAGE_STORE=s3`, a missing `S3_*` setting stops startup. Images already st
 
 ## Test sessions
 
-A test session is a short-lived Worker started with **Start test run** on the canvas, with a time limit and a count limit. Defaults apply when a variable is unset or is not a number. For the three time limits, `0` or a negative value also gets the default, and any other value is moved into the allowed range. For the three counts, a negative value gets the default, a positive one is rounded and moved into the range from 1 up, and `0` turns test sessions off for everyone.
+A test session is a short-lived Worker started with **Test workflow** on the canvas, with a time limit and a count limit. Defaults apply when a variable is unset or is not a number. For the three time limits, `0` or a negative value also gets the default, and any other value is moved into the allowed range. For the three counts, a negative value gets the default, a positive one is rounded and moved into the range from 1 up, and `0` turns test sessions off for everyone.
 
 | Variable                             | Default | Allowed   | Description                                                                         |
 | ------------------------------------ | ------- | --------- | ----------------------------------------------------------------------------------- |

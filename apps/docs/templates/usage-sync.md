@@ -39,7 +39,7 @@ flowchart TD
 | `STRIPE_SECRET_KEY` | `report_usage`                         |
 | `SLACK_BOT_TOKEN`   | `post_summary`, through the Slack node |
 
-Set them in **⋮ → Environment variables…** or at a higher level, as secrets. See [Secrets and variables](../building-workflows/secrets.md).
+Set them with **Variables** in the editor, or at a higher level, as secrets. See [Secrets and variables](../building-workflows/secrets.md).
 
 ## Run it
 

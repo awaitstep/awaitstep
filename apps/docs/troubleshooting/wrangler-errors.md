@@ -70,7 +70,7 @@ npm error request to https://registry.npmjs.org/wrangler failed, reason: getaddr
 **Fix:**
 
 1. Open the workflow canvas.
-2. Run **Check workflow** from the ⋮ menu and read its errors and warnings.
+2. Click the **Check** icon at the bottom right of the canvas and read its errors and warnings.
 3. Open each node's panel and fill in all required fields.
 4. Deploy again.
 
@@ -97,7 +97,7 @@ See [Adding Nodes](../contributing/adding-nodes.md) for the dependency rules.
 
 **Fix:**
 
-1. Open the generated code preview: use the **Show generated code preview** button in the canvas status bar.
+1. Open the generated code preview: click the **View code** icon at the bottom right of the canvas.
 2. Review the generated TypeScript for obvious errors.
 3. Check that every <code v-pre>{{expression}}</code> reference resolves to the value you expect.
 4. Add `console.log` statements to your step modules to debug. They show in the Cloudflare Worker logs. Remove them before the final deploy.

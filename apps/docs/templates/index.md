@@ -19,7 +19,7 @@ There are 16 templates, all for workflows. A function has no templates.
 There are two places to pick one.
 
 - **New workflow dialog.** Choose **From a template** ("Pick one to start from.") instead of **Blank**. The canvas opens with the template picker over it.
-- **On the canvas.** Open the **⋮** menu and choose **Templates**. If the canvas already has nodes, a **Switch template?** dialog asks first, because the template replaces the current canvas and unsaved changes are lost.
+- **On the canvas.** Click **Templates** at the right edge, shown until the workflow is first saved. If the canvas already has nodes, a **Switch template?** dialog asks first, because the template replaces the current canvas and unsaved changes are lost.
 
 The picker shows a **Start from scratch** tile, then one tab per group below. Each card shows the template's name, its description and the nodes it uses.
 

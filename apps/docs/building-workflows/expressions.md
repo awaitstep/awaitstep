@@ -136,9 +136,9 @@ Code and before a deploy:
   with their own layout (a branch, a loop, a break, an HTTP request, a step's
   code) list them under the form instead. Expression editors underline the
   expression.
-- On the canvas, the Validation panel lists them, and Save waits until they
+- On the canvas, a card at the bottom right lists them, and Save waits until they
   are fixed (as it always has for a step that isn't there).
-- In Code, **Insert** in the Add dialog waits until they are fixed. In a
+- In Code, the button that adds the step waits until they are fixed. In a
   node's details, a value with one stays on screen and is kept as a change
   once it is fixed. Problems lists them.
 - A deploy or a test run refuses a workflow with one.

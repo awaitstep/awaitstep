@@ -39,7 +39,7 @@ flowchart TD
 | ---------------- | ---------------- |
 | `RESEND_API_KEY` | `email_customer` |
 
-Set it in **⋮ → Environment variables…** or at a higher level. See [Secrets and variables](../building-workflows/secrets.md).
+Set it with **Variables** in the editor, or at a higher level. See [Secrets and variables](../building-workflows/secrets.md).
 
 ## Run it
 

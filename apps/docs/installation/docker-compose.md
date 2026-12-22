@@ -133,7 +133,7 @@ To serve on another port, change the left side of `'8080:80'`, and set `BETTER_A
 The healthcheck runs `curl` inside the AwaitStep container, so `docker compose ps` shows when it is ready.
 
 :::tip
-To test a workflow from the canvas, click **Start test run**. It starts a test session and needs no extra setting. See [Environment Variables](./environment-variables#test-sessions) for its limits.
+To test a workflow from the canvas, click **Test workflow**. It starts a test session and needs no extra setting. See [Environment Variables](./environment-variables#test-sessions) for its limits.
 :::
 
 ### 3. Write .env

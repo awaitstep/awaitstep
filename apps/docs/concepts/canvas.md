@@ -6,11 +6,11 @@ The canvas is the visual editor in AwaitStep. It is built on [XYFlow](https://xy
 
 ## Adding nodes
 
-The node palette is a floating panel. Show or hide it with the **Nodes** toggle in the bar under the canvas. It has a search box ("Search nodes…") and groups the nodes: **Custom nodes** (from your [Library](../nodes/library.md), shown first), **Core**, **Communication**, **Data & Storage**, **Business**, **DevOps**, **AI** and **Projects**. Each group shows how many nodes it holds.
+**Add step**, at the top right of the canvas, opens the list of nodes. It has a search box and groups the nodes: **Custom nodes** (from your [Library](../nodes/library.md), shown first), **Core**, **Communication**, **Data & Storage**, **Business**, **DevOps**, **AI** and **Projects**. Each group shows how many nodes it holds.
 
-Drag a node from the palette onto the canvas, or click it to add it. **Browse Marketplace** at the bottom of the palette opens the marketplace so you can install more nodes. See [Marketplace](../nodes/marketplace.md).
+Drag a node from the list onto the canvas, or click it to add it. To put a node between two others, press the **+** on the line that joins them. **Browse Marketplace** at the bottom of the list opens the marketplace so you can install more nodes. See [Marketplace](../nodes/marketplace.md).
 
-Right-click a node to **Duplicate**, **Copy** or **Delete** it. Right-click an empty area to **Paste**.
+Right-click a node, or press **More** above it, for **Settings**, **Rename**, **Open in Code** (code steps), **Duplicate**, **Copy** and **Delete**. Right-click an empty area to **Add step** or **Paste** there, or to **Fit to screen**.
 
 ## Connecting nodes
 
@@ -20,7 +20,7 @@ A Branch node's arms and their conditions are set in the node's settings. An edg
 
 ## Node settings
 
-Clicking a node opens its settings beside it. Near the edge of the canvas they open on the node's other side, and on a phone they open as a sheet from the bottom. **Close** hides them and keeps the node selected; the **Settings** button on the node opens them again. The Inspector toggle in the bar under the canvas does the same.
+Double-click a node to open its settings beside it, or point at it and press **Settings** above it. Near the edge of the canvas they open on the node's other side, and on a phone they open as a sheet from the bottom. **Close** hides them and keeps the node selected.
 
 The settings are split into tabs, such as **Request**, **Body**, **Retries** and **Output**, which come from the node's `configSchema`. A tab whose fields are all hidden does not show, and a node with one tab has no tab bar. A tab with a problem has a red dot, and the bar at the bottom of the settings counts the node's problems.
 
@@ -39,7 +39,7 @@ A field is hidden while its `showWhen` condition does not hold. If a hidden fiel
 | `expression`  | Text input with <code v-pre>{{nodeId.property}}</code> autocomplete               |
 | `textarea`    | Multi-line text area                                                              |
 
-Code view's node settings sheet shows the same tabs and controls.
+The **Settings** card in the Code view shows the same tabs and controls.
 
 ### Expression autocomplete
 
@@ -47,7 +47,7 @@ Fields that take expressions offer autocomplete for the outputs of upstream node
 
 ### Secrets
 
-A secret field does not hold a value. It names an environment variable, set in the node's `configSchema` as `envVarName`, and the chip shows that name. Set the variable's value in **⋮ menu → Environment variables…**. The IR stores the variable name, not a value. Secrets go up with the deploy, in the same wrangler call as the code.
+A secret field does not hold a value. It names an environment variable, set in the node's `configSchema` as `envVarName`, and the chip shows that name. Set the variable's value with the canvas's **Variables** button. The IR stores the variable name, not a value. Secrets go up with the deploy, in the same wrangler call as the code.
 
 ## Code view
 
@@ -55,11 +55,11 @@ The **Code** side of the switch opens the same workflow as a project in the brow
 
 ## Templates
 
-**⋮ menu → Templates** opens the workflow template picker. A template is a short skeleton to start from, not a finished workflow. See [Templates](../templates/index.md) for what each one does.
+The **Templates** button, shown until the workflow is first saved, opens the workflow template picker. A template is a short skeleton to start from, not a finished workflow. See [Templates](../templates/index.md) for what each one does.
 
 ## Checking a workflow
 
-**⋮ menu → Check workflow** runs a check and opens the **Publish Check** panel at the bottom of the canvas. It lists errors and warnings, and clicking one selects the node. The panel says **Ready to deploy** when there are no errors.
+The **Check** icon, at the bottom right of the canvas, runs a check and shows what it found in a card above the icon. It lists errors and warnings, and clicking one selects the node. The card says **No problems** when it finds none.
 
 The check runs in the browser. It looks for:
 
