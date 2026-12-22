@@ -43,17 +43,6 @@ export function groupOf(row: EnvRow): EnvGroup {
   return splitSecretName(row.name.trim()).isSecret ? 'secrets' : 'variables'
 }
 
-/** What the footer counts, over rows that are variables at all. */
-export function summarize(rows: readonly EnvRow[]) {
-  const named = rows.filter((row) => row.name.trim() !== '')
-  return {
-    total: named.length,
-    secrets: named.filter((row) => splitSecretName(row.name.trim()).isSecret).length,
-    linked: named.filter((row) => linkedGlobal(row.value) !== null).length,
-    missing: named.filter(needsValue).length,
-  }
-}
-
 /** Rows from a `.env` file's text: the lines that parse, and how many were left out. */
 export function rowsFromDotenv(text: string, existingNames: readonly string[]) {
   const have = new Set(existingNames.map((name) => splitSecretName(name.trim()).name))
@@ -129,9 +118,7 @@ export function declaredEnvRows(declared: readonly { name: string; secret: boole
  */
 export function missingValueError(rows: readonly EnvRow[]): string | null {
   const row = rows.find((r) => needsValue(r) && linkedGlobal(r.value) === null)
-  return row
-    ? `“${row.name.trim()}” needs a value. Add one, link it to a global, or delete it.`
-    : null
+  return row ? `“${row.name.trim()}” needs a value before you can save.` : null
 }
 
 /**
