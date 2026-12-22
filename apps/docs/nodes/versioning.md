@@ -51,7 +51,7 @@ Nothing on the canvas shows that an update is available, and there is no per-wor
 
 ## After an update
 
-If the new version adds a required field, the node shows it as a warning on the canvas ("City is required", for example). The workflow still saves, but Deploy refuses it until the field is filled. **Check workflow** and Deploy also report an expression that points at an output the new version no longer has. Fix those before you deploy. There is no separate check for breaking (major) versions.
+If the new version adds a required field, the node shows it as a warning on the canvas ("City is required", for example). The workflow still saves, but Deploy refuses it until the field is filled. **Check** and Deploy also report an expression that points at an output the new version no longer has. Fix those before you deploy. There is no separate check for breaking (major) versions.
 
 ## Deprecating a node
 

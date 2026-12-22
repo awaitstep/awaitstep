@@ -117,7 +117,7 @@ The `kind` field on `WorkflowIR` is **optional** for back-compat: IRs saved befo
 | `sleep_until`    | Yes      | No                    |
 | `wait_for_event` | Yes      | No                    |
 
-`validateScript` rejects `sleep`, `sleep_until` and `wait_for_event` with a clear error. The canvas shows the same errors in Check workflow when the artifact is a function.
+`validateScript` rejects `sleep`, `sleep_until` and `wait_for_event` with a clear error. The canvas shows the same errors in **Check** when the artifact is a function.
 
 ### Validation dispatch
 
@@ -160,7 +160,7 @@ const Fetch_orders = await flow.inline('Fetch orders (fetch_orders)', () =>
 )
 ```
 
-Expressions are not checked by `validateIR`. They are checked when the workflow is generated (deploy or test run) and by **Check workflow** on the canvas.
+Expressions are not checked by `validateIR`. They are checked when the workflow is generated (deploy or test run) and by **Check** at the bottom right of the canvas.
 
 ## Minimal IR example
 

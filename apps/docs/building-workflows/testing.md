@@ -8,7 +8,7 @@ You can try a workflow before you deploy it. Try one step on its own in your bro
 
 ## Try one step
 
-Open a step's file in the [Code view](./code-view.md) and press `Alt` + `Enter` (`Option` + `Enter` on a Mac). The **Quick test** tab opens and runs the step's default function. The **Run step** button does the same.
+Open a step's file in the [Code view](./code-view.md) and press `Alt` + `Enter` (`Option` + `Enter` on a Mac). The **Quick test** tab opens and runs the step's default function. The **Test step** button does the same.
 
 The step runs in your browser, not on a server. It uses the text in the editor, saved or not, and it stops after 10 seconds.
 
@@ -36,35 +36,35 @@ A test session runs your saved workflow without deploying it. Nothing is deploye
 
 ### Start one
 
-Click **Start test run** in the top bar. It is in both the canvas and the Code view. A test session needs a saved version, and the button is off, with the reason in its tooltip, if the workflow has none or if you can only view it. The test run panel opens under the graph on the canvas, and in the bottom panel in Code as the **Test session** tab.
+Click **Test workflow** at the bottom of the canvas, or in the top bar in Code. A test session needs a saved version, and the button is off, with the reason in its tooltip, if the workflow has none or if you can only view it. The test run panel opens under the graph on the canvas, and in the bottom panel in Code as the **Test session** tab.
 
-In the panel, **Start** starts the session. While it starts, the panel shows where it is and how long it has taken, and the button reads **Cancel**. A running session shows **Stop**. Once a session is live, the top-bar button is called **Test run** and shows or hides the panel.
+In the panel, **Start** starts the session. While it starts, the panel shows where it is and how long it has taken, and the button reads **Cancel**. A running session shows **Stop**. You can close the panel while a session runs: **Show test** brings it back.
 
 A session runs your saved files, not unsaved edits. The panel says so, and once the session runs it shows the time it started from.
 
 ### Send a trigger
 
-The **Trigger payload** box takes JSON up to 100 KB. An empty box sends `{}`. Click **Trigger** to send it. The payload is sent as the body of a POST to the session's `handlers/fetch.ts`. With the default handler, it becomes `event.payload`.
+The **Payload** box takes JSON up to 100 KB. An empty box sends `{}`. Click **Trigger** to send it. The payload is sent as the body of a POST to the session's `handlers/fetch.ts`. With the default handler, it becomes `event.payload`.
 
 With a [Trigger node](./handlers.md) that declares inputs, the payload is checked against them as a request body would be, and a payload that breaks them answers `422` with each field named. The session always sends a `POST`, so a node set to another method answers `405`, and a node with HTTP off answers `404`. Use `POST` while you test.
 
-In Code, `Alt` + `Enter` does the right thing for the state the session is in. Its button is labelled **Start and trigger**, **Trigger session** or **Restart and trigger**.
+In Code, with a file open that is not a step, `Alt` + `Enter` starts the session if it needs to, or restarts one that is behind, and sends the payload in one go.
 
 The panel has three panes:
 
-- **Trigger payload**, where you type the payload and click **Trigger**.
-- **Output**, the worker's console output with a time on every line, a filter and a **Follow** switch. The answer to the trigger shows here too.
-- **Instance**, the run the trigger started.
+- **Payload**, where you type the payload and click **Trigger**.
+- **Run**, the run the trigger started.
+- **Output**, the worker's console output with a time on every line and a filter. The answer to the trigger shows here too. **stderr** shows only error output. The newest line stays in view until you scroll up, and **Latest** takes you back to it.
 
-On a narrow window the Instance pane opens over Output from a button in Output's header. A function has no Instance pane, because a function answers in the request and has no run to follow.
+On a narrow window the Run pane opens over Output from a button in Output's header. A function has no Run pane, because a function answers in the request and has no run to follow.
 
-### The Instance pane
+### The Run pane
 
-The Instance pane shows the run's status and its steps as they happen: each step's attempts, errors and output. Pick a step to read its detail. Step output is cut at 8 KB, and a test session leaves the values of the workflow's secrets out of what it shows, as `[secret]`.
+The Run pane shows the run's status and its steps as they happen: each step's attempts, errors and output. Pick a step to read its detail. Step output is cut at 8 KB, and a test session leaves the values of the workflow's secrets out of what it shows, as `[secret]`.
 
-To watch an earlier run, pick it from the **Instance** list, or paste an instance id and press Enter.
+To watch an earlier run, pick it from the list at the top, or paste an instance id and press Enter.
 
-While a run is not finished, the pane offers:
+While a run is not finished and its session is up, the pane offers:
 
 - **Terminate** ends that one run. The session stays up. It shows only on runners that can end a single run.
 - **Send an event** wakes a [Wait for Event](./sleeping.md) step. Type the event type, or pick one the workflow waits for, add a JSON payload and click **Send event**. The form is hidden when the workflow has no Wait for Event step.
@@ -101,7 +101,7 @@ On a self-hosted install, a test session runs on the AwaitStep server itself. Th
 
 ## What tests do not do
 
-- A test run is not a deployed run. It shows in the Instance pane, not on the workflow's **Runs** tab.
+- A test run is not a deployed run. It shows in the Run pane, not on the workflow's **Runs** tab.
 - A test session is not a deployment. It has no public URL and is gone when the session ends.
 - A test run does real work. It sends the emails and calls the APIs its steps describe, using the workflow's variables.
 - Unsaved edits are not in a test session. Save first, or let Run ask you to.

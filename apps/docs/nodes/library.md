@@ -118,7 +118,7 @@ The module shows under **Scripts & nodes** in Code once a step imports it, and i
 
 ### Custom nodes
 
-A published custom node appears first in the node palette, in the **Custom nodes** group, and in **Add → Custom node** in Code. Pick it, fill its fields and place it like any node.
+A published custom node appears first in the node palette, in the **Custom nodes** group, and in **Add step → Custom node** in Code. Pick it, fill its fields and place it like any node.
 
 A workflow always uses the **latest published version** of a Library item. There are no pins and no per-workflow update. This differs from a marketplace node, which stays on the version your organization installed. See [Versioning](./versioning.md).
 

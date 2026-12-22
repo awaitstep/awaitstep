@@ -37,17 +37,17 @@ card in **Resources → Nodes**. See [Node Versioning](./versioning.md).
 
 Custom nodes can be placed from the Code view as well as from the canvas:
 
-1. In the side bar's **Steps** view, click **Add** (or a step's **New step
+1. In the side bar's **Steps** view, click **Add step** (or a step's **New step
    after…** menu) and choose **Custom node**.
 2. Pick a node. Your Library's nodes come first, with their version, then
    installed marketplace nodes. Org admins can open **Browse marketplace** to
    install one without leaving the dialog.
 3. Fill in its fields, choose whether it runs **Inline**, and choose where it
-   goes: after or before a step, or on a branch from the map. **Insert** waits
+   goes: after or before a step, or on a branch from the map. **Add node** waits
    until every required field (marked \*) is filled; the footer says which are
    left.
 
-**Insert** saves one new version with the node and its connections. Later steps
+**Add node** saves one new version with the node and its connections. Later steps
 can read its value by name, for example <code v-pre>{{say_hello.result}}</code>.
 
 The node has no source file of its own; its code lives in the Library or the
