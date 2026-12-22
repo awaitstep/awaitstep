@@ -177,6 +177,7 @@ export {
   NodeTestSessionRunner,
   TEST_SESSION_PORT_RANGE,
   nodeTestSessionDirectory,
+  removeNodeTestSessionWorkspaces,
   releaseClaimedPorts,
 } from './test-sessions/node-runner.js'
 export type { NodeTestSessionRunnerOptions } from './test-sessions/node-runner.js'

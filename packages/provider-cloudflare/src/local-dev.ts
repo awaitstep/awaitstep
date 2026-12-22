@@ -1,4 +1,4 @@
-import { writeFile, rm, readFile } from 'node:fs/promises'
+import { writeFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { exec, spawn, type ChildProcess } from 'node:child_process'
@@ -7,12 +7,29 @@ import { createConnection } from 'node:net'
 import type { GeneratedBundle, LocalDevOptions, ProcessLogEntry } from '@awaitstep/codegen'
 import { buildDevWorkspaceFiles, prepareHostWorkspace, writeDevWorkspace } from './dev-workspace.js'
 import { wranglerCommand, wranglerEnv } from './wrangler-exec.js'
-import { watchProcessGroup } from './process-groups.js'
+import {
+  endProcessGroup,
+  holdWorkspace,
+  removeWorkspace,
+  watchProcessGroup,
+} from './process-groups.js'
 
 const execAsync = promisify(exec)
 
 export const LOCAL_DEV_PORT = 8787
 let activeChild: ChildProcess | null = null
+/** Settles once every process told to stop is gone: they all use one port. */
+let ending: Promise<unknown> = Promise.resolve()
+/** Aborts the start under way, if there is one. */
+let starting: AbortController | null = null
+/** Starts and removals run one after another: they share one directory. */
+let queue: Promise<unknown> = Promise.resolve()
+
+function enqueue<T>(work: () => Promise<T>): Promise<T> {
+  const result = queue.then(work)
+  queue = result.catch(() => {})
+  return result
+}
 const LOCAL_DEV_DIR = join(tmpdir(), 'awaitstep-local-dev')
 const LOG_FILE = join(LOCAL_DEV_DIR, 'output.log')
 const MAX_LOG_LINES = 500
@@ -67,12 +84,39 @@ export async function startLocalDev(
   bundle: GeneratedBundle,
   options: LocalDevOptions,
 ): Promise<{ port: number; url: string; pid: number }> {
-  await stopLocalDev()
+  halt()
+  const start = new AbortController()
+  starting = start
+  return enqueue(async () => {
+    try {
+      return await startUnlessStopped(bundle, options, start.signal)
+    } catch (err) {
+      await removeWorkspace(LOCAL_DEV_DIR)
+      if (start.signal.aborted) {
+        throw new Error('Local dev was stopped while starting', { cause: err })
+      }
+      throw err
+    } finally {
+      if (starting === start) starting = null
+    }
+  })
+}
+
+/** `stopped` is aborted by a stop, or by the next start; what this throws then is not read. */
+async function startUnlessStopped(
+  bundle: GeneratedBundle,
+  options: LocalDevOptions,
+  stopped: AbortSignal,
+): Promise<{ port: number; url: string; pid: number }> {
+  await ending
+  stopped.throwIfAborted()
 
   // Wipe and recreate fixed deploy dir
-  await rm(LOCAL_DEV_DIR, { recursive: true, force: true }).catch(() => {})
+  await removeWorkspace(LOCAL_DEV_DIR)
+  holdWorkspace(LOCAL_DEV_DIR)
   await writeDevWorkspace(LOCAL_DEV_DIR, await buildDevWorkspaceFiles(bundle, options))
-  await prepareHostWorkspace(LOCAL_DEV_DIR, options.dependencies)
+  await prepareHostWorkspace(LOCAL_DEV_DIR, options.dependencies, undefined, stopped)
+  stopped.throwIfAborted()
 
   // Our own wrangler by absolute path, with a withheld environment — the
   // workspace's node_modules is user-controlled and `npx` would search it
@@ -137,32 +181,36 @@ export async function startLocalDev(
     // wrangler would bind the port afterwards and keep running.
     // The group includes npx and anything it spawned, so this also stops a
     // wrangler that had not bound the port yet.
-    killProcessGroup(child)
-    if (activeChild === child) activeChild = null
+    if (activeChild === child) endActiveChild()
+    await ending
     throw err
   }
   // Wait briefly for wrangler to print the additional IP lines after "Ready on"
   await new Promise((r) => setTimeout(r, 1000))
+  stopped.throwIfAborted()
 
   return { port: LOCAL_DEV_PORT, url: externalUrl || fallbackUrl, pid: child.pid! }
 }
 
 /** Stop the process this host started; never kills whatever else owns the port. */
 export async function stopLocalDev(): Promise<void> {
-  const child = activeChild
-  activeChild = null
-  if (!child) return
-  killProcessGroup(child)
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  halt()
+  await enqueue(async () => {
+    await ending
+    await removeWorkspace(LOCAL_DEV_DIR)
+  })
 }
 
-function killProcessGroup(child: ChildProcess): void {
-  if (child.pid === undefined || child.exitCode !== null) return
-  try {
-    process.kill(-child.pid, 'SIGTERM')
-  } catch {
-    child.kill('SIGTERM')
-  }
+function halt(): void {
+  starting?.abort()
+  endActiveChild()
+}
+
+/** One that already exited is not active any more: its number may be another's. */
+function endActiveChild(): void {
+  const pid = activeChild?.pid
+  activeChild = null
+  if (pid) ending = Promise.all([ending, endProcessGroup(pid)])
 }
 
 function waitForReady(child: ChildProcess, url: string, logs: ProcessLogEntry[]): Promise<void> {
@@ -185,15 +233,13 @@ function waitForReady(child: ChildProcess, url: string, logs: ProcessLogEntry[])
     })
 
     child.on('close', (code) => {
-      if (code !== 0 && code !== null) {
-        clearTimeout(timeout)
-        const recentStderr = logs
-          .filter((l) => l.stream === 'stderr')
-          .slice(-10)
-          .map((l) => l.text)
-          .join('\n')
-        reject(new Error(`wrangler dev exited with code ${code}: ${recentStderr.slice(0, 500)}`))
-      }
+      clearTimeout(timeout)
+      const recentStderr = logs
+        .filter((l) => l.stream === 'stderr')
+        .slice(-10)
+        .map((l) => l.text)
+        .join('\n')
+      reject(new Error(`wrangler dev exited with code ${code}: ${recentStderr.slice(0, 500)}`))
     })
   })
 }

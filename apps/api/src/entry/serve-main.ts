@@ -56,4 +56,6 @@ export async function startMain(appRoot: string): Promise<void> {
   const shutdown = () => supervisor.shutdown(0)
   process.on('SIGTERM', shutdown)
   process.on('SIGINT', shutdown)
+  // The terminal closing.
+  process.on('SIGHUP', shutdown)
 }

@@ -96,7 +96,6 @@ export const LOCAL_DEV_METHODS = [
   'trigger',
   'instance',
   'logs',
-  'stopAll',
 ] as const satisfies readonly (keyof LocalDevHost)[]
 
 /** A local-dev host in the background worker. */

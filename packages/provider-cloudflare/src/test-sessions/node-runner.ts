@@ -1,10 +1,15 @@
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { TestSessionRefusal } from '@awaitstep/codegen'
-import { endProcessGroup, watchProcessGroup } from '../process-groups.js'
+import {
+  endProcessGroup,
+  holdWorkspace,
+  removeWorkspace,
+  watchProcessGroup,
+} from '../process-groups.js'
 import type {
   GeneratedBundle,
   ProcessGroupWatcher,
@@ -55,7 +60,16 @@ const LOG_FILE = 'output.log'
 export function nodeTestSessionDirectory(sessionId: string): string {
   return join(SESSIONS_DIR, sessionId)
 }
+
+/** Removes what sessions of an earlier run of this process left on disk, by session id. */
+export async function removeNodeTestSessionWorkspaces(
+  sessionIds: readonly string[],
+): Promise<void> {
+  await Promise.all(sessionIds.map((id) => removeWorkspace(nodeTestSessionDirectory(id))))
+}
+
 const READY_TIMEOUT_MS = 60_000
+const STOPPED_WHILE_STARTING = 'Test session was stopped while starting'
 const READY_POLL_MS = 500
 
 /** Where session ports are taken from, above the single local-dev port. */
@@ -104,6 +118,10 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   private steps = new Map<string, StepRecords>()
   /** Each running session's token, by session id: terminate carries it. */
   private tokens = new Map<string, string>()
+  /** Each running session's process group, by session id. */
+  private groups = new Map<string, number>()
+  /** Starts still under way, by session id: a stop has no process to end yet, so it says so here. */
+  private starting = new Map<string, AbortController>()
   /** Each session's schedule loop, while one runs. */
   private scheduleLoops = new Map<string, ChildProcess>()
 
@@ -118,19 +136,40 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   }
 
   async start(bundle: GeneratedBundle, target: TestSessionTarget): Promise<TestSessionStart> {
+    const start = new AbortController()
+    this.starting.set(target.sessionId, start)
+    try {
+      return await this.startUnlessStopped(bundle, target, start.signal)
+    } catch (err) {
+      // What a stopped start failed on is the stop's doing.
+      if (start.signal.aborted) throw new TestSessionRefusal(STOPPED_WHILE_STARTING, 409)
+      throw err
+    } finally {
+      this.starting.delete(target.sessionId)
+    }
+  }
+
+  /** `stopped` is aborted once the session is stopped; what this throws then is not read. */
+  private async startUnlessStopped(
+    bundle: GeneratedBundle,
+    target: TestSessionTarget,
+    stopped: AbortSignal,
+  ): Promise<TestSessionStart> {
     const dir = this.containerId(target.sessionId)
     // Until a handle exists, nothing will ever call stop() for this session:
     // a refused or failed start removes its own directory, or the user's code
     // and its installed dependencies stay on the host.
-    const discard = () => rm(dir, { recursive: true, force: true }).catch(() => {})
+    const discard = () => removeWorkspace(dir)
     await discard()
+    holdWorkspace(dir)
     // Only this runner and the test entry know it: the code cannot print a
     // step line or end an instance.
     const token = stepToken()
     const marker = stepMarker(token)
     try {
       await writeDevWorkspace(dir, await buildDevWorkspaceFiles(bundle, target, { token }))
-      await prepareHostWorkspace(dir, target.dependencies)
+      await prepareHostWorkspace(dir, target.dependencies, undefined, stopped)
+      stopped.throwIfAborted()
     } catch (err) {
       await discard()
       throw err
@@ -139,6 +178,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     const port = await this.claimPort()
     let child: ChildProcess
     try {
+      stopped.throwIfAborted()
       const records = new StepRecords()
       this.steps.set(target.sessionId, records)
       this.tokens.set(target.sessionId, token)
@@ -149,8 +189,12 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         records,
       )
       watchProcessGroup(child, this.processGroups)
+      if (child.pid) this.groups.set(target.sessionId, child.pid)
       // The schedules end with the worker: a crashed one frees its port.
-      child.once('exit', () => this.endScheduleLoop(target.sessionId))
+      child.once('exit', () => {
+        this.endScheduleLoop(target.sessionId)
+        if (this.groups.get(target.sessionId) === child.pid) this.groups.delete(target.sessionId)
+      })
     } catch (err) {
       claimedPorts.delete(port)
       this.steps.delete(target.sessionId)
@@ -160,19 +204,28 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     }
 
     try {
+      stopped.throwIfAborted()
       await this.waitForReady(child, port, dir)
+      stopped.throwIfAborted()
     } catch (err) {
-      await this.stop({
-        sessionId: target.sessionId,
-        containerId: dir,
-        processId: String(child.pid ?? ''),
-        port,
-      })
+      await this.tearDown({ sessionId: target.sessionId, containerId: dir })
       throw err
+    } finally {
+      claimedPorts.delete(port)
     }
 
-    claimedPorts.delete(port)
     return { processId: String(child.pid), port }
+  }
+
+  /**
+   * Refuses a session whose worker is gone (crashed, stopping, or from before
+   * a restart). Its record can still say it runs, and its port may by now be
+   * another session's: the payload would run that person's workflow.
+   */
+  private requireLive(handle: StartedTestSessionHandle): void {
+    if (!this.groups.has(handle.sessionId)) {
+      throw new TestSessionRefusal('Test session has stopped', 410)
+    }
   }
 
   async trigger(handle: StartedTestSessionHandle, payload: unknown): Promise<TestSessionResponse> {
@@ -248,11 +301,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     handle: StartedTestSessionHandle,
     fires: readonly TestScheduleFire[],
   ): Promise<void> {
-    // A session this process didn't start (one from before a restart) has
-    // no worker this process watches: its port may be someone else's.
-    if (!this.tokens.has(handle.sessionId)) {
-      throw new TestSessionRefusal('Test session has stopped', 410)
-    }
+    this.requireLive(handle)
     const dir = handle.containerId
     const generation = randomUUID()
     try {
@@ -324,18 +373,27 @@ export class NodeTestSessionRunner implements TestSessionRunner {
    * macOS path (`lsof -ti :port | xargs kill -9`) also matches the API's own
    * client connections to that port, which can take down the API itself. The
    * group covers npx and workerd, including a start that never bound a port.
+   *
+   * Only a group this runner started, never the handle's own process id: that
+   * may name a process that ended, and its number someone else's since.
    */
   async stop(handle: TestSessionHandle): Promise<void> {
-    const pid = Number(handle.processId)
-    if (Number.isInteger(pid) && pid > 0) {
-      // The group's exit tells the watcher; one that outlives this stays watched.
-      endProcessGroup(pid)
-    }
+    const start = this.starting.get(handle.sessionId)
+    start?.abort()
+    await this.tearDown(handle)
+  }
+
+  /** What a stop does, without saying one was asked for: a start that failed clears up with it. */
+  private async tearDown(handle: TestSessionHandle): Promise<void> {
     this.endScheduleLoop(handle.sessionId)
     if (handle.port) claimedPorts.delete(handle.port)
+    const group = this.groups.get(handle.sessionId)
+    // Before it is gone: nothing more is sent to its port from here on.
+    this.groups.delete(handle.sessionId)
+    if (group !== undefined) await endProcessGroup(group)
     this.steps.delete(handle.sessionId)
     this.tokens.delete(handle.sessionId)
-    await rm(handle.containerId, { recursive: true, force: true }).catch(() => {})
+    await removeWorkspace(handle.containerId)
   }
 
   /** The first port that is neither listening nor already handed out. */

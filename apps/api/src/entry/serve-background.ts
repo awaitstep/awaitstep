@@ -1,4 +1,8 @@
-import { NodeTestSessionRunner, releaseClaimedPorts } from '@awaitstep/provider-cloudflare'
+import {
+  NodeTestSessionRunner,
+  releaseClaimedPorts,
+  removeNodeTestSessionWorkspaces,
+} from '@awaitstep/provider-cloudflare'
 import { createLogger } from '../lib/logger.js'
 import { maintenanceOptionsFromEnv, startMaintenanceLoop } from '../lib/maintenance.js'
 import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
@@ -38,7 +42,11 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
   // again after a crash lands here too, once main has stopped its processes.
   // Starts sent while it was coming up reserved their sessions after this
   // process began, and wait for it: those are kept.
-  const abandoned = await abandonStaleNodeSessions(db, processStartedAt())
+  const abandoned = await abandonStaleNodeSessions(
+    db,
+    processStartedAt(),
+    removeNodeTestSessionWorkspaces,
+  )
   if (abandoned > 0) {
     logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
   }

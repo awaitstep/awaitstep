@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WorkflowIR } from '@awaitstep/ir'
 import type { StartedTestSessionHandle, TestInstanceSteps } from '@awaitstep/codegen'
@@ -175,4 +175,56 @@ describe.skipIf(process.platform === 'win32')('a self-hosted test session, live'
     expect((status.body as { status: string }).status).toBe('terminated')
     expect((await runner.terminate(handle, 'no-such-instance')).status).toBe(404)
   }, 120_000)
+
+  it('a stop while it is starting ends the worker, and the start says it was stopped', async () => {
+    const groups: number[] = []
+    let spawned = () => {}
+    const isSpawned = new Promise<void>((resolve) => (spawned = resolve))
+    const stopping = new NodeTestSessionRunner({
+      portRange: { from: 8840, to: 8869 },
+      processGroups: { started: (pid) => (groups.push(pid), spawned()), stopped: () => {} },
+    })
+    const bundle = new CloudflareWorkflowsAdapter().generate(ir, {
+      provider: 'cloudflare',
+      credentials: {},
+      options: { testSession: true },
+    })
+    const sessionId = 'live-stop-1'
+    const start = stopping
+      .start(bundle, { sessionId, workflowId: 'traced', workflowName: 'traced', ir })
+      .then(
+        () => null,
+        (err: unknown) => err,
+      )
+    await isSpawned
+    // As the API holds a session still starting: no process id, no port.
+    await stopping.stop({ sessionId, containerId: stopping.containerId(sessionId) })
+
+    expect(await start).toMatchObject({
+      status: 409,
+      message: 'Test session was stopped while starting',
+    })
+    expect(() => process.kill(-groups[0]!, 0)).toThrow()
+    await expect(access(stopping.containerId(sessionId))).rejects.toThrow()
+  }, 60_000)
+
+  it('a start that fails by itself says why, not that it was stopped', async () => {
+    const failing = new NodeTestSessionRunner({
+      portRange: { from: 8810, to: 8839 },
+      readyTimeoutMs: 1,
+    })
+    const bundle = new CloudflareWorkflowsAdapter().generate(ir, {
+      provider: 'cloudflare',
+      credentials: {},
+      options: { testSession: true },
+    })
+    await expect(
+      failing.start(bundle, {
+        sessionId: 'live-fail-1',
+        workflowId: 'traced',
+        workflowName: 'traced',
+        ir,
+      }),
+    ).rejects.toThrow('did not become ready')
+  }, 60_000)
 })
