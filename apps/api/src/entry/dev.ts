@@ -35,7 +35,7 @@ import { runReportsAt } from '../lib/run-report-address.js'
 import {
   NodeWranglerDeployer,
   NodeTestSessionRunner,
-  removeNodeTestSessionWorkspaces,
+  clearLeftNodeTestSessions,
 } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { nodeLimitFromEnv } from '../lib/node-limit.js'
@@ -302,7 +302,7 @@ async function start() {
   const abandoned = await abandonStaleNodeSessions(
     db,
     new Date(performance.timeOrigin).toISOString(),
-    removeNodeTestSessionWorkspaces,
+    clearLeftNodeTestSessions,
   )
   if (abandoned > 0) {
     logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)

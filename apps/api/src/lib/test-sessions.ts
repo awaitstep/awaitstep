@@ -463,20 +463,21 @@ export async function startTestSession(
  * is a start waiting on this process, not one left behind; writing it off
  * would fail that start.
  *
- * `removeWorkspaces` clears what those sessions left on disk, their variables
- * and secrets included.
+ * `clearLeft` ends the workers still running from a run that was killed, told
+ * by their command and not by these ids, and clears what the sessions left on
+ * disk, their variables and secrets included.
  */
 export async function abandonStaleNodeSessions(
   db: DatabaseAdapter,
   reservedBefore?: string,
-  removeWorkspaces?: (sessionIds: string[]) => Promise<void>,
+  clearLeft?: (sessionIds: string[]) => Promise<void>,
 ): Promise<number> {
   const abandoned = await db.markTestSessionRuntimeAbandoned(
     'node',
     'Stopped because the API restarted',
     reservedBefore,
   )
-  await removeWorkspaces?.(abandoned.map((session) => session.id))
+  await clearLeft?.(abandoned.map((session) => session.id))
   return abandoned.length
 }
 

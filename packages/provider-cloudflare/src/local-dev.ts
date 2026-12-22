@@ -1,11 +1,11 @@
 import { writeFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { exec, spawn, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createConnection } from 'node:net'
 import type { GeneratedBundle, LocalDevOptions, ProcessLogEntry } from '@awaitstep/codegen'
 import { buildDevWorkspaceFiles, prepareHostWorkspace, writeDevWorkspace } from './dev-workspace.js'
+import { LOCAL_DEV_DIR, endLeftoverGroups, workspaceArgs } from './leftover-groups.js'
 import { wranglerCommand, wranglerEnv } from './wrangler-exec.js'
 import {
   endProcessGroup,
@@ -30,7 +30,6 @@ function enqueue<T>(work: () => Promise<T>): Promise<T> {
   queue = result.catch(() => {})
   return result
 }
-const LOCAL_DEV_DIR = join(tmpdir(), 'awaitstep-local-dev')
 const LOG_FILE = join(LOCAL_DEV_DIR, 'output.log')
 const MAX_LOG_LINES = 500
 
@@ -109,6 +108,7 @@ async function startUnlessStopped(
   stopped: AbortSignal,
 ): Promise<{ port: number; url: string; pid: number }> {
   await ending
+  await endLeftoverGroups()
   stopped.throwIfAborted()
 
   // Wipe and recreate fixed deploy dir
@@ -128,7 +128,15 @@ async function startUnlessStopped(
   const wrangler = wranglerCommand()
   const child = spawn(
     wrangler.command,
-    [...wrangler.args, 'dev', '--port', String(LOCAL_DEV_PORT), '--ip', '127.0.0.1'],
+    [
+      ...wrangler.args,
+      'dev',
+      '--port',
+      String(LOCAL_DEV_PORT),
+      '--ip',
+      '127.0.0.1',
+      ...workspaceArgs(LOCAL_DEV_DIR),
+    ],
     {
       cwd: LOCAL_DEV_DIR,
       stdio: ['ignore', 'pipe', 'pipe'],
