@@ -1,3 +1,4 @@
+import { Folder, FolderOpen } from 'lucide-react'
 import { dirname, type TreeNode } from '../../../lib/ide/file-tree'
 import { CreateRow } from '../../ide/file-explorer-create'
 import { RenameRow } from '../../ide/file-explorer-rename'
@@ -79,6 +80,7 @@ export function ExplorerNode({
     )
   }
   const open = state.isOpen(node.path)
+  const FolderIcon = open ? FolderOpen : Folder
   const readOnly = node.children.every(
     (child) => child.kind === 'file' && (index.files.get(child.path)?.readOnly ?? false),
   )
@@ -88,7 +90,10 @@ export function ExplorerNode({
         label={node.name}
         depth={depth}
         open={open}
-        muted={readOnly}
+        icon={
+          <FolderIcon className="size-3.5 shrink-0 text-muted-foreground/80" aria-hidden="true" />
+        }
+        note={readOnly ? 'Published' : undefined}
         title={readOnly ? 'Published: read-only' : undefined}
         menu={folderMenu(node.path, readOnly, ctx)}
         onClick={() => state.toggle(node.path)}

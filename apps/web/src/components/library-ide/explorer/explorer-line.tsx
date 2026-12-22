@@ -24,6 +24,8 @@ interface RowProps {
   active?: boolean
   dirty?: boolean
   muted?: boolean
+  /** A word at the row's end: "Published". */
+  note?: string
   title?: string
   icon?: React.ReactNode
   menu?: RowMenuItem[]
@@ -38,6 +40,7 @@ export function ExplorerLine({
   active,
   dirty,
   muted,
+  note,
   title,
   icon,
   menu,
@@ -47,10 +50,10 @@ export function ExplorerLine({
   return (
     <div
       className={cn(
-        'group flex h-7 items-center gap-1 pr-1 text-xs',
-        active ? 'bg-accent text-foreground' : 'text-foreground/80 hover:bg-muted/60',
+        'group mx-2 flex h-8 items-center gap-1 rounded-md pr-1 text-xs transition-colors',
+        active ? 'bg-muted text-foreground' : 'text-foreground hover:bg-muted/40',
       )}
-      style={{ paddingLeft: `${8 + depth * 12}px` }}
+      style={{ paddingLeft: `${depth * 12}px` }}
     >
       <button
         type="button"
@@ -58,16 +61,19 @@ export function ExplorerLine({
         title={title}
         aria-expanded={folder ? open : undefined}
         aria-current={active ? 'true' : undefined}
-        className={cn('flex min-w-0 flex-1 items-center gap-1.5 text-left', muted && 'opacity-70')}
+        className={cn(
+          'flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
+          muted && !active && 'text-muted-foreground',
+        )}
       >
         {folder ? (
           open ? (
-            <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
+            <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
           ) : (
-            <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+            <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
           )
         ) : (
-          <span className="w-3.5 shrink-0" />
+          <span className="w-3 shrink-0" />
         )}
         {icon}
         <span className="truncate">{label}</span>
@@ -77,6 +83,7 @@ export function ExplorerLine({
             className="ml-1 size-1.5 shrink-0 rounded-full bg-status-warning"
           />
         )}
+        {note && <span className="ml-auto pr-1 text-2xs text-muted-foreground">{note}</span>}
       </button>
       {menu && menu.length > 0 && (
         <DropdownMenu>

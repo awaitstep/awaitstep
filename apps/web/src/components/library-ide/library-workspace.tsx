@@ -14,6 +14,7 @@ import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { QuickOpenDialog } from '../ide/quick-open-dialog'
 import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
+import { ExplorerStrip } from './explorer/explorer-strip'
 import { LibraryDetails } from './details/library-details'
 import { LibraryDock } from './library-dock'
 import { LibraryEditor } from './library-editor'
@@ -195,7 +196,7 @@ export function LibraryWorkspaceView({
         onPublish={handlePublishOpen}
       />
       <div className="flex min-h-0 flex-1">
-        {layout.explorerOpen && (
+        {layout.explorerOpen ? (
           <div className="w-64 shrink-0 border-r border-border">
             <LibraryExplorer
               index={index}
@@ -213,6 +214,8 @@ export function LibraryWorkspaceView({
               onDeleteFile={(path) => setDialog({ kind: 'delete-file', path })}
             />
           </div>
+        ) : (
+          <ExplorerStrip />
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1">
@@ -234,7 +237,6 @@ export function LibraryWorkspaceView({
               <LibraryDock live={live} saved={saved} dirty={dirty} />
             </div>
           )}
-          <LibraryStatusBar problems={[...live, ...saved]} />
         </div>
         {layout.previewOpen && (
           <aside className="w-80 shrink-0 border-l border-border">
@@ -248,6 +250,7 @@ export function LibraryWorkspaceView({
           </aside>
         )}
       </div>
+      <LibraryStatusBar problems={[...live, ...saved]} isReadOnly={ws.isReadOnly} />
       <QuickOpenDialog files={files} />
       <LibraryGuards ws={ws} />
       {dialog && (
