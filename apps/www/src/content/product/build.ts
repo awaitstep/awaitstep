@@ -17,12 +17,12 @@ export const BUILD: ProductPageCopy = {
         key: 'canvas',
         title: 'Design it',
         alt: 'The AwaitStep canvas: an abandoned-cart workflow that reads the cart, waits two hours for a purchase event, and either records the purchase or sends a reminder email.',
-        caption: 'A workflow on the canvas, with the node list on the left.',
+        caption: 'A workflow on the canvas, with the Add step list open.',
       },
       {
         key: 'canvasNode',
         title: 'Set it up',
-        alt: 'A Wait for Event node open in the side panel: its event type, a two hour timeout and the step each outcome goes to.',
+        alt: 'A Wait for Event node with its settings open beside it: the event type and a two hour timeout.',
         caption: 'Every setting sits next to its node.',
       },
       {
@@ -136,7 +136,7 @@ export const BUILD: ProductPageCopy = {
       id: 'library',
       name: 'Library',
       claim: 'Reuse your own nodes and scripts.',
-      body: 'Publish modules and custom nodes to your Library as versions. Published nodes show up in the Add node list next to the built-ins, and the Marketplace opens right over the canvas.',
+      body: 'Publish modules and custom nodes to your Library as versions. Published nodes show up in the Add step list next to the built-ins, and the Marketplace opens right over the canvas.',
       shot: {
         key: 'library',
         title: 'Scripts and nodes',
