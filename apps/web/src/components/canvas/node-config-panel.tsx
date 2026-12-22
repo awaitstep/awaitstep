@@ -28,7 +28,7 @@ function closeSettings() {
 }
 
 /**
- * The same settings as Code opens them from a node's details (in a sheet):
+ * The same settings as Code opens them from a step's file or details, in the same card:
  * no Delete — Code's Remove reconnects the steps — and a step's code left to
  * its file. Changes go through `writer`, which records them as pending edits.
  */

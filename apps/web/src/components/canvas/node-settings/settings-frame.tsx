@@ -9,6 +9,10 @@ import {
 } from '../../ui/segmented-tabs'
 import { cn } from '../../../lib/utils'
 
+/** The floating card a node's settings open in, on the canvas and in Code. */
+export const SETTINGS_CARD_CLASS =
+  'max-h-[min(624px,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-2rem)] overflow-visible rounded-xl shadow-2xl'
+
 export interface FrameTab {
   id: string
   label: string

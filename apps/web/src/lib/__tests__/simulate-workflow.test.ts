@@ -185,4 +185,26 @@ describe('simulateWorkflow', () => {
     const result = simulateWorkflow([node], [])
     expect(result.paths[0]!.steps[0]!.status).toBe(status)
   })
+
+  it('follows both ways out of a wait: the event came, and it timed out', () => {
+    const nodes = [
+      makeNode('w', 'wait_for_event', 'Wait', { eventType: 'paid', timeout: '3 days' }),
+      makeStepNode('ship', 'Ship'),
+      makeStepNode('remind', 'Remind'),
+      makeStepNode('end', 'End'),
+    ]
+    const edges = [
+      makeEdge('w', 'remind', 'onTimeout'),
+      makeEdge('w', 'ship', 'onEvent'),
+      makeEdge('ship', 'end'),
+      makeEdge('remind', 'end'),
+    ]
+    const result = simulateWorkflow(nodes, edges)
+    expect(result.paths.map((p) => p.label)).toEqual([
+      'Wait → [onEvent] → Ship → End',
+      'Wait → [onTimeout] → Remind → End',
+    ])
+    expect(result.paths.map((p) => p.steps[0]!.status)).toEqual(['event-received', 'timed-out'])
+    expect(result.issues).toEqual([])
+  })
 })

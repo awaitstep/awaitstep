@@ -1,9 +1,13 @@
 import { memo } from 'react'
-import { EDGE_HIGHLIGHT_COLOR } from '../../lib/canvas/edge-flow'
+import { pointOnBezier } from '../../lib/canvas/edge-point'
+import { EDGE_HIGHLIGHT_COLOR, EDGE_HIGHLIGHT_WIDTH, EDGE_WIDTH } from '../../lib/canvas/edge-flow'
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react'
+import { EdgeInsert, useEdgeInsertable } from './edge-insert'
 
 export const LabeledEdge = memo(function LabeledEdge({
   id,
+  source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -24,14 +28,18 @@ export const LabeledEdge = memo(function LabeledEdge({
     targetPosition,
   })
 
+  // Clear of the label, which sits halfway.
+  const insertAt = pointOnBezier(edgePath, label ? 0.82 : 0.5)
+  const insertable = useEdgeInsertable()
+
   const hovered = data?.hovered === true
   const highlighted = data?.selected === true || hovered
   const containerColor = typeof data?.containerColor === 'string' ? data.containerColor : undefined
 
   const edgeStyle = highlighted
-    ? { ...style, stroke: EDGE_HIGHLIGHT_COLOR, strokeWidth: 2.5 }
+    ? { ...style, stroke: EDGE_HIGHLIGHT_COLOR, strokeWidth: EDGE_HIGHLIGHT_WIDTH }
     : containerColor
-      ? { ...style, stroke: containerColor, strokeWidth: 1.5 }
+      ? { ...style, stroke: containerColor, strokeWidth: EDGE_WIDTH }
       : style
 
   const labelColor = highlighted ? EDGE_HIGHLIGHT_COLOR : (containerColor ?? undefined)
@@ -39,6 +47,11 @@ export const LabeledEdge = memo(function LabeledEdge({
   return (
     <>
       <BaseEdge id={id} path={edgePath} style={edgeStyle} markerEnd={markerEnd} />
+      {insertable && insertAt && (
+        <EdgeLabelRenderer>
+          <EdgeInsert edgeId={id} source={source} target={target} x={insertAt.x} y={insertAt.y} />
+        </EdgeLabelRenderer>
+      )}
       {label && (
         <EdgeLabelRenderer>
           <div

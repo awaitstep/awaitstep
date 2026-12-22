@@ -45,7 +45,8 @@ import {
   type ExitSide,
   type NodeSide,
 } from '../lib/canvas/node-sides'
-import { placeBeside } from '../lib/canvas/place-beside'
+import { placeBeside, snapped } from '../lib/canvas/place-beside'
+import { roomOnEdge } from '../lib/canvas/insert-on-edge'
 import { isTriggerNodeId } from '../lib/trigger/trigger-view'
 import { copyToClipboard } from '../lib/utils'
 
@@ -239,9 +240,13 @@ interface WorkflowState {
   onConnect: (connection: Connection) => void
 
   addNode: (type: NodeType, position: { x: number; y: number }, registry?: NodeRegistry) => void
+  /**
+   * Puts a node on an edge. Without a position (a line's +) it goes right
+   * after the edge's source, selected, and the nodes after it move to make room.
+   */
   insertNodeOnEdge: (
     type: NodeType,
-    position: { x: number; y: number },
+    position: { x: number; y: number } | null,
     edgeId: string,
     registry?: NodeRegistry,
   ) => void
@@ -284,7 +289,6 @@ interface WorkflowState {
   upsertRuntimeResource: (resource: ResourceDeclaration) => void
   /** Remove a binding declared with the workflow (not one the profile file or step code holds). */
   removeRuntimeResource: (name: string, kind: string) => void
-  setDeployConfig: (config: DeployConfig) => void
   runValidation: (nodeRegistry?: NodeRegistry) => PublishValidationResult
   clearValidation: () => void
   runSimulation: () => SimulationResult
@@ -755,8 +759,9 @@ export const useWorkflowStore = create<WorkflowState>()(
         return irNode.id
       },
 
-      addNode: (type, position, registry) => {
+      addNode: (type, at, registry) => {
         if (get().readOnly) return
+        const position = snapped(at)
         const irNode = createDefaultNode(
           type,
           position,
@@ -772,11 +777,14 @@ export const useWorkflowStore = create<WorkflowState>()(
         set({ nodes: [...get().nodes, flowNode], isDirty: true })
       },
 
-      insertNodeOnEdge: (type, position, edgeId, registry) => {
+      insertNodeOnEdge: (type, dropped, edgeId, registry) => {
         if (get().readOnly) return
         const { edges, nodes } = get()
         const edge = edges.find((e) => e.id === edgeId)
         if (!edge) return
+        const room = dropped ? null : roomOnEdge(nodes, edges, edge)
+        const position = dropped ? snapped(dropped) : room?.position
+        if (!position) return
 
         const irNode = createDefaultNode(
           type,
@@ -818,7 +826,23 @@ export const useWorkflowStore = create<WorkflowState>()(
           return moved === n.data.irNode ? n : { ...n, data: { ...n.data, irNode: moved } }
         })
 
-        set({ nodes: [...withArm, flowNode], edges: newEdges, isDirty: true })
+        if (!room) {
+          set({ nodes: [...withArm, flowNode], edges: newEdges, isDirty: true })
+          return
+        }
+        const { ids, dx, dy } = room.shift
+        const moved = withArm.map((n) => {
+          const kept = n.selected ? { ...n, selected: false } : n
+          if (!ids.has(n.id)) return kept
+          return { ...kept, position: { x: n.position.x + dx, y: n.position.y + dy } }
+        })
+        set({
+          nodes: [...moved, { ...flowNode, selected: true }],
+          edges: newEdges,
+          selectedNodeId: irNode.id,
+          selectedEdgeId: null,
+          isDirty: true,
+        })
       },
 
       updateNodeData: (nodeId, data) => {
@@ -992,7 +1016,8 @@ export const useWorkflowStore = create<WorkflowState>()(
           const cy =
             parsed.nodes.reduce((s, n, i) => s + (n.position ?? fallbackPosition(i)).y, 0) /
             parsed.nodes.length
-          offset = { x: centerPosition.x - cx, y: centerPosition.y - cy }
+          // The move is snapped, not each node: they keep their places among themselves.
+          offset = snapped({ x: centerPosition.x - cx, y: centerPosition.y - cy })
         } else {
           const count = besidePastes?.text === raw ? besidePastes.count + 1 : 1
           besidePastes = { text: raw, count }
@@ -1071,10 +1096,6 @@ export const useWorkflowStore = create<WorkflowState>()(
           ...(next.length === 0 && { runtimeProvider: null }),
           isDirty: true,
         })
-      },
-
-      setDeployConfig: (config) => {
-        set({ deployConfig: config, isDirty: true })
       },
 
       setTrigger: (trigger) => {

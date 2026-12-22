@@ -1,18 +1,22 @@
 import { useMemo } from 'react'
 import { DOCKED_LAYER_ATTRIBUTE, OWN_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { usePhoneLayout } from '../../hooks/use-phone-layout'
-import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
+import { coversSettings, useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { BottomSheet } from '../ui/bottom-sheet'
 import { Popover, PopoverAnchor, PopoverArrow, PopoverContent } from '../ui/popover'
+import { cn } from '../../lib/utils'
+import { SETTINGS_CARD_CLASS } from './node-settings/settings-frame'
 import { NodeConfigPanel } from './node-config-panel'
 import {
   canvasElement,
   focusNodeSettingsButton,
-  nodeElement,
+  nodeSettingsRect,
   onCanvas,
 } from '../../lib/canvas/node-settings-anchor'
 import { editorPopupOpen } from '../../lib/monaco/editor-popup'
+
+const SETTINGS_PADDING = { top: 12, right: 12, bottom: 76, left: 12 }
 
 /** Off screen: a node the canvas is not drawing hides its settings rather than float at 0,0. */
 const DETACHED = new DOMRect(-10000, -10000, 0, 0)
@@ -25,16 +29,16 @@ const DETACHED = new DOMRect(-10000, -10000, 0, 0)
 export function CanvasNodeSettings() {
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId)
   const inspectorOpen = useCanvasLayoutStore((s) => s.inspectorOpen)
-  const codePreviewOpen = useCanvasLayoutStore((s) => s.codePreviewOpen)
+  const covered = useCanvasLayoutStore(coversSettings)
   const phone = usePhoneLayout()
-  // The preview takes the screen's side; the settings wait behind it.
-  const open = !!selectedNodeId && inspectorOpen && !codePreviewOpen
+  // A wide card takes the screen's side; the settings wait behind it.
+  const open = !!selectedNodeId && inspectorOpen && !covered
 
   const anchor = useMemo(
     () => ({
       current: {
         getBoundingClientRect: () =>
-          (selectedNodeId && nodeElement(selectedNodeId)?.getBoundingClientRect()) || DETACHED,
+          (selectedNodeId && nodeSettingsRect(selectedNodeId)) || DETACHED,
       },
     }),
     [selectedNodeId],
@@ -50,8 +54,8 @@ export function CanvasNodeSettings() {
   }
 
   // A press on the canvas is the canvas's to judge: a pan keeps the settings
-  // open, a click on a node toggles or moves them, a click on the empty pane
-  // deselects (which closes them) unless the node can't be left yet.
+  // open, a click on another node or the empty pane changes the selection
+  // (which closes them) unless the node can't be left yet.
   function handleInteractOutside(event: Event) {
     if (onCanvas(event.target)) event.preventDefault()
   }
@@ -108,7 +112,8 @@ export function CanvasNodeSettings() {
         align="start"
         sideOffset={12}
         collisionBoundary={boundary}
-        collisionPadding={12}
+        // Clear of Test workflow along the bottom.
+        collisionPadding={SETTINGS_PADDING}
         // The node moves with every pan and zoom, which no resize or scroll reports.
         updatePositionStrategy="always"
         hideWhenDetached
@@ -122,7 +127,7 @@ export function CanvasNodeSettings() {
         onKeyDown={handleKeyDown}
         onInteractOutside={handleInteractOutside}
         // `nokey`: React Flow ignores keys pressed here, so Backspace never deletes the node.
-        className="nokey max-h-[min(624px,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-2rem)] overflow-visible rounded-xl shadow-2xl"
+        className={cn('nokey', SETTINGS_CARD_CLASS)}
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl">
           <NodeConfigPanel />

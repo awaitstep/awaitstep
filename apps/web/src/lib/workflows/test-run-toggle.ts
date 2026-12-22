@@ -23,15 +23,14 @@ export function testRunIsLive(status: TestSession['status'] | null, starting: bo
 }
 
 /**
- * The test run button both editing surfaces float in their action bar. With no live
+ * The Test workflow button: floating on the canvas, in the top bar in Code. With no live
  * session it starts one; with one it shows or hides its panel.
  */
 export function testRunToggle(input: TestRunToggleInput): TopBarToggle {
   const live = testRunIsLive(input.status, input.starting)
   if (input.blockedReason) {
     return {
-      id: 'test-run',
-      label: 'Start test run',
+      label: 'Test workflow',
       icon: Play,
       pressed: false,
       disabled: true,
@@ -40,12 +39,13 @@ export function testRunToggle(input: TestRunToggleInput): TopBarToggle {
     }
   }
   return {
-    id: 'test-run',
-    label: live ? 'Test run' : 'Start test run',
+    label: live ? (input.open ? 'Hide test' : 'Show test') : 'Test workflow',
     icon: Play,
     // A panel left open on a finished session is not this button's state: pressing starts a run.
     pressed: live && input.open,
-    title: live ? `${input.open ? 'Hide' : 'Show'} test run` : 'Start test run',
+    title: live
+      ? `${input.open ? 'Hide' : 'Show'} the test`
+      : 'Run what is saved, without deploying',
     onClick: live ? input.onToggle : input.onStart,
   }
 }

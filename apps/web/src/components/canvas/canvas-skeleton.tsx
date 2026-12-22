@@ -55,12 +55,7 @@ function TopBarSkeleton() {
       </div>
       <Bone className="h-8 w-36 rounded-md" />
       <div className="flex items-center justify-end gap-1.5">
-        <Bone className="h-8 w-8 rounded-md bg-muted/25" />
-        <Bone className="h-8 w-8 rounded-md bg-muted/25" />
-        <Bone className="h-8 w-8 rounded-md bg-muted/25" />
-        <div className="h-5 w-px bg-muted/70" />
         <Bone className="h-8 w-16 rounded-md" />
-        <Bone className="h-8 w-8 rounded-md" />
         <Bone className="h-8 w-[5.5rem] rounded-md bg-primary-ink/20" />
       </div>
     </header>
@@ -107,7 +102,7 @@ export function CanvasSkeleton() {
                   x2={ghost.x}
                   y2={LINK_Y}
                   stroke="var(--border)"
-                  strokeWidth={1.5}
+                  strokeWidth={2}
                 />
               ))}
             </svg>
@@ -116,10 +111,11 @@ export function CanvasSkeleton() {
             ))}
           </div>
 
-          {/* The + palette button, then React Flow's controls and minimap. */}
-          <Bone className="absolute left-4 top-4 h-9 w-9 rounded-lg" />
-          <Bone className="absolute bottom-4 left-4 h-[92px] w-7 rounded-lg bg-muted/25" />
-          <Bone className="absolute bottom-4 right-4 h-[120px] w-[200px] rounded-lg bg-muted/20" />
+          {/* The tool bar, the view controls, Test workflow and the actions. */}
+          <Bone className="absolute right-4 top-4 h-[145px] w-[68px] rounded-[10px] bg-muted/25" />
+          <Bone className="absolute bottom-4 left-4 h-9 w-[248px] rounded-[10px] bg-muted/25" />
+          <Bone className="absolute bottom-4 left-1/2 h-9 w-[136px] -translate-x-1/2 rounded-[10px] bg-muted/25" />
+          <Bone className="absolute bottom-4 right-4 h-9 w-[138px] rounded-[10px] bg-muted/25" />
         </div>
       </div>
     </div>

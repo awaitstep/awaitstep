@@ -176,6 +176,25 @@ describe('sides through other edits', () => {
     expect(second).not.toHaveProperty('sourceHandle')
   })
 
+  it('makes room after a node added with a line’s +, as one undoable change', () => {
+    seed(
+      [irNode('a', { x: 0, y: 0 }), irNode('b', { x: 0, y: 160 })],
+      [{ id: 'e1', source: 'a', target: 'b' }],
+    )
+    state().insertNodeOnEdge('step', null, 'e1', undefined as never)
+    const added = state().selectedNodeId!
+    expect(edgesOf()).toEqual([
+      { source: 'a', target: added, label: undefined },
+      { source: added, target: 'b', label: undefined },
+    ])
+    expect(state().nodes.find((n) => n.id === 'b')!.position).toEqual({ x: 0, y: 320 })
+    useWorkflowStore.temporal.getState().undo()
+    expect(state().nodes.map((n) => [n.id, n.position.y])).toEqual([
+      ['a', 0],
+      ['b', 160],
+    ])
+  })
+
   it('carries the sides onto a duplicate', () => {
     seed([irNode('a', { x: 0, y: 0 }), irNode('b', { x: 0, y: 160 })], [
       { id: 'e1', source: 'a', target: 'b', sourceHandle: 'out-right', targetHandle: 'in-top' },

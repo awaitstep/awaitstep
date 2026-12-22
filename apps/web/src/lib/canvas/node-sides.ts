@@ -84,6 +84,19 @@ export function usedSides(
   return used
 }
 
+/**
+ * The side the last step of a path offers its next one on, the way the path
+ * runs. Null for a step something already follows.
+ */
+export function endSideOf(
+  nodeId: string,
+  edges: readonly { source: string }[],
+  used: ReadonlySet<NodeSide>,
+): ExitSide | null {
+  if (edges.some((e) => e.source === nodeId)) return null
+  return used.has('left') && !used.has('top') ? 'right' : 'bottom'
+}
+
 const EXIT_OF_HANDLE: Record<string, ExitSide> = {
   [HANDLE_ID.bottom]: 'bottom',
   [HANDLE_ID.right]: 'right',

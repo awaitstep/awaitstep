@@ -17,3 +17,8 @@ export function canLeaveSelectedNode(nextId: string | null): boolean {
   actionToast.error('Fix this step before leaving it', { description: errors[0] })
   return false
 }
+
+/** Selecting a line leaves the selected node, so it asks as any other click away does. */
+export function selectEdgeIfAllowed(edgeId: string): void {
+  if (canLeaveSelectedNode(null)) useWorkflowStore.getState().selectEdge(edgeId)
+}

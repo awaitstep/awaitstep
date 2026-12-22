@@ -1,7 +1,7 @@
 import { saveWarningOf, useSaveWarningsStore } from '../../lib/save-warnings'
-import { useNodeId } from '@xyflow/react'
+import { useNodeId, useStore } from '@xyflow/react'
 import { useCallback, type ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Check, Clock, Loader2, Pause, X, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { getNodeVisuals } from '../../lib/node-icon-map'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
@@ -10,6 +10,9 @@ import { useShallow } from 'zustand/react/shallow'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { NodeHandles } from './node-handles'
 import { NodeSettingsButton } from './node-settings-button'
+import { NodeToolbar } from './node-toolbar'
+import { CompactNode } from './compact-node'
+import { useCanvasDensity } from './canvas-density'
 
 interface NodeBaseProps {
   label: string
@@ -73,6 +76,15 @@ const STATUS_CHIP: Partial<Record<StepStatus, { text: string; className: string 
   timed_out: { text: 'Timed out', className: 'bg-status-warning/15 text-status-warning' },
 }
 
+/** The same result in the compact view, which has room for a mark but not a word. */
+const STATUS_MARK: Partial<Record<StepStatus, LucideIcon>> = {
+  running: Loader2,
+  paused: Pause,
+  complete: Check,
+  errored: X,
+  timed_out: Clock,
+}
+
 /** A canvas node (board 31a): kind rail, icon tile, name over kind, one config line. */
 export function NodeBase({
   label,
@@ -93,6 +105,7 @@ export function NodeBase({
     nodeId && Object.hasOwn(nodeStatuses, nodeId) ? nodeStatuses[nodeId] : undefined
   const runStatus = overlayActive ? stepStatus : undefined
   const statusChip = runStatus ? STATUS_CHIP[runStatus] : undefined
+  const StatusMark = runStatus ? STATUS_MARK[runStatus] : undefined
   const validationIssue = useNodeIssue(nodeId)
   // What the last save warned of (a call it cannot reach): under the canvas's own check.
   const shown = useWorkflowStore(
@@ -111,6 +124,70 @@ export function NodeBase({
       : warning
         ? { className: 'bg-status-warning', title: 'Unknown node type' }
         : null
+
+  const editable = useStore((s) => s.nodesConnectable)
+  const density = useCanvasDensity()
+  const toolbar = nodeId && editable && !overlayActive && (
+    <NodeToolbar nodeId={nodeId} selected={selected} compact={density === 'compact'} />
+  )
+
+  if (density === 'compact' && nodeId) {
+    return (
+      <CompactNode
+        nodeId={nodeId}
+        label={label}
+        detail={children}
+        icon={visuals.paletteIcon}
+        accent={visuals.accent}
+        frame={cn(
+          runStatus && !selected && STATUS_BORDER[runStatus],
+          selected && 'border-primary-ink ring-[3px] ring-primary-ink/20',
+          !overlayActive && issue?.severity === 'error' && 'border-status-error/70',
+        )}
+        badge={
+          statusChip && StatusMark ? (
+            <span
+              role="img"
+              aria-label={statusChip.text}
+              title={statusChip.text}
+              className="absolute -right-2 -top-2 rounded-full border-2 border-background bg-background"
+            >
+              <span
+                className={cn(
+                  'flex size-[18px] items-center justify-center rounded-full',
+                  statusChip.className,
+                )}
+              >
+                <StatusMark
+                  aria-hidden
+                  strokeWidth={3}
+                  className={cn('size-2.5', runStatus === 'running' && 'animate-spin')}
+                />
+              </span>
+            </span>
+          ) : (
+            badge && (
+              <span
+                className={cn(
+                  'absolute -right-1 -top-1 size-2.5 rounded-full border border-card',
+                  badge.className,
+                )}
+                title={badge.title}
+              />
+            )
+          )
+        }
+      >
+        {toolbar ||
+          (selected && !overlayActive && (
+            <span className="absolute bottom-full right-0 pb-1">
+              <NodeSettingsButton />
+            </span>
+          ))}
+        <NodeHandles nodeId={nodeId} nodeName={label} selected={selected} />
+      </CompactNode>
+    )
+  }
 
   return (
     <div
@@ -152,7 +229,7 @@ export function NodeBase({
           </span>
           <span className="truncate text-2xs leading-tight text-muted-foreground">{kindLine}</span>
         </div>
-        {selected && nodeId && !overlayActive && <NodeSettingsButton />}
+        {selected && nodeId && !overlayActive && !editable && <NodeSettingsButton />}
         {statusChip ? (
           <span
             className={cn(
@@ -178,6 +255,7 @@ export function NodeBase({
         </div>
       )}
 
+      {toolbar}
       {nodeId && <NodeHandles nodeId={nodeId} nodeName={label} selected={selected} />}
     </div>
   )
