@@ -47,7 +47,9 @@ vi.mock('../template-picker', () => ({ TemplatePicker: () => null }))
 vi.mock('../simulation-panel', () => ({ SimulationPanel: () => null }))
 vi.mock('../validation-panel', () => ({ ValidationPanel: () => null }))
 vi.mock('../bindings-panel', () => ({ BindingsPanel: () => null }))
-vi.mock('../canvas-side-panels', () => ({ CanvasSidePanels: () => null }))
+vi.mock('../canvas-node-settings', () => ({ CanvasNodeSettings: () => null }))
+vi.mock('../variables-panel', () => ({ VariablesPanel: () => null }))
+vi.mock('../code-preview-panel', () => ({ CodePreviewPanel: () => null }))
 vi.mock('../editor-toolbar', () => ({
   EditorToolbar: (props: EditorToolbarProps) => (
     <div>

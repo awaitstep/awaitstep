@@ -1,9 +1,36 @@
 import { useCallback, useState } from 'react'
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, X } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
-import { useWorkflowStore } from '../../stores/workflow-store'
-import type { SimulationPath } from '../../lib/simulate-workflow'
+import { useNodeRegistry } from '../../contexts/node-registry-context'
+import type { SimulationPath, SimulationStep } from '../../lib/simulate-workflow'
 import { cn } from '../../lib/utils'
+import { useWorkflowStore } from '../../stores/workflow-store'
+import { Button } from '../ui/button'
+import { BESIDE_CHECK_CARD, CheckCard, CheckIssueRow } from './check-card'
+
+/** Marks a step on the canvas and moves to it, without opening its settings. */
+function useHighlightNode() {
+  const { fitView } = useReactFlow()
+
+  return useCallback(
+    (nodeId: string) => {
+      // Set in the store directly: React Flow's setNodes would count as an edit.
+      const store = useWorkflowStore.getState()
+      const updated = store.nodes.map((n) => {
+        const shouldSelect = n.id === nodeId
+        return n.selected === shouldSelect ? n : { ...n, selected: shouldSelect }
+      })
+      useWorkflowStore.setState({ nodes: updated })
+
+      void fitView({ nodes: [{ id: nodeId }], duration: 200, ...BESIDE_CHECK_CARD })
+    },
+    [fitView],
+  )
+}
+
+function countOf(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
+}
 
 const NODE_TYPE_LABELS: Record<string, string> = {
   step: 'Step',
@@ -20,99 +47,98 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   wait_for_event: 'Event',
 }
 
-/**
- * Highlights a single node on the canvas without opening the config panel.
- * Only touches the previously-selected and newly-selected nodes (O(1) mutations
- * instead of O(n) map) by tracking the last-highlighted ID.
- */
-function useHighlightNode() {
-  const { fitView } = useReactFlow()
-
-  return useCallback(
-    (nodeId: string) => {
-      // Update node selection directly in the store without triggering isDirty.
-      // We bypass React Flow's setNodes to avoid 'replace' change events.
-      const store = useWorkflowStore.getState()
-      const updated = store.nodes.map((n) => {
-        const shouldSelect = n.id === nodeId
-        return n.selected === shouldSelect ? n : { ...n, selected: shouldSelect }
-      })
-      useWorkflowStore.setState({ nodes: updated })
-
-      fitView({ nodes: [{ id: nodeId }], duration: 0, padding: 0.5 })
-    },
-    [fitView],
-  )
-}
-
-const STATUS_COLORS: Record<string, string> = {
+const STATUS_COLORS: Record<SimulationStep['status'], string> = {
   executed: 'text-status-success',
   'skipped-instant': 'text-status-warning',
   'event-received': 'text-status-info',
+  'timed-out': 'text-status-warning',
+}
+
+function StepRow({
+  step,
+  onHighlight,
+}: {
+  step: SimulationStep
+  onHighlight: (id: string) => void
+}) {
+  const { registry } = useNodeRegistry()
+  const typeLabel = Object.hasOwn(NODE_TYPE_LABELS, step.nodeType)
+    ? NODE_TYPE_LABELS[step.nodeType]
+    : (registry.get(step.nodeType)?.name ?? step.nodeType)
+
+  function handleClick() {
+    onHighlight(step.nodeId)
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      onClick={handleClick}
+      title={step.detail}
+      className="h-auto w-full justify-start gap-2 py-1 pl-5 pr-2 text-left text-xs font-normal text-foreground hover:bg-muted"
+    >
+      <span className="w-5 shrink-0 text-right tabular-nums text-muted-foreground">
+        {step.index + 1}
+      </span>
+      <span className="max-w-[40%] shrink-0 truncate text-foreground">{step.nodeName}</span>
+      <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-2xs text-muted-foreground">
+        {typeLabel}
+      </span>
+      <span className={cn('min-w-0 truncate', STATUS_COLORS[step.status])}>{step.detail}</span>
+    </Button>
+  )
 }
 
 function PathSection({
   path,
+  only,
   onHighlight,
 }: {
   path: SimulationPath
+  /** The one path there is: open from the start. */
+  only: boolean
   onHighlight: (id: string) => void
 }) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(only)
+  const Chevron = expanded ? ChevronDown : ChevronRight
+
+  function handleToggle() {
+    setExpanded((open) => !open)
+  }
 
   return (
-    <div className="border-b border-border/50 last:border-b-0">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-muted/50"
+    <div className="border-b border-border/60 py-0.5 last:border-b-0">
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={handleToggle}
+        aria-expanded={expanded}
+        title={path.label}
+        className="h-auto w-full justify-start gap-2 px-2 py-1.5 text-left text-xs font-normal text-foreground hover:bg-muted [&_svg]:size-3"
       >
-        {expanded ? (
-          <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground/60" />
-        ) : (
-          <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
-        )}
-        <span className="min-w-0 flex-1 truncate text-foreground/70">{path.label}</span>
-        {path.completed ? (
-          <span className="shrink-0 rounded bg-status-success/10 px-1.5 py-0.5 text-xs font-medium text-status-success">
-            complete
-          </span>
-        ) : (
-          <span className="shrink-0 rounded bg-status-error/10 px-1.5 py-0.5 text-xs font-medium text-status-error">
-            incomplete
-          </span>
-        )}
-      </button>
-      {expanded && (
-        <div className="pb-1">
-          {path.steps.map((step) => (
-            <button
-              key={`${path.id}-${step.index}`}
-              onClick={() => onHighlight(step.nodeId)}
-              className="flex w-full items-center gap-2 px-6 py-1 text-left text-xs transition-colors hover:bg-muted/50"
-            >
-              <span className="w-4 shrink-0 text-right text-muted-foreground/40">{step.index}</span>
-              <span className="shrink-0 text-foreground/60">{step.nodeName}</span>
-              <span className="shrink-0 rounded bg-muted/60 px-1 py-0.5 text-xs text-muted-foreground/60">
-                {Object.hasOwn(NODE_TYPE_LABELS, step.nodeType)
-                  ? NODE_TYPE_LABELS[step.nodeType]
-                  : step.nodeType}
-              </span>
-              <span
-                className={cn(
-                  'min-w-0 truncate',
-                  STATUS_COLORS[step.status] ?? 'text-muted-foreground',
-                )}
-              >
-                {step.detail}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+        <Chevron aria-hidden="true" className="text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{path.label}</span>
+        <span
+          className={cn(
+            'shrink-0 rounded px-1.5 py-0.5 text-2xs font-medium',
+            path.completed
+              ? 'bg-status-success/10 text-status-success'
+              : 'bg-status-error/10 text-status-error',
+          )}
+        >
+          {path.completed ? 'complete' : 'incomplete'}
+        </span>
+      </Button>
+      {expanded &&
+        path.steps.map((step) => (
+          <StepRow key={step.index} step={step} onHighlight={onHighlight} />
+        ))}
     </div>
   )
 }
 
+/** What Check found: the problems first, then every path a run can take. */
 export function SimulationPanel() {
   const simulationResult = useWorkflowStore((s) => s.simulationResult)
   const clearSimulation = useWorkflowStore((s) => s.clearSimulation)
@@ -121,66 +147,43 @@ export function SimulationPanel() {
   if (!simulationResult) return null
 
   const { paths, issues } = simulationResult
-  const allComplete = paths.length > 0 && paths.every((p) => p.completed) && issues.length === 0
+  const found = issues.length > 0 ? countOf(issues.length, 'problem') : 'No problems'
 
   return (
-    <div className="flex max-h-[280px] flex-col border-t border-border bg-card shadow-lg">
-      {/* Header */}
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-3">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-foreground/60">Simulation</span>
-          <span className="flex items-center gap-1 rounded-full bg-status-success/10 px-1.5 py-0.5 text-xs font-medium text-status-success">
-            {paths.length} path{paths.length !== 1 ? 's' : ''}
+    <CheckCard
+      title="Check"
+      summary={
+        <>
+          <span
+            className={cn(
+              'font-medium',
+              issues.length > 0 ? 'text-status-error' : 'text-status-success',
+            )}
+          >
+            {found}
           </span>
-          {issues.length > 0 && (
-            <span className="flex items-center gap-1 rounded-full bg-status-error/10 px-1.5 py-0.5 text-xs font-medium text-status-error">
-              <AlertCircle className="h-3 w-3" />
-              {issues.length}
-            </span>
-          )}
-          {allComplete && (
-            <span className="flex items-center gap-1 rounded-full bg-status-success/10 px-1.5 py-0.5 text-xs font-medium text-status-success">
-              <CheckCircle2 className="h-3 w-3" />
-              All {paths.length} paths complete
-            </span>
-          )}
-        </div>
-        <button
-          onClick={clearSimulation}
-          className="rounded p-0.5 text-muted-foreground/60 transition-colors hover:bg-muted/60 hover:text-foreground/60"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto">
-        {paths.map((path) => (
-          <PathSection key={path.id} path={path} onHighlight={highlightNode} />
-        ))}
-
-        {issues.length > 0 && (
-          <div className="border-t border-border">
-            {issues.map((issue, idx) => (
-              <button
-                key={idx}
-                onClick={() => issue.nodeId && highlightNode(issue.nodeId)}
-                disabled={!issue.nodeId}
-                className={cn(
-                  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors',
-                  issue.nodeId ? 'cursor-pointer hover:bg-muted/50' : 'cursor-default',
-                )}
-              >
-                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-status-error" />
-                {issue.nodeName && (
-                  <span className="shrink-0 text-muted-foreground">{issue.nodeName}</span>
-                )}
-                <span className="text-status-error/80">{issue.message}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+          {paths.length > 0 && ` · ${countOf(paths.length, 'path')}`}
+        </>
+      }
+      onClose={clearSimulation}
+    >
+      {issues.map((issue, index) => (
+        <CheckIssueRow
+          key={index}
+          severity="error"
+          nodeName={issue.nodeName}
+          message={issue.message}
+          onOpen={issue.nodeId ? () => highlightNode(issue.nodeId) : undefined}
+        />
+      ))}
+      {paths.map((path) => (
+        <PathSection
+          key={`${path.id}-${path.label}`}
+          path={path}
+          only={paths.length === 1}
+          onHighlight={highlightNode}
+        />
+      ))}
+    </CheckCard>
   )
 }

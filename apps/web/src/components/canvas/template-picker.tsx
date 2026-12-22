@@ -1,4 +1,3 @@
-import { fallbackPosition } from '../../lib/hydrate-workflow'
 import { OWN_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { Plus, X } from 'lucide-react'
 import {
@@ -6,13 +5,13 @@ import {
   templateCategories,
   type WorkflowTemplate,
 } from '../../lib/workflow-templates'
-import { useWorkflowStore, type FlowNode } from '../../stores/workflow-store'
 import { Button } from '../ui/button'
 import { PillTab, PillTabsList } from '../ui/pill-tabs'
 import { Tabs, TabsContent } from '../ui/tabs'
 import { Tile } from '../ui/tile'
-import { focusMoreActions } from '../workflows/top-bar-focus'
+import { focusCanvasAction } from './canvas-tool-button'
 import { TemplateCard } from './template-card'
+import { useLoadTemplate } from './use-load-template'
 
 const sections = templateCategories
   .map((category) => ({
@@ -22,44 +21,17 @@ const sections = templateCategories
   .filter((section) => section.templates.length > 0)
 
 export function TemplatePicker({ onDismiss }: { onDismiss: () => void }) {
-  const loadWorkflow = useWorkflowStore((s) => s.loadWorkflow)
+  const loadTemplate = useLoadTemplate()
 
-  const handleSelect = (template: WorkflowTemplate) => {
-    const flowNodes: FlowNode[] = template.ir.nodes.map((irNode, i) => ({
-      id: irNode.id,
-      type: irNode.type,
-      position: irNode.position ?? fallbackPosition(i),
-      data: { irNode },
-    }))
-
-    const flowEdges = template.ir.edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      label: edge.label,
-    }))
-
-    // A workflow that already exists was named when it was created: the
-    // template brings its steps, not its name. An unsaved `/new` one takes both.
-    const { workflowId, metadata } = useWorkflowStore.getState()
-    const named = !!workflowId && workflowId !== 'new'
-    loadWorkflow(
-      {
-        ...template.ir.metadata,
-        ...(named && { name: metadata.name, description: metadata.description }),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      flowNodes,
-      flowEdges,
-    )
+  function handleSelect(template: WorkflowTemplate) {
+    loadTemplate(template)
     onDismiss()
   }
 
-  // Focus goes back to the toolbar's "More actions", where Templates is opened from.
+  // Focus goes back to the tool bar's Templates, where it is opened from.
   function handleClose() {
     onDismiss()
-    focusMoreActions()
+    focusCanvasAction('templates')
   }
 
   function handleKeyDown(event: React.KeyboardEvent) {
@@ -103,9 +75,7 @@ export function TemplatePicker({ onDismiss }: { onDismiss: () => void }) {
             </Tile>
             <span className="flex flex-col">
               <span className="text-sm font-medium text-foreground">Start from scratch</span>
-              <span className="text-xs text-muted-foreground">
-                Empty canvas. Drag nodes from the palette.
-              </span>
+              <span className="text-xs text-muted-foreground">An empty canvas.</span>
             </span>
           </button>
 

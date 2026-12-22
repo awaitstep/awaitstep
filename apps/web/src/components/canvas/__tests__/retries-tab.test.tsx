@@ -30,7 +30,7 @@ describe('a library node’s Retries tab', () => {
         errors={{}}
       />,
     )
-    await userEvent.click(screen.getByRole('switch', { name: 'Inline, no step' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Run inline' }))
     expect(onChange).toHaveBeenLastCalledWith('inline', true)
 
     rerender(
@@ -42,7 +42,7 @@ describe('a library node’s Retries tab', () => {
         errors={{}}
       />,
     )
-    await userEvent.click(screen.getByRole('switch', { name: 'Inline, no step' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Run inline' }))
     // Unset rather than false: a durable node's data stays what its template reads.
     expect(onChange).toHaveBeenLastCalledWith('inline', undefined)
   })

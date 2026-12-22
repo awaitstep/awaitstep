@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react'
 import type { NodeType } from '@awaitstep/ir'
 import { cn } from '../../lib/utils'
 import { exitConnection } from '../../lib/canvas/connection-rules'
-import { HANDLE_ID, usedSides, type NodeSide } from '../../lib/canvas/node-sides'
+import { HANDLE_ID, endSideOf, usedSides, type NodeSide } from '../../lib/canvas/node-sides'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { useWorkflowStore, type FlowNode } from '../../stores/workflow-store'
 import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover'
@@ -91,6 +91,9 @@ export function NodeHandles({ nodeId, nodeName, selected }: NodeHandlesProps) {
     ).allowed
   }, [irNode, edges, nodeId])
 
+  // The last step of a path always offers its next one, on the side the path runs.
+  const endSide = endSideOf(nodeId, edges, used)
+
   function handleAdd(side: NodeSide) {
     if (openSide === side) {
       setOpen(null)
@@ -129,6 +132,7 @@ export function NodeHandles({ nodeId, nodeName, selected }: NodeHandlesProps) {
             canAdd={canAdd}
             connectable={editable}
             showPlus={selected || openSide === side}
+            atEnd={side === endSide && canAdd}
             onAdd={handleAdd}
           />
         )
@@ -140,9 +144,10 @@ export function NodeHandles({ nodeId, nodeName, selected }: NodeHandlesProps) {
       )}
       {openSide && (
         <PopoverContent
-          side={openSide}
+          // To the side, even for one above or below: the steps around it stay in view.
+          side={openSide === 'left' ? 'left' : 'right'}
           align="start"
-          sideOffset={14}
+          sideOffset={openSide === 'left' || openSide === 'right' ? 34 : 24}
           onInteractOutside={handleInteractOutside}
           className="nodrag nowheel w-[300px] max-h-[min(480px,var(--radix-popover-content-available-height))]"
         >
@@ -155,7 +160,10 @@ export function NodeHandles({ nodeId, nodeName, selected }: NodeHandlesProps) {
             onPointerDown={stopAtSelector}
             onMouseDown={stopAtSelector}
           >
-            <NodeInsertList side={openSide} fromName={nodeName} onPick={handlePick} />
+            <NodeInsertList
+              title={`Add a step ${isExit(openSide) ? 'after' : 'before'} ${nodeName}`}
+              onPick={handlePick}
+            />
           </div>
         </PopoverContent>
       )}
@@ -176,6 +184,8 @@ interface SideHandleProps {
   connectable: boolean
   /** Show the + without a hover: the node is selected, or its selector is open. */
   showPlus: boolean
+  /** The path ends here: the + hangs off the step on a short line, always showing. */
+  atEnd: boolean
   onAdd: (side: NodeSide) => void
 }
 
@@ -191,6 +201,7 @@ function SideHandle({
   canAdd,
   connectable,
   showPlus,
+  atEnd,
   onAdd,
 }: SideHandleProps) {
   function handleClick(event: MouseEvent) {
@@ -219,7 +230,7 @@ function SideHandle({
       {inUse && (
         <span
           aria-hidden
-          className="pointer-events-none h-[7px] w-[7px] shrink-0 rounded-full border border-card bg-muted-foreground"
+          className="pointer-events-none h-[9px] w-[9px] shrink-0 rounded-full border border-card bg-muted-foreground"
         />
       )}
       {canAdd && (
@@ -228,6 +239,12 @@ function SideHandle({
           className={cn(
             'flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-primary-ink bg-card text-primary-ink opacity-0 shadow-[0_0_0_3px_var(--background)] transition-opacity duration-100 group-hover:opacity-100',
             showPlus && 'opacity-100',
+            atEnd &&
+              'relative border-border text-foreground/80 opacity-100 shadow-none before:absolute before:bg-border hover:border-primary hover:bg-primary hover:text-primary-foreground',
+            atEnd &&
+              (side === 'right'
+                ? 'translate-x-6 before:right-full before:h-0.5 before:w-3.5'
+                : 'translate-y-6 before:bottom-full before:h-3.5 before:w-0.5'),
           )}
         >
           <Plus strokeWidth={2.6} className="h-[11px] w-[11px]" />

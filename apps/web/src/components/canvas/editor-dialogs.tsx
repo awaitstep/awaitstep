@@ -9,6 +9,12 @@ export type CanvasConfirmAction = 'switch-template' | 'reload'
 export const CONFLICT_UNSAVED_SENTENCE =
   'This workflow changed in Code, so your canvas edits can’t be saved.'
 
+const UNSAVED_SENTENCE = {
+  none: 'The canvas has unsaved changes.',
+  only: 'Your variables have unsaved changes.',
+  too: 'The canvas and your variables have unsaved changes.',
+} as const
+
 export interface EditorDialogsProps {
   confirmAction: CanvasConfirmAction | null
   setConfirmAction: (action: CanvasConfirmAction | null) => void
@@ -24,6 +30,8 @@ export interface EditorDialogsProps {
   canSave: boolean
   /** Code saved this workflow since the canvas loaded it: a save from here is refused, so none is offered. */
   saveConflict: boolean
+  /** Variables typed and not saved, alone or beside canvas edits: the canvas's save would not keep them. */
+  unsavedVariables: 'none' | 'only' | 'too'
   onSaveAndSwitch: () => void
   isSaving: boolean
 }
@@ -39,6 +47,7 @@ export function EditorDialogs({
   switchTarget,
   canSave,
   saveConflict,
+  unsavedVariables,
   onSaveAndSwitch,
   isSaving,
 }: EditorDialogsProps) {
@@ -86,9 +95,9 @@ export function EditorDialogs({
       />
       <UnsavedChangesDialog
         open={blockerStatus === 'blocked'}
-        unsaved={saveConflict ? CONFLICT_UNSAVED_SENTENCE : 'The canvas has unsaved changes.'}
+        unsaved={saveConflict ? CONFLICT_UNSAVED_SENTENCE : UNSAVED_SENTENCE[unsavedVariables]}
         switchTarget={switchTarget}
-        canSave={canSave && !saveConflict}
+        canSave={canSave && !saveConflict && unsavedVariables === 'none'}
         saving={isSaving}
         onCancel={handleCancel}
         onSaveAndGo={onSaveAndSwitch}

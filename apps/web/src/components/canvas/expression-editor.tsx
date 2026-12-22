@@ -27,7 +27,9 @@ import { cn } from '../../lib/utils'
 import { MonacoEditor } from '../../lib/monaco/runtime'
 
 const EXPRESSION_EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
-  fontSize: 12,
+  fontSize: 13,
+  // One line and its padding fit the 30px field exactly.
+  lineHeight: 18,
   lineNumbers: 'off',
   folding: false,
   minimap: { enabled: false },

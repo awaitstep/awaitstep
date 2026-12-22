@@ -10,6 +10,10 @@ export const EDGE_COLOR = 'var(--muted-foreground)'
  */
 export const EDGE_HIGHLIGHT_COLOR = 'var(--primary-ink)'
 
+/** How thick a link is, at rest and highlighted (styles.css gives a selected link the same). */
+export const EDGE_WIDTH = 2
+export const EDGE_HIGHLIGHT_WIDTH = 3
+
 // One marker object per colour: React Flow draws one arrow definition for
 // each, and the canvas reuses edge objects only while their fields are equal.
 const markers = new Map<string, EdgeMarker>()
@@ -25,8 +29,8 @@ export function arrowMarker(color: string): EdgeMarker {
     marker = {
       type: MarkerType.ArrowClosed,
       color,
-      width: 18,
-      height: 18,
+      width: 22,
+      height: 22,
       markerUnits: 'userSpaceOnUse',
     }
     markers.set(color, marker)

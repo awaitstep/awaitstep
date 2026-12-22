@@ -121,13 +121,13 @@ function nameLimits(ir: WorkflowIR): Limit[] {
       limits.push({
         node,
         path: `nodes.${node.id}.data.code`,
-        message: `Inline step "${node.name}" declares ${count} names at its top level, more than the ${MAX_INLINE_STEP_NAMES} an inline step may. Turn off “Inline, no step” to make it a step of its own, whose names stay its own.`,
+        message: `Inline step "${node.name}" declares ${count} names at its top level, more than the ${MAX_INLINE_STEP_NAMES} an inline step may. Turn off “Run inline” to make it a step of its own, whose names stay its own.`,
       })
     }
   }
   if (limits.length === 0 && total > MAX_INLINE_NAMES) {
     limits.push({
-      message: `This workflow's inline steps declare ${total} names at their top level, more than the ${MAX_INLINE_NAMES} a workflow may. Turn off “Inline, no step” on the largest, to make them steps of their own.`,
+      message: `This workflow's inline steps declare ${total} names at their top level, more than the ${MAX_INLINE_NAMES} a workflow may. Turn off “Run inline” on the largest, to make them steps of their own.`,
     })
   }
   return limits

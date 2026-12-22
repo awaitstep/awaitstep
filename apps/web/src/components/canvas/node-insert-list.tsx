@@ -1,27 +1,18 @@
 import { useState, type ChangeEvent } from 'react'
 import { Search } from 'lucide-react'
 import { isBuiltinNodeType, type NodeType } from '@awaitstep/ir'
-import type { NodeSide } from '../../lib/canvas/node-sides'
 import { Input } from '../ui/input'
 import { PaletteRow } from './node-palette-row'
 import { usePaletteGroups } from './use-palette-groups'
 
-const SIDE_TITLE: Record<NodeSide, string> = {
-  top: 'Add above',
-  left: 'Add to the left',
-  bottom: 'Add below',
-  right: 'Add to the right',
-}
-
 interface NodeInsertListProps {
-  side: NodeSide
-  /** The node the + belongs to. */
-  fromName: string
+  /** Where the step will go: "Add a step after Load order". */
+  title: string
   onPick: (type: NodeType) => void
 }
 
-/** The node selector a + on a canvas node opens (board 31c). */
-export function NodeInsertList({ side, fromName, onPick }: NodeInsertListProps) {
+/** The list a + on the canvas opens. */
+export function NodeInsertList({ title, onPick }: NodeInsertListProps) {
   const [search, setSearch] = useState('')
   const { groups, customNodes } = usePaletteGroups(search)
 
@@ -31,12 +22,9 @@ export function NodeInsertList({ side, fromName, onPick }: NodeInsertListProps) 
 
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-border px-3 pb-2 pt-2.5">
-        <span className="text-xs font-semibold text-foreground">{SIDE_TITLE[side]}</span>
-        <span className="ml-auto truncate font-mono text-2xs text-muted-foreground">
-          from {fromName}
-        </span>
-      </div>
+      <h3 className="shrink-0 truncate px-3 pb-1 pt-3 text-xs font-semibold text-foreground">
+        {title}
+      </h3>
       <div className="border-b border-border px-3 py-2">
         <div className="relative flex items-center">
           <Search
@@ -45,10 +33,10 @@ export function NodeInsertList({ side, fromName, onPick }: NodeInsertListProps) 
           />
           <Input
             autoFocus
-            aria-label="Search nodes"
+            aria-label="Search steps"
             value={search}
             onChange={handleSearchChange}
-            placeholder="Search nodes…"
+            placeholder="Search steps…"
             className="h-8 pl-8 text-xs"
           />
         </div>
@@ -73,7 +61,7 @@ export function NodeInsertList({ side, fromName, onPick }: NodeInsertListProps) 
           </section>
         ))}
         {groups.length === 0 && (
-          <p className="py-6 text-center text-xs text-muted-foreground">No nodes match.</p>
+          <p className="py-6 text-center text-xs text-muted-foreground">No steps match.</p>
         )}
       </div>
     </>
