@@ -56,7 +56,11 @@ export function forkWorker(role: WorkerRole): WorkerHandle {
   }
 }
 
-/** Stops a process group: a test session or local dev started its worker as one. */
+/**
+ * Kills a process group: a test session or local dev started its worker as
+ * one. Outright, since whoever calls this is about to exit or start over, and
+ * `wrangler dev` can ignore a SIGTERM no one is left to follow up.
+ */
 export function killGroup(pid: number): void {
-  process.kill(-pid, 'SIGTERM')
+  process.kill(-pid, 'SIGKILL')
 }

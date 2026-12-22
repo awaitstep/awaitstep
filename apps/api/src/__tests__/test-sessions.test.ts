@@ -160,6 +160,29 @@ describe('test session routes', () => {
       expect(await res.json()).toEqual({ error: 'Dependency install failed: boom' })
     })
 
+    it('records a stop before it ends a worker still starting, so the start answers with that stop', async () => {
+      let id = ''
+      let fail = (_: Error) => {}
+      let begun = () => {}
+      const isBegun = new Promise<void>((resolve) => (begun = resolve))
+      runner.start = (_bundle, target) => {
+        id = target.sessionId
+        begun()
+        return new Promise((_, reject) => (fail = reject))
+      }
+      // Ending the worker fails the start at once; the stop returns only later.
+      runner.stop = async () => {
+        fail(new Error('wrangler dev exited'))
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      const starting = start(app)
+      await isBegun
+      await app.request(url(`/api/test-sessions/${id}`), { method: 'DELETE' })
+
+      expect((await starting).status).toBe(409)
+      expect(getTestSession(id)).toMatchObject({ status: 'stopped' })
+    })
+
     it('starts afresh, and stops the old one, when the session it would reuse has lost its worker', async () => {
       // A container the platform stopped leaves its record live. Handing that
       // back gave the user a session nothing answered for.

@@ -216,16 +216,18 @@ async function installDependencies(
  * build reads nothing outside the directory. One step on purpose — no
  * host-side run can install without the check. The manifest is already
  * written by the builder; it carries the `#app/` import map even when there
- * is nothing to install.
+ * is nothing to install. Aborting `signal` stops whichever step is running and
+ * rejects with a `DeployCancelledError`.
  */
 export async function prepareHostWorkspace(
   dir: string,
   dependencies?: Record<string, string>,
   onProgress?: (stage: string, message: string) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
-  await installDependencies(dir, dependencies, onProgress)
+  await installDependencies(dir, dependencies, onProgress, signal)
   // After the install, so dependencies are checked too.
-  await assertBundleContained(dir)
+  await assertBundleContained(dir, signal)
 }
 
 /**

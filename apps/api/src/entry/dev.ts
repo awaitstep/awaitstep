@@ -32,12 +32,15 @@ import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-s
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { devAuthSecret } from './dev-auth-secret.js'
 import { runReportsAt } from '../lib/run-report-address.js'
-import { NodeWranglerDeployer, NodeTestSessionRunner } from '@awaitstep/provider-cloudflare'
+import {
+  NodeWranglerDeployer,
+  NodeTestSessionRunner,
+  removeNodeTestSessionWorkspaces,
+} from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { nodeLimitFromEnv } from '../lib/node-limit.js'
 import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
 import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
-import { releaseClaimedPorts } from '@awaitstep/provider-cloudflare'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
@@ -299,28 +302,24 @@ async function start() {
   const abandoned = await abandonStaleNodeSessions(
     db,
     new Date(performance.timeOrigin).toISOString(),
+    removeNodeTestSessionWorkspaces,
   )
   if (abandoned > 0) {
     logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
   }
 
-  // Clean up local dev sessions on shutdown
-  const stopBackground = () => {
+  // Test sessions and local dev go with this process: their package kills
+  // them when it exits. Waiting here for them to end by themselves would give
+  // `tsx watch` time to kill this process first, and leave them running.
+  const shutdown = () => {
     stopMaintenance()
     stopTestSessionReaper()
-    releaseClaimedPorts()
+    process.exit(0)
   }
-
-  process.on('SIGTERM', async () => {
-    stopBackground()
-    await localDevHost.stopAll()
-    process.exit(0)
-  })
-  process.on('SIGINT', async () => {
-    stopBackground()
-    await localDevHost.stopAll()
-    process.exit(0)
-  })
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
+  // The terminal closing: left to Node, it ends the process without its exit hooks.
+  process.on('SIGHUP', shutdown)
 }
 
 // A rejection nothing caught, or an exception nothing handled, still ends the

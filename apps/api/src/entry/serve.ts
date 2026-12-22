@@ -30,7 +30,7 @@ import { SHARED_LIMITS } from './serve-config.js'
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
 async function startRequestWorker(): Promise<void> {
-  ignoreTerminalInterrupt()
+  ignoreTerminalSignals()
   const port = processPort()
   const client = createIpcClient(port)
   const webHopSecret = await fetchWebHopSecret(client)
@@ -60,7 +60,7 @@ async function startRequestWorker(): Promise<void> {
 }
 
 async function startBackground(): Promise<void> {
-  ignoreTerminalInterrupt()
+  ignoreTerminalSignals()
   const port = processPort()
   const setup = await openServeSetup({ appRoot, migrate: false })
   const stop = await startBackgroundWorker(port, setup)
@@ -69,12 +69,13 @@ async function startBackground(): Promise<void> {
 }
 
 /**
- * Ctrl-C reaches every process in the terminal's group: main handles it and
+ * Ctrl-C, or closing the terminal, reaches every process in its group: main handles it and
  * stops the workers in order, so a worker, ready or still starting, does not
  * end on it alone.
  */
-function ignoreTerminalInterrupt(): void {
+function ignoreTerminalSignals(): void {
   process.on('SIGINT', () => {})
+  process.on('SIGHUP', () => {})
 }
 
 /** A worker stops when main asks (SIGTERM) or when main is gone. */

@@ -7,7 +7,6 @@ import {
 } from '@awaitstep/codegen'
 import { resolveProvider } from './provider-resolver.js'
 import {
-  activeLocalDevSession,
   claimLocalDevSession,
   currentLocalDevSession,
   recordLocalDevRuntime,
@@ -53,8 +52,6 @@ export interface LocalDevHost {
   trigger(owner: LocalDevOwner, body: unknown): Promise<LocalDevAnswer | null>
   instance(owner: LocalDevOwner, instanceId: string): Promise<LocalDevAnswer | null>
   logs(owner: LocalDevOwner, since?: number): Promise<ProcessLogEntry[] | null>
-  /** Stops whatever session runs, for process shutdown. */
-  stopAll(): Promise<void>
 }
 
 function localDevProvider(id: string) {
@@ -94,7 +91,7 @@ export function createInProcessLocalDevHost(): LocalDevHost {
           recordLocalDevRuntime(input.workflowId, input.organizationId, result) ?? claim.session
         return { ok: true, session }
       } catch (err) {
-        releaseLocalDevSession(input.workflowId, input.organizationId)
+        releaseLocalDevSession(input.workflowId, input.organizationId, claim.session)
         return {
           ok: false,
           reason: 'failed',
@@ -109,8 +106,10 @@ export function createInProcessLocalDevHost(): LocalDevHost {
     async stop(owner) {
       const found = owned(owner)
       if (!found) return false
-      await found.adapter.stopLocalDev()
+      // Released first: a start may claim it while the old process is still
+      // ending, and must not lose that claim when it has.
       releaseLocalDevSession(owner.workflowId, owner.organizationId)
+      await found.adapter.stopLocalDev()
       return true
     },
     async trigger(owner, body) {
@@ -124,13 +123,6 @@ export function createInProcessLocalDevHost(): LocalDevHost {
     async logs(owner, since) {
       const found = owned(owner)
       return found ? found.adapter.readLocalDevLogs(since) : null
-    },
-    async stopAll() {
-      const session = activeLocalDevSession()
-      if (!session) return
-      const adapter = localDevProvider(session.provider)
-      if (adapter) await adapter.stopLocalDev()
-      releaseLocalDevSession(session.workflowId, session.organizationId)
     },
   }
 }

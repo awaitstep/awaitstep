@@ -73,20 +73,21 @@ export function currentLocalDevSession(
     : null
 }
 
-/** Release only the matching session; another workflow's release is a no-op. */
+/**
+ * Release only the matching session; another workflow's release is a no-op.
+ * With `claimed`, only while that claim is the one held: a start that failed
+ * must not release the start that took over from it.
+ */
 export function releaseLocalDevSession(
   workflowId: string,
   organizationId: string,
+  claimed?: LocalDevSession,
 ): LocalDevSession | null {
   if (!currentLocalDevSession(workflowId, organizationId)) return null
+  if (claimed && active !== claimed) return null
   const released = active
   active = null
   return released
-}
-
-/** The active session, for process-shutdown cleanup only. */
-export function activeLocalDevSession(): LocalDevSession | null {
-  return active
 }
 
 /** Test hook. */
