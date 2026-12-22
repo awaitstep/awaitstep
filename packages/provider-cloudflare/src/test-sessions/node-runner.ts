@@ -211,10 +211,16 @@ export class NodeTestSessionRunner implements TestSessionRunner {
       await this.tearDown({ sessionId: target.sessionId, containerId: dir })
       throw err
     } finally {
+      // Only the start that claimed a port gives it back: a stop that did
+      // could take the claim of the next start to be given the same one.
       claimedPorts.delete(port)
     }
 
     return { processId: String(child.pid), port }
+  }
+
+  async isLive(handle: StartedTestSessionHandle): Promise<boolean> {
+    return this.groups.has(handle.sessionId)
   }
 
   /**
@@ -229,6 +235,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   }
 
   async trigger(handle: StartedTestSessionHandle, payload: unknown): Promise<TestSessionResponse> {
+    this.requireLive(handle)
     return request(`http://localhost:${handle.port}/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -240,6 +247,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     handle: StartedTestSessionHandle,
     instanceId: string,
   ): Promise<TestSessionResponse> {
+    this.requireLive(handle)
     return request(
       `http://localhost:${handle.port}/?instanceId=${encodeURIComponent(instanceId)}`,
       {
@@ -255,6 +263,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     type: string,
     payload: unknown,
   ): Promise<TestSessionResponse> {
+    this.requireLive(handle)
     return request(`http://localhost:${handle.port}/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -275,6 +284,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     handle: StartedTestSessionHandle,
     instanceId: string,
   ): Promise<TestSessionResponse> {
+    this.requireLive(handle)
     return request(
       `http://localhost:${handle.port}/?instanceId=${encodeURIComponent(instanceId)}`,
       {
@@ -386,7 +396,6 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   /** What a stop does, without saying one was asked for: a start that failed clears up with it. */
   private async tearDown(handle: TestSessionHandle): Promise<void> {
     this.endScheduleLoop(handle.sessionId)
-    if (handle.port) claimedPorts.delete(handle.port)
     const group = this.groups.get(handle.sessionId)
     // Before it is gone: nothing more is sent to its port from here on.
     this.groups.delete(handle.sessionId)
@@ -458,7 +467,9 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     })
 
     while (Date.now() < deadline) {
-      if (await isPortListening(port)) return
+      const listening = await isPortListening(port)
+      // Asked first, and after the port: with this worker gone, whatever is
+      // listening there is not it.
       if (exited !== null) {
         const tail = (await readLogEntries(dir))
           .slice(-10)
@@ -466,6 +477,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
           .join('\n')
         throw new Error(`wrangler dev exited with code ${exited}: ${tail}`.slice(0, 600))
       }
+      if (listening) return
       await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS))
     }
     throw new Error(

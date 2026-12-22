@@ -68,6 +68,15 @@ function owned(owner: LocalDevOwner) {
 }
 
 /**
+ * As {@link owned}, once its process is up. Until then the port and the log
+ * may still be the previous owner's, whose process is ending.
+ */
+function ready(owner: LocalDevOwner) {
+  const found = owned(owner)
+  return found && found.session.port !== null ? found : null
+}
+
+/**
  * The host in this process: the session slot in `local-dev-sessions.ts` and
  * the provider's own process. Right wherever one process serves every
  * request; an entry with several hands each of them a host that reaches this
@@ -113,15 +122,15 @@ export function createInProcessLocalDevHost(): LocalDevHost {
       return true
     },
     async trigger(owner, body) {
-      const found = owned(owner)
+      const found = ready(owner)
       return found ? found.adapter.triggerLocalDev(body) : null
     },
     async instance(owner, instanceId) {
-      const found = owned(owner)
+      const found = ready(owner)
       return found ? found.adapter.localDevInstance(instanceId) : null
     },
     async logs(owner, since) {
-      const found = owned(owner)
+      const found = ready(owner)
       return found ? found.adapter.readLocalDevLogs(since) : null
     },
   }
