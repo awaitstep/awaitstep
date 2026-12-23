@@ -114,7 +114,7 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
       )}
       <PageBody>
         <PageIntro
-          title="Project API keys"
+          title="Project access keys"
           description="Keys that work across every workspace in this project."
         />
         <KeyLevelCards current="project" links={links} />

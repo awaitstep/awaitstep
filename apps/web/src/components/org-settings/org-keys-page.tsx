@@ -26,7 +26,7 @@ interface OrgKeysPageProps {
   onCloseCreate: () => void
 }
 
-/** `/{org}/api-keys` (`KeysPage` at org level, the rail's API): keys for automating the org itself. */
+/** `/{org}/api-keys` (`KeysPage` at org level, the side menu's Access keys): keys for automating the org itself. */
 export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps) {
   const scope = useOrgScope(org)
   // Org keys are owners' and admins' (the API refuses anyone else): nobody else asks for them.
@@ -113,7 +113,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
       )}
       <PageBody>
         <PageIntro
-          title="Organization API keys"
+          title="Organization access keys"
           description="Organization keys manage the organization through the API."
         />
         <KeyLevelCards current="organization" links={links} />
