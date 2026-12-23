@@ -83,7 +83,7 @@ export const deleteProjectFile = defineTool({
 export const commitProjectFiles = defineTool({
   name: 'commit_project_files',
   description:
-    'Keep the workflow’s project files, as they are now, in its newest version: file writes and deletes change what the next deploy builds, but only this (or a save_workflow) puts them in the version, which is what history, a rollback and a later deploy of that version use. Call it once a group of file changes is whole and check_workflow passes. The graph does not change. A newest version that was deployed is kept and a new one made. A 404 means the workflow has no version yet: save_workflow first.',
+    'Keep the workflow’s project files, as they are now, in its newest version: file writes and deletes land at once, but only this (or a save_workflow) puts them in the version, which is what history, a rollback and a deploy of that version use. deploy_workflow with no versionId does this first. Call it once a group of file changes is whole and check_workflow passes. The graph does not change. A newest version that was deployed is kept and a new one made. A 404 means the workflow has no version yet: save_workflow first.',
   input: { id: workflowId, ...placeInput },
   effect: 'write',
   replaces: true,

@@ -615,6 +615,7 @@ describe('project connections on the API', () => {
           db: h.adapter,
           workflow,
           organizationId: 'org-acme',
+          userId: 'u-ama',
           projectId: 'p-101',
           connectionId: prod,
         })
