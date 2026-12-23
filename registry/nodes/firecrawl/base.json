@@ -1,0 +1,261 @@
+{
+  "id": "firecrawl",
+  "name": "Firecrawl",
+  "category": "AI",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/firecrawl/icon.svg",
+  "tags": ["firecrawl", "scrape", "crawl", "web", "agent", "tools"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "request": {
+      "label": "Request",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Scrape",
+          "options": ["Scrape", "Start Crawl", "Get Crawl", "Map"],
+          "description": "Read one page, crawl a site (start it, then get its pages), or list a site's addresses. Set Retries to 0 on a Start Crawl: a repeat starts, and charges, a second crawl."
+        },
+        "url": {
+          "type": "string",
+          "label": "Address",
+          "required": true,
+          "placeholder": "https://example.com",
+          "description": "The page or site.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Scrape", "Start Crawl", "Map"]
+          }
+        },
+        "allowedHosts": {
+          "type": "json",
+          "label": "Allowed sites",
+          "placeholder": "[\"example.com\"]",
+          "description": "When set, only addresses on these sites (and their subdomains) are read; any other is refused. Type it here when a model or a run's input chooses the address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Scrape", "Start Crawl", "Map"]
+          }
+        },
+        "crawlId": {
+          "type": "string",
+          "label": "Crawl id",
+          "required": true,
+          "description": "The crawlId a Start Crawl returned, such as {{start_crawl.crawlId}}.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Crawl"]
+          }
+        }
+      }
+    },
+    "options": {
+      "label": "Options",
+      "fields": {
+        "onlyMainContent": {
+          "type": "boolean",
+          "label": "Main content only",
+          "default": true,
+          "description": "Leave out menus, headers and footers.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Scrape", "Start Crawl"]
+          }
+        },
+        "includeLinks": {
+          "type": "boolean",
+          "label": "Include links",
+          "default": false,
+          "description": "Also return the links found on the page.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Scrape"]
+          }
+        },
+        "waitFor": {
+          "type": "number",
+          "label": "Wait (ms)",
+          "validation": {
+            "min": 0,
+            "max": 30000
+          },
+          "description": "Wait this long for the page to load before reading it, up to 30 seconds.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Scrape"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Pages",
+          "default": 10,
+          "validation": {
+            "min": 1,
+            "max": 5000
+          },
+          "description": "The most pages to crawl (up to 1,000), or addresses to list (up to 5,000). Each crawled page costs a credit.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Start Crawl", "Map"]
+          }
+        },
+        "maxDiscoveryDepth": {
+          "type": "number",
+          "label": "Depth",
+          "validation": {
+            "min": 0,
+            "max": 10
+          },
+          "description": "How many links away from the first page to go, up to 10.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Start Crawl"]
+          }
+        },
+        "includePaths": {
+          "type": "json",
+          "label": "Only these paths",
+          "placeholder": "[\"^/blog/.*\"]",
+          "description": "Patterns of paths to crawl.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Start Crawl"]
+          }
+        },
+        "excludePaths": {
+          "type": "json",
+          "label": "Not these paths",
+          "placeholder": "[\"^/admin/.*\"]",
+          "description": "Patterns of paths to leave out.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Start Crawl"]
+          }
+        },
+        "search": {
+          "type": "string",
+          "label": "Search",
+          "description": "Only addresses that match these words.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Map"]
+          }
+        },
+        "skip": {
+          "type": "number",
+          "label": "Skip",
+          "validation": {
+            "min": 0
+          },
+          "description": "Pages to pass over: the nextSkip an earlier Get Crawl returned.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Crawl"]
+          }
+        },
+        "maxCharacters": {
+          "type": "number",
+          "label": "Max characters",
+          "default": 20000,
+          "validation": {
+            "min": 1,
+            "max": 100000
+          },
+          "description": "The most characters of text kept per page, up to 100,000. A step's output has a size limit.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Scrape", "Get Crawl"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "FIRECRAWL_API_KEY",
+          "description": "Firecrawl API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "text": {
+      "type": "string",
+      "description": "The page as Markdown (Scrape)"
+    },
+    "title": {
+      "type": "string",
+      "description": "The page's title (Scrape)"
+    },
+    "url": {
+      "type": "string",
+      "description": "The address read, after any redirect (Scrape)"
+    },
+    "links": {
+      "type": "array",
+      "description": "Addresses found: on the page (Scrape, when asked) or on the site (Map)",
+      "items": {
+        "type": "string"
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "What the page says about itself (Scrape)"
+    },
+    "crawlId": {
+      "type": "string",
+      "description": "The crawl's id (Start Crawl, Get Crawl)"
+    },
+    "status": {
+      "type": "string",
+      "description": "scraping, completed, failed or cancelled (Start Crawl, Get Crawl)"
+    },
+    "total": {
+      "type": "number",
+      "nullable": true,
+      "description": "Pages found so far (Get Crawl)"
+    },
+    "completed": {
+      "type": "number",
+      "nullable": true,
+      "description": "Pages read so far (Get Crawl)"
+    },
+    "pages": {
+      "type": "array",
+      "description": "The pages read so far (Get Crawl)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The page's address"
+          },
+          "title": {
+            "type": "string",
+            "description": "The page's title"
+          },
+          "text": {
+            "type": "string",
+            "description": "The page as Markdown"
+          }
+        }
+      }
+    },
+    "nextSkip": {
+      "type": "number",
+      "nullable": true,
+      "description": "Set when more pages wait: give it to another Get Crawl as Skip"
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of Firecrawl's answer"
+    }
+  },
+  "providers": ["cloudflare"]
+}
