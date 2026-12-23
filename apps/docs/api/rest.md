@@ -209,7 +209,7 @@ Save an IR as a version. The IR is validated and stored. It is not compiled. See
 { "ir": {}, "baseGraphHash": "3f2a…" }
 ```
 
-- While the latest version has never been deployed on any account, a changed IR replaces it in place and answers `200`. Once it has gone out, a changed IR becomes the next version and answers `201`. An unchanged IR answers `200` and writes nothing.
+- While the latest version has never been deployed on any account, a changed IR replaces it in place and answers `200`. Once it has gone out, or while a deploy of it is running, a changed IR becomes the next version and answers `201`. An unchanged IR answers `200` and writes nothing.
 - The answer is the version row plus `graphHash`, and `warnings` when there are any.
 - With `baseGraphHash`, the save goes through only while the latest version's `graphHash` is the one you sent. Otherwise it answers `409` with `{ error, currentVersionId, currentGraphHash }` and writes nothing. Without it the last writer wins.
 - `400` `Invalid IR` with `details` when validation fails. `422` `Invalid project file path` when `runtime.files` holds a path the file rules refuse.
@@ -228,7 +228,7 @@ Create a new version from an older one's IR. Answers `201` with the version and 
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId</span> <span class="api-scope">workflows:delete</span>
 
-Delete a version. Answers `{ "ok": true }`. It answers `400` for the active version, a version live on any account, a locked version, and any of the three newest versions. Deployments and runs keep the deleted version's number.
+Delete a version. Answers `{ "ok": true }`. It answers `400` for the active version, a version live on any account or being deployed right now, a locked version, and any of the three newest versions. Deployments and runs keep the deleted version's number.
 
 ---
 
@@ -297,15 +297,18 @@ Deploy a version to an account.
 }
 ```
 
-`connectionId` is required. `versionId` defaults to the current version. `config` is optional and overrides the settings stored for that account, for this deploy only. Each setting it names replaces that setting, one it leaves out keeps its stored value, `null` sends a setting back to the default, and `bindings` merge by name. The stored settings stay as they were unless `saveConfig` is `true`. Then a successful deploy stores the settings it went out with, as the dashboard's Deploy page does. An invalid `config` answers `422` `{ "error": "Invalid deployment config" }` before anything deploys.
+`connectionId` is required. What goes out is always the files a version holds, so the version a deployment names is the code that went live. With no `versionId` the newest version goes out, and project file changes made since it was saved are saved into a version first, as `POST /workflows/:workflowId/versions/commit` does: over the newest while it never went out, else as the next version, which is the one deployed (`warnings` says so). They stay saved when the deploy is then refused or fails. Saving them takes `workflows:write` as well: a key with `workflows:deploy` alone gets the newest version as it was saved, and `warnings` says when files changed since. With a `versionId`, that version goes out as it was saved, entry files included; when it is the newest and files changed since, `warnings` says they are not in it.
 
-| Status | Body                                                     | When                                                          |
-| ------ | -------------------------------------------------------- | ------------------------------------------------------------- |
-| `200`  | `{ "success": true, "deploymentId", "id", "warnings"? }` | Deployed. `id` is the deployment's id                         |
-| `422`  | `{ "success": false, "refused": true, "error" }`         | The provider will not take what was asked                     |
-| `429`  | `{ "busy": true }`                                       | The provider has no room right now. Try the same deploy again |
-| `409`  | `{ "cancelled": true, "error": "Deploy cancelled" }`     | It was cancelled before the upload                            |
-| `500`  | `{ "success": false, "error" }`                          | It failed                                                     |
+`config` is optional and overrides the settings stored for that account, for this deploy only. Each setting it names replaces that setting, one it leaves out keeps its stored value, `null` sends a setting back to the default, and `bindings` merge by name. The stored settings stay as they were unless `saveConfig` is `true`. Then a successful deploy stores the settings it went out with, as the dashboard's Deploy page does. An invalid `config` answers `422` `{ "error": "Invalid deployment config" }` before anything deploys.
+
+| Status | Body                                                     | When                                                                                                             |
+| ------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `200`  | `{ "success": true, "deploymentId", "id", "warnings"? }` | Deployed. `id` is the deployment's id                                                                            |
+| `422`  | `{ "success": false, "refused": true, "error" }`         | The provider will not take what was asked                                                                        |
+| `429`  | `{ "busy": true }`                                       | The provider has no room right now. Try the same deploy again                                                    |
+| `409`  | `{ "cancelled": true, "error": "Deploy cancelled" }`     | It was cancelled before the upload                                                                               |
+| `409`  | `{ "error" }`                                            | The version was saved again, locked or deleted while the deploy was starting: nothing was deployed. Deploy again |
+| `500`  | `{ "success": false, "error" }`                          | It failed                                                                                                        |
 
 `403` when the account is not one of the workflow's project's.
 

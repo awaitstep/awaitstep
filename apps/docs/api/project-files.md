@@ -112,9 +112,11 @@ editing in the browser and an agent writing over the API are two writers; the
 header is what stops the later one silently discarding the other's work.
 :::
 
-Writes take effect on the next deploy. They do not create a new version, so a
-file edit is not a canvas save. To keep the current files in the saved
-version, send `POST /workflows/:id/versions/commit`.
+Writes are stored at once, and checks and test runs use them. They do not
+create a new version, so a file edit is not a canvas save. To keep the current
+files in the saved version, send `POST /workflows/:id/versions/commit`. A
+deploy with no `versionId` does that first; a deploy of a `versionId` ships
+that version as it was saved, without file changes made since.
 
 ## Importing your files
 
