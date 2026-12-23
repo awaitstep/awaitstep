@@ -35,7 +35,7 @@ export function CopyCommand({ command, label, full, leading, className }: CopyCo
       <code
         className={cn(
           'min-w-0 flex-1 font-mono text-sm text-muted-foreground',
-          full ? 'overflow-x-auto whitespace-nowrap' : 'truncate',
+          full ? 'overflow-x-auto whitespace-nowrap scrollbar-none' : 'truncate',
         )}
       >
         {command}
