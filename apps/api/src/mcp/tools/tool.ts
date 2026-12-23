@@ -126,6 +126,11 @@ export function jsonResult(value: unknown): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] }
 }
 
+/** A refusal the tool made itself, before any call. */
+export function refusedResult(reason: string): CallToolResult {
+  return { isError: true, content: [{ type: 'text', text: reason }] }
+}
+
 /** Plain text, such as a guide page. */
 export function textResult(text: string): CallToolResult {
   return { content: [{ type: 'text', text }] }
