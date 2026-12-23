@@ -23,7 +23,7 @@ Ask the user for what is missing. Never guess, and never write the key to a file
 | Value            | Environment variable | Notes                                                                                                   |
 | ---------------- | -------------------- | ------------------------------------------------------------------------------------------------------- |
 | API root         | `AWAITSTEP_API_URL`  | `https://app.awaitstep.dev/api` on the cloud; `http://localhost:8080/api` self-hosted (adjust the port) |
-| API key          | `AWAITSTEP_API_KEY`  | `ask_…`, made in the dashboard under API keys                                                           |
+| API key          | `AWAITSTEP_API_KEY`  | `ask_…`, made in the dashboard under Access keys                                                        |
 | Scope (optional) | `AWAITSTEP_SCOPE`    | A query string such as `?org=acme&project=store` (add `&workspace=sales` to name a workspace)           |
 
 A project or workspace key that reaches exactly one project or workspace needs

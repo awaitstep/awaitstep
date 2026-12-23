@@ -85,7 +85,7 @@ The agent needs three things:
 | Scope (optional) | `AWAITSTEP_SCOPE`    | `?org=acme&project=store&workspace=sales`                       |
 
 A project or workspace key that reaches one place needs no scope. A key that reaches several needs one: without it a project-scoped call answers `400`. The key is
-created in the dashboard under **API** in the organization sidebar; a project key is the usual choice.
+created in the dashboard under **Access keys** in the organization sidebar; a project key is the usual choice.
 
 The agent should prove the key with one read before building:
 

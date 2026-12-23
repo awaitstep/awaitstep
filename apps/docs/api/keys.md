@@ -10,11 +10,11 @@ An API key lets a script, a CI job or an agent call the AwaitStep API without a 
 
 A key is made at one level. The level decides which permissions the key can hold and what it can reach.
 
-| Level        | Reaches                                                                  | Made in                                                                     |
-| ------------ | ------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Organization | The organization's own settings. Never a workflow.                       | **API** in the organization sidebar                                         |
-| Project      | One project, or a set of projects you pick. Every workspace in each.     | **API keys** on the project, or **API** at the organization                 |
-| Workspace    | One workspace, or a set of workspaces you pick, all in the same project. | **Settings**, **Keys** tab of the workspace, or **API keys** on the project |
+| Level        | Reaches                                                                  | Made in                                                                               |
+| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Organization | The organization's own settings. Never a workflow.                       | **Access keys** in the organization sidebar                                           |
+| Project      | One project, or a set of projects you pick. Every workspace in each.     | **Access keys** on the project, or **Access keys** at the organization                |
+| Workspace    | One workspace, or a set of workspaces you pick, all in the same project. | **Settings**, **Access keys** tab of the workspace, or **Access keys** on the project |
 
 A project key covers workspaces created later. A workspace key does not reach the project's other workspaces.
 
