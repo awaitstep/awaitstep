@@ -36,6 +36,13 @@ export interface DeployContext {
   ir: ArtifactIR
   versionId: string
   versionNumber: number
+  /**
+   * The version's stored text the bundle was built from. The deploy's record
+   * is made only while the version still holds it, so a save landing while
+   * the deploy was being prepared is never recorded as what went out. Left
+   * out by a deployer whose build does not come from the stored version.
+   */
+  versionText?: string
   connectionId: string
   connectionName: string
   resolvedDeploymentConfig: unknown
@@ -58,9 +65,8 @@ export interface DeployContext {
   reports: boolean
 }
 
-/** The 409 of a deploy whose workflow was saved again while its files were being saved. */
-export const DEPLOY_LOST_TO_SAVE =
-  'This workflow was saved again while the deploy was starting. Deploy again.'
+/** The 409 of a deploy whose version was saved again, locked or deleted while it was starting. */
+export const DEPLOY_OVERTAKEN = 'This workflow changed while the deploy was starting. Deploy again.'
 
 const VERSION_LOCKED = 'Version is locked — unlock it in the dashboard before deploying'
 
@@ -84,6 +90,13 @@ interface DeployPrepareInput {
   versionId?: string
   /** Who deploys: file changes saved on the way are saved as theirs. */
   userId: string
+  /**
+   * Whether this deploy may save file changes into a version first. A caller
+   * that may deploy but not change the workflow passes false: the newest
+   * version then goes out as it was saved, and the deploy says so when files
+   * changed since. Default: it may.
+   */
+  saveFiles?: boolean
   nodeRegistry?: AppNodeRegistry
   appName?: string
   /** Settings for this deploy, laid over the ones saved for the account. */
@@ -143,25 +156,38 @@ export async function prepareDeploy(
   const warnings: string[] = []
   let version = named ?? undefined
   if (newest?.latest) {
-    // A locked newest version is refused before anything is saved, unless
-    // file changes since it went out start the next version: that one goes out.
-    const startsNext = newest.everDeployed && filesChangedSince(newest.latest, newest.files)
-    if (newest.latest.locked === 1 && !startsNext) return { error: VERSION_LOCKED, status: 400 }
-    const saved = await commitProjectFiles(
-      db,
-      { workflowId: workflow.id, userId: input.userId, legacyTriggerCode: workflow.triggerCode },
-      newest,
-    )
-    // Saved again, or its versions deleted, between this deploy's read and its write.
-    if (saved.status === 409 || saved.status === 404) {
-      return { error: DEPLOY_LOST_TO_SAVE, status: 409 }
-    }
-    // A row no file can be saved into deploys as it is, to the prepare's own answer.
-    version = 'version' in saved ? saved.version : newest.latest
-    if (saved.status === 201) {
-      warnings.push(
-        `Files changed after v${newest.latest.version} was saved. They were saved as v${saved.version.version}, the version deployed.`,
+    const { latest } = newest
+    // A locked newest version is refused before anything is saved.
+    if (latest.locked === 1) return { error: VERSION_LOCKED, status: 400 }
+    if (input.saveFiles === false) {
+      // Saving is not this caller's to do: the newest version goes out as it was saved.
+      version = latest
+      if (filesChangedSince(latest, newest.files)) {
+        warnings.push(
+          `v${latest.version} was deployed as it was saved. Files changed since are not in it: saving them into a version takes permission to change the workflow.`,
+        )
+      }
+    } else {
+      const saved = await commitProjectFiles(
+        db,
+        { workflowId: workflow.id, userId: input.userId, legacyTriggerCode: workflow.triggerCode },
+        newest,
       )
+      // Saved again between this deploy's read and its write, twice over.
+      if (saved.status === 409) return { error: DEPLOY_OVERTAKEN, status: 409 }
+      // Its versions were deleted meanwhile: there is none to deploy.
+      if (saved.status === 404) return { error: saved.error, status: 404 }
+      // A row no file can be saved into deploys as it is, to the prepare's own answer.
+      version = 'version' in saved ? saved.version : latest
+      if (saved.status === 201) {
+        warnings.push(
+          `Files changed after v${latest.version} was saved. They were saved as v${saved.version.version}, the version deployed.`,
+        )
+      } else if (version.ir !== latest.ir) {
+        warnings.push(
+          `Files changed after v${latest.version} was saved. They were saved into it before it went out.`,
+        )
+      }
     }
   } else if (version && liveFiles && filesChangedSince(version, liveFiles)) {
     warnings.push(
@@ -324,6 +350,7 @@ export async function prepareDeploy(
     ir: prepared.ir,
     versionId: prepared.versionId,
     versionNumber: prepared.versionNumber,
+    ...(version && { versionText: version.ir }),
     connectionId,
     connectionName: connection.name,
     resolvedDeploymentConfig: resolvedConfig.config,

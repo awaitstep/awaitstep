@@ -1014,7 +1014,7 @@ export interface VersionDeleteCheck {
   /** How many of the workflow's versions are newer than this one. */
   newerVersions: number
   isCurrent: boolean
-  /** It is live on one of the workflow's accounts (that account's newest successful deploy). */
+  /** It is live on one of the workflow's accounts (that account's newest successful deploy), or on its way out in a deploy still running. */
   isLive: boolean
 }
 

@@ -39,7 +39,8 @@ export interface DeployRunHooks {
  * Creates the deployment row — a deploy records itself as it starts, so the
  * page and a cancel know its id before any deploy work begins. Answers `busy`
  * with the running deploy's id when this workflow already has one in flight,
- * without starting anything.
+ * and `moved` when the version was saved over or deleted since the deploy was
+ * built from it, without starting anything.
  */
 export async function createDeployRecord(
   c: Context<AppEnv>,
@@ -59,6 +60,7 @@ export async function createDeployRecord(
       createdBy: c.get('userId'),
       libraryVersions: prepared.library,
       reports: prepared.reports,
+      ...(prepared.versionText !== undefined && { builtFrom: prepared.versionText }),
     },
     new Date(Date.now() - STALE_DEPLOY_MS).toISOString(),
   )

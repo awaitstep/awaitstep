@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm'
-import { IN_FLIGHT_DEPLOYMENT_STATUSES } from '../deployment-status.js'
+import { IN_FLIGHT_DEPLOYMENT_STATUSES, STALE_DEPLOY_MS } from '../deployment-status.js'
 import { aliasedFrom, type Dialect } from './json-array.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -8,6 +8,27 @@ type AnyTable = any
 const NOT_AN_ATTEMPT = sql.raw(
   [...IN_FLIGHT_DEPLOYMENT_STATUSES, 'cancelled'].map((status) => `'${status}'`).join(', '),
 )
+
+const IN_FLIGHT = sql.raw(IN_FLIGHT_DEPLOYMENT_STATUSES.map((status) => `'${status}'`).join(', '))
+
+/**
+ * `d` is a deploy on its way out: still running, and started recently enough
+ * that a server is running it. A row left running by a server that stopped is
+ * the interrupted failure it reads as everywhere else.
+ */
+export function onItsWay(d: AnyTable): SQL {
+  const cutoff = new Date(Date.now() - STALE_DEPLOY_MS).toISOString()
+  return sql`(${d.status} in (${IN_FLIGHT}) and ${d.startedAt} is not null and ${d.startedAt} >= ${cutoff})`
+}
+
+/**
+ * `d` keeps its version as it is: the version went out with it (live, or
+ * since taken down) or is on its way out. A save after that starts the next
+ * version, so the version a deployment names holds what it shipped.
+ */
+export function keepsItsVersion(d: AnyTable): SQL {
+  return sql`(${d.status} in ('success', 'taken_down') or ${onItsWay(d)})`
+}
 
 /**
  * `d` is a deploy that went somewhere: it settled, and not as cancelled. A

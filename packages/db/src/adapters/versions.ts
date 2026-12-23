@@ -22,17 +22,12 @@ import type {
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { aliasedFrom } from './json-array.js'
+import { atomicallyReturning } from './atomic.js'
 import { isUniqueViolation } from '../db-errors.js'
-import { liveOnItsAccount } from './live-deployment.js'
-import { VERSION_KEEPING_DEPLOYMENT_STATUSES } from '../deployment-status.js'
+import { keepsItsVersion, liveOnItsAccount, onItsWay } from './live-deployment.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
-
-/** The statuses of a deploy that keeps its version as it is, as a SQL list. Fixed words, never input. */
-const KEEPS_ITS_VERSION = sql.raw(
-  VERSION_KEEPING_DEPLOYMENT_STATUSES.map((status) => `'${status}'`).join(', '),
-)
 
 /** A driver's boolean: pg's own, sqlite's 0/1. */
 function truthy(value: unknown): boolean {
@@ -155,7 +150,7 @@ export class VersionsAdapter {
     const rows = await this.db
       .select({
         ...getTableColumns(this.table),
-        everDeployed: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${outerId} and ${d.status} in (${KEEPS_ITS_VERSION}))`,
+        everDeployed: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${outerId} and ${keepsItsVersion(d)})`,
       })
       .from(this.table)
       .where(eq(this.table.workflowId, workflowId))
@@ -221,7 +216,7 @@ export class VersionsAdapter {
           eq(t.id, latest.id),
           eq(t.ir, latest.ir),
           notExists(newer),
-          sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${latest.workflowId} and ${d.versionId} = ${latest.id} and ${d.status} in (${KEEPS_ITS_VERSION}))`,
+          sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${latest.workflowId} and ${d.versionId} = ${latest.id} and ${keepsItsVersion(d)})`,
         ),
       )
       .returning({ locked: t.locked, createdAt: t.createdAt })
@@ -315,7 +310,8 @@ export class VersionsAdapter {
    * What decides whether a version may be deleted, in one statement: its
    * number and lock, how many newer versions the workflow has, whether it is
    * the workflow's current version, and whether it is live on any of the
-   * workflow's accounts. Null when it isn't that workflow's version.
+   * workflow's accounts or on its way out in a deploy still running. Null
+   * when it isn't that workflow's version.
    */
   async deleteCheck(versionId: string, workflowId: string): Promise<VersionDeleteCheck | null> {
     const t = this.table
@@ -330,7 +326,7 @@ export class VersionsAdapter {
           number | string
         >`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${OUTER_VERSION})`,
         isCurrent: sql<unknown>`exists (select 1 from ${w} where ${w.id} = ${workflowId} and ${w.currentVersionId} = ${versionId})`,
-        isLive: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${versionId} and ${liveOnItsAccount(d, newer)})`,
+        isLive: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${versionId} and (${liveOnItsAccount(d, newer)} or ${onItsWay(d)}))`,
       })
       .from(t)
       .where(and(eq(t.id, versionId), eq(t.workflowId, workflowId)))
@@ -348,8 +344,9 @@ export class VersionsAdapter {
 
   /**
    * Deletes the workflow's version while every rule still lets it go: it is
-   * not locked, not the workflow's current version, not live on any account,
-   * and at least `keep` versions are newer. The rules ride in the DELETE, so
+   * not locked, not the workflow's current version, not live on any account
+   * nor on its way out in a deploy still running, and at least `keep`
+   * versions are newer. The rules ride in the DELETE, so
    * a lock, a deploy or a revert landing beside it cannot slip a protected
    * version out. Answers the deleted version's number; null when nothing was
    * deleted (`deleteCheck` then says which rule held it, or that it is gone).
@@ -363,19 +360,30 @@ export class VersionsAdapter {
     const w = this.workflows
     const d = aliasedTable(this.deployments, 'did')
     const newer = aliasedTable(this.deployments, 'din')
-    const rows = await this.db
-      .delete(t)
-      .where(
-        and(
-          eq(t.id, versionId),
-          eq(t.workflowId, workflowId),
-          eq(t.locked, 0),
-          sql`not exists (select 1 from ${w} where ${w.id} = ${workflowId} and ${w.currentVersionId} = ${versionId})`,
-          sql`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${OUTER_VERSION}) >= ${keep}`,
-          sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${versionId} and ${liveOnItsAccount(d, newer)})`,
-        ),
-      )
-      .returning({ version: t.version })
+    const remove = (tx: AnyTable) =>
+      tx
+        .delete(t)
+        .where(
+          and(
+            eq(t.id, versionId),
+            eq(t.workflowId, workflowId),
+            eq(t.locked, 0),
+            sql`not exists (select 1 from ${w} where ${w.id} = ${workflowId} and ${w.currentVersionId} = ${versionId})`,
+            sql`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${OUTER_VERSION}) >= ${keep}`,
+            sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${versionId} and (${liveOnItsAccount(d, newer)} or ${onItsWay(d)}))`,
+          ),
+        )
+        .returning({ version: t.version })
+    // On Postgres a deploy's record holds the workflow's row for its unit:
+    // holding it here too makes the two take turns, so this delete's "no
+    // deploy on its way" reads the record that got there first.
+    const results = await atomicallyReturning<{ version: number }>(this.db, (tx) => [
+      ...(this.dialect === 'pg'
+        ? [tx.select({ id: w.id }).from(w).where(eq(w.id, workflowId)).for('no key update')]
+        : []),
+      remove(tx),
+    ])
+    const rows = results[results.length - 1] ?? []
     return rows[0]?.version ?? null
   }
 }

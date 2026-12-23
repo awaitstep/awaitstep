@@ -184,9 +184,10 @@ export function useDeployStream({ workflowId, versionId }: UseDeployStreamOption
         if (err instanceof ApiError) {
           const msg = failureLine(err, DEPLOY_FAILED)
           if (err.status === 409) {
-            // Another deploy is running: this one never started. There is
-            // nothing to retry here — the page's in-flight read shows the
-            // running deploy, and Deploy stays disabled until it settles.
+            // This one never started: another deploy is running (the page's
+            // in-flight read shows it, and Deploy stays disabled until it
+            // settles), or the workflow changed while this one was starting
+            // (the toast says to deploy again).
             actionToast.error(msg)
             setState('idle')
             setError(null)
