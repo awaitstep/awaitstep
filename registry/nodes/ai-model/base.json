@@ -247,9 +247,5 @@
       "description": "The provider's full answer"
     }
   },
-  "providers": ["cloudflare"],
-  "runtime": {
-    "defaultRetries": 2,
-    "defaultTimeout": "60 seconds"
-  }
+  "providers": ["cloudflare"]
 }
