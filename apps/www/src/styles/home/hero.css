@@ -613,8 +613,8 @@
   }
 }
 
-/* Where the middle leaves less room under it, the steps take less. */
-@media (min-width: 52.01rem) and (max-height: 60rem), (max-width: 52rem) and (max-height: 57rem) {
+/* The shorter the window, the smaller the steps, so they keep clear of the buttons. */
+@media (min-width: 52.01rem) and (max-height: 72rem), (max-width: 52rem) and (max-height: 57rem) {
   .stories {
     --object-h: 72px;
     --object-scale: 0.64;
@@ -628,7 +628,19 @@
     line-height: 1.3;
   }
 }
-@media (min-width: 52.01rem) and (max-height: 47rem), (max-width: 52rem) and (max-height: 44rem) {
+@media (min-width: 52.01rem) and (max-height: 60rem), (max-width: 52rem) and (max-height: 57rem) {
+  .stories {
+    --object-h: 60px;
+    --object-scale: 0.53;
+  }
+}
+@media (min-width: 52.01rem) and (max-height: 50rem) {
+  .stories {
+    --object-h: 48px;
+    --object-scale: 0.43;
+  }
+}
+@media (min-width: 52.01rem) and (max-height: 50rem), (max-width: 52rem) and (max-height: 49rem) {
   .stories__caption :is(span, .stories__failed) {
     display: none;
   }
@@ -711,6 +723,12 @@
   }
   .stories__names p {
     font-size: var(--text-xs);
+  }
+}
+@media (max-width: 40rem) and (max-height: 49rem) {
+  .stories {
+    --object-h: 48px;
+    --object-scale: 0.43;
   }
 }
 /* ---- waiting to play. Only where the stories play: with reduced motion, or without script, none
