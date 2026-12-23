@@ -1,4 +1,4 @@
-import { eq, and, or, gt, asc, desc, sql, aliasedTable, inArray, type SQL } from 'drizzle-orm'
+import { eq, and, or, gt, lt, asc, desc, sql, aliasedTable, inArray, type SQL } from 'drizzle-orm'
 import { aliasedFrom } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import type {
@@ -482,15 +482,24 @@ export class TestSessionsAdapter {
    * workers behind them. Used at boot: a node session's process id and port
    * refer to a process this host no longer has, and in a container those
    * numbers are reused, so acting on them would stop something else's work.
+   * With `reservedBefore`, only sessions reserved before then: a later one
+   * belongs to a start the new process is about to serve.
    */
   async markRuntimeAbandoned(
     runtime: TestSession['runtime'],
     error: string,
+    reservedBefore?: string,
   ): Promise<TestSession[]> {
     return this.db
       .update(this.table)
       .set({ status: 'failed', error, stoppedAt: new Date().toISOString() })
-      .where(and(eq(this.table.runtime, runtime), this.unfinished()))
+      .where(
+        and(
+          eq(this.table.runtime, runtime),
+          this.unfinished(),
+          reservedBefore ? lt(this.table.createdAt, reservedBefore) : undefined,
+        ),
+      )
       .returning()
   }
 }

@@ -37,8 +37,10 @@ function makeNode(overrides: Partial<WorkflowNode> = {}): WorkflowNode {
 const INLINE = 'flow.inline("Fetch data (http-1)", () => '
 
 describe('generateHttp', () => {
-  it('emits one flow.http call outside a step by default, and no fetch of its own', () => {
-    const code = generate(makeNode())
+  it('emits one flow.http call outside a step when Durable is off, and no fetch of its own', () => {
+    const code = generate(
+      makeNode({ data: { url: 'https://api.example.com/data', method: 'GET', durable: false } }),
+    )
     expect(code).toContain(`const http_1 = await ${INLINE}flow.http({`)
     expect(code).toContain('url: "https://api.example.com/data"')
     expect(code).not.toContain('flow.step(')
@@ -47,9 +49,12 @@ describe('generateHttp', () => {
     expect(code).not.toContain('method:')
   })
 
-  it('wraps the call in a step when the node is durable, with the default policy', () => {
+  it.each([
+    ['says nothing', {}],
+    ['says durable: true', { durable: true }],
+  ])('wraps the call in a step when the node %s, with the default policy', (_, setting) => {
     const code = generate(
-      makeNode({ data: { url: 'https://a.example', method: 'POST', durable: true } }),
+      makeNode({ data: { url: 'https://a.example', method: 'POST', ...setting } }),
     )
     expect(code).toContain(
       'await flow.step("Fetch data (http-1)", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" } }, async () => flow.http({',
@@ -157,7 +162,7 @@ describe('generateHttp', () => {
     expect(generate(node)).toContain('body: 42')
   })
 
-  it('makes the bare call with nothing around it in a function, which reports no steps', () => {
+  it('makes the bare call with nothing around it in a function when the node says nothing', () => {
     const code = generateHttp(makeNode(), ctx, 'script')
     expect(code).toContain('const http_1 = await flow.http({')
     expect(code).not.toContain('flow.inline')

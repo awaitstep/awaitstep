@@ -55,8 +55,8 @@ The first time you sign in, AwaitStep asks for your name and offers to set up a 
 
 1. Open your project's workspace, go to **Workflows** and click **New workflow**.
 2. Choose **Blank**, name it `Hello World` and click **Create workflow**. The canvas opens.
-3. From the node palette on the left, drag a **Step** onto the canvas, or click it to add it.
-4. Click the step to open its settings: name it `greet` and give it code, such as `return { message: 'Hello, world' }`.
+3. Click **Add step** and choose **Step**, or drag it onto the canvas.
+4. Double-click the step to open its settings: name it `greet` and give it code, such as `return { message: 'Hello, world' }`.
 5. Add a **Sleep** of `5 seconds` and a second **Step** named `done`, and connect each node to the next by dragging from one handle to another.
 6. Click **Save**.
 

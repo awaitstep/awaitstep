@@ -2370,8 +2370,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   markTestSessionRuntimeAbandoned(
     runtime: TestSession['runtime'],
     error: string,
+    reservedBefore?: string,
   ): Promise<TestSession[]> {
-    return this._testSessions.markRuntimeAbandoned(runtime, error)
+    return this._testSessions.markRuntimeAbandoned(runtime, error, reservedBefore)
   }
 
   /** The role table over this adapter's tables, for listings keyed on workflows. */

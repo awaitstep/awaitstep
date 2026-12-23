@@ -18,7 +18,7 @@ function node(id: string, type: string, name: string, data: Record<string, unkno
 const nodes = [
   node('charge', 'step', 'Charge', { code: 'return { charged: 42 };' }),
   node('tidy', 'step', 'Tidy', { code: 'const tidied = Charge.charged + 1;', inline: true }),
-  node('ping', 'http_request', 'Ping', { url: 'https://a.example', method: 'GET' }),
+  node('ping', 'http_request', 'Ping', { url: 'https://a.example', method: 'GET', durable: false }),
   node('ship', 'step', 'Ship', { code: 'return 1;' }),
 ]
 const edges = [
@@ -89,7 +89,11 @@ describe('nodes inside a branch or a loop', () => {
       }),
       node('tidy', 'step', 'Tidy', { code: 'const tidied = 1;', inline: true }),
       node('nap', 'sleep', 'Nap', { duration: '10 seconds' }),
-      node('ping', 'http_request', 'Ping', { url: 'https://a.example', method: 'GET' }),
+      node('ping', 'http_request', 'Ping', {
+        url: 'https://a.example',
+        method: 'GET',
+        durable: false,
+      }),
       node('fetch', 'http_request', 'Fetch', { url: 'https://b.example', method: 'GET', durable: true }), // prettier-ignore
     ],
     edges: [

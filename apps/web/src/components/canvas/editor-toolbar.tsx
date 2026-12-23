@@ -1,15 +1,6 @@
-import { useState } from 'react'
-import { Undo2, Redo2 } from 'lucide-react'
-import { EnvVarsDialog } from '../workflows/env-vars-dialog'
-import { useTemporalStore } from '../../stores/workflow-store'
-import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
-import { useIdeShortcuts, type IdeShortcutListing } from '../../hooks/use-ide-shortcuts'
-import { redoWithFeedback, undoWithFeedback } from './time-travel'
 import { useSwitchView } from '../../hooks/use-switch-view'
-import { useInspectorToggle } from '../../hooks/use-inspector-toggle'
 import type { EditorView } from '../workflows/view-switch'
-import { ActionBarButton } from '../workflows/editor-action-bar'
-import { UnifiedTopBar, type TopBarToggle } from '../workflows/unified-top-bar'
+import { UnifiedTopBar } from '../workflows/unified-top-bar'
 import { useWorkflowLinks } from '../../lib/workflows/detail-links'
 import { deployBadge } from '../../lib/workflows/deploy-badge'
 import { isMacPlatform } from '../../lib/platform'
@@ -17,16 +8,7 @@ import { SaveStatusIndicator } from './save-status-indicator'
 import { EditorExtensions } from '../../extensions/editor-extensions'
 import { readOnlyReason } from '../../lib/workflows/read-only-reason'
 import { canSaveCanvas } from '../../lib/canvas/save-gate'
-import { BLANK_DEPLOY_REASON, canvasMenuGroups, canvasTopBarVersion } from './canvas-toolbar-menu'
-
-/** The canvas's IDE chords, as the shortcuts sheet words them. */
-const CANVAS_SHORTCUT_LISTING: IdeShortcutListing = {
-  heading: 'Canvas',
-  labels: {
-    toggleExplorer: 'Show or hide the nodes',
-    toggleDock: 'Show or hide the inspector',
-  },
-}
+import { BLANK_DEPLOY_REASON, canvasTopBarVersion } from './canvas-top-bar-version'
 
 export interface EditorToolbarProps {
   workflowId: string
@@ -49,13 +31,6 @@ export interface EditorToolbarProps {
   onReload?: () => void
   reloading?: boolean
   onDeploy: () => void
-  /** Runs the client-side check; its result opens in the canvas's bottom panel. */
-  onCheck: () => void
-  /** The test run button: starts a run, or shows the one that is live. */
-  testRun: TopBarToggle
-  /** Offered only while the workflow has nothing saved (`offersTemplates`). */
-  onOpenTemplatePicker?: () => void
-  onExport?: () => void
   readOnly?: boolean
   /** Read-only because `?version=` names an older version than the latest. */
   olderVersion?: boolean
@@ -65,8 +40,6 @@ export interface EditorToolbarProps {
   viewOnlyReason?: string
   /** The `?version=` being viewed, carried over to the code workspace link. */
   versionParam?: string
-  /** The slot at the bottom centre of the canvas the action bar floats in. */
-  actionBarSlot: HTMLElement | null
 }
 
 export function EditorToolbar({
@@ -88,49 +61,23 @@ export function EditorToolbar({
   onReload,
   reloading,
   onDeploy,
-  onCheck,
-  testRun,
-  onOpenTemplatePicker,
-  onExport,
   readOnly,
   olderVersion,
   readOnlyVersion,
   viewOnlyReason,
   versionParam,
-  actionBarSlot,
 }: EditorToolbarProps) {
   const switchView = useSwitchView(workflowId)
   const links = useWorkflowLinks(workflowId)
-  const togglePalette = useCanvasLayoutStore((s) => s.togglePalette)
-  const [envOpen, setEnvOpen] = useState(false)
-  const canUndo = useTemporalStore((t) => t.pastStates.length > 0)
-  const canRedo = useTemporalStore((t) => t.futureStates.length > 0)
   const isMac = isMacPlatform()
   const saveHint = isMac ? '⌘S' : 'Ctrl+S'
   const viewOnly = !!readOnly && !!viewOnlyReason
-  const { toggle: handleToggleInspector } = useInspectorToggle()
-
-  // The same chords the Code surface uses for its side bar and panel.
-  useIdeShortcuts(
-    {
-      toggleExplorer: readOnly ? undefined : togglePalette,
-      toggleDock: handleToggleInspector,
-      // Nothing is stored for an unsaved canvas, so there are no variables to open.
-      envVars: isNew ? undefined : handleOpenEnvVars,
-    },
-    CANVAS_SHORTCUT_LISTING,
-  )
-
   // ?version= is carried only while actually viewing an older version. On
   // an editable canvas it names the version that is current *right now*,
   // which a save immediately supersedes — carrying it would land
   // Save-and-switch on a read-only version without the save in it.
   function handleOpenCode() {
     void switchView('ide', { version: readOnly ? versionParam : undefined })
-  }
-
-  function handleOpenEnvVars() {
-    setEnvOpen(true)
   }
 
   function handleSelectView(view: EditorView) {
@@ -140,9 +87,6 @@ export function EditorToolbar({
   function handleOpenLatest() {
     void switchView('canvas')
   }
-
-  // The panes' own toggles are in the status bar; the action bar keeps the one that starts something.
-  const toggles: TopBarToggle[] = [testRun]
 
   const blank = nodeCount === 0 && (isNew || currentVersion === 0)
   const reason = readOnlyReason({ viewOnlyReason, olderVersion })
@@ -156,113 +100,71 @@ export function EditorToolbar({
   }
 
   return (
-    <>
-      <UnifiedTopBar
-        surface="canvas"
-        name={workflowName}
-        kind={kind}
-        overviewHref={isNew ? undefined : links.overview}
-        version={canvasTopBarVersion({
-          isNew,
-          currentVersion,
-          olderVersion,
-          readOnlyVersion,
-          onBackToLatest: handleOpenLatest,
-        })}
-        nodeCount={nodeCount}
-        deployBadge={
-          hasActiveDeployment
-            ? {
-                ...deployBadge({
-                  hasActiveDeployment,
-                  hasUndeployedChanges,
-                  deployedVersion,
-                  currentVersion,
-                })!,
-                href: links.deployments,
-              }
-            : null
-        }
-        // A workflow that exists has files to write, saved version or not; only
-        // an unsaved new one has no row for them. Switching away from a dirty
-        // canvas is blocked, so this raises the switch dialog rather than
-        // losing the graph.
-        showViewSwitch={!isNew}
-        onSelectView={handleSelectView}
-        toggles={toggles}
-        accessBadge={viewOnly ? { label: 'View only', title: viewOnlyReason } : undefined}
-        extensions={
-          <EditorExtensions slot="canvas.toolbar" workflowId={workflowId} canEdit={!readOnly} />
-        }
-        history={readOnly ? undefined : <UndoRedoButtons canUndo={canUndo} canRedo={canRedo} />}
-        saveStatus={
-          readOnly ? undefined : (
-            <SaveStatusIndicator
-              isDirty={isDirty}
-              isSaving={isSaving}
-              lastSavedAt={lastSavedAt ?? null}
-              saveError={saveError ?? null}
-              conflict={saveConflict}
-              onReload={onReload}
-              reloading={reloading}
-            />
-          )
-        }
-        save={{
-          label: 'Save',
-          saving: isSaving,
-          disabled: !canSaveCanvas({
-            readOnly: !!readOnly,
-            isSaving,
-            isDirty,
-            saveConflict: !!saveConflict,
-          }),
-          title: saveTitle(),
-          onClick: onSave,
-        }}
-        deploy={{
-          onClick: onDeploy,
-          disabled: !!readOnly || blank,
-          title: readOnly ? reason : blank ? BLANK_DEPLOY_REASON : 'Deploy',
-        }}
-        menu={canvasMenuGroups({
+    <UnifiedTopBar
+      surface="canvas"
+      name={workflowName}
+      kind={kind}
+      overviewHref={isNew ? undefined : links.overview}
+      version={canvasTopBarVersion({
+        isNew,
+        currentVersion,
+        olderVersion,
+        readOnlyVersion,
+        onBackToLatest: handleOpenLatest,
+      })}
+      deployBadge={
+        hasActiveDeployment
+          ? {
+              ...deployBadge({
+                hasActiveDeployment,
+                hasUndeployedChanges,
+                deployedVersion,
+                currentVersion,
+              })!,
+              href: links.deployments,
+            }
+          : null
+      }
+      // A workflow that exists has files to write, saved version or not; only
+      // an unsaved new one has no row for them. Switching away from a dirty
+      // canvas is blocked, so this raises the switch dialog rather than
+      // losing the graph.
+      showViewSwitch={!isNew}
+      onSelectView={handleSelectView}
+      accessBadge={viewOnly ? { label: 'View only', title: viewOnlyReason } : undefined}
+      extensions={
+        <EditorExtensions slot="canvas.toolbar" workflowId={workflowId} canEdit={!readOnly} />
+      }
+      saveStatus={
+        readOnly ? undefined : (
+          <SaveStatusIndicator
+            isDirty={isDirty}
+            isSaving={isSaving}
+            lastSavedAt={lastSavedAt ?? null}
+            saveError={saveError ?? null}
+            conflict={saveConflict}
+            onReload={onReload}
+            reloading={reloading}
+          />
+        )
+      }
+      save={{
+        label: 'Save',
+        saving: isSaving,
+        disabled: !canSaveCanvas({
           readOnly: !!readOnly,
-          isMac,
-          nodeCount,
-          onOpenEnvVars: handleOpenEnvVars,
-          isNew,
-          onOpenTemplatePicker,
-          onExport,
-          onCheck,
-        })}
-        actionBarSlot={actionBarSlot}
-      />
-      <EnvVarsDialog workflowId={workflowId} open={envOpen} onOpenChange={setEnvOpen} />
-    </>
-  )
-}
-
-/** Undo and redo in the action bar, bound to the store's temporal history and named with their shortcuts. */
-function UndoRedoButtons({ canUndo, canRedo }: { canUndo: boolean; canRedo: boolean }) {
-  const isMac = isMacPlatform()
-  return (
-    <>
-      <ActionBarButton
-        label="Undo"
-        tooltip={canUndo ? `Undo (${isMac ? '⌘Z' : 'Ctrl+Z'})` : 'Nothing to undo'}
-        onClick={undoWithFeedback}
-        off={!canUndo}
-      >
-        <Undo2 className="h-4 w-4" />
-      </ActionBarButton>
-      <ActionBarButton
-        label="Redo"
-        tooltip={canRedo ? `Redo (${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z'})` : 'Nothing to redo'}
-        onClick={redoWithFeedback}
-        off={!canRedo}
-      >
-        <Redo2 className="h-4 w-4" />
-      </ActionBarButton>
-    </>
+          isSaving,
+          isDirty,
+          saveConflict: !!saveConflict,
+        }),
+        title: saveTitle(),
+        onClick: onSave,
+      }}
+      deploy={{
+        onClick: onDeploy,
+        disabled: !!readOnly || blank,
+        title: readOnly ? reason : blank ? BLANK_DEPLOY_REASON : 'Deploy',
+      }}
+    />
   )
 }

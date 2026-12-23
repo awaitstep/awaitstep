@@ -34,7 +34,6 @@ function setup(
   render(
     <SyncHarness>
       <StepsView
-        tabs={<span>tabs</span>}
         onEscape={vi.fn()}
         canEdit={canEdit}
         readOnlyMessage={canEdit ? null : 'Older versions are read-only.'}

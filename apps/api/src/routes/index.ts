@@ -24,7 +24,9 @@ import {
   requireWorkspace,
   resolveOptionalOrganization,
 } from '../middleware/project.js'
-import { createBudget, createRateLimiter } from '../middleware/rate-limit.js'
+import { createRateLimiter } from '../middleware/rate-limit.js'
+import { createEmailBudget } from '../lib/email-budget.js'
+import type { SharedLimit } from '../lib/shared-limit.js'
 import {
   requireOrgCan,
   requireProjectCan,
@@ -83,7 +85,8 @@ import { envVars } from './env-vars.js'
 import { projects } from './projects.js'
 import { nodeCatalog, nodes } from './nodes.js'
 import { marketplace } from './marketplace.js'
-import { localDev } from './local-dev.js'
+import { localDevRoutes } from './local-dev.js'
+import { createInProcessLocalDevHost, type LocalDevHost } from '../lib/local-dev-host.js'
 import { testSessions, workflowTestSessions } from './test-sessions.js'
 import { workspaces } from './workspaces.js'
 import { scope } from './scope.js'
@@ -141,6 +144,10 @@ export function createRouter(
   auth: Auth,
   options?: {
     enableLocalDev?: boolean
+    /** Where the local-dev session runs; this process when absent. */
+    localDevHost?: LocalDevHost
+    /** Invitation emails counted for every copy of the app; absent, each counts on its own. */
+    inviteEmails?: SharedLimit
     /** Absent, no Cloudflare OAuth routes exist (a deployment with none configured). */
     cloudflareOAuth?: CloudflareOAuthRuntime
     /** The web app's origin, for the OAuth callback to send the browser back. */
@@ -691,7 +698,7 @@ export function createRouter(
   // are limited here, and the emails themselves are budgeted per person in
   // the route (one request may name twenty addresses).
   const inviteLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
-  const emailBudget = createBudget({ windowMs: 60 * 60_000, max: 100 })
+  const emailBudget = createEmailBudget(options?.inviteEmails)
   // One budget per person wherever an invite is sent from: the org, a project or a workspace.
   const withEmailBudget = createMiddleware<AppEnv>(async (c, next) => {
     c.set('emailBudget', emailBudget)
@@ -840,7 +847,12 @@ export function createRouter(
   router.use('/oauth/*', requireSessionAuth)
 
   // Routes
-  if (options?.enableLocalDev) router.route('/workflows', localDev)
+  if (options?.enableLocalDev) {
+    router.route(
+      '/workflows',
+      localDevRoutes(options.localDevHost ?? createInProcessLocalDevHost()),
+    )
+  }
   // The page asks whether OAuth is available whichever way this deployment is
   // configured; start/callback only exist when there is a client.
   router.route('/oauth/cloudflare', createCloudflareOAuthStatusRoutes(options?.cloudflareOAuth))

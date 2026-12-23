@@ -35,6 +35,7 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean
+  ref?: React.Ref<HTMLButtonElement>
   /** Shows a spinner and blocks clicks while a request is in flight. Ignored with `asChild`. */
   loading?: boolean
 }

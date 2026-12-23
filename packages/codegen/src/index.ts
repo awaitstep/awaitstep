@@ -17,6 +17,7 @@ export type {
   LocalDevSession,
   ProcessLogEntry,
   LocalDevOptions,
+  ProcessGroupWatcher,
   DeploymentConfigUiSchema,
   DeploymentConfigUiGroup,
   DeploymentConfigUiField,
@@ -193,7 +194,11 @@ export {
   assertGenerationLimits,
   generationLimitProblems,
 } from './generation-limits.js'
-export { inlineStepNames, topLevelDeclarations } from './inline-declarations.js'
+export {
+  inlineStepNames,
+  reassignableInlineNames,
+  topLevelDeclarations,
+} from './inline-declarations.js'
 export {
   expressionDiagnostics,
   expressionScopes,
@@ -381,3 +386,5 @@ export {
 
 export { splitEnvVars } from './env-vars.js'
 export { functionBindings, type FunctionBindings } from './graph/function-bindings.js'
+export { outOfScopeNameProblems } from './code-field-scope.js'
+export { bareNamesRead, type NameRead } from './code-field-names.js'

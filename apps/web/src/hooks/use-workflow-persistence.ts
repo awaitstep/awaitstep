@@ -4,6 +4,7 @@ import { stepCodeErrorsMessage, stepsWithCodeErrors } from '../stores/step-code-
 import { useCallback, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { actionToast, failureLine } from '../lib/action-toast'
+import { useCanvasLayoutStore } from '../stores/canvas-layout-store'
 import { useWorkflowStore } from '../stores/workflow-store'
 import { onlyBlockedByEmptyGraph, validateWorkflowForPublish } from '../lib/validate-workflow'
 import { buildIRFromState } from '../lib/build-ir'
@@ -420,6 +421,8 @@ export function useWorkflowPersistence(opts: {
     // runValidation publishes into the store: the panel and node badges
     // carry the detail, so the toast is a single pointer to them.
     const result = runValidation(nodeRegistry ?? undefined)
+    // Its card must not open behind a tool's.
+    useCanvasLayoutStore.getState().closeToolPanels()
     if (!result.canPublish) {
       const errorCount = result.issues.filter((i) => i.severity === 'error').length
       actionToast.error(

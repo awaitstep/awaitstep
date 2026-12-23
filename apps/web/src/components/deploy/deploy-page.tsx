@@ -49,6 +49,8 @@ interface DeployPageProps {
   /** The account to start on (Roll back on one account's row), when it is one offered. */
   connectionId?: string
   kind?: 'workflow' | 'script'
+  /** Closes the dialog it is in; without it, Cancel leads to the overview. */
+  onCancel?: () => void
 }
 
 const LOCKED_HERE = 'The version deployed on this account is locked.'
@@ -67,6 +69,7 @@ export function DeployPage({
   live: liveOnAccounts,
   connectionId: linkedConnectionId,
   kind,
+  onCancel,
 }: DeployPageProps) {
   const queries = useQueries()
   const capabilities = useProviderCapabilities()
@@ -325,6 +328,7 @@ export function DeployPage({
             blockedReason={blockedReason}
             pending={!settings.data || !liveOnAccounts}
             cancelHref={links.overview}
+            onCancel={onCancel}
             onDeploy={handleDeploy}
           />
         )}

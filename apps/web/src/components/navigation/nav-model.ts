@@ -42,7 +42,7 @@ import { plural } from '../../lib/plural'
 import { extensionPageKey, findIntegrationsPage } from '../../extensions/registry'
 import type { ExtensionRailLink, WebExtension } from '../../extensions/types'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
-import type { RailEntry } from '../shell/org-rail'
+import type { RailEntry } from '../shell/rail-item'
 import type { Crumb } from '../shell/top-bar'
 import { pageLabel, type DashboardPage, type FramedItem } from './dashboard-page'
 
@@ -77,7 +77,7 @@ export type PanelModel =
       projectHref: string
     }
   | {
-      /** A project's own pages: Workspaces, Library, Workflows & functions, Members, API keys, Variables, Settings. */
+      /** A project's own pages: Workspaces, Library, Workflows & functions, Members, Access keys, Variables, Settings. */
       mode: 'project'
       items: NavItem[]
       activeKey: string
@@ -145,7 +145,7 @@ export function railModel(
           },
         ]
       : []),
-    { key: 'api-keys', href: orgPath(org, 'api-keys'), icon: KeyRound, label: 'API' },
+    { key: 'api-keys', href: orgPath(org, 'api-keys'), icon: KeyRound, label: 'Access keys' },
     // Integrations (when an extension draws it), then extensions' org pages: before Settings.
     ...railPrimaryEntries(org, extensions),
     { key: 'settings', href: orgSettingsPath(org), icon: Settings, label: 'Settings' },
@@ -169,7 +169,7 @@ export function railModel(
       whatsNew,
       inbox,
       ...(on('playground') ? [playground] : []),
-      // Where an extension adds its own (Help, say): beside the Playground, before Docs.
+      // Where an extension adds its own (Help, say): icons beside the Inbox.
       ...railExtensionEntries(extensions, overlays.here),
       ...(on('docs') ? [docs] : []),
     ],

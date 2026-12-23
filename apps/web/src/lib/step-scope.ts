@@ -1,4 +1,4 @@
-import type { WorkflowIR } from '@awaitstep/ir'
+import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
   GenerateInputError,
   LOOP_COUNTER_VAR,
@@ -9,7 +9,12 @@ import {
   sanitizeIdentifier,
   upstreamVarNamesOf,
 } from '@awaitstep/codegen'
-import { boundVarNames, exportPlan, inlineStepNames } from '@awaitstep/codegen'
+import {
+  boundVarNames,
+  exportPlan,
+  inlineStepNames,
+  reassignableInlineNames,
+} from '@awaitstep/codegen'
 
 export interface StepScope {
   /** The node's variable name in generated code: how later steps and the response name it. */
@@ -98,30 +103,39 @@ export function stepScope(
  */
 export const MAX_INLINE_SCOPE_NAMES = 2000
 
+/** Nodes whose fields are code read bare: a branch's, while's or Exit's condition, a loop's collection. */
+const BARE_CODE_TYPES: ReadonlySet<string> = new Set(['branch', 'loop', 'break'])
+
 /**
- * The names inline code reads bare that are no node's own variable: what an
- * inline step declares, which the bodies after it read, and what the
- * containers around an inline step bind for it (a loop's item, a catch arm's
- * `err`). The editor declares them: code the generator accepts must not be
+ * The names code on the graph reads bare that are no node's own variable:
+ * what an inline step declares, which the bodies after it read, and what the
+ * containers around a node bind for it (a loop's item, a catch arm's `err`),
+ * for inline code and for the conditions and loop collections written beside
+ * it. The editor declares them: code the generator accepts must not be
  * underlined as an unknown name, because an error on a file holds its save
- * back. `draftOf` is a step's unsaved code in Code, read beside what the graph
- * holds: a name typed into one file is in scope for the next before either is
- * saved. Empty when the graph has no inline step, or cannot be read (a cycle),
- * and never more than {@link MAX_INLINE_SCOPE_NAMES}.
+ * back. Where each name is in scope is the save's check (`outOfScopeNameProblems`);
+ * the editor's declarations are one set for the whole graph. `draftOf` is a
+ * step's unsaved code in Code, read beside what the graph holds: a name typed
+ * into one file is in scope for the next before either is saved. Empty when
+ * nothing on the graph reads code bare, or it cannot be read (a cycle), and
+ * never more than {@link MAX_INLINE_SCOPE_NAMES}.
  */
-export function inlineScopeNames(
+export function bareScopeNames(
   ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
   draftOf: (nodeId: string) => string | undefined = () => undefined,
 ): string[] {
   const inline = ir.nodes.filter((node) => node.type === 'step' && node.data.inline === true)
-  if (inline.length === 0) return []
+  const readers = ir.nodes.filter(
+    (node) => BARE_CODE_TYPES.has(node.type) || (node.type === 'step' && node.data.inline === true),
+  )
+  if (readers.length === 0) return []
   try {
     const graph = ir as WorkflowIR
     const bindingsOf = blockBindingsOf(graph, containerArms(graph))
     const names = new Set<string>()
     // What the containers bind first: a step's declarations can run into the
     // thousands, and must not crowd the loop's item out of the list.
-    for (const node of inline) {
+    for (const node of readers) {
       // The loop counter is only declared when something needs it, so it is
       // not promised to inline code (see `stepScope`).
       for (const name of Object.values(bindingsOf(node.id))) {
@@ -142,4 +156,30 @@ export function inlineScopeNames(
   } catch {
     return []
   }
+}
+
+/**
+ * The names inline steps declare with `let` or `var` (saved code and Code's
+ * unsaved text): a later step may set them, so the editor must not call
+ * them constant.
+ */
+export function reassignableScopeNames(
+  nodes: readonly WorkflowNode[],
+  draftOf: (nodeId: string) => string | undefined = () => undefined,
+): string[] {
+  const names = new Set<string>()
+  for (const node of nodes) {
+    if (node.type !== 'step' || node.data.inline !== true) continue
+    for (const name of reassignableInlineNames(node)) names.add(name)
+    const draft = draftOf(node.id)
+    if (draft !== undefined) {
+      for (const name of reassignableInlineNames({
+        ...node,
+        data: { ...node.data, code: draft },
+      })) {
+        names.add(name)
+      }
+    }
+  }
+  return [...names]
 }

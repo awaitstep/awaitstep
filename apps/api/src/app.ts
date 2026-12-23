@@ -57,6 +57,7 @@ import { resolveTestSessionLimits } from './lib/test-session-policy.js'
 import { checkNodeLimit } from './lib/node-limit.js'
 import { MAX_REQUEST_BYTES, hasNulInAddress } from './lib/request-limits.js'
 import { checkOAuthReturnPath } from './lib/oauth-return-path.js'
+import type { LocalDevHost } from './lib/local-dev-host.js'
 import {
   compileClientIpPolicy,
   hasMismatchedProof,
@@ -92,6 +93,12 @@ export interface AppDeps {
   corsOrigin?: string | string[]
   isDev?: boolean
   enableLocalDev?: boolean
+  /**
+   * Where the local-dev session runs, with `enableLocalDev`. Absent, in this
+   * process; an entry serving from several processes passes one that reaches
+   * the process holding it.
+   */
+  localDevHost?: LocalDevHost
   runtime?: 'node' | 'workers'
   nodeRegistry?: AppNodeRegistry
   remoteNodeRegistry?: RemoteNodeRegistry
@@ -494,6 +501,8 @@ export function createApp(deps: AppDeps) {
     '/api',
     createRouter(deps.auth, {
       ...(deps.enableLocalDev !== undefined && { enableLocalDev: deps.enableLocalDev }),
+      ...(deps.localDevHost && { localDevHost: deps.localDevHost }),
+      ...(deps.sharedLimits?.inviteEmails && { inviteEmails: deps.sharedLimits.inviteEmails }),
       ...(deps.cloudflareOAuth && { cloudflareOAuth: deps.cloudflareOAuth }),
       webUrl,
       ...(oauthReturnPath && { oauthReturnPath }),

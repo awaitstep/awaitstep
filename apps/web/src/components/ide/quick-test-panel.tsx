@@ -98,7 +98,7 @@ export function QuickTestPanel({ workflowId, activeFile }: QuickTestPanelProps) 
           ) : (
             <Play className="h-3.5 w-3.5" />
           )}
-          {view.running ? 'Running…' : 'Run step'}
+          {view.running ? 'Running…' : 'Test step'}
           {!view.running && <kbd className="ml-1 font-sans text-2xs">{runHint}</kbd>}
         </Button>
         <Button size="sm" variant="ghost" disabled={refusal !== null} onClick={handleResetInputs}>

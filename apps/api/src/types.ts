@@ -11,7 +11,7 @@ import type {
   WorkspaceChip,
   LibraryItemAccess,
 } from '@awaitstep/db'
-import type { Budget } from './middleware/rate-limit.js'
+import type { EmailBudget } from './lib/email-budget.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { TestSessionRunner } from '@awaitstep/codegen'
 import type { ImageStore } from '@awaitstep/storage'
@@ -243,7 +243,7 @@ export interface AppEnv {
     /** Where uploaded photos' and logos' bytes live, as the entry point chose. */
     imageStore: ImageStore
     /** The caller's invitation-email budget (set on the invitation routes). */
-    emailBudget: Budget | undefined
+    emailBudget: EmailBudget | undefined
   }
 }
 

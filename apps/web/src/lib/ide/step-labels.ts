@@ -10,6 +10,8 @@ export function stepFileStem(name: string): string {
 export interface StepFileNames {
   /** Path → the file name shown for it. */
   labels: ReadonlyMap<string, string>
+  /** Path → the step's own name, for steps whose name no other step has. */
+  stepNames: ReadonlyMap<string, string>
   /** Lowercase: the labels, the steps' real file names, and the reserved names. */
   taken: ReadonlySet<string>
 }
@@ -45,21 +47,32 @@ export function stepFileLabels(
     used.add(label)
     labels.set(path, label)
   }
-  return { labels, taken: new Set([...used, ...realOwner.keys()]) }
+  const nameCounts = new Map<string, number>()
+  for (const { name } of steps) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+  const stepNames = new Map(
+    steps.filter((s) => s.name.trim() && nameCounts.get(s.name) === 1).map((s) => [s.path, s.name]),
+  )
+  return { labels, stepNames, taken: new Set([...used, ...realOwner.keys()]) }
 }
 
 /** How a file is named on screen: a step file by its step's name, any other by its own. */
 export interface FileLabels {
   /** The file name: `charge_card.ts` for `steps/s5_e3awb3ue6.ts`. */
   name(path: string): string
+  /**
+   * What a list or tab calls the file: `Charge card` for a step's own file,
+   * the file name for any other, and for steps that share a name.
+   */
+  title(path: string): string
   /** The whole path: `steps/charge_card.ts`. */
   path(path: string): string
   /** Lowercase file names a new step's label must not repeat. */
   taken: ReadonlySet<string>
 }
 
-export function fileLabels({ labels, taken }: StepFileNames): FileLabels {
+export function fileLabels({ labels, stepNames, taken }: StepFileNames): FileLabels {
   return {
+    title: (path) => stepNames.get(path) ?? labels.get(path) ?? basename(path),
     taken,
     name: (path) => labels.get(path) ?? basename(path),
     path: (path) => {
@@ -71,7 +84,11 @@ export function fileLabels({ labels, taken }: StepFileNames): FileLabels {
   }
 }
 
-export const PLAIN_FILE_LABELS: FileLabels = fileLabels({ labels: new Map(), taken: new Set() })
+export const PLAIN_FILE_LABELS: FileLabels = fileLabels({
+  labels: new Map(),
+  stepNames: new Map(),
+  taken: new Set(),
+})
 
 /**
  * The file name a new step shows under: it is added after the steps there

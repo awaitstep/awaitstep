@@ -24,6 +24,7 @@ import {
   extractCloudflareSource,
   toCFQueueName,
 } from '@awaitstep/provider-cloudflare/codegen'
+import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { useIrNodes } from '../../hooks/use-ir-nodes'
 import {
@@ -56,8 +57,7 @@ import { useProviderCapabilities } from '../../hooks/use-provider-capabilities'
 import { AddBindingDialog } from './add-binding-dialog'
 import { MapBindingDialog } from './map-binding-dialog'
 import { Button } from '../ui/button'
-import { TooltipProvider } from '../ui/tooltip'
-import { ActionBarButton } from '../workflows/editor-action-bar'
+import { CanvasToolButton } from './canvas-tool-button'
 
 const BINDING_META: Record<ClientBindingType, { label: string; icon: typeof Database }> = {
   kv: { label: 'KV', icon: HardDrive },
@@ -155,7 +155,8 @@ export function BindingsPanel() {
   const capabilities = useProviderCapabilities()
   const supportsQueue = capabilities.some((capability) => capability.handlerKinds.includes('queue'))
   const queries = useQueries()
-  const [expanded, setExpanded] = useState(false)
+  const expanded = useCanvasLayoutStore((s) => s.openTool === 'bindings')
+  const toggleTool = useCanvasLayoutStore((s) => s.toggleTool)
   const [addOpen, setAddOpen] = useState(false)
   const [mapTarget, setMapTarget] = useState<ClientBinding | null>(null)
   // Code only: a drag does not scan every node's code again.
@@ -357,7 +358,7 @@ export function BindingsPanel() {
   // connection's own setting and is saved straight away, like Set ID.
   async function handleAdd(resource: ResourceDeclaration, mappedId?: string) {
     upsertRuntimeResource(resource)
-    setExpanded(true)
+    useCanvasLayoutStore.getState().showTool('bindings')
     if (!mappedId || !workflowId || !connectionId) return
     const binding = { name: resource.name, type: resource.kind as ClientBindingType }
     try {
@@ -383,7 +384,7 @@ export function BindingsPanel() {
   }
 
   function handleToggleExpanded() {
-    setExpanded((open) => !open)
+    toggleTool('bindings')
   }
 
   function handleOpenAdd() {
@@ -392,42 +393,36 @@ export function BindingsPanel() {
 
   return (
     <div className="relative">
-      <TooltipProvider delayDuration={150}>
-        <div
-          role="toolbar"
-          aria-label="Bindings"
-          className="flex items-center gap-0.5 rounded-full border border-border bg-card/95 p-1 shadow-md backdrop-blur-sm"
-        >
-          <ActionBarButton
-            label={`Bindings (${bindings.length})`}
-            tooltip={expanded ? 'Hide bindings' : 'Show bindings'}
-            onClick={handleToggleExpanded}
-            pressed={expanded}
-          >
-            <Link className="h-4 w-4" />
-            {bindings.length > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-medium tabular-nums text-primary-foreground">
-                {bindings.length}
-              </span>
-            )}
-          </ActionBarButton>
-          <ActionBarButton
-            label="Add binding"
-            tooltip={readOnly ? 'Read-only' : 'Add binding'}
-            onClick={handleOpenAdd}
-            off={readOnly}
-          >
-            <Plus className="h-4 w-4" />
-          </ActionBarButton>
-        </div>
-      </TooltipProvider>
+      <CanvasToolButton
+        id="bindings"
+        icon={<Link />}
+        label="Bindings"
+        tooltip="Databases, queues and other resources"
+        count={bindings.length}
+        pressed={expanded}
+        onClick={handleToggleExpanded}
+      />
 
-      {/* The list floats under the pill, so opening it moves nothing beside it. */}
+      {/* The list floats beside the tool bar, so opening it moves nothing. */}
       {expanded && (
-        <div className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-card/95 shadow-lg backdrop-blur-sm">
-          <div className="flex items-baseline justify-between border-b border-border/60 px-3 py-2">
-            <span className="text-xs font-semibold text-foreground">Bindings</span>
-            <span className="text-2xs text-muted-foreground">Emulated in test runs</span>
+        <div className="absolute right-full top-0 mr-3 w-80 max-w-[calc(100vw-7rem)] overflow-hidden rounded-xl border border-border bg-card/95 shadow-lg backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 py-2 pl-3 pr-2">
+            <span className="flex flex-col gap-0.5">
+              <span className="text-xs font-semibold text-foreground">Bindings</span>
+              <span className="text-2xs text-muted-foreground">Emulated in test runs</span>
+            </span>
+            {!readOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleOpenAdd}
+                className="h-7 gap-1 px-2 text-xs"
+              >
+                <Plus className="size-3" aria-hidden="true" />
+                Add binding
+              </Button>
+            )}
           </div>
           {bindings.length === 0 ? (
             <p className="px-3 py-3 text-xs text-muted-foreground">No bindings yet</p>

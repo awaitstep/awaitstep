@@ -51,7 +51,7 @@ interface NodeSettingsBodyProps {
 /**
  * A node's settings: its name, its tabs and the open tab's controls, its
  * problems. The canvas shows it beside the node (or in a bottom sheet on a
- * phone); Code shows it in a sheet, writing pending edits.
+ * phone); Code shows it in the same card, writing pending edits.
  */
 export function NodeSettingsBody({
   nodeId,
@@ -321,7 +321,15 @@ function TabContent({
         />
       )
     case 'retries':
-      return <RetriesTab node={node} definition={definition} onChange={onChange} errors={errors} />
+      return (
+        <RetriesTab
+          node={node}
+          definition={definition}
+          kind={kind}
+          onChange={onChange}
+          errors={errors}
+        />
+      )
     case 'output':
       return (
         <OutputTab

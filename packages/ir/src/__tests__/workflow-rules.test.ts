@@ -105,6 +105,13 @@ describe('step timeouts', () => {
         data: { url: 'https://example.com', method: 'GET', durable: true, timeout: '1 hour' },
       }),
     ],
+    [
+      'an HTTP request that says nothing of durable, so is one',
+      node('work', {
+        type: 'http_request',
+        data: { url: 'https://example.com', method: 'GET', timeout: '1 hour' },
+      }),
+    ],
     ['a Call Function', node('work', { type: 'sub_script', data: { scriptId: 'f', timeout: '1 day' } })], // prettier-ignore
     ['a custom node', withConfig('acme_send', '45 minutes')],
   ])('refuses a timeout over 30 minutes on %s', (_what, subject) => {
@@ -157,7 +164,7 @@ describe('step timeouts', () => {
     // The node's own config replaces its loose settings whole: those are never written into the code.
     ['loose settings beside a config', node('work', { data: { code: 'return 1;', retryDelay: '5 min' }, config: { timeout: '30 seconds' } })], // prettier-ignore
     ['an inline step', node('work', { data: { code: 'x = 1', inline: true, timeout: '5 min', retryDelay: '30s' } })], // prettier-ignore
-    ['an HTTP request that is not durable', node('work', { type: 'http_request', data: { url: 'https://example.com', method: 'GET', retryDelay: '5 min' } })], // prettier-ignore
+    ['an HTTP request that is not durable', node('work', { type: 'http_request', data: { url: 'https://example.com', method: 'GET', durable: false, retryDelay: '5 min' } })], // prettier-ignore
   ])('leaves alone the settings no step carries: %s', (_what, subject) => {
     expect(errorsOf(subject).filter((e) => e.message.includes('read'))).toEqual([])
   })
@@ -188,12 +195,12 @@ describe('step timeouts', () => {
       'an HTTP request that is not durable',
       node('work', {
         type: 'http_request',
-        data: { url: 'https://example.com', method: 'GET', timeout: '2 hours' },
+        data: { url: 'https://example.com', method: 'GET', durable: false, timeout: '2 hours' },
       }),
     ],
     ['a sleep', node('work', { type: 'sleep', data: { duration: '30 days' } })],
     ['an inline step with a config left from before', withConfig('step', '2 hours', { code: 'x = 1', inline: true })], // prettier-ignore
-    ['an HTTP request that is not durable, with a config', withConfig('http_request', '2 hours', { url: 'https://example.com', method: 'GET' })], // prettier-ignore
+    ['an HTTP request that is not durable, with a config', withConfig('http_request', '2 hours', { url: 'https://example.com', method: 'GET', durable: false })], // prettier-ignore
     ['an inline custom node', withConfig('acme_send', '2 hours', { inline: true })],
     ['a branch with a config', withConfig('branch', '2 hours', { branches: [{ label: 'yes', condition: 'true' }] })], // prettier-ignore
     ['a wait for an event', node('work', { type: 'wait_for_event', data: { eventType: 'go', timeout: '30 days' } })], // prettier-ignore

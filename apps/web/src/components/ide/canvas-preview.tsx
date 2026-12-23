@@ -11,11 +11,11 @@ import {
   type NodeTypes,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Maximize2, Workflow, X } from 'lucide-react'
+import { Workflow, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { nodeTypes } from '../canvas/nodes'
 import { withEdgeSides } from '../../lib/canvas/node-sides'
-import { EDGE_COLOR, withFlow } from '../../lib/canvas/edge-flow'
+import { EDGE_COLOR, EDGE_WIDTH, withFlow } from '../../lib/canvas/edge-flow'
 import { LabeledEdge } from '../canvas/labeled-edge'
 import { withContainerEdgeColors } from '../../lib/container-edge-colors'
 import { useWorkflowStore } from '../../stores/workflow-store'
@@ -32,6 +32,7 @@ import { PanToNode } from './preview-pan'
 import { SaveVersionFirst } from './save-version-first'
 import { StepInspector } from './step-inspector'
 import { useStepSync } from './step-sync-context'
+import { Button } from '../ui/button'
 import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 import { useSwitchView } from '../../hooks/use-switch-view'
 import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
@@ -68,10 +69,8 @@ interface CanvasPreviewProps {
  *
  * The graph follows the editor: the open file's step is outlined, a helper
  * file outlines every step that imports it, and a click on a step opens its
- * file and details. Nothing here edits the graph. Editing it is what the canvas is for, which
- * is why the way over is labelled for that rather than for the navigation:
- * "Edit on canvas" says what the canvas adds, where "Open canvas" only said
- * where it goes.
+ * file and details. Nothing here edits the graph: a step's details lead to the
+ * canvas on that step, and a double click goes straight there.
  */
 export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) {
   const {
@@ -121,16 +120,8 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
   const outlines = outlineCss(OUTLINE_SCOPE, highlight.primary, highlight.usedBy)
   const selectedExists = selectedNodeId !== null && graphNodes.some((n) => n.id === selectedNodeId)
   const triggerInspected = triggerShown !== null && isTriggerNodeId(selectedNodeId)
-  const inspectedNodeId = selectedExists || triggerInspected ? selectedNodeId : null
   const syncLabel = previewSyncLabel({ graphVersionId, codeVersionId, versions })
   const usedByCount = highlight.primary.length === 0 ? highlight.usedBy.length : 0
-
-  function handleEditOnCanvas() {
-    void switchView('canvas', {
-      version: versionParam,
-      ...(inspectedNodeId && { node: inspectedNodeId }),
-    })
-  }
 
   // The Trigger node has no file of its own: selecting it shows its inspector.
   const handleNodeClick: NodeMouseHandler = (_event, node) => {
@@ -153,36 +144,19 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
     <>
       {/* The panel's size and place belong to the workspace layout, so this
           fills whatever it is given. */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border px-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Workflow className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className="text-xs font-medium text-foreground">Canvas preview</span>
-          {graphNodes.length > 0 && (
-            <span className="rounded-full bg-muted/60 px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
-              {graphNodes.length}
-            </span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={handleEditOnCanvas}
-            title="Open the full canvas, where the graph can be edited"
-            className="inline-flex h-6 items-center gap-1.5 rounded px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-          >
-            <Maximize2 className="h-3 w-3" />
-            Edit on canvas
-          </button>
-          <button
-            type="button"
-            onClick={togglePreview}
-            title={`Hide canvas preview (${hideHint})`}
-            aria-label="Hide canvas preview"
-            className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border pl-4 pr-2">
+        <span className="text-xs font-semibold text-foreground">Canvas</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={togglePreview}
+          title={`Hide canvas (${hideHint})`}
+          aria-label="Hide canvas"
+          className="size-7 text-muted-foreground"
+        >
+          <X />
+        </Button>
       </div>
       {(syncLabel || usedByCount > 0) && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-1 text-2xs text-muted-foreground">
@@ -194,9 +168,10 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
           )}
         </div>
       )}
-      {selectedExists && <StepInspector nodeId={selectedNodeId} />}
+      {selectedExists && <StepInspector key={selectedNodeId} nodeId={selectedNodeId} />}
       {triggerInspected && <TriggerInspector />}
-      <div className={`${OUTLINE_SCOPE} min-h-0 flex-1`}>
+      {/* A node's own Settings button opens the canvas's panel, which is not here: the details above have one. */}
+      <div className={`${OUTLINE_SCOPE} min-h-0 flex-1 [&_[data-node-settings-button]]:hidden`}>
         {outlines && <style>{outlines}</style>}
         {graphNodes.length === 0 ? (
           hasVersion ? (
@@ -228,7 +203,7 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
             zoomOnScroll
             defaultEdgeOptions={{
               type: 'smoothstep',
-              style: { stroke: EDGE_COLOR, strokeWidth: 1.25 },
+              style: { stroke: EDGE_COLOR, strokeWidth: EDGE_WIDTH },
             }}
             proOptions={{ hideAttribution: true }}
             className="!bg-background"

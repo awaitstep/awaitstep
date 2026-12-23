@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from 'cmdk'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -12,7 +12,16 @@ import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
 import { isMacPlatform } from '../../lib/platform'
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
-import { Dialog, DialogContent, DialogTitle } from '../ui/dialog'
+import { KeyCaps } from '../shortcuts/shortcuts-sheet'
+import {
+  SPOTLIGHT_GROUP_CLASS,
+  SPOTLIGHT_INPUT_CLASS,
+  SPOTLIGHT_ITEM_CLASS,
+  SPOTLIGHT_ROW_CLASS,
+  SpotlightDialog,
+  SpotlightResults,
+  SpotlightSearchRow,
+} from '../ui/spotlight'
 import { cn } from '../../lib/utils'
 
 interface CommandPaletteProps {
@@ -71,6 +80,9 @@ export function CommandPalette({
     })),
   )
   const isMac = isMacPlatform()
+  const [query, setQuery] = useState('')
+  // What can be run now; one that can't is found by its name, and says so.
+  const searching = query.trim() !== ''
 
   const groups = useMemo(() => {
     const commands = buildIdeCommands({
@@ -125,13 +137,15 @@ export function CommandPalette({
   ])
 
   function handleOpenChange(next: boolean) {
-    if (!next) closeDialog()
+    if (next) return
+    closeDialog()
+    setQuery('')
   }
 
   // Close first: commands that open another dialog (Go to File…) must not be
   // undone by this dialog's own close.
   function handleSelect(command: IdeCommand) {
-    closeDialog()
+    handleOpenChange(false)
     command.run()
   }
 
@@ -144,46 +158,54 @@ export function CommandPalette({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        className="top-[20%] w-[560px] -translate-y-0 overflow-hidden p-0"
-        onCloseAutoFocus={handleCloseAutoFocus}
-      >
-        <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <Command loop className="flex flex-col">
+    <SpotlightDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      onCloseAutoFocus={handleCloseAutoFocus}
+      title="Command palette"
+      className="rounded-md"
+    >
+      <Command loop className="flex flex-col">
+        <SpotlightSearchRow>
           <CommandInput
             autoFocus
-            placeholder="Type a command…"
-            className="h-11 w-full border-b border-border bg-transparent px-4 text-sm outline-none placeholder:text-muted-foreground"
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Run a command"
+            className={SPOTLIGHT_INPUT_CLASS}
           />
-          <CommandList className="max-h-[360px] overflow-y-auto p-1.5">
-            <CommandEmpty className="px-3 py-6 text-center text-xs text-muted-foreground">
+        </SpotlightSearchRow>
+        <CommandList>
+          <SpotlightResults>
+            <CommandEmpty className="px-3 py-10 text-center text-sm text-muted-foreground">
               No matching commands
             </CommandEmpty>
             {groups.map(({ group, commands }) => (
               <CommandGroup
                 key={group}
                 heading={COMMAND_GROUP_LABELS[group]}
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted-foreground"
+                className={SPOTLIGHT_GROUP_CLASS}
               >
-                {commands.map((command) => (
-                  <PaletteItem
-                    key={command.id}
-                    command={command}
-                    shortcut={
-                      command.shortcut
-                        ? formatShortcut(IDE_SHORTCUTS[command.shortcut], isMac)
-                        : undefined
-                    }
-                    onSelect={handleSelect}
-                  />
-                ))}
+                {commands
+                  .filter((command) => searching || command.enabled)
+                  .map((command) => (
+                    <PaletteItem
+                      key={command.id}
+                      command={command}
+                      shortcut={
+                        command.shortcut
+                          ? formatShortcut(IDE_SHORTCUTS[command.shortcut], isMac)
+                          : undefined
+                      }
+                      onSelect={handleSelect}
+                    />
+                  ))}
               </CommandGroup>
             ))}
-          </CommandList>
-        </Command>
-      </DialogContent>
-    </Dialog>
+          </SpotlightResults>
+        </CommandList>
+      </Command>
+    </SpotlightDialog>
   )
 }
 
@@ -206,21 +228,18 @@ function PaletteItem({
       disabled={!command.enabled}
       onSelect={handleSelect}
       className={cn(
-        'group flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-xs text-foreground/80 outline-none',
-        'data-[selected=true]:bg-muted/70 data-[selected=true]:text-foreground',
-        'data-[disabled=true]:cursor-default',
+        SPOTLIGHT_ROW_CLASS,
+        SPOTLIGHT_ITEM_CLASS,
+        'rounded-md data-[disabled=true]:cursor-default data-[disabled=true]:text-muted-foreground',
       )}
     >
-      <span className="group-data-[disabled=true]:opacity-40">{command.label}</span>
-      {!command.enabled && command.disabledReason && (
-        <span className="ml-auto mr-3 truncate text-2xs text-muted-foreground">
-          {command.disabledReason}
+      <span className="shrink-0">{command.label}</span>
+      {command.enabled ? (
+        shortcut && <KeyCaps presses={[shortcut]} />
+      ) : (
+        <span className="truncate text-xs">
+          {command.disabledReason ?? 'Not available right now'}
         </span>
-      )}
-      {shortcut && (
-        <kbd className="group-data-[disabled=true]:opacity-40 rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
-          {shortcut}
-        </kbd>
       )}
     </CommandItem>
   )

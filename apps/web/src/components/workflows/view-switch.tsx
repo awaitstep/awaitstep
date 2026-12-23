@@ -1,5 +1,6 @@
 import { FileCode2, Workflow } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 
 export type EditorView = 'canvas' | 'code'
 
@@ -9,9 +10,9 @@ interface ViewSwitchProps {
   onSelect: (view: EditorView) => void
 }
 
-const SEGMENTS: { view: EditorView; label: string; hint: string; Icon: typeof Workflow }[] = [
-  { view: 'canvas', label: 'Canvas', hint: 'Edit the graph', Icon: Workflow },
-  { view: 'code', label: 'Code', hint: 'Edit the code', Icon: FileCode2 },
+const SEGMENTS: { view: EditorView; label: string; Icon: typeof Workflow }[] = [
+  { view: 'canvas', label: 'Canvas', Icon: Workflow },
+  { view: 'code', label: 'Code', Icon: FileCode2 },
 ]
 
 /**
@@ -22,36 +23,45 @@ const SEGMENTS: { view: EditorView; label: string; hint: string; Icon: typeof Wo
  */
 export function ViewSwitch({ current, onSelect }: ViewSwitchProps) {
   return (
-    <div
-      role="group"
-      aria-label="View"
-      className="flex shrink-0 items-center rounded-lg border border-border bg-muted/40 p-0.5"
-    >
-      {SEGMENTS.map(({ view, label, hint, Icon }) => {
-        const active = view === current
-        function handleClick() {
-          if (!active) onSelect(view)
-        }
-        return (
-          <button
-            key={view}
-            type="button"
-            aria-pressed={active}
-            aria-label={label}
-            title={active ? `${label} (you are here)` : hint}
-            onClick={handleClick}
-            className={cn(
-              'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors @[640px]:px-2.5',
-              active
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            <span className="hidden @[640px]:inline">{label}</span>
-          </button>
-        )
-      })}
-    </div>
+    <TooltipProvider delayDuration={300}>
+      <div
+        role="group"
+        aria-label="View"
+        className="flex h-8 shrink-0 items-stretch gap-0.5 rounded-lg border border-border bg-background p-0.5"
+      >
+        {SEGMENTS.map(({ view, label, Icon }) => {
+          const active = view === current
+          function handleClick() {
+            if (!active) onSelect(view)
+          }
+          const segment = (
+            <button
+              key={view}
+              type="button"
+              aria-pressed={active}
+              aria-label={label}
+              onClick={handleClick}
+              className={cn(
+                'inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @[640px]:min-w-[88px]',
+                active
+                  ? 'cursor-default bg-muted font-semibold text-foreground shadow-sm ring-1 ring-inset ring-border'
+                  : 'font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground',
+              )}
+            >
+              <Icon aria-hidden="true" className={cn('size-4', active && 'text-primary-ink')} />
+              <span className="hidden @[640px]:inline">{label}</span>
+            </button>
+          )
+          // The view on screen says so by itself.
+          if (active) return segment
+          return (
+            <Tooltip key={view}>
+              <TooltipTrigger asChild>{segment}</TooltipTrigger>
+              <TooltipContent side="bottom">Switch to {label}</TooltipContent>
+            </Tooltip>
+          )
+        })}
+      </div>
+    </TooltipProvider>
   )
 }

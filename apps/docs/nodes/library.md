@@ -33,10 +33,10 @@ A row's menu has **Open in IDE**, **Version history**, **Rename**, **Duplicate**
 ## Create an item
 
 1. Click **Open IDE** on the Scripts & nodes page. If the place is empty, click **New module** or **New node** instead.
-2. In the Explorer, click **Add** and choose **New module** or **New node**.
+2. Under **Files**, click **New module** or **New node**.
 3. Type a name and press Enter. The item opens with its starter files.
 
-Edit the files, then click **Save** (the badge counts unsaved files). The side pane shows the item's **Manifest**, **Versions**, **Dependencies** (for a module), **Used by** and, for a node, how it looks on the canvas. Problems in your files show in the **Problems** panel.
+Edit the files, then click **Save all**, which appears while something is unsaved. **Show details** in the status bar opens a side pane: what the item is (**About**), its **Versions**, the **Packages** and modules it uses, who it is **Used by** and, for a node, how it looks **On the canvas**. Problems in your files show in the **Problems** panel.
 
 Saving changes the item's working copy. Nothing that uses the item sees it until you publish.
 
@@ -59,7 +59,7 @@ A module publishes the `version` in its `package.json`, written as `major.minor.
 
 A node publishes its one unpublished version folder, such as `1.0.1/`. The folder must be above the latest published version, and the `version` in its `node.json` must match the folder name. A published folder is read-only.
 
-To change a published node, open the item's menu in the Explorer and choose **New version**. It starts a new folder from the latest version. Only one unpublished folder can exist at a time. With none, the **Problems** panel says "Nothing to publish: start a new version from the latest one first".
+To change a published node, open the item's menu under **Files** and choose **New version**. It starts a new folder from the latest version. Only one unpublished folder can exist at a time. With none, **Publish** is off and its tooltip says "Nothing to publish. Start a new version first".
 
 ### What blocks a publish
 
@@ -118,7 +118,7 @@ The module shows under **Scripts & nodes** in Code once a step imports it, and i
 
 ### Custom nodes
 
-A published custom node appears first in the node palette, in the **Custom nodes** group, and in **Add → Custom node** in Code. Pick it, fill its fields and place it like any node.
+A published custom node appears first in the node palette, in the **Custom nodes** group, and in **Add step → Custom node** in Code. Pick it, fill its fields and place it like any node.
 
 A workflow always uses the **latest published version** of a Library item. There are no pins and no per-workflow update. This differs from a marketplace node, which stays on the version your organization installed. See [Versioning](./versioning.md).
 

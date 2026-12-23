@@ -1,11 +1,17 @@
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { tmpdir } from 'node:os'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { TestSessionRefusal } from '@awaitstep/codegen'
+import {
+  endProcessGroup,
+  holdWorkspace,
+  removeWorkspace,
+  watchProcessGroup,
+} from '../process-groups.js'
 import type {
   GeneratedBundle,
+  ProcessGroupWatcher,
   ProcessLogEntry,
   StartedTestSessionHandle,
   TestInstanceSteps,
@@ -31,6 +37,7 @@ import {
 } from './schedule-records.js'
 import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
 import { isPortListening } from '../local-dev.js'
+import { SESSIONS_DIR, endLeftoverGroups, workspaceArgs } from '../leftover-groups.js'
 import { logPageFromEntries, type LineTaken } from './log-page.js'
 import { wranglerCommand, wranglerEnv } from '../wrangler-exec.js'
 import {
@@ -43,9 +50,27 @@ import {
   scheduleLoopFires,
 } from './schedule-loop.js'
 
-const SESSIONS_DIR = join(tmpdir(), 'awaitstep-test-sessions')
 const LOG_FILE = 'output.log'
+
+/**
+ * A session's workspace: the runner's `containerId` for it. Exported so a
+ * process that reaches a runner elsewhere names sessions the same way.
+ */
+export function nodeTestSessionDirectory(sessionId: string): string {
+  return join(SESSIONS_DIR, sessionId)
+}
+
+/**
+ * Clears up after an earlier run that ended without doing so: the workers it
+ * left running, and these sessions' workspaces.
+ */
+export async function clearLeftNodeTestSessions(sessionIds: readonly string[]): Promise<void> {
+  await endLeftoverGroups()
+  await Promise.all(sessionIds.map((id) => removeWorkspace(nodeTestSessionDirectory(id))))
+}
+
 const READY_TIMEOUT_MS = 60_000
+const STOPPED_WHILE_STARTING = 'Test session was stopped while starting'
 const READY_POLL_MS = 500
 
 /** Where session ports are taken from, above the single local-dev port. */
@@ -71,6 +96,8 @@ export function releaseClaimedPorts(): void {
 export interface NodeTestSessionRunnerOptions {
   readyTimeoutMs?: number
   portRange?: { from: number; to: number }
+  /** Told of each session's process group as it is spawned and stopped. */
+  processGroups?: ProcessGroupWatcher
 }
 
 /**
@@ -87,36 +114,65 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   readonly runtime = 'node' as const
   private readyTimeoutMs: number
   private portRange: { from: number; to: number }
+  private processGroups: ProcessGroupWatcher | undefined
   /** Each running session's steps, by session id: they live as long as its process. */
   private steps = new Map<string, StepRecords>()
   /** Each running session's token, by session id: terminate carries it. */
   private tokens = new Map<string, string>()
+  /** Each running session's process group, by session id. */
+  private groups = new Map<string, number>()
+  /** Starts still under way, by session id: a stop has no process to end yet, so it says so here. */
+  private starting = new Map<string, AbortController>()
   /** Each session's schedule loop, while one runs. */
   private scheduleLoops = new Map<string, ChildProcess>()
 
   constructor(options?: NodeTestSessionRunnerOptions) {
     this.readyTimeoutMs = options?.readyTimeoutMs ?? READY_TIMEOUT_MS
     this.portRange = options?.portRange ?? TEST_SESSION_PORT_RANGE
+    this.processGroups = options?.processGroups
   }
 
   containerId(sessionId: string): string {
-    return join(SESSIONS_DIR, sessionId)
+    return nodeTestSessionDirectory(sessionId)
   }
 
   async start(bundle: GeneratedBundle, target: TestSessionTarget): Promise<TestSessionStart> {
+    const start = new AbortController()
+    this.starting.set(target.sessionId, start)
+    try {
+      return await this.startUnlessStopped(bundle, target, start.signal)
+    } catch (err) {
+      // What a stopped start failed on is the stop's doing.
+      if (start.signal.aborted) throw new TestSessionRefusal(STOPPED_WHILE_STARTING, 409)
+      throw err
+    } finally {
+      this.starting.delete(target.sessionId)
+    }
+  }
+
+  /** `stopped` is aborted once the session is stopped; what this throws then is not read. */
+  private async startUnlessStopped(
+    bundle: GeneratedBundle,
+    target: TestSessionTarget,
+    stopped: AbortSignal,
+  ): Promise<TestSessionStart> {
     const dir = this.containerId(target.sessionId)
     // Until a handle exists, nothing will ever call stop() for this session:
     // a refused or failed start removes its own directory, or the user's code
     // and its installed dependencies stay on the host.
-    const discard = () => rm(dir, { recursive: true, force: true }).catch(() => {})
+    const discard = () => removeWorkspace(dir)
+    // One left by an API that was killed holds a port, and its workflow still runs.
+    await endLeftoverGroups()
     await discard()
+    holdWorkspace(dir)
     // Only this runner and the test entry know it: the code cannot print a
     // step line or end an instance.
     const token = stepToken()
     const marker = stepMarker(token)
     try {
       await writeDevWorkspace(dir, await buildDevWorkspaceFiles(bundle, target, { token }))
-      await prepareHostWorkspace(dir, target.dependencies)
+      await prepareHostWorkspace(dir, target.dependencies, undefined, stopped)
+      stopped.throwIfAborted()
     } catch (err) {
       await discard()
       throw err
@@ -125,6 +181,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     const port = await this.claimPort()
     let child: ChildProcess
     try {
+      stopped.throwIfAborted()
       const records = new StepRecords()
       this.steps.set(target.sessionId, records)
       this.tokens.set(target.sessionId, token)
@@ -134,8 +191,13 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         { steps: marker, schedules: scheduleMarker(token) },
         records,
       )
+      watchProcessGroup(child, this.processGroups)
+      if (child.pid) this.groups.set(target.sessionId, child.pid)
       // The schedules end with the worker: a crashed one frees its port.
-      child.once('exit', () => this.endScheduleLoop(target.sessionId))
+      child.once('exit', () => {
+        this.endScheduleLoop(target.sessionId)
+        if (this.groups.get(target.sessionId) === child.pid) this.groups.delete(target.sessionId)
+      })
     } catch (err) {
       claimedPorts.delete(port)
       this.steps.delete(target.sessionId)
@@ -145,22 +207,38 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     }
 
     try {
+      stopped.throwIfAborted()
       await this.waitForReady(child, port, dir)
+      stopped.throwIfAborted()
     } catch (err) {
-      await this.stop({
-        sessionId: target.sessionId,
-        containerId: dir,
-        processId: String(child.pid ?? ''),
-        port,
-      })
+      await this.tearDown({ sessionId: target.sessionId, containerId: dir })
       throw err
+    } finally {
+      // Only the start that claimed a port gives it back: a stop that did
+      // could take the claim of the next start to be given the same one.
+      claimedPorts.delete(port)
     }
 
-    claimedPorts.delete(port)
     return { processId: String(child.pid), port }
   }
 
+  async isLive(handle: StartedTestSessionHandle): Promise<boolean> {
+    return this.groups.has(handle.sessionId)
+  }
+
+  /**
+   * Refuses a session whose worker is gone (crashed, stopping, or from before
+   * a restart). Its record can still say it runs, and its port may by now be
+   * another session's: the payload would run that person's workflow.
+   */
+  private requireLive(handle: StartedTestSessionHandle): void {
+    if (!this.groups.has(handle.sessionId)) {
+      throw new TestSessionRefusal('Test session has stopped', 410)
+    }
+  }
+
   async trigger(handle: StartedTestSessionHandle, payload: unknown): Promise<TestSessionResponse> {
+    this.requireLive(handle)
     return request(`http://localhost:${handle.port}/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -172,6 +250,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     handle: StartedTestSessionHandle,
     instanceId: string,
   ): Promise<TestSessionResponse> {
+    this.requireLive(handle)
     return request(
       `http://localhost:${handle.port}/?instanceId=${encodeURIComponent(instanceId)}`,
       {
@@ -187,6 +266,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     type: string,
     payload: unknown,
   ): Promise<TestSessionResponse> {
+    this.requireLive(handle)
     return request(`http://localhost:${handle.port}/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -207,6 +287,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     handle: StartedTestSessionHandle,
     instanceId: string,
   ): Promise<TestSessionResponse> {
+    this.requireLive(handle)
     return request(
       `http://localhost:${handle.port}/?instanceId=${encodeURIComponent(instanceId)}`,
       {
@@ -233,11 +314,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     handle: StartedTestSessionHandle,
     fires: readonly TestScheduleFire[],
   ): Promise<void> {
-    // A session this process didn't start (one from before a restart) has
-    // no worker this process watches: its port may be someone else's.
-    if (!this.tokens.has(handle.sessionId)) {
-      throw new TestSessionRefusal('Test session has stopped', 410)
-    }
+    this.requireLive(handle)
     const dir = handle.containerId
     const generation = randomUUID()
     try {
@@ -309,21 +386,26 @@ export class NodeTestSessionRunner implements TestSessionRunner {
    * macOS path (`lsof -ti :port | xargs kill -9`) also matches the API's own
    * client connections to that port, which can take down the API itself. The
    * group covers npx and workerd, including a start that never bound a port.
+   *
+   * Only a group this runner started, never the handle's own process id: that
+   * may name a process that ended, and its number someone else's since.
    */
   async stop(handle: TestSessionHandle): Promise<void> {
-    const pid = Number(handle.processId)
-    if (Number.isInteger(pid) && pid > 0) {
-      try {
-        process.kill(-pid, 'SIGTERM')
-      } catch {
-        // Already gone, or never started.
-      }
-    }
+    const start = this.starting.get(handle.sessionId)
+    start?.abort()
+    await this.tearDown(handle)
+  }
+
+  /** What a stop does, without saying one was asked for: a start that failed clears up with it. */
+  private async tearDown(handle: TestSessionHandle): Promise<void> {
     this.endScheduleLoop(handle.sessionId)
-    if (handle.port) claimedPorts.delete(handle.port)
+    const group = this.groups.get(handle.sessionId)
+    // Before it is gone: nothing more is sent to its port from here on.
+    this.groups.delete(handle.sessionId)
+    if (group !== undefined) await endProcessGroup(group)
     this.steps.delete(handle.sessionId)
     this.tokens.delete(handle.sessionId)
-    await rm(handle.containerId, { recursive: true, force: true }).catch(() => {})
+    await removeWorkspace(handle.containerId)
   }
 
   /** The first port that is neither listening nor already handed out. */
@@ -350,12 +432,16 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     // Detached so the child leads its own process group — node is a wrapper
     // here too, and signalling it alone leaves workerd running.
     const wrangler = wranglerCommand()
-    const child = spawn(wrangler.command, [...wrangler.args, 'dev', '--port', String(port)], {
-      cwd: dir,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: true,
-      env: wranglerEnv(),
-    })
+    const child = spawn(
+      wrangler.command,
+      [...wrangler.args, 'dev', '--port', String(port), ...workspaceArgs(dir)],
+      {
+        cwd: dir,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: true,
+        env: wranglerEnv(),
+      },
+    )
 
     // Without this listener a spawn failure (ENOENT, EMFILE) is an unhandled
     // 'error' event, which takes the whole API process down.
@@ -388,7 +474,9 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     })
 
     while (Date.now() < deadline) {
-      if (await isPortListening(port)) return
+      const listening = await isPortListening(port)
+      // Asked first, and after the port: with this worker gone, whatever is
+      // listening there is not it.
       if (exited !== null) {
         const tail = (await readLogEntries(dir))
           .slice(-10)
@@ -396,6 +484,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
           .join('\n')
         throw new Error(`wrangler dev exited with code ${exited}: ${tail}`.slice(0, 600))
       }
+      if (listening) return
       await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS))
     }
     throw new Error(

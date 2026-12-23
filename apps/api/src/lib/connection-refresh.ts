@@ -41,15 +41,38 @@ function expiryTime(credentials: StoredOAuthCredentials): number | null {
   return Number.isNaN(time) ? null : time
 }
 
+/** The stored OAuth credentials, when the connection's token is near expiry and can be renewed. */
+function refreshable(connection: Connection): StoredOAuthCredentials | null {
+  // A dead grant is not refreshed on every read; reconnecting replaces it.
+  if (connection.tokenStatus === 'invalid') return null
+  if (connection.provider !== CLOUDFLARE_OAUTH_PROVIDER) return null
+  const credentials = stored(connection.credentials)
+  if (!credentials || credentials.authKind !== 'oauth') return null
+  if (!credentials.refreshToken) return null
+  const expiresAt = expiryTime(credentials)
+  if (expiresAt !== null && expiresAt - Date.now() > REFRESH_MARGIN_MS) return null
+  return credentials
+}
+
+/**
+ * Whether reading this connection would renew its token: a cheap check an
+ * entry can make before handing the renewal to another process.
+ */
+export function connectionNeedsRefresh(connection: Connection): boolean {
+  return refreshable(connection) !== null
+}
+
 /**
  * The refresher the database adapter runs after reading a connection:
  * an OAuth access token is renewed when it is close to expiring, and the
  * rotated refresh token is what the adapter persists.
  *
  * In-process single-flight per connection: two parallel deploys share one
- * refresh, so a rotating refresh token is not spent twice. Across instances
- * that is still a race — the second refresh gets `invalid_grant` and the
- * connection is marked invalid rather than silently trying forever.
+ * refresh, so a rotating refresh token is not spent twice. An entry that
+ * serves from several processes renews in one of them for all (the self-host
+ * entry's background worker). Across separate instances that is still a race:
+ * the second refresh gets `invalid_grant` and the connection is marked
+ * invalid rather than silently trying forever.
  *
  * The stub has no refresh endpoint worth calling, and stub connections are
  * never stored, so this is not installed for it.
@@ -62,14 +85,8 @@ export function createConnectionRefresh(
   const inFlight = new Map<string, Promise<Refreshed | null>>()
 
   return async (connection: Connection) => {
-    // A dead grant is not refreshed on every read; reconnecting replaces it.
-    if (connection.tokenStatus === 'invalid') return null
-    if (connection.provider !== CLOUDFLARE_OAUTH_PROVIDER) return null
-    const credentials = stored(connection.credentials)
-    if (!credentials || credentials.authKind !== 'oauth') return null
-    if (!credentials.refreshToken) return null
-    const expiresAt = expiryTime(credentials)
-    if (expiresAt !== null && expiresAt - Date.now() > REFRESH_MARGIN_MS) return null
+    const credentials = refreshable(connection)
+    if (!credentials) return null
 
     const running = inFlight.get(connection.id)
     if (running) return running

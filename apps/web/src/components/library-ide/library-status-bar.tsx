@@ -1,44 +1,75 @@
-import { Check, CircleAlert } from 'lucide-react'
-import { plural } from '../../lib/plural'
+import { PanelBottom, PanelRight, Search } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import { countBySeverity, type Problem } from '../../lib/ide/problems'
-import { fileLanguage } from '../../lib/ide/file-tree'
+import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
 import { filePathOfTab } from '../../lib/ide/tabs'
+import { isMacPlatform } from '../../lib/platform'
+import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
+import {
+  CursorItem,
+  ProblemsItem,
+  ReadOnlyNote,
+  StatusBarFrame,
+  StatusItem,
+  StatusKeys,
+} from '../ide/status-bar-parts'
 
-const LANGUAGE_LABEL: Record<string, string> = {
-  typescript: 'TypeScript',
-  javascript: 'JavaScript',
-  json: 'JSON',
+interface LibraryStatusBarProps {
+  problems: Problem[]
+  isReadOnly: (path: string) => boolean
 }
 
-/** Problem counts, the caret and the file's language: 28d's status bar, under the editor and dock. */
-export function LibraryStatusBar({ problems }: { problems: Problem[] }) {
-  const cursor = useIdeStore((s) => s.cursor)
-  const activePath = useIdeStore((s) => s.activePath)
-  const file = filePathOfTab(activePath)
+/** The Code view's status line, with this editor's two panels: Problems and Details. */
+export function LibraryStatusBar({ problems, isReadOnly }: LibraryStatusBarProps) {
+  const file = filePathOfTab(useIdeStore((s) => s.activePath))
+  const { dockOpen, previewOpen, toggleDock, togglePreview, showDock } = useIdeLayoutStore(
+    useShallow((s) => ({
+      dockOpen: s.dockOpen,
+      previewOpen: s.previewOpen,
+      toggleDock: s.toggleDock,
+      togglePreview: s.togglePreview,
+      showDock: s.showDock,
+    })),
+  )
   const counts = countBySeverity(problems)
-  const clean = counts.error === 0 && counts.warning === 0
-  const language = file ? (LANGUAGE_LABEL[fileLanguage(file)] ?? 'Plain text') : null
+  const isMac = isMacPlatform()
+
+  function handleShowProblems() {
+    showDock('problems')
+  }
+
+  function handleQuickOpen() {
+    useIdeStore.getState().showDialog('quickOpen')
+  }
+
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-2.5 border-t border-border bg-card px-4 text-2xs text-muted-foreground">
-      {clean ? (
-        <span className="flex items-center gap-1.5 text-primary-ink">
-          <Check className="size-3" strokeWidth={3} aria-hidden="true" />
-          No problems
-        </span>
-      ) : (
-        <span className="flex items-center gap-1.5 text-status-error">
-          <CircleAlert className="size-3" aria-hidden="true" />
-          {plural(counts.error, 'error')} · {plural(counts.warning, 'warning')}
-        </span>
-      )}
+    <StatusBarFrame>
+      <ProblemsItem errors={counts.error} warnings={counts.warning} onClick={handleShowProblems} />
+      <StatusItem onClick={handleQuickOpen} title="Go to file">
+        <Search aria-hidden="true" className="size-3.5" />
+        Go to file
+        <StatusKeys>{formatShortcut(IDE_SHORTCUTS.quickOpen, isMac)}</StatusKeys>
+      </StatusItem>
       <span className="flex-1" />
-      {file && (
-        <span>
-          Ln {cursor.line}, Col {cursor.column}
-        </span>
-      )}
-      {language && <span>{language}</span>}
-    </footer>
+      {file && isReadOnly(file) && <ReadOnlyNote />}
+      {file && <CursorItem />}
+      <StatusItem
+        onClick={toggleDock}
+        title={`Problems (${formatShortcut(IDE_SHORTCUTS.toggleDock, isMac)})`}
+        on={dockOpen}
+      >
+        <PanelBottom aria-hidden="true" className="size-3.5" />
+        {dockOpen ? 'Hide panel' : 'Show panel'}
+      </StatusItem>
+      <StatusItem
+        onClick={togglePreview}
+        title={`Versions and where it is used (${formatShortcut(IDE_SHORTCUTS.togglePreview, isMac)})`}
+        on={previewOpen}
+      >
+        <PanelRight aria-hidden="true" className="size-3.5" />
+        {previewOpen ? 'Hide details' : 'Show details'}
+      </StatusItem>
+    </StatusBarFrame>
   )
 }

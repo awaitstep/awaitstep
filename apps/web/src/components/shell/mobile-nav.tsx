@@ -6,8 +6,7 @@ import { hasContent } from '../ui/has-content'
 import { ShellLink } from '../ui/shell-link'
 import { scopeTileColourClass } from '../ui/workspace-colour'
 import type { ScopeTile } from './context-panel'
-import type { RailEntry } from './org-rail'
-import { RailBadgeMark, visibleBadge } from './rail-item'
+import { RailBadgeMark, visibleBadge, type RailEntry } from './rail-item'
 
 interface MobileTabBarProps {
   /** Projects, Resources, Audit log, Inbox, Settings — the same entries as the rail's. */

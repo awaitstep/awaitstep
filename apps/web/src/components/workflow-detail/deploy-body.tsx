@@ -18,6 +18,8 @@ interface DeployBodyProps {
   connectionId?: string
   /** Hide the page heading when the body is inside a dialog that already names it. */
   showHeader?: boolean
+  /** Closes the dialog it is in; without it, Cancel leads to the overview. */
+  onCancel?: () => void
 }
 
 /** Deploy's head (25a): the title, the version going out ("v13 · draft"), the workflow's name. */
@@ -41,6 +43,7 @@ export function DeployBody({
   versionId,
   connectionId,
   showHeader = true,
+  onCancel,
 }: DeployBodyProps) {
   const queries = useQueries()
   const links = useWorkflowLinks(workflowId)
@@ -115,6 +118,7 @@ export function DeployBody({
         live={deploy.data?.live}
         connectionId={connectionId}
         kind={deploy.data?.kind}
+        onCancel={onCancel}
       />
     </div>
   )

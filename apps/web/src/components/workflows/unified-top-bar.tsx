@@ -1,13 +1,10 @@
-import { useId, useRef, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useId, type ReactNode } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { ArrowLeft, History, Rocket, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { DeployBadge } from '../../lib/workflows/deploy-badge'
-import { RouterShellLink, useGoTo } from '../navigation/router-shell-link'
+import { RouterShellLink } from '../navigation/router-shell-link'
 import { Button } from '../ui/button'
-import { EditorActionBar } from './editor-action-bar'
-import type { TopBarMenuItem, TopBarStatusEntry } from './top-bar-menu'
 import { ViewSwitch, type EditorView } from './view-switch'
 import { WorkflowTitle } from './workflow-title'
 
@@ -26,8 +23,7 @@ export type TopBarVersion =
   | { kind: 'viewing'; version?: number; onBackToLatest: () => void }
 
 export interface TopBarToggle {
-  id: string
-  /** The button's name ("Start test run"); its tooltip is `title`. */
+  /** The button's name ("Test workflow"); its tooltip is `title`. */
   label: string
   icon: LucideIcon
   pressed: boolean
@@ -37,11 +33,9 @@ export interface TopBarToggle {
   onClick: () => void
 }
 
-export interface TopBarSave {
+interface TopBarSave {
   /** "Save" on the canvas (a new version), "Save all" in Code (every unsaved file). */
   label: string
-  /** Unsaved items to show beside the label. */
-  count?: number
   saving: boolean
   disabled: boolean
   /** The tooltip; when disabled it is the reason, and is also read out as the button's description. */
@@ -63,46 +57,35 @@ export interface UnifiedTopBarProps {
   /** Where the name leads (the Overview); plain text without one. */
   overviewHref?: string
   version: TopBarVersion
-  nodeCount: number
   deployBadge: (DeployBadge & { href: string }) | null
   /** Canvas | Code. Hidden for a workflow that has no row yet. */
   showViewSwitch?: boolean
   onSelectView: (view: EditorView) => void
-  /** The floating bar's toggles (Test run). */
-  toggles: TopBarToggle[]
-  /** The floating bar's controls between the toggles and Save (the canvas's undo and redo). */
-  history?: ReactNode
   /** Controls enabled extensions add (`EditorExtensions`), before the save status. */
   extensions?: ReactNode
+  /** Test workflow, in Code; the canvas floats its own. */
+  test?: TopBarToggle
   /** Save state shown beside the Save button (saving, unsaved, error). */
   saveStatus?: ReactNode
   /** Why the viewer can't edit, when it is a permission rather than an old version. */
   accessBadge?: { label: string; title: string }
-  save: TopBarSave
+  /** Left out where there is nothing to save; what follows it keeps its place. */
+  save?: TopBarSave
   /** The surface's Deploy action. Without one its slot stays empty so the actions do not shift. */
   deploy?: TopBarDeploy
-  menu: TopBarMenuItem[][]
-  /**
-   * Where the floating action bar (toggles, history, Save, ⋮) is drawn: a slot
-   * at the bottom centre of the canvas or editor. Nothing floats until it exists.
-   */
-  actionBarSlot: HTMLElement | null
 }
 
 /**
  * The one bar both editing surfaces wear: identity and status on the left,
  * the Canvas | Code switch in the middle, save status and Deploy on the right.
  * Both routes remount when you switch, so the zones sit on the same pixels and
- * the move reads as changing view rather than loading a page. The editing
- * actions (toggles, history, Save, ⋮) float over the canvas or editor in
- * `EditorActionBar`, drawn into `actionBarSlot`.
+ * the move reads as changing view rather than loading a page.
  *
  * Room is a grid of three columns: the name's column takes what is left and
  * truncates first, the switch sits in the middle, and the actions column is
  * never narrower than its content. While there is room on both sides the
  * switch is centred; when there is not it gives up centring rather than
- * overlap anything. Below that, things collapse by the bar's own width (see
- * `BAR_TIERS`): words become icons, then badges move into ⋮.
+ * overlap anything. Below that, words become icons by the bar's own width.
  */
 export function UnifiedTopBar({
   surface,
@@ -110,23 +93,17 @@ export function UnifiedTopBar({
   kind,
   overviewHref,
   version,
-  nodeCount,
   deployBadge,
   showViewSwitch = true,
   onSelectView,
-  toggles,
-  history,
   extensions,
+  test,
   saveStatus,
   accessBadge,
   save,
   deploy,
-  menu,
-  actionBarSlot,
 }: UnifiedTopBarProps) {
   const router = useRouter()
-  const follow = useGoTo()
-  const barRef = useRef<HTMLElement>(null)
 
   function handleBack() {
     if (router.history.canGoBack()) {
@@ -141,35 +118,9 @@ export function UnifiedTopBar({
 
   // The old version's badge is what matters there; the pills would crowd the name.
   const viewing = version.kind === 'viewing'
-  const nodeLabel = `${nodeCount} node${nodeCount === 1 ? '' : 's'}`
-  const status: TopBarStatusEntry[] = [
-    ...(accessBadge
-      ? [{ id: 'access', collapsedKey: 'access' as const, label: accessBadge.label }]
-      : []),
-    ...(nodeCount > 0
-      ? [
-          {
-            id: 'nodes',
-            collapsedKey: (viewing ? 'always' : 'nodeCount') as 'nodeCount' | 'always',
-            label: nodeLabel,
-          },
-        ]
-      : []),
-    ...(deployBadge
-      ? [
-          {
-            id: 'deploy-state',
-            collapsedKey: (viewing ? 'always' : 'deployPill') as 'deployPill' | 'always',
-            label: deployBadge.label,
-            href: deployBadge.href,
-          },
-        ]
-      : []),
-  ]
 
   return (
     <header
-      ref={barRef}
       data-surface={surface}
       className="@container relative z-20 h-14 shrink-0 border-b border-border bg-card"
     >
@@ -195,22 +146,24 @@ export function UnifiedTopBar({
             href={overviewHref}
           >
             <VersionBadge version={version} />
-            {nodeCount > 0 && !viewing && (
-              <span className="hidden shrink-0 rounded bg-primary-ink/10 px-1.5 py-0.5 text-xs font-medium text-primary-ink @[880px]:inline-flex">
-                {nodeLabel}
-              </span>
-            )}
             {deployBadge && !viewing && (
               <RouterShellLink
                 href={deployBadge.href}
+                title={deployBadge.label}
+                aria-label={deployBadge.label}
                 className={cn(
-                  'hidden shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium transition-colors @[1240px]:inline-block',
+                  'inline-flex shrink-0 items-center whitespace-nowrap rounded px-1.5 py-1.5 text-xs font-medium transition-colors @[940px]:py-0.5',
                   deployBadge.tone === 'warning'
                     ? 'bg-status-warning/10 text-status-warning hover:bg-status-warning/20'
                     : 'bg-status-success/10 text-status-success hover:bg-status-success/20',
                 )}
               >
-                {deployBadge.label}
+                {/* Where the words don't fit, a dot in the same colour; its name says the rest. */}
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-current @[940px]:hidden"
+                />
+                <span className="hidden @[940px]:inline">{deployBadge.label}</span>
               </RouterShellLink>
             )}
           </WorkflowTitle>
@@ -227,13 +180,15 @@ export function UnifiedTopBar({
           {accessBadge && (
             <span
               title={accessBadge.title}
-              className="hidden shrink-0 rounded bg-muted/70 px-2 py-1 text-xs font-medium text-muted-foreground @[800px]:inline"
+              className="shrink-0 rounded bg-muted/70 px-2 py-1 text-xs font-medium text-muted-foreground"
             >
               {accessBadge.label}
             </span>
           )}
           {extensions}
           {saveStatus}
+          {save && <SaveButton save={save} />}
+          {test && <TestButton test={test} />}
           <div
             data-zone="deploy"
             className={cn(
@@ -247,19 +202,6 @@ export function UnifiedTopBar({
           </div>
         </div>
       </div>
-      {actionBarSlot &&
-        createPortal(
-          <EditorActionBar
-            toggles={toggles}
-            history={history}
-            save={save}
-            menu={menu}
-            status={status}
-            barRef={barRef}
-            onFollow={follow}
-          />,
-          actionBarSlot,
-        )}
     </header>
   )
 }
@@ -320,6 +262,64 @@ function SoftDisabled({
         </span>
       )}
     </>
+  )
+}
+
+function TestButton({ test }: { test: TopBarToggle }) {
+  const off = !!test.disabled
+  const Icon = test.icon
+  function handleClick() {
+    if (!off) test.onClick()
+  }
+  return (
+    <SoftDisabled disabled={off} reason={test.title}>
+      {(aria) => (
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(
+            'h-8 gap-1.5 px-2.5 text-xs aria-pressed:bg-muted',
+            off && 'cursor-not-allowed text-muted-foreground hover:bg-transparent',
+          )}
+          onClick={handleClick}
+          title={test.title}
+          aria-label={test.label}
+          aria-pressed={test.pressed || undefined}
+          {...aria}
+        >
+          <Icon className="size-3.5" />
+          <span className="hidden @[1040px]:inline">{test.label}</span>
+        </Button>
+      )}
+    </SoftDisabled>
+  )
+}
+
+/** Save as a word, in the bar beside its status. */
+function SaveButton({ save }: { save: TopBarSave }) {
+  const off = save.disabled || save.saving
+  function handleClick() {
+    if (!off) save.onClick()
+  }
+  return (
+    <SoftDisabled disabled={off} reason={save.title}>
+      {(aria) => (
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(
+            'h-8 px-3 text-xs',
+            off && 'cursor-not-allowed text-muted-foreground hover:bg-transparent',
+          )}
+          onClick={handleClick}
+          title={save.title}
+          aria-busy={save.saving || undefined}
+          {...aria}
+        >
+          {save.saving ? 'Saving…' : save.label}
+        </Button>
+      )}
+    </SoftDisabled>
   )
 }
 

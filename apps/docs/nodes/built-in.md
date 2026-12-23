@@ -82,7 +82,7 @@ Run several paths at once. Execution resumes after every path has finished. A pa
 
 **Output:** the `Promise.allSettled` array: one `{ status, value }` or `{ status, reason }` entry per path, in the order they were connected.
 
-**Generated code:** each step in a path is a step of its own; `flow.block` tells the run's page where the fan-out began and ended. Paths of inline code only are one `flow.step` instead.
+**Generated code:** each step in a path is a step of its own; `flow.block` tells the run's page where the fan-out began and ended. Paths of inline code only are the same block with no step inside, and run again when the run resumes.
 
 ```typescript
 const Fan_out = await flow.block('Fan out (c)', async () => {
@@ -291,9 +291,9 @@ Make an HTTP API call.
 | `queryParams` | `json`    | no       | none    | Query parameters, appended to the URL by the runtime.                                                                                                                                                            |
 | `headers`     | `json`    | no       | none    | JSON object of request headers.                                                                                                                                                                                  |
 | `body`        | `code`    | no       | none    | Request body as a JS expression. Used for POST, PUT, PATCH. A single object or array literal (`{ id: 1 }`) is sent as JSON with `Content-Type: application/json`; anything else is passed to `fetch` as written. |
-| `retryLimit`  | `number`  | no       | `2`     | Max retry attempts. Min: 0. Applies only when `durable` is on.                                                                                                                                                   |
-| `timeout`     | `string`  | no       | none    | Request timeout (duration format). Applies only when `durable` is on.                                                                                                                                            |
-| `durable`     | `boolean` | no       | `false` | **Durable**: run the request inside a step, with retries, a timeout and durability.                                                                                                                              |
+| `retryLimit`  | `number`  | no       | `2`     | Max retry attempts. Min: 0. Not used when `durable` is off.                                                                                                                                                      |
+| `timeout`     | `string`  | no       | none    | Request timeout (duration format). Not used when `durable` is off.                                                                                                                                               |
+| `durable`     | `boolean` | no       | `true`  | **Durable**: run the request inside a step, with retries, a timeout and durability. Off by default in a function.                                                                                                |
 | `export`      | `boolean` | no       | `false` | **Return this value**: put the reply in a function's response.                                                                                                                                                   |
 | `exportAs`    | `string`  | no       | none    | **Response key** for the returned value.                                                                                                                                                                         |
 
@@ -304,15 +304,9 @@ Make an HTTP API call.
 - An empty body is `null`.
 - A reply that is not 2xx, or no reply, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try/Catch to handle it; the catch path reads `inputs.error.status`.
 
-**Generated code:** by default the node is a plain request. In a workflow it is recorded as an inline call, so it runs again whenever the run's code does:
+**Generated code:** by default the node is **durable**: the call is wrapped in a step, so a resumed run gets its response back instead of sending it again. The recorded response shows on the run's page and in the API, so keep tokens and personal data out of what the request returns. A failure is retried, so a request that isn't safe to send twice (a charge, a webhook) can go out again when its reply is lost: set **Retries** to 0, or send an idempotency key that stays the same on each attempt (from an earlier step, not `crypto.randomUUID()` in the request).
 
-```typescript
-const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
-  flow.http({ url: 'https://api.example.com/users/1' }),
-)
-```
-
-A **durable** node wraps the same call in a step:
+The durable form:
 
 ```typescript
 const Fetch_user = await flow.step(
@@ -325,6 +319,14 @@ const Fetch_user = await flow.step(
       headers: { A: 'b' },
       body: { x: 1 },
     }),
+)
+```
+
+With **Durable** off the node is a plain request with no retries and no timeout. In a workflow it is recorded as an inline call, so it runs again whenever the run's code does:
+
+```typescript
+const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+  flow.http({ url: 'https://api.example.com/users/1' }),
 )
 ```
 

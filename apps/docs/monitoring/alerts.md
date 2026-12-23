@@ -43,7 +43,7 @@ Open the run from the Runs tab to see what happened. See [Runs](./runs.md).
 
 ## The Inbox
 
-The Inbox is in the rail, with a badge for unread notices. It opens a **Notifications** panel with three filters:
+The Inbox is at the bottom of the side menu, with a badge for unread notices. It opens a **Notifications** panel with three filters:
 
 - **All**
 - **Unread**

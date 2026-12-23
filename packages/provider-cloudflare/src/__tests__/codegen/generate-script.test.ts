@@ -324,7 +324,7 @@ describe('generateScript', () => {
       position: { x: 0, y: 0 },
       version: '1.0.0',
       provider: 'cloudflare',
-      data: { url: 'https://example.com', method: 'GET', ...data },
+      data: { url: 'https://example.com', method: 'GET', durable: false, ...data },
     })
     const build = (data: Record<string, unknown>) => {
       const ir = makeScript([
@@ -700,7 +700,7 @@ describe('generateScript', () => {
         position: { x: 0, y: 0 },
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { method: 'GET', url: 'https://example.com/ping' },
+        data: { method: 'GET', url: 'https://example.com/ping', durable: false },
       },
     ])
     const worker = generateScriptBundle(ir).files.find(
@@ -837,7 +837,7 @@ describe('generateScript', () => {
       position: { x: 0, y: 0 },
       version: '1.0.0',
       provider: 'cloudflare',
-      data: { url: 'https://example.com/rates', method: 'GET', ...data },
+      data: { url: 'https://example.com/rates', method: 'GET', durable: false, ...data },
     })
     const off = generateScript(makeScript([node({})]))
     expect(off).toContain('await flow.http({ url: "https://example.com/rates" })')
@@ -1033,7 +1033,7 @@ describe('generateScript', () => {
         position: { x: 0, y: 0 },
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { method: 'GET', url: 'https://example.com/ping', export: true },
+        data: { method: 'GET', url: 'https://example.com/ping', durable: false, export: true },
       },
     ])
     // The function module, not the bundle: the embedded runtime names flow.step.

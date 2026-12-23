@@ -54,7 +54,6 @@ describe('a custom node in Code', () => {
     render(
       <SyncHarness>
         <StepsView
-          tabs={null}
           onEscape={vi.fn()}
           canEdit
           readOnlyMessage={null}
@@ -88,7 +87,7 @@ describe('a custom node in Code', () => {
     expect(screen.getByDisplayValue('Hi')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     await userEvent.setup().click(screen.getByRole('tab', { name: /^Retries/ }))
-    expect(screen.getByRole('switch', { name: 'Inline, no step' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Run inline' })).toBeDisabled()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Close' }))
     await userEvent.setup().click(screen.getByRole('button', { name: 'Edit on canvas' }))
     expect(switchView).toHaveBeenCalledWith('canvas', { version: undefined, node: 'hello' })

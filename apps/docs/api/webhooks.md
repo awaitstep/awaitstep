@@ -24,7 +24,7 @@ Add an **HTTP Request** node as the last step in your workflow:
 | Headers | <code v-pre>{"Authorization": "Bearer {{env.WEBHOOK_SECRET}}"}</code> |
 | Body    | `{"workflowId": "...", "status": "complete"}`                         |
 
-This gives you full control over the payload and authentication. Turn on **Durable** for the node if the request should retry when your server is down.
+This gives you full control over the payload and authentication. The node is **Durable** by default, so the request retries when your server is down.
 
 ## Incoming webhooks
 

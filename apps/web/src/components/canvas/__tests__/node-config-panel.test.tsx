@@ -73,10 +73,10 @@ describe('NodeConfigPanel for a step', () => {
     select(step())
     render(<NodeConfigPanel />)
     await openTab('Retries')
-    await userEvent.click(screen.getByRole('switch', { name: 'Inline, no step' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Run inline' }))
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.inline).toBe(true)
     expect(screen.queryByRole('spinbutton', { name: 'Retries' })).toBeNull()
-    await userEvent.click(screen.getByRole('switch', { name: 'Inline, no step' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Run inline' }))
     expect(screen.getByRole('spinbutton', { name: 'Retries' })).toBeInTheDocument()
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.inline).toBe(false)
   })
@@ -133,7 +133,7 @@ describe('NodeConfigPanel for a step', () => {
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.code).toBe(CHARGE_MODULE)
     await openTab('Retries')
     expect(screen.getByRole('spinbutton', { name: 'Retries' })).toBeDisabled()
-    expect(screen.getByRole('switch', { name: 'Inline, no step' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Run inline' })).toBeDisabled()
     expect(useWorkflowStore.getState().isDirty).toBe(false)
   })
 
@@ -271,7 +271,7 @@ describe('NodeConfigPanel: returning a value from a function', () => {
     expect(screen.getByLabelText('Response key')).toHaveAttribute('placeholder', 'Ping')
   })
 
-  it('offers the durable switch on an http request in both kinds, off by default', async () => {
+  it('offers the durable switch on by default in a workflow, storing only Off', async () => {
     select(
       {
         ...step(),
@@ -287,13 +287,36 @@ describe('NodeConfigPanel: returning a value from a function', () => {
     expect(screen.queryByRole('switch', { name: 'Return this value' })).toBeNull()
     await openTab('Retries')
     const durable = screen.getByRole('switch', { name: 'Durable' })
-    expect(durable).toHaveAttribute('aria-checked', 'false')
-    // The retry policy only applies inside a step, so it is not offered yet.
-    expect(screen.queryByRole('spinbutton', { name: 'Retries' })).toBeNull()
-    await userEvent.click(durable)
-    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.durable).toBe(true)
+    expect(durable).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('spinbutton', { name: 'Retries' })).toBeInTheDocument()
     expect(screen.getByLabelText('Timeout')).toBeInTheDocument()
+    // Off is the only value stored; the retry policy only applies inside a step.
+    await userEvent.click(durable)
+    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.durable).toBe(false)
+    expect(screen.queryByRole('spinbutton', { name: 'Retries' })).toBeNull()
+    await userEvent.click(screen.getByRole('switch', { name: 'Durable' }))
+    expect('durable' in useWorkflowStore.getState().nodes[0]!.data.irNode.data).toBe(false)
+  })
+
+  it('offers the durable switch off by default in a function, storing only On', async () => {
+    select(
+      {
+        ...step(),
+        id: 'req',
+        type: 'http_request',
+        name: 'Ping',
+        data: { url: 'https://example.com', method: 'GET' },
+      },
+      'script',
+    )
+    render(<NodeConfigPanel />)
+    await openTab('Retries')
+    const durable = screen.getByRole('switch', { name: 'Durable' })
+    expect(durable).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(durable)
+    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.durable).toBe(true)
+    await userEvent.click(screen.getByRole('switch', { name: 'Durable' }))
+    expect('durable' in useWorkflowStore.getState().nodes[0]!.data.irNode.data).toBe(false)
   })
 
   it('returns a sub-workflow and a sub-script by default, and lets each opt out', async () => {

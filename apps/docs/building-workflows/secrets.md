@@ -15,7 +15,7 @@ Variables exist at three levels, plus the workflow's own:
 | Organization | **Resources**, **Variables** tab                |
 | Project      | The project's **Variables** page                |
 | Workspace    | The workspace's **Settings**, **Variables** tab |
-| Workflow     | **⋮ → Environment variables…** in the editor    |
+| Workflow     | **Variables** in the editor                     |
 
 A name is capital letters, digits and underscores, starting with a letter, and matching `^[A-Z][A-Z0-9_]*$`. Names starting with `AWAITSTEP_REPORT_` are used by AwaitStep and refused. A name can be up to 255 characters, and a value 1 to 10,000.
 
@@ -44,7 +44,7 @@ A workflow variable either holds its own value or links to a higher-level variab
 
 ### Adding a workflow variable
 
-1. In the editor, open the **⋮** menu and choose **Environment variables…**.
+1. In the editor, click **Variables**.
 2. Choose **Add variable**, or **Import from .env** to add several from a `.env` file.
 3. Enter the name and value.
 

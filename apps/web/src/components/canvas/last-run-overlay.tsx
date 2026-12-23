@@ -1,22 +1,25 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { History } from 'lucide-react'
 import type { Edge as IREdge } from '@awaitstep/ir'
 import { useLastRunSteps } from '../../hooks/use-last-run-steps'
 import { graphShapeOf, mapRunStepsToNodeStatuses } from '../../lib/run-steps'
 import { timeAgo } from '../../lib/time'
+import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { useRunOverlayStore } from '../../stores/run-overlay-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { useIrNodes } from '../../hooks/use-ir-nodes'
-import { Button } from '../ui/button'
+import { ControlButton } from './canvas-control-button'
 
 /**
  * "Last run" on the editor canvas: while on, the canvas wears the latest
  * run's step statuses — green done, red failed, amber a wait that timed out,
  * blue running — with each branch, parallel, loop and try/catch taking its
- * children's. Off by default; nothing is fetched until it is turned on.
+ * children's. Its caption sits above the nearest positioned parent, the
+ * actions at the canvas's bottom right. Off by default; nothing is fetched until it is turned on.
  */
 export function LastRunOverlay({ workflowId }: { workflowId: string }) {
-  const [on, setOn] = useState(false)
+  const on = useCanvasLayoutStore((s) => s.openTool === 'last-run')
+  const toggleTool = useCanvasLayoutStore((s) => s.toggleTool)
   const lastRun = useLastRunSteps(workflowId, on)
   const irNodes = useIrNodes()
   const edges = useWorkflowStore((s) => s.edges)
@@ -51,7 +54,7 @@ export function LastRunOverlay({ workflowId }: { workflowId: string }) {
   useEffect(() => () => clearOverlay(), [clearOverlay])
 
   function handleToggle() {
-    setOn((was) => !was)
+    toggleTool('last-run')
   }
 
   let caption: string | null = null
@@ -61,20 +64,24 @@ export function LastRunOverlay({ workflowId }: { workflowId: string }) {
   else if (on && lastRun.run) caption = `${lastRun.run.status} · ${timeAgo(lastRun.run.createdAt)}`
 
   return (
-    <div className="flex items-center gap-2 rounded-full border border-border bg-card/95 p-1 shadow-md backdrop-blur-sm">
-      {caption && <span className="pl-2 text-xs text-muted-foreground">{caption}</span>}
-      <Button
-        type="button"
-        variant={on ? 'secondary' : 'ghost'}
-        size="sm"
-        aria-pressed={on}
-        title="Colour the canvas by the latest run"
+    <>
+      <ControlButton
+        id="last-run"
+        label="Last run"
+        tip={caption ? `Last run: ${caption}` : 'Show the last run'}
+        pressed={on}
         onClick={handleToggle}
-        className="h-8 gap-1.5 rounded-full"
       >
-        <History aria-hidden="true" className="size-3.5" />
-        Last run
-      </Button>
-    </div>
+        <History />
+      </ControlButton>
+      {caption && (
+        <span
+          role="status"
+          className="absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-md border border-border bg-card/95 px-2.5 py-1.5 text-xs text-muted-foreground shadow-md"
+        >
+          {caption}
+        </span>
+      )}
+    </>
   )
 }

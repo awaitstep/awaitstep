@@ -29,7 +29,7 @@ function orgLessScope(org: Organization): FrameScope {
 
 /**
  * The dashboard frame around a top-level, org-less page (your account, the API
- * Playground). It reuses the whole rail, panel and top bar, framed by the
+ * Playground). It reuses the whole side menu and top bar, framed by the
  * current organization, but runs no scope gate: the page belongs to you, not to
  * a slug in the URL, so there is nothing to resolve or forbid.
  */

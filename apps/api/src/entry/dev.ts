@@ -18,7 +18,7 @@ import { appPolicyOf } from '../lib/access-policy.js'
 import { loadExtensionsPackage, EXTENSIONS_PACKAGE } from '../lib/extensions-package-fs.js'
 import { accountProvidersOf, type AuthOptions } from '../auth/config.js'
 import { parseAppOrigins } from '../lib/app-origins.js'
-import { cleanupLocalDevSessions } from '../routes/local-dev.js'
+import { createInProcessLocalDevHost } from '../lib/local-dev-host.js'
 import { createTokenCrypto } from '../lib/token-crypto.js'
 import { createLogger } from '../lib/logger.js'
 import { imageStoreFromEnv } from '../lib/image-store-env.js'
@@ -32,12 +32,15 @@ import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-s
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { devAuthSecret } from './dev-auth-secret.js'
 import { runReportsAt } from '../lib/run-report-address.js'
-import { NodeWranglerDeployer, NodeTestSessionRunner } from '@awaitstep/provider-cloudflare'
+import {
+  NodeWranglerDeployer,
+  NodeTestSessionRunner,
+  clearLeftNodeTestSessions,
+} from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { nodeLimitFromEnv } from '../lib/node-limit.js'
 import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
 import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
-import { releaseClaimedPorts } from '@awaitstep/provider-cloudflare'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
@@ -240,6 +243,7 @@ async function start() {
     logLink: (message) => logger.warnAsIs(message),
   })
 
+  const localDevHost = createInProcessLocalDevHost()
   const app = createApp({
     ...(oauthProvider && { mcp: agentMcpDeps(auth, oauthProvider.resource) }),
     // Its own address is local, so a deploy warns that runs can't report
@@ -255,6 +259,7 @@ async function start() {
     corsOrigin: corsOrigins,
     isDev,
     enableLocalDev: true,
+    localDevHost,
     // No real client in a dev .env: the API's own stub answers, so the flow
     // can be clicked through without a Cloudflare account.
     cloudflareOAuth,
@@ -294,28 +299,27 @@ async function start() {
     { db, runner: testSessionRunner, limits: resolveTestSessionLimits(testSessionLimits) },
     30_000,
   )
-  const abandoned = await abandonStaleNodeSessions(db)
+  const abandoned = await abandonStaleNodeSessions(
+    db,
+    new Date(performance.timeOrigin).toISOString(),
+    clearLeftNodeTestSessions,
+  )
   if (abandoned > 0) {
     logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
   }
 
-  // Clean up local dev sessions on shutdown
-  const stopBackground = () => {
+  // Test sessions and local dev go with this process: their package kills
+  // them when it exits. Waiting here for them to end by themselves would give
+  // `tsx watch` time to kill this process first, and leave them running.
+  const shutdown = () => {
     stopMaintenance()
     stopTestSessionReaper()
-    releaseClaimedPorts()
+    process.exit(0)
   }
-
-  process.on('SIGTERM', async () => {
-    stopBackground()
-    await cleanupLocalDevSessions()
-    process.exit(0)
-  })
-  process.on('SIGINT', async () => {
-    stopBackground()
-    await cleanupLocalDevSessions()
-    process.exit(0)
-  })
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
+  // The terminal closing: left to Node, it ends the process without its exit hooks.
+  process.on('SIGHUP', shutdown)
 }
 
 // A rejection nothing caught, or an exception nothing handled, still ends the

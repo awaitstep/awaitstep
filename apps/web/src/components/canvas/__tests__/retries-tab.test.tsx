@@ -22,20 +22,27 @@ describe('a library node’s Retries tab', () => {
   it('turns Inline on, and off again by clearing the field', async () => {
     const onChange = vi.fn()
     const { rerender } = render(
-      <RetriesTab node={libraryNode({})} definition={definition} onChange={onChange} errors={{}} />,
+      <RetriesTab
+        node={libraryNode({})}
+        definition={definition}
+        kind="workflow"
+        onChange={onChange}
+        errors={{}}
+      />,
     )
-    await userEvent.click(screen.getByRole('switch', { name: 'Inline, no step' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Run inline' }))
     expect(onChange).toHaveBeenLastCalledWith('inline', true)
 
     rerender(
       <RetriesTab
         node={libraryNode({ inline: true })}
         definition={definition}
+        kind="workflow"
         onChange={onChange}
         errors={{}}
       />,
     )
-    await userEvent.click(screen.getByRole('switch', { name: 'Inline, no step' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Run inline' }))
     // Unset rather than false: a durable node's data stays what its template reads.
     expect(onChange).toHaveBeenLastCalledWith('inline', undefined)
   })

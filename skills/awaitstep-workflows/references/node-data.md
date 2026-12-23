@@ -75,10 +75,18 @@ POST/PUT/PATCH; it accepts an expression or a JSON/JS literal. A secret is not
 an expression: to send an authenticated request, use a `step` that reads
 `env.<NAME>` and calls `fetch`, never a header config carrying the value.
 
-The node is **not durable by default**: `retryLimit`, `timeout` and the step
-record apply only with `"durable": true`. `durable` is not in the catalog's
-`configSchema`; set it in `data` anyway. Without it the request runs in the
-surrounding body and a failure throws there.
+In a workflow the node is **durable by default** (in a Function it is plain
+unless `"durable": true`): it runs as a step with `retryLimit` and
+`timeout`, and its response is recorded (it must fit 1 MiB). `durable` is not in
+the catalog's `configSchema`; set `"durable": false` in `data` only for a
+response larger than that. Then the request runs in the surrounding body, a
+failure throws there, and it is sent again whenever the run resumes after a
+sleep or wait.
+
+A durable request's response shows on the run page and through the API: don't
+make one return tokens or personal data. It is retried on failure, so a POST
+that isn't safe to send twice can go out again: give it `"retryLimit": 0`, or
+send an idempotency key taken from an earlier step.
 
 There is no `.body`, `.status` or `.headers` on the value. Because the value is
 the reply text, a field expression such as `{{fetch_order.id}}` is only safe
@@ -158,9 +166,6 @@ const signals = signals_result.value // a step arm: the object it returned
 const mx = JSON.parse(mx_result?.value ?? '{}').Answer ?? [] // dns-json: text
 ```
 
-In a workflow whose arms hold only inline code, the parallel runs as one durable
-step, so the array is stored as JSON; keep arm values JSON-safe.
-
 Code inside an arm still reads upstream nodes (before the parallel) from
 `inputs` as usual. If one result must be read in a clean, typed way, do not use
 a parallel: chain the nodes, or have a single step run both reads with
@@ -214,7 +219,8 @@ and later nodes can read it, at the price of putting its value in the response.
   `null` when none did. A round that ends in a `break` still adds its entry.
   Read it as an array: `{{loop.0.field}}`, or `inputs.Loop.filter(Boolean)`.
 - Each step, sleep or wait in the body is its own step, named per round. A body
-  of inline code only makes the loop one step, and gives it **no value**: an
+  of inline code only is plain code (no step, it runs again when the run
+  resumes), and gives the loop **no value**: an
   inline step never gives a round's value, so `inputs.<loop>` is `undefined`.
   When something after the loop reads its list, put a module step that returns
   the round's value in the body.

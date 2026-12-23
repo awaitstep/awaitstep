@@ -176,6 +176,8 @@ export type { SandboxTestSessionRunnerOptions } from './test-sessions/sandbox-ru
 export {
   NodeTestSessionRunner,
   TEST_SESSION_PORT_RANGE,
+  nodeTestSessionDirectory,
+  clearLeftNodeTestSessions,
   releaseClaimedPorts,
 } from './test-sessions/node-runner.js'
 export type { NodeTestSessionRunnerOptions } from './test-sessions/node-runner.js'

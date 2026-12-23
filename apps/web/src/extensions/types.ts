@@ -71,8 +71,8 @@ export interface ExtensionNavLink extends ExtensionLink {
 }
 
 /**
- * A link in the rail's lower group: an outside URL (`external`) or an app
- * path. The rail never marks it as the current page; a link to an
+ * A link in the side menu's bottom row: an outside URL (`external`) or an app
+ * path. The menu never marks it as the current page; a link to an
  * extension's own org page belongs in `rail.primary`.
  */
 export interface ExtensionRailLink {
@@ -92,7 +92,7 @@ export interface ExtensionPanelProps {
 }
 
 /**
- * An entry in the rail's lower group that opens a panel over the current page,
+ * An icon in the side menu's bottom row that opens a panel over the current page,
  * as Inbox does: `?open=<id>`. The dashboard draws the panel's frame (title,
  * close button); `component` is its body.
  */
@@ -247,17 +247,17 @@ export interface WebExtensionSlots {
 
   /** Workspace side panel, after the built-in pages: links to `workspace` pages. */
   'workspace.nav'?: ExtensionNavLink[]
-  /** The rail's main group, before Settings: links to `org` pages. */
+  /** The organization's menu, before Settings: links to `org` pages. */
   'rail.primary'?: ExtensionNavLink[]
-  /** The rail's lower group, after Inbox (where the Playground is) and before Docs. */
+  /** Icons in the menu's bottom row, after Inbox, named by their tooltips: at every level. */
   'rail.secondary'?: ExtensionRailLink[]
-  /** The rail's lower group, after the `rail.secondary` links: entries that open a panel. */
+  /** Icons in the same row, after the `rail.secondary` links: entries that open a panel. */
   'rail.panels'?: ExtensionPanel[]
   /** Org Settings tabs, after the built-in ones: links to `org-settings` pages. */
   'org.settings.tabs'?: ExtensionLink[]
   /**
    * The body of the org's Integrations page (`/{org}/integrations`), where
-   * Cloudflare accounts are connected on Cloud. With it, the rail lists
+   * Cloudflare accounts are connected on Cloud. With it, the organization's menu lists
    * Integrations before Settings and the Settings account pickers link there
    * in place of Connections; the first enabled extension's wins. Without it
    * the page is not found.

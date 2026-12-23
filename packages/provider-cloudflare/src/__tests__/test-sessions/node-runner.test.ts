@@ -20,6 +20,8 @@ vi.mock('../../local-dev.js', () => ({
 const { NodeTestSessionRunner, TEST_SESSION_PORT_RANGE, releaseClaimedPorts } =
   await import('../../test-sessions/node-runner.js')
 
+const NO_SUCH_GROUP = 2 ** 30
+
 describe('NodeTestSessionRunner', () => {
   beforeEach(() => {
     listening.clear()
@@ -123,6 +125,37 @@ describe('NodeTestSessionRunner', () => {
     })
   })
 
+  it.each(['trigger', 'instanceStatus', 'sendEvent', 'terminate'] as const)(
+    '%s is refused once the worker is gone: its port may be another session’s',
+    async (method) => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      const runner = new NodeTestSessionRunner()
+      const handle = { sessionId: 'crashed', containerId: '/tmp/s', processId: '1', port: 8800 }
+      const call = runner[method] as (...args: unknown[]) => Promise<unknown>
+      await expect(call.call(runner, handle, 'inst-1', 'approval', {})).rejects.toMatchObject({
+        status: 410,
+      })
+      expect(await runner.isLive(handle)).toBe(false)
+      expect(fetchMock).not.toHaveBeenCalled()
+      vi.unstubAllGlobals()
+    },
+  )
+
+  it('a stop leaves the port claim of the start that was given its port next', async () => {
+    const runner = new NodeTestSessionRunner({ portRange: { from: 8800, to: 8801 } })
+    // @ts-expect-error reaching the private allocator
+    const claim = () => runner.claimPort() as Promise<number>
+    expect(await claim()).toBe(8800)
+    await runner.stop({
+      sessionId: 'ended',
+      containerId: join(tmpdir(), 'awaitstep-none'),
+      processId: '1',
+      port: 8800,
+    })
+    expect(await claim()).toBe(8801)
+  })
+
   describe('sendEvent', () => {
     afterEach(() => {
       vi.unstubAllGlobals()
@@ -132,6 +165,8 @@ describe('NodeTestSessionRunner', () => {
       const fetchMock = vi.fn(async () => Response.json({ ok: true }))
       vi.stubGlobal('fetch', fetchMock)
       const runner = new NodeTestSessionRunner()
+      // @ts-expect-error seeding the private group map, as start() would
+      runner.groups.set('s', NO_SUCH_GROUP)
       const result = await runner.sendEvent(
         { sessionId: 's', containerId: '/tmp/s', processId: '1', port: 8790 },
         'inst-1',
@@ -163,6 +198,21 @@ describe('NodeTestSessionRunner', () => {
       // API's own connections and SIGKILL the API.
       expect(killedPorts).toEqual([])
       await expect(access(dir)).rejects.toThrow()
+    })
+
+    it('leaves alone a process it did not start, whatever the handle says', async () => {
+      const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+      try {
+        await new NodeTestSessionRunner().stop({
+          sessionId: 'from-before-a-restart',
+          containerId: join(tmpdir(), 'awaitstep-none'),
+          processId: '4242',
+          port: 8800,
+        })
+        expect(kill).not.toHaveBeenCalled()
+      } finally {
+        kill.mockRestore()
+      }
     })
 
     it('copes with a session that never started', async () => {
@@ -199,8 +249,9 @@ describe('NodeTestSessionRunner', () => {
     /** A runner that started this session itself: it holds the session's token. */
     function runnerWith(...sessionIds: string[]) {
       const runner = new NodeTestSessionRunner()
-      // @ts-expect-error seeding the private token map, as start() would
-      for (const id of sessionIds) runner.tokens.set(id, 'token')
+      // A group id above any the system gives out: a stop finds nothing there.
+      // @ts-expect-error seeding the private group map, as start() would
+      for (const id of sessionIds) runner.groups.set(id, NO_SUCH_GROUP)
       return runner
     }
 

@@ -1,6 +1,6 @@
 # Node Types
 
-AwaitStep ships 13 built-in nodes. In a workflow, a step node is wrapped in `flow.step()` by the compile pipeline, which gives it durable execution, automatic retries and stored output. A step marked **Inline** is not a step, and an HTTP node is a plain request unless it is marked durable. The generated module imports `#awaitstep/runtime` and is provider-neutral: even `sub_workflow` and `sub_script` call the runtime's platform adapter, which the provider implements over its own primitives.
+AwaitStep ships 13 built-in nodes. In a workflow, a step node is wrapped in `flow.step()` by the compile pipeline, which gives it durable execution, automatic retries and stored output. A step marked **Inline** is not a step, and an HTTP node is wrapped too unless its **Durable** switch is off (in a function it is a plain request unless switched on). The generated module imports `#awaitstep/runtime` and is provider-neutral: even `sub_workflow` and `sub_script` call the runtime's platform adapter, which the provider implements over its own primitives.
 
 The Trigger node is not one of the 13. It is the workflow's `trigger`, not a graph node. See [Trigger node and handlers](../building-workflows/handlers.md).
 
@@ -76,7 +76,7 @@ Run several paths at once. Execution resumes after every path has finished. A pa
 | -------- | ---- | -------- | -------------------------------------------- |
 | _(none)_ | -    | -        | Paths are the outgoing edges from this node. |
 
-In a workflow each path is a function and each step in it is a step of its own. `flow.block` is not a step: it tells the run's page where the fan-out began and ended. Paths of inline code only are one `flow.step` instead:
+In a workflow each path is a function and each step in it is a step of its own. `flow.block` is not a step: it tells the run's page where the fan-out began and ended. Paths of inline code only are the same block with no step inside, and run again when the run resumes:
 
 ```typescript
 const Fan_out = await flow.block('Fan out (c)', async () => {
@@ -112,7 +112,7 @@ Repeat a set of steps with `forEach`, `while`, or a fixed count. Nested loops ar
 
 **Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a branch's arm or a try/catch too), or `null` when none did.
 
-In a workflow a loop with a step, sleep or wait in its body is plain code around them: each is a step of its own, never one inside another, and `flow.block` tells the run's page where the loop began and ended. A loop of inline code only is one `flow.step`. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
+In a workflow a loop with a step, sleep or wait in its body is plain code around them: each is a step of its own, never one inside another, and `flow.block` tells the run's page where the loop began and ended. A loop of inline code only is the same block with no step inside, and runs again when the run resumes. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
 
 ```typescript
 // forEach
@@ -247,18 +247,18 @@ To send the event, see [Built-in Nodes](../nodes/built-in.md#wait_for_event).
 
 Make an HTTP request.
 
-| Field         | Type      | Required | Default | Description                                                             |
-| ------------- | --------- | -------- | ------- | ----------------------------------------------------------------------- |
-| `method`      | `select`  | yes      | `GET`   | HTTP method.                                                            |
-| `url`         | `string`  | yes      | none    | Request URL. Must be a valid URL.                                       |
-| `queryParams` | `json`    | no       | none    | Query parameters, appended to the URL by the runtime.                   |
-| `headers`     | `json`    | no       | none    | JSON object of request headers.                                         |
-| `body`        | `code`    | no       | none    | Request body. Used for POST, PUT, PATCH.                                |
-| `retryLimit`  | `number`  | no       | `2`     | Max retry attempts. Applies only when `durable` is on.                  |
-| `timeout`     | `string`  | no       | none    | Request timeout. Applies only when `durable` is on.                     |
-| `durable`     | `boolean` | no       | `false` | **Durable**: run the request inside a step, with retries and a timeout. |
-| `export`      | `boolean` | no       | `false` | **Return this value**: put the reply in a function's response.          |
-| `exportAs`    | `string`  | no       | none    | **Response key** for the returned value.                                |
+| Field         | Type      | Required | Default | Description                                                                                           |
+| ------------- | --------- | -------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| `method`      | `select`  | yes      | `GET`   | HTTP method.                                                                                          |
+| `url`         | `string`  | yes      | none    | Request URL. Must be a valid URL.                                                                     |
+| `queryParams` | `json`    | no       | none    | Query parameters, appended to the URL by the runtime.                                                 |
+| `headers`     | `json`    | no       | none    | JSON object of request headers.                                                                       |
+| `body`        | `code`    | no       | none    | Request body. Used for POST, PUT, PATCH.                                                              |
+| `retryLimit`  | `number`  | no       | `2`     | Max retry attempts. Not used when `durable` is off.                                                   |
+| `timeout`     | `string`  | no       | none    | Request timeout. Not used when `durable` is off.                                                      |
+| `durable`     | `boolean` | no       | `true`  | **Durable**: run the request inside a step, with retries and a timeout. Off by default in a function. |
+| `export`      | `boolean` | no       | `false` | **Return this value**: put the reply in a function's response.                                        |
+| `exportAs`    | `string`  | no       | none    | **Response key** for the returned value.                                                              |
 
 **Output:** the reply, read by the runtime:
 
@@ -267,15 +267,11 @@ Make an HTTP request.
 - An empty body is `null`.
 - A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try/Catch to handle it; the catch path reads `inputs.error.status`.
 
-By default an HTTP node is a plain request: no retries and no timeout. In a workflow it is recorded as an inline call, so it runs again whenever the run's code does (after a sleep, a wait or a retry):
+By default an HTTP node is **durable**: the call is wrapped in a step. That buys retries, a timeout and, in a workflow, a result that survives a restart, so a resumed run doesn't send it again. The response must fit Cloudflare's 1 MiB limit for a step's result.
 
-```typescript
-const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
-  flow.http({ url: 'https://api.example.com/users/1' }),
-)
-```
+The recorded response shows on the run's page and in the API, so keep tokens and personal data out of what the request returns. A failure is retried, so a request that isn't safe to send twice (a charge, a webhook) can go out again when its reply is lost: set **Retries** to 0, or send an idempotency key that stays the same on each attempt (from an earlier step, not `crypto.randomUUID()` in the request).
 
-A **durable** node wraps the same call in a step. That buys retries, a timeout and, in a workflow, a result that survives a restart:
+The durable form:
 
 ```typescript
 const Fetch_user = await flow.step(
@@ -291,7 +287,15 @@ const Fetch_user = await flow.step(
 )
 ```
 
-In a function the plain form is `await flow.http({ ... })` with no wrapper. A body that is a single object or array literal is sent as JSON with `Content-Type: application/json`; any other body is passed as written.
+With **Durable** off it is a plain request: no retries and no timeout. In a workflow it is recorded as an inline call, so it runs again whenever the run's code does (after a sleep, a wait or a retry):
+
+```typescript
+const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+  flow.http({ url: 'https://api.example.com/users/1' }),
+)
+```
+
+In a function the node is plain unless its **Durable** switch is on, as a function never resumes; the plain form is `await flow.http({ ... })` with no wrapper. A body that is a single object or array literal is sent as JSON with `Content-Type: application/json`; any other body is passed as written.
 
 In a function, a node is part of the response only when its **Return this value** switch is on (or its name starts with `EXPORT_`). A step and an HTTP call start with it off; a sub-workflow and a sub-script start with it on.
 

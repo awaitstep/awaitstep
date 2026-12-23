@@ -86,7 +86,7 @@ Retry settings exist on Step, durable HTTP, Call Function and registry nodes. Se
 
 ## Inline steps
 
-A step normally runs as a durable step: retried, timed out and saved by the runtime. Turn on **Inline, no step** on the **Retries** tab of the node's settings on the canvas, in the step's details in Code, or in Code's **Add** dialog to run it in the workflow's body instead. It has no retries, timeout or durability, and adds no step to the run.
+A step normally runs as a durable step: retried, timed out and saved by the runtime. Turn on **Run inline** on the **Retries** tab of the node's settings on the canvas, in the step's details in Code, or in Code's **Add** dialog to run it in the workflow's body instead. It has no retries, timeout or durability, and adds no step to the run.
 
 An inline step has no value of its own. Later nodes read the names it declares at its top level instead:
 

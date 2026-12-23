@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { STEP_SOURCE_DIR } from '@awaitstep/ir'
 import {
@@ -33,7 +33,7 @@ import {
 } from '../../lib/ide/bindings-template'
 import { LimitsFooter } from './file-explorer-footer'
 import { UnsavedSection } from './file-explorer-unsaved'
-import { ExplorerHeader } from './file-explorer-header'
+import { AddFileRow } from './file-explorer-add'
 import { useStepSyncOptional, type StepSyncEdge } from './step-sync-context'
 import {
   ExplorerRow,
@@ -45,10 +45,16 @@ import {
 } from './file-explorer-rows'
 
 const NO_NODES: TreeNode[] = []
+/** A file row before it is drawn (`h-8`). */
+const FILE_ROW_HEIGHT = 32
+
+/** The steps are what the workflow runs, so their folder leads the project. */
+function stepsFirst(nodes: TreeNode[]): TreeNode[] {
+  const isSteps = (node: TreeNode) => node.kind === 'dir' && node.path === STEP_SOURCE_DIR
+  return [...nodes.filter(isSteps), ...nodes.filter((node) => !isSteps(node))]
+}
 
 interface FileExplorerProps {
-  /** The side bar's view switch, shown in the header. */
-  tabs?: ReactNode
   project: TreeNode[]
   /** Library modules the bundle carries; the section shows only when there are some. */
   library?: TreeNode[]
@@ -81,7 +87,6 @@ interface FileExplorerProps {
 }
 
 export function FileExplorer({
-  tabs,
   project,
   library = NO_NODES,
   generated,
@@ -110,9 +115,12 @@ export function FileExplorer({
       focusPath: s.focusPath,
     })),
   )
-  // Directories and sections start expanded; only what the user folds is
-  // tracked, so a refreshed tree never hides freshly added folders.
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  // The read-only sections start folded: the project is what gets worked in.
+  // Everything else starts open, and only what is folded is tracked, so a
+  // refreshed tree never hides freshly added folders.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
+    () => new Set([sectionKey('library'), sectionKey('generated')]),
+  )
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
   const [menuKey, setMenuKey] = useState<string | null>(null)
   const [removal, setRemoval] = useState<{ key: string; next: string | null } | null>(null)
@@ -160,7 +168,7 @@ export function FileExplorer({
       node.kind === 'dir' ? node.path === STEP_SOURCE_DIR : stepPaths.has(node.path)
     return flattenTreeRows(
       [
-        { id: 'project', label: 'Project', nodes: project },
+        { id: 'project', label: 'Project', nodes: stepsFirst(project) },
         ...(library.length > 0
           ? [{ id: 'library' as const, label: 'Scripts & nodes', nodes: library }]
           : []),
@@ -174,6 +182,7 @@ export function FileExplorer({
     )
   }, [project, library, generated, collapsed, create, target, canEdit, virtual, stepPaths])
 
+  const lastProjectKey = rows.filter((r) => r.section === 'project').at(-1)?.key
   const createAnchor =
     rows.find((r) => r.kind === 'dir' && r.section === 'project' && r.path === target) ??
     rows.find((r) => r.key === sectionKey('project'))
@@ -192,6 +201,7 @@ export function FileExplorer({
   const windowed = useWindowedRows({
     keys: rowKeys,
     scrollRef: treeRef,
+    rowHeight: FILE_ROW_HEIGHT,
     pinned: [
       tabKey,
       focusedKey,
@@ -520,23 +530,13 @@ export function FileExplorer({
 
   return (
     <div className="flex h-full flex-col bg-card">
-      <ExplorerHeader
-        tabs={tabs}
-        canEdit={canEdit}
-        limitReason={limits.limitReason}
-        existing={existing}
-        onNewFile={handleNewFile}
-        onNewFolder={handleNewFolder}
-        onNewItem={handleNewItem}
-        onCreateBindings={handleCreateBindings}
-      />
       {canEdit && <UnsavedSection paths={unsavedPaths} onReview={onReview} />}
       <div
         ref={treeRef}
         role="tree"
         aria-label="Project files"
         onKeyDown={handleKeyDown}
-        className="min-h-0 flex-1 overflow-auto"
+        className="min-h-0 shrink overflow-auto"
       >
         <div className="relative w-full" style={{ height: windowed.totalSize }}>
           {windowed.items.map((item) => {
@@ -594,11 +594,22 @@ export function FileExplorer({
                 {row.key === sectionKey('generated') &&
                   generated.length === 0 &&
                   !collapsed.has(row.key) && <GeneratedEmptyState />}
+                {row.key === lastProjectKey && canEdit && (
+                  <AddFileRow
+                    limitReason={limits.limitReason}
+                    existing={existing}
+                    onNewFile={handleNewFile}
+                    onNewFolder={handleNewFolder}
+                    onNewItem={handleNewItem}
+                    onCreateBindings={handleCreateBindings}
+                  />
+                )}
               </div>
             )
           })}
         </div>
       </div>
+      <div className="flex-1" />
       <LimitsFooter usage={usage} />
     </div>
   )

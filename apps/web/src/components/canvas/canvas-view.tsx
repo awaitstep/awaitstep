@@ -13,16 +13,19 @@ import { clearWorkflowHistory, useWorkflowStore } from '../../stores/workflow-st
 import { flushPendingEdits } from '../../lib/pending-edits'
 import { SimulationPanel } from './simulation-panel'
 import { ValidationPanel } from './validation-panel'
-import { BindingsPanel } from './bindings-panel'
-import { LastRunOverlay } from './last-run-overlay'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { EditorToolbar } from './editor-toolbar'
 import { EditorDialogs, type CanvasConfirmAction } from './editor-dialogs'
 import { CanvasTriggerChangesBanner } from '../trigger/trigger-changes-banner'
 import { TriggerSaveDialog } from '../trigger/trigger-save-dialog'
 import { DeployDialogHost } from '../deploy/deploy-dialog'
-import { CanvasSidePanels } from './canvas-side-panels'
-import { CanvasStatusBar } from './canvas-status-bar'
+import { CanvasNodeSettings } from './canvas-node-settings'
+import { CodePreviewPanel } from './code-preview-panel'
+import { VariablesPanel } from './variables-panel'
+import { CanvasEmptyState } from './canvas-empty-state'
+import { CanvasActions } from './canvas-actions'
+import { CanvasTestBar } from './canvas-test-bar'
+import { CanvasToolBar } from './canvas-tool-bar'
 import { CanvasTestRun, unsavedTestRun, type CanvasTestRunParts } from './canvas-test-run'
 import { useShallow } from 'zustand/react/shallow'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
@@ -34,7 +37,6 @@ import {
   deriveDeploymentState,
 } from '../../lib/hydrate-workflow'
 import { surfaceSwitchTarget } from '../../lib/workflows/surfaces'
-import { readOnlyReason } from '../../lib/workflows/read-only-reason'
 import { isOverlayToggle, withOverlay } from '../../lib/dashboard-paths'
 import { MarketplaceDialog } from '../resources/marketplace-dialog'
 import { offersTemplates } from '../../lib/workflows/template-offer'
@@ -76,7 +78,6 @@ export function CanvasView({
   // Functions never show the template picker — templates are workflow-shaped.
   const [showTemplatePicker, setShowTemplatePicker] = useState(!!template && kindParam !== 'script')
   const [confirmAction, setConfirmAction] = useState<CanvasConfirmAction | null>(null)
-  const [actionBarSlot, setActionBarSlot] = useState<HTMLDivElement | null>(null)
 
   const ready = useApiReady()
   const { registry: nodeRegistry } = useNodeRegistry()
@@ -90,11 +91,9 @@ export function CanvasView({
     })),
   )
   // Actions only: never re-rendered by a graph change.
-  const { addNode, resetWorkflowStore, runSimulation, setWorkflowId } = useWorkflowStore(
+  const { resetWorkflowStore, setWorkflowId } = useWorkflowStore(
     useShallow((s) => ({
-      addNode: s.addNode,
       resetWorkflowStore: s.reset,
-      runSimulation: s.runSimulation,
       setWorkflowId: s.setWorkflowId,
     })),
   )
@@ -105,16 +104,16 @@ export function CanvasView({
   useEffect(() => {
     return () => {
       resetWorkflowStore()
-      // The next canvas starts with its nodes showing, whatever was hidden on this one.
-      useCanvasLayoutStore.getState().resetPalette()
-      // A preview belongs to the graph it was opened on, not the next one; so does a test run's panel.
-      useCanvasLayoutStore.getState().setCodePreviewOpen(false)
+      // What was open belongs to this graph, not the next one; so does a test run's panel.
+      useCanvasLayoutStore.getState().closeTool()
+      useCanvasLayoutStore.getState().setVariablesEdited(false)
       useCanvasLayoutStore.getState().setTestRunOpen(false)
     }
   }, [resetWorkflowStore])
 
   // Navigation blocker
-  const hasUnsavedChanges = isDirty || (isNew && nodeCount > 0)
+  const variablesEdited = useCanvasLayoutStore((s) => s.variablesEdited)
+  const hasUnsavedChanges = isDirty || variablesEdited || (isNew && nodeCount > 0)
   const { proceed, reset, status, current, next } = useBlocker({
     // Opening the marketplace overlay stays on this graph; only a real
     // departure (or a view switch) asks about unsaved work.
@@ -308,14 +307,9 @@ export function CanvasView({
     save: saveSilent,
   })
 
-  const handleAddNode = (type: Parameters<typeof addNode>[0]) => {
-    addNode(type, { x: 250 + Math.random() * 200, y: 150 + Math.random() * 200 }, nodeRegistry)
-  }
-
-  // The result opens in the bottom panel, which the canvas already hosts.
-  function handleCheck() {
-    runSimulation()
-  }
+  // A new workflow has its id from its first save, before the page's address catches up.
+  const savedId = useWorkflowStore((s) => s.workflowId)
+  const deployId = isNew ? (savedId ?? workflowId) : workflowId
 
   function handleOpenTemplatePicker() {
     if (nodeCount > 0) setConfirmAction('switch-template')
@@ -331,10 +325,6 @@ export function CanvasView({
   function handleCloseMarketplace() {
     void navigate({ href: withOverlay(location.href, null), replace: true })
   }
-
-  const statusReason = isReadOnly
-    ? readOnlyReason({ viewOnlyReason: access.reason ?? undefined, olderVersion: isOlderVersion })
-    : undefined
 
   // A workflow with no row has no session to ask for: its button says to save first.
   function renderWithTestRun(render: (parts: CanvasTestRunParts) => React.ReactNode) {
@@ -385,16 +375,11 @@ export function CanvasView({
                   onReload={handleReload}
                   reloading={reloading}
                   onDeploy={handleDeploy}
-                  onCheck={handleCheck}
-                  testRun={testRun.toggle}
-                  onExport={nodeCount > 0 ? exportWorkflowFile : undefined}
-                  onOpenTemplatePicker={canPickTemplate ? handleOpenTemplatePicker : undefined}
                   readOnly={isReadOnly}
                   olderVersion={isOlderVersion}
                   readOnlyVersion={readOnlyVersion}
                   viewOnlyReason={access.reason ?? undefined}
                   versionParam={versionParam}
-                  actionBarSlot={actionBarSlot}
                 />
                 <div className="relative flex-1 overflow-hidden">
                   <LazyCanvas
@@ -402,14 +387,10 @@ export function CanvasView({
                     workflowId={isNew ? null : workflowId}
                     versionParam={versionParam}
                   />
-                  {/* Ends above the graph's zoom controls (bottom left), so a long list never covers them. */}
-                  {!isReadOnly && (
-                    <div className="pointer-events-none absolute bottom-28 left-4 top-4 z-10 flex flex-col items-start [&>*]:pointer-events-auto">
-                      <NodePalette
-                        onAddNode={handleAddNode}
-                        onBrowseMarketplace={handleBrowseMarketplace}
-                      />
-                    </div>
+                  {!isReadOnly && nodeCount === 0 && !showTemplatePicker && (
+                    <CanvasEmptyState
+                      onSeeTemplates={canPickTemplate ? handleOpenTemplatePicker : undefined}
+                    />
                   )}
                   {canPickTemplate && !isReadOnly && showTemplatePicker && (
                     <TemplatePicker onDismiss={() => setShowTemplatePicker(false)} />
@@ -419,26 +400,40 @@ export function CanvasView({
                       <CanvasTriggerChangesBanner />
                     </div>
                   )}
-                  {/* Top right: Last run and Bindings side by side. */}
-                  <div className="absolute right-4 top-4 z-10 flex items-start gap-2">
-                    {!isNew && <LastRunOverlay workflowId={workflowId} />}
-                    <BindingsPanel />
-                  </div>
-                  {/* The action bar floats at the bottom centre, above a check or simulation panel when one is open. */}
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
-                    <div
-                      ref={setActionBarSlot}
-                      className="flex justify-center pb-4 [&>*]:pointer-events-auto"
+                  {/* The tools at the right edge, and beside them the steps to add or the variables. */}
+                  <div className="pointer-events-none absolute bottom-24 right-4 top-4 z-10 flex items-start gap-3 [&>*]:pointer-events-auto">
+                    {!isReadOnly && <NodePalette onBrowseMarketplace={handleBrowseMarketplace} />}
+                    {!isNew && <VariablesPanel key={workflowId} workflowId={workflowId} />}
+                    <CanvasToolBar
+                      isNew={isNew}
+                      readOnly={isReadOnly}
+                      onOpenTemplatePicker={canPickTemplate ? handleOpenTemplatePicker : undefined}
                     />
-                    <div className="pointer-events-auto">
-                      <SimulationPanel />
-                      <ValidationPanel />
-                    </div>
                   </div>
-                  <CanvasSidePanels />
+                  {/* Test workflow floats at the bottom centre. */}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center pb-4 max-[900px]:pb-16 [&>*]:pointer-events-auto">
+                    {/* The open panel has the same button, and the graph needs the room. */}
+                    {!testRun.dock && (
+                      <CanvasTestBar testRun={testRun.toggle} empty={nodeCount === 0} />
+                    )}
+                  </div>
+                  <div className="absolute bottom-4 right-4 z-10 max-[460px]:bottom-[108px]">
+                    <CanvasActions
+                      workflowId={isNew ? null : workflowId}
+                      canCheck={!isReadOnly}
+                      onExport={exportWorkflowFile}
+                      empty={nodeCount === 0}
+                    />
+                  </div>
+                  {/* The generated code and what a check found open above their buttons, clear of Test workflow. */}
+                  <div className="pointer-events-none absolute bottom-[60px] right-4 top-4 z-10 flex flex-col items-end justify-end gap-3 max-[900px]:bottom-[108px] max-[460px]:bottom-[152px] [&>*]:pointer-events-auto">
+                    <SimulationPanel />
+                    <ValidationPanel />
+                    <CodePreviewPanel />
+                  </div>
+                  <CanvasNodeSettings />
                 </div>
                 {testRun.dock}
-                <CanvasStatusBar readOnly={isReadOnly} readOnlyReason={statusReason} />
               </div>
             ))}
             <TriggerSaveDialog />
@@ -453,10 +448,11 @@ export function CanvasView({
               switchTarget={switchTarget}
               canSave={!isReadOnly}
               saveConflict={saveConflict}
+              unsavedVariables={variablesEdited ? (isDirty ? 'too' : 'only') : 'none'}
               onSaveAndSwitch={handleSaveAndSwitch}
               isSaving={isSaving}
             />
-            <DeployDialogHost />
+            <DeployDialogHost workflowId={deployId} />
             {marketplaceOpen && (
               <MarketplaceDialog org={slugs.org} onClose={handleCloseMarketplace} />
             )}

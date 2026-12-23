@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import type { Layout, LayoutChangedMeta } from 'react-resizable-panels'
 import { useShallow } from 'zustand/react/shallow'
@@ -21,7 +21,10 @@ import { useEditorAccess } from '../../contexts/editor-scope-context'
 import { useIdeLayoutStore, type IdeLayoutKey } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { useDeployDialogStore } from '../../stores/deploy-dialog-store'
+import { useIdeShortcuts } from '../../hooks/use-ide-shortcuts'
+import { exportWorkflowFile } from '../../lib/export-workflow'
 import { DeployDialogHost } from '../deploy/deploy-dialog'
+import { EnvVarsDialog } from '../workflows/env-vars-dialog'
 import { BottomDock } from './bottom-dock'
 import { CommandPalette } from './command-palette'
 import { EditorGroup } from './editor-group'
@@ -31,11 +34,12 @@ import { QuickOpenDialog } from './quick-open-dialog'
 import { RunConfirmDialog } from './run-confirm-dialog'
 import { SearchRunner } from './search-runner'
 import { SideBar } from './side-bar'
-import { SideBarTabs } from './side-bar-tabs'
+import { SideBarStrip } from './side-bar-strip'
+import { focusVariablesButton, type SideBarTools } from './side-bar-tools'
 import { StatusBar } from './status-bar'
 import { StepsView } from './steps-view'
 import { NodeEditProvider } from './node-edit-context'
-import { CodeTriggerSheet } from '../trigger/code-trigger-entry'
+import { CodeTriggerSettings } from '../trigger/code-trigger-entry'
 import { TriggerSaveDialog } from '../trigger/trigger-save-dialog'
 import { StepSyncProvider } from './step-sync-context'
 
@@ -72,7 +76,7 @@ interface WorkspaceLayoutProps {
 }
 
 /**
- * The code workspace's frame: header, the resizable explorer / editor / dock /
+ * The code workspace's frame: header, the resizable side bar / editor / dock /
  * preview panes, the status bar and the palette, inside the Steps sync.
  * Panel visibility and sizes come straight from the layout store.
  */
@@ -91,28 +95,8 @@ export function WorkspaceLayout({
   dialogs,
 }: WorkspaceLayoutProps) {
   const access = useEditorAccess()
-  const [actionBarSlot, setActionBarSlot] = useState<HTMLDivElement | null>(null)
-  const workspaceRef = useRef<HTMLDivElement>(null)
-  const [editorPane, setEditorPane] = useState<HTMLDivElement | null>(null)
-  const [dockInset, setDockInset] = useState(0)
-
-  // The action bar is centred on the window, like the Canvas | Code switch, but
-  // must sit above the dock: measure how far the editor's bottom edge is above
-  // the workspace's as either resizes (a DOM measurement, so an effect).
-  useEffect(() => {
-    const workspace = workspaceRef.current
-    if (!workspace || !editorPane || typeof ResizeObserver === 'undefined') return
-    function measure() {
-      const gap =
-        workspace!.getBoundingClientRect().bottom - editorPane!.getBoundingClientRect().bottom
-      setDockInset(Math.max(0, Math.round(gap)))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(workspace)
-    observer.observe(editorPane)
-    return () => observer.disconnect()
-  }, [editorPane])
+  const [envOpen, setEnvOpen] = useState(false)
+  const isEmpty = useWorkflowStore((s) => s.nodes.length === 0)
   // The Trigger node as Code shows it: the saved version with pending edits.
   const trigger = useWorkflowStore((s) => s.trigger)
   const {
@@ -233,6 +217,25 @@ export function WorkspaceLayout({
     onToggle: handleToggleTestRun,
   })
 
+  // Variables belong to the workflow: a Viewer can look, and an older version has them too.
+  function handleVariables() {
+    setEnvOpen(true)
+  }
+
+  useIdeShortcuts({ envVars: handleVariables })
+
+  const tools: SideBarTools = {
+    onVariables: handleVariables,
+    onExport: exportWorkflowFile,
+    canExport: !isEmpty,
+    // The export is the saved workflow: the graph and its saved files.
+    exportTitle: isEmpty
+      ? 'Nothing to export yet'
+      : unsavedCount > 0
+        ? 'Export, without your unsaved edits'
+        : 'Export',
+  }
+
   const view = (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-background">
       <SearchRunner files={files} projectPaths={projectPaths} libraryPaths={data.libraryPaths} />
@@ -248,21 +251,16 @@ export function WorkspaceLayout({
         canEdit={canEdit}
         {...(access.reason && { viewOnlyReason: access.reason })}
         saving={projectFiles.busy}
+        test={testRun}
         onSave={actions.saveAll}
         onDeploy={handleDeploy}
-        testRun={testRun}
-        actionBarSlot={actionBarSlot}
+        onReview={handleReview}
       />
-      <div ref={workspaceRef} className="relative min-h-0 flex-1">
-        {/* Centred on the window, above the dock when it is open. */}
-        <div
-          ref={setActionBarSlot}
-          style={{ bottom: dockInset + 16 }}
-          className="pointer-events-none absolute inset-x-0 z-20 flex justify-center [&>*]:pointer-events-auto"
-        />
+      <div className="flex min-h-0 flex-1">
+        {!explorerOpen && <SideBarStrip tools={tools} canEdit={canEdit} />}
         <Group
           orientation="horizontal"
-          className="h-full"
+          className="h-full min-w-0 flex-1"
           defaultLayout={initialLayouts[workspaceLayoutKey]}
           onLayoutChanged={handleLayoutChanged(workspaceLayoutKey)}
         >
@@ -271,10 +269,10 @@ export function WorkspaceLayout({
               <Panel id="explorer" defaultSize="18" minSize={180} maxSize="40">
                 <SideBar
                   files={files}
+                  tools={tools}
                   onEscape={handleFocusEditor}
                   steps={
                     <StepsView
-                      tabs={<SideBarTabs view="steps" />}
                       onEscape={handleFocusEditor}
                       canEdit={canEdit}
                       readOnlyMessage={data.workspace?.message ?? null}
@@ -284,7 +282,6 @@ export function WorkspaceLayout({
                   }
                   explorer={
                     <FileExplorer
-                      tabs={<SideBarTabs view="explorer" />}
                       project={trees.project}
                       library={trees.library}
                       generated={trees.generated}
@@ -315,7 +312,7 @@ export function WorkspaceLayout({
               defaultLayout={initialLayouts.editor}
               onLayoutChanged={handleLayoutChanged('editor')}
             >
-              <Panel id="editor" minSize="30" elementRef={setEditorPane}>
+              <Panel id="editor" minSize="30">
                 <EditorGroup
                   workflowId={workflowId}
                   files={files}
@@ -332,18 +329,18 @@ export function WorkspaceLayout({
                   onOpenCanvas={handleOpenCanvas}
                   scheduleMissing={scheduleGap}
                   fetchSkipped={fetchSkipped}
-                  run={{
-                    label: runAction.intent.label,
-                    busy: runAction.intent.kind === 'busy',
-                    onRun: sessionActions.run,
-                  }}
+                  run={
+                    runAction.intent.kind === 'quickTest'
+                      ? { label: runAction.intent.label, onRun: sessionActions.run }
+                      : null
+                  }
                   review={review}
                 />
               </Panel>
               {dockOpen && (
                 <>
                   <Separator className="h-px bg-border transition-colors hover:bg-primary/50" />
-                  <Panel id="dock" defaultSize="28" minSize={120} maxSize="70">
+                  <Panel id="dock" defaultSize="38" minSize={120} maxSize="70">
                     <BottomDock
                       workflowId={workflowId}
                       groups={problemGroups}
@@ -378,21 +375,13 @@ export function WorkspaceLayout({
         </Group>
       </div>
       <StatusBar
-        version={
-          version ? (isHistorical ? (readOnlyVersion ?? version.version) : version.version) : null
-        }
-        historical={isHistorical}
-        session={status}
+        session={testSession.session || testSession.starting ? status : null}
         errors={problemCounts.error}
         warnings={problemCounts.warning}
-        unsaved={unsavedCount}
-        canEdit={canEdit}
         activePath={filePathOfTab(activePath)}
         readOnly={filePathOfTab(activePath) !== null && editabilityOf(activePath!).readOnly}
-        onOpenLatest={handleOpenLatest}
         onShowSession={handleShowSession}
         onShowProblems={handleShowProblems}
-        onReview={handleReview}
       />
       <CommandPalette
         actions={actions}
@@ -412,8 +401,18 @@ export function WorkspaceLayout({
         canTriggerSession={commands.canTrigger}
       />
       <RunConfirmDialog confirm={runAction.confirm} />
-      <DeployDialogHost />
-      <QuickOpenDialog files={baseline} />
+      <DeployDialogHost workflowId={workflowId} />
+      <EnvVarsDialog
+        workflowId={workflowId}
+        open={envOpen}
+        onOpenChange={setEnvOpen}
+        returnFocus={focusVariablesButton}
+      />
+      <QuickOpenDialog
+        files={baseline}
+        projectPaths={projectPaths}
+        libraryPaths={data.libraryPaths}
+      />
       {dialogs}
     </div>
   )
@@ -446,7 +445,7 @@ export function WorkspaceLayout({
         saveTrigger={projectFiles.saveTrigger}
       >
         {view}
-        <CodeTriggerSheet />
+        <CodeTriggerSettings />
         <TriggerSaveDialog />
       </NodeEditProvider>
     </StepSyncProvider>

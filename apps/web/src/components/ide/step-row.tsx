@@ -11,6 +11,8 @@ interface StepRowItemProps {
   row: StepRow
   name: string
   icon: ReactNode
+  /** The kind's colours, for the icon square. */
+  accent: string
   meta: string | null
   /** What this arm's path runs next (where a branch's or wait's arms meet on), by name. */
   thenRuns?: string | null
@@ -48,6 +50,7 @@ export function StepRowItem({
   row,
   name,
   icon,
+  accent,
   meta,
   thenRuns = null,
   folded,
@@ -96,7 +99,7 @@ export function StepRowItem({
       onClick={handleClick}
       onFocus={handleFocus}
       className={cn(
-        'group flex min-h-8 w-full cursor-pointer items-center gap-1.5 pr-1 outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
+        'group flex min-h-8 w-full cursor-pointer items-start gap-2 pr-2 outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
         selected
           ? 'bg-primary-ink/10 text-foreground shadow-[inset_2px_0_0_var(--color-primary)]'
           : active
@@ -104,30 +107,20 @@ export function StepRowItem({
             : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground',
       )}
     >
-      <StepRail layout={rail} entry={entry} container={row.container} />
-      {row.container ? (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={folded ? `Expand ${name}` : `Collapse ${name}`}
-          onClick={handleChevronClick}
-          className="flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-muted"
-        >
-          <Chevron className="h-3 w-3" />
-        </button>
-      ) : (
-        <span className="w-4 shrink-0" aria-hidden />
-      )}
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1 py-1">
-        <span className="block truncate text-xs">
-          {row.arm && (
-            <span className="mr-1.5 rounded border border-border bg-muted/40 px-1 py-px text-2xs">
-              {row.arm}
-            </span>
-          )}
+      <StepRail
+        layout={rail}
+        icon={icon}
+        accent={accent}
+        entry={entry}
+        armLine={row.arm !== null}
+      />
+      <span className="min-w-0 flex-1 py-1.5">
+        {row.arm !== null && (
+          <span className="block h-3.5 truncate font-mono text-2xs leading-3.5 text-primary-ink">
+            {row.arm}
+          </span>
+        )}
+        <span className="block truncate text-xs text-foreground">
           {name}
           {entry && (
             <span className="ml-1.5 rounded bg-primary-ink/10 px-1 py-px text-2xs text-primary-ink">
@@ -145,23 +138,41 @@ export function StepRowItem({
           <span className="block truncate text-2xs text-muted-foreground/80">then {thenRuns}</span>
         )}
       </span>
-      {unsaved && (
-        <span
-          aria-label="Unsaved changes"
-          className="h-1.5 w-1.5 shrink-0 rounded-full bg-status-warning"
+      <span
+        className={cn(
+          'flex h-5 shrink-0 items-center gap-1',
+          row.arm !== null ? 'mt-[18px]' : 'mt-1',
+        )}
+      >
+        {unsaved && (
+          <span
+            aria-label="Unsaved changes"
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-status-warning"
+          />
+        )}
+        <StepRowMenu
+          nodeId={row.nodeId}
+          name={name}
+          outgoing={outgoing}
+          branching={branching}
+          openArms={openArms}
+          onChoose={onCreate}
+          onRemove={onRemove}
+          disabled={!canCreate}
+          disabledReason={readOnlyMessage}
         />
-      )}
-      <StepRowMenu
-        nodeId={row.nodeId}
-        name={name}
-        outgoing={outgoing}
-        branching={branching}
-        openArms={openArms}
-        onChoose={onCreate}
-        onRemove={onRemove}
-        disabled={!canCreate}
-        disabledReason={readOnlyMessage}
-      />
+        {row.container && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={folded ? `Expand ${name}` : `Collapse ${name}`}
+            onClick={handleChevronClick}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Chevron className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </span>
     </div>
   )
 }

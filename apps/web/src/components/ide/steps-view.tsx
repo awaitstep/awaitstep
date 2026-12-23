@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CodeTriggerEntry } from '../trigger/code-trigger-entry'
-import { Map as MapIcon, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { removalBlocker, type StepPlacement } from '@awaitstep/codegen'
 import { isArmContainerType, waitArmEdgeOverridden } from '@awaitstep/ir'
@@ -13,7 +13,7 @@ import { visibleRows } from '../../lib/ide/step-order'
 import { railRows } from '../../lib/ide/step-rail-layout'
 import { isArmEdge, openArmLabel, openSlotsFor } from '../../lib/ide/step-placements'
 import { selectStep } from '../../lib/ide/step-actions'
-import { nodeMeta, stepMeta, type SummaryNode } from '../../lib/ide/step-summary'
+import { nodeMeta, stepMeta, unlessInName, type SummaryNode } from '../../lib/ide/step-summary'
 import { pendingNodeIds } from '../../lib/ide/graph-ops'
 import { isUndoKey, stepsKeyIntent } from '../../lib/ide/steps-keys'
 import { escapeCss } from '../../lib/ide/css-escape'
@@ -21,6 +21,7 @@ import type { CreateStepOutcome, NewTemplateNode } from '../../lib/ide/step-crea
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { useIdeStepsStore } from '../../stores/ide-steps-store'
+import { Button } from '../ui/button'
 import { SaveVersionFirst } from './save-version-first'
 import { StepFlowDialog } from './step-flow-dialog'
 import { StepRowItem } from './step-row'
@@ -32,8 +33,6 @@ import { useWindowedRows, windowedRowStyle } from '../../hooks/use-windowed-rows
 const STEP_ROW_HEIGHT = 44
 
 interface StepsViewProps {
-  /** The side bar's view switch. */
-  tabs: ReactNode
   /** Esc: focus goes back to the editor. */
   onEscape: () => void
   /** The workspace accepts edits; the create controls stay, disabled, otherwise. */
@@ -55,10 +54,9 @@ interface StepsViewProps {
  * The side bar's Steps view: the workflow's steps in the order the canvas
  * reads them, containers nested. Picking one opens its file and selects it in
  * the preview; the step whose file is in the editor is marked. A row's menu
- * (or the header's +) opens the add-step dialog.
+ * (or Add step, under the list) opens the add-step dialog.
  */
 export function StepsView({
-  tabs,
   onEscape,
   canEdit,
   readOnlyMessage,
@@ -90,7 +88,6 @@ export function StepsView({
   // Nodes a pending graph edit adds or changes: their rows carry the unsaved dot.
   const pendingNodes = useMemo(() => pendingNodeIds(graphOps), [graphOps])
   const showing = useIdeLayoutStore((s) => s.sideBarTab === 'steps')
-  const previewOpen = useIdeLayoutStore((s) => s.previewOpen)
   const picker = useIdeStepsStore((s) => s.picker)
   const openPicker = useIdeStepsStore((s) => s.openPicker)
   const closePicker = useIdeStepsStore((s) => s.closePicker)
@@ -249,10 +246,6 @@ export function StepsView({
     requestNodeRemoval(nodeId, removalBlocker(graph, nodeId))
   }
 
-  function handleToggleMap() {
-    useIdeLayoutStore.getState().togglePreview()
-  }
-
   function handleDialogCreate(
     placement: StepPlacement,
     name: string,
@@ -271,38 +264,6 @@ export function StepsView({
 
   return (
     <div className="flex h-full flex-col bg-card">
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-3">
-        {tabs}
-        {hasVersion && (
-          <div className="flex items-center">
-            <button
-              type="button"
-              onClick={handleToggleMap}
-              aria-label={previewOpen ? 'Hide map' : 'Show map'}
-              aria-pressed={previewOpen}
-              title={previewOpen ? 'Hide map' : 'Show map'}
-              className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenPicker()}
-              disabled={!canEdit}
-              aria-label="Add"
-              data-steps-add
-              title={
-                canEdit
-                  ? 'Add a step or custom node'
-                  : (readOnlyMessage ?? 'You can view this workflow but not edit it.')
-              }
-              className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
       {hasVersion && <CodeTriggerEntry />}
       {!map.hasManifest && rows.length > 0 && (
         <p className="border-b border-border px-3 py-2 text-2xs leading-relaxed text-muted-foreground">
@@ -313,7 +274,7 @@ export function StepsView({
         <SaveVersionFirst workflowId={workflowId} reason="Steps come from a saved version." />
       ) : rows.length === 0 ? (
         <p className="px-3 py-3 text-2xs leading-relaxed text-muted-foreground">
-          No steps in this version. {canEdit ? 'Add one with + above.' : 'Add them on the canvas.'}
+          No steps in this version. {canEdit ? 'Add one below.' : 'Add them on the canvas.'}
         </p>
       ) : showing ? (
         <div
@@ -321,7 +282,7 @@ export function StepsView({
           aria-label="Steps"
           onKeyDown={handleKeyDown}
           ref={listRef}
-          className="min-h-0 flex-1 overflow-auto"
+          className="min-h-0 shrink overflow-auto"
         >
           <div className="relative w-full" style={{ height: windowed.totalSize }}>
             {windowed.items.map((item) => {
@@ -332,6 +293,7 @@ export function StepsView({
               const summary: SummaryNode = node
               const info = map.byNode.get(row.nodeId)
               const outgoing = outgoingByNode.get(row.nodeId) ?? []
+              const visuals = getNodeVisuals(node.type, registry.get(node.type)?.icon)
               const meta =
                 node.type === 'step'
                   ? metaLine(
@@ -360,8 +322,9 @@ export function StepsView({
                   <StepRowItem
                     row={row}
                     name={node.name}
-                    icon={getNodeVisuals(node.type, registry.get(node.type)?.icon).icon}
-                    meta={meta}
+                    icon={visuals.icon}
+                    accent={visuals.accent}
+                    meta={unlessInName(meta, node.name)}
                     thenRuns={
                       row.thenRuns
                         ? row.thenRuns.map((id) => nodes.get(id)?.name ?? id).join(' → ')
@@ -392,6 +355,27 @@ export function StepsView({
           </div>
         </div>
       ) : null}
+      {hasVersion && (
+        <div className="shrink-0 p-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleOpenPicker}
+            disabled={!canEdit}
+            data-steps-add
+            title={
+              canEdit
+                ? 'Add a step or custom node'
+                : (readOnlyMessage ?? 'You can view this workflow but not edit it.')
+            }
+            className="w-full border-dashed"
+          >
+            <Plus />
+            Add step
+          </Button>
+        </div>
+      )}
       <StepFlowDialog
         open={canEdit && picker !== null}
         preferredNodeId={picker?.preferredNodeId ?? null}

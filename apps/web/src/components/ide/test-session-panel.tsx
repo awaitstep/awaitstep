@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Activity } from 'lucide-react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import type { Layout, LayoutChangedMeta } from 'react-resizable-panels'
@@ -24,6 +24,8 @@ export function TestSessionPanel({
   onTrigger,
   unsavedLine: unsavedWords,
   kind = 'workflow',
+  title,
+  headerAction,
 }: {
   session: TestSessionState
   onSaveAll: () => Promise<number>
@@ -33,6 +35,10 @@ export function TestSessionPanel({
   unsavedLine?: string
   /** A script has no instances, so no Instance pane. */
   kind?: 'workflow' | 'script'
+  /** Names the panel, where nothing around it does. */
+  title?: string
+  /** Last in its header: a close button, where it has no tab to leave. */
+  headerAction?: ReactNode
 }) {
   const { session, stale, actionError, logs, restart } = state
   const clearedBefore = useTestSessionStore(
@@ -65,7 +71,7 @@ export function TestSessionPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SessionHeader state={state} />
+      <SessionHeader state={state} title={title} trailing={headerAction} />
       {notices && (
         <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-3 py-2">
           {savedLine && (
@@ -105,7 +111,7 @@ export const INSTANCE_PANE_MIN_DOCK_PX = 900
 const LAYOUT_KEY = 'testSession'
 const SEPARATOR = 'w-px bg-border transition-colors hover:bg-primary/50'
 
-/** Trigger | Output | Instance, resizable, the sizes kept per browser. */
+/** What is sent, what happened, and the raw output, left to right; resizable, the sizes kept per browser. */
 function WorkflowPanes({
   state,
   onTrigger,
@@ -147,7 +153,7 @@ function WorkflowPanes({
             className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded border border-border px-2 text-2xs text-muted-foreground transition-colors hover:text-foreground"
           >
             <Activity className="h-3 w-3" />
-            Instance
+            Run
           </button>
         )
       }
@@ -172,12 +178,12 @@ function WorkflowPanes({
             <TriggerPayload state={state} onTrigger={onTrigger} />
           </Panel>
           <Separator className={SEPARATOR} />
-          <Panel id="output" defaultSize="40" minSize={240}>
-            {output}
-          </Panel>
-          <Separator className={SEPARATOR} />
           <Panel id="instance" defaultSize="35" minSize={280}>
             <InstancePane session={session} />
+          </Panel>
+          <Separator className={SEPARATOR} />
+          <Panel id="output" defaultSize="40" minSize={240}>
+            {output}
           </Panel>
         </Group>
       )}

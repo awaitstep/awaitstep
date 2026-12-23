@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { CalendarClock, Loader2, Play, Square } from 'lucide-react'
 import type { TestSessionState } from '../../hooks/use-test-session'
 import { useElapsedSeconds } from '../../hooks/use-elapsed-seconds'
@@ -19,12 +19,20 @@ const DOT: Record<string, string> = {
   failed: 'bg-status-error',
 }
 
+interface SessionHeaderProps {
+  state: TestSessionState
+  /** Names the panel, where nothing around it does. */
+  title?: string
+  /** Last in the line: the panel's own close button. */
+  trailing?: ReactNode
+}
+
 /**
  * Start, Stop or Cancel, and the one line saying where the session is and
  * which code it runs. While it starts, the steps the browser can actually see
  * and how long they have taken — no percentages, nothing invented.
  */
-export function SessionHeader({ state }: { state: TestSessionState }) {
+export function SessionHeader({ state, title, trailing }: SessionHeaderProps) {
   const { session, starting, stopping, stale, streamError, startRequestedAt } = state
   const action = runAction(session, { starting, stopping })
   const phase = startPhase(session, { starting })
@@ -58,50 +66,11 @@ export function SessionHeader({ state }: { state: TestSessionState }) {
       : 'Runs your saved files, not unsaved edits. Nothing is deployed.'
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2">
-      <Button
-        size="sm"
-        variant={action.kind === 'start' ? 'default' : 'outline'}
-        disabled={action.kind === 'busy'}
-        onClick={handleAction}
-      >
-        {action.kind === 'stop' || action.kind === 'cancel' ? (
-          <Square className="h-3.5 w-3.5" />
-        ) : action.kind === 'busy' ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Play className="h-3.5 w-3.5" />
-        )}
-        {action.label}
-      </Button>
-      {schedules.control && (
-        <>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={schedules.busy}
-            onClick={handleSchedule}
-            aria-pressed={schedules.control.running}
-          >
-            {schedules.busy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : schedules.control.running ? (
-              <Square className="h-3.5 w-3.5" />
-            ) : (
-              <CalendarClock className="h-3.5 w-3.5" />
-            )}
-            {schedules.control.label}
-          </Button>
-          {schedules.control.next && (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {schedules.control.next}
-            </span>
-          )}
-        </>
-      )}
+    <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5">
+      {title && <span className="text-xs font-semibold text-foreground">{title}</span>}
       <span
         className={cn(
-          'flex items-center gap-1.5 text-xs',
+          'flex shrink-0 items-center gap-1.5 text-xs',
           warn ? 'text-status-warning' : 'text-foreground',
         )}
       >
@@ -122,7 +91,52 @@ export function SessionHeader({ state }: { state: TestSessionState }) {
           </span>
         )}
       </span>
-      <span className="ml-auto text-2xs text-muted-foreground">{scope}</span>
+      <span title={scope} className="min-w-0 truncate text-2xs text-muted-foreground">
+        {scope}
+      </span>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {schedules.control?.next && (
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {schedules.control.next}
+          </span>
+        )}
+        {schedules.control && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs"
+            disabled={schedules.busy}
+            onClick={handleSchedule}
+            aria-pressed={schedules.control.running}
+          >
+            {schedules.busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : schedules.control.running ? (
+              <Square className="h-3.5 w-3.5" />
+            ) : (
+              <CalendarClock className="h-3.5 w-3.5" />
+            )}
+            {schedules.control.label}
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant={action.kind === 'start' ? 'default' : 'outline'}
+          className="h-7 text-xs"
+          disabled={action.kind === 'busy'}
+          onClick={handleAction}
+        >
+          {action.kind === 'stop' || action.kind === 'cancel' ? (
+            <Square className="h-3.5 w-3.5" />
+          ) : action.kind === 'busy' ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Play className="h-3.5 w-3.5" />
+          )}
+          {action.label}
+        </Button>
+        {trailing}
+      </div>
     </div>
   )
 }

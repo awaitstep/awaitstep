@@ -176,10 +176,10 @@ export async function buildContainedBundle(
  * {@link buildContainedBundle} for a run that bundles on its own — a test
  * session, local dev — and only needs the proof: the build is discarded.
  */
-export async function assertBundleContained(dir: string): Promise<void> {
+export async function assertBundleContained(dir: string, signal?: AbortSignal): Promise<void> {
   const outdir = await mkdtemp(join(tmpdir(), 'awaitstep-containment-'))
   try {
-    await buildContainedBundle(dir, outdir)
+    await buildContainedBundle(dir, outdir, signal)
   } finally {
     await rm(outdir, { recursive: true, force: true }).catch(() => {})
   }

@@ -67,8 +67,8 @@ const ORG_PAGE_LABEL: Record<OrgPage, string> = {
   resources: 'Resources',
   audit: 'Audit log',
   connections: 'Connections',
-  // The rail and the breadcrumb say "API" (board `KeysPage`, org level).
-  'api-keys': 'API',
+  // The side menu and the breadcrumb say "Access keys" at the org level.
+  'api-keys': 'Access keys',
   inbox: 'Inbox',
   'whats-new': 'What’s new',
   integrations: 'Integrations',
@@ -85,7 +85,7 @@ const PROJECT_PAGE_LABEL: Record<ProjectPage, string> = {
   shared: 'Workflows & functions',
   members: 'Members',
   connections: 'Connections',
-  'api-keys': 'API keys',
+  'api-keys': 'Access keys',
   variables: 'Variables',
   settings: 'Settings',
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkflowNode } from '@awaitstep/ir'
 import { buildWorkflowContextDts } from '../monaco/context-dts'
-import { inlineScopeNames, stepScope } from '../step-scope'
+import { bareScopeNames, reassignableScopeNames, stepScope } from '../step-scope'
 
 function node(
   id: string,
@@ -190,7 +190,7 @@ describe('stepScope', () => {
   })
 })
 
-describe('inlineScopeNames', () => {
+describe('bareScopeNames', () => {
   const ir = {
     nodes: [
       node('each', 'loop', { loopType: 'forEach', itemVar: 'invoice', collection: 'rows' }),
@@ -209,7 +209,7 @@ describe('inlineScopeNames', () => {
   }
 
   it('names what inline code reads bare: the loop’s item, a catch arm’s error, an inline step’s own names', () => {
-    expect(inlineScopeNames(ir)).toEqual(['invoice', 'err', 'total'])
+    expect(bareScopeNames(ir)).toEqual(['invoice', 'err', 'total'])
   })
 
   it('is declared to the editor, so a save is not held back for an unknown name', () => {
@@ -219,7 +219,7 @@ describe('inlineScopeNames', () => {
       envVarNames: [],
       bindings: [],
       // A name the graph already declares, and an item name still being typed.
-      scopeNames: [...inlineScopeNames(ir), 'risky', 'my item', 'class'],
+      scopeNames: [...bareScopeNames(ir), 'risky', 'my item', 'class'],
       resolveDefinition: () => undefined,
     })
     for (const name of ['total', 'invoice', 'err']) {
@@ -230,8 +230,73 @@ describe('inlineScopeNames', () => {
     expect(dts).not.toContain('declare const class')
   })
 
+  it('names a condition’s block names in a graph with no inline step: a catch arm’s error, a loop’s item', () => {
+    const conditions = {
+      nodes: [
+        node('each', 'loop', { loopType: 'forEach', itemVar: 'row', collection: 'rows' }),
+        node('stop', 'break', { condition: 'row.last' }),
+        node('guard', 'try_catch'),
+        node('risky'),
+        node('why', 'branch', { branches: [{ label: 'declined', condition: 'err.message' }] }),
+      ],
+      edges: [
+        { id: 'e1', source: 'each', target: 'stop', label: 'body' },
+        { id: 'e2', source: 'each', target: 'guard', label: 'then' },
+        { id: 'e3', source: 'guard', target: 'risky', label: 'try' },
+        { id: 'e4', source: 'guard', target: 'why', label: 'catch' },
+      ],
+      entryNodeId: 'each',
+    }
+    expect(bareScopeNames(conditions)).toEqual(['row', 'err'])
+  })
+
   it('reads a step’s unsaved code too, so a name typed in one file is in scope for the next', () => {
     const drafts = new Map([['tally', 'const total = invoice.amount\nconst vat = total * 0.2']])
-    expect(inlineScopeNames(ir, (id) => drafts.get(id))).toEqual(['invoice', 'err', 'total', 'vat'])
+    expect(bareScopeNames(ir, (id) => drafts.get(id))).toEqual(['invoice', 'err', 'total', 'vat'])
+  })
+
+  it('declares a name an inline step sets with let or var as reassignable, and the rest as constant', () => {
+    // `total += x` in a later step was refused as "a constant", which holds a save in Code.
+    const nodes = [
+      node('start', 'step', { inline: true, code: 'let total = 0\nvar seen = []\nconst cap = 10' }),
+      node('each', 'loop', { loopType: 'forEach', itemVar: 'invoice', collection: 'rows' }),
+      node('add', 'step', { inline: true, code: 'total += invoice.amount' }),
+    ]
+    const graph = {
+      nodes,
+      edges: [
+        { id: 'e1', source: 'start', target: 'each' },
+        { id: 'e2', source: 'each', target: 'add', label: 'body' },
+      ],
+      entryNodeId: 'start',
+    }
+    const drafts = new Map([['add', 'let note = ""\ntotal += invoice.amount']])
+    const reassignableNames = reassignableScopeNames(nodes, (id) => drafts.get(id))
+    expect(reassignableNames).toEqual(['total', 'seen', 'note'])
+    const dts = buildWorkflowContextDts({
+      kind: 'workflow',
+      nodes,
+      envVarNames: [],
+      bindings: [],
+      scopeNames: bareScopeNames(graph, (id) => drafts.get(id)),
+      reassignableNames,
+      resolveDefinition: () => undefined,
+    })
+    for (const name of ['total', 'seen', 'note']) expect(dts).toContain(`declare let ${name}: any;`)
+    for (const name of ['cap', 'invoice']) expect(dts).toContain(`declare const ${name}: any;`)
+  })
+
+  it('keeps a step’s own `let` reassignable when the step has the same name', () => {
+    const nodes = [node('total', 'step', { inline: true, code: 'let total = 0' })]
+    const dts = buildWorkflowContextDts({
+      kind: 'workflow',
+      nodes,
+      envVarNames: [],
+      bindings: [],
+      reassignableNames: reassignableScopeNames(nodes),
+      resolveDefinition: () => undefined,
+    })
+    expect(dts).toContain('declare let total:')
+    expect(dts).not.toContain('declare const total:')
   })
 })

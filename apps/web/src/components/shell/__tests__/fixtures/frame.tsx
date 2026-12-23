@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   Activity,
   Bell,
@@ -12,7 +11,6 @@ import {
   Layers,
   LayoutGrid,
   Library,
-  Plug,
   Settings,
   Share2,
   Sparkles,
@@ -20,17 +18,10 @@ import {
   Users,
   Workflow,
 } from 'lucide-react'
-import {
-  ContextPanel,
-  PanelBackLink,
-  PanelEmpty,
-  PanelOrgHeader,
-  PanelScopeButton,
-} from '../../context-panel'
+import { ContextPanel, PanelScopeButton } from '../../context-panel'
 import { PanelItem, PanelSection } from '../../panel-item'
-import { OrgRail, type RailEntry } from '../../org-rail'
-import type { Theme } from '../../../../lib/theme'
-import { RailAccountButton, RailOrgButton } from '../../rail-item'
+import { RailIcons, RailLinks } from '../../rail-icons'
+import { RailAccountButton, type RailEntry } from '../../rail-item'
 
 // Canvas sample data (Acme Inc · Project 101 · Sales) shared by the shell's
 // stories and tests. Hrefs follow the W1 route tree.
@@ -61,7 +52,7 @@ export const railSecondary: RailEntry[] = [
     label: 'Inbox',
     badge: { kind: 'count', value: 3, description: '3 unread notifications' },
   },
-  { key: 'api', href: '/api-playground', icon: SquareTerminal, label: 'API' },
+  { key: 'playground', href: '/api-playground', icon: SquareTerminal, label: 'Playground' },
   {
     key: 'docs',
     href: 'https://docs.awaitstep.dev',
@@ -71,23 +62,30 @@ export const railSecondary: RailEntry[] = [
   },
 ]
 
-export function SampleRail({ activeKey }: { activeKey?: string }) {
-  const [theme, setTheme] = useState<Theme>('dark')
-
-  function handleToggleTheme() {
-    setTheme((current) => (current === 'dark' ? 'light' : 'dark'))
-  }
-
+function SampleBottom({ activeKey }: { activeKey?: string }) {
   return (
-    <OrgRail
-      org={<RailOrgButton name="Acme Inc" initial="A" />}
-      primary={railPrimary}
-      secondary={railSecondary}
-      activeKey={activeKey}
-      theme={theme}
-      onToggleTheme={handleToggleTheme}
-      account={<RailAccountButton user={{ name: 'Ama Mensah', email: 'ama@acme.test' }} />}
-    />
+    <div className="flex items-center gap-1">
+      <RailIcons entries={railSecondary} activeKey={activeKey} />
+      <RailAccountButton user={{ name: 'Ama Mensah', email: 'ama@acme.test' }} />
+    </div>
+  )
+}
+
+/** The organization's menu. */
+export function OrgPanel({ active }: { active?: string }) {
+  return (
+    <ContextPanel label="Organization" footer={<SampleBottom activeKey={active} />}>
+      <div className="pt-3">
+        <PanelSection>
+          {railPrimary.map(({ key, badge: _badge, ...item }) => (
+            <PanelItem key={key} {...item} active={key === active} />
+          ))}
+        </PanelSection>
+      </div>
+      <div className="mt-auto pt-3">
+        <RailLinks entries={railSecondary} activeKey={active} />
+      </div>
+    </ContextPanel>
   )
 }
 
@@ -113,18 +111,7 @@ export const workspaceItems = [
 
 export function WorkspacePanel({ active }: { active?: string }) {
   return (
-    <ContextPanel
-      label="Project"
-      header={<ProjectHeader />}
-      footer={
-        <PanelItem
-          href={`${PROJECT}/workspaces`}
-          icon={Layers}
-          label="Project"
-          active={active === 'project'}
-        />
-      }
-    >
+    <ContextPanel label="Project" header={<ProjectHeader />} footer={<SampleBottom />}>
       <PanelScopeButton
         variant="card"
         scope="Workspace"
@@ -136,6 +123,11 @@ export function WorkspacePanel({ active }: { active?: string }) {
           <PanelItem key={key} {...item} active={key === active} />
         ))}
       </PanelSection>
+      <div className="mt-auto pt-3">
+        <PanelSection>
+          <PanelItem href={`${PROJECT}/workspaces`} icon={Layers} label="Manage project" />
+        </PanelSection>
+      </div>
     </ContextPanel>
   )
 }
@@ -144,7 +136,7 @@ const projectItems = [
   { key: 'workspaces', href: `${PROJECT}/workspaces`, icon: Layers, label: 'Workspaces' },
   { key: 'shared', href: `${PROJECT}/shared`, icon: Share2, label: 'Workflows & functions' },
   { key: 'members', href: `${PROJECT}/members`, icon: Users, label: 'Members' },
-  { key: 'keys', href: `${PROJECT}/api-keys`, icon: KeyRound, label: 'API keys' },
+  { key: 'keys', href: `${PROJECT}/api-keys`, icon: KeyRound, label: 'Access keys' },
   { key: 'variables', href: `${PROJECT}/variables`, icon: Braces, label: 'Variables' },
   { key: 'settings', href: `${PROJECT}/settings`, icon: Settings, label: 'Settings' },
 ]
@@ -152,7 +144,7 @@ const projectItems = [
 /** The project's menu: its pages in one list, no heading and no way back to a workspace. */
 export function ProjectSettingsPanel({ active }: { active?: string }) {
   return (
-    <ContextPanel label="Project" header={<ProjectHeader />}>
+    <ContextPanel label="Project" header={<ProjectHeader />} footer={<SampleBottom />}>
       <div className="pt-3">
         <PanelSection>
           {projectItems.map(({ key, ...item }) => (
@@ -160,43 +152,6 @@ export function ProjectSettingsPanel({ active }: { active?: string }) {
           ))}
         </PanelSection>
       </div>
-    </ContextPanel>
-  )
-}
-
-const orgSettingsItems = [
-  { key: 'general', href: `${ORG}/settings/general`, icon: Settings, label: 'General' },
-  { key: 'members', href: `${ORG}/settings/members`, icon: Users, label: 'Members' },
-  { key: 'connections', href: `${ORG}/settings/connections`, icon: Plug, label: 'Connections' },
-  { key: 'keys', href: `${ORG}/settings/api-keys`, icon: KeyRound, label: 'API keys' },
-]
-
-export function OrgSettingsPanel({ active }: { active?: string }) {
-  return (
-    <ContextPanel
-      label="Organization settings"
-      header={<PanelOrgHeader name="Acme Inc" initial="A" />}
-    >
-      <PanelBackLink href={`${WORKSPACE}/workflows`} label="Back to Project 101" />
-      <PanelSection title="Organization settings">
-        {orgSettingsItems.map(({ key, ...item }) => (
-          <PanelItem key={key} {...item} active={key === active} />
-        ))}
-      </PanelSection>
-    </ContextPanel>
-  )
-}
-
-export function NoProjectPanel() {
-  return (
-    <ContextPanel
-      label="Project"
-      header={<span className="px-3.5 text-xs text-muted-foreground">No project yet</span>}
-    >
-      <PanelEmpty
-        message="Workflows live in a project. Create one to get a workspace and this menu."
-        action={{ href: `${ORG}/projects?new=project`, label: 'Create a project' }}
-      />
     </ContextPanel>
   )
 }

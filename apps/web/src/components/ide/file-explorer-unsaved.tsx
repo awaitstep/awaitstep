@@ -58,7 +58,7 @@ function UnsavedRow({ path, onReview }: { path: string; onReview: (path?: string
         className="size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-status-warning"
         aria-hidden="true"
       />
-      <span className="truncate">{labels.name(path)}</span>
+      <span className="truncate">{labels.title(path)}</span>
       {folder && <span className="truncate text-2xs text-muted-foreground">{folder}</span>}
     </button>
   )

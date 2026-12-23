@@ -42,7 +42,7 @@ flowchart TD
 | ---------------- | ------------------ |
 | `WEBHOOK_SECRET` | `verify_signature` |
 
-Set it in **⋮ → Environment variables…** or at a higher level, as a secret. See [Secrets and variables](../building-workflows/secrets.md).
+Set it with **Variables** in the editor, or at a higher level, as a secret. See [Secrets and variables](../building-workflows/secrets.md).
 
 ## Run it
 

@@ -95,6 +95,10 @@ export function sessionHandle(session: TestSession): TestSessionHandle {
  * The worker is stopped first and unconditionally: the row is bookkeeping,
  * the container is the thing that costs money. A row that cannot be updated
  * afterwards is a stale record; a container that is never stopped is a bill.
+ *
+ * One still starting is recorded first: the stop makes its start fail, and
+ * that start reads the record to say what ended it, or, having just come up,
+ * must find that it may no longer go live.
  */
 export async function stopTestSession(
   deps: TestSessionDeps,
@@ -107,11 +111,22 @@ export async function stopTestSession(
   // now. The record is already right, so there is nothing left to do.
   if (session.status === 'stopped' || session.status === 'failed') return
 
-  await deps.runner.stop(sessionHandle(session)).catch(() => {})
-  await deps.db.markTestSessionStopped(session.id, status, {
-    ...(options.error !== undefined && { error: options.error }),
-    ...(options.userId !== undefined && { userId: options.userId }),
-  })
+  const stop = () => deps.runner.stop(sessionHandle(session)).catch(() => {})
+  const record = () =>
+    deps.db.markTestSessionStopped(session.id, status, {
+      ...(options.error !== undefined && { error: options.error }),
+      ...(options.userId !== undefined && { userId: options.userId }),
+    })
+  if (session.status === 'starting') {
+    try {
+      await record()
+    } finally {
+      await stop()
+    }
+    return
+  }
+  await stop()
+  await record()
 }
 
 /**
@@ -433,18 +448,36 @@ export async function startTestSession(
 }
 
 /**
- * Writes off node sessions left behind by a previous run of this host.
+ * Writes off node sessions left behind by a previous run of the process that
+ * runs them.
  *
  * Their process ids and ports describe a process that is gone, and in a
  * container those numbers start again from the beginning — so the reaper
  * acting on them later would signal whatever holds them now. The workers
- * themselves died with the host; only the records need settling.
+ * themselves died with the host, or were killed as the process that ran them
+ * exited; one that was killed before it could is covered by the one that
+ * started it again (the self-host entry's main process). Only the records
+ * need settling.
+ *
+ * `reservedBefore` is when this process began. A session reserved since then
+ * is a start waiting on this process, not one left behind; writing it off
+ * would fail that start.
+ *
+ * `clearLeft` ends the workers still running from a run that was killed, told
+ * by their command and not by these ids, and clears what the sessions left on
+ * disk, their variables and secrets included.
  */
-export async function abandonStaleNodeSessions(db: DatabaseAdapter): Promise<number> {
+export async function abandonStaleNodeSessions(
+  db: DatabaseAdapter,
+  reservedBefore?: string,
+  clearLeft?: (sessionIds: string[]) => Promise<void>,
+): Promise<number> {
   const abandoned = await db.markTestSessionRuntimeAbandoned(
     'node',
     'Stopped because the API restarted',
+    reservedBefore,
   )
+  await clearLeft?.(abandoned.map((session) => session.id))
   return abandoned.length
 }
 

@@ -4,14 +4,50 @@ import type { WorkflowTrigger } from '@awaitstep/ir'
 import { cn } from '../../lib/utils'
 import { HANDLE_ID } from '../../lib/canvas/node-sides'
 import { TRIGGER_VISUALS } from '../../lib/node-icon-map'
-import { triggerIssue, triggerSummary } from '../../lib/trigger/trigger-view'
+import { TRIGGER_NODE_ID, triggerIssue, triggerSummary } from '../../lib/trigger/trigger-view'
 import type { FlowNode } from '../../stores/workflow-store'
+import { useCanvasDensity } from '../canvas/canvas-density'
+import { CompactNode } from '../canvas/compact-node'
 import { NodeSettingsButton } from '../canvas/node-settings-button'
 
 /** The Trigger node: how the workflow starts. One per workflow, above the entry. */
 export const TriggerNode = memo(function TriggerNode({ data, selected }: NodeProps<FlowNode>) {
   const trigger = (data as unknown as { trigger: WorkflowTrigger }).trigger
   const issue = triggerIssue(trigger)
+  const density = useCanvasDensity()
+  const handle = (
+    <Handle
+      id={HANDLE_ID.bottom}
+      type="source"
+      position={Position.Bottom}
+      isConnectable={false}
+      className="!h-[7px] !w-[7px] !rounded-full !border !border-card !bg-muted-foreground"
+    />
+  )
+
+  if (density === 'compact') {
+    return (
+      <CompactNode
+        nodeId={TRIGGER_NODE_ID}
+        label="Trigger"
+        detail={triggerSummary(trigger)}
+        icon={TRIGGER_VISUALS.paletteIcon}
+        accent={TRIGGER_VISUALS.accent}
+        frame={cn(
+          selected && 'border-primary-ink ring-[3px] ring-primary-ink/20',
+          issue && 'border-status-error/70',
+        )}
+      >
+        {selected && (
+          <span className="absolute bottom-full right-0 pb-1">
+            <NodeSettingsButton />
+          </span>
+        )}
+        {handle}
+      </CompactNode>
+    )
+  }
+
   return (
     <div
       className={cn(
@@ -55,13 +91,7 @@ export const TriggerNode = memo(function TriggerNode({ data, selected }: NodePro
       <div className="truncate border-t border-border/60 py-1.5 pl-3 pr-2.5 font-mono text-2xs text-muted-foreground">
         {triggerSummary(trigger)}
       </div>
-      <Handle
-        id={HANDLE_ID.bottom}
-        type="source"
-        position={Position.Bottom}
-        isConnectable={false}
-        className="!h-[7px] !w-[7px] !rounded-full !border !border-card !bg-muted-foreground"
-      />
+      {handle}
     </div>
   )
 })

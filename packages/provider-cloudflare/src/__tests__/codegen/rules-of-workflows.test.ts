@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { describe, it, expect } from 'vitest'
 import type { WorkflowEdge, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { createGenerationContext } from '@awaitstep/codegen'
+import {
+  buildOutputConsumption,
+  computeVarNames,
+  createGenerationContext,
+} from '@awaitstep/codegen'
 import { generateNodeCode } from '../../codegen/generate.js'
 
 // Cloudflare's rules of Workflows for the code a loop or a parallel turns
@@ -46,8 +50,14 @@ async function run(
   payload: Record<string, unknown> = {},
   mode: 'workflow' | 'script' = 'workflow',
 ): Promise<Ran & { code: string }> {
-  const ctx = createGenerationContext(ir.nodes)
   const top = ir.nodes[0]!
+  // As the emitter judges it: a value is kept only when something reads it. The run's own
+  // value (the first node's) is read by this harness.
+  const varNames = computeVarNames(ir.nodes)
+  const reads = buildOutputConsumption(ir, (id) => varNames.get(id) ?? id)
+  const ctx = createGenerationContext(ir.nodes, {
+    readsOutput: (id) => id === top.id || reads.isConsumed(id),
+  })
   const code = generateNodeCode(top, ir, ctx, undefined, undefined, mode)
   const inStep = new AsyncLocalStorage<string>()
   const ran: Ran = { names: [], nested: [], blocks: [], value: undefined }
@@ -186,10 +196,10 @@ describe('loops and parallels follow the rules of Workflows', () => {
   it.each([
     ['a loop', graph([times('each'), inline('note')], [edge('each', 'note', 'body')])],
     ['a parallel', graph([fan('fan'), inline('one'), inline('two')], [edge('fan', 'one'), edge('fan', 'two')])], // prettier-ignore
-  ])('keeps %s of inline code only in one step', async (_what, ir) => {
+  ])('runs %s of inline code only as plain code, with no step around it', async (_what, ir) => {
     const ran = await run(ir)
-    expect(ran.names).toEqual([`${ir.nodes[0]!.id} (${ir.nodes[0]!.id})`])
-    expect(ran.blocks).toEqual([])
+    expect(ran.names).toEqual([])
+    expect(ran.blocks).toEqual([`${ir.nodes[0]!.id} (${ir.nodes[0]!.id})`])
   })
 })
 
@@ -247,6 +257,58 @@ describe('a loop’s value', () => {
         { status: 'fulfilled', value: 'b:1' },
       ],
     ])
+  })
+})
+
+describe('a value only some readers name', () => {
+  const whole = (id: string) =>
+    step(id, 'export default async function run({ inputs }) { return Object.keys(inputs); }')
+  it.each<[string, WorkflowIR]>([
+    [
+      'a step after a branch’s paths meet reads inputs whole',
+      graph(
+        [
+          node('gate', 'branch', { branches: [{ label: 'y', condition: 'ok' }, { label: 'n', condition: '' }] }), // prettier-ignore
+          step('a1'),
+          step('a2'),
+          whole('j'),
+        ],
+        [edge('gate', 'a1', 'y'), edge('gate', 'a2', 'n'), edge('a1', 'j'), edge('a2', 'j')],
+      ),
+    ],
+    [
+      'a step after a wait’s paths meet reads inputs whole',
+      graph(
+        [
+          node('late', 'wait_for_event', { eventType: 'go', timeout: '1 hour' }),
+          step('ev'),
+          step('to'),
+          whole('j'),
+        ],
+        [edge('late', 'ev', 'onEvent'), edge('late', 'to', 'onTimeout'), edge('ev', 'j'), edge('to', 'j')], // prettier-ignore
+      ),
+    ],
+    [
+      'a step after a try/catch reads inputs whole',
+      graph(
+        [node('t', 'try_catch'), step('a'), step('c'), whole('j')],
+        [edge('t', 'a', 'try'), edge('t', 'c', 'catch'), edge('t', 'j', 'then')],
+      ),
+    ],
+    [
+      'a step after the paths meet is named like a path’s step that nothing reads',
+      graph(
+        [
+          node('gate', 'branch', { branches: [{ label: 'y', condition: 'ok' }, { label: 'n', condition: '' }] }), // prettier-ignore
+          { ...step('p1'), name: 'tell' },
+          step('p2'),
+          { ...step('tell_after'), id: 'tell', name: 'after' },
+        ],
+        [edge('gate', 'p1', 'y'), edge('gate', 'p2', 'n'), edge('p1', 'tell'), edge('p2', 'tell')],
+      ),
+    ],
+  ])('runs every path when %s', async (_shape, ir) => {
+    for (const ok of [true, false]) await expect(run(ir, { ok })).resolves.toBeDefined()
   })
 })
 

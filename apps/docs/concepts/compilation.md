@@ -50,7 +50,7 @@ In **workflow mode**, a step is wrapped in `flow.step()`, which gives it:
 - Configurable retry logic
 - Persistent output storage
 
-Not every node is a step. An Inline step and a non-durable HTTP node are not steps. Sleeps and waits use `flow.sleep`, `flow.sleepUntil` and `waitForEventOrTimeout`. A loop or parallel is no step itself: each step inside it is a step of its own, never one inside another, and `flow.block` marks where it began and ended for the run's page. A loop or parallel of inline code only is one step.
+Not every node is a step. An Inline step and a non-durable HTTP node are not steps. Sleeps and waits use `flow.sleep`, `flow.sleepUntil` and `waitForEventOrTimeout`. A loop or parallel is no step itself: each step inside it is a step of its own, never one inside another, and `flow.block` marks where it began and ended for the run's page. A loop or parallel of inline code only is plain code too, so it uses no step.
 
 The generated workflow module imports `#awaitstep/runtime`. The provider entry implements a small `WorkflowHost` over the runtime's own primitive (a Cloudflare Workflows step on Cloudflare). Provider-scoped code, such as a KV namespace, a resource binding or a hand-written `cloudflare:*` import, marks the workflow as Cloudflare-only and is checked before a deploy. Sub-workflow and sub-script calls are not provider-scoped: they call the runtime's platform adapter, and the provider decides how the call is carried out.
 
@@ -119,15 +119,15 @@ export default async function Send_email({ env, event, inputs, ctx }) {
 
 ### Example: http_request node
 
-A plain HTTP node is a request, not a step. A **Durable** node is wrapped in a step with retries. Both call `flow.http`. Real output for the same node, plain and durable:
+An HTTP node is **Durable** by default: wrapped in a step with retries. With Durable off it is a plain request, not a step. Both call `flow.http`. Real output for the same node, durable off and on:
 
 ```typescript
-// plain
+// Durable off
 const Fetch_user = await flow.inline('Fetch user (h)', () =>
   flow.http({ url: 'https://api.example.com/u' }),
 )
 
-// durable, with a POST body
+// durable (the default), with a POST body
 const Fetch_user = await flow.step(
   'Fetch user (h)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },

@@ -136,7 +136,7 @@ A function cannot contain `sleep`, `sleep_until` or `wait_for_event`. Validation
 `data` is lenient: every field is optional and unknown keys are kept. A few shapes matter when you write an IR by hand.
 
 - **`step`:** `code` is a module whose default-exported function is named after the step. A body of statements is accepted when you save and is wrapped into a module. `inline: true` runs the code with no step around it. `export` and `exportAs` mark a value a function returns.
-- **`http_request`:** `method`, `url`, `headers` and `queryParams` (objects), and `body`. `body` is a JavaScript expression: an object literal is sent as JSON, and any other expression is sent as written. `durable: true` runs the request inside a step, which gives it retries, a timeout and durability. Without it, the request runs in the surrounding code with no retries.
+- **`http_request`:** `method`, `url`, `headers` and `queryParams` (objects), and `body`. `body` is a JavaScript expression: an object literal is sent as JSON, and any other expression is sent as written. The request runs inside a step, which gives it retries, a timeout and durability; `durable: false` runs it in the surrounding code instead, with no retries, and sends it again whenever the run resumes.
 - **`branch`:** `branches` is a list of `{ label, condition }`. Each `label` matches an outgoing edge. An empty `condition` on the last arm is the else arm.
 - **`loop`:** `loopType` is `forEach` (needs `collection`), `while` (uses `condition`) or `times` (needs `count` of 1 or more). `itemVar` and `indexVar` name the bindings.
 

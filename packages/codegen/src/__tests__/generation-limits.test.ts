@@ -33,7 +33,7 @@ const node = (id: string, type: string, data: Record<string, unknown> = {}): Wor
 const ifElse = (id: string) =>
   node(id, 'branch', {
     branches: [
-      { label: 'x', condition: 'ok' },
+      { label: 'x', condition: 'event.payload.ok' },
       { label: 'else', condition: '' },
     ],
   })
@@ -140,7 +140,7 @@ describe('generation limits', () => {
   it(`accepts and generates ${MAX_CONTAINER_NESTING} containers nested in each other`, () => {
     const ir = nested(MAX_CONTAINER_NESTING)
     expect(generationLimitProblems(ir)).toEqual([])
-    expect(generateUniversalWorkflow(ir)).toContain('if (ok)')
+    expect(generateUniversalWorkflow(ir)).toContain('if (event.payload.ok)')
   })
 
   it('refuses one level more, on the container that opens it', () => {
@@ -263,7 +263,7 @@ describe('generation limits', () => {
         {
           path: 'nodes.s.data.code',
           nodeId: 's',
-          message: `Inline step "s" declares ${MAX_INLINE_STEP_NAMES + 1} names at its top level, more than the ${MAX_INLINE_STEP_NAMES} an inline step may. Turn off “Inline, no step” to make it a step of its own, whose names stay its own.`,
+          message: `Inline step "s" declares ${MAX_INLINE_STEP_NAMES + 1} names at its top level, more than the ${MAX_INLINE_STEP_NAMES} an inline step may. Turn off “Run inline” to make it a step of its own, whose names stay its own.`,
         },
       ])
       expect(() => generateUniversalWorkflow(over)).toThrow(GenerateInputError)
@@ -278,7 +278,7 @@ describe('generation limits', () => {
       expect(generationLimitProblems(inARow(steps(1)))).toEqual([
         {
           path: '',
-          message: `This workflow's inline steps declare ${MAX_INLINE_NAMES + 1} names at their top level, more than the ${MAX_INLINE_NAMES} a workflow may. Turn off “Inline, no step” on the largest, to make them steps of their own.`,
+          message: `This workflow's inline steps declare ${MAX_INLINE_NAMES + 1} names at their top level, more than the ${MAX_INLINE_NAMES} a workflow may. Turn off “Run inline” on the largest, to make them steps of their own.`,
         },
       ])
     })

@@ -103,6 +103,7 @@ describe('keys in a list opened from the settings', () => {
         { id: 'req', type: request.type, position: request.position, data: { irNode: request } },
       ],
     } as never)
+    useCanvasLayoutStore.getState().setInspectorOpen(true)
     const canvasKeys = vi.fn()
     document.addEventListener('keydown', canvasKeys)
     render(<CanvasNodeSettings />)

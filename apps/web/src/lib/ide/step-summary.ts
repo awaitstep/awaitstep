@@ -1,6 +1,7 @@
 import {
   CUSTOM_NODE_TYPE_PREFIX,
   isBuiltinNodeType,
+  isDurableHttpRequest,
   type RuntimeHints,
   type StepConfig,
 } from '@awaitstep/ir'
@@ -89,11 +90,11 @@ export function stepSettings(node: SummaryNode, options?: StepSettingsOptions): 
   if (runsInline(node)) {
     return { retries: 'Not used — runs inline', timeout: 'Not used — runs inline' }
   }
-  const applied = appliedStepSettings(node, options?.runtime)
+  const applied = appliedStepSettings(node, options?.runtime, options?.kind)
   const runsAsStep =
     node.type === 'step' ||
     !isBuiltinNodeType(node.type) ||
-    (node.type === 'http_request' && node.data.durable === true)
+    (node.type === 'http_request' && isDurableHttpRequest(node, options?.kind))
   if (options?.kind === 'script') {
     if (!runsAsStep) {
       const unused = 'Not used in a function'
@@ -161,6 +162,18 @@ export function nodeMeta(node: SummaryNode, options: NodeMetaOptions = {}): stri
   }
 }
 
+/** The line, unless the name already says it in some order: "10s sleep" needs no "sleep 10s". */
+export function unlessInName(meta: string | null, name: string): string | null {
+  if (meta === null) return null
+  const said = new Set(name.toLowerCase().split(/\s+/))
+  return meta
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => said.has(word))
+    ? null
+    : meta
+}
+
 export interface TemplateNodeMetaOptions {
   /** A Library node's published version in this workflow; unset for a marketplace node. */
   library?: { version: string }
@@ -200,7 +213,7 @@ export interface NodeMetaOptions {
 /** A short line for the Steps list: "retries 3", or "timeout 30s", or nothing. */
 export function stepMeta(node: SummaryNode, options?: StepSettingsOptions): string | null {
   const settings = stepSettings(node, options)
-  const applied = appliedStepSettings(node, options?.runtime)
+  const applied = appliedStepSettings(node, options?.runtime, options?.kind)
   const parts: string[] = []
   const limit = applied.config?.retries?.limit
   if (limit !== undefined && settings.retries !== null && !settings.retries.startsWith('Not')) {
@@ -303,8 +316,7 @@ export function versionLabel(
 /**
  * What the preview header says about the graph it draws. The graph and the
  * code normally come from the same saved version; when they do not, say which
- * is which instead of implying they match. It never says "Synced" unless
- * both are the same known version.
+ * is which instead of implying they match. Nothing to say while they agree.
  */
 export function previewSyncLabel(args: {
   graphVersionId: string | null | undefined
@@ -314,7 +326,7 @@ export function previewSyncLabel(args: {
   const graph = versionLabel(args.graphVersionId, args.versions)
   if (graph === null) return null
   if (!args.codeVersionId) return null
-  if (args.codeVersionId === args.graphVersionId) return `Synced with ${graph}`
+  if (args.codeVersionId === args.graphVersionId) return null
   const code = versionLabel(args.codeVersionId, args.versions)
   // A code version the list does not know is newer than what was loaded.
   if (code === null) return `Showing ${graph} · the code is newer`

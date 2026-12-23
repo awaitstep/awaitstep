@@ -6,6 +6,7 @@ import { OWN_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { SAVE_VERSION_FIRST } from '../../lib/ide/run-intent'
 import { testRunToggle } from '../../lib/workflows/test-run-toggle'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
+import { useWorkflowStore } from '../../stores/workflow-store'
 import { RunConfirmDialog } from '../ide/run-confirm-dialog'
 import { TestSessionPanel } from '../ide/test-session-panel'
 import { Button } from '../ui/button'
@@ -13,7 +14,7 @@ import type { TopBarToggle } from '../workflows/unified-top-bar'
 
 const UNSAVED_LINE = 'Your unsaved changes aren’t in this session.'
 
-/** What the canvas shows of a test run: its top-bar button and its panel. */
+/** What the canvas shows of a test run: its button and its panel. */
 export interface CanvasTestRunParts {
   toggle: TopBarToggle
   /** The panel under the graph, or null while it is hidden. */
@@ -68,13 +69,20 @@ export function CanvasTestRun({
   })
   const hasVersion = versionId !== null
 
-  function handleStart() {
+  // One panel under the canvas at a time: a check's result makes way.
+  function showPanel() {
+    useWorkflowStore.setState({ simulationResult: null })
     setOpen(true)
+  }
+
+  function handleStart() {
+    showPanel()
     void session.start()
   }
 
   function handleToggle() {
-    setOpen(!open)
+    if (open) setOpen(false)
+    else showPanel()
   }
 
   function handleClose() {
@@ -111,6 +119,19 @@ export function CanvasTestRun({
         onTrigger={runAction.triggerSession}
         unsavedLine={UNSAVED_LINE}
         kind={kind}
+        title="Test"
+        headerAction={
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 text-muted-foreground [&_svg]:size-3.5"
+            onClick={handleClose}
+            title="Hide panel"
+            aria-label="Hide panel"
+          >
+            <X />
+          </Button>
+        }
       />
     </TestRunDock>
   )
@@ -152,20 +173,7 @@ function TestRunDock({ onClose, children }: { onClose: () => void; children: Rea
       {...{ [OWN_KEYS_ATTRIBUTE]: '' }}
       className="flex h-[42vh] min-h-64 shrink-0 flex-col border-t border-border bg-card"
     >
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-3">
-        <span className="text-xs font-medium">Test run</span>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-6 w-6"
-          onClick={onClose}
-          title="Hide panel"
-          aria-label="Hide panel"
-        >
-          <X />
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+      {children}
     </section>
   )
 }

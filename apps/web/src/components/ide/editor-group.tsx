@@ -33,6 +33,7 @@ import { ReviewView } from './review-view'
 import { EditorTabs } from './editor-tabs'
 import { RestoredDraftsBanner } from './restored-drafts-banner'
 import { RunButton, type RunButtonProps } from './run-button'
+import { StepSettingsButton } from './step-settings-button'
 import { MonacoEditor } from '../../lib/monaco/runtime'
 
 interface EditorGroupProps {
@@ -58,7 +59,8 @@ interface EditorGroupProps {
   scheduleMissing: boolean
   /** Runs from AwaitStep don't reach `handlers/fetch.ts`: no deploy has a URL of its own. */
   fetchSkipped?: boolean
-  run: RunButtonProps
+  /** Test step; null where the open file is not a step that runs on its own. */
+  run: RunButtonProps | null
   /** The Unsaved changes and Compare tabs, and the banners about outside changes. */
   review: ReviewBindings
 }
@@ -228,7 +230,10 @@ export function EditorGroup({
         <div className="min-w-0 flex-1">
           <EditorTabs files={files} dirty={dirty} onRevertFile={onRevertFile} />
         </div>
-        <RunButton {...run} />
+        <div className="flex shrink-0 items-center gap-1 px-2">
+          <StepSettingsButton />
+          {run && <RunButton {...run} />}
+        </div>
       </div>
       {activeLibraryModule && activeFile && (
         <LibraryFileBanner path={activeFile.path} module={activeLibraryModule} />

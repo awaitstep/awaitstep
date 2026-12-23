@@ -3,7 +3,7 @@ import type { NodeType } from '@awaitstep/ir'
 import type { FlowNode } from '../stores/workflow-store'
 import { callSubtitle } from './canvas/call-target'
 
-export type SimulationStepStatus = 'executed' | 'skipped-instant' | 'event-received'
+export type SimulationStepStatus = 'executed' | 'skipped-instant' | 'event-received' | 'timed-out'
 
 export interface SimulationStep {
   nodeId: string
@@ -161,7 +161,14 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
   // exhaust the stack. The path so far (its nodes, steps and label) is shared
   // and undone when a branch's path is finished, instead of copied per node.
   type Task =
-    | { kind: 'visit'; nodeId: string; continuationId?: string; branchLabel?: string }
+    | {
+        kind: 'visit'
+        nodeId: string
+        continuationId?: string
+        branchLabel?: string
+        /** Reached because the wait before it timed out. */
+        timedOut?: boolean
+      }
     | { kind: 'leave'; nodeId: string; labels: number }
   const onPath = new Set<string>()
   const steps: SimulationStep[] = []
@@ -196,6 +203,16 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
     const node = nodeMap.get(nodeId)
     if (!node) continue
 
+    // Down the timeout, the wait just before ended another way than it was first told.
+    const waited = steps.at(-1)
+    if (task.timedOut && waited) {
+      steps[steps.length - 1] = {
+        ...waited,
+        status: 'timed-out',
+        detail: waited.detail.replace('simulated as received', 'simulated as timed out'),
+      }
+    }
+
     if (onPath.has(nodeId)) {
       issues.push({
         nodeId,
@@ -227,6 +244,10 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
 
     const ir = node.data.irNode
     const nodeOutEdges = outEdges.get(nodeId) ?? []
+    const waitArms =
+      ir.type === 'wait_for_event'
+        ? ['onEvent', 'onTimeout'].flatMap((l) => nodeOutEdges.find((e) => e.label === l) ?? [])
+        : []
 
     if (ir.type === 'branch') {
       const branches = (ir.data.branches ?? []) as { label: string; condition: string }[]
@@ -249,6 +270,17 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
           const edge = nodeOutEdges.find((e) => e.label === branch.label)
           if (edge) visit(edge.target, continuationId, `[${branch.label}]`)
         }
+      }
+    } else if (waitArms.length > 0) {
+      // A run takes one of the two: the event came, or the wait timed out.
+      for (const arm of waitArms.reverse()) {
+        tasks.push({
+          kind: 'visit',
+          nodeId: arm.target,
+          continuationId,
+          branchLabel: `[${String(arm.label)}]`,
+          timedOut: arm.label === 'onTimeout',
+        })
       }
     } else if (ir.type === 'parallel') {
       // Fork edges run concurrently within the SAME path — not separate paths.
