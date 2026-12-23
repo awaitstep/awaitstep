@@ -130,6 +130,7 @@ export default withMermaid(
             { text: 'Versioning', link: '/nodes/versioning' },
             { text: 'Marketplace', link: '/nodes/marketplace' },
             { text: 'AI Model', link: '/nodes/ai-model' },
+            { text: 'Tools for agents', link: '/nodes/agent-tools' },
             { text: 'Library', link: '/nodes/library' },
           ],
         },

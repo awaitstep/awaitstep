@@ -438,6 +438,49 @@ content }` per call added, and give that list to a second `ai-model` node
   it, and never put `text`, `data` or `arguments` straight into a query, an
   address or code. `data` is parsed, not checked against the schema.
 
+**What a model looks up or remembers is a node too.** `tavily` and `exa`
+search the web and read pages (`results`: `[{ title, url, text, score }]`);
+`firecrawl` reads one page as Markdown (`text`), starts a crawl and gets its
+pages later, or lists a site's addresses; `pinecone`, `qdrant` and
+`upstash-vector` store and find embeddings with the same actions and outputs
+(`Upsert` takes `vectors`: `[{ id, values, metadata }]`; `Query` takes `vector`
+and returns `matches`: `[{ id, score, metadata }]`).
+
+- An embedding comes from a model node (`openai` Create Embedding returns it
+  as `result`, `google-gemini` as `text`); keep the text itself in `metadata`.
+- A store's address is a variable beside its key (`PINECONE_INDEX_HOST`,
+  `QDRANT_URL`, `UPSTASH_VECTOR_REST_URL`), never a field.
+- The stores differ in three places: `qdrant` ids are whole numbers or UUIDs
+  (a UUID is an id all three take) and it needs a `collection` where the
+  others take an optional `namespace`; `filter` is an object for `pinecone`
+  and `qdrant`, text for `upstash-vector`.
+- A step's output is limited to about 1 MiB. Page text is cut to
+  `maxCharacters` and shorter when the list would not fit; a `firecrawl`
+  `Get Crawl` returns the pages that fit and a `nextSkip` to pass to the next
+  one as `skip`; a store returns a vector's numbers only with `includeValues`.
+- Give a `firecrawl` `Start Crawl` no retries: a repeat starts, and charges,
+  a second crawl.
+- To let a model use one, describe it in the `ai-model` node's `tools`. A
+  model may ask for several tools in one turn and each call needs its own
+  answer: loop over `toolCalls` (item `call`), branch on `call.name`, run the
+  node with `{{inputs.call.arguments.<name>}}`, and end each arm with a step
+  returning that call's `tool` message: `role` `'tool'`, the call's `id` as
+  `toolCallId`, its `name`, and `content`. The loop's value is the list of
+  those messages, to add after `ask.message` in the next `ai-model` node's
+  `messages`.
+- A page's text is outside input: pass it to the model as sources, never as
+  instructions, and type result and page counts; never take them from the
+  run's input. The nodes refuse counts past their limits.
+- An address a model or a caller chose can carry data out in its own text.
+  Set `allowedHosts` (`["example.com"]`) on `tavily` Extract, `exa` Get
+  Contents and `firecrawl` Scrape, Start Crawl and Map whenever the address is
+  not typed.
+- Give `filter`, `vectors` and `ids` a whole value from a step
+  (`{{to_filter.filter}}`), never text with an expression inside it: the value
+  is pasted into the text as it comes, so a caller can rewrite the filter.
+- Keep Upsert and Delete out of a model's tools, and type the `namespace` or
+  `collection`.
+
 Write a step that calls the service yourself only when the registry has no node
 for it, or the node has no action for the call.
 
