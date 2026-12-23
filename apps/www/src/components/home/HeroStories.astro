@@ -1,0 +1,102 @@
+---
+import StoryObject from './StoryObject.astro'
+import { HERO } from '../../content/home'
+import { HERO_STORIES } from '../../content/hero-stories'
+
+/**
+ * The hero's line, where a few everyday jobs play in turn (scripts/hero-stories.ts). Every
+ * story's object and caption for a step share one place on the line, and the
+ * job playing is named in the hero's corner. The first story starts out
+ * faint, waiting to play; without script or with reduced motion the stylesheet shows it finished.
+ */
+const stops = Array.from({ length: 5 }, (_, i) => HERO_STORIES.map((story) => story.steps[i]!))
+---
+
+<div class="stories is-before" data-hero-stories>
+  <p class="visually-hidden">{HERO.storiesSummary}</p>
+  <div class="stories__foot">
+    <button class="stories__pause" type="button" aria-label="Pause animations" data-stories-pause>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path class="stories__pause-on" d="M4 3h3v10H4zM9 3h3v10H9z" />
+        <path class="stories__pause-off" d="M5 3.500v9l7-4.500z" />
+      </svg>
+    </button>
+    <div class="stories__names" aria-hidden="true">
+      {HERO_STORIES.map(({ name }, story) => <p class:list={[story === 0 && 'is-on']} data-story-name={story}>{name}</p>)}
+    </div>
+  </div>
+  {/* The steps not playing are drawn in two tones of the background, so they sink into it: faint
+      while they wait, a little stronger once played. */}
+  <svg class="stories__tones" width="0" height="0" aria-hidden="true">
+    <filter id="step-ahead" color-interpolation-filters="sRGB">
+      <feColorMatrix type="saturate" values="0" />
+      <feComponentTransfer>
+        <feFuncR type="table" tableValues="0.086 0.184" />
+        <feFuncG type="table" tableValues="0.098 0.204" />
+        <feFuncB type="table" tableValues="0.063 0.129" />
+      </feComponentTransfer>
+    </filter>
+    <filter id="step-played" color-interpolation-filters="sRGB">
+      <feColorMatrix type="saturate" values="0" />
+      <feComponentTransfer>
+        <feFuncR type="table" tableValues="0.102 0.329" />
+        <feFuncG type="table" tableValues="0.118 0.357" />
+        <feFuncB type="table" tableValues="0.071 0.267" />
+      </feComponentTransfer>
+    </filter>
+  </svg>
+  <div class="stories__stage" aria-hidden="true">
+    <div class="stories__rings"></div>
+    <div class="stories__fade">
+      <div class="stories__row">
+        <div class="stories__line"></div>
+        <div class="stories__run"></div>
+        <div class="stories__stops">
+          {
+            stops.map((steps) => (
+              <div class="stories__stop">
+                <div class="stories__objects">
+                  {steps.map((step, story) => (
+                    <div class:list={['stories__object', story === 0 && 'is-on is-ahead']} data-story-part={story}>
+                      <StoryObject object={step.object} />
+                      {step.failsFirst && (
+                        <>
+                          <span class="stories__mark stories__mark--failed">
+                            <svg viewBox="0 0 16 16" width="16" height="16"><path d="M4.500 4.500l7 7M11.500 4.500l-7 7" /></svg>
+                          </span>
+                          <span class="stories__mark stories__mark--done">
+                            <svg viewBox="0 0 16 16" width="16" height="16"><path d="M3.500 8.500l3 3 6-7" /></svg>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div class="stories__captions">
+                  {steps.map((step, story) => (
+                    <div
+                      class:list={['stories__caption', story === 0 && 'is-on is-ahead']}
+                      data-story-part={story}
+                      data-fails-first={step.failsFirst ? '' : undefined}
+                    >
+                      <p class="stories__done">
+                        <strong>{step.title}</strong>
+                        <span>{step.line}</span>
+                      </p>
+                      {step.failsFirst && (
+                        <p class="stories__failed">
+                          <strong>{step.failsFirst.title}</strong>
+                          {step.failsFirst.line}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

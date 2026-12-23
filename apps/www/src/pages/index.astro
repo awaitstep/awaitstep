@@ -18,17 +18,21 @@ const jsonLd = homeStructuredData(Astro.site ?? new URL('https://awaitstep.dev')
 ---
 
 <Base title={META.title} description={META.description} jsonLd={jsonLd} overHero closing={CLOSE.statement}>
-  <div class="home frame">
-    <Hero />
-    <StackStrip />
-    <CanvasCode />
-    <HowItWorks />
-    <Features />
-    <Kinds />
-    <Teams />
-    <OpenSource />
-    <Changes />
-    <Faq />
+  <div class="home">
+    <div class="first-screen frame">
+      <Hero />
+      <StackStrip />
+    </div>
+    <div class="after-first frame">
+      <CanvasCode />
+      <HowItWorks />
+      <Features />
+      <Kinds />
+      <Teams />
+      <OpenSource />
+      <Changes />
+      <Faq />
+    </div>
   </div>
 </Base>
 

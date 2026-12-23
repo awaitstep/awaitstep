@@ -4,11 +4,21 @@
  * on a link closes the menu and focus returns to the button. Without script the links stay listed.
  */
 /** The nav is see-through only while the page sits at its top: once anything scrolls under it, it
-    takes its frosted ground, so the hero's own text never shows through it unblurred. */
+    takes its frosted ground, so the hero's own text never shows through it unblurred. Over a pinned
+    hero nothing does until the page has slid up over it as far as the nav. */
 function initNavSurface(nav: HTMLElement) {
   if (!nav.hasAttribute('data-over-hero')) return
-  const update = () => nav.classList.toggle('is-solid', window.scrollY > 0)
+  const hero = document.querySelector('.hero')
+  const cover = document.querySelector('[data-hero-cover]')
+  const update = () => {
+    // Pinned or not depends on the window's size (styles/home/hero.css), so it is read each time.
+    const pinned = hero && getComputedStyle(hero).position === 'sticky'
+    const solid =
+      pinned && cover ? cover.getBoundingClientRect().top <= nav.offsetHeight : window.scrollY > 0
+    nav.classList.toggle('is-solid', solid)
+  }
   window.addEventListener('scroll', update, { passive: true })
+  window.addEventListener('resize', update)
   update()
 }
 
