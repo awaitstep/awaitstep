@@ -3,7 +3,7 @@ import type { GeneratedBundle, ProviderConfig } from '@awaitstep/codegen'
 import type { DeployLogging } from '@awaitstep/ir'
 import { contentHash, handlerModuleScaffold, triggerFetchScaffold } from '@awaitstep/codegen'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
-import { isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
+import { DEPLOY_OVERTAKEN, isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
 import { reconcileTriggerEntries } from '../lib/trigger-entry-files.js'
 import { reportClaimsOf } from '../lib/run-report-token.js'
 import {
@@ -1055,7 +1055,35 @@ describe('prepareDeploy', () => {
       expect(prepared.versionId).toBe('v-1')
       expect(shippedBy(prepared)).toEqual([greeting.path])
       expect(await heldBy('v-1')).toEqual([greeting.path])
-      expect(prepared.warnings).toEqual([])
+      expect(prepared.warnings).toEqual([
+        'Files changed after v1 was saved. They were saved into it before it went out.',
+      ])
+    })
+
+    // A key or grant that may deploy but not write: saving a version is not its to do.
+    it('deploys the newest version as it was saved for a caller who may not save files', async () => {
+      await writeFile(greeting)
+      const saving = vi.spyOn(mockDb, 'saveVersion')
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        userId: 'u-deployer',
+        saveFiles: false,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+      })
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      expect(saving).not.toHaveBeenCalled()
+      saving.mockRestore()
+      expect(prepared.versionId).toBe('v-1')
+      expect(shippedBy(prepared)).toEqual([])
+      expect(await heldBy('v-1')).toEqual([])
+      expect((await mockDb.getWorkflowVersion('wf-1', 'v-1'))!.createdBy).not.toBe('u-deployer')
+      expect(prepared.warnings).toEqual([
+        'v1 was deployed as it was saved. Files changed since are not in it: saving them into a version takes permission to change the workflow.',
+      ])
     })
 
     it('saves a file change as the next version once the newest went out, deploys that one and says so', async () => {
@@ -1106,6 +1134,48 @@ describe('prepareDeploy', () => {
       saving.mockRestore()
       expect(shippedBy(prepared)).toEqual([greeting.path])
       expect(await heldBy(prepared.versionId)).toEqual([greeting.path])
+    })
+
+    it('takes the files as a set: a version that lists them in another order holds them', async () => {
+      const other = { path: 'handlers/extra.ts', source: 'export const extra = 1\n' }
+      patchStoredVersion('v-1', {
+        ir: JSON.stringify({ ...validIR, runtime: { files: [greeting, other] } }),
+      })
+      await wentOut('v-1')
+      await writeFile(greeting)
+      await writeFile(other)
+      for (const versionId of [undefined, 'v-1']) {
+        const prepared = await deploy(versionId)
+        expect(prepared.versionId).toBe('v-1')
+        expect(prepared.warnings).toEqual([])
+      }
+      expect(await versionCount()).toBe(1)
+    })
+
+    it('answers 409 when saves keep landing while its files are being saved', async () => {
+      await writeFile(greeting)
+      // Every write of this deploy loses to another save.
+      const saving = vi
+        .spyOn(mockDb, 'saveVersion')
+        .mockResolvedValue({ version: null, filesWritten: 0 })
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        userId: 'u-deployer',
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+      })
+      saving.mockRestore()
+      expect(prepared).toEqual({ error: DEPLOY_OVERTAKEN, status: 409 })
+      expect(generated).toHaveLength(0)
+    })
+
+    it('hands the deploy’s record the text it was built from', async () => {
+      await writeFile(greeting)
+      const prepared = await deploy()
+      expect(prepared.versionText).toBe((await mockDb.getWorkflowVersion('wf-1', 'v-1'))!.ir)
     })
 
     it('refuses a locked newest version before saving a file into it', async () => {

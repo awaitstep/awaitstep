@@ -29,7 +29,7 @@ import {
 } from '../deployment-status.js'
 import { isUniqueViolation } from '../db-errors.js'
 import { atomically, atomicallyReturning } from './atomic.js'
-import { boundFields } from './insert-where.js'
+import { boundFields, insertWhereQuery } from './insert-where.js'
 import { aliasedFrom, type Dialect } from './json-array.js'
 import { joinsNewestOf } from './newest-per-parent.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
@@ -226,12 +226,18 @@ export class DeploymentsAdapter {
    * the start is tried once more. A unique violation that no running deploy
    * explains (a duplicate id, a repeated library entry) is thrown as is,
    * never answered as `busy`.
+   *
+   * With `builtFrom`, the row is written only while the version still holds
+   * that text and is not locked, checked in the insert itself: between the build and this row
+   * nothing keeps a version that never went out from being saved over, and
+   * the row is what keeps it from then on. A version that moved answers
+   * `moved`, with nothing recorded.
    */
   async start(data: StartDeploymentData, staleBefore: string): Promise<StartDeploymentResult> {
     for (let attempt = 1; ; attempt++) {
       try {
-        await this.record(data, staleBefore)
-        return { busy: null }
+        const recorded = await this.record(data, staleBefore)
+        return recorded ? { busy: null } : { busy: null, moved: true }
       } catch (error) {
         if (!isUniqueViolation(error)) throw error
         const running = await this.runningId(data.workflowId)
@@ -256,8 +262,11 @@ export class DeploymentsAdapter {
     return rows[0]?.id ?? null
   }
 
-  /** `start`'s one unit: settles stale running rows, inserts the row, its report key and library. */
-  private async record(data: StartDeploymentData, staleBefore: string): Promise<void> {
+  /**
+   * `start`'s one unit: settles stale running rows, inserts the row, its report key and library.
+   * False when the version no longer holds `builtFrom`: the row and what follows it were not written.
+   */
+  private async record(data: StartDeploymentData, staleBefore: string): Promise<boolean> {
     const now = new Date().toISOString()
     const row = {
       id: data.id,
@@ -286,40 +295,71 @@ export class DeploymentsAdapter {
       slug: entry.slug,
       version: entry.version,
     }))
-    await atomically(this.db, (tx) => [
+    const v = this.versions
+    const w = this.workflows
+    const built =
+      data.builtFrom === undefined
+        ? undefined
+        : and(eq(v.id, data.versionId), eq(v.ir, data.builtFrom), eq(v.locked, 0))
+    // What follows the row is written only where the row was.
+    const follows = (tx: AnyTable, table: AnyTable, values: Record<string, unknown>) =>
       tx
-        .update(this.table)
-        .set({ status: 'failed', error: interruptedError(this.table) })
-        .where(
-          and(
-            eq(this.table.workflowId, data.workflowId),
-            inArray(this.table.status, [...IN_FLIGHT_DEPLOYMENT_STATUSES]),
-            // A running row with no `started_at` is an orphan from before
-            // deploys were recorded as they ran: it reads as stale everywhere
-            // else, so it is settled here too (as `staleWhere` treats it).
-            or(isNull(this.table.startedAt), lt(this.table.startedAt, staleBefore)),
-          ),
-        ),
-      tx.insert(this.table).values(row),
-      // A first deploy there has no key yet for its reports to be read under: its own stands until one is
-      // live. Where a key exists it is the live deploy's, and this deploy's is good by its row (`keyHolds`).
-      ...(data.reports
-        ? [
-            tx
-              .insert(this.reportKeys)
-              .values({
+        .insert(table)
+        .select(
+          tx.select(boundFields(table, values)).from(this.table).where(eq(this.table.id, data.id)),
+        )
+    let rowAt = 0
+    const results = await atomicallyReturning<unknown>(this.db, (tx) => {
+      const statements = [
+        // On Postgres a save holds the workflow's row for its unit: holding it
+        // here too makes the two take turns, so the insert's check and a
+        // save's "no deploy on its way" each see what the other wrote.
+        ...(built && this.dialect === 'pg'
+          ? [tx.select({ id: w.id }).from(w).where(eq(w.id, data.workflowId)).for('no key update')]
+          : []),
+        tx
+          .update(this.table)
+          .set({ status: 'failed', error: interruptedError(this.table) })
+          .where(
+            and(
+              eq(this.table.workflowId, data.workflowId),
+              inArray(this.table.status, [...IN_FLIGHT_DEPLOYMENT_STATUSES]),
+              // A running row with no `started_at` is an orphan from before
+              // deploys were recorded as they ran: it reads as stale everywhere
+              // else, so it is settled here too (as `staleWhere` treats it).
+              or(isNull(this.table.startedAt), lt(this.table.startedAt, staleBefore)),
+            ),
+          )
+          .returning({ id: this.table.id }),
+      ]
+      rowAt = statements.length
+      statements.push(
+        built
+          ? insertWhereQuery(tx, this.table, row, v, built)
+          : tx.insert(this.table).values(row).returning({ id: this.table.id }),
+        // A first deploy there has no key yet for its reports to be read under: its own stands until one is
+        // live. Where a key exists it is the live deploy's, and this deploy's is good by its row (`keyHolds`).
+        ...(data.reports
+          ? [
+              follows(tx, this.reportKeys, {
                 workflowId: data.workflowId,
                 connectionId: data.connectionId,
                 key: data.id,
                 createdAt: now,
               })
-              .onConflictDoNothing(),
-          ]
-        : []),
-      ...chunked(library, rowsPerInsert(this.libraryVersions)).map((some) =>
-        tx.insert(this.libraryVersions).values(some),
-      ),
-    ])
+                .onConflictDoNothing()
+                .returning({ key: this.reportKeys.key }),
+            ]
+          : []),
+        ...library.map((entry) =>
+          follows(tx, this.libraryVersions, entry).returning({
+            itemId: this.libraryVersions.itemId,
+          }),
+        ),
+      )
+      return statements
+    })
+    return (results[rowAt]?.length ?? 0) > 0
   }
 
   /**

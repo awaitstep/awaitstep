@@ -6,6 +6,7 @@ import { TAKEDOWN_FAILED, UNREADABLE_CREDENTIALS } from '../routes/deploy.js'
 import {
   createTestApp,
   mockDb,
+  patchStoredVersion,
   recordedAuditEvents,
   resetStore,
   sentNotifications,
@@ -29,6 +30,8 @@ const outcome = {
 }
 /** The Workers a destroy was asked to delete. */
 let destroyed: string[] = []
+/** Run while the account's credentials are checked: the last thing a deploy waits on before its record. */
+let whileChecking: (() => void) | null = null
 /** Resolves when a test lets the provider's deploy finish (otherwise it finishes at once). */
 let deployGate: Promise<void> | null = null
 
@@ -50,7 +53,12 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
       const adapter = actual.resolveProvider(...args)
       return new Proxy(adapter, {
         get(target, property, receiver) {
-          if (property === 'verifyCredentials') return () => Promise.resolve({ valid: true })
+          if (property === 'verifyCredentials') {
+            return () => {
+              whileChecking?.()
+              return Promise.resolve({ valid: true })
+            }
+          }
           if (property === 'deploy' && deployGate) {
             const gate = deployGate
             // Like the Cloudflare adapter's `report`: progress is sent without waiting on it.
@@ -129,6 +137,7 @@ describe('deploys in the audit log', () => {
     outcome.detached = []
     destroyed = []
     deployGate = null
+    whileChecking = null
     app = createTestApp()
     await mockDb.createWorkflow({
       id: 'wf-1',
@@ -150,6 +159,66 @@ describe('deploys in the audit log', () => {
       name: 'Production',
       credentials: JSON.stringify({ accountId: 'acct', apiToken: 'token' }),
     })
+  })
+
+  // sc-738: the version a deployment names holds what went out.
+  it.each(['/deploy', '/deploy-stream'])(
+    'starts nothing on %s when the version was saved over while the deploy was being built',
+    async (path) => {
+      whileChecking = () =>
+        patchStoredVersion('v-1', { ir: JSON.stringify({ ...validIR, entryNodeId: 'step-1 ' }) })
+      const res = await post(app, path, { connectionId: 'conn-1' })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({
+        error: 'This workflow changed while the deploy was starting. Deploy again.',
+      })
+      expect(storedDeployments('wf-1')).toEqual([])
+      expect(recordedAuditEvents()).toEqual([])
+    },
+  )
+
+  it('starts nothing when the version was locked while the deploy was being built', async () => {
+    whileChecking = () => patchStoredVersion('v-1', { locked: 1 })
+    const res = await post(app, '/deploy', { connectionId: 'conn-1' })
+    expect(res.status).toBe(409)
+    expect(storedDeployments('wf-1')).toEqual([])
+  })
+
+  it.each([
+    ['may only deploy', ['read', 'deploy'], false],
+    ['may also write', ['read', 'write', 'deploy'], true],
+  ])('a key that %s saves file changes into the version on deploy: %s', async (_, cells, saves) => {
+    const KEY = 'ask_deploy_files_key_0123456789abcdef'
+    await mockDb.createApiKey({
+      id: 'key-files',
+      level: 'project',
+      organizationId: TEST_ORG_ID,
+      projectIds: [TEST_PROJECT_ID],
+      createdBy: TEST_USER_ID,
+      name: 'key',
+      keyHash: await hashApiKey(KEY),
+      keyPrefix: KEY.slice(0, 8),
+      scopes: '[]',
+      permissions: JSON.stringify({ workflows: cells }),
+      expiresAt: null,
+    })
+    const source = 'export const note = 1\n'
+    await mockDb.upsertWorkflowFile({
+      id: 'f-note',
+      workflowId: 'wf-1',
+      path: 'lib/note.ts',
+      source,
+      hash: 'h-note',
+      size: source.length,
+    })
+    const res = await app.request('/api/workflows/wf-1/deploy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${KEY}` },
+      body: JSON.stringify({ connectionId: 'conn-1' }),
+    })
+    expect(res.status).toBe(200)
+    const held = (await mockDb.getWorkflowVersion('wf-1', 'v-1'))!.ir.includes('lib/note.ts')
+    expect(held).toBe(saves)
   })
 
   it('records a deploy with its version and connection, both ways of deploying', async () => {

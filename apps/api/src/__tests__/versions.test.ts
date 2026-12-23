@@ -1005,18 +1005,6 @@ describe('version routes', () => {
         expect(((await res.json()) as { version: number }).version).toBe(2)
       })
 
-      // sc-738: the deploy names this version, so it holds what that deploy ships.
-      it.each(['deploying', 'uploading', 'cancelling'])(
-        'starts a new version while a deploy of the latest is %s',
-        async (status) => {
-          const first = (await (await save(validIR)).json()) as { id: string }
-          await deploy('dep-a', first.id, 'conn-a', status)
-          const res = await save(modifiedIR)
-          expect(res.status).toBe(201)
-          expect(storedVersion(first.id)?.ir).toContain('Hello')
-        },
-      )
-
       it('saves over a latest version whose only deploy failed', async () => {
         const first = (await (await save(validIR)).json()) as { id: string }
         await deploy('dep-a', first.id, 'conn-a', 'failed')
