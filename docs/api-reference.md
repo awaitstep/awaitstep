@@ -1480,7 +1480,7 @@ A revert is judged as a save of that IR: a version whose document is of the othe
 
 ### `DELETE /workflows/:workflowId/versions/:versionId`
 
-Delete a version. Cannot delete the active version, a version live on any account (that account's newest successful deploy), a locked version, or any of the 3 newest versions (kept so a bad deploy can be rolled back). Deployments and runs keep the deleted version's number (`version` / `versionNumber`); their `versionId` becomes `null`.
+Delete a version. Cannot delete the active version, a version live on any account (that account's newest successful deploy) or being deployed right now, a locked version, or any of the 3 newest versions (kept so a bad deploy can be rolled back). Deployments and runs keep the deleted version's number (`version` / `versionNumber`); their `versionId` becomes `null`.
 
 **Permission:** `workflows:delete`
 
@@ -2551,10 +2551,15 @@ names is the code that went live. With no `versionId` the newest version goes
 out, and project file changes made since it was saved are saved first, as
 [`POST …/versions/commit`](#post-workflowsworkflowidversionscommit) would: over
 it while it never went out, else as the next version, which is the one deployed
-(`warnings` says so). With a `versionId` that version goes out as it was saved;
-when it is the newest and files changed since, `warnings` says they are not in
-it. A workflow saved again while the deploy was starting answers `409`
-(`This workflow was saved again while the deploy was starting. Deploy again.`).
+(`warnings` says so). They stay saved when the deploy is then refused or fails,
+and `warnings` says so. Saving them takes `workflows:write` as well: a key or
+an agent app's grant with `workflows:deploy` alone gets the newest version as it
+was saved, like a `versionId`. With a `versionId` that version goes out as it
+was saved, entry files included; when it is the newest and files changed since,
+`warnings` says they are not in it. A version saved again, locked or deleted
+while the deploy was starting answers `409`
+(`This workflow changed while the deploy was starting. Deploy again.`)
+and nothing is deployed or recorded.
 
 The deploy uses the settings stored for the workflow on that connection (see
 [`GET …/deploy-config/:connectionId`](#get-workflowsworkflowiddeploy-configconnectionid)).
