@@ -129,6 +129,7 @@ export default withMermaid(
             { text: 'Custom Nodes', link: '/nodes/custom-nodes' },
             { text: 'Versioning', link: '/nodes/versioning' },
             { text: 'Marketplace', link: '/nodes/marketplace' },
+            { text: 'AI Model', link: '/nodes/ai-model' },
             { text: 'Library', link: '/nodes/library' },
           ],
         },
