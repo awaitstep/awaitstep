@@ -124,7 +124,7 @@ export const LOOP = {
         'Test sessions run your saved files',
         'Output streams in as it runs',
       ],
-      alt: 'The Code view: the generated workflow.ts, the project files beside it and a preview of the canvas.',
+      alt: 'A test running under the canvas: the payload it was given, each step ticking off as it finishes, and the output as it streams in.',
     },
     {
       title: 'Ship it',
