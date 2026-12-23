@@ -1,0 +1,244 @@
+{
+  "id": "tavily",
+  "name": "Tavily",
+  "category": "AI",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/tavily/icon.svg",
+  "tags": ["tavily", "search", "web", "agent", "tools"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "request": {
+      "label": "Request",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Search",
+          "options": ["Search", "Extract"],
+          "description": "Search the web, or read the pages at the addresses you give."
+        },
+        "query": {
+          "type": "textarea",
+          "label": "Question",
+          "required": true,
+          "description": "What to search for.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "urls": {
+          "type": "json",
+          "label": "Addresses",
+          "required": true,
+          "placeholder": "[\"https://example.com/page\"]",
+          "description": "Up to 20 addresses to read: a list, or one address as text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Extract"]
+          }
+        },
+        "allowedHosts": {
+          "type": "json",
+          "label": "Allowed sites",
+          "placeholder": "[\"example.com\"]",
+          "description": "When set, only addresses on these sites (and their subdomains) are read; any other is refused. Type it here when a model or a run's input chooses the address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Extract"]
+          }
+        }
+      }
+    },
+    "options": {
+      "label": "Options",
+      "fields": {
+        "maxResults": {
+          "type": "number",
+          "label": "Results",
+          "default": 5,
+          "validation": {
+            "min": 1,
+            "max": 20
+          },
+          "description": "How many results to return, up to 20.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "searchDepth": {
+          "type": "select",
+          "label": "Depth",
+          "default": "basic",
+          "options": ["basic", "advanced", "fast", "ultra-fast"],
+          "description": "How hard to look. advanced costs two credits a search.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "topic": {
+          "type": "select",
+          "label": "Topic",
+          "default": "general",
+          "options": ["general", "news", "finance"],
+          "description": "The kind of sources to search.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "timeRange": {
+          "type": "select",
+          "label": "Time range",
+          "default": "any",
+          "options": ["any", "day", "week", "month", "year"],
+          "description": "Only pages published this recently.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "includeAnswer": {
+          "type": "boolean",
+          "label": "Include an answer",
+          "default": false,
+          "description": "Also return a short answer Tavily writes from the results.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "includeRawContent": {
+          "type": "boolean",
+          "label": "Include full pages",
+          "default": false,
+          "description": "Return each page's full text in place of the matching part.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "includeDomains": {
+          "type": "json",
+          "label": "Only these sites",
+          "placeholder": "[\"example.com\"]",
+          "description": "Search only these sites.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "excludeDomains": {
+          "type": "json",
+          "label": "Not these sites",
+          "placeholder": "[\"example.com\"]",
+          "description": "Leave these sites out.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search"]
+          }
+        },
+        "extractDepth": {
+          "type": "select",
+          "label": "Depth",
+          "default": "basic",
+          "options": ["basic", "advanced"],
+          "description": "advanced reads tables and embedded content, and costs more.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Extract"]
+          }
+        },
+        "maxCharacters": {
+          "type": "number",
+          "label": "Max characters",
+          "default": 20000,
+          "validation": {
+            "min": 1,
+            "max": 100000
+          },
+          "description": "The most characters of text kept per page, up to 100,000. A step's output has a size limit.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search", "Extract"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "TAVILY_API_KEY",
+          "description": "Tavily API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "results": {
+      "type": "array",
+      "description": "What was found, best first",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The page's title"
+          },
+          "url": {
+            "type": "string",
+            "description": "The page's address"
+          },
+          "text": {
+            "type": "string",
+            "description": "The page's text, or the part that matched"
+          },
+          "score": {
+            "type": "number",
+            "nullable": true,
+            "description": "How well it matched, when the service says"
+          },
+          "publishedDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "When the page was published, when known"
+          }
+        }
+      }
+    },
+    "answer": {
+      "type": "string",
+      "nullable": true,
+      "description": "The short answer, when one was asked for"
+    },
+    "failed": {
+      "type": "array",
+      "description": "Addresses that could not be read",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why it failed"
+          }
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of Tavily's answer"
+    }
+  },
+  "providers": ["cloudflare"]
+}

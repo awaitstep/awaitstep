@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "description": "Store embeddings in an Upstash Vector index and find the nearest by meaning",
+  "docsUrl": "https://upstash.com/docs/vector/api/endpoints/query",
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

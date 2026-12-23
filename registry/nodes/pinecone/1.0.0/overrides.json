@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "description": "Store embeddings in a Pinecone index and find the nearest by meaning",
+  "docsUrl": "https://docs.pinecone.io/reference/api/latest/data-plane/query",
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}
