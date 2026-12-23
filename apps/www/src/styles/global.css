@@ -1,11 +1,11 @@
 /* The site's shared system on the landing tokens: base, controls, the nav, sections, screenshots,
  * rows, questions, the dot grid and the footer. Dark only; Satoshi for display and body; lime
- * (#e1ff41) as the one accent. The home page's own sections are in home.css. */
+ * (#e1ff41) as the one accent. The home page's own sections are in home.css and home/. */
 @import '@awaitstep/theme/landing.css';
 
 /* The site's heading scale, here rather than in the shared theme (the dashboard's landing route
    keeps its own). Each level stays clearly below the one above it at every width: the home
-   hero (home.css) over an inner page's title, then the footer's closing line, a section's h2,
+   hero (home/hero.css) over an inner page's title, then the footer's closing line, a section's h2,
    a panel's title and an h3. */
 .landing {
   --text-page: clamp(2.25rem, 4.2vw + 1rem, 4.75rem);
@@ -665,6 +665,21 @@ html:not(.js) .nav {
 @media (min-width: 64.0625rem) {
   .nav__toggle {
     display: none;
+  }
+}
+/* The smallest phones: the bar's parts close up, so they stay on one row. */
+@media (max-width: 23rem) {
+  .nav__bar {
+    column-gap: var(--space-xs);
+  }
+  .nav__bar .wordmark {
+    font-size: var(--text-md);
+  }
+  .nav__end .btn {
+    padding-inline: var(--space-xs);
+  }
+  .nav__bar .nav__toggle {
+    margin-left: 0;
   }
 }
 /* The button comes before the links in the page (so Tab reaches them next); on the bar it sits

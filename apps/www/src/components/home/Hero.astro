@@ -1,54 +1,24 @@
 ---
-import { getImage } from 'astro:assets'
-import sceneStill from '../../assets/home/hero-scene.png'
-import { CHANGES, TAG_LABELS } from '../../content/changelog'
+import '../../styles/home/hero.css'
+import HeroStories from './HeroStories.astro'
 import { HERO } from '../../content/home'
 import { INSTALL_URL } from '../../content/site'
-
-// The newest new capability, or else the newest note of any kind.
-const newest = CHANGES.find((c) => c.tag === 'new') ?? CHANGES[0]
-// A frame of the scene, for screens where it does not play. The stylesheet uses it only there.
-const still = await getImage({ src: sceneStill, format: 'webp', width: 1230, quality: 70 })
-// Either line of the headline can hold the accent word: split it into the text before, the word and the text after.
-const marked = (line: string) => {
-  const at = line.indexOf(HERO.titleMark)
-  return at < 0 ? [line, '', ''] : [line.slice(0, at), HERO.titleMark, line.slice(at + HERO.titleMark.length)]
-}
-const [firstBefore, firstMark, firstAfter] = marked(HERO.title)
-const [secondBefore, secondMark, secondAfter] = marked(HERO.titleSecond)
 ---
 
 <section class="hero" aria-labelledby="hero-title">
-  <!-- The delivery run behind the headline, in three.js: ships are runs, stations are steps
-       (scripts/hero-scene.ts). On phones, touch screens and with reduced motion a still frame of
-       it stands in; without WebGL or script the hero is its text. -->
-  <figure class="hero__scene" data-hero-scene style={`--hero-still: url(${still.src})`}>
-    <canvas class="hero__canvas" aria-hidden="true"></canvas>
-    <div class="hero__labels" data-scene-labels aria-hidden="true"></div>
-    <figcaption class="visually-hidden">{HERO.sceneSummary}</figcaption>
-  </figure>
-  <div class="container hero__text">
-    {
-      newest && (
-        <a class="hero__news" href={`/changelog#${newest.id}`}>
-          <span class="hero__news-tag">{TAG_LABELS[newest.tag]}</span>
-          <span class="hero__news-title">{newest.title}</span>
-          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
+  <div class="hero__frame">
+    <div class="hero__text">
+      <h1 id="hero-title">{HERO.title}<br />{HERO.titleSecond}</h1>
+      <p class="lead">{HERO.line}</p>
+      <div class="actions">
+        <a class="btn" href={INSTALL_URL}>Get started</a>
+        <a class="btn btn--quiet" href="/video/demo.mp4" data-demo-open aria-haspopup="dialog">
+          <svg class="btn__icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5 3.5v9l7-4.5z" /></svg>
+          Watch the demo
         </a>
-      )
-    }
-    <h1 id="hero-title">
-      {firstBefore}{firstMark && <span class="hero__mark">{firstMark}</span>}{firstAfter}<br />
-      {secondBefore}{secondMark && <span class="hero__mark">{secondMark}</span>}{secondAfter}
-    </h1>
-    <p class="lead">{HERO.line}</p>
-    <div class="actions">
-      <a class="btn" href={INSTALL_URL}>Get started</a>
-      <a class="btn btn--quiet" href="/video/demo.mp4" data-demo-open aria-haspopup="dialog">
-        <svg class="btn__icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5 3.5v9l7-4.5z" /></svg>
-        Watch the demo
-      </a>
+      </div>
     </div>
+    <HeroStories />
   </div>
 </section>
 
