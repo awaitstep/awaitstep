@@ -1,8 +1,7 @@
 import { isPlainClick } from './clicks'
-import { initEscort } from './escort'
 import { initCopy, initPair } from './home-sections'
 import { initHowTabs } from './how-tabs'
-import { initHeroScene } from './hero-scene'
+import { initHeroStories } from './hero-stories'
 
 /**
  * The demo overlay: the hero's "Watch the demo" link opens the one-minute demo in a modal and
@@ -39,9 +38,26 @@ function initDemo() {
   dialog.addEventListener('close', () => video.pause())
 }
 
+/**
+ * The page slides over the pinned hero, so a link in it can take the keyboard's focus while
+ * covered: the page goes back to the top to show it. Where the hero scrolls away with the page,
+ * the browser brings the link into view by itself.
+ */
+function initHeroFocus() {
+  const hero = document.querySelector<HTMLElement>('.hero')
+  const cover = document.querySelector('[data-hero-cover]')
+  if (!hero || !cover) return
+  hero.addEventListener('focusin', (event) => {
+    const target = event.target as Element
+    if (!target.matches(':focus-visible') || getComputedStyle(hero).position !== 'sticky') return
+    const covered = target.getBoundingClientRect().bottom > cover.getBoundingClientRect().top
+    if (covered) window.scrollTo({ top: 0 })
+  })
+}
+
 export function initPage() {
-  initHeroScene()
-  initEscort()
+  initHeroFocus()
+  initHeroStories()
   initDemo()
   const how = document.querySelector<HTMLElement>('[data-how]')
   if (how) initHowTabs(how)
