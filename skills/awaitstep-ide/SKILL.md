@@ -183,8 +183,8 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/versions/commit$SCOPE" -H "$A
 - `200` updated in place, `201` next version, `404` when there is no version
   yet (save the graph first).
 - The graph does not move; `graphHash` is unchanged.
-- A deploy reads the live files regardless, but the version is what rollback
-  restores, so commit.
+- A deploy ships the files its version holds. With no `versionId` it commits
+  first; with one, uncommitted file changes stay out. So commit.
 
 ## 8. Verify
 

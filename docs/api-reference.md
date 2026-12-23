@@ -152,9 +152,11 @@ each call. An id of `.` or `..` is refused before any call. No tool shows a
 secret variable's value: the API masks it in every answer. A project file is
 changed or deleted only against the hash it was read with, and written without
 one only where no file is there yet; never with `If-Match: *`. The change needs
-no save: the next check, test and deploy of the workflow's newest version use
-it, and `commit_project_files` (or a save) is what puts it in that version, for
-history and a rollback. No tool changes a deploy setting other than a binding's
+no save: the next check and test of the workflow's newest version use it, and
+`commit_project_files` (or a save) is what puts it in that version, for history
+and a rollback. `deploy_workflow` with no `versionId` does the same first, so a
+deployed version holds the files that went out; with a `versionId` it deploys
+that version as it was saved. No tool changes a deploy setting other than a binding's
 mapping. No tool locks or
 unlocks a version, and an agent app's `{ "locked": false }` answers `403`: only
 a person unlocks one.
@@ -1386,7 +1388,7 @@ The same rule applies to an IR that is already stored: reading its source (`GET 
 | `baseGraphHash`  | no       | The `graphHash` the client loaded (`GET /full`, `GET /project`, or the previous save's answer). See below.                                               |
 | `replaceEntries` | no       | When this save adds a Trigger node, also replace these changed entry files (`handlers/fetch.ts`, `handlers/scheduled.ts`) that don't call it. See below. |
 
-The current version is saved over in place while it has never gone out on any account (`200`); once it has — live there now or since taken down — a changed IR becomes the next version (`201`). An unchanged IR answers `200` with the current version and writes nothing. The response is the version row plus `graphHash`, the precondition for the next save.
+The current version is saved over in place while it has never gone out on any account (`200`); once it has — live there now, since taken down, or on its way out in a deploy still running — a changed IR becomes the next version (`201`). An unchanged IR answers `200` with the current version and writes nothing. The response is the version row plus `graphHash`, the precondition for the next save.
 
 With `baseGraphHash`, the save only goes through while the latest version's `graphHash` is the one sent; otherwise it answers `409` with `{ error, currentVersionId, currentGraphHash }` and writes nothing (`currentVersionId` and `currentGraphHash` are `null` while the workflow has no version). The check and the write are one statement, so two clients saving from the same base get one `2xx` and one `409`. An unchanged IR is accepted whatever the base, so a save retried after a lost response does not conflict with its own result. Without `baseGraphHash` the last writer wins, as before.
 
@@ -1429,7 +1431,7 @@ Adding a Trigger node swaps entry files that still hold the stock text and keeps
 
 ### `POST /workflows/:workflowId/versions/commit`
 
-Snapshot the live project files into the current version, under the same rule as a save: in place while the version never went out on any account (`200`), as the next version once it has (`201`), and a no-op `200` when the version already holds them. The graph is left as it is, so `graphHash` does not move. No body, no precondition. A workflow with no version answers `404` (`No version to commit into`).
+Snapshot the live project files into the current version, under the same rule as a save: in place while the version never went out on any account (`200`), as the next version once it has or while a deploy of it is running (`201`), and a no-op `200` when the version already holds them. A deploy with no `versionId` does this first. The graph is left as it is, so `graphHash` does not move. No body, no precondition. A workflow with no version answers `404` (`No version to commit into`).
 
 **Permission:** `workflows:write`
 
@@ -2543,6 +2545,16 @@ Deploy a workflow version to a connection. Validates environment variables and c
   "saveConfig": false
 }
 ```
+
+What goes out is always the files a version holds, so the version a deployment
+names is the code that went live. With no `versionId` the newest version goes
+out, and project file changes made since it was saved are saved first, as
+[`POST …/versions/commit`](#post-workflowsworkflowidversionscommit) would: over
+it while it never went out, else as the next version, which is the one deployed
+(`warnings` says so). With a `versionId` that version goes out as it was saved;
+when it is the newest and files changed since, `warnings` says they are not in
+it. A workflow saved again while the deploy was starting answers `409`
+(`This workflow was saved again while the deploy was starting. Deploy again.`).
 
 The deploy uses the settings stored for the workflow on that connection (see
 [`GET …/deploy-config/:connectionId`](#get-workflowsworkflowiddeploy-configconnectionid)).
