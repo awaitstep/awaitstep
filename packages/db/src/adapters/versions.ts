@@ -24,9 +24,15 @@ import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { aliasedFrom } from './json-array.js'
 import { isUniqueViolation } from '../db-errors.js'
 import { liveOnItsAccount } from './live-deployment.js'
+import { VERSION_KEEPING_DEPLOYMENT_STATUSES } from '../deployment-status.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
+
+/** The statuses of a deploy that keeps its version as it is, as a SQL list. Fixed words, never input. */
+const KEEPS_ITS_VERSION = sql.raw(
+  VERSION_KEEPING_DEPLOYMENT_STATUSES.map((status) => `'${status}'`).join(', '),
+)
 
 /** A driver's boolean: pg's own, sqlite's 0/1. */
 function truthy(value: unknown): boolean {
@@ -138,8 +144,9 @@ export class VersionsAdapter {
 
   /**
    * The workflow's latest version (highest number), with whether it has ever
-   * gone out on any account — live there now or since taken down. A save
-   * starts a new version after that one, else it saves over it. One statement.
+   * gone out on any account — live there now, since taken down, or on its
+   * way out in a deploy still running. A save starts a new version after
+   * that one, else it saves over it. One statement.
    */
   async latestForSave(workflowId: string): Promise<LatestVersionForSave | null> {
     const d = aliasedTable(this.deployments, 'lsd')
@@ -148,7 +155,7 @@ export class VersionsAdapter {
     const rows = await this.db
       .select({
         ...getTableColumns(this.table),
-        everDeployed: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${outerId} and ${d.status} in ('success', 'taken_down'))`,
+        everDeployed: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${outerId} and ${d.status} in (${KEEPS_ITS_VERSION}))`,
       })
       .from(this.table)
       .where(eq(this.table.workflowId, workflowId))
@@ -187,8 +194,9 @@ export class VersionsAdapter {
    * The conditional save-over of a draft, not yet run. What the caller read
    * rides in the UPDATE's WHERE, so the lost writer changes nothing instead
    * of racing: the row still holds the text read, is still the workflow's
-   * newest version, and has still never gone out on any account (a version
-   * that went out is kept as it shipped, and the save starts the next one).
+   * newest version, and has still never gone out on any account, a deploy
+   * still running included (a version that went out is kept as it shipped,
+   * and the save starts the next one).
    * `ir` is text on both dialects and the comparison runs once, on the
    * primary-key hit. It answers the row's lock and time as saved.
    */
@@ -213,7 +221,7 @@ export class VersionsAdapter {
           eq(t.id, latest.id),
           eq(t.ir, latest.ir),
           notExists(newer),
-          sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${latest.workflowId} and ${d.versionId} = ${latest.id} and ${d.status} in ('success', 'taken_down'))`,
+          sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${latest.workflowId} and ${d.versionId} = ${latest.id} and ${d.status} in (${KEEPS_ITS_VERSION}))`,
         ),
       )
       .returning({ locked: t.locked, createdAt: t.createdAt })

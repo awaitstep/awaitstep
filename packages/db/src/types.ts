@@ -997,7 +997,7 @@ export type Deployment = InferSelectModel<typeof deployments>
 /** The workflow's latest version and whether it ever went out (`getLatestVersionForSave`). */
 export interface LatestVersionForSave {
   version: WorkflowVersion
-  /** Deployed on some account, live there or since taken down: a save never overwrites it. */
+  /** Deployed on some account, live there, since taken down or on its way out: a save never overwrites it. */
   everDeployed: boolean
 }
 

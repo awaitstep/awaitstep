@@ -330,6 +330,7 @@ export {
   INTERRUPTED_DEPLOY_ERROR,
   INTERRUPTED_UPLOAD_ERROR,
   STALE_DEPLOY_MS,
+  VERSION_KEEPING_DEPLOYMENT_STATUSES,
 } from './deployment-status.js'
 export type {
   CancelDeploymentAnswer,

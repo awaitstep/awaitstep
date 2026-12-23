@@ -14,6 +14,17 @@ export type DeploymentStatus =
 /** The statuses of a deploy that is still running. */
 export const IN_FLIGHT_DEPLOYMENT_STATUSES = ['deploying', 'uploading', 'cancelling'] as const
 
+/**
+ * The statuses of a deploy that keeps its version as it is: the version went
+ * out (live, or since taken down) or is on its way out. A save after that
+ * starts the next version, so the one a deployment names holds what it shipped.
+ */
+export const VERSION_KEEPING_DEPLOYMENT_STATUSES = [
+  'success',
+  'taken_down',
+  ...IN_FLIGHT_DEPLOYMENT_STATUSES,
+] as const
+
 /** How a deploy ended. */
 export type SettledDeploymentStatus = 'success' | 'failed' | 'cancelled'
 
