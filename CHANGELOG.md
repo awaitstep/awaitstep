@@ -4,6 +4,37 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0-beta.1](https://github.com/awaitstep/awaitstep/compare/v2.1.0-beta.0...v2.1.0-beta.1) (2026-12-23)
+
+
+### Features
+
+* give every canvas action its own button, and add a compact view ([3df5dcf](https://github.com/awaitstep/awaitstep/commit/3df5dcf0f9b244a563c5421255996a1fc977b000))
+* give the Scripts & nodes editor the Code view's design ([50f29e6](https://github.com/awaitstep/awaitstep/commit/50f29e664cef36da7c4ef683fdd6ec03c2047096))
+* redesign the Code view's side bar, step settings and Add step dialog ([0cd9683](https://github.com/awaitstep/awaitstep/commit/0cd9683fd291a218fbbb1cfbebd0cd677b3a31a6))
+
+
+### Bug Fixes
+
+* a durable step returns its value even when nothing reads it, so the run shows it (sc-717) ([d96ae28](https://github.com/awaitstep/awaitstep/commit/d96ae284dc82511e987aaed58478164cfbb34960))
+* an object key named inputs is not a read of every input (sc-672) ([4ce7e18](https://github.com/awaitstep/awaitstep/commit/4ce7e18e3bf79b1c84f22e4d4b654af24028b086))
+* clear ended processes in the Docker image ([f7c5741](https://github.com/awaitstep/awaitstep/commit/f7c5741d66f5b39a32333b79ac3fb34140ecc909))
+* close test servers left running by an API that was killed ([5e1c98f](https://github.com/awaitstep/awaitstep/commit/5e1c98fcb89b31798233f144d42a215fcfa221b3))
+* close the deploy overlay on Cancel and open the editor on the canvas ([e15c51e](https://github.com/awaitstep/awaitstep/commit/e15c51e4261e7733132fc8713d6105afd75ca81e))
+* declare a catch path's err and a loop's item to condition editors (sc-686) ([b15c5d5](https://github.com/awaitstep/awaitstep/commit/b15c5d5a43cd53347e186a02754cfc87ad23da23))
+* declare and save only the values something reads, in every block (sc-672) ([7619984](https://github.com/awaitstep/awaitstep/commit/761998472ac19f74fb71a536ad015ecd1f025bba))
+* end test servers for good when they are stopped or the API exits ([107c8fa](https://github.com/awaitstep/awaitstep/commit/107c8fa7b3906a8e5762907279559ea644a6c4ef))
+* find bindings only where code uses them, not in comments, strings or setting names (sc-697) ([38a8c07](https://github.com/awaitstep/awaitstep/commit/38a8c0764699a4cbe484c42e424ff7cffc92579e))
+* keep a name an inline step declares with let reassignable in the editor (sc-712) ([3f94934](https://github.com/awaitstep/awaitstep/commit/3f9493418a424a2d523892432f27d531c046e6c4))
+* keep the expression box's Enter to itself, so code editors add lines again (sc-712) ([7fc56d2](https://github.com/awaitstep/awaitstep/commit/7fc56d2a1cf6d4e47c3738e82a1623aa54a7533b))
+* never overwrite variables someone else saved while the form was open ([45babd3](https://github.com/awaitstep/awaitstep/commit/45babd3429e2502403d6136cba605c96b30da624))
+* never send a test run to another session's server ([372d469](https://github.com/awaitstep/awaitstep/commit/372d469c44027ac337116e2d787f9e7c62e9306e))
+* read every name an inline step declares, a return in a case block, and a regular expression after a condition (sc-690) ([42c4db0](https://github.com/awaitstep/awaitstep/commit/42c4db0c2d8d27350f3bbd773f00b858fe4ebc98))
+* refuse a condition or step input that names what isn't in scope (sc-686) ([307fca6](https://github.com/awaitstep/awaitstep/commit/307fca6ca14c51cdc1029864e3dc93f59ff910ce))
+* run a loop or parallel of inline code as plain code, so a resumed run keeps what it sets (sc-705) ([b649c03](https://github.com/awaitstep/awaitstep/commit/b649c03e453c87dddcbb8d3ba1eee531f47b011a))
+* run an HTTP Request as a step by default in a workflow (sc-723) ([4e6387e](https://github.com/awaitstep/awaitstep/commit/4e6387ea0049504188654819583ec77515baaa34))
+* send each usage report in the usage-sync template as a step of its own (sc-705) ([49c248b](https://github.com/awaitstep/awaitstep/commit/49c248ba1ace1b8cdcb496f8855c1da22f428a95))
+
 ## [2.1.0-beta.0](https://github.com/awaitstep/awaitstep/compare/v2.0.0...v2.1.0-beta.0) (2026-12-20)
 
 
