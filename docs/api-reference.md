@@ -110,6 +110,11 @@ Tools, and the route each one calls as the app's approval:
 | `get_workflow_graph`      | `GET /workflows/:id/graph`                                                                                                                                                                                        | read only        |
 | `create_workflow`         | `POST /workflows`                                                                                                                                                                                                 | writes           |
 | `save_workflow`           | `POST /workflows/:workflowId/versions`                                                                                                                                                                            | writes, replaces |
+| `list_project_files`      | `GET /workflows/:workflowId/project` (the files with their hashes, and the rules for writing one)                                                                                                                 | read only        |
+| `read_project_file`       | `GET /workflows/:workflowId/files/*`                                                                                                                                                                              | read only        |
+| `write_project_file`      | `PUT /workflows/:workflowId/files/*` with `If-Match` of the hash read (or `If-None-Match: *` for a new file)                                                                                                      | writes, replaces |
+| `delete_project_file`     | `DELETE /workflows/:workflowId/files/*` with `If-Match`                                                                                                                                                           | writes, replaces |
+| `commit_project_files`    | `POST /workflows/:workflowId/versions/commit`                                                                                                                                                                     | writes, replaces |
 | `check_workflow`          | `POST /workflows/:workflowId/source/check`                                                                                                                                                                        | read only        |
 | `test_workflow`           | `POST /workflows/:workflowId/test-sessions`, `POST /test-sessions/:sessionId/trigger`, then `GET /test-sessions/:sessionId/instances/:instanceId` until the run settles (at most 60 s)                            | acts outside     |
 | `get_test_run`            | `GET /test-sessions/:sessionId/instances/:instanceId`                                                                                                                                                             | read only        |
@@ -130,7 +135,8 @@ Tools, and the route each one calls as the app's approval:
 | `delete_library_file`     | `DELETE /library/items/:id/files/*` with `If-Match`                                                                                                                                                               | writes, replaces |
 | `delete_library_item`     | `DELETE /library/items/:id`                                                                                                                                                                                       | writes, replaces |
 | `list_deploy_targets`     | `GET /workflows/:workflowId/deploy-connections`                                                                                                                                                                   | read only        |
-| `get_deploy_preview`      | `GET /workflows/:workflowId/deploy-config/:connectionId`                                                                                                                                                          | read only        |
+| `get_deploy_preview`      | `GET /workflows/:workflowId/deploy-config/:connectionId` (without `uiSchema`, the settings form's layout)                                                                                                         | read only        |
+| `map_binding`             | `PUT /workflows/:workflowId/deploy-config/:connectionId` with one binding's mapping, `{ "config": { "bindings": { "<NAME>": { "kind", "resourceId" or "resourceName" } } } }`; no other deploy setting            | writes, replaces |
 | `deploy_workflow`         | `POST /workflows/:workflowId/deploy`                                                                                                                                                                              | acts outside     |
 | `run_workflow`            | `POST /run/:workflowId`                                                                                                                                                                                           | acts outside     |
 | `list_runs`               | `GET /workflows/:workflowId/runs`                                                                                                                                                                                 | read only        |
@@ -143,7 +149,13 @@ Tools, and the route each one calls as the app's approval:
 "Read only" tools carry `readOnlyHint`; "acts outside" ones `destructiveHint`
 and `openWorldHint`, and "replaces" ones `destructiveHint`, so apps ask before
 each call. An id of `.` or `..` is refused before any call. No tool shows a
-secret variable's value: the API masks it in every answer. No tool locks or
+secret variable's value: the API masks it in every answer. A project file is
+changed or deleted only against the hash it was read with, and written without
+one only where no file is there yet; never with `If-Match: *`. The change needs
+no save: the next check, test and deploy of the workflow's newest version use
+it, and `commit_project_files` (or a save) is what puts it in that version, for
+history and a rollback. No tool changes a deploy setting other than a binding's
+mapping. No tool locks or
 unlocks a version, and an agent app's `{ "locked": false }` answers `403`: only
 a person unlocks one.
 
