@@ -189,6 +189,12 @@ export interface WorkflowPrepareInput {
    */
   projectFiles?: readonly ProjectFile[]
   /**
+   * Build from the files the version itself holds, even when it is the
+   * current one: what a deploy does, so the version it records is the code
+   * that went out. The live table is neither read nor written.
+   */
+  ownFiles?: boolean
+  /**
    * The resolved deployment config, when the caller has one. Generation reads
    * what it bakes into the code — for Cloudflare, the retention constant
    * `WORKFLOW.create()` passes — so a deploy has to hand it over, or the
@@ -235,11 +241,12 @@ export async function prepareWorkflow(
   if (!versionId) return { error: NO_VERSION_MESSAGE, status: 400 }
 
   // Only the current version reads the live project-file table; older
-  // versions deploy their snapshot, so their rows are never fetched.
-  const isCurrentVersion = versionId === scope.currentVersionId
+  // versions build from their snapshot, so their rows are never fetched, and
+  // so does a caller that asked for the version's own files (a deploy).
+  const liveFiles = versionId === scope.currentVersionId && !input.ownFiles
   const [version, loadedFiles, workflow] = await Promise.all([
     input.version ?? db.getWorkflowVersion(scope.id, versionId),
-    input.projectFiles ? [] : isCurrentVersion ? db.listWorkflowFiles(scope.id) : [],
+    input.projectFiles ? [] : liveFiles ? db.listWorkflowFiles(scope.id) : [],
     workflowRowOf(db, scope),
   ])
   let projectFiles = input.projectFiles ?? loadedFiles
@@ -283,7 +290,7 @@ export async function prepareWorkflow(
   }
   // A run (not a read) of the live files brings the Trigger node's entry
   // files in line first, as a save would have.
-  if (!lenient && !input.projectFiles && isCurrentVersion) {
+  if (!lenient && !input.projectFiles && liveFiles) {
     projectFiles = await reconcileTriggerEntries(db, {
       workflowId: workflow.id,
       version,
@@ -295,9 +302,9 @@ export async function prepareWorkflow(
   // Fold the legacy workflow columns into ir.runtime — from here on the IR is
   // the single self-contained description (trigger code, deps, env, bindings).
   ir = foldWorkflowRuntime(ir, workflow)
-  // The current version reads the live project-file table; older versions
-  // fold the snapshot they were saved with.
-  ir = foldProjectHandlers(foldProjectFiles(ir, projectFiles, { useSnapshot: !isCurrentVersion }))
+  // The current version reads the live project-file table; older versions,
+  // and a build from the version's own files, fold the snapshot it was saved with.
+  ir = foldProjectHandlers(foldProjectFiles(ir, projectFiles, { useSnapshot: !liveFiles }))
 
   // Installed marketplace nodes, the Library and what the workflow's calls
   // reach are read together: none depends on another (the Library adds

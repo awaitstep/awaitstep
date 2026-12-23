@@ -128,7 +128,7 @@ export const takeDownWorkflow = defineTool({
 export const deployWorkflow = defineTool({
   name: 'deploy_workflow',
   description:
-    'Deploy the workflow’s newest version (or versionId) to an account from list_deploy_targets. It replaces what is live there. Ask the person first.',
+    'Deploy the workflow’s newest version (or versionId) to an account from list_deploy_targets. It replaces what is live there. Ask the person first. With no versionId, project file changes not yet in a version are saved into one first (a new one if the newest already went out; warnings says so). With a versionId, that version goes out as it was saved.',
   input: {
     id: workflowId,
     ...placeInput,

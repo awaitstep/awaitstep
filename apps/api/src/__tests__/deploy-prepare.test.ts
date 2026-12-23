@@ -116,6 +116,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })
@@ -199,6 +200,7 @@ describe('prepareDeploy', () => {
         db: mockDb,
         workflow: (await mockDb.getWorkflowById('wf-1'))!,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId: 'conn-1',
       })
@@ -305,6 +307,7 @@ describe('prepareDeploy', () => {
         db: mockDb,
         workflow,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId: 'conn-1',
         runReports,
@@ -358,6 +361,7 @@ describe('prepareDeploy', () => {
         db: mockDb,
         workflow,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId: 'conn-1',
       })
@@ -393,6 +397,7 @@ describe('prepareDeploy', () => {
         db: mockDb,
         workflow: (await mockDb.getWorkflowById('fn-1'))!,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId: 'conn-1',
         runReports: reports,
@@ -444,6 +449,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })
@@ -477,6 +483,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
       deploymentConfig: { cronTriggers: ['*/5 * * * *'] },
@@ -506,6 +513,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })
@@ -538,6 +546,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })
@@ -567,6 +576,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })
@@ -611,6 +621,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
       deploymentConfig: { retention: { successRetention: '1 day', errorRetention: '2 days' } },
@@ -636,6 +647,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })
@@ -650,6 +662,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })
@@ -667,6 +680,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
       deploymentConfig: { compatibilityDate: '2026-11-01' },
@@ -692,6 +706,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })
@@ -726,6 +741,7 @@ describe('prepareDeploy', () => {
         db: mockDb,
         workflow,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId: 'conn-1',
         saveConfig: true,
@@ -830,6 +846,7 @@ describe('prepareDeploy', () => {
         db: mockDb,
         workflow,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId: 'conn-1',
         saveConfig: true,
@@ -904,6 +921,7 @@ describe('prepareDeploy', () => {
         db: mockDb,
         workflow,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId: 'conn-1',
       })
@@ -918,6 +936,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
       deploymentConfig: { workersDev: true },
@@ -938,6 +957,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
       ...(versionId && { versionId }),
@@ -952,26 +972,172 @@ describe('prepareDeploy', () => {
   it('reads the account, its lock and its saved settings in one call, and the version once', async () => {
     const account = vi.spyOn(mockDb, 'getConnectionForDeploy')
     const settings = vi.spyOn(mockDb, 'getDeploymentConfig')
-    const versions = vi.spyOn(mockDb, 'getWorkflowVersion')
+    const named = vi.spyOn(mockDb, 'getWorkflowVersion')
+    const newest = vi.spyOn(mockDb, 'getLatestVersionForSave')
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
     const deployWith = (versionId?: string) =>
       prepareDeploy({
         db: mockDb,
         workflow,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId: 'conn-1',
         ...(versionId && { versionId }),
       })
-    // The current version, then one asked for by id: each is read once.
-    for (const versionId of [undefined, 'v-1']) {
+    // The newest version, then one asked for by id: each is read once, by its own read.
+    for (const [versionId, reads] of [
+      [undefined, { named: 0, newest: 1 }],
+      ['v-1', { named: 1, newest: 0 }],
+    ] as const) {
       account.mockClear()
-      versions.mockClear()
+      named.mockClear()
+      newest.mockClear()
       expect(isDeployError(await deployWith(versionId))).toBe(false)
       expect(account).toHaveBeenCalledTimes(1)
-      expect(versions).toHaveBeenCalledTimes(1)
+      expect(named).toHaveBeenCalledTimes(reads.named)
+      expect(newest).toHaveBeenCalledTimes(reads.newest)
     }
     expect(settings).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+
+  // sc-738: what goes out is what the deployed version holds.
+  describe('the files a deploy ships', () => {
+    const greeting = { path: 'lib/greeting.ts', source: 'export const greeting = "hi"\n' }
+
+    const writeFile = (file: { path: string; source: string }) =>
+      mockDb.upsertWorkflowFile({
+        id: `f-${file.path}`,
+        workflowId: 'wf-1',
+        hash: contentHash(file.source),
+        size: file.source.length,
+        ...file,
+      })
+    const wentOut = (versionId: string, status = 'success') =>
+      mockDb.createDeployment({
+        id: `dep-${versionId}-${status}`,
+        workflowId: 'wf-1',
+        versionId,
+        versionNumber: 1,
+        connectionId: 'conn-1',
+        serviceName: 'svc',
+        status,
+      })
+    async function deploy(versionId?: string) {
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        userId: 'u-deployer',
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+        ...(versionId && { versionId }),
+      })
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      return prepared
+    }
+    /** The files a stored version holds. */
+    async function heldBy(versionId: string) {
+      const version = (await mockDb.getWorkflowVersion('wf-1', versionId))!
+      const files = (JSON.parse(version.ir) as { runtime?: { files?: { path: string }[] } }).runtime
+        ?.files
+      return (files ?? []).map((file) => file.path)
+    }
+    const shippedBy = (prepared: { ir: { runtime?: { files?: { path: string }[] } } }) =>
+      (prepared.ir.runtime?.files ?? []).map((file) => file.path)
+    const versionCount = async () => (await mockDb.listVersionsByWorkflow('wf-1')).data.length
+
+    it('saves a file change into a newest version that never went out, and ships that version', async () => {
+      await writeFile(greeting)
+      const prepared = await deploy()
+      expect(prepared.versionId).toBe('v-1')
+      expect(shippedBy(prepared)).toEqual([greeting.path])
+      expect(await heldBy('v-1')).toEqual([greeting.path])
+      expect(prepared.warnings).toEqual([])
+    })
+
+    it('saves a file change as the next version once the newest went out, deploys that one and says so', async () => {
+      await wentOut('v-1')
+      await writeFile(greeting)
+      const prepared = await deploy()
+      expect(prepared.versionNumber).toBe(2)
+      expect(prepared.versionId).not.toBe('v-1')
+      expect(shippedBy(prepared)).toEqual([greeting.path])
+      expect(await heldBy(prepared.versionId)).toEqual([greeting.path])
+      // The version that went out before is kept as it shipped, and the new one is the deployer's.
+      expect(await heldBy('v-1')).toEqual([])
+      const made = (await mockDb.getWorkflowVersion('wf-1', prepared.versionId))!
+      expect(made.createdBy).toBe('u-deployer')
+      expect((await mockDb.getWorkflowById('wf-1'))!.currentVersionId).toBe(prepared.versionId)
+      expect(prepared.warnings).toEqual([
+        'Files changed after v1 was saved. They were saved as v2, the version deployed.',
+      ])
+      // Nothing changed since: the next deploy is of the same version, and makes none.
+      const again = await deploy()
+      expect(again.versionId).toBe(prepared.versionId)
+      expect(again.warnings).toEqual([])
+      expect(await versionCount()).toBe(2)
+    })
+
+    it('deploys a version asked for as it was saved, and says files changed since', async () => {
+      await wentOut('v-1')
+      await writeFile(greeting)
+      const prepared = await deploy('v-1')
+      expect(prepared.versionId).toBe('v-1')
+      expect(shippedBy(prepared)).toEqual([])
+      expect(await heldBy('v-1')).toEqual([])
+      expect(await versionCount()).toBe(1)
+      expect(prepared.warnings).toEqual([
+        'v1 was deployed as it was saved. Files changed since are not in it: deploy the latest to include them.',
+      ])
+    })
+
+    it('leaves a file written after its files were saved out of the deploy', async () => {
+      await writeFile(greeting)
+      const save = mockDb.saveVersion.bind(mockDb)
+      const saving = vi.spyOn(mockDb, 'saveVersion').mockImplementation(async (unit) => {
+        const outcome = await save(unit)
+        await writeFile({ path: 'lib/late.ts', source: 'export const late = true\n' })
+        return outcome
+      })
+      const prepared = await deploy()
+      saving.mockRestore()
+      expect(shippedBy(prepared)).toEqual([greeting.path])
+      expect(await heldBy(prepared.versionId)).toEqual([greeting.path])
+    })
+
+    it('refuses a locked newest version before saving a file into it', async () => {
+      patchStoredVersion('v-1', { locked: 1 })
+      await writeFile(greeting)
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        userId: 'u-deployer',
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+      })
+      expect(isDeployError(prepared) && prepared.status).toBe(400)
+      expect(await heldBy('v-1')).toEqual([])
+    })
+
+    it('saves nothing for an account that is not the project’s', async () => {
+      await writeFile(greeting)
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        userId: 'u-deployer',
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-none',
+      })
+      expect(isDeployError(prepared) && prepared.status).toBe(404)
+      expect(await heldBy('v-1')).toEqual([])
+    })
   })
 
   it('refuses replacing a locked version only on the account that runs it', async () => {
@@ -1001,6 +1167,7 @@ describe('prepareDeploy', () => {
         db: mockDb,
         workflow,
         organizationId: TEST_ORG_ID,
+        userId: TEST_USER_ID,
         projectId: TEST_PROJECT_ID,
         connectionId,
         versionId: 'v-2',
@@ -1028,6 +1195,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
       versionId: 'v-other',
@@ -1061,6 +1229,7 @@ describe('prepareDeploy', () => {
       db: mockDb,
       workflow,
       organizationId: TEST_ORG_ID,
+      userId: TEST_USER_ID,
       projectId: TEST_PROJECT_ID,
       connectionId: 'conn-1',
     })

@@ -298,18 +298,33 @@ export function storedDocument(irText: string): ArtifactIR | null {
 }
 
 /**
+ * Whether the live project files are other than the copy the version holds:
+ * what a commit would write. A row that is no document holds no copy to differ from.
+ */
+export function filesChangedSince(
+  version: Pick<WorkflowVersion, 'ir'>,
+  files: readonly UpsertWorkflowFileData[],
+): boolean {
+  const ir = storedDocument(version.ir)
+  return ir !== null && !irUnchanged(version.ir, storedIrText(ir, files))
+}
+
+/**
  * Snapshots the live project files into the current version, under the same
  * overwrite-or-create rule as a save and with the same no-op when nothing
  * changed. No client precondition: the graph is whatever the latest version
  * holds. Code calls this once per batch of file writes so a files-only edit
- * is versioned too.
+ * is versioned too, and a deploy of the newest version calls it first, so the
+ * version that goes out holds the files that go out.
  */
 export async function commitProjectFiles(
   db: DatabaseAdapter,
   input: { workflowId: string; userId: string; legacyTriggerCode?: string | null },
+  /** What the caller already read for this commit (`readForSave`); a lost race reads again. */
+  first?: SaveReads,
 ): Promise<CommitResult> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const reads = await readForSave(db, input.workflowId)
+    const reads = (attempt === 0 && first) || (await readForSave(db, input.workflowId))
     if (!reads.latest) return { status: 404, error: 'No version to commit into' }
     const ir = storedDocument(reads.latest.ir)
     if (!ir) {

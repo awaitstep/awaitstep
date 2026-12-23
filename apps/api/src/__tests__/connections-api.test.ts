@@ -794,6 +794,7 @@ describe('connections on the API', () => {
         db: h.adapter,
         workflow,
         organizationId: 'org-acme',
+        userId: 'u-ama',
         projectId: 'p-101',
         connectionId: id,
       })
@@ -827,6 +828,7 @@ describe('connections on the API', () => {
         db: h.adapter,
         workflow,
         organizationId: 'org-acme',
+        userId: 'u-ama',
         projectId: 'p-101',
         connectionId: second.id,
       })
@@ -876,6 +878,7 @@ describe('connections on the API', () => {
         db: h.adapter,
         workflow,
         organizationId: 'org-acme',
+        userId: 'u-ama',
         projectId: 'p-101',
         connectionId: 'nope',
       })
