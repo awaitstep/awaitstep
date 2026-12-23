@@ -409,6 +409,35 @@ node for the service, place it, installed or not:
 5. After the install, run `source/check` again and read `GET /source`: the
    fields were written without the live schema.
 
+**A model call is the `ai-model` node, not a step that calls `fetch`.** One
+node for OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter, Groq, Mistral
+and any OpenAI-compatible service (`modelProvider`, `model`), with the same
+fields and outputs whichever is chosen:
+
+- `messages` takes the conversation so far, a list of `{ role, content }`
+  (`user`, `assistant`, `tool`; a `system` turn is refused, instructions go in
+  `systemPrompt`), usually one expression (`{{load_chat.history}}`);
+  `userMessage` is the new turn. The node's `message` output is the model's
+  turn: store it whole after the earlier turns to carry the conversation on.
+- `tools` takes `[{ name, description, parameters }]` (`parameters` a JSON
+  Schema). The node never runs a tool: it returns `toolCalls`
+  (`[{ id, name, arguments }]`) and `finishReason: "tool_calls"`. Branch on
+  `ask.toolCalls.length > 0`, run the tool in a step that returns the
+  conversation with `ask.message` and one `{ role: "tool", toolCallId, name,
+content }` per call added, and give that list to a second `ai-model` node
+  with the same `tools` and no `userMessage`. There is no loop: a loop's body
+  cannot read an earlier round.
+- `jsonSchema` takes a JSON Schema; the parsed answer is `data`. DeepSeek needs
+  `strictSchema: false`.
+- Only the chosen provider's key variable is needed (the Env column lists them
+  all). "Other (OpenAI-compatible)" also reads its address from the variable
+  `AI_MODEL_BASE_URL`: one such service per workflow.
+- What a model returns is outside input. Build `messages` from turns the
+  workflow stored, never from a list a caller sent; type `model`, never take it
+  from the run's input; check a tool call's `arguments` in the step that runs
+  it, and never put `text`, `data` or `arguments` straight into a query, an
+  address or code. `data` is parsed, not checked against the schema.
+
 Write a step that calls the service yourself only when the registry has no node
 for it, or the node has no action for the call.
 
