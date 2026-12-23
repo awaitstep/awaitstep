@@ -10,6 +10,7 @@ import {
 import { ScopeSwitcher, type ScopeAction } from '../shell/scope-switcher'
 import { useGoTo } from './router-shell-link'
 import { workspaceDetail } from './switcher-details'
+import { useUrlSlugs } from './use-url-slugs'
 
 interface WorkspaceSwitcherProps {
   /** The panel's workspace card. */
@@ -31,9 +32,11 @@ export function WorkspaceSwitcher({ trigger, slugs, projectName, page }: Workspa
   // Asked for when the switcher opens: the panel shows its trigger on every page.
   const workspaces = useSwitcherWorkspaces(slugs.org, slugs.project, { enabled: open })
   const goTo = useGoTo()
+  const here = useUrlSlugs()
 
   function handleSelect(slug: string) {
-    if (slug === slugs.workspace) return
+    const inProject = slugs.org === here.org && slugs.project === here.project
+    if (inProject && slug === here.workspace) return
     goTo(workspacePath({ ...slugs, workspace: slug }, page))
   }
 

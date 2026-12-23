@@ -16,7 +16,7 @@ export const SWITCH_COPY: Record<SelfHostSwitch, { label: string; description: s
     label: 'Cloudflare API tokens',
     description: 'Connecting an account with a pasted token. OAuth stays.',
   },
-  docs: { label: 'Docs link', description: 'In the rail and the account menu.' },
+  docs: { label: 'Docs link', description: 'In the side menu and the account menu.' },
   landing: { label: 'Landing page', description: 'Off sends visitors straight to sign-in.' },
   agents: {
     label: 'Agent apps',

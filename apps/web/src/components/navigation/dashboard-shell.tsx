@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useLocation, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { useLocation, useMatches, useNavigate, useSearch } from '@tanstack/react-router'
 import { useViewer } from '../../data/dashboard/session'
 import { PlaceContext } from '../../data/dashboard/place'
 import { useScope } from '../../data/dashboard/workspaces'
@@ -19,10 +19,12 @@ import { pageUnavailable, type DashboardPage } from './dashboard-page'
 import { ScopeRecheck } from './scope-recheck'
 import type { DashboardSearch } from './dashboard-providers'
 import { DashboardFrame, type FrameScope } from './dashboard-frame'
+import { useSettledFrame } from './use-settled-frame'
+import { useUrlSlugs } from './use-url-slugs'
 
 function useScopeSlugs(): ScopeSlugs {
-  const params = useParams({ strict: false }) as Partial<ScopeSlugs>
-  return { org: params.org!, project: params.project, workspace: params.workspace }
+  const slugs = useUrlSlugs()
+  return { ...slugs, org: slugs.org! }
 }
 
 /** The page the deepest matched route declares, if any. */
@@ -93,9 +95,14 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   // What every page below reads ids and permissions from: resolved here, once.
   const place = scope.data?.found ? scope.data : null
 
+  const next = { scope: frameScope(slugs, scope.data), page: found && !switchedOff ? page : null }
+  const inEditor = found && declaredPage?.kind === 'editor'
+  const settled = useSettledFrame(next, scope.isPending || inEditor)
+  const frame = settled ?? next
+
   // The editor fills the screen itself once its scope is found; sample items
   // get the framed placeholder instead.
-  if (found && declaredPage?.kind === 'editor')
+  if (inEditor)
     return (
       <PlaceContext.Provider value={place}>
         <ScopeRecheck key={pathname} slugs={slugs} />
@@ -125,8 +132,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     <PlaceContext.Provider value={place}>
       <ScopeRecheck key={pathname} slugs={slugs} />
       <DashboardFrame
-        scope={frameScope(slugs, scope.data)}
-        page={found && !switchedOff ? page : null}
+        scope={frame.scope}
+        page={frame.page}
+        resolving={settled === null}
         viewer={viewer.data ?? null}
         here={href}
         inboxOpen={search.open === 'inbox' || (page?.kind === 'org' && page.page === 'inbox')}

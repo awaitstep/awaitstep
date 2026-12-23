@@ -1,12 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Plus } from 'lucide-react'
 import { Button } from '../ui/button'
-import {
-  OrgSettingsPanel,
-  ProjectSettingsPanel,
-  SampleRail,
-  WorkspacePanel,
-} from './__tests__/fixtures/frame'
+import { OrgPanel, ProjectSettingsPanel, WorkspacePanel } from './__tests__/fixtures/frame'
 import { AppShell } from './app-shell'
 import { PageBody, PageIntro } from './page-intro'
 import { TopBar } from './top-bar'
@@ -29,12 +24,12 @@ function PagePlaceholder() {
   )
 }
 
-const unusedArgs = { rail: null, children: null }
+const unusedArgs = { menu: null, children: null }
 
 export const Main: Story = {
   args: unusedArgs,
   render: () => (
-    <AppShell rail={<SampleRail activeKey="projects" />} panel={<WorkspacePanel />}>
+    <AppShell menu={<WorkspacePanel active="workflows" />}>
       <TopBar
         breadcrumbs={[{ label: 'Acme Inc' }]}
         actions={
@@ -58,10 +53,7 @@ export const Main: Story = {
 export const ProjectGeneral: Story = {
   args: unusedArgs,
   render: () => (
-    <AppShell
-      rail={<SampleRail activeKey="projects" />}
-      panel={<ProjectSettingsPanel active="settings" />}
-    >
+    <AppShell menu={<ProjectSettingsPanel active="settings" />}>
       <TopBar
         breadcrumbs={[
           { label: 'Acme Inc', href: '/acme/projects' },
@@ -82,36 +74,10 @@ export const ProjectGeneral: Story = {
   ),
 }
 
-export const OrgMembers: Story = {
+export const OrgResources: Story = {
   args: unusedArgs,
   render: () => (
-    <AppShell
-      rail={<SampleRail activeKey="settings" />}
-      panel={<OrgSettingsPanel active="members" />}
-    >
-      <TopBar
-        breadcrumbs={[
-          { label: 'Acme Inc', href: '/acme/projects' },
-          { label: 'Settings' },
-          { label: 'Members' },
-        ]}
-        actions={<Button size="sm">Invite people</Button>}
-      />
-      <PageBody>
-        <PageIntro
-          title="Members"
-          description="Everyone in Acme Inc and where they can work. Owners and admins see every project."
-        />
-        <PagePlaceholder />
-      </PageBody>
-    </AppShell>
-  ),
-}
-
-export const ResourcesWithoutPanel: Story = {
-  args: unusedArgs,
-  render: () => (
-    <AppShell rail={<SampleRail activeKey="resources" />}>
+    <AppShell menu={<OrgPanel active="resources" />}>
       <TopBar
         breadcrumbs={[{ label: 'Acme Inc', href: '/acme/projects' }, { label: 'Resources' }]}
       />
