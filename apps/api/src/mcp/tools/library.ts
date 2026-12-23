@@ -1,33 +1,12 @@
 import { LIBRARY_ITEM_KINDS, MAX_PROJECT_FILE_BYTES } from '@awaitstep/ir'
 import { z } from 'zod'
-import type { CallToolResult } from '@modelcontextprotocol/server'
+import { baseHashInput, deleted, filePathInput, fileUrl, writeOnlyIf } from './file-path.js'
 import { apiPath, apiResult, defineTool, idInput, jsonResult, placeInput } from './tool.js'
 
 const itemId = idInput('Library item id, from list_library or create_library_item')
 
-const filePath = z
-  .string()
-  .min(1)
-  .max(512)
-  .refine((path) => !path.split('/').some((part) => part === '.' || part === '..'), 'Not a path')
-  .describe('Path inside the item, e.g. src/index.ts')
-
-// A content hash, never `*` or a list: an If-Match of `*` would match any
-// version and turn the write into the blind overwrite the hash is there to stop.
-const baseHash = z
-  .string()
-  .regex(/^[0-9a-f]{16}$/, 'The hash read_library_file gave')
-  .describe('The hash read_library_file gave: the write lands only if the file is still that')
-
-/** A file's path as one path segment per folder, each encoded. */
-function filePathSegments(path: string): string {
-  return path.split('/').map(encodeURIComponent).join('/')
-}
-
-/** A delete's answer: the API's 204 has no body to pass on. */
-async function deleted(res: Response): Promise<CallToolResult> {
-  return res.status === 204 ? jsonResult({ deleted: true }) : apiResult(res)
-}
+const filePath = filePathInput('Path inside the item, e.g. src/index.ts')
+const baseHash = baseHashInput('read_library_file')
 
 /** `/api/library/items/:id/files/<path>`, with the place. */
 function filePathUrl(
@@ -35,9 +14,7 @@ function filePathUrl(
   path: string,
   place: { projectId?: string; workspaceId?: string },
 ) {
-  const base = apiPath('/api/library/items/:id/files', { id }, place)
-  const [pathname, query] = base.split('?')
-  return `${pathname}/${filePathSegments(path)}${query ? `?${query}` : ''}`
+  return fileUrl('/api/library/items/:id/files', { id }, path, place)
 }
 
 export const listLibrary = defineTool({
@@ -143,14 +120,11 @@ export const writeLibraryFile = defineTool({
   replaces: true,
   async run(args, { callApi }) {
     // Never a blind overwrite: someone may have changed it in the dashboard.
-    const headers: Record<string, string> = args.baseHash
-      ? { 'if-match': `"${args.baseHash}"` }
-      : { 'if-none-match': '*' }
     return apiResult(
       await callApi(filePathUrl(args.id, args.path, args), {
         method: 'PUT',
         body: { source: args.source },
-        headers,
+        headers: writeOnlyIf(args.baseHash),
       }),
     )
   },
