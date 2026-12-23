@@ -84,6 +84,7 @@ describe('registry security guards', () => {
     'direct-mail': 'Invalid Alibaba Cloud region ID',
     supabase: 'Supabase URL must be an https',
     'google-gemini': 'x-goog-api-key',
+    'ai-model': 'AI_MODEL_BASE_URL must be',
     salesforce: 'SALESFORCE_INSTANCE_URL must be',
     activecampaign: 'ACTIVECAMPAIGN_API_URL must be',
     'upstash-redis': 'UPSTASH_REDIS_REST_URL must be',
