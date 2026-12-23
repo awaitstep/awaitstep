@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn, screen } from 'storybook/test'
 import { PanelScopeButton } from './context-panel'
-import { RailOrgButton } from './rail-item'
+import { MobileOrgButton } from './mobile-nav'
 import { ScopeSwitcher } from './scope-switcher'
 import {
   MANY_PROJECT_GROUPS,
@@ -73,9 +73,9 @@ export const Workspace: Story = {
 
 export const Org: Story = {
   args: {
-    trigger: <RailOrgButton name="Acme Inc" initial="A" />,
+    trigger: <MobileOrgButton name="Acme Inc" initial="A" />,
     label: 'Switch organization',
-    side: 'right',
+    side: 'bottom',
     groups: ORG_GROUPS,
     currentId: 'acme',
     currentLabel: 'Current organization',

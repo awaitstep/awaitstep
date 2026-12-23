@@ -6,6 +6,7 @@ import { ScopeSwitcher, type ScopeAction } from '../shell/scope-switcher'
 import { useGoTo } from './router-shell-link'
 import { recentWorkspaces } from './scope-memory'
 import { projectDetail } from './switcher-details'
+import { useUrlSlugs } from './use-url-slugs'
 
 interface ProjectSwitcherProps {
   /** The panel's project header, or Switch in the phone project menu. */
@@ -34,11 +35,12 @@ export function ProjectSwitcher({
   // Asked for only once the switcher opens: the frame shows it on every page.
   const projects = useSwitcherProjects(org.slug, { enabled: open })
   const goTo = useGoTo()
+  const here = useUrlSlugs()
 
   function handleSelect(slug: string) {
     onDone?.()
     // Already here: re-opening the project would drop you on its landing page.
-    if (slug === currentProject) return
+    if (org.slug === here.org && slug === here.project) return
     goTo(projectPath({ org: org.slug, project: slug }))
   }
 

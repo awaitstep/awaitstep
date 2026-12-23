@@ -1,17 +1,16 @@
 import type { ReactNode } from 'react'
-import { Layers } from 'lucide-react'
 import type { Theme } from '../../lib/theme'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
 import type { WorkspaceColour } from '../ui/workspace-colour'
 import { useRailMarkers } from '../../data/dashboard/inbox'
 import { orgPath } from '../../lib/dashboard-paths'
 import { AppShell } from '../shell/app-shell'
-import { ContextPanel, PanelScopeButton } from '../shell/context-panel'
 import { MobileHeader, MobileOrgButton, MobileTabBar } from '../shell/mobile-nav'
-import { OrgRail } from '../shell/org-rail'
-import { PanelItem, PanelSection } from '../shell/panel-item'
-import { RailAccountButton, RailOrgButton } from '../shell/rail-item'
+import { RailAccountButton } from '../shell/rail-item'
+import { RailIcons } from '../shell/rail-icons'
+import { ThemeToggle } from '../shell/theme-toggle'
 import { TopBar } from '../shell/top-bar'
+import { Bone } from '../ui/skeletons'
 import { useEnabledExtensions } from '../../extensions/registry'
 import { appNotices } from '../../extensions/account-pages'
 import { useDisabledFeatures } from '../../lib/feature-switches'
@@ -19,17 +18,10 @@ import type { DashboardPage } from './dashboard-page'
 import { DashboardAccountMenu } from './account-menu-container'
 import { MobileProjectMenu } from './mobile-project-menu'
 import { PhoneActionsSlotTarget, TopBarSlotTarget } from './top-bar-slot'
+import { FramePanel, ResolvingPanel } from './frame-panel'
+import { OrgMenu } from './org-menu'
 import { OrgSwitcher } from './org-switcher'
-import { ProjectSwitcher } from './project-switcher'
-import { WorkspaceSwitcher } from './workspace-switcher'
-import {
-  breadcrumbs,
-  panelModel,
-  railModel,
-  tabBarEntries,
-  type NavItem,
-  type PanelModel,
-} from './nav-model'
+import { breadcrumbs, panelModel, railModel, tabBarEntries, type PanelModel } from './nav-model'
 
 /** What the frame shows of the scope the URL names. */
 export interface FrameScope {
@@ -49,6 +41,8 @@ interface DashboardFrameProps {
   scope: FrameScope
   /** The page being shown; null while landing or on a not-found page (no panel). */
   page: DashboardPage | null
+  /** The first place is still being looked up: there is no menu to show yet. */
+  resolving?: boolean
   viewer: FrameViewer | null
   /** The current path and query: the rail's Inbox and What's new open over it. */
   here: string
@@ -60,13 +54,13 @@ interface DashboardFrameProps {
 }
 
 /**
- * The dashboard's rail, context panel and top bar around a page. The scope
- * buttons and account avatar open nothing yet: the switchers and account menu
- * are N2.
+ * The dashboard's side menu and top bar around a page: the organization's menu,
+ * or, inside a project, the project's.
  */
 export function DashboardFrame({
   scope,
   page,
+  resolving = false,
   viewer,
   here,
   inboxOpen,
@@ -89,52 +83,60 @@ export function DashboardFrame({
   const panel = page
     ? panelModel(page, scope.slugs, extensions, disabled)
     : { mode: 'none' as const }
-  const crumbs = page
+  const placeCrumbs = page
     ? breadcrumbs(page, scope.slugs, {
         org: scope.org.name,
         project: scope.project?.name,
         workspace: scope.workspace?.name,
       })
     : [{ label: scope.org.name }]
+  // Its name isn't known yet: nothing, rather than its slug and then its name.
+  const crumbs = resolving ? [] : placeCrumbs
   const notices = appNotices(extensions)
+  // Inside a project the organization's menu is hidden: its row opens it.
+  const orgRow = resolving ? (
+    <Bone className="mx-1.5 h-7 flex-1" />
+  ) : (
+    <OrgMenu
+      org={{ slug: scope.slugs.org, ...scope.org }}
+      menuEntries={panel.mode !== 'none' ? rail : undefined}
+    />
+  )
+  const account = viewer && (
+    <DashboardAccountMenu
+      placement="rail"
+      here={here}
+      org={scope.slugs.org}
+      trigger={<RailAccountButton user={viewer} />}
+      user={viewer}
+      theme={theme}
+      onToggleTheme={onToggleTheme}
+    />
+  )
+  // The same at every level, so the Inbox and the account never move.
+  const footer = (
+    <div className="flex items-center gap-1">
+      <RailIcons entries={rail.secondary} activeKey={page ? rail.activeKey : undefined} />
+      {account}
+    </div>
+  )
 
   return (
     <AppShell
-      rail={
-        <OrgRail
-          org={
-            <OrgSwitcher
-              trigger={
-                <RailOrgButton
-                  name={scope.org.name}
-                  initial={scope.org.initial}
-                  logo={scope.org.logo}
-                />
-              }
-              current={{ slug: scope.slugs.org, name: scope.org.name }}
-            />
-          }
-          primary={rail.primary}
-          secondary={rail.secondary}
-          activeKey={page ? rail.activeKey : undefined}
-          theme={theme}
-          onToggleTheme={onToggleTheme}
-          account={
-            viewer ? (
-              <DashboardAccountMenu
-                placement="rail"
-                here={here}
-                org={scope.slugs.org}
-                trigger={<RailAccountButton user={viewer} />}
-                user={viewer}
-                theme={theme}
-                onToggleTheme={onToggleTheme}
-              />
-            ) : null
-          }
-        />
+      menu={
+        resolving && scope.slugs.project ? (
+          <ResolvingPanel top={orgRow} footer={footer} />
+        ) : (
+          <FramePanel
+            top={orgRow}
+            footer={footer}
+            panel={panel}
+            scope={scope}
+            rail={rail}
+            activeKey={page ? rail.activeKey : undefined}
+          />
+        )
       }
-      panel={<FramePanel panel={panel} scope={scope} />}
       mobileHeader={
         <FrameMobileHeader
           panel={panel}
@@ -151,6 +153,7 @@ export function DashboardFrame({
           activeKey={page ? rail.activeKey : undefined}
         />
       }
+      floating={<ThemeToggle theme={theme} onToggle={onToggleTheme} />}
     >
       <TopBar breadcrumbs={crumbs}>
         <TopBarSlotTarget />
@@ -168,82 +171,6 @@ export function DashboardFrame({
       {children}
     </AppShell>
   )
-}
-
-function NavSection({
-  title,
-  items,
-  activeKey,
-}: {
-  title?: string
-  items: NavItem[]
-  activeKey: string
-}) {
-  return (
-    <PanelSection title={title}>
-      {items.map(({ key, ...item }) => (
-        <PanelItem key={key} {...item} active={key === activeKey} />
-      ))}
-    </PanelSection>
-  )
-}
-
-/** The panel's project header: opens the project switcher. */
-function ProjectHeader({ scope }: { scope: FrameScope }) {
-  const project = scope.project!
-  return (
-    <ProjectSwitcher
-      org={{ slug: scope.slugs.org, name: scope.org.name }}
-      currentProject={scope.slugs.project}
-      // The kit button itself: a popover trigger must receive its props and ref.
-      trigger={
-        <PanelScopeButton
-          variant="header"
-          scope="Project"
-          name={project.name}
-          tile={{ initial: project.initial }}
-        />
-      }
-    />
-  )
-}
-
-function FramePanel({ panel, scope }: { panel: PanelModel; scope: FrameScope }) {
-  switch (panel.mode) {
-    case 'none':
-      return null
-    case 'workspace':
-      return (
-        <ContextPanel
-          label="Project"
-          header={<ProjectHeader scope={scope} />}
-          footer={<PanelItem href={panel.projectHref} icon={Layers} label="Manage project" />}
-        >
-          <WorkspaceSwitcher
-            slugs={panel.slugs}
-            projectName={scope.project!.name}
-            page={panel.page}
-            trigger={
-              <PanelScopeButton
-                variant="card"
-                scope="Workspace"
-                name={scope.workspace!.name}
-                tile={{ initial: scope.workspace!.initial, colour: scope.workspace!.colour }}
-              />
-            }
-          />
-          <NavSection items={panel.items} activeKey={panel.activeKey} />
-        </ContextPanel>
-      )
-    case 'project':
-      return (
-        <ContextPanel label="Project" header={<ProjectHeader scope={scope} />}>
-          <div className="pt-3">
-            <NavSection items={panel.items} activeKey={panel.activeKey} />
-          </div>
-        </ContextPanel>
-      )
-  }
 }
 
 interface FrameMobileHeaderProps {
@@ -270,7 +197,7 @@ function FrameMobileHeader({
       placement="phone"
       here={here}
       org={scope.slugs.org}
-      trigger={<RailAccountButton user={viewer} className="mt-0" />}
+      trigger={<RailAccountButton user={viewer} />}
       user={viewer}
       theme={theme}
       onToggleTheme={onToggleTheme}
@@ -317,7 +244,6 @@ function FrameMobileHeader({
     <MobileHeader
       org={
         <OrgSwitcher
-          side="bottom"
           trigger={
             <MobileOrgButton
               name={scope.org.name}

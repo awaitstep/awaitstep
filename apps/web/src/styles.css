@@ -102,7 +102,7 @@
      uses Tailwind's display sizes); the type-scale test
      (lib/__tests__/type-scale.test.ts) fails on an ad-hoc size.
 
-       3xs  10  micro tags in the canvas/IDE, canvas node labels, org rail
+       3xs  10  micro tags in the canvas/IDE, canvas node labels
        2xs  11  meta, badges, timestamps, dense code
        xs   12  labels, nav, table cells, secondary text
        sm   14  body, descriptions, inputs, buttons, list and section titles

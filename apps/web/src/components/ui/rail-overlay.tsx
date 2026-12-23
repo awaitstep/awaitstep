@@ -18,7 +18,7 @@ interface RailOverlayProps {
 }
 
 /**
- * A panel the rail opens over the page (`?open=`), beside the rail and full
+ * A panel the rail opens over the page (`?open=`), beside the side menu and full
  * screen on a phone: the Inbox and extensions' panels. A fixed height, so its
  * content scrolls inside rather than resizing it, unless it fits its content.
  */
@@ -33,7 +33,7 @@ export function RailOverlay({ title, actions, onClose, fit, children }: RailOver
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className={cn(
-            'fixed inset-0 z-50 flex flex-col overflow-hidden bg-card text-card-foreground focus-visible:outline-none md:inset-auto md:bottom-4 md:left-[84px] md:w-[420px] md:rounded md:border md:border-border md:shadow-2xl',
+            'fixed inset-0 z-50 flex flex-col overflow-hidden bg-card text-card-foreground focus-visible:outline-none md:inset-auto md:bottom-4 md:left-[244px] md:w-[420px] md:rounded md:border md:border-border md:shadow-2xl',
             fit ? 'md:max-h-[min(700px,calc(100vh-32px))]' : 'md:h-[min(700px,calc(100vh-32px))]',
           )}
         >

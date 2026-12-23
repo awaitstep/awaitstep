@@ -25,7 +25,8 @@ export function ApiPlaygroundPanel() {
     // Fill the main column exactly: full viewport height minus the chrome, so the
     // panes scroll, not the page. On md that's the top bar (h-16); below md it's the
     // mobile header (h-14) plus the fixed bottom tab bar (h-14) — 7rem together.
-    <div className="flex h-[calc(100svh-7rem)] flex-col gap-4 px-6 py-4 md:h-[calc(100svh-4rem)] md:px-8">
+    // The room at the bottom on md keeps the floating theme button off the panes.
+    <div className="flex h-[calc(100svh-7rem)] flex-col gap-4 px-6 py-4 md:h-[calc(100svh-4rem)] md:px-8 md:pb-16">
       <div className="flex shrink-0 items-center gap-3">
         {/* The top bar names the page on md; below md it's hidden, so the panel says it. */}
         <h1 className="text-lg font-semibold tracking-tight md:hidden">API Playground</h1>

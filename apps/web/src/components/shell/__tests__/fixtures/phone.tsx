@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { BottomSheet } from '../../../ui/bottom-sheet'
 import { MobileHeader, MobileOrgButton, MobileScopeButton, MobileTabBar } from '../../mobile-nav'
-import type { RailEntry } from '../../org-rail'
 import { ProjectMenu, type ProjectMenuWorkspace } from '../../project-menu'
-import { RailAccountButton } from '../../rail-item'
+import { RailAccountButton, type RailEntry } from '../../rail-item'
 import { railPrimary, railSecondary, workspaceItems } from './frame'
 
 // The phone frame's sample data: the rail's entries cut to five tabs, and
@@ -48,7 +47,7 @@ function SampleAccount() {
   return (
     <RailAccountButton
       user={{ name: 'Ama Mensah', email: 'ama@acme.test' }}
-      className="mx-1.5 mt-0 flex size-11 items-center justify-center"
+      className="mx-1.5 flex size-11 items-center justify-center"
     />
   )
 }

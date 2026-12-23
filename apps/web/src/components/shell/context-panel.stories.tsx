@@ -1,10 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import {
-  NoProjectPanel,
-  OrgSettingsPanel,
-  ProjectSettingsPanel,
-  WorkspacePanel,
-} from './__tests__/fixtures/frame'
+import { OrgPanel, ProjectSettingsPanel, WorkspacePanel } from './__tests__/fixtures/frame'
 import { ContextPanel } from './context-panel'
 
 // The panel's modes are compositions, so each story renders one of them.
@@ -37,12 +32,7 @@ export const ProjectSettings: Story = {
   render: () => <ProjectSettingsPanel active="settings" />,
 }
 
-export const OrgSettings: Story = {
+export const Organization: Story = {
   args: unusedArgs,
-  render: () => <OrgSettingsPanel active="members" />,
-}
-
-export const NoProject: Story = {
-  args: unusedArgs,
-  render: () => <NoProjectPanel />,
+  render: () => <OrgPanel active="projects" />,
 }
