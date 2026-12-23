@@ -99,6 +99,22 @@ describe('version saves on sqlite', () => {
     expect(await storedIr(created.id)).toContain('return 1;')
   })
 
+  // sc-738: a deploy on its way names this version, so the save leaves it as that deploy ships it.
+  it('writes the next number while the latest’s first deploy is still running', async () => {
+    const created = await (await save({ ir: ir('return 1;') })).json()
+    await h.db.insert(h.schema.deployments).values({
+      id: 'd-running',
+      workflowId: 'wf-sales',
+      versionId: created.id,
+      serviceName: 'svc',
+      status: 'deploying',
+      createdAt: '2026-10-21T00:00:00.000Z',
+    })
+    const next = await save({ ir: ir('return 2;'), baseGraphHash: created.graphHash })
+    expect(next.status).toBe(201)
+    expect(await storedIr(created.id)).toContain('return 1;')
+  })
+
   it('commits the live files into the current version and reports the version on the listing', async () => {
     const created = await (await save({ ir: ir('return 1;') })).json()
     const put = await h.app.request(

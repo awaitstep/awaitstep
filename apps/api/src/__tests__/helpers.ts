@@ -38,7 +38,11 @@ import type {
   DeploymentLibraryVersion,
   CancelDeploymentOutcome,
 } from '@awaitstep/db'
-import { STALE_DEPLOY_MS, TERMINAL_RUN_STATUSES } from '@awaitstep/db'
+import {
+  STALE_DEPLOY_MS,
+  TERMINAL_RUN_STATUSES,
+  VERSION_KEEPING_DEPLOYMENT_STATUSES,
+} from '@awaitstep/db'
 import type {
   GeneratedBundle,
   ProcessLogEntry,
@@ -474,6 +478,11 @@ function listedDeployment(d: Deployment): DeploymentListItem {
  * As the adapter's live-per-account rule (`liveOnItsAccount`): each account's
  * newest successful deploy of the workflow, newest first, then by account id.
  */
+/** As the real save: a deploy that went out, or is on its way, keeps its version as it is. */
+function keepsItsVersion(status: string): boolean {
+  return (VERSION_KEEPING_DEPLOYMENT_STATUSES as readonly string[]).includes(status)
+}
+
 function liveByAccount(workflowId: string): Deployment[] {
   const newest = new Map<string, Deployment>()
   for (const d of store.deployments.values()) {
@@ -1623,7 +1632,7 @@ const mockDb: DatabaseAdapter = {
       }
       if (write.as === 'over') {
         const wentOut = [...store.deployments.values()].some(
-          (d) => d.versionId === stored.id && (d.status === 'success' || d.status === 'taken_down'),
+          (d) => d.versionId === stored.id && keepsItsVersion(d.status),
         )
         if (wentOut) return { version: null, filesWritten: 0 }
         version = { ...stored, ir: write.ir, createdBy: write.createdBy, createdAt: now() }
@@ -1701,9 +1710,7 @@ const mockDb: DatabaseAdapter = {
       version: latest,
       everDeployed: [...store.deployments.values()].some(
         (d) =>
-          d.workflowId === workflowId &&
-          d.versionId === latest.id &&
-          (d.status === 'success' || d.status === 'taken_down'),
+          d.workflowId === workflowId && d.versionId === latest.id && keepsItsVersion(d.status),
       ),
     }
   },
