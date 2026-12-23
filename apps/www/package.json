@@ -17,11 +17,9 @@
     "@awaitstep/release-notes": "workspace:*",
     "@awaitstep/templates": "workspace:*",
     "@awaitstep/theme": "workspace:*",
-    "astro": "^7.4.12",
-    "three": "0.187.0"
+    "astro": "^7.4.12"
   },
   "devDependencies": {
-    "@types/three": "0.187.0",
     "@typescript/native": "npm:typescript@^7.0.2",
     "puppeteer-core": "26.0.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
