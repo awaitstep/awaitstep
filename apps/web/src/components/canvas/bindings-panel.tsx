@@ -140,6 +140,18 @@ async function fetchStoredHandlers(api: ApiClient, workflowId: string) {
   }
 }
 
+/**
+ * Puts the files just written into the version, as a save in Code does. The
+ * files stand if this fails: a deploy of the latest version records them.
+ */
+async function recordFiles(api: ApiClient, workflowId: string) {
+  try {
+    await api.commitVersion(workflowId)
+  } catch {
+    // Nothing to say: the consumer is written, and the next deploy records it.
+  }
+}
+
 /** Converts the workflow's legacy trigger code, or null when it has none. */
 async function convertIfLegacy(api: ApiClient, workflowId: string) {
   try {
@@ -303,6 +315,7 @@ export function BindingsPanel() {
           { ifNoneMatch: true },
         )
       }
+      await recordFiles(api, workflowId)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
         queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
@@ -321,6 +334,7 @@ export function BindingsPanel() {
       // A conversion that already succeeded stands even though the consumer
       // did not: say so, and let the refetch show the new modules.
       if (notices.length > 0) {
+        await recordFiles(api, workflowId)
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
           queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
