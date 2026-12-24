@@ -19,7 +19,7 @@ export const HERO = {
   titleSecond: 'by design.',
   line: 'Design the steps once. AwaitStep waits for days, retries what fails and picks up right where it stopped.',
   storiesSummary:
-    'Four examples play in turn: a refund, a late payment, a new lead and a weekly report. In each, an AI step does part of the work, the workflow waits as long as it needs to. When a step fails, it is tried again.',
+    'Four examples play in turn: a refund, a late payment, a new lead and a weekly report. In each, an AI step does part of the work, and the workflow waits as long as it needs to. When a step fails, it is tried again.',
 }
 
 export const STACK = {
