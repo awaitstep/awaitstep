@@ -94,7 +94,7 @@ Only the Cloudflare adapter exists. Node definitions list `inngest`, `temporal` 
 
 1. You build an artifact on the canvas or in Code. When you save, the IR is stored as a new version.
 2. On deploy, the API validates the IR (`@awaitstep/ir`), then calls the provider's `generate()`. Workflows compile to a portable workflow module (`flow.step` primitives) plus a provider entry that implements the runtime host. Functions compile to a `runGraph(env, event)` function called by your `handlers/fetch.ts`. A workflow that imports a provider-scoped primitive (`#awaitstep/cloudflare`) or needs a binding the target cannot supply is refused before generation.
-3. The provider compiles every TypeScript file to JavaScript, detects the Cloudflare bindings needed, writes a `wrangler.json` (with or without a `workflows` entry, depending on kind), and runs `wrangler deploy` in a temporary directory (self-hosted) or in a build container (AwaitStep Cloud).
+3. The provider compiles every TypeScript file to JavaScript, detects the Cloudflare bindings needed, writes a `wrangler.json` (with or without a `workflows` entry, depending on kind), and runs `wrangler deploy` in a temporary directory.
 4. Deploy progress streams back to the browser as Server-Sent Events.
 5. At runtime, Cloudflare executes the generated Worker. Workflows go through the Workflows engine with durable state. Functions answer HTTP requests directly with no persistent state.
 

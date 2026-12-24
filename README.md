@@ -32,9 +32,9 @@ Open source and self-hosted: run it with Docker, Node or Cloudflare Workers.
 
 ### Build on the canvas
 
-Steps, branches, loops, parallel paths, races, try / catch, sleeps and waits for events — drawn as a graph. Join nodes from any side, and add the next node straight from a `+`.
+Steps, branches, loops, parallel paths, try / catch, sleeps and waits for events — drawn as a graph. Join nodes from any side, and add the next node straight from a `+`.
 
-- 13 built-in nodes, plus 45 integrations ready to drop in
+- 12 built-in nodes, plus 45 integrations ready to drop in
 - Custom nodes and reusable scripts from your Library
 - Start from a template, or import a workflow
 
@@ -120,23 +120,22 @@ Each run has its own page: the path it took, every step with its attempts and ti
 
 ### Workflows and Functions
 
-|                 | **Workflows**                                                                                                       | **Functions**                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| What it is      | Background work that survives restarts and picks up where it stopped                                                | A request in, a response out                                              |
-| What you get    | Retries with backoff, sleeps up to a year, waits for events with a timeout path, parallel paths, races, try / catch | Your own routes, steps that retry inside a request, a response you choose |
-| How you call it | A trigger URL, the REST API, or another workflow                                                                    | Its own URL, with an API key                                              |
+|                 | **Workflows**                                                                                                | **Functions**                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| What it is      | Background work that survives restarts and picks up where it stopped                                         | A request in, a response out                                              |
+| What you get    | Retries with backoff, sleeps up to a year, waits for events with a timeout path, parallel paths, try / catch | Your own routes, steps that retry inside a request, a response you choose |
+| How you call it | A trigger URL, the REST API, or another workflow                                                             | Its own URL, with an API key                                              |
 
 ### Building blocks
 
-| Node             | What it does                                     | Node               | What it does                              |
-| ---------------- | ------------------------------------------------ | ------------------ | ----------------------------------------- |
-| **Step**         | Run your code with retries and backoff           | **Parallel**       | Run paths at the same time                |
-| **Branch**       | Take a path based on a condition                 | **Race**           | Keep the first path that finishes         |
-| **Loop**         | Repeat steps (forEach, while, or count)          | **Break**          | Leave a loop early                        |
-| **Try / Catch**  | Handle errors with try / catch / finally         | **Sleep**          | Pause for a duration (up to a year)       |
-| **Sleep Until**  | Pause until a timestamp                          | **Wait for Event** | Pause until an event arrives, or time out |
-| **HTTP Request** | Call an API with retries                         | **Sub-Workflow**   | Start another workflow                    |
-| **Custom**       | Your own nodes and integrations from the Library |                    |                                           |
+| Node               | What it does                              | Node             | What it does                                     |
+| ------------------ | ----------------------------------------- | ---------------- | ------------------------------------------------ |
+| **Step**           | Run your code with retries and backoff    | **Parallel**     | Run paths at the same time                       |
+| **Branch**         | Take a path based on a condition          | **Loop**         | Repeat steps (forEach, while, or count)          |
+| **Break**          | Leave a loop early                        | **Try / Catch**  | Handle errors with try / catch / finally         |
+| **Sleep**          | Pause for a duration (up to a year)       | **Sleep Until**  | Pause until a timestamp                          |
+| **Wait for Event** | Pause until an event arrives, or time out | **HTTP Request** | Call an API with retries                         |
+| **Sub-Workflow**   | Start another workflow                    | **Custom**       | Your own nodes and integrations from the Library |
 
 ### Built for teams, and their agents
 
@@ -161,12 +160,10 @@ Or install it in Claude Code from the plugin marketplace:
 
 ## Self-hosted
 
-|                    |                                            |
-| ------------------ | ------------------------------------------ |
-| Setup              | Docker, Node, or Cloudflare Workers        |
-| Where runs execute | Your Cloudflare account, on its plan       |
-| Database           | SQLite or Postgres (D1 on Cloudflare)      |
-| License            | AGPL-3.0; your data stays in your database |
+- **Setup:** Docker, Node, or Cloudflare Workers.
+- **Where runs execute:** your Cloudflare account, on its plan.
+- **Database:** SQLite or Postgres (D1 on Cloudflare).
+- **License:** AGPL-3.0; your data stays in your database.
 
 Workflows deploy to Cloudflare today; more providers are on the way.
 
