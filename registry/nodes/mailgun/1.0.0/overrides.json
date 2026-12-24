@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Send an email through Mailgun, written here or from a Mailgun template",
+  "docsUrl": "https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages/post-v3--domain-name--messages",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

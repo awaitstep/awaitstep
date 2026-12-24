@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Create, change or read a task in ClickUp",
+  "docsUrl": "https://developer.clickup.com/reference/createtask",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

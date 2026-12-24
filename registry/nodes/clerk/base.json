@@ -1,0 +1,173 @@
+{
+  "id": "clerk",
+  "name": "Clerk",
+  "category": "Authentication",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/clerk/icon.svg",
+  "tags": ["clerk", "users", "authentication", "sign-in"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "user": {
+      "label": "User",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Get User",
+          "options": ["Get User", "Create User", "Update User", "Ban User"],
+          "description": "Read a user, create one, change one, or ban one from signing in."
+        },
+        "userId": {
+          "type": "string",
+          "label": "User",
+          "required": true,
+          "placeholder": "user_2abc…",
+          "description": "The user's id (it starts user_).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get User", "Update User", "Ban User"]
+          }
+        },
+        "emailAddress": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "ada@example.com",
+          "description": "The new user's email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create User"]
+          }
+        },
+        "firstName": {
+          "type": "string",
+          "label": "First name",
+          "description": "On an update, empty leaves it as it is.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create User", "Update User"]
+          }
+        },
+        "lastName": {
+          "type": "string",
+          "label": "Last name",
+          "description": "On an update, empty leaves it as it is.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create User", "Update User"]
+          }
+        },
+        "username": {
+          "type": "string",
+          "label": "Username",
+          "description": "On an update, empty leaves it as it is.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create User", "Update User"]
+          }
+        }
+      }
+    },
+    "details": {
+      "label": "Details",
+      "fields": {
+        "skipPasswordRequirement": {
+          "type": "boolean",
+          "label": "No password needed",
+          "default": false,
+          "description": "Create the user without a password, when your Clerk app asks for one. This node never sets a password: the user sets theirs through Clerk.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create User"]
+          }
+        },
+        "externalId": {
+          "type": "string",
+          "label": "External id",
+          "description": "The user's id in your own system.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create User", "Update User"]
+          }
+        },
+        "publicMetadata": {
+          "type": "json",
+          "label": "Public metadata",
+          "placeholder": "{ \"plan\": \"pro\" }",
+          "description": "Your own values kept on the user, as an object. Your app can read them in the browser.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create User"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "secretKey": {
+          "type": "secret",
+          "label": "Secret key",
+          "required": true,
+          "envVarName": "CLERK_SECRET_KEY",
+          "description": "Your Clerk app's secret key (it starts sk_), from API keys."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "The user's id"
+    },
+    "email": {
+      "type": "string",
+      "description": "The user's main email address"
+    },
+    "emailAddresses": {
+      "type": "array",
+      "description": "All the user's email addresses",
+      "items": {
+        "type": "string"
+      }
+    },
+    "firstName": {
+      "type": "string",
+      "description": "First name",
+      "nullable": true
+    },
+    "lastName": {
+      "type": "string",
+      "description": "Last name",
+      "nullable": true
+    },
+    "username": {
+      "type": "string",
+      "description": "Username",
+      "nullable": true
+    },
+    "externalId": {
+      "type": "string",
+      "description": "Their id in your own system",
+      "nullable": true
+    },
+    "banned": {
+      "type": "boolean",
+      "description": "Whether the user is banned from signing in"
+    },
+    "locked": {
+      "type": "boolean",
+      "description": "Whether the user is locked out"
+    },
+    "publicMetadata": {
+      "type": "object",
+      "description": "Your own public values kept on the user"
+    },
+    "createdAt": {
+      "type": "number",
+      "description": "When the user was created, as Clerk writes it",
+      "nullable": true
+    }
+  },
+  "providers": ["cloudflare"]
+}

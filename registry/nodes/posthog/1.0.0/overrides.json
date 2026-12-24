@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Record an event in PostHog, or set what is known about a person",
+  "docsUrl": "https://posthog.com/docs/api/capture",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

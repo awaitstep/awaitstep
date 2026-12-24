@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Run a SQL statement on a Neon Postgres database and get its rows",
+  "docsUrl": "https://neon.com/docs/serverless/serverless-driver",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

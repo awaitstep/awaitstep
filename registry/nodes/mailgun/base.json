@@ -1,0 +1,149 @@
+{
+  "id": "mailgun",
+  "name": "Mailgun",
+  "category": "Email",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/mailgun/icon.svg",
+  "tags": ["mailgun", "email", "transactional", "templates"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "email": {
+      "label": "Email",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Send Email",
+          "options": ["Send Email", "Send With Template"],
+          "description": "Send an email you write here, or one from a template kept at the service."
+        },
+        "from": {
+          "type": "string",
+          "label": "From",
+          "required": true,
+          "placeholder": "Team <hello@example.com>",
+          "description": "The sender. It must be an address the service lets you send from."
+        },
+        "to": {
+          "type": "string",
+          "label": "To",
+          "required": true,
+          "placeholder": "ada@example.com",
+          "description": "Who gets it: one address, several with commas between them, or a list. Up to 50 with Cc and Bcc. A name goes before the address in angle brackets."
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "description": "The subject line. A template with its own subject needs none."
+        },
+        "html": {
+          "type": "code",
+          "label": "HTML body",
+          "description": "The email as HTML. Write this, a text body, or both.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "text": {
+          "type": "textarea",
+          "label": "Text body",
+          "description": "The email as plain text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "template": {
+          "type": "string",
+          "label": "Template",
+          "required": true,
+          "placeholder": "welcome-email",
+          "description": "The template's name in Mailgun.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send With Template"]
+          }
+        },
+        "variables": {
+          "type": "json",
+          "label": "Template values",
+          "placeholder": "{ \"name\": \"Ada\" }",
+          "description": "The values the template fills in, as an object.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send With Template"]
+          }
+        }
+      }
+    },
+    "options": {
+      "label": "Options",
+      "fields": {
+        "cc": {
+          "type": "string",
+          "label": "Cc",
+          "description": "Copied addresses, written like To."
+        },
+        "bcc": {
+          "type": "string",
+          "label": "Bcc",
+          "description": "Hidden copied addresses, written like To."
+        },
+        "replyTo": {
+          "type": "string",
+          "label": "Reply to",
+          "description": "Where replies go, when not to the sender."
+        },
+        "tags": {
+          "type": "json",
+          "label": "Tags",
+          "placeholder": "[\"welcome\"]",
+          "description": "Up to 10 tags to group this email under: a list, or one tag on its own."
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "domain": {
+          "type": "string",
+          "label": "Domain",
+          "required": true,
+          "placeholder": "mg.example.com",
+          "description": "The sending domain set up in Mailgun."
+        },
+        "region": {
+          "type": "select",
+          "label": "Region",
+          "default": "US",
+          "options": ["US", "EU"],
+          "description": "Where the domain lives: Mailgun keeps US and EU apart."
+        },
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "MAILGUN_API_KEY",
+          "description": "A Mailgun sending key or private API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "The message's id at Mailgun"
+    },
+    "message": {
+      "type": "string",
+      "description": "Mailgun's word on the send, such as Queued"
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of the service's answer"
+    }
+  },
+  "providers": ["cloudflare"]
+}

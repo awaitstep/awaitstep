@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Add or change a person or a deal in Pipedrive",
+  "docsUrl": "https://developers.pipedrive.com/docs/api/v1",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

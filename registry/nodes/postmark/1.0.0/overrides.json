@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Send an email through Postmark, written here or from a Postmark template",
+  "docsUrl": "https://postmarkapp.com/developer/api/email-api",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

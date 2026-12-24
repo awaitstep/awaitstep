@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "List the meetings you offer and what is booked on Calendly, or cancel a booking",
+  "docsUrl": "https://developer.calendly.com/api-docs",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}
