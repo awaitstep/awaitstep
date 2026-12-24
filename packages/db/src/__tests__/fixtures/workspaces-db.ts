@@ -1,10 +1,10 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, inject } from 'vitest'
 import Database from 'better-sqlite3'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
-import { migrate as migrateD1 } from 'drizzle-orm/d1/migrator'
 import type { Logger } from 'drizzle-orm'
 import { Miniflare } from 'miniflare'
 import { createD1DrizzleDb } from '../../d1.js'
@@ -12,8 +12,10 @@ import { DrizzleDatabaseAdapter } from '../../adapters/index.js'
 import * as sqliteSchema from '../../schema/sqlite/index.js'
 import * as pgSchema from '../../schema/pg/index.js'
 import { PG_FOLDER, SQLITE_FOLDER } from './migration-folders.js'
+import type {} from './migrated-databases.js'
 
-// A database on either dialect, through the real migrations, seeded with the
+// A database on either dialect, copied from one that went through the real migrations
+// (migrated-databases.ts), seeded with the
 // dashboard's sample org: the suites that lean on each dialect's SQL share it.
 export { PG_FOLDER, SQLITE_FOLDER }
 
@@ -47,12 +49,23 @@ function countingLogger(statements: { n: number }, queries?: string[]): Logger {
   }
 }
 
+// Read once per test file; every harness starts from its own copy.
+let sqliteFile: Buffer | undefined
+let pgDump: Blob | undefined
+
+// Each PGlite holds a whole Postgres in memory, and tests finish faster than the garbage
+// collector notices, so a test's databases are closed when it ends.
+const openPg: PGlite[] = []
+afterEach(async () => {
+  await Promise.all(openPg.splice(0).map((client) => client.closed || client.close()))
+})
+
 export async function sqliteHarness(): Promise<CountedHarness> {
-  const sqlite = new Database(':memory:')
+  sqliteFile ??= readFileSync(inject('migrated').sqlite)
+  const sqlite = new Database(sqliteFile)
   sqlite.pragma('foreign_keys = ON')
   const statements = { n: 0 }
   const db = drizzleSqlite(sqlite, { schema: sqliteSchema, logger: countingLogger(statements) })
-  migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
   return {
     statements,
     adapter: new DrizzleDatabaseAdapter(db, sqliteSchema, { dialect: 'sqlite' }),
@@ -65,11 +78,12 @@ export async function sqliteHarness(): Promise<CountedHarness> {
 }
 
 export async function pgHarness(): Promise<CountedHarness> {
-  const client = new PGlite()
+  pgDump ??= new Blob([readFileSync(inject('migrated').pg)])
+  const client = new PGlite({ loadDataDir: pgDump })
+  openPg.push(client)
   const queries: string[] = []
   const statements = { n: 0 }
   const db = drizzlePg(client, { schema: pgSchema, logger: countingLogger(statements, queries) })
-  await migratePg(db, { migrationsFolder: PG_FOLDER })
   return {
     queries,
     statements,
@@ -90,10 +104,17 @@ export async function pgHarness(): Promise<CountedHarness> {
  * limits — at most 100 bound parameters per statement, `batch` for units.
  */
 export async function d1Harness(): Promise<Harness & { dispose(): Promise<void> }> {
-  const mf = new Miniflare({ modules: true, script: 'export default {}', d1Databases: ['DB'] })
+  const { d1, copies } = inject('migrated')
+  const dir = mkdtempSync(join(copies, 'd1-'))
+  cpSync(d1, dir, { recursive: true })
+  const mf = new Miniflare({
+    modules: true,
+    script: 'export default {}',
+    d1Databases: ['DB'],
+    d1Persist: dir,
+  })
   const binding = await mf.getD1Database('DB')
   const db = createD1DrizzleDb(binding)
-  await migrateD1(db, { migrationsFolder: SQLITE_FOLDER })
   return {
     adapter: new DrizzleDatabaseAdapter(db, sqliteSchema, { dialect: 'sqlite' }),
     db,
@@ -104,7 +125,10 @@ export async function d1Harness(): Promise<Harness & { dispose(): Promise<void> 
           n: number
         }
       ).n,
-    dispose: () => mf.dispose(),
+    dispose: async () => {
+      await mf.dispose()
+      rmSync(dir, { recursive: true, force: true })
+    },
   }
 }
 

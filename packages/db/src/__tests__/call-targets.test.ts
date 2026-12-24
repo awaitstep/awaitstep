@@ -10,8 +10,8 @@ import {
   T0,
 } from './fixtures/workspaces-db.js'
 
-// PGlite migrates a fresh database per test; under a parallel `pnpm test` that
-// runs past vitest's 5s default.
+// Every test opens its own Postgres; under a parallel `pnpm test` that can run
+// past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 // What a call node may pick, what a deploy binds and what a save warns about,
