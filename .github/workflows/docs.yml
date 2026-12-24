@@ -3,7 +3,8 @@ name: Deploy Docs
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # main is the live site. dev is a preview at https://dev.awaitstep-docs.pages.dev.
+    branches: [main, dev]
     # The `build-docs` check in ci.yml builds a pull request that touches the same paths: keep
     # its list in step with this one.
     paths:
@@ -16,7 +17,7 @@ permissions:
   contents: read
 
 # A newer deploy replaces one still running. The group is per branch, so a run started by hand
-# from another branch, which is refused below, cannot cancel main's deploy on its way in.
+# from another branch cannot cancel main's deploy on its way in.
 concurrency:
   group: docs-deploy-${{ github.ref }}
   cancel-in-progress: true
@@ -27,22 +28,23 @@ jobs:
     if: github.repository == 'awaitstep/awaitstep'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The owner limits this environment to main (Settings → Environments → production →
-    # Deployment branches) and keeps the Cloudflare token as a secret of the environment, not of
-    # the repository: a repository secret can be read by a workflow on any branch, whatever this
-    # file says. The step below only stops a run started from the wrong branch by mistake.
-    environment: production
+    # `production` is for main and `preview` for dev. The owner limits each to its branch
+    # (Settings → Environments → Deployment branches) and gives each its own Cloudflare token as a
+    # secret of the environment, not of the repository: a repository secret can be read by a
+    # workflow on any branch, whatever this file says. The preview token is limited to Pages, which
+    # still covers the live sites: Cloudflare has no preview-only permission. The step below only
+    # stops a run started from the wrong branch by mistake.
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
     # Nothing here writes to the repository: the checkout reads, wrangler deploys.
     permissions:
       contents: read
     steps:
       # A run started by hand can name any branch. Stops here, before any step that holds the
-      # Cloudflare token; the `production` environment refuses other branches too, once its rule
-      # is set.
-      - name: Refuse to deploy from a branch other than main
-        if: github.ref != 'refs/heads/main'
+      # Cloudflare token; the environments refuse other branches too, once their rules are set.
+      - name: Refuse to deploy from a branch other than main or dev
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev'
         run: |
-          echo "::error::The docs deploys from main only; this run is on $GITHUB_REF_NAME."
+          echo "::error::The docs deploy from main and dev only; this run is on $GITHUB_REF_NAME."
           exit 1
 
       # Actions are pinned to commits (the release in the comment): a moved tag cannot change
@@ -79,4 +81,5 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler pages deploy .vitepress/dist --project-name=awaitstep-docs
+        # Pages updates the live site for its production branch, main, and makes a preview of any other.
+        run: pnpm exec wrangler pages deploy .vitepress/dist --project-name=awaitstep-docs --branch="$GITHUB_REF_NAME"
