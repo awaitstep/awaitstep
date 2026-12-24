@@ -163,8 +163,8 @@ export const FEATURES = {
     body: 'Pause for seconds or up to a year. Wait for an event, with its own path for the timeout.',
   },
   paths: {
-    title: 'Parallel paths, races and try / catch',
-    body: 'Run paths side by side, take the first to finish, or catch what fails.',
+    title: 'Parallel paths and try / catch',
+    body: 'Run paths side by side, or catch what fails.',
   },
   runs: {
     title: 'A page for every run',
@@ -189,7 +189,7 @@ export const KINDS = {
       'Retries with backoff',
       'Sleep for seconds or up to a year',
       'Wait for an event, with a timeout path',
-      'Parallel paths, races and try / catch',
+      'Parallel paths and try / catch',
     ],
   },
   functions: {
