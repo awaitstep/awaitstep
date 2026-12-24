@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Send a transactional email through Brevo, written here or from a Brevo template",
+  "docsUrl": "https://developers.brevo.com/reference/sendtransacemail",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

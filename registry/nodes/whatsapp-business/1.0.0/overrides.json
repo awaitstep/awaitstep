@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Send a WhatsApp message from your business number: text, or an approved template",
+  "docsUrl": "https://developers.facebook.com/docs/whatsapp/cloud-api/reference/messages",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

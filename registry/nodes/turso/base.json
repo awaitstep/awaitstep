@@ -1,0 +1,88 @@
+{
+  "id": "turso",
+  "name": "Turso",
+  "category": "Database",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/turso/icon.svg",
+  "tags": ["turso", "libsql", "sqlite", "sql", "database"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "query": {
+      "label": "Query",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Run Query",
+          "options": ["Run Query"],
+          "description": "Run one SQL statement and get its rows."
+        },
+        "query": {
+          "type": "textarea",
+          "label": "SQL",
+          "required": true,
+          "placeholder": "select id, email from users where id = ?",
+          "language": "sql",
+          "description": "One statement. Write ? or :name where a value goes and put the values in Parameters: a value pasted into the SQL can rewrite it."
+        },
+        "params": {
+          "type": "json",
+          "label": "Parameters",
+          "placeholder": "{{to_params.params}}",
+          "description": "The values: a list for ?, in order, or an object for :name. When one comes from a run, give the whole value from a step, never text with an expression inside it."
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "databaseUrl": {
+          "type": "secret",
+          "label": "Database URL",
+          "required": true,
+          "envVarName": "TURSO_DATABASE_URL",
+          "description": "The database's URL from Turso, such as libsql://name-org.turso.io. Your token is sent there."
+        },
+        "authToken": {
+          "type": "secret",
+          "label": "Auth token",
+          "required": true,
+          "envVarName": "TURSO_AUTH_TOKEN",
+          "description": "A database token from Turso."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "rows": {
+      "type": "array",
+      "description": "The rows the statement returned, each an object keyed by column name",
+      "items": {
+        "type": "object"
+      }
+    },
+    "count": {
+      "type": "number",
+      "description": "How many rows came back"
+    },
+    "rowsAffected": {
+      "type": "number",
+      "description": "How many rows an insert, update or delete changed. A select reports nothing meaningful here.",
+      "nullable": true
+    },
+    "columns": {
+      "type": "array",
+      "description": "The columns' names, in order",
+      "items": {
+        "type": "string"
+      }
+    },
+    "lastInsertId": {
+      "type": "string",
+      "description": "The row id of the last insert, as text",
+      "nullable": true
+    }
+  },
+  "providers": ["cloudflare"]
+}

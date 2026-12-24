@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "List the meetings you offer and what is booked on Cal.com, or cancel a booking",
+  "docsUrl": "https://cal.com/docs/api-reference/v2/introduction",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

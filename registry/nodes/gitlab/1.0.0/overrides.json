@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Open an issue, comment on one, list merge requests or start a pipeline on GitLab",
+  "docsUrl": "https://docs.gitlab.com/api/rest/",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

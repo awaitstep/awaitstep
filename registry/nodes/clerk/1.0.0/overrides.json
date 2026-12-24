@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Read, create, change or ban a user in your Clerk app",
+  "docsUrl": "https://clerk.com/docs/reference/backend/user/create-user",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}
