@@ -54,7 +54,7 @@ export function generateWaitForEvent(
     written.definition,
     `if (typeof ${variable} === "symbol") {`,
     timeoutCode,
-    '} else {',
+    eventCode && '} else {',
     eventCode,
     '}',
   ]

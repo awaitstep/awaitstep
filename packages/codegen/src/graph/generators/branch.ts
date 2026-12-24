@@ -30,6 +30,9 @@ export function generateBranch(
   const lines: string[] = written.definition ? [written.definition] : []
   for (let i = 0; i < branches.length; i++) {
     const branch = branches[i]!
+    // A last else with no steps says nothing. An empty `else if` stays: it keeps its case from
+    // reaching the paths after it.
+    if (branch.condition === '' && i > 0 && i === branches.length - 1 && !written.arms[i]) continue
     if (branch.condition === '') lines.push(`} else {`)
     else if (i === 0) lines.push(`if (${branch.condition}) {`)
     else lines.push(`} else if (${branch.condition}) {`)
