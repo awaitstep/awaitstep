@@ -227,6 +227,13 @@ export {
 export { contentHash } from './content-hash.js'
 export { stepSourcePath } from './node-source.js'
 export { migrateArtifact } from './migrate.js'
+export {
+  RESERVED_VAR_NAMES,
+  buildVarNameMap,
+  isExportedName,
+  sanitizeIdentifier,
+  stripExportPrefix,
+} from './var-names.js'
 export { loadArtifact } from './load.js'
 export {
   awaitstepCallTargets,
@@ -331,6 +338,14 @@ export {
   workflowRuleProblems,
 } from './workflow-rules.js'
 export { maskNonCode } from './code-mask.js'
+export { identifierAt, isWordChar, matchingBracket, skipWhitespace } from './code-scan.js'
+export { extractImports } from './extract-imports.js'
+export {
+  inlineStepNames,
+  maskRegexLiterals,
+  reassignableInlineNames,
+  topLevelDeclarations,
+} from './inline-declarations.js'
 export { durationToMs } from '@awaitstep/sdk'
 export {
   stepDefinition,
