@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// PGlite migrates a fresh database per test; under a parallel `pnpm test` that
-// runs past vitest's 5s default.
+// Every test opens its own Postgres; under a parallel `pnpm test` that can run
+// past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 import { eq } from 'drizzle-orm'
 import {
@@ -193,7 +193,11 @@ describe.each([
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
       if (h.queries) h.queries.length = 0
       expect(await remove('v-enrich-1')).toBe(1)
-      if (h.queries) expect(h.queries).toHaveLength(1)
+      if (h.queries) {
+        // The workflow's row is held first, so a deploy being recorded and this delete take turns.
+        expect(h.queries.map((query) => query.split(' ')[0])).toEqual(['select', 'delete'])
+        expect(h.queries[0]).toMatch(/from "workflows".* for no key update/)
+      }
       expect(await h.count('workflow_versions', "id = 'v-enrich-1'")).toBe(0)
       // Gone: a second delete finds nothing.
       expect(await remove('v-enrich-1')).toBeNull()

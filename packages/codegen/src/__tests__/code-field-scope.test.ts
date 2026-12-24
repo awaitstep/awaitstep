@@ -93,7 +93,8 @@ describe('bareNamesRead', () => {
     // `{{` with no `}}`: each scanned to the end before.
     bareNamesRead('{{'.repeat(50_000))
     bareNamesRead('a {{ '.repeat(20_000))
-    expect(performance.now() - started).toBeLessThan(1_000)
+    // About 0.2 s on a laptop; a shared CI runner has taken 2 s.
+    expect(performance.now() - started).toBeLessThan(5_000)
   })
 })
 

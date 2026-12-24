@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "description": "Chat with any model provider: conversations, tools and JSON answers in one shape",
+  "docsUrl": "https://docs.awaitstep.dev/nodes/ai-model",
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "60 seconds"
+  }
+}

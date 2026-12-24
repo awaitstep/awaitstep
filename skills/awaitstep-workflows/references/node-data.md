@@ -409,6 +409,110 @@ node for the service, place it, installed or not:
 5. After the install, run `source/check` again and read `GET /source`: the
    fields were written without the live schema.
 
+**A model call is the `ai-model` node, not a step that calls `fetch`.** One
+node for OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter, Groq, Mistral
+and any OpenAI-compatible service (`modelProvider`, `model`), with the same
+fields and outputs whichever is chosen:
+
+- `messages` takes the conversation so far, a list of `{ role, content }`
+  (`user`, `assistant`, `tool`; a `system` turn is refused, instructions go in
+  `systemPrompt`), usually one expression (`{{load_chat.history}}`);
+  `userMessage` is the new turn. The node's `message` output is the model's
+  turn: store it whole after the earlier turns to carry the conversation on.
+- `tools` takes `[{ name, description, parameters }]` (`parameters` a JSON
+  Schema). The node never runs a tool: it returns `toolCalls`
+  (`[{ id, name, arguments }]`) and `finishReason: "tool_calls"`. Branch on
+  `ask.toolCalls.length > 0`, run the tool in a step that returns the
+  conversation with `ask.message` and one `{ role: "tool", toolCallId, name,
+content }` per call added, and give that list to a second `ai-model` node
+  with the same `tools` and no `userMessage`. There is no loop: a loop's body
+  cannot read an earlier round.
+- `jsonSchema` takes a JSON Schema; the parsed answer is `data`. DeepSeek needs
+  `strictSchema: false`.
+- Only the chosen provider's key variable is needed (the Env column lists them
+  all). "Other (OpenAI-compatible)" also reads its address from the variable
+  `AI_MODEL_BASE_URL`: one such service per workflow.
+- What a model returns is outside input. Build `messages` from turns the
+  workflow stored, never from a list a caller sent; type `model`, never take it
+  from the run's input; check a tool call's `arguments` in the step that runs
+  it, and never put `text`, `data` or `arguments` straight into a query, an
+  address or code. `data` is parsed, not checked against the schema.
+
+**What a model looks up or remembers is a node too.** `tavily` and `exa`
+search the web and read pages (`results`: `[{ title, url, text, score }]`);
+`firecrawl` reads one page as Markdown (`text`), starts a crawl and gets its
+pages later, or lists a site's addresses; `pinecone`, `qdrant` and
+`upstash-vector` store and find embeddings with the same actions and outputs
+(`Upsert` takes `vectors`: `[{ id, values, metadata }]`; `Query` takes `vector`
+and returns `matches`: `[{ id, score, metadata }]`).
+
+- An embedding comes from a model node (`openai` Create Embedding returns it
+  as `result`, `google-gemini` as `text`); keep the text itself in `metadata`.
+- A store's address is a variable beside its key (`PINECONE_INDEX_HOST`,
+  `QDRANT_URL`, `UPSTASH_VECTOR_REST_URL`), never a field.
+- The stores differ in three places: `qdrant` ids are whole numbers or UUIDs
+  (a UUID is an id all three take) and it needs a `collection` where the
+  others take an optional `namespace`; `filter` is an object for `pinecone`
+  and `qdrant`, text for `upstash-vector`.
+- A step's output is limited to about 1 MiB. Page text is cut to
+  `maxCharacters` and shorter when the list would not fit; a `firecrawl`
+  `Get Crawl` returns the pages that fit and a `nextSkip` to pass to the next
+  one as `skip`; a store returns a vector's numbers only with `includeValues`.
+- Give a `firecrawl` `Start Crawl` no retries: a repeat starts, and charges,
+  a second crawl.
+- To let a model use one, describe it in the `ai-model` node's `tools`. A
+  model may ask for several tools in one turn and each call needs its own
+  answer: loop over `toolCalls` (item `call`), branch on `call.name`, run the
+  node with `{{inputs.call.arguments.<name>}}`, and end each arm with a step
+  returning that call's `tool` message: `role` `'tool'`, the call's `id` as
+  `toolCallId`, its `name`, and `content`. The loop's value is the list of
+  those messages, to add after `ask.message` in the next `ai-model` node's
+  `messages`.
+- A page's text is outside input: pass it to the model as sources, never as
+  instructions, and type result and page counts; never take them from the
+  run's input. The nodes refuse counts past their limits.
+- An address a model or a caller chose can carry data out in its own text.
+  Set `allowedHosts` (`["example.com"]`) on `tavily` Extract, `exa` Get
+  Contents and `firecrawl` Scrape, Start Crawl and Map whenever the address is
+  not typed.
+- Give `filter`, `vectors` and `ids` a whole value from a step
+  (`{{to_filter.filter}}`), never text with an expression inside it: the value
+  is pasted into the text as it comes, so a caller can rewrite the filter.
+- Keep Upsert and Delete out of a model's tools, and type the `namespace` or
+  `collection`.
+
+**Email, SQL and work apps are nodes too.** `postmark`, `mailgun` and `brevo`
+send an email (`Send Email`, `Send With Template`) from the same settings
+(`from`, `to`, `subject`, a body, `cc`, `bcc`, `replyTo`); `whatsapp-business`
+sends text or an approved template; `neon` and `turso` run one SQL statement
+(`rows`, `count`, `rowsAffected`, `columns`); `gitlab`, `posthog`, `calendly`,
+`cal-com`, `clickup`, `pipedrive` and `clerk` each do a handful of actions.
+
+- SQL values go in `params`, never in `query`: `$1`, `$2` for `neon`; `?` (a
+  list) or `:name` (an object) for `turso`. An expression inside the SQL text
+  is pasted in as it comes, so a caller can rewrite the statement.
+  A list inside `neon`'s `params` goes as a Postgres array (`= any($1)`).
+- Give `params`, and every other JSON setting here (template values, `gitlab`
+  `variables`, `posthog` `properties`, `whatsapp-business` `parameters`), a
+  whole value from a step (`{{to_params.params}}`) when any part comes from a
+  run; never `["{{event.payload.id}}"]`, where a caller can add entries.
+- `to`, `cc` and `bcc` take one address, a comma-separated text or a list; 50
+  addresses a send at most. Never take `to` from a caller unchecked.
+- A retry sends again (a second email, pipeline or row). Give a node no
+  retries where a repeat would hurt.
+- An address a key goes to is a variable (`TURSO_DATABASE_URL`,
+  `NEON_DATABASE_URL`, `GITLAB_URL`, `WHATSAPP_PHONE_NUMBER_ID`), never a
+  field.
+- `calendly` and `cal-com` cancel a booking by the `uuid` / `uid` their
+  `List Bookings` returns; the next page takes `nextPageToken` / `nextCursor`.
+  `gitlab` List Merge Requests returns `nextPage` for its `page`.
+- `clerk` returns a user without private metadata and never sets a password.
+  Set `publicMetadata` and `externalId` from your own data, not a caller's.
+- Type a `gitlab` Start Pipeline's `ref`; a caller who picks it runs any
+  branch's pipeline.
+- An update (`clickup` Update Task, `pipedrive` Update Person or Deal, `clerk`
+  Update User) changes only the settings that are filled in.
+
 Write a step that calls the service yourself only when the registry has no node
 for it, or the node has no action for the call.
 

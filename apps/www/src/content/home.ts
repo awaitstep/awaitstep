@@ -12,15 +12,14 @@ export const META = {
     'Design durable workflows on an open-source canvas, write TypeScript where you need it, and deploy to your Cloudflare account. Failed steps retry on their own.',
 }
 
+/** Names no AI agents until they ship: the AI steps in the stories are AI model nodes. */
 export const HERO = {
   title: 'Durable workflows,',
   /** The headline's second line. */
   titleSecond: 'by design.',
-  /** The word set in the accent, on either line: what sets the product apart. */
-  titleMark: 'design',
-  line: 'An open-source canvas for building long-running workflows, with TypeScript wherever you need it, deployed to your own Cloudflare account.',
-  sceneSummary:
-    'Ships launch from planets and fly through a line of space stations, one per step, the way runs move through a workflow. Most deliver; some fail at a step and retry on their own; a few are lost until you retry them.',
+  line: 'Design the steps once. AwaitStep waits for days, retries what fails and picks up right where it stopped.',
+  storiesSummary:
+    'Four examples play in turn: a refund, a late payment, a new lead and a weekly report. In each, an AI step does part of the work, and the workflow waits as long as it needs to. When a step fails, it is tried again.',
 }
 
 export const STACK = {
@@ -124,7 +123,7 @@ export const LOOP = {
         'Test sessions run your saved files',
         'Output streams in as it runs',
       ],
-      alt: 'The Code view: the generated workflow.ts, the project files beside it and a preview of the canvas.',
+      alt: 'A test running under the canvas: the payload it was given, each step ticking off as it finishes, and the output as it streams in.',
     },
     {
       title: 'Ship it',
@@ -164,8 +163,8 @@ export const FEATURES = {
     body: 'Pause for seconds or up to a year. Wait for an event, with its own path for the timeout.',
   },
   paths: {
-    title: 'Parallel paths, races and try / catch',
-    body: 'Run paths side by side, take the first to finish, or catch what fails.',
+    title: 'Parallel paths and try / catch',
+    body: 'Run paths side by side, or catch what fails.',
   },
   runs: {
     title: 'A page for every run',
@@ -190,7 +189,7 @@ export const KINDS = {
       'Retries with backoff',
       'Sleep for seconds or up to a year',
       'Wait for an event, with a timeout path',
-      'Parallel paths, races and try / catch',
+      'Parallel paths and try / catch',
     ],
   },
   functions: {

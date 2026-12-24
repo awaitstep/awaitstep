@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "description": "Read a page as clean Markdown, crawl a site or list its addresses with Firecrawl",
+  "docsUrl": "https://docs.firecrawl.dev/api-reference/endpoint/scrape",
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "60 seconds"
+  }
+}

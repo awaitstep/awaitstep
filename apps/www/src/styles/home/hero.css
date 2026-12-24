@@ -1,0 +1,798 @@
+/* ---- the hero: a centred headline over a line that a few everyday jobs play along, inside the
+   rails. The jobs are HeroStories.astro, moved by scripts/hero-stories.ts. ---- */
+/* The hero and the integrations strip share the first screen: the strip takes its own height and
+   the hero the rest. The page starts under the 68px nav, which the hero slides up behind. */
+.first-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 68px);
+}
+.first-screen .hero {
+  flex: 1 0 auto;
+  display: grid;
+  /* Never wider than the page, whatever the row of steps needs. */
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The strip is solid, to cover the hero as it slides over it, and carries the rails itself. */
+.first-screen::before {
+  display: none;
+}
+.first-screen .stack {
+  z-index: var(--z-base);
+  /* No rule on top: the hero's own edge divides them. */
+  background: var(--color-paper);
+}
+/* Over the belts and their fades, which run to the rails. */
+.first-screen .stack::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: var(--rail-w);
+  margin-inline: auto;
+  border-inline: 1px solid var(--color-rule);
+  pointer-events: none;
+}
+.after-first {
+  background: var(--color-paper);
+}
+/* The rails run on from the strip's, with no fade. */
+.after-first::before {
+  mask-image: none;
+}
+/* The page, from the strip down, slides up over the pinned hero, whose content rises as it is
+   covered: the footer's reveal (global.css), at the other end of the page. Only where the first
+   screen fits the window, so the hero's foot is never covered before it is seen. The first screen
+   runs a screen on, under the page, which is how long the pin holds. */
+@media (min-width: 52.01rem) and (min-height: 40rem), (max-width: 52rem) and (min-height: 44rem) {
+  .first-screen {
+    min-height: calc(200svh - 68px);
+    margin-bottom: -100svh;
+  }
+  .first-screen::after {
+    content: '';
+    flex: none;
+    height: 100svh;
+  }
+  .first-screen .hero {
+    position: sticky;
+    top: 0;
+  }
+  .after-first {
+    z-index: var(--z-base);
+  }
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .hero__frame {
+        animation: hero-rise linear both;
+        animation-timeline: scroll();
+        animation-range: 0px 100svh;
+      }
+    }
+  }
+}
+/* Less on a shorter window, where the headline starts nearer the see-through nav. */
+@keyframes hero-rise {
+  to {
+    transform: translate3d(0, calc(-1 * clamp(0px, (100svh - 640px) * 0.3, 96px)), 0);
+  }
+}
+.hero {
+  /* The light objects on the line, and the ink on them. */
+  --story-card: #f7f8f2;
+  --story-ink: var(--color-accent-ink);
+  --story-ink-2: oklch(0.44 0.02 115);
+  --story-fill: oklch(0.93 0.012 115);
+  --story-warm: #ff9d7a;
+  --story-bad: #b3261e;
+  --story-good: #17703f;
+  /* The line the run lays: softer than the ink, so the headline stays the strongest thing. */
+  --story-run: #92a336;
+  margin-top: -68px;
+  overflow: clip;
+  background: #0b0c0a;
+}
+.hero__frame {
+  position: relative;
+  isolation: isolate;
+  /* The headline stands in the middle of the whole hero, with the steps along its foot. The rows
+     above and below it are equal wherever both fit; on a tight screen the steps push it up. */
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--rail-w) - 2px);
+  margin-inline: auto;
+}
+/* The room over the headline: never less than the nav. */
+.hero__frame::before {
+  content: '';
+  flex: 1 1 0;
+  min-height: 68px;
+}
+.hero__text {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  padding-inline: var(--space-md);
+  text-align: center;
+}
+.hero h1 {
+  max-width: none;
+  font-size: clamp(2.75rem, 5vw + 1rem, 5.5rem);
+  line-height: 1.04;
+  text-wrap: nowrap;
+}
+/* On a phone the headline scales with the screen, so each of its two lines stays on one; with
+   larger text it wraps rather than run off the sides. */
+@media (max-width: 40rem) {
+  .hero h1 {
+    text-wrap: balance;
+    font-size: clamp(1.75rem, 9.6vw, 2.75rem);
+  }
+}
+.hero .lead {
+  max-width: 50ch;
+  margin-top: var(--space-lg);
+  text-wrap: balance;
+}
+.hero .actions {
+  justify-content: center;
+  margin-top: var(--space-xl);
+}
+/* The site's quiet edge would sink into the rings. */
+.hero .btn--quiet {
+  border-color: #5d6154;
+}
+.btn__icon {
+  fill: currentColor;
+}
+/* ---- the line and its stops ---- */
+.stories {
+  /* The height an object has on the line, and how wide one stop is. */
+  --object-h: 88px;
+  --object-scale: 0.78;
+  --stops-pad: var(--space-md);
+  --stop-w: calc((100% - 2 * var(--stops-pad)) / 5);
+  --slide: 700ms cubic-bezier(0.6, 0, 0.2, 1);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  /* Above the line, room from the buttons; below it, a row for the job's name. */
+  --stage-gap: var(--space-md) 48px;
+}
+.stories__stage {
+  position: relative;
+  /* A margin and not the row's padding, which would count against the headline's centring. */
+  margin-block: var(--stage-gap);
+}
+/* Flat rings around the step in focus, each a touch lighter than the one outside it. One still
+   picture, so it costs nothing while the steps play. */
+.stories__rings {
+  position: absolute;
+  top: calc(var(--object-h) / 2 - 880px);
+  left: calc(50% - 880px);
+  z-index: -1;
+  width: 1760px;
+  height: 1760px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle closest-side,
+    #272c1a 189.5px,
+    #1e2215 190.5px 389.5px,
+    #171a11 390.5px 619.5px,
+    #11130d 620.5px 879.5px,
+    transparent 880px
+  );
+}
+/* The job playing, named in the hero's bottom left corner. */
+.stories__foot {
+  position: absolute;
+  bottom: var(--space-md);
+  left: var(--space-lg);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+/* Only where the stories play (below). Its box is larger than its icon, which lines up with the
+   foot's left edge, and adds nothing to the row's height. */
+.stories__pause {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -8px 0 -8px -9px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline-offset: -4px;
+  background: none;
+  color: var(--color-ink-2);
+  cursor: pointer;
+}
+.stories__pause:hover {
+  color: var(--color-ink);
+}
+.stories__pause path {
+  fill: currentColor;
+}
+.stories__pause-off,
+.is-paused .stories__pause-on {
+  display: none;
+}
+.is-paused .stories__pause-off {
+  display: inline;
+}
+.stories__names {
+  display: grid;
+}
+.stories__names p {
+  grid-area: 1 / 1;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  opacity: 0;
+}
+.stories__names p.is-on {
+  opacity: 1;
+}
+/* The row runs the page's full width and fades out at both ends. */
+.stories__fade {
+  width: 100vw;
+  margin: -16px calc(50% - 50vw);
+  padding-block: 16px;
+  mask-image: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
+  /* Quieter as a whole, over the background's rings. */
+  opacity: 0.82;
+}
+.stories__tones {
+  position: absolute;
+}
+.stories__row {
+  position: relative;
+  width: calc(var(--rail-w) - 2px);
+  margin-inline: auto;
+}
+.stories__line,
+.stories__run {
+  position: absolute;
+  top: calc(var(--object-h) / 2 - 1px);
+  left: 0;
+  height: 2px;
+}
+.stories__line {
+  right: calc(50% - 50vw);
+  left: calc(50% - 50vw);
+  /* Dashed where the run has yet to go; the run lays a solid line over it. */
+  background: repeating-linear-gradient(to right, #474b3e 0 8px, transparent 8px 15px);
+}
+/* How far the run has come: a full-width line slid in from the page's edge, with the dot at its head. It
+   passes behind the objects, and is moved, not resized, so the browser never lays it out again.
+   --at is the stop it has reached, set by the script; the finished story rests at 4. */
+.stories__run {
+  width: 100%;
+  background: var(--story-run);
+  translate: calc(-50% + (var(--at, 4) - 2) * var(--stop-w)) 0;
+  transition: translate var(--slide);
+}
+.stories__run::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  width: 50vw;
+  height: 100%;
+  background: inherit;
+}
+.stories__run::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--story-run);
+}
+.stories.is-past .stories__run {
+  translate: calc(50vw - 50% + 7px) 0;
+}
+.stories__stops {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding-inline: var(--stops-pad);
+}
+.stories__stop {
+  display: grid;
+  align-content: start;
+  gap: var(--space-md);
+}
+/* Every story's object for a stop shares its cell. The story playing is shown whole, its
+   steps faint (is-ahead) until the run reaches them. */
+.stories__objects,
+.stories__captions {
+  display: grid;
+  justify-items: center;
+}
+.stories__objects {
+  height: var(--object-h);
+  align-content: center;
+  align-items: center;
+}
+.stories__object,
+.stories__caption {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+}
+.stories__object {
+  scale: 0.08;
+  transition:
+    scale 200ms ease-in,
+    opacity 200ms ease-in,
+    visibility 200ms;
+}
+.stories__caption {
+  transition:
+    opacity 160ms,
+    visibility 160ms;
+}
+.stories__object.is-on,
+.stories__caption.is-on {
+  visibility: visible;
+  opacity: 1;
+}
+.stories__object.is-on {
+  scale: 1;
+  transition:
+    scale 520ms cubic-bezier(0.34, 1.35, 0.5, 1),
+    opacity 160ms,
+    visibility 0s;
+}
+.stories__caption.is-on {
+  transition:
+    opacity 260ms,
+    visibility 0s;
+}
+.stories__object.is-failing {
+  animation: story-shake 420ms ease;
+}
+.stories__caption {
+  color: var(--color-ink-2);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.stories__caption strong {
+  display: block;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.stories__failed,
+.is-failing > .stories__done {
+  display: none;
+}
+.is-failing > .stories__failed {
+  display: block;
+}
+/* A step that fails first carries a mark on its corner: a red cross while it has failed, then a
+   green tick once the retry goes through. */
+.stories__object {
+  position: relative;
+}
+.stories__mark {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--story-good);
+  box-shadow: 0 0 0 3px #1e2215;
+}
+.stories__mark svg {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stories__mark--failed {
+  background: var(--story-bad);
+}
+.stories__mark--failed,
+.is-failing > .stories__mark--done {
+  display: none;
+}
+.is-failing > .stories__mark--failed {
+  display: grid;
+}
+.is-failing > .story-card {
+  box-shadow: 0 0 0 2px var(--story-bad);
+}
+.stories__failed strong {
+  color: #ff8a7a;
+}
+@keyframes story-mark {
+  from {
+    scale: 0;
+  }
+}
+@keyframes story-shake {
+  25% {
+    translate: -7px 0;
+  }
+  50% {
+    translate: 6px 0;
+  }
+  75% {
+    translate: -3px 0;
+  }
+}
+
+/* ---- the objects, made at 112px high and shown smaller ---- */
+.stories__object > :not(.stories__mark) {
+  --object-h: 112px;
+  zoom: var(--object-scale);
+}
+/* Firefox before 126 has no zoom: the object keeps its own box, and only looks smaller. */
+@supports not (zoom: 1) {
+  .stories__object > :not(.stories__mark) {
+    scale: var(--object-scale);
+  }
+}
+.stories__object svg {
+  display: block;
+}
+.story-person {
+  width: 88px;
+  height: 88px;
+}
+.story-clock {
+  width: var(--object-h);
+  height: var(--object-h);
+}
+.story-card svg {
+  width: 18px;
+  height: 18px;
+}
+.story-card {
+  display: flex;
+  flex-direction: column;
+  width: 168px;
+  height: var(--object-h);
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--story-card);
+  color: var(--story-ink);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+.story-card svg {
+  fill: none;
+  stroke: var(--story-ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.story-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--story-ink-2);
+}
+.story-card__title {
+  margin-top: auto;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.story-card__line {
+  color: var(--story-ink-2);
+}
+.story-card--agent {
+  background: var(--color-accent);
+}
+.story-card--agent :is(.story-card__top, .story-card__line) {
+  color: var(--story-ink);
+}
+.story-card--chat {
+  border-radius: 18px 18px 18px 4px;
+}
+.story-card--ask .story-card__title {
+  margin-top: 2px;
+}
+.story-card__answers {
+  display: flex;
+  gap: var(--space-xs);
+  margin-top: auto;
+  font-weight: 600;
+}
+.story-card__answers span {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  height: 29px;
+  border-radius: 7px;
+  background: var(--story-fill);
+  color: var(--story-ink-2);
+}
+.story-card__answers .is-picked {
+  background: var(--story-ink);
+  color: var(--story-card);
+}
+.story-card--bill {
+  width: 98px;
+  padding: 12px;
+  border-radius: 8px;
+}
+.story-card--bill .story-card__title {
+  font-size: 1.25rem;
+}
+.story-card__rule {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--story-fill);
+}
+.story-card__rule + .story-card__rule {
+  width: 68%;
+}
+.story-card__state {
+  color: var(--story-bad);
+  font-weight: 600;
+}
+.story-day {
+  display: flex;
+  flex-direction: column;
+  width: 102px;
+  height: 106px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: var(--story-card);
+  color: var(--story-ink);
+  text-align: center;
+}
+.story-day p {
+  padding: 5px 0;
+  background: var(--story-warm);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.story-day strong {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.story-clock circle {
+  fill: var(--story-card);
+}
+.story-clock path {
+  fill: none;
+  stroke: var(--story-ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+/* The hands turn as the clock comes up, and end at nine. */
+.story-clock .story-clock__hand {
+  stroke-width: 6;
+  transform: rotate(-60deg);
+  transform-origin: 74px 74px;
+  transition: transform 1900ms cubic-bezier(0.5, 0, 0.2, 1);
+}
+.story-clock .story-clock__hand--minute {
+  transform: rotate(-720deg);
+}
+.is-on .story-clock .story-clock__hand {
+  transform: rotate(0deg);
+}
+
+/* Shorter windows: everything closes up, so the line and the integrations under it stay on the
+   first screen. */
+@media (min-width: 52.01rem) and (max-height: 60rem) {
+  .hero h1 {
+    font-size: clamp(3.25rem, min(5vw + 1rem, 9svh), 5.5rem);
+  }
+  .hero .lead {
+    margin-top: var(--space-md);
+  }
+  .hero .actions {
+    margin-top: var(--space-lg);
+  }
+}
+@media (min-width: 52.01rem) and (max-height: 47rem) {
+  .hero .actions {
+    margin-top: 20px;
+  }
+}
+
+/* The shorter the window, the smaller the steps, so they keep clear of the buttons. */
+@media (min-width: 52.01rem) and (max-height: 72rem), (max-width: 52rem) and (max-height: 57rem) {
+  .stories {
+    --object-h: 72px;
+    --object-scale: 0.64;
+    --stage-gap: var(--space-sm) 40px;
+  }
+  .stories__stop {
+    gap: var(--space-xs);
+  }
+  .stories__caption span,
+  .stories__failed {
+    line-height: 1.3;
+  }
+}
+@media (min-width: 52.01rem) and (max-height: 60rem), (max-width: 52rem) and (max-height: 57rem) {
+  .stories {
+    --object-h: 60px;
+    --object-scale: 0.53;
+  }
+}
+@media (min-width: 52.01rem) and (max-height: 50rem) {
+  .stories {
+    --object-h: 48px;
+    --object-scale: 0.43;
+  }
+}
+@media (min-width: 52.01rem) and (max-height: 50rem), (max-width: 52rem) and (max-height: 49rem) {
+  .stories__caption :is(span, .stories__failed) {
+    display: none;
+  }
+}
+@media (min-width: 52.01rem) and (max-height: 42rem) {
+  .stories {
+    --stage-gap: var(--space-xs) 36px;
+  }
+  .hero .lead {
+    margin-top: var(--space-sm);
+  }
+}
+/* On a narrow screen the five steps keep their row, wider than the screen: it slides to hold the
+   step playing in the middle. Standing still, it rests on the third. */
+@media (max-width: 52rem) {
+  /* Side by side on a phone. */
+  .hero .btn {
+    padding-inline: var(--space-md);
+  }
+  .stories {
+    --stops-pad: 0px;
+  }
+  .stories__row {
+    --row-stop: 152px;
+    left: 50%;
+    width: calc(5 * var(--row-stop));
+    margin-inline: 0;
+    translate: calc((var(--at, 2) + 0.5) * var(--row-stop) * -1) 0;
+    transition: translate var(--slide);
+  }
+  .stories__line {
+    inset-inline: -100vw;
+  }
+  .stories__run::before {
+    width: 100vw;
+  }
+  .stories.is-past .stories__run {
+    translate: 100vw 0;
+  }
+}
+@media (max-width: 52rem) and (max-height: 42rem) {
+  .hero .lead {
+    margin-top: var(--space-md);
+  }
+  .hero .actions {
+    margin-top: 20px;
+  }
+}
+@media (max-width: 24rem) {
+  .hero .actions {
+    gap: var(--space-xs);
+  }
+  .hero .btn {
+    padding-inline: var(--space-sm);
+  }
+}
+/* On a phone the steps are smaller still, and closer together. */
+@media (max-width: 40rem) {
+  .stories {
+    --object-h: 60px;
+    --object-scale: 0.53;
+  }
+  .stories__row {
+    --row-stop: 136px;
+  }
+  .stories__stop {
+    gap: var(--space-xs);
+  }
+  .stories__mark {
+    top: -8px;
+    right: -8px;
+    scale: 0.8;
+  }
+  /* Only the playing step's caption shows, so it may run past its stop rather than wrap. */
+  .stories__caption {
+    white-space: nowrap;
+  }
+  .stories__caption strong {
+    font-size: var(--text-xs);
+  }
+  .stories__names p {
+    font-size: var(--text-xs);
+  }
+}
+@media (max-width: 40rem) and (max-height: 49rem) {
+  .stories {
+    --object-h: 48px;
+    --object-scale: 0.43;
+  }
+}
+/* ---- waiting to play. Only where the stories play: with reduced motion, or without script, none
+   of this applies and the first story stands finished. ---- */
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .stories__pause {
+    display: grid;
+  }
+  /* Between stories the run starts again from the left edge, or leaves by the right one. The next
+     story takes the last one's place in one go, so the line is never empty. */
+  .stories.is-before
+    :is(.stories__run, .stories__object, .stories__caption, .story-clock .story-clock__hand) {
+    transition: none;
+  }
+  .stories.is-before .stories__run {
+    translate: calc(-50% - 50vw - 7px) 0;
+  }
+  .stories__object.is-ahead {
+    scale: 0.9;
+  }
+  .stories__stop:not(.is-current) .stories__object > :not(.stories__mark) {
+    filter: url(#step-played);
+  }
+  .stories__stop .stories__object.is-ahead > :not(.stories__mark) {
+    filter: url(#step-ahead);
+  }
+  .stories__stop:not(.is-current) .stories__caption.is-on {
+    opacity: 0.7;
+  }
+  .stories__stop .stories__caption.is-on.is-ahead {
+    opacity: 0.55;
+  }
+  /* What a step comes to is not told before it happens. */
+  .stories__caption.is-ahead span {
+    visibility: hidden;
+  }
+  .is-ahead > .stories__mark {
+    display: none;
+  }
+  .stories__mark {
+    animation: story-mark 360ms cubic-bezier(0.34, 1.7, 0.5, 1);
+  }
+  .is-ahead .story-clock .story-clock__hand {
+    transform: rotate(-60deg);
+  }
+  .is-ahead .story-clock .story-clock__hand--minute {
+    transform: rotate(-720deg);
+  }
+}
+.stories__names p {
+  transition: opacity 320ms;
+}
+@media (max-width: 52rem) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  /* The next story opens on its first step. */
+  .stories.is-before .stories__row {
+    translate: calc(-0.5 * var(--row-stop)) 0;
+    transition: none;
+  }
+  .stories.is-before .stories__run {
+    translate: calc(-100% - 50vw) 0;
+  }
+}
+@media (max-width: 40rem) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .stories__stop:not(.is-current) .stories__caption:is(.is-on, .is-ahead) {
+    opacity: 0;
+  }
+}

@@ -470,6 +470,20 @@ function listedDeployment(d: Deployment): DeploymentListItem {
   }
 }
 
+/** As the real rule: a deploy still running, started recently enough that a server is running it. */
+function onItsWay(d: Pick<Deployment, 'status' | 'startedAt'>): boolean {
+  return (
+    ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
+    d.startedAt !== null &&
+    d.startedAt >= new Date(Date.now() - STALE_DEPLOY_MS).toISOString()
+  )
+}
+
+/** As the real save: a deploy that went out, or is on its way, keeps its version as it is. */
+function keepsItsVersion(d: Pick<Deployment, 'status' | 'startedAt'>): boolean {
+  return d.status === 'success' || d.status === 'taken_down' || onItsWay(d)
+}
+
 /**
  * As the adapter's live-per-account rule (`liveOnItsAccount`): each account's
  * newest successful deploy of the workflow, newest first, then by account id.
@@ -1623,7 +1637,7 @@ const mockDb: DatabaseAdapter = {
       }
       if (write.as === 'over') {
         const wentOut = [...store.deployments.values()].some(
-          (d) => d.versionId === stored.id && (d.status === 'success' || d.status === 'taken_down'),
+          (d) => d.versionId === stored.id && keepsItsVersion(d),
         )
         if (wentOut) return { version: null, filesWritten: 0 }
         version = { ...stored, ir: write.ir, createdBy: write.createdBy, createdAt: now() }
@@ -1689,7 +1703,11 @@ const mockDb: DatabaseAdapter = {
         (v) => v.workflowId === workflowId && v.version > version.version,
       ).length,
       isCurrent: store.workflows.get(workflowId)?.currentVersionId === versionId,
-      isLive: liveByAccount(workflowId).some((d) => d.versionId === versionId),
+      isLive:
+        liveByAccount(workflowId).some((d) => d.versionId === versionId) ||
+        [...store.deployments.values()].some(
+          (d) => d.workflowId === workflowId && d.versionId === versionId && onItsWay(d),
+        ),
     }
   },
   async getLatestVersionForSave(workflowId) {
@@ -1700,10 +1718,7 @@ const mockDb: DatabaseAdapter = {
     return {
       version: latest,
       everDeployed: [...store.deployments.values()].some(
-        (d) =>
-          d.workflowId === workflowId &&
-          d.versionId === latest.id &&
-          (d.status === 'success' || d.status === 'taken_down'),
+        (d) => d.workflowId === workflowId && d.versionId === latest.id && keepsItsVersion(d),
       ),
     }
   },
@@ -2754,7 +2769,7 @@ const mockDb: DatabaseAdapter = {
     store.deployments.set(d.id, d)
     return d
   },
-  async startDeployment({ libraryVersions, reports, ...data }, staleBefore) {
+  async startDeployment({ libraryVersions, reports, builtFrom, ...data }, staleBefore) {
     // As the real statement: this workflow's stale running rows settle as interrupted first.
     for (const d of store.deployments.values()) {
       if (
@@ -2777,6 +2792,12 @@ const mockDb: DatabaseAdapter = {
         d.startedAt !== null &&
         d.startedAt >= staleBefore,
     )
+    // As the real insert: written only while the version still holds what the deploy was built
+    // from, and is not locked.
+    const built = store.versions.get(data.versionId)
+    if (builtFrom !== undefined && (built?.ir !== builtFrom || built.locked === 1)) {
+      return { busy: null, moved: true }
+    }
     if (running) return { busy: { deploymentId: running.id } }
     if (libraryVersions?.length) store.deploymentLibraryVersions.set(data.id, libraryVersions)
     // As the real statement: a first reporting deploy there stands as the key until one is live.

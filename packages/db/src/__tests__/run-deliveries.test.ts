@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// PGlite migrates a fresh database per test; under a parallel run that passes vitest's 5s default.
+// Every test opens its own Postgres; under a parallel run that can pass vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 import { asc, eq } from 'drizzle-orm'
 import {

@@ -1,0 +1,189 @@
+{
+  "id": "pipedrive",
+  "name": "Pipedrive",
+  "category": "CRM",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/pipedrive/icon.svg",
+  "tags": ["pipedrive", "crm", "deals", "contacts", "sales"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "record": {
+      "label": "Record",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Create Person",
+          "options": ["Create Person", "Update Person", "Create Deal", "Update Deal"],
+          "description": "Add a person or a deal, or change one. On a change, a setting left empty stays as it is."
+        },
+        "recordId": {
+          "type": "number",
+          "label": "Record",
+          "required": true,
+          "validation": {
+            "min": 1
+          },
+          "description": "The id of the person or deal to change.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Person", "Update Deal"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "placeholder": "Ada Lovelace",
+          "description": "The person's name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Person", "Update Person"]
+          }
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "ada@example.com",
+          "description": "The person's main email address. On a change it is sent as their whole list of emails: others they had may be removed.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Person", "Update Person"]
+          }
+        },
+        "phone": {
+          "type": "string",
+          "label": "Phone",
+          "description": "The person's main phone number. On a change it is sent as their whole list of phones: others they had may be removed.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Person", "Update Person"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "placeholder": "Acme: annual plan",
+          "description": "The deal's title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "value": {
+          "type": "number",
+          "label": "Value",
+          "validation": {
+            "min": 0
+          },
+          "description": "What the deal is worth.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "currency": {
+          "type": "string",
+          "label": "Currency",
+          "placeholder": "USD",
+          "description": "The three-letter code of the currency the value is in.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "status": {
+          "type": "select",
+          "label": "Status",
+          "options": ["open", "won", "lost"],
+          "description": "Whether the deal is open, won or lost.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        }
+      }
+    },
+    "links": {
+      "label": "Links",
+      "fields": {
+        "personId": {
+          "type": "number",
+          "label": "Person",
+          "validation": {
+            "min": 1
+          },
+          "description": "The id of the person the deal is with.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "orgId": {
+          "type": "number",
+          "label": "Organization",
+          "validation": {
+            "min": 1
+          },
+          "description": "The id of the organization it belongs to."
+        },
+        "pipelineId": {
+          "type": "number",
+          "label": "Pipeline",
+          "validation": {
+            "min": 1
+          },
+          "description": "The id of the pipeline the deal is in.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "stageId": {
+          "type": "number",
+          "label": "Stage",
+          "validation": {
+            "min": 1
+          },
+          "description": "The id of the stage the deal is at.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Deal", "Update Deal"]
+          }
+        },
+        "ownerId": {
+          "type": "number",
+          "label": "Owner",
+          "validation": {
+            "min": 1
+          },
+          "description": "The id of the user who owns it. On a new record, empty gives it to the token's user."
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiToken": {
+          "type": "secret",
+          "label": "API token",
+          "required": true,
+          "envVarName": "PIPEDRIVE_API_TOKEN",
+          "description": "Your Pipedrive API token, from Personal preferences > API."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "number",
+      "description": "The id of the person or deal",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "The person or deal as Pipedrive returns it"
+    }
+  },
+  "providers": ["cloudflare"]
+}

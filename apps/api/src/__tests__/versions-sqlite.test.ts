@@ -99,6 +99,123 @@ describe('version saves on sqlite', () => {
     expect(await storedIr(created.id)).toContain('return 1;')
   })
 
+  // sc-738: a deploy on its way names this version, so the save leaves it as that deploy ships it.
+  // A row a stopped server left running is the failure it reads as: it keeps nothing.
+  it.each([
+    ['is still running', () => new Date().toISOString(), 201, 'return 1;'],
+    [
+      'was left running by a server that stopped',
+      () => '2026-10-21T00:00:00.000Z',
+      200,
+      'return 2;',
+    ],
+  ])('a save while the latest’s first deploy %s', async (_, startedAt, status, kept) => {
+    const created = await (await save({ ir: ir('return 1;') })).json()
+    await h.db.insert(h.schema.deployments).values({
+      id: 'd-running',
+      workflowId: 'wf-sales',
+      versionId: created.id,
+      serviceName: 'svc',
+      status: 'deploying',
+      createdAt: '2026-10-21T00:00:00.000Z',
+      startedAt: startedAt(),
+    })
+    const next = await save({ ir: ir('return 2;'), baseGraphHash: created.graphHash })
+    expect(next.status).toBe(status)
+    expect(await storedIr(created.id)).toContain(kept)
+  })
+
+  describe('a deploy’s record', () => {
+    const cutoff = '2026-01-01T00:00:00.000Z'
+    const deployments = () => h.db.select().from(h.schema.deployments)
+    async function account() {
+      await h.adapter.createConnection({
+        id: 'c-deploy',
+        organizationId: 'org-acme',
+        createdBy: 'u-ama',
+        provider: 'cloudflare',
+        name: 'CF',
+        credentials: '{}',
+      })
+      return 'c-deploy'
+    }
+    const start = (versionId: string, connectionId: string, builtFrom: string) =>
+      h.adapter.startDeployment(
+        {
+          id: 'd-new',
+          workflowId: 'wf-sales',
+          versionId,
+          versionNumber: 1,
+          connectionId,
+          reports: true,
+          builtFrom,
+        },
+        cutoff,
+      )
+
+    it('is written while the version still holds what the deploy was built from', async () => {
+      const created = await (await save({ ir: ir('return 1;') })).json()
+      const started = await start(created.id, await account(), await storedIr(created.id))
+      expect(started).toEqual({ busy: null })
+      expect((await deployments()).map((d) => [d.id, d.status])).toEqual([['d-new', 'deploying']])
+      expect(await h.db.select().from(h.schema.runReportKeys)).toHaveLength(1)
+    })
+
+    it('is not written once a save landed on the version after the build read it', async () => {
+      const created = await (await save({ ir: ir('return 1;') })).json()
+      const built = await storedIr(created.id)
+      // The version never went out, so this save writes over it in place.
+      expect((await save({ ir: ir('return 2;'), baseGraphHash: created.graphHash })).status).toBe(
+        200,
+      )
+      const started = await start(created.id, await account(), built)
+      expect(started).toEqual({ busy: null, moved: true })
+      expect(await deployments()).toEqual([])
+      expect(await h.db.select().from(h.schema.runReportKeys)).toEqual([])
+    })
+
+    it('is not written once the version was locked after the build read it', async () => {
+      const created = await (await save({ ir: ir('return 1;') })).json()
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ locked: 1 })
+        .where(eq(h.schema.workflowVersions.id, created.id))
+      const started = await start(created.id, await account(), await storedIr(created.id))
+      expect(started).toEqual({ busy: null, moved: true })
+      expect(await deployments()).toEqual([])
+    })
+  })
+
+  it('keeps a version that a running deploy is putting out from being deleted', async () => {
+    const first = await (await save({ ir: ir('return 1;') })).json()
+    await h.db.insert(h.schema.deployments).values({
+      id: 'd-old',
+      workflowId: 'wf-sales',
+      versionId: first.id,
+      serviceName: 'svc',
+      status: 'taken_down',
+      createdAt: '2026-10-21T00:00:00.000Z',
+    })
+    // v1 went out, so this save is v2: v1 is now an older version, rolled back to below.
+    expect((await save({ ir: ir('return 2;'), baseGraphHash: first.graphHash })).status).toBe(201)
+    await h.db.insert(h.schema.deployments).values({
+      id: 'd-rollback',
+      workflowId: 'wf-sales',
+      versionId: first.id,
+      serviceName: 'svc',
+      status: 'uploading',
+      createdAt: new Date().toISOString(),
+      startedAt: new Date().toISOString(),
+    })
+    expect(await h.adapter.deleteVersionIfAllowed(first.id, 'wf-sales', 0)).toBeNull()
+    expect((await h.adapter.getVersionDeleteCheck(first.id, 'wf-sales'))?.isLive).toBe(true)
+    await h.db
+      .update(h.schema.deployments)
+      .set({ status: 'failed' })
+      .where(eq(h.schema.deployments.id, 'd-rollback'))
+    expect(await h.adapter.deleteVersionIfAllowed(first.id, 'wf-sales', 0)).toBe(1)
+  })
+
   it('commits the live files into the current version and reports the version on the listing', async () => {
     const created = await (await save({ ir: ir('return 1;') })).json()
     const put = await h.app.request(

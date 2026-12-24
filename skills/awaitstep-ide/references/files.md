@@ -81,5 +81,7 @@ prefers. A project on handler modules no longer shows `handlers.ts`.
 A file write does not create a version. `POST /workflows/:id/versions/commit`
 snapshots the live files into the current version: `200` in place, `201` next
 version (if the current one deployed), `404` when there is no version. The graph
-does not move. Commit after a batch so rollback and history carry the files;
-deploy reads the live files either way.
+does not move. Commit after a batch so rollback and history carry the files.
+A deploy ships the files its version holds: with no `versionId` it commits
+first and deploys the result; with a `versionId` it deploys that version as it
+was saved, without file changes made since.

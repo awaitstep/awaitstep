@@ -4,7 +4,6 @@
 
 | Where the instance runs | API root                                         |
 | ----------------------- | ------------------------------------------------ |
-| AwaitStep Cloud         | `https://app.awaitstep.dev/api`                  |
 | Self-hosted, `pnpm dev` | `http://localhost:8080/api`                      |
 | Self-hosted, deployed   | `https://<your-instance>/api` (whatever it uses) |
 
@@ -106,12 +105,10 @@ catalogs are bare arrays; see `errors.md`). `limit` is
 The project limits come from the API because they are enforced there. Read them
 instead of assuming the numbers in this table have not changed.
 
-## Cloud vs self-hosted
+## What differs between instances
 
-Cloud and self-hosted run the same API. The differences that matter to an agent:
+Instances run the same API, though their versions may differ. The differences that matter to an agent:
 
-- Cloud is `app.awaitstep.dev/api`; a self-hosted instance is wherever the user
-  runs it.
 - Deploying needs a provider connection (Cloudflare today) set up in the
   dashboard. Without one, a deploy answers with the provider's refusal; that is
   a setup task for the user, not something to retry.

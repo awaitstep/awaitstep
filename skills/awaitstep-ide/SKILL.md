@@ -18,7 +18,7 @@ and it never `PUT`s a step source — a step is part of the graph.
 ## Setup
 
 ```bash
-: "${AWAITSTEP_API_URL:?set AWAITSTEP_API_URL (cloud: https://app.awaitstep.dev/api)}"
+: "${AWAITSTEP_API_URL:?set AWAITSTEP_API_URL (such as http://localhost:8080/api)}"
 : "${AWAITSTEP_API_KEY:?set AWAITSTEP_API_KEY}"
 SCOPE="${AWAITSTEP_SCOPE:-}"
 AUTH="Authorization: Bearer $AWAITSTEP_API_KEY"
@@ -183,8 +183,8 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/versions/commit$SCOPE" -H "$A
 - `200` updated in place, `201` next version, `404` when there is no version
   yet (save the graph first).
 - The graph does not move; `graphHash` is unchanged.
-- A deploy reads the live files regardless, but the version is what rollback
-  restores, so commit.
+- A deploy ships the files its version holds. With no `versionId` it commits
+  first; with one, uncommitted file changes stay out. So commit.
 
 ## 8. Verify
 

@@ -70,9 +70,10 @@ export interface PersistVersionInput {
 export interface SaveReads {
   latest: WorkflowVersion | null
   /**
-   * The latest version has gone out on some account — live there now or since
-   * taken down — so it is kept and a save starts the next version. A version
-   * that never went out is saved over in place.
+   * The latest version has gone out on some account — live there now, since
+   * taken down, or on its way out in a deploy still running — so it is kept
+   * and a save starts the next version. A version that never went out is
+   * saved over in place.
    */
   everDeployed: boolean
   files: WorkflowFile[]
@@ -111,12 +112,24 @@ export function irUnchanged(storedIr: string, newIr: string): boolean {
   }
 }
 
-/** A document with its step code in module form; anything that is not a document is left as it is. */
+/**
+ * A document in the one shape two of them are compared in: its step code in
+ * module form, and its project files by path. The files are a set: the order
+ * a snapshot lists them in (the table's, or a save's seeds last) says nothing.
+ * Anything that is not a document is left as it is.
+ */
 function inModuleForm(value: unknown): unknown {
   if (typeof value !== 'object' || value === null || !Array.isArray((value as ArtifactIR).nodes)) {
     return value
   }
-  return normalizeStepModules(value as ArtifactIR)
+  const ir = normalizeStepModules(value as ArtifactIR)
+  const files = ir.runtime?.files
+  if (!Array.isArray(files)) return ir
+  return { ...ir, runtime: { ...ir.runtime, files: [...files].sort(byPath) } }
+}
+
+function byPath(a: { path: string }, b: { path: string }): number {
+  return a.path < b.path ? -1 : a.path > b.path ? 1 : 0
 }
 
 /**
@@ -182,7 +195,8 @@ async function trySave(
     if (!swap) return [file]
     return swap.source === null ? [] : [{ ...file, source: swap.source }]
   })
-  const files = [...swapped, ...seeds]
+  // By path, as the table lists them: the next read of it folds to the same text.
+  const files = [...swapped, ...seeds].sort(byPath)
   const irString = storedIrText(input.ir, files)
 
   const baseMatches =
@@ -298,18 +312,33 @@ export function storedDocument(irText: string): ArtifactIR | null {
 }
 
 /**
+ * Whether the live project files are other than the copy the version holds:
+ * what a commit would write. A row that is no document holds no copy to differ from.
+ */
+export function filesChangedSince(
+  version: Pick<WorkflowVersion, 'ir'>,
+  files: readonly UpsertWorkflowFileData[],
+): boolean {
+  const ir = storedDocument(version.ir)
+  return ir !== null && !irUnchanged(version.ir, storedIrText(ir, files))
+}
+
+/**
  * Snapshots the live project files into the current version, under the same
  * overwrite-or-create rule as a save and with the same no-op when nothing
  * changed. No client precondition: the graph is whatever the latest version
  * holds. Code calls this once per batch of file writes so a files-only edit
- * is versioned too.
+ * is versioned too, and a deploy of the newest version calls it first, so the
+ * version that goes out holds the files that go out.
  */
 export async function commitProjectFiles(
   db: DatabaseAdapter,
   input: { workflowId: string; userId: string; legacyTriggerCode?: string | null },
+  /** What the caller already read for this commit (`readForSave`); a lost race reads again. */
+  first?: SaveReads,
 ): Promise<CommitResult> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const reads = await readForSave(db, input.workflowId)
+    const reads = (attempt === 0 && first) || (await readForSave(db, input.workflowId))
     if (!reads.latest) return { status: 404, error: 'No version to commit into' }
     const ir = storedDocument(reads.latest.ir)
     if (!ir) {

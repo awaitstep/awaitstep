@@ -56,8 +56,8 @@ export const BUILD: ProductPageCopy = {
           body: 'Hold until an event arrives, with its own path for the timeout.',
         },
         {
-          title: 'Branch, Parallel, Race',
-          body: 'Pick a path, run paths side by side, or take the first to finish.',
+          title: 'Branch and Parallel',
+          body: 'Pick a path, or run paths side by side.',
         },
         {
           title: 'Loop and Try / catch',

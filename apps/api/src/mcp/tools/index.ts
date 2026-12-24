@@ -1,5 +1,11 @@
 import { listPlaces, listWorkspaces, whoami } from './account.js'
-import { deployWorkflow, listDeployTargets, takeDownWorkflow } from './deploy.js'
+import {
+  deployWorkflow,
+  getDeployPreview,
+  listDeployTargets,
+  mapBinding,
+  takeDownWorkflow,
+} from './deploy.js'
 import { getNode, listNodes } from './nodes.js'
 import { getRun, getRunStep, getRunSteps, listRuns, runWorkflow } from './runs.js'
 import {
@@ -14,7 +20,14 @@ import {
   writeLibraryFile,
 } from './library.js'
 import { listSkills, readSkill, readSkillFile } from './skills.js'
-import { getDeployPreview, getTestRun, stopTest, testSchedules, testWorkflow } from './tests.js'
+import {
+  commitProjectFiles,
+  deleteProjectFile,
+  listProjectFiles,
+  readProjectFile,
+  writeProjectFile,
+} from './project-files.js'
+import { getTestRun, stopTest, testSchedules, testWorkflow } from './tests.js'
 import {
   deleteVariable,
   listVariables,
@@ -48,6 +61,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
   getWorkflowGraph,
   createWorkflow,
   saveWorkflow,
+  listProjectFiles,
+  readProjectFile,
+  writeProjectFile,
+  deleteProjectFile,
+  commitProjectFiles,
   checkWorkflow,
   testWorkflow,
   getTestRun,
@@ -69,6 +87,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   deleteLibraryItem,
   listDeployTargets,
   getDeployPreview,
+  mapBinding,
   deployWorkflow,
   runWorkflow,
   listRuns,

@@ -14,7 +14,12 @@ import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
 import { resolveDeployCalls } from './call-reach.js'
-import { storedDocument } from './version-save.js'
+import {
+  commitProjectFiles,
+  filesChangedSince,
+  readForSave,
+  storedDocument,
+} from './version-save.js'
 import { triggerSchedulesFromIr } from './schedule-config.js'
 import { resolveProvider } from './provider-resolver.js'
 import { signReportToken } from './run-report-token.js'
@@ -31,6 +36,13 @@ export interface DeployContext {
   ir: ArtifactIR
   versionId: string
   versionNumber: number
+  /**
+   * The version's stored text the bundle was built from. The deploy's record
+   * is made only while the version still holds it, so a save landing while
+   * the deploy was being prepared is never recorded as what went out. Left
+   * out by a deployer whose build does not come from the stored version.
+   */
+  versionText?: string
   connectionId: string
   connectionName: string
   resolvedDeploymentConfig: unknown
@@ -53,6 +65,11 @@ export interface DeployContext {
   reports: boolean
 }
 
+/** The 409 of a deploy whose version was saved again, locked or deleted while it was starting. */
+export const DEPLOY_OVERTAKEN = 'This workflow changed while the deploy was starting. Deploy again.'
+
+const VERSION_LOCKED = 'Version is locked — unlock it in the dashboard before deploying'
+
 export interface DeployPrepareError {
   error: string
   status: number
@@ -66,7 +83,20 @@ interface DeployPrepareInput {
   organizationId: string
   projectId: string
   connectionId: string
+  /**
+   * The version to deploy, as it was saved. With none, the newest goes out,
+   * and file changes made since it was saved are saved into a version first.
+   */
   versionId?: string
+  /** Who deploys: file changes saved on the way are saved as theirs. */
+  userId: string
+  /**
+   * Whether this deploy may save file changes into a version first. A caller
+   * that may deploy but not change the workflow passes false: the newest
+   * version then goes out as it was saved, and the deploy says so when files
+   * changed since. Default: it may.
+   */
+  saveFiles?: boolean
   nodeRegistry?: AppNodeRegistry
   appName?: string
   /** Settings for this deploy, laid over the ones saved for the account. */
@@ -84,17 +114,21 @@ export async function prepareDeploy(
 ): Promise<DeployContext | DeployPrepareError> {
   const { db, organizationId, projectId, connectionId, appName } = input
 
-  // Three reads that wait on nothing but the request, made together: the
+  // The reads that wait on nothing but the request, made together: the
   // account (its credentials, whether it is one of the project's — added or
   // owned, and still serving it, org filter in SQL — whether the version live
   // on it is locked, and the settings saved for it, in one statement); the
-  // columns a request's scope leaves unread; and the version to deploy, the
-  // one asked for or the workflow's current one.
-  const versionRef = input.versionId ?? input.workflow.currentVersionId
-  const [found, workflow, asked] = await Promise.all([
+  // columns a request's scope leaves unread; the version asked for; and what
+  // a deploy of the newest version needs to see whether files changed since
+  // it was saved — the newest version and the live files.
+  const { versionId } = input
+  const namesNewest = versionId !== undefined && versionId === input.workflow.currentVersionId
+  const [found, workflow, named, newest, liveFiles] = await Promise.all([
     db.getConnectionForDeploy(connectionId, organizationId, projectId, input.workflow.id),
     workflowRowOf(db, input.workflow),
-    versionRef ? db.getWorkflowVersion(input.workflow.id, versionRef) : null,
+    versionId ? db.getWorkflowVersion(input.workflow.id, versionId) : null,
+    versionId ? null : readForSave(db, input.workflow.id),
+    namesNewest ? db.listWorkflowFiles(input.workflow.id) : null,
   ])
   if (!workflow) return { error: 'Workflow not found', status: 404 }
   // Only new deploys are held to the project's list: takedown and run controls are not.
@@ -114,17 +148,63 @@ export async function prepareDeploy(
   }
   const connection = found.connection
 
-  // Version lock check: on the version that goes out, named or (none named)
-  // the workflow's current one. The row is handed to the prepare below rather
-  // than read twice — the lock and the IR are two questions about one row.
-  const version = asked ?? undefined
+  // What goes out is always the files a version holds, so the version a
+  // deployment names is the code that went live. A version asked for deploys
+  // as it was saved. With none asked for, the newest goes out, and file
+  // changes made since it was saved are saved first: over it while it never
+  // went out, else as the next version. Only once the account has passed.
+  const warnings: string[] = []
+  let version = named ?? undefined
+  if (newest?.latest) {
+    const { latest } = newest
+    // A locked newest version is refused before anything is saved.
+    if (latest.locked === 1) return { error: VERSION_LOCKED, status: 400 }
+    if (input.saveFiles === false) {
+      // Saving is not this caller's to do: the newest version goes out as it was saved.
+      version = latest
+      if (filesChangedSince(latest, newest.files)) {
+        warnings.push(
+          `v${latest.version} was deployed as it was saved. Files changed since are not in it: saving them into a version takes permission to change the workflow.`,
+        )
+      }
+    } else {
+      const saved = await commitProjectFiles(
+        db,
+        { workflowId: workflow.id, userId: input.userId, legacyTriggerCode: workflow.triggerCode },
+        newest,
+      )
+      // Saved again between this deploy's read and its write, twice over.
+      if (saved.status === 409) return { error: DEPLOY_OVERTAKEN, status: 409 }
+      // Its versions were deleted meanwhile: there is none to deploy.
+      if (saved.status === 404) return { error: saved.error, status: 404 }
+      // A row no file can be saved into deploys as it is, to the prepare's own answer.
+      version = 'version' in saved ? saved.version : latest
+      if (saved.status === 201) {
+        warnings.push(
+          `Files changed after v${latest.version} was saved. They were saved as v${saved.version.version}, the version deployed.`,
+        )
+      } else if (version.ir !== latest.ir) {
+        warnings.push(
+          `Files changed after v${latest.version} was saved. They were saved into it before it went out.`,
+        )
+      }
+    }
+  } else if (version && liveFiles && filesChangedSince(version, liveFiles)) {
+    warnings.push(
+      `v${version.version} was deployed as it was saved. Files changed since are not in it: deploy the latest to include them.`,
+    )
+  }
+
+  // Version lock check, on the version that goes out. The row is handed to
+  // the prepare below rather than read twice — the lock and the IR are two
+  // questions about one row.
   // Another workflow's version is not found (the read is held to this
   // workflow), before anything is said about its lock.
-  if (input.versionId && !version) {
+  if (versionId && !version) {
     return { error: 'Version not found', status: 404 }
   }
   if (version?.locked === 1) {
-    return { error: 'Version is locked — unlock it in the dashboard before deploying', status: 400 }
+    return { error: VERSION_LOCKED, status: 400 }
   }
 
   // The raw IR is the only place a v2 workflow's `trigger.cron` still lives;
@@ -181,12 +261,12 @@ export async function prepareDeploy(
       organizationId,
       projectId,
       nodeRegistry: input.nodeRegistry,
-      versionId: input.versionId,
-      // The row read above, the asked version or the current one, so the
-      // prepare reads it no second time. Null only when the id names no row,
-      // which the prepare answers with its own 404; passing it through would
-      // claim the row was never asked for.
+      versionId,
+      // The row read above, the asked version or the newest one, so the
+      // prepare reads it no second time. Absent only for a workflow with no
+      // version, which the prepare answers itself.
       ...(version && { version: version }),
+      ownFiles: true,
       provider: connection.provider,
       connectionId: connection.id,
       deploymentConfig: resolvedConfig.config,
@@ -270,6 +350,7 @@ export async function prepareDeploy(
     ir: prepared.ir,
     versionId: prepared.versionId,
     versionNumber: prepared.versionNumber,
+    ...(version && { versionText: version.ir }),
     connectionId,
     connectionName: connection.name,
     resolvedDeploymentConfig: resolvedConfig.config,
@@ -281,7 +362,7 @@ export async function prepareDeploy(
     }),
     connectionProvider: connection.provider,
     library: prepared.library,
-    warnings: reports ? reportWarnings(reports) : [],
+    warnings: [...warnings, ...(reports ? reportWarnings(reports) : [])],
     deploymentId,
     reports: reportKey !== undefined,
   }

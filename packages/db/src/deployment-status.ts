@@ -60,6 +60,14 @@ export interface StartDeploymentData {
    * its way, and the workflow's only one on that account once it is live.
    */
   reports?: boolean
+  /**
+   * The version's stored text the deploy was built from. When given, the row
+   * is written only while the version still holds it and is not locked: a
+   * version saved over, locked or deleted since answers `moved`, and nothing
+   * is recorded. Left out by a
+   * caller whose build does not come from the stored version.
+   */
+  builtFrom?: string
 }
 
 /** How a deploy ended, and what the provider named it. */
@@ -86,6 +94,8 @@ export interface SettleDeploymentData {
 export interface StartDeploymentResult {
   /** Set when this workflow already has a deploy running: that deploy's id. */
   busy: { deploymentId: string } | null
+  /** The version no longer holds what the deploy was built from (`builtFrom`), or was locked: nothing was recorded. */
+  moved?: true
 }
 
 /** The reason a deploy left running by a server that stopped is given. */

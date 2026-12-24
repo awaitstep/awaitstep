@@ -32,9 +32,15 @@ import {
 } from '../lib/stored-deploy-config.js'
 import { deployPreview } from '../lib/deploy-preview.js'
 import { triggerSchedulesFromIr } from '../lib/schedule-config.js'
-import { prepareDeploy, isDeployError, CONNECTION_NOT_SERVING } from '../lib/deploy-prepare.js'
+import {
+  prepareDeploy,
+  isDeployError,
+  CONNECTION_NOT_SERVING,
+  DEPLOY_OVERTAKEN,
+} from '../lib/deploy-prepare.js'
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { createDeployRecord, runDeploy } from '../lib/deploy-run.js'
+import { keyRefusal } from '../middleware/key-permissions.js'
 import { deployConnections } from '../lib/connection-fields.js'
 import { readCredentials } from '../lib/connection-token.js'
 import { createLogger } from '../lib/logger.js'
@@ -103,6 +109,16 @@ export const DEPLOY_CANCELLED = 'Deploy cancelled'
 export const DEPLOY_IN_FLIGHT =
   'This workflow is already deploying. Wait for it to finish, or cancel it on the Deployments tab.'
 
+/**
+ * Whether the caller may save the workflow's file changes into a version, as a
+ * deploy of the newest version does first. A workspace role that deploys also
+ * edits; a key or an agent app's grant holds the two apart, and one that may
+ * deploy but not write gets the newest version as it was saved.
+ */
+function maySaveFiles(c: Context<AppEnv>): boolean {
+  return keyRefusal(c, ['workflows', 'write']) === null
+}
+
 export const deploy = new Hono<AppEnv>()
 
 deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) => {
@@ -118,6 +134,8 @@ deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) =
     connectionId: body.connectionId,
     runReports: c.get('runReports'),
     versionId: body.versionId,
+    userId: c.get('userId'),
+    saveFiles: maySaveFiles(c),
     nodeRegistry: c.get('nodeRegistry'),
     appName: c.get('appName'),
     deploymentConfig: body.config,
@@ -136,6 +154,7 @@ deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) =
   if (started.busy) {
     return c.json({ error: DEPLOY_IN_FLIGHT, deploymentId: started.busy.deploymentId }, 409)
   }
+  if (started.moved) return c.json({ error: DEPLOY_OVERTAKEN }, 409)
 
   const { deploymentId: id, result } = await runDeploy(c, workflow, prepared)
   // A cancel (from another request, for this one) is an answer, not a fault.
@@ -158,6 +177,8 @@ deploy.post('/:workflowId/deploy-stream', zValidator('json', deploySchema), asyn
     connectionId: body.connectionId,
     runReports: c.get('runReports'),
     versionId: body.versionId,
+    userId: c.get('userId'),
+    saveFiles: maySaveFiles(c),
     nodeRegistry: c.get('nodeRegistry'),
     appName: c.get('appName'),
     deploymentConfig: body.config,
@@ -176,6 +197,7 @@ deploy.post('/:workflowId/deploy-stream', zValidator('json', deploySchema), asyn
   if (started.busy) {
     return c.json({ error: DEPLOY_IN_FLIGHT, deploymentId: started.busy.deploymentId }, 409)
   }
+  if (started.moved) return c.json({ error: DEPLOY_OVERTAKEN }, 409)
 
   // Leaving the page doesn't stop the deploy: only a cancel does. The stream
   // carries the deployment's id first, which is what a cancel is asked by.

@@ -1,0 +1,294 @@
+{
+  "id": "cal-com",
+  "name": "Cal.com",
+  "category": "Scheduling",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/cal-com/icon.svg",
+  "tags": ["cal.com", "scheduling", "bookings", "meetings", "calendar"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "request": {
+      "label": "Request",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "List Bookings",
+          "options": ["List Event Types", "List Bookings", "Cancel Booking"],
+          "description": "List the kinds of meeting you offer, list what is booked, or cancel a booking."
+        },
+        "bookingUid": {
+          "type": "string",
+          "label": "Booking",
+          "required": true,
+          "description": "The booking to cancel: its uid, from List Bookings.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Cancel Booking"]
+          }
+        },
+        "cancellationReason": {
+          "type": "textarea",
+          "label": "Reason",
+          "description": "Why it is cancelled. The attendee sees it.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Cancel Booking"]
+          }
+        },
+        "cancelSubsequentBookings": {
+          "type": "boolean",
+          "label": "Cancel the ones after it",
+          "default": false,
+          "description": "For a repeating booking: cancel this one and every one after it.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Cancel Booking"]
+          }
+        }
+      }
+    },
+    "filters": {
+      "label": "Filters",
+      "fields": {
+        "username": {
+          "type": "string",
+          "label": "Username",
+          "description": "Someone else's public event types. Empty lists your own.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Event Types"]
+          }
+        },
+        "eventSlug": {
+          "type": "string",
+          "label": "Event slug",
+          "description": "Only the event type with this slug. Needs Username.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Event Types"]
+          }
+        },
+        "status": {
+          "type": "select",
+          "label": "Status",
+          "default": "Any",
+          "options": ["Any", "upcoming", "recurring", "past", "cancelled", "unconfirmed"],
+          "description": "Which bookings to list.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "attendeeEmail": {
+          "type": "string",
+          "label": "Attendee email",
+          "placeholder": "ada@example.com",
+          "description": "Only bookings with this person.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "eventTypeId": {
+          "type": "number",
+          "label": "Event type",
+          "validation": {
+            "min": 1
+          },
+          "description": "Only bookings of this event type: its id, from List Event Types.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "afterStart": {
+          "type": "string",
+          "label": "Starts after",
+          "placeholder": "2026-01-31T00:00:00Z",
+          "description": "Only bookings starting after this time.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "beforeEnd": {
+          "type": "string",
+          "label": "Ends before",
+          "placeholder": "2026-02-07T00:00:00Z",
+          "description": "Only bookings ending before this time.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "sort": {
+          "type": "select",
+          "label": "Order",
+          "default": "Earliest first",
+          "options": ["Earliest first", "Latest first"],
+          "description": "Which bookings come first.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Results",
+          "default": 50,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "How many to return, up to 100.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "cursor": {
+          "type": "string",
+          "label": "Cursor",
+          "description": "For the next page: nextCursor from the step before.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "CALCOM_API_KEY",
+          "description": "A Cal.com API key (it starts cal_), from Settings > Developer > API keys."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "eventTypes": {
+      "type": "array",
+      "description": "The kinds of meeting offered (List Event Types)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "Its id",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "description": "Its name"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The end of its booking link"
+          },
+          "lengthInMinutes": {
+            "type": "number",
+            "description": "Minutes",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "description": "Its description"
+          },
+          "bookingUrl": {
+            "type": "string",
+            "description": "The link people book it with"
+          }
+        }
+      }
+    },
+    "bookings": {
+      "type": "array",
+      "description": "The bookings found (List Bookings)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "Its id",
+            "nullable": true
+          },
+          "uid": {
+            "type": "string",
+            "description": "Its uid, for Cancel Booking"
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title"
+          },
+          "status": {
+            "type": "string",
+            "description": "accepted, pending, cancelled, rejected or awaiting_host"
+          },
+          "start": {
+            "type": "string",
+            "description": "When it starts"
+          },
+          "end": {
+            "type": "string",
+            "description": "When it ends"
+          },
+          "eventTypeId": {
+            "type": "number",
+            "description": "The id of its event type",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "description": "Where it happens"
+          },
+          "attendees": {
+            "type": "array",
+            "description": "Who is coming",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Name"
+                },
+                "email": {
+                  "type": "string",
+                  "description": "Email"
+                },
+                "timeZone": {
+                  "type": "string",
+                  "description": "Time zone"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "count": {
+      "type": "number",
+      "description": "How many came back"
+    },
+    "nextCursor": {
+      "type": "string",
+      "description": "The cursor for the next page, when there is one",
+      "nullable": true
+    },
+    "uid": {
+      "type": "string",
+      "description": "The booking that was cancelled (Cancel Booking)"
+    },
+    "status": {
+      "type": "string",
+      "description": "The cancelled booking's status (Cancel Booking)"
+    }
+  },
+  "providers": ["cloudflare"]
+}

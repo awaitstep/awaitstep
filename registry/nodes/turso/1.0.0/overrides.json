@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "description": "Run a SQL statement on a Turso (libSQL) database and get its rows",
+  "docsUrl": "https://docs.turso.tech/sdk/http/reference",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

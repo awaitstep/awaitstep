@@ -13,7 +13,7 @@ The workflow generator wraps a step or custom node in `flow.step(...)` unless th
 
 ### Built-in Nodes
 
-Built-in nodes are bundled with AwaitStep. They cannot be removed or overridden. There are 13 of them:
+Built-in nodes are bundled with AwaitStep. They cannot be removed or overridden. There are 12 of them:
 
 | Node             | Category     | Description                                |
 | ---------------- | ------------ | ------------------------------------------ |

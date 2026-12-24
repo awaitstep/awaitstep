@@ -264,21 +264,3 @@ export const testSchedules = defineTool({
     )
   },
 })
-
-export const getDeployPreview = defineTool({
-  name: 'get_deploy_preview',
-  description:
-    'What deploying the saved version to this account would set, cron schedules included (from the Trigger node), and the account’s deploy settings. The Trigger node’s own schedules are in get_workflow_graph.',
-  input: {
-    id: workflowId,
-    ...placeInput,
-    connectionId: idInput('Account, from list_deploy_targets'),
-  },
-  effect: 'read',
-  async run(args, { callApi }) {
-    const ids = { id: args.id, connectionId: args.connectionId }
-    return apiResult(
-      await callApi(apiPath('/api/workflows/:id/deploy-config/:connectionId', ids, args)),
-    )
-  },
-})

@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "description": "Store embeddings in a Qdrant collection and find the nearest by meaning",
+  "docsUrl": "https://api.qdrant.tech/api-reference/search/query-points",
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

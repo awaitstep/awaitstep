@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "description": "Search the web or read pages with Tavily, and get clean text for a model",
+  "docsUrl": "https://docs.tavily.com/documentation/api-reference/endpoint/search",
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "60 seconds"
+  }
+}

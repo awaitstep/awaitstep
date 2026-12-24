@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "description": "Search the web by meaning or read pages with Exa, and get clean text for a model",
+  "docsUrl": "https://docs.exa.ai/reference/search",
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "60 seconds"
+  }
+}

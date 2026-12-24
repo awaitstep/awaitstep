@@ -110,6 +110,11 @@ Tools, and the route each one calls as the app's approval:
 | `get_workflow_graph`      | `GET /workflows/:id/graph`                                                                                                                                                                                        | read only        |
 | `create_workflow`         | `POST /workflows`                                                                                                                                                                                                 | writes           |
 | `save_workflow`           | `POST /workflows/:workflowId/versions`                                                                                                                                                                            | writes, replaces |
+| `list_project_files`      | `GET /workflows/:workflowId/project` (the files with their hashes, and the rules for writing one)                                                                                                                 | read only        |
+| `read_project_file`       | `GET /workflows/:workflowId/files/*`                                                                                                                                                                              | read only        |
+| `write_project_file`      | `PUT /workflows/:workflowId/files/*` with `If-Match` of the hash read (or `If-None-Match: *` for a new file)                                                                                                      | writes, replaces |
+| `delete_project_file`     | `DELETE /workflows/:workflowId/files/*` with `If-Match`                                                                                                                                                           | writes, replaces |
+| `commit_project_files`    | `POST /workflows/:workflowId/versions/commit`                                                                                                                                                                     | writes, replaces |
 | `check_workflow`          | `POST /workflows/:workflowId/source/check`                                                                                                                                                                        | read only        |
 | `test_workflow`           | `POST /workflows/:workflowId/test-sessions`, `POST /test-sessions/:sessionId/trigger`, then `GET /test-sessions/:sessionId/instances/:instanceId` until the run settles (at most 60 s)                            | acts outside     |
 | `get_test_run`            | `GET /test-sessions/:sessionId/instances/:instanceId`                                                                                                                                                             | read only        |
@@ -130,7 +135,8 @@ Tools, and the route each one calls as the app's approval:
 | `delete_library_file`     | `DELETE /library/items/:id/files/*` with `If-Match`                                                                                                                                                               | writes, replaces |
 | `delete_library_item`     | `DELETE /library/items/:id`                                                                                                                                                                                       | writes, replaces |
 | `list_deploy_targets`     | `GET /workflows/:workflowId/deploy-connections`                                                                                                                                                                   | read only        |
-| `get_deploy_preview`      | `GET /workflows/:workflowId/deploy-config/:connectionId`                                                                                                                                                          | read only        |
+| `get_deploy_preview`      | `GET /workflows/:workflowId/deploy-config/:connectionId` (without `uiSchema`, the settings form's layout)                                                                                                         | read only        |
+| `map_binding`             | `PUT /workflows/:workflowId/deploy-config/:connectionId` with one binding's mapping, `{ "config": { "bindings": { "<NAME>": { "kind", "resourceId" or "resourceName" } } } }`; no other deploy setting            | writes, replaces |
 | `deploy_workflow`         | `POST /workflows/:workflowId/deploy`                                                                                                                                                                              | acts outside     |
 | `run_workflow`            | `POST /run/:workflowId`                                                                                                                                                                                           | acts outside     |
 | `list_runs`               | `GET /workflows/:workflowId/runs`                                                                                                                                                                                 | read only        |
@@ -143,7 +149,15 @@ Tools, and the route each one calls as the app's approval:
 "Read only" tools carry `readOnlyHint`; "acts outside" ones `destructiveHint`
 and `openWorldHint`, and "replaces" ones `destructiveHint`, so apps ask before
 each call. An id of `.` or `..` is refused before any call. No tool shows a
-secret variable's value: the API masks it in every answer. No tool locks or
+secret variable's value: the API masks it in every answer. A project file is
+changed or deleted only against the hash it was read with, and written without
+one only where no file is there yet; never with `If-Match: *`. The change needs
+no save: the next check and test of the workflow's newest version use it, and
+`commit_project_files` (or a save) is what puts it in that version, for history
+and a rollback. `deploy_workflow` with no `versionId` does the same first, so a
+deployed version holds the files that went out; with a `versionId` it deploys
+that version as it was saved. No tool changes a deploy setting other than a binding's
+mapping. No tool locks or
 unlocks a version, and an agent app's `{ "locked": false }` answers `403`: only
 a person unlocks one.
 
@@ -1374,7 +1388,7 @@ The same rule applies to an IR that is already stored: reading its source (`GET 
 | `baseGraphHash`  | no       | The `graphHash` the client loaded (`GET /full`, `GET /project`, or the previous save's answer). See below.                                               |
 | `replaceEntries` | no       | When this save adds a Trigger node, also replace these changed entry files (`handlers/fetch.ts`, `handlers/scheduled.ts`) that don't call it. See below. |
 
-The current version is saved over in place while it has never gone out on any account (`200`); once it has — live there now or since taken down — a changed IR becomes the next version (`201`). An unchanged IR answers `200` with the current version and writes nothing. The response is the version row plus `graphHash`, the precondition for the next save.
+The current version is saved over in place while it has never gone out on any account (`200`); once it has — live there now, since taken down, or on its way out in a deploy still running — a changed IR becomes the next version (`201`). An unchanged IR answers `200` with the current version and writes nothing. The response is the version row plus `graphHash`, the precondition for the next save.
 
 With `baseGraphHash`, the save only goes through while the latest version's `graphHash` is the one sent; otherwise it answers `409` with `{ error, currentVersionId, currentGraphHash }` and writes nothing (`currentVersionId` and `currentGraphHash` are `null` while the workflow has no version). The check and the write are one statement, so two clients saving from the same base get one `2xx` and one `409`. An unchanged IR is accepted whatever the base, so a save retried after a lost response does not conflict with its own result. Without `baseGraphHash` the last writer wins, as before.
 
@@ -1417,7 +1431,7 @@ Adding a Trigger node swaps entry files that still hold the stock text and keeps
 
 ### `POST /workflows/:workflowId/versions/commit`
 
-Snapshot the live project files into the current version, under the same rule as a save: in place while the version never went out on any account (`200`), as the next version once it has (`201`), and a no-op `200` when the version already holds them. The graph is left as it is, so `graphHash` does not move. No body, no precondition. A workflow with no version answers `404` (`No version to commit into`).
+Snapshot the live project files into the current version, under the same rule as a save: in place while the version never went out on any account (`200`), as the next version once it has or while a deploy of it is running (`201`), and a no-op `200` when the version already holds them. A deploy with no `versionId` does this first. The graph is left as it is, so `graphHash` does not move. No body, no precondition. A workflow with no version answers `404` (`No version to commit into`).
 
 **Permission:** `workflows:write`
 
@@ -1466,7 +1480,7 @@ A revert is judged as a save of that IR: a version whose document is of the othe
 
 ### `DELETE /workflows/:workflowId/versions/:versionId`
 
-Delete a version. Cannot delete the active version, a version live on any account (that account's newest successful deploy), a locked version, or any of the 3 newest versions (kept so a bad deploy can be rolled back). Deployments and runs keep the deleted version's number (`version` / `versionNumber`); their `versionId` becomes `null`.
+Delete a version. Cannot delete the active version, a version live on any account (that account's newest successful deploy) or being deployed right now, a locked version, or any of the 3 newest versions (kept so a bad deploy can be rolled back). Deployments and runs keep the deleted version's number (`version` / `versionNumber`); their `versionId` becomes `null`.
 
 **Permission:** `workflows:delete`
 
@@ -2531,6 +2545,21 @@ Deploy a workflow version to a connection. Validates environment variables and c
   "saveConfig": false
 }
 ```
+
+What goes out is always the files a version holds, so the version a deployment
+names is the code that went live. With no `versionId` the newest version goes
+out, and project file changes made since it was saved are saved first, as
+[`POST …/versions/commit`](#post-workflowsworkflowidversionscommit) would: over
+it while it never went out, else as the next version, which is the one deployed
+(`warnings` says so). They stay saved when the deploy is then refused or fails,
+and `warnings` says so. Saving them takes `workflows:write` as well: a key or
+an agent app's grant with `workflows:deploy` alone gets the newest version as it
+was saved, like a `versionId`. With a `versionId` that version goes out as it
+was saved, entry files included; when it is the newest and files changed since,
+`warnings` says they are not in it. A version saved again, locked or deleted
+while the deploy was starting answers `409`
+(`This workflow changed while the deploy was starting. Deploy again.`)
+and nothing is deployed or recorded.
 
 The deploy uses the settings stored for the workflow on that connection (see
 [`GET …/deploy-config/:connectionId`](#get-workflowsworkflowiddeploy-configconnectionid)).

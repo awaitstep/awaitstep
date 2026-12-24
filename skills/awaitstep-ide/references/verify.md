@@ -76,8 +76,10 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/deploy$SCOPE" -H "$AUTH" \
   -H 'Content-Type: application/json' -d '{"connectionId":"<id>"}'
 ```
 
-A deploy reads the live project files, so a commit is not required for it — but
-the version is what history and rollback carry. Report `success` and the
+A deploy ships the files its version holds. With no `versionId` it commits the
+live files first (as the next version when the newest already went out, which
+its `warnings` say); with a `versionId` it deploys that version as saved, and
+file changes made since stay out. Report `success` and the
 deployment name, or the error; never infer a deploy.
 
 ## What to report
