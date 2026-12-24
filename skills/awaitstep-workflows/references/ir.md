@@ -283,7 +283,10 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
   export of `#awaitstep/trigger` (and `handlers/scheduled.ts` calling
   `runTrigger` while there are schedules): add a token or signature check there.
 - `schedules` replace the deploy configuration's `cronTriggers` on every
-  deploy. Each schedule's `params` must pass the inputs.
+  deploy. Each schedule's `params` must pass the inputs. The same cron in the
+  same timezone can't be listed twice, whatever its `params`: to start several
+  runs from one schedule, see "One schedule, a run per item" in
+  `references/operate.md`.
 - The generated `awaitstep/trigger.ts` (read-only) exports `type Inputs`,
   `readInputs(request)`, `runTrigger(env, params)`, `runInputs(params)` and the
   default handler. Import `type Inputs` to type `event.payload` in a step: a

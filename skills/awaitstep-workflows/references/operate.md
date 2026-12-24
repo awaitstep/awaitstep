@@ -43,6 +43,51 @@ Set `trigger.schedules` and save a version like any other change:
 - To watch a schedule fire before a deploy, start the test session's schedules
   (`verify.md`). A test trigger does not start a workflow whose HTTP entry is off.
 
+### One schedule, a run per item
+
+One run per shop, customer or saved search needs one schedule, not one each.
+Two entries with the same cron and timezone are refused on save ("is listed
+twice"). `handlers/scheduled.ts` picks the items and starts a run for each:
+
+```ts
+import { runTrigger } from '#awaitstep/trigger'
+import type { ScheduledContext } from '#awaitstep/runtime'
+import type { Env } from '#awaitstep/env'
+import { shops } from '#modules/shops'
+
+export default async function ({ env, scheduledTime }: ScheduledContext<Env>): Promise<unknown> {
+  const hour = new Date(scheduledTime).getUTCHours()
+  const due = shops.filter((shop) => shop.hourUtc === hour)
+  const results = await Promise.allSettled(due.map((shop) => runTrigger(env, { shopId: shop.id })))
+  const failed = results.filter((result) => result.status === 'rejected')
+  if (failed.length > 0) {
+    throw new Error(`${failed.length} of ${due.length} runs did not start: ${failed[0].reason}`)
+  }
+  return results.map((result) => (result.status === 'fulfilled' ? result.value : null))
+}
+```
+
+- **Keep the inputs declared.** Declare what one run needs (`shopId`) in
+  `trigger.inputs`. `runTrigger` checks each item against them before it starts
+  the run, and `Inputs` types the steps.
+- **The schedule still needs `params` that pass them**, or save refuses it.
+  Give one valid item, such as `{ "shopId": "example" }`. This handler never
+  reads its `params`, so no run gets them; tell the user they are a placeholder.
+  `"inputs": []` also saves, but then nothing checks what a run is given.
+- **Keep to one schedule with this handler.** It runs for every schedule, so a
+  second one due in the same minute starts each item again. With more than one,
+  check `cron` first.
+- `allSettled` starts the rest when one item is refused. The throw at the end
+  puts the failure in the Worker's logs.
+- Each run is recorded like any other, with its own retries. A plain
+  `env.WORKFLOW.createBatch([{ params }, …])` is recorded too, but it skips
+  the check before the start (the run fails in `Check inputs` instead) and
+  the deploy's retention settings.
+- Cloudflare limits how fast one workflow starts runs (100 a second at the time
+  of writing). For a longer list, start them in groups.
+- This is for a workflow. In a Function, `runTrigger` runs the whole graph
+  inside the tick, once per item.
+
 ## Runs
 
 ```bash

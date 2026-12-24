@@ -172,6 +172,7 @@ repeat the steps before it. Read `references/function-or-workflow.md` before cre
 | To work on the graph the way the canvas does (layout, edges, arms)         | `awaitstep-canvas`       |
 | Files, handlers, `package.json`, `#app` imports, Code/IDE mode             | `awaitstep-ide`          |
 | To convert an n8n workflow export                                          | `awaitstep-n8n`          |
+| To move an existing Cloudflare Workflow here                               | `awaitstep-workflows`    |
 
 The word **script** is overloaded. Ask which one the user means when the request
 does not make it clear:
