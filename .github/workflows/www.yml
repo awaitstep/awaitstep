@@ -3,7 +3,8 @@ name: Deploy WWW
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # main is the live site. dev is a preview at https://dev.awaitstep-www.pages.dev.
+    branches: [main, dev]
     # The site is built from more than apps/www: its pages read the node registry (integrations
     # and icons), the dashboard's release notes (changelog), the workflow templates (use cases),
     # the IR's built-in nodes and the shared theme. A change to any of them redeploys it. The
@@ -28,7 +29,7 @@ permissions:
   contents: read
 
 # A newer deploy replaces one still running. The group is per branch, so a run started by hand
-# from another branch, which is refused below, cannot cancel main's deploy on its way in.
+# from another branch cannot cancel main's deploy on its way in.
 concurrency:
   group: www-deploy-${{ github.ref }}
   cancel-in-progress: true
@@ -39,19 +40,20 @@ jobs:
     if: github.repository == 'awaitstep/awaitstep'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The owner limits this environment to main (Settings → Environments → production →
-    # Deployment branches) and keeps the Cloudflare token as a secret of the environment, not of
-    # the repository: a repository secret can be read by a workflow on any branch, whatever this
-    # file says. The step below only stops a run started from the wrong branch by mistake.
-    environment: production
+    # `production` is for main and `preview` for dev. The owner limits each to its branch
+    # (Settings → Environments → Deployment branches) and gives each its own Cloudflare token as a
+    # secret of the environment, not of the repository: a repository secret can be read by a
+    # workflow on any branch, whatever this file says. The preview token is limited to Pages, which
+    # still covers the live sites: Cloudflare has no preview-only permission. The step below only
+    # stops a run started from the wrong branch by mistake.
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
     steps:
       # A run started by hand can name any branch. Stops here, before any step that holds the
-      # Cloudflare token; the `production` environment refuses other branches too, once its rule
-      # is set.
-      - name: Refuse to deploy from a branch other than main
-        if: github.ref != 'refs/heads/main'
+      # Cloudflare token; the environments refuse other branches too, once their rules are set.
+      - name: Refuse to deploy from a branch other than main or dev
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev'
         run: |
-          echo "::error::The website deploys from main only; this run is on $GITHUB_REF_NAME."
+          echo "::error::The website deploys from main and dev only; this run is on $GITHUB_REF_NAME."
           exit 1
 
       # Actions are pinned to commits (the tag they were at in the comment): a moved tag cannot
@@ -81,6 +83,8 @@ jobs:
       - run: pnpm exec turbo run build --filter=@awaitstep/www...
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # A preview names its own address, which keeps it out of search results; empty is the live one.
+          WWW_SITE_URL: ${{ github.ref != 'refs/heads/main' && 'https://dev.awaitstep-www.pages.dev' || '' }}
 
       # The only step with the Cloudflare token in its environment: the install and build above
       # run third-party package code, and the token can change the whole account. They still
@@ -93,4 +97,5 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler pages deploy dist --project-name=awaitstep-www
+        # Pages updates the live site for its production branch, main, and makes a preview of any other.
+        run: pnpm exec wrangler pages deploy dist --project-name=awaitstep-www --branch="$GITHUB_REF_NAME"
