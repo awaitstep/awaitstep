@@ -16,7 +16,7 @@ The canvas (XYFlow) stores spatial data: positions, selection state, UI metadata
 ```typescript
 interface WorkflowIR {
   kind?: 'workflow' // Optional: defaults to 'workflow' if absent
-  irVersion?: 3 // Absent on older documents; set when they are migrated
+  irVersion?: 4 // Absent on older documents; set when they are migrated
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
@@ -166,7 +166,7 @@ Expressions are not checked by `validateIR`. They are checked when the workflow 
 
 ```json
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Welcome Email",
     "version": 1,

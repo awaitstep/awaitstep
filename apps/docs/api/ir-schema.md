@@ -6,7 +6,7 @@ title: Workflow IR Schema
 
 The Intermediate Representation (IR) is the JSON format that describes a workflow. It is the source of truth: AwaitStep stores the IR, validates it, and generates the executable TypeScript from it on demand. Generated code is never stored. This page is the type reference. For how the IR fits the rest of the product, see [Workflow IR](/concepts/workflow-ir).
 
-The current document version is **IR v3**. The types live in `@awaitstep/ir`.
+The current document version is **IR v4**. The types live in `@awaitstep/ir`.
 
 ## Top-level shape
 
@@ -15,7 +15,7 @@ type ArtifactIR = WorkflowIR | ScriptIR
 
 interface WorkflowIR {
   kind?: 'workflow' // Optional: absent means a workflow
-  irVersion?: 3 // Absent on older documents
+  irVersion?: 4 // Absent on older documents
   metadata: WorkflowMetadata
   nodes: WorkflowNode[] // At least one
   edges: Edge[]
@@ -26,7 +26,7 @@ interface WorkflowIR {
 
 interface ScriptIR {
   kind: 'script' // Required. A function: the kind is its HTTP entry
-  irVersion?: 3
+  irVersion?: 4
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
@@ -38,7 +38,7 @@ interface ScriptIR {
 
 The `kind` field decides what is generated. A workflow produces a `defineWorkflow` module. A function (`kind: "script"`) produces a `runGraph` module. The provider adds the deploy bootstrap: on Cloudflare, a `WorkflowEntrypoint` class or a fetch handler.
 
-A document without `irVersion` is an older one. `migrateArtifact` upgrades it when it is loaded, and `loadArtifact` migrates and then checks the schema. Stored rows are not rewritten in place.
+A document without `irVersion` is an older one. `migrateArtifact` upgrades it when it is loaded, and `loadArtifact` migrates and then checks the schema. Stored rows are not rewritten in place. Send `irVersion: 4` with a document you write, and keep the `irVersion` of one you read: in an older one, a `${…}` typed in a text setting ran as code, and is converted to <code v-pre>{{…}}</code>.
 
 ## Metadata
 
@@ -217,7 +217,7 @@ A workflow with two nodes. The first is a step that reads the request payload. T
 
 ```json
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Order Notification",
     "description": "Send an email when an order is placed",

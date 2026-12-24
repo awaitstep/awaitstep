@@ -130,11 +130,6 @@ export class FieldExpression {
 
 // A carriage return is escaped too: written as it is, a template string reads it as a line feed.
 const TEMPLATE_TEXT_ESCAPES = /[\\`\r]|\$\{/g
-// A built-in HTTP value may hold the user's own closed `${…}` around its
-// `{{…}}` spans, which the HTTP generator has always written as code: that
-// stays live (with `\` and a backtick escaped, as that generator does). An
-// unclosed `${` would break the template, so it stays text.
-const RAW_TEMPLATE_TEXT_ESCAPES = /\$\{[^{}]*\}|[\\`\r]|\$\{/g
 
 /** A field's string with `{{…}}` spans as code: the value for one whole span, else a template string. */
 export function compileFieldExpressions(
@@ -146,32 +141,28 @@ export function compileFieldExpressions(
   if (spans.length === 1 && value.trim() === spans[0]!.raw) {
     return new FieldExpression(compileExpression(spans[0]!.ast, refFor))
   }
-  return templateString(value, spans, refFor, TEMPLATE_TEXT_ESCAPES)
+  return templateString(value, spans, refFor)
 }
 
 /**
  * A built-in field the runtime receives as text (an HTTP URL, header or query
  * value): every `{{…}}` span becomes `${…}` in a template string, so a whole
- * value is still a string. The compiled expression is written as is; only the
- * text around it is escaped. `rawInterpolation` keeps a `${…}` the user wrote
- * in that text live (the HTTP node documents it); otherwise it stays text.
+ * value is still a string. The compiled expression is written as is; the text
+ * around it is escaped, a typed `${…}` included.
  */
 export function compileInterpolatedField(
   value: string,
   refFor: ExpressionNameResolver,
-  { rawInterpolation }: { rawInterpolation: boolean },
 ): string | FieldExpression {
   const spans = scanExpressions(value)
   if (spans.length === 0) return value
-  const escapes = rawInterpolation ? RAW_TEMPLATE_TEXT_ESCAPES : TEMPLATE_TEXT_ESCAPES
-  return templateString(value, spans, refFor, escapes)
+  return templateString(value, spans, refFor)
 }
 
 function templateString(
   value: string,
   spans: ReturnType<typeof scanExpressions>,
   refFor: ExpressionNameResolver,
-  escapes: RegExp,
 ): FieldExpression {
   const parts: (string | ExpressionSpan)[] = []
   let cursor = 0
@@ -180,20 +171,16 @@ function templateString(
     cursor = span.end
   }
   parts.push(value.slice(cursor))
-  return new FieldExpression(compileTextParts(parts, refFor, escapes))
+  return new FieldExpression(compileTextParts(parts, refFor))
 }
 
 /** Text and the expressions in it, as a template string. */
 export function compileTextParts(
   parts: readonly (string | ExpressionSpan)[],
   refFor: ExpressionNameResolver,
-  escapes: RegExp = TEMPLATE_TEXT_ESCAPES,
 ): string {
   const text = (part: string): string =>
-    part.replace(escapes, (m) => {
-      if (m === '\r') return '\\r'
-      return m.length > 2 && m.startsWith('${') ? m.replace(/[\\`]/g, (c) => `\\${c}`) : `\\${m}`
-    })
+    part.replace(TEMPLATE_TEXT_ESCAPES, (m) => (m === '\r' ? '\\r' : `\\${m}`))
   const body = parts.map((part) =>
     typeof part === 'string' ? text(part) : `\${${compileExpression(part.ast, refFor)}}`,
   )
@@ -206,9 +193,6 @@ export function toJsLiteral(value: unknown): string {
   if (typeof value === 'string') {
     const envMatch = value.match(ENV_REF_BRACED) ?? value.match(ENV_REF_BARE)
     if (envMatch) return `env.${envMatch[1]}`
-    if (/\$\{.*?\}/.test(value)) {
-      return '`' + value.replace(/\\/g, '\\\\').replace(/`/g, '\\`') + '`'
-    }
     return JSON.stringify(value)
   }
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)

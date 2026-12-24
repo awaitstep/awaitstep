@@ -32,7 +32,12 @@ match this grammar is an error (see [Validation](#validation)). To keep braces
 as text — a template for a service further on — put a space after them:
 <code v-pre>{{ name }}</code> stays as it is. In code and JSON fields, and in a
 step's code, braces are the language's own: only a well-formed expression
-there is read, and everything else is left as it is.
+there is read, and other braces are left as they are (code kept from an older workflow is the one
+exception, below).
+
+Only <code v-pre>{{ }}</code> inserts a value. A `${price}` typed in a setting is sent as those characters, and saving says so in case you meant a value. Code goes in a step: work the value out there, and insert that step's result.
+
+Until workflow format 4, a `${…}` in an HTTP node's URL, headers and query values, or in a marketplace or custom node's settings, ran as code. A workflow saved before that is converted when it is next opened, saved or deployed: `${env.REGION}` becomes <code v-pre>{{env.REGION}}</code>. Code such as `${btoa(env.KEY)}` becomes <code v-pre>{{${btoa(env.KEY)}}}</code>, which is marked as a problem: move it to a step before the workflow can be saved in the editor or deployed.
 
 ## Where expressions can be used
 
@@ -139,6 +144,7 @@ Code and before a deploy:
 | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
 | <code v-pre>“{{}}” isn’t a valid expression…</code>               | Empty, or not in the grammar above                                   |
 | <code v-pre>“{{x.y” is never closed with }}.</code>               | <code v-pre>{{</code> with no <code v-pre>}}</code> of its own       |
+| <code v-pre>“${btoa(env.KEY)}” is code…</code>                    | A text setting takes a value, not code. Work it out in a step        |
 | `… is too long for an expression (256 characters at most).`       | The text between the braces is too long to read                      |
 | `There’s no step called “x” in this workflow.`                    | No node has that id or name                                          |
 | `“x” runs after this node…`                                       | The node runs later, so its value isn't there yet                    |

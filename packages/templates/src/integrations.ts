@@ -121,13 +121,13 @@ const outboundWebhook: WorkflowTemplate = {
         'deliver',
         [300, 120],
         {
-          url: '${sign_payload.url}',
+          url: '{{sign_payload.url}}',
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'webhook-id': '${sign_payload.id}',
-            'webhook-timestamp': '${sign_payload.timestamp}',
-            'webhook-signature': 'v1,${sign_payload.signature}',
+            'webhook-id': '{{sign_payload.id}}',
+            'webhook-timestamp': '{{sign_payload.timestamp}}',
+            'webhook-signature': 'v1,{{sign_payload.signature}}',
           },
           body: '{{sign_payload.body}}',
         },

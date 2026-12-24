@@ -87,7 +87,7 @@ describe('generateHttp', () => {
     expect(code).not.toContain('queryParams:')
   })
 
-  it('keeps expressions in URLs, header values and query values', () => {
+  it('writes a typed ${…} in URLs, header values and query values as text', () => {
     const code = generate(
       makeNode({
         data: {
@@ -98,10 +98,9 @@ describe('generateHttp', () => {
         },
       }),
     )
-    expect(code).toContain('url: `https://api.example.com/users/${state.userId}`')
-    expect(code).toContain('"Authorization": `Bearer ${env.API_KEY}`')
-    expect(code).toContain('"cursor": `${state.nextCursor}`')
-    expect(code).not.toContain('"https://api.example.com/users/${state.userId}"')
+    expect(code).toContain('url: "https://api.example.com/users/${state.userId}"')
+    expect(code).toContain('"Authorization": "Bearer ${env.API_KEY}"')
+    expect(code).toContain('"cursor": "${state.nextCursor}"')
   })
 
   it('sends an object or array literal as a value for the runtime to encode', () => {

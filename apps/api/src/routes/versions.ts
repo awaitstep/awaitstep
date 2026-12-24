@@ -34,7 +34,8 @@ import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { isSession } from '../middleware/auth.js'
 import { createLogger } from '../lib/logger.js'
-import { callWarnings, type UnreachableCall } from '../lib/call-reach.js'
+import { callWarnings } from '../lib/call-reach.js'
+import { typedDollarWarnings, type SaveWarning } from '../lib/typed-dollar-warnings.js'
 import {
   VERSION_CHANGED,
   commitProjectFiles,
@@ -108,7 +109,7 @@ const NOTHING_STORED: Pick<ArtifactIR, 'runtime'> = {}
 function saveResponse(
   c: Context<AppEnv>,
   result: VersionSaveResult,
-  warnings: readonly UnreachableCall[] = [],
+  warnings: readonly SaveWarning[] = [],
   triggerNotices: readonly TriggerSaveNotice[] = [],
 ) {
   if (result.status === 409) {
@@ -340,7 +341,8 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
       return []
     }),
   ])
-  return saveResponse(c, result, unreachable, triggerNotices)
+  const warnings = [...unreachable, ...typedDollarWarnings(ir)]
+  return saveResponse(c, result, warnings, triggerNotices)
 })
 
 /**
@@ -479,6 +481,7 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
       ? callWarnings(db, workflowId, c.get('organizationId'), revertedDoc)
       : Promise.resolve([]),
   ])
+  const warnings = [...unreachable, ...(revertedDoc ? typedDollarWarnings(revertedDoc) : [])]
   // A new row is always written, or the unit failed whole.
   const newVersion = saved.version!
   const audited = workflowAudit(c, workflowId)
@@ -492,7 +495,7 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
     {
       ...newVersion,
       graphHash: graphHash(newVersion.ir),
-      ...(unreachable.length > 0 && { warnings: unreachable }),
+      ...(warnings.length > 0 && { warnings }),
     },
     201,
   )

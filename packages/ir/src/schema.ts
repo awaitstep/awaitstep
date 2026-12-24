@@ -275,7 +275,7 @@ export const workflowTriggerSchema = z.object({
 export const workflowIRSchema = z.object({
   kind: z.literal('workflow').optional(),
   // Absent on v1 documents — see migrate.ts.
-  irVersion: z.literal(3).optional(),
+  irVersion: z.literal(4).optional(),
   metadata: workflowMetadataSchema,
   nodes: z.array(workflowNodeSchema).min(1),
   edges: z.array(edgeSchema),

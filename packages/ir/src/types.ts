@@ -389,7 +389,7 @@ export interface WorkflowTrigger {
  * `migrateArtifact` (migrate.ts) lazily upgrades them at load time — stored
  * rows are never rewritten in place.
  */
-export const IR_VERSION = 3 as const
+export const IR_VERSION = 4 as const
 
 export interface WorkflowIR {
   /**

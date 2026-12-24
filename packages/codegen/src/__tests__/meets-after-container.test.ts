@@ -25,7 +25,7 @@ const branch = (id: string, arms: [label: string, condition: string][]) =>
 function workflow(nodes: WorkflowNode[], edges: [string, string, string?][]): WorkflowIR {
   return {
     kind: 'workflow',
-    irVersion: 3,
+    irVersion: 4,
     metadata: { name: 'w', version: 1, createdAt: 't', updatedAt: 't' },
     nodes,
     edges: edges.map(([source, target, label]) => ({

@@ -46,7 +46,7 @@ describe('buildIRFromState — runtime block', () => {
   it('omits runtime entirely when the workflow has none', () => {
     const ir = buildIRFromState(baseState as never)
     expect('runtime' in ir).toBe(false)
-    expect(ir.irVersion).toBe(3)
+    expect(ir.irVersion).toBe(4)
   })
 
   it('emits a runtime block with env declarations (never values) and bindings', () => {

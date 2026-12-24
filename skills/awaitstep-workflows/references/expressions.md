@@ -28,6 +28,12 @@ canvas resolves it at code-generation time.
 
 To keep literal braces in text, put a space after them: `{{ name }}` is text.
 
+`${…}` in a settings field is text and is sent as typed; a save says so under
+`warnings`. Never write code there, in either form. Compute the value in a step
+and insert the step's result. In an older workflow you may meet
+`{{${btoa(env.KEY)}}}`: code a field once ran. It is refused until it is moved to
+a step the same way.
+
 ## Where it works
 
 | Field type      | Expressions                                                  |

@@ -21,7 +21,7 @@ const step = (id: string, name: string) => ({
 
 const saved: ArtifactIR = {
   kind: 'workflow',
-  irVersion: 3,
+  irVersion: 4,
   metadata: { name: 'Orders', version: 1, createdAt: 't', updatedAt: 't' },
   nodes: [step('a', 'Fetch')],
   edges: [],

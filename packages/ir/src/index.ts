@@ -288,6 +288,7 @@ export {
   isTextMap,
   isValueMap,
   textFieldsOf,
+  typedDollarNotice,
   codeFieldsOf,
   nodeExpressionProblems,
   valueExpressionProblems,
@@ -346,6 +347,8 @@ export {
   reassignableInlineNames,
   topLevelDeclarations,
 } from './inline-declarations.js'
+export { runNamesOf } from './run-names.js'
+export type { RunNames } from './run-names.js'
 export { durationToMs } from '@awaitstep/sdk'
 export {
   stepDefinition,

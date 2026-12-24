@@ -1,5 +1,5 @@
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Billing sync",
     "description": "Start billing detached and keep the handle. workflowId is the billing workflow's id, from POST /workflows.",

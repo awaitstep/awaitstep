@@ -3,7 +3,7 @@ name: awaitstep-functions
 description: >-
   Create or change an AwaitStep Function (kind "script"): one invocation, no sleeps or waits, cheaper than a workflow. Use for webhooks, HTTP endpoints, proxies and scheduled jobs nothing needs to resume. Covers when to pick one, limits, IR, HTTP and schedule entry, response, verification, deploy and invocation.
 license: Apache-2.0
-compatibility: Needs an AwaitStep instance and an API key with workflows:read (which also lists nodes) and workflows:write; deploy needs workflows:deploy. Cloudflare is the only provider. IR v3; read GET /workflows/:id/full and GET /nodes at runtime.
+compatibility: Needs an AwaitStep instance and an API key with workflows:read (which also lists nodes) and workflows:write; deploy needs workflows:deploy. Cloudflare is the only provider. IR v4; read GET /workflows/:id/full and GET /nodes at runtime.
 ---
 
 # Build a Function
@@ -55,7 +55,7 @@ The same IR as a workflow, with `kind: "script"`:
 ```json
 {
   "kind": "script",
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "lookup-order",
     "version": 1,

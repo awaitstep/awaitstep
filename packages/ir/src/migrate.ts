@@ -1,3 +1,4 @@
+import { migrateTypedDollar } from './migrate-typed-dollar.js'
 import { IR_VERSION } from './types.js'
 
 /**
@@ -7,7 +8,8 @@ import { IR_VERSION } from './types.js'
  * a cron one becomes the current trigger's schedule) and renames v2
  * `runtime.bindings` to provider-scoped `runtime.resources`. v1 documents
  * still carry an annotation `triggerCode`, which is retained until the
- * project is converted to handler modules. The current `trigger`
+ * project is converted to handler modules. v4 sends a `${…}` typed in a text
+ * field as text, so one saved earlier becomes a `{{…}}` (`migrateTypedDollar`). The current `trigger`
  * (`{ inputs, http?, schedules? }`) shares the old block's name and is kept.
  */
 /** The current trigger lists its inputs; the old block named a `type` instead. */
@@ -26,6 +28,9 @@ function legacyCronOf(value: unknown): string | undefined {
     ? block.expression.trim()
     : undefined
 }
+
+/** The first version whose text fields send a typed `${…}` as it is. */
+const TYPED_DOLLAR_IS_TEXT = 4
 
 export function migrateArtifact(raw: unknown): unknown {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw
@@ -76,6 +81,10 @@ export function migrateArtifact(raw: unknown): unknown {
           : {}
       return { ...value, data: { ...data, timeout: data.timeout || '365 days' } }
     })
+  }
+  // Once only: in a current document a typed `${…}` is text.
+  if (nodes && !(typeof doc.irVersion === 'number' && doc.irVersion >= TYPED_DOLLAR_IS_TEXT)) {
+    rest.nodes = migrateTypedDollar(rest.nodes as unknown[], doc.edges)
   }
   if (runtime) {
     const { bindings: _bindings, ...runtimeRest } = runtime
