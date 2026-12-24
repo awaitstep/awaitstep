@@ -62,15 +62,9 @@ select id, email from users where id = $1 and plan = $2
 
 Neon uses `$1`, `$2`; Turso uses `?` (a list) or `:name` (an object). An expression written inside the SQL is pasted in as it comes, so whoever sent the value can rewrite the statement.
 
-**Give Parameters a whole value from a step** when any of it comes from a run. A step builds the list:
+A value from a run goes in quotes where it belongs: <code v-pre>["{{event.payload.userId}}", "pro"]</code> for a list, <code v-pre>{":id": "{{event.payload.userId}}", ":plan": "pro"}</code> for Turso's names. Whoever sent it can't add a value of their own or replace one you fixed. See [JSON settings](../building-workflows/expressions.md#json-settings).
 
-```ts
-export default async function to_params({ event }) {
-  return { params: [String(event.payload.userId), 'pro'] }
-}
-```
-
-Then **Parameters** is <code v-pre>{{to_params.params}}</code>. Do not write an expression inside the list's own text, as in <code v-pre>["{{event.payload.userId}}", "pro"]</code>: the value is pasted into that text before it is read, so a caller who sends `5", "enterprise` adds a value of their own, and with Turso's `:name` form replaces one you fixed. A list typed with no expression in it is fine.
+When a step builds all the values, give **Parameters** its result: <code v-pre>{{to_params.params}}</code>.
 
 On Neon a list inside Parameters is sent as a Postgres array, for `where id = any($1)`, and an object as JSON; to store a list in a `json` column, pass it as JSON text.
 
@@ -116,7 +110,7 @@ Both list the kinds of meeting you offer (**List Event Types**), list what is bo
 ## What to trust
 
 - **A retry sends again.** These nodes retry a failed step twice by default. A send that reached the service but whose answer was lost is sent a second time: a second email, a second pipeline, a second row. Set the node's **Retries** to 0 where a repeat would hurt, or make the statement safe to repeat (`insert … on conflict do nothing`).
-- **A setting that takes JSON gets a whole value from a step** whenever part of it comes from a run: SQL **Parameters**, **Template values**, GitLab **Variables**, PostHog **Properties**, WhatsApp **Body values** and **Components**. An expression inside the JSON's own text is pasted in before the text is read, so a caller can add entries. See [Neon and Turso](#neon-and-turso).
+- **A value from a run stays where you put it in a JSON setting** (SQL **Parameters**, **Template values**, GitLab **Variables**, PostHog **Properties**, WhatsApp **Body values** and **Components**): a caller can't add entries. The value itself is still theirs, so check it in a step where that matters.
 - **An address from a run is the caller's choice.** A **To** taken from a request body lets whoever sends the request mail anyone from your account. Check it in a step first, or take it from your own data. The nodes hold a send to 50 addresses, which caps a mistake and no more.
 - **Text from a run in an HTML body is the caller's markup.** They can put a link of their own in mail sent from your domain. Escape it in a step, or use a template at the service.
 - **Type the ids that pick whose data is touched** (a Clerk user to ban, a deal to change, a booking to cancel), or check them in a step: an id taken from a caller is the caller's choice.

@@ -8,6 +8,7 @@ import {
 import type {
   ConfigSchema,
   ExpressionNameResolver,
+  ExpressionSpan,
   RuntimeHints,
   StepConfig,
   WorkflowNode,
@@ -25,6 +26,7 @@ import { mentionsIdentifier } from '../../code-text.js'
 import { generateStepConfig } from './config.js'
 import { inlineCall } from './inline.js'
 import { DEFAULT_STEP_CONFIG } from './step.js'
+import { JSON_HELPER_NAMES, jsonHelpersFor } from './json-value-helpers.js'
 
 const TEMPLATE_HEAD = /export\s+default\s+async\s+function\b/
 
@@ -126,12 +128,13 @@ export class FieldExpression {
   }
 }
 
-const TEMPLATE_TEXT_ESCAPES = /[\\`]|\$\{/g
+// A carriage return is escaped too: written as it is, a template string reads it as a line feed.
+const TEMPLATE_TEXT_ESCAPES = /[\\`\r]|\$\{/g
 // A built-in HTTP value may hold the user's own closed `${…}` around its
 // `{{…}}` spans, which the HTTP generator has always written as code: that
 // stays live (with `\` and a backtick escaped, as that generator does). An
 // unclosed `${` would break the template, so it stays text.
-const RAW_TEMPLATE_TEXT_ESCAPES = /\$\{[^{}]*\}|[\\`]|\$\{/g
+const RAW_TEMPLATE_TEXT_ESCAPES = /\$\{[^{}]*\}|[\\`\r]|\$\{/g
 
 /** A field's string with `{{…}}` spans as code: the value for one whole span, else a template string. */
 export function compileFieldExpressions(
@@ -170,19 +173,31 @@ function templateString(
   refFor: ExpressionNameResolver,
   escapes: RegExp,
 ): FieldExpression {
-  const text = (part: string): string =>
-    part.replace(escapes, (m) =>
-      m.length > 2 && m.startsWith('${') ? m.replace(/[\\`]/g, (c) => `\\${c}`) : `\\${m}`,
-    )
-  let out = '`'
+  const parts: (string | ExpressionSpan)[] = []
   let cursor = 0
   for (const span of spans) {
-    out += text(value.slice(cursor, span.start))
-    out += `\${${compileExpression(span.ast, refFor)}}`
+    parts.push(value.slice(cursor, span.start), span)
     cursor = span.end
   }
-  out += text(value.slice(cursor)) + '`'
-  return new FieldExpression(out)
+  parts.push(value.slice(cursor))
+  return new FieldExpression(compileTextParts(parts, refFor, escapes))
+}
+
+/** Text and the expressions in it, as a template string. */
+export function compileTextParts(
+  parts: readonly (string | ExpressionSpan)[],
+  refFor: ExpressionNameResolver,
+  escapes: RegExp = TEMPLATE_TEXT_ESCAPES,
+): string {
+  const text = (part: string): string =>
+    part.replace(escapes, (m) => {
+      if (m === '\r') return '\\r'
+      return m.length > 2 && m.startsWith('${') ? m.replace(/[\\`]/g, (c) => `\\${c}`) : `\\${m}`
+    })
+  const body = parts.map((part) =>
+    typeof part === 'string' ? text(part) : `\${${compileExpression(part.ast, refFor)}}`,
+  )
+  return `\`${body.join('')}\``
 }
 
 export function toJsLiteral(value: unknown): string {
@@ -202,11 +217,16 @@ export function toJsLiteral(value: unknown): string {
   }
   if (typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
-      .map(([k, v]) => `${JSON.stringify(k)}: ${toJsLiteral(v)}`)
+      .map(([k, v]) => `${objectKey(k)}: ${toJsLiteral(v)}`)
       .join(', ')
     return `{ ${entries} }`
   }
   return JSON.stringify(value)
+}
+
+/** `__proto__` written plainly in an object literal sets its prototype. */
+export function objectKey(key: string): string {
+  return key === '__proto__' ? '["__proto__"]' : JSON.stringify(key)
 }
 
 export function resolveCtxConfig(body: string, data: Record<string, unknown>): string {
@@ -537,7 +557,7 @@ export function generateCustomNodeModule(
   const imports = hoistableImports(templateSource, node)
   const topLevel = templateTopLevel(templateSource)
   const declared = [...imports, topLevel.before, topLevel.after].join('\n')
-  for (const local of [TEMPLATE_FUNCTION, FIELDS]) {
+  for (const local of [TEMPLATE_FUNCTION, FIELDS, ...JSON_HELPER_NAMES]) {
     if (declared.includes(local)) {
       throw new GenerateInputError(
         `Node "${node.name}" declares "${local}", which its module uses; rename it`,
@@ -585,11 +605,12 @@ export function generateCustomNodeModule(
       : '{ env }: { env: Record<string, any> }'
   const before = topLevel.before ? `${topLevel.before}\n\n` : ''
   const after = topLevel.after ? `\n${topLevel.after}\n` : ''
+  const helpers = jsonHelpersFor(fieldEntries)
   const moduleSource = `${importBlock}${before}/** The template of "${commentName}", as written. */
 async function ${TEMPLATE_FUNCTION}(${parameter}) {
 ${indent(body, 2)}
 }
-${after}
+${after}${helpers && `\n${helpers}\n`}
 /** Node "${commentName}": its fields, handed to its template. */
 export default async function ${varName}_step(${signature}) {
 ${destructure}  const ${FIELDS}: Record<string, unknown> = {
@@ -684,9 +705,11 @@ ${indent(run, 4)}
   const read = mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true)
   const hasReturn = /\breturn\b/.test(body)
   const prefix = hasReturn && read ? `const ${ctx.varName(node.id)} = ` : ''
-  const call = `${className}.execute(env, {
-${paramsEntries}
-})`
+  const helpers = jsonHelpersFor(paramsEntries)
+  const params = helpers
+    ? `(() => {\n${indent(helpers, 2)}\n  return {\n${paramsEntries}\n  };\n})()`
+    : `{\n${paramsEntries}\n}`
+  const call = `${className}.execute(env, ${params})`
 
   let stepCode: string
   if (mode === 'script') {

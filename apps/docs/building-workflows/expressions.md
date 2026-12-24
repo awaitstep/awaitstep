@@ -45,8 +45,26 @@ A value that is only one expression keeps its type, so an array or an object sta
 | `string`     | Yes — embedded in the value, e.g. <code v-pre>Hello {{user_step.name}}</code>               |
 | `expression` | Yes — the entire value is an expression                                                     |
 | `textarea`   | Yes — embedded in multi-line text                                                           |
+| `json`       | Yes — in any value, at any depth (see [JSON settings](#json-settings))                      |
 | `secret`     | No — it is a fixed environment variable name                                                |
 | `code`       | Yes — in a step's code, <code v-pre>{{Get_user.plan}}</code> becomes `inputs.Get_user.plan` |
+
+### JSON settings
+
+A setting of type `json`, such as a filter or a list of parameters, takes expressions in its values. Write each one in quotes:
+
+```json
+{ "column": "user_id", "op": "eq", "value": "{{event.payload.user}}" }
+```
+
+A value only fills the place its expression has. Whatever it holds, it can't end the text, add a key or add an entry.
+
+- In a saved list or object, an expression on its own keeps a number or `true`/`false` as it is, and a missing value is `null`.
+- There, a value that is a list or an object goes in as JSON text. To pass a whole one, build the setting in a step and give the setting that value alone: <code v-pre>{{to_filter.filter}}</code>.
+- When the setting itself is a list, its entries, and the values directly in an object in it, are passed as they are, lists and objects included.
+- An expression can't be a key.
+
+A setting sent through the API as JSON text also takes an expression without quotes (<code v-pre>{"limit": {{event.payload.limit}}}</code>), which passes the value itself; the text `10`, `true` or `null` becomes a number, true/false or null. In quotes there, it is always text, and a missing value is the text `undefined`.
 
 ## Examples
 

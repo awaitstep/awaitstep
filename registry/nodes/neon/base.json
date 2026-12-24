@@ -29,8 +29,8 @@
         "params": {
           "type": "json",
           "label": "Parameters",
-          "placeholder": "{{to_params.params}}",
-          "description": "The values for $1, $2 …, in order. When one comes from a run, give the whole list from a step, never text with an expression inside it. A list inside is sent as a Postgres array, an object as JSON."
+          "placeholder": "[\"{{event.payload.id}}\"]",
+          "description": "The values for $1, $2 …, in order. Write a value from a run in quotes, as in [\"{{event.payload.id}}\"]. A list inside is sent as a Postgres array, an object as JSON."
         }
       }
     },

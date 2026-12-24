@@ -2,6 +2,7 @@ import {
   codeFieldsOf,
   hiddenFields,
   isBuiltinNodeType,
+  jsonFieldsOf,
   nodeExpressionProblems,
   type NodeDefinition,
   type ArtifactIR,
@@ -164,6 +165,7 @@ export function graphExpressionProblems(
       codeFieldsOf(definition?.configSchema, node.type),
       node.type,
       hiddenFields(definition?.configSchema, node.data),
+      jsonFieldsOf(definition?.configSchema),
     ).map((problem) => ({
       ...problem,
       nodeId: node.id,

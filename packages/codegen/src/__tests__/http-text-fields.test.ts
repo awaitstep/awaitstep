@@ -27,7 +27,7 @@ function emittedUrl(data: Record<string, unknown>): string {
     resolveNodeExpressions(httpNode(data), (id) => id),
     ctx,
   )
-  const match = /flow\.http\(\{ url: (.*) \}\)/.exec(code)
+  const match = /flow\.http\(\{ url: (.*) \}\)/s.exec(code)
   if (!match) throw new Error(`no url in ${code}`)
   return match[1]!
 }
@@ -54,6 +54,12 @@ describe('expressions in HTTP text fields', () => {
     )
     const code = generateHttp(resolved, ctx)
     expect(code).toContain('"Authorization": `${env.SCHEME} ${load.token}`')
+  })
+
+  it('keeps Windows line endings in a hand-written ${…}, and in the text around it', () => {
+    const url = emittedUrl({ url: 'a\r\n${load.a +\r\n load.b}/{{load.id}}' })
+    const evaluate = new Function('load', `return ${url}`) as (load: unknown) => string
+    expect(evaluate({ a: 1, b: 2, id: 7 })).toBe('a\r\n3/7')
   })
 
   it('keeps an unclosed ${ as text so the template stays valid JS', () => {
