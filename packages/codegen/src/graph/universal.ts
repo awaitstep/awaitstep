@@ -146,6 +146,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
   // Before any graph work: past these limits it would run out of stack or memory.
   assertGenerationLimits(ir)
   const { templateResolver, envVarNames, envBindings } = options
+  const configSchemaOf = (type: string) => templateResolver?.getConfigSchema?.(type)
   const generators = options.generators ?? builtinGenerators
   const workflowId = sanitizeIdentifier(ir.metadata.name)
 
@@ -158,7 +159,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
 
   const normalizedIR = normalizeStepModules(ir)
   const resolvedIR: WorkflowIR = useStateTracking
-    ? resolveGraphExpressions(normalizedIR, varNameFor)
+    ? resolveGraphExpressions(normalizedIR, varNameFor, configSchemaOf)
     : normalizedIR
 
   // A value nothing reads gets no `const` (a step still returns it, so the run
@@ -374,6 +375,7 @@ function generateFunction(
   // Before any graph work: past these limits it would run out of stack or memory.
   assertGenerationLimits(ir as unknown as WorkflowIR)
   const { templateResolver, envVarNames, envBindings } = options
+  const configSchemaOf = (type: string) => templateResolver?.getConfigSchema?.(type)
   const generators = options.generators ?? builtinGenerators
   // A Call Workflow / Call Function node, or code calling another artifact
   // through `flow`: either way the context needs the platform adapter.
@@ -393,7 +395,7 @@ function generateFunction(
   const useStateTracking = hasTemplateExpressions(ir.nodes)
   const inlineTargets = collectBranchInlineTargets(irAsWorkflow)
   const resolvedIR: ScriptIR = useStateTracking
-    ? resolveGraphExpressions(ir, (id) => ctx.varName(id))
+    ? resolveGraphExpressions(ir, (id) => ctx.varName(id), configSchemaOf)
     : ir
 
   const bodyParts: string[] = []

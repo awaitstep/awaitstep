@@ -209,6 +209,7 @@ function generateScriptInternal(
       : templateResolverOrOptions
     : {}
   const { templateResolver, envVarNames, preview, triggerCode, retention, schedules } = opts
+  const configSchemaOf = (type: string) => templateResolver?.getConfigSchema?.(type)
   const reportRuns = opts.reportRuns === true
   const generators = opts.generators ?? builtinGenerators
   // Before any graph work: past these limits it would run out of stack or memory.
@@ -244,7 +245,7 @@ function generateScriptInternal(
   // The modules were normalised above; a `{{ a.ok }}` inside one resolves
   // to `inputs.A.ok`, which the call site then binds.
   const resolvedIR: ScriptIR = useStateTracking
-    ? resolveGraphExpressions(ir, (id) => ctx.varName(id))
+    ? resolveGraphExpressions(ir, (id) => ctx.varName(id), configSchemaOf)
     : ir
 
   const bodyParts: string[] = []

@@ -2,6 +2,7 @@ import { expressionScopes, insertNode, type StepPlacement } from '@awaitstep/cod
 import {
   codeFieldsOf,
   hiddenFields,
+  jsonFieldsOf,
   nodeExpressionProblems,
   type ConfigSchemaSource,
   type ArtifactIR,
@@ -61,6 +62,7 @@ export function fieldExpressionErrors(
     codeFieldsOf(configSchema, type),
     type,
     hiddenFields(configSchema, data),
+    jsonFieldsOf(configSchema),
   )) {
     errors[problem.field] ??= problem.message
   }

@@ -1,5 +1,5 @@
 import { alwaysLeaves } from '../inline-returns.js'
-import type { ExpressionNameResolver, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
+import type { ConfigSchema, ExpressionNameResolver, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
   RESERVED_EXPRESSION_REFS,
   isBuiltinNodeType,
@@ -21,6 +21,7 @@ import {
   generateCustomNodeModule,
   generateCustomNodeParts,
 } from './generators/custom.js'
+import { resolveTemplateFields } from './generators/template-fields.js'
 import { CONTAINER_TYPES } from './generators/branch.js'
 import { builtinGenerators } from './generator-registry.js'
 import { inlineMark } from './generators/inline.js'
@@ -185,11 +186,18 @@ function templateNodeCode(
  */
 export function resolveGraphExpressions<
   T extends Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
->(ir: T, varNameFor: (nodeId: string) => string): T {
+>(
+  ir: T,
+  varNameFor: (nodeId: string) => string,
+  /** A registry or custom node's settings, which say what fields are JSON. */
+  configSchemaOf?: (type: string) => ConfigSchema | undefined,
+): T {
   const bindingsOf = blockBindingsOf(ir, containerArms(ir as unknown as WorkflowIR))
   return {
     ...ir,
-    nodes: ir.nodes.map((node) => resolveNodeExpressions(node, varNameFor, bindingsOf(node.id))),
+    nodes: ir.nodes.map((node) =>
+      resolveNodeExpressions(node, varNameFor, bindingsOf(node.id), configSchemaOf?.(node.type)),
+    ),
   }
 }
 
@@ -203,6 +211,7 @@ export function resolveNodeExpressions(
   varNameFor: (nodeId: string) => string,
   /** What the node's containers bind, as `inputs` key → the name it has in the body (`blockBindingsOf`). */
   bindings: Readonly<Record<string, string>> = {},
+  configSchema?: ConfigSchema,
 ): WorkflowNode {
   // Inside a step module an earlier node's value arrives as `inputs.<var>`
   // (the module reads it, the call site binds it); everywhere else — an
@@ -226,11 +235,11 @@ export function resolveNodeExpressions(
       ? `inputs.${varNameFor(ref)}`
       : varNameFor(ref)
   }
+  if (template) return { ...node, data: resolveTemplateFields(node, refFor, configSchema) }
   // Text fields (an HTTP URL, header and query values; `BUILTIN_TEXT_FIELDS`)
   // become template strings; every other built-in string is code text.
-  const textFields = template ? undefined : textFieldsOf(node.type)
+  const textFields = textFieldsOf(node.type)
   const resolve = (value: string, field?: string): string | FieldExpression => {
-    if (template) return compileFieldExpressions(value, refFor)
     if (field !== undefined && textFields?.fields.has(field)) {
       return compileInterpolatedField(value, refFor, textFields)
     }
@@ -258,10 +267,10 @@ export function resolveNodeExpressions(
         }
         return typeof item === 'string' ? resolve(item, key) : item
       })
-    } else if (!template && isTextMap(node.type, key, value)) {
+    } else if (isTextMap(node.type, key, value)) {
       // header/query maps: each string value is text like the URL.
       resolvedData[key] = resolveRecord(value, key)
-    } else if (!template && isValueMap(node.type, key, value)) {
+    } else if (isValueMap(node.type, key, value)) {
       // A call's inputs: a whole `{{…}}` is its value, as a template node's field is.
       const resolved: Record<string, unknown> = {}
       for (const [k, v] of Object.entries(value)) {

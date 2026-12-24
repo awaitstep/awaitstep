@@ -6,6 +6,7 @@ import {
   inputsRead,
   type NodeDefinition,
   type ArtifactIR,
+  type JsonPath,
   type NodeId,
   type WorkflowIR,
   type WorkflowNode,
@@ -99,9 +100,11 @@ export function nodeReaders(
     for (const found of findExpressions(node)) {
       if (hidden?.has(found.dataKey)) continue
       const field =
-        found.objectKey === undefined
-          ? fieldPath(found.dataKey, found.arrayIndex, found.arrayKey)
-          : `${found.dataKey}.${found.objectKey}`
+        found.path !== undefined
+          ? nestedFieldPath(found.dataKey, found.path)
+          : found.objectKey === undefined
+            ? fieldPath(found.dataKey, found.arrayIndex, found.arrayKey)
+            : `${found.dataKey}.${found.objectKey}`
       // `{{inputs.name}}` reads by name, as a step's code does: this node's when it gives that name.
       const read = inputsRead(found.ast)
       if (read) {
@@ -166,6 +169,14 @@ function declaredNameScope(
     if (error instanceof GenerateInputError) return () => true
     throw error
   }
+}
+
+/** Where a string sits in a saved list or object: `filter.value`, `rows[0][1]`. */
+function nestedFieldPath(key: string, path: JsonPath): string {
+  return path.reduce<string>(
+    (at, step) => (typeof step === 'number' ? `${at}[${step}]` : `${at}.${step}`),
+    key,
+  )
 }
 
 function fieldPath(key: string, index?: number, arrayKey?: string): string {

@@ -5,6 +5,7 @@ import {
   configFields,
   graphHasCycle,
   hiddenFields,
+  jsonFieldsOf,
   isBuiltinNodeType,
   isSleepUntilTimestamp,
   durationFieldProblems,
@@ -459,6 +460,7 @@ export function validateWorkflowForPublish(
       codeFields,
       ir.type,
       hiddenFields(fieldDefinition, ir.data),
+      jsonFieldsOf(fieldDefinition),
     )) {
       add('error', id, name, problem.message)
     }

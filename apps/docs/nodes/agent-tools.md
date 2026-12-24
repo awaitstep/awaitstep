@@ -80,15 +80,11 @@ A UUID is an id all three take.
 
 ### A filter from a run's data
 
-Give **Filter**, **Vectors** and **Ids** a whole value from a step, never text with an expression inside it. In <code v-pre>{"user": {"$eq": "{{event.payload.user}}"}}</code> the value is pasted into the text as it comes, so a caller who sends `x"}, "user": {"$ne": "x` rewrites the filter and reads everyone's notes. A step builds it safely:
+For Pinecone and Qdrant, write the expression in quotes where the value goes, as in <code v-pre>{"user": {"$eq": "{{event.payload.user}}"}}</code>. The value stays in that one place: a caller can't end the text or add a rule of their own. See [JSON settings](../building-workflows/expressions.md#json-settings).
 
-```ts
-export default async function to_filter({ event }) {
-  return { filter: { user: { $eq: String(event.payload.user) } } }
-}
-```
+Upstash's filter is a sentence, so a value written into it can change what it says. Build it in a step that refuses or escapes a quote in the value before writing `user = '…'`, and give **Filter** the whole result, as in <code v-pre>{{to_filter.filter}}</code>.
 
-Then **Filter** is <code v-pre>{{to_filter.filter}}</code>. Upstash's filter is a sentence, so the step must also refuse or escape a quote in the value before writing `user = '…'`. Better still, take the user from your own sign-in, not from the caller.
+For any store, better still, take the user from your own sign-in, not from the caller.
 
 ### Store, then find
 

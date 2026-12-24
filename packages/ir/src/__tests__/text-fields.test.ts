@@ -44,12 +44,14 @@ describe('built-in text maps on the expression surface', () => {
     expect(problems[0]).toMatchObject({ field: 'headers' })
   })
 
-  it('leaves a nested object of any other node type alone, as codegen does', () => {
-    const custom = node('custom:abc', { options: { a: '{{load.id}}' } })
-    expect(containsExpressions(custom)).toBe(false)
-    expect(
-      nodeExpressionProblems({ options: { a: '{{lod.id}}' } }, scope, undefined, 'custom:abc'),
-    ).toEqual([])
-    expect(nodeExpressionProblems({ headers: { a: '{{lod.id}}' } }, scope)).toEqual([])
+  it('walks a registry or custom node’s nested values, and no other map of a built-in', () => {
+    const custom = node('custom:abc', { options: { a: [{ b: '{{load.id}}' }] } })
+    expect(findExpressions(custom)).toMatchObject([{ dataKey: 'options', path: ['a', 0, 'b'] }])
+    const data = { options: { a: '{{lod.id}}' } }
+    expect(nodeExpressionProblems(data, scope, undefined, 'custom:abc')).toMatchObject([
+      { field: 'options', expression: '{{lod.id}}' },
+    ])
+    expect(containsExpressions(node('http_request', data))).toBe(false)
+    expect(nodeExpressionProblems(data, scope, undefined, 'http_request')).toEqual([])
   })
 })
