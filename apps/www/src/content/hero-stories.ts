@@ -79,10 +79,10 @@ export const HERO_STORIES: readonly Story[] = [
         object: {
           kind: 'agent',
           name: 'AI step',
-          title: 'Reminder written',
+          title: 'Reminder sent',
           line: 'With the invoice.',
         },
-        title: 'AI drafts a reminder',
+        title: 'AI writes the reminder',
         line: 'Monday, 9:01',
       },
       {
