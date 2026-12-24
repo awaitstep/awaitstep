@@ -128,14 +128,16 @@ Each run has its own page: the path it took, every step with its attempts and ti
 
 ### Building blocks
 
-| Node               | What it does                              | Node             | What it does                                     |
-| ------------------ | ----------------------------------------- | ---------------- | ------------------------------------------------ |
-| **Step**           | Run your code with retries and backoff    | **Parallel**     | Run paths at the same time                       |
-| **Branch**         | Take a path based on a condition          | **Loop**         | Repeat steps (forEach, while, or count)          |
-| **Break**          | Leave a loop early                        | **Try / Catch**  | Handle errors with try / catch / finally         |
-| **Sleep**          | Pause for a duration (up to a year)       | **Sleep Until**  | Pause until a timestamp                          |
-| **Wait for Event** | Pause until an event arrives, or time out | **HTTP Request** | Call an API with retries                         |
-| **Sub-Workflow**   | Start another workflow                    | **Custom**       | Your own nodes and integrations from the Library |
+| Node               | What it does                              | Node              | What it does                             |
+| ------------------ | ----------------------------------------- | ----------------- | ---------------------------------------- |
+| **Step**           | Run your code with retries and backoff    | **Parallel**      | Run paths at the same time               |
+| **Branch**         | Take a path based on a condition          | **Loop**          | Repeat steps (forEach, while, or count)  |
+| **Exit**           | Leave a loop early, or stop the run       | **Try / Catch**   | Handle errors with try / catch / finally |
+| **Sleep**          | Pause for a duration (up to a year)       | **Sleep Until**   | Pause until a timestamp                  |
+| **Wait for Event** | Pause until an event arrives, or time out | **HTTP Request**  | Call an API with retries                 |
+| **Call Workflow**  | Start another workflow                    | **Call Function** | Call one of your Functions               |
+
+Add your own nodes and integrations from the Library on top.
 
 ### Built for teams, and their agents
 

@@ -19,7 +19,7 @@ The node's **Workflow** tab says where the workflow it calls is deployed. The ot
 
 **On AwaitStep** (the default): pick a workflow from this workspace, or one another workspace of the project shares. Each entry shows where it comes from and the accounts it is live on. Once picked, the line under the picker says which version is live where, with a link that opens it. The node stores the workflow's id, so renaming the target changes nothing.
 
-**On Cloudflare**: a workflow deployed outside AwaitStep. Enter the **Worker name** (Workers & Pages), the **Workflow name** (Workflows) and the **Class name** the Worker exports. All three are needed. A Worker or workflow name AwaitStep deployed is refused here: pick it On AwaitStep instead. Where the instance's call rules are strict (Managed Cloud), there is no Cloudflare side.
+**On Cloudflare**: a workflow deployed outside AwaitStep. Enter the **Worker name** (Workers & Pages), the **Workflow name** (Workflows) and the **Class name** the Worker exports. All three are needed. A Worker or workflow name AwaitStep deployed is refused here: pick it On AwaitStep instead.
 
 | Tab      | Field                 | Description                                                     |
 | -------- | --------------------- | --------------------------------------------------------------- |

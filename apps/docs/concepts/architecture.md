@@ -59,7 +59,7 @@ graph LR
 ```
 
 - `@awaitstep/sdk`: the runtime source copied into every bundle (`awaitstep/runtime.ts`), `StepConfig`, and the run tracker that reports a run's progress.
-- `@awaitstep/ir`: IR types, Zod schemas, expression parser, IR validation, node registry, and all 13 built-in node definitions.
+- `@awaitstep/ir`: IR types, Zod schemas, expression parser, IR validation, node registry, and all 12 built-in node definitions.
 - `@awaitstep/codegen`: the `WorkflowProvider` interface, DAG traversal, variable name sanitization, per-node generators and TypeScript transpilation.
 - `@awaitstep/provider-cloudflare`: the `WorkflowProvider` implementation for Cloudflare. It generates the bundle, detects bindings, deploys with wrangler, and controls runs.
 - `@awaitstep/db`: Drizzle ORM schema and query helpers. Standalone.
