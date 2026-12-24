@@ -8,6 +8,7 @@ import { useIrNodes } from '../../hooks/use-ir-nodes'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { findEntryNodeId } from '../build-ir'
 import { bareScopeNames, reassignableScopeNames } from '../step-scope'
+import { toApiEnvVars } from '../workflows/env-vars'
 import { buildWorkflowContextDts, setWorkflowTypeContext } from './context-dts'
 import {
   clearProviderTypePack,
@@ -92,7 +93,8 @@ export function useWorkflowTypeContext(): void {
         nodes: irNodes.map((n) => ({ id: n.id, name: n.name, type: n.type })),
         scopeNames,
         reassignableNames,
-        envVarNames: workflowEnvVars.map((v) => v.name),
+        // The names code reads: without the editor's `SECRET_` marker.
+        envVarNames: toApiEnvVars(workflowEnvVars).map((v) => v.name),
         bindings: runtimeResources,
         providerTypes,
         resolveDefinition: (nodeType) => registry.get(nodeType),

@@ -19,7 +19,7 @@ export interface WorkflowTypeContextInput {
   scopeNames?: readonly string[]
   /** Of `scopeNames`, those declared with `let` or `var`: a later step may set them. */
   reassignableNames?: readonly string[]
-  /** Declared env var names (values never reach the browser). */
+  /** Declared env var names as code reads them (values never reach the browser). */
   envVarNames: string[]
   bindings: ResourceDeclaration[]
   /** Set when the editor has loaded that provider's type pack. */
