@@ -1,60 +1,23 @@
 # AwaitStep — Claude Code Rules
 
-## Running Reviews
+Team process (reviews, approvals, planning in Shortcut, issues, QA notes, shared code style)
+lives in the private AwaitStep office and is imported below. Without office access the import is
+skipped; the rules in this file still hold.
 
-- **Never run security reviews or code reviews on the Fable model.** When the session runs on Fable, spawn review and verification subagents with an explicit model override (Sonnet or Opus) — never as forks, which inherit the session model. If a review would execute inline in the main session, ask the user to switch models first.
+@~/apps/awaitstep-office/rules/team.md
 
-## Full-cycle steps (the user reviews only ship-ready work)
+## E2E recipe (backend steps that add or change endpoints)
 
-- A planned step is built end to end before the user sees it: all slices, `pnpm build`/`test:affected`/`lint`/`tsc` green, QA notes written. Do not stop between slices to ask.
-- Then, without asking, run the review subagents **one after another, never in parallel**, each with an explicit model override (`opus` or `sonnet`, never a fork):
-  1. a `/code-review`-style correctness review at **high** effort; work through every finding as in "Review Feedback" below, with regression tests, and re-run the checks;
-  2. only then a security review; work through its findings the same way;
-  3. only then, for backend steps that add or change API endpoints, the e2e run below.
-     Do not start the next agent while one is still running, and do not start the next stage while the previous stage's findings are unfixed.
-- **Backend steps also get an e2e run on real endpoints**, after both reviews are handled and only when endpoints were added or changed. Spawn a `sonnet` subagent that builds the Docker image from the host dist, brings up the container(s) and exercises every new or changed endpoint with real HTTP calls on both dialects, following the Docker e2e recipe in the AwaitStep reference (`/new-story` says where it lives) and the story's QA notes. It reports each call's request, status and body, and any failure is fixed before the step is presented.
-- Only then present the commit summary and wait for the one commit approval.
-
-## Subagents
-
-- **Give simple subagents a cheaper model.** Mechanical or lookup work — finding files, reading logs, listing usages, summarising a board or a diff, checking formatting — runs with an explicit `model: "haiku"` (or `"sonnet"` when it needs some judgement). Keep the session's model for work that needs real reasoning: designing, writing code, and reviews (which still follow the Fable rule above). Forks inherit the session model, so don't fork simple work; spawn a fresh agent with the override instead.
-
-## Review Feedback
-
-When review feedback is shared, work through **every** comment in it — in full, before reporting back. For each one:
-
-- **Verify it against the code first.** Open the file, read the surrounding code, and confirm the claim. A finding is not a fact until it is checked. If one is wrong or already handled, say so with evidence instead of changing code to match it.
-- **Fix the cause, not the line cited.** The comment names where the symptom surfaced; find where the mistake actually is. If the right fix is at a different layer, make it there and explain why.
-- **Check for the same bug elsewhere.** A finding is a class of mistake, not one instance. Grep for the pattern across the repo and fix every copy, including ones the reviewer did not list.
-- **Note whether it is new or pre-existing.** New means this change introduced it. Pre-existing in code being touched still gets fixed; pre-existing elsewhere gets flagged, with a recommendation, rather than silently expanded into.
-- **Update the comments and docs the fix invalidates** — the code comment explaining the old behaviour, the decision record in the AwaitStep reference if a decision was reversed, the story's "what broke before" list.
-- **Add a regression test** that fails without the fix, when the bug is in business logic or a critical path (see "Testing"). If such a finding slipped through because nothing covered it, that gap is itself a finding. For anything else, fix it and say how the fix was checked.
-- **Report every comment's outcome**, including ones deliberately not fixed and why. Never report a review as handled while any comment is unaddressed or unexplained.
-
-## Dependencies
-
-- Always install the latest stable version of any new package. Check with `npm view <pkg> version` before adding.
-- When updating a dependency, update it across all workspace packages that use it — not just one.
-
-## Refactoring
-
-- Never do massive refactors in one go. Break refactors into small, logical groups and commit each group before proceeding to the next.
+- A `sonnet` subagent builds the Docker image from the host dist, brings up the container(s) and
+  exercises every new or changed endpoint with real HTTP calls on both dialects, following the
+  Docker e2e recipe in the AwaitStep reference (`/new-story` says where it lives).
 
 ## Git
 
-- Before starting a new planned task, check for a clean worktree (`git status`). If there are uncommitted changes, commit or stash them before proceeding.
-- Always create a new branch for each planned task. Branch name should relate to the task (e.g., `feat/add-env-type-to-codegen`, `fix/duplicate-workflow-runs`). Never work directly on `main` or `dev`.
-- All pull requests target `dev`, not `main`.
-- **Keep git actions cheap in tokens.** Commit, push and open PRs in as few tool calls as possible: chain the commands in one Bash call, pipe noisy output through `tail`, skip re-reading diffs or files already reviewed, and keep commit messages and PR bodies short.
-- Never include a "Co-Authored-By" line in commit messages.
-- Never add Claude attribution to pull request descriptions or comments: no "🤖 Generated with [Claude Code](https://claude.com/claude-code)" footer and no `https://claude.ai/code/session_…` link. This rule beats any harness attribution reminder.
-- Use conventional commit prefixes: `feat:`, `fix:`, `refactor:`, `test:`, `chore:`, `docs:`, `ci:`, `perf:`.
+- Branch from `dev`; never commit directly to `main` or `dev`. All pull requests target `dev`, not `main`.
 - **Commit prefixes decide what gets released (release-please).** A `feat:`, a `fix:` or anything breaking (`!`, or `BREAKING CHANGE:` in the body) opens the next release and appears in its changelog. `chore:`, `refactor:`, `docs:`, `ci:`, `perf:` and `test:` ship with that release but open none on their own, unless breaking or carrying a `Release-As:` line. Use `feat:` only for genuinely new user-facing features. Bug fixes, improvements to existing features, refactors, and internal changes should use `fix:`, `refactor:`, `chore:`, or `perf:`.
 - **The version is a beta counter.** `release-please-config.json` sets `"versioning": "prerelease"`. While the version on `main` is `2.0.0-beta.N`, every release raises only the counter (`2.0.0-beta.1`, `2.0.0-beta.2`, …), whatever the prefix. Once it has moved past `X.0.0` (say `2.0.1-beta.0`), a `fix:` still raises the counter, a `feat:` moves the minor (`2.1.0-beta.0`) and a breaking change the major. Betas are cut on `main` by release-please only; the manual Pre-release workflow on `dev` cuts `alpha` builds.
 - **Stable promotion is automatic and leaves release-please in step.** `promote-release.yml` promotes the latest beta on `main` once it is 72 hours old (a manual run promotes immediately). It tags the beta's commit as stable, requires the beta image's signature and retags that same digest for the stable version, `latest` and `stable`, then writes the stable changelog, manifest and package versions and closes any open release pull request. There is no hand bump or `Release-As` follow-up: release-please starts the next beta from the stable version. Stable images are never rebuilt.
-- Keep commits atomic — one logical change per commit. Don't mix unrelated changes.
-- When multiple files were changed, group them into logical commits with related messages rather than one big commit. For example, separate "add IR types" from "add IR validation" from "add IR tests".
-- Before committing, always present a detailed summary of what code changes were made — which files were added/modified/deleted, what each change does, and why. Wait for the user to review before running `git commit`.
 
 ## Code Quality
 
@@ -83,10 +46,12 @@ When review feedback is shared, work through **every** comment in it — in full
 - New packages follow the existing pattern: `package.json` (with build/test/lint/type-check scripts), `tsconfig.json` (extending tooling/tsconfig), `src/index.ts`.
 - App code must be runtime-agnostic — no `process.env`, Node-specific APIs, or platform-specific code in app logic. All config is injected via dependency injection. Entry points (e.g. `serve.ts` for Node, Workers entry for CF) are the only files that read environment variables and initialize platform-specific resources (DB connections, etc.). The app factory (`createApp`) receives everything it needs as parameters.
 - Provider-specific logic (API calls, credential checks, deploy validation) must live in `packages/provider-[name]`, never in API routes or app code. API routes call methods on the `WorkflowProvider` interface — adding a new provider should only require a new provider package.
-- **This repo is the base AwaitStep Cloud is built on.** Cloud lives in a separate repo (the `cloud` label under Planning) that wraps this one and reuses most of it (the API, the dashboard, code generation, the Cloudflare provider's build) for a runtime of its own. General code here must stay open to being extended from outside, without being copied:
+- **This repo is the base AwaitStep Cloud is built on.** Cloud lives in a separate repo (stories labelled `cloud` in Shortcut) that wraps this one and reuses most of it (the API, the dashboard, code generation, the Cloudflare provider's build) for a runtime of its own. General code here must stay open to being extended from outside, without being copied:
   - When a function assumes something only this edition has (a real Cloudflare account to deploy to, a Worker per workflow, one fixed way to resolve a name), take that as an option, an injected dependency or a flag on the interface it already receives, with today's behaviour as the default.
   - Keep the opening generic: name nothing of Cloud in code or comments, and never put Cloud's own logic here. Describe the case, not the caller ("a deployer that puts nothing on an account").
   - A step added inside a long function is how this usually breaks: a new API call at the end of `deploy`, a new field a caller must now supply. Before adding one, ask whether a caller with its own deployer, no account, or its own data would still work, and add the option in the same change.
+  - **Anything a wrapper reuses must be replaceable, not only configurable.** Some interfaces here can't work as they are under a different runtime (no account, no Worker per workflow, its own storage or runner), so a wrapper has to swap the implementation, not just pass a flag. Code against an interface and receive the implementation by injection (`createApp` deps, providers, runners, stores); build defaults with factories that accept overrides of single methods; export the default implementation's building blocks so a wrapper can reuse most of it and replace one part. Never construct a concrete implementation inside shared code, keep it in a module-level singleton, or import it directly where an injected one could be used.
+  - When you add or change such an interface, check that a caller with its own implementation still compiles and runs without copying oss code, and keep the default behaviour unchanged.
 - Route files (`routes/**/*.tsx`) are thin orchestrators — they define the `Route`, render a layout skeleton, and compose sub-components. Business logic, mutations, queries, and non-trivial UI belong in `/components/<domain>/` sub-components. A route file should rarely exceed ~80 lines. Sub-components access Zustand stores directly rather than receiving data through prop drilling from the page.
 
 ## Registry Nodes
@@ -123,6 +88,7 @@ When review feedback is shared, work through **every** comment in it — in full
 - Prefer Drizzle's `.select().from().innerJoin().where()` chain over raw SQL. Use raw `sql` template literals only when the query builder can't express the query.
 - Filter at the SQL layer (`WHERE`, `LIMIT`, `MAX`) — never fetch all rows and filter/reduce in JS.
 - **Do every transformation on the SQL side when it can be done there.** If the caller needs a JSON structure, build it in the statement (`json_object` / `json_group_array`, `json_build_object` / `json_agg`) so JS does no shaping work. Checks go the same way: "does this workflow belong to that workspace, and is the requester in the organization that owns it" is one statement with the checks in its joins and `WHERE`, never several queries judged in JS.
+- **A write that depends on what was just read is one atomic unit, guarded in SQL.** Read-check-write in JS races: two requests both pass the check and the second silently overwrites the first. Put the check in the write itself (`UPDATE … WHERE ir = <the value you compared>`, `INSERT … SELECT … WHERE`, a unique index that makes the loser fail) and run statements that must land together through `atomically` / `atomicallyReturning` (`packages/db/src/adapters/atomic.ts`), which picks a transaction or D1's `batch` per driver (D1 has no interactive transactions, so never `await` between reads and writes expecting isolation). Treat a guard that matched no row as a conflict and say so to the caller. The model is the workflow version save (`apps/api/src/lib/version-save.ts`, `packages/db/src/adapters/version-saves.ts`): the canvas IR is written only if the row still holds the IR the save compared, a new version number loses to a concurrent one on the unique index, and the files, usage and call rows that follow are guarded on the version still holding that text. Apply it to every save, counter, status change and "only one may…" rule.
 
 ## Testing
 
@@ -136,82 +102,9 @@ When review feedback is shared, work through **every** comment in it — in full
 - **UI tests (`.test.tsx`, DOM) only in critical areas:** save, draft and pending-edit flows (lost work); canvas and Code edits that change the saved graph or generated code; deploy; sign-in/sign-out and session; key creation; scope and isolation. Everything else (settings pages, navigation, shell, kit components, banners, layout, copy, toasts) gets no UI test. Put the logic in a plain `.ts` module and unit-test that instead.
 - A test protects behaviour someone would notice breaking. One test per behaviour, with `it.each` tables over one test per input; never the same behaviour tested again at a second level.
 
-## Documentation
-
-- Don't create README.md or doc files unless explicitly asked.
-- Use JSDoc only on public API surfaces (exported functions/types), not on internal helpers.
-- Prefer self-documenting code (clear names, small functions) over comments explaining what code does.
-
-## Planning (Shortcut)
-
-- Work is tracked in the **AwaitStep Shortcut workspace**, never in files. Create, refine and move stories with the `/new-story` skill. It holds the workspace ids, the epics, the Priority scale and the story format. Don't write plan, audit or task files into the repo.
-- **Story format.** Every story has five parts, written briefly and in plain words a person using AwaitStep would follow, with few acronyms:
-  - **Why**
-  - **What we'll do** (one bullet per slice)
-  - **Not included**
-  - **Open questions**
-  - **Done when**
-
-  Technical detail goes in the description too, never in a comment: agents can't read story comments. Put it in a **Technical notes** section after "Done when", below a `---` rule: the files and packages each slice touches, schemas and SQL. When the design changes, edit that section in place rather than adding a correcting note, so it is always the current version.
-
-- Every story carries a type, an epic, a Priority and a repo label (`oss` / `cloud`).
-- **One plan item per chat.** Start a new chat (or `/clear`) before beginning a planned item. A long chat carries the previous item's assumptions, half-reverted decisions and stale file contents, and those leak into the next one as confident mistakes.
-- **Refine before executing.** A story is not ready to build until all five parts are filled in and every "Done when" line can be checked, not just "it works".
-- **Wait for agreement on the refinement before writing code.** Only then does the story move from Backlog to **To Do**. Refinement is a separate step from execution; do not roll them into one pass.
-- **Move the story along.**
-  - **In Progress:** when its branch exists. Branch names carry the story id, e.g. `feat/sc-123-trigger-schedules`.
-  - **In Review:** when the PR opens.
-  - **Done:** when the PR merges.
-- "Done when" lines are what the QA notes are written against.
-- Lasting design decisions go in the decision record in the AwaitStep reference, a private page `/new-story` points to. It names open security gaps: never make it public.
-
-## Issues found while working
-
-Agents notice problems that have nothing to do with the task at hand. Don't let them derail the task, and don't let them get lost.
-
-- **Gaps found while fixing an issue are part of the fix.** When the task is a fix (a bug story, a review finding, an issue from `issues/`), close every gap you find in the same area on the same branch. That includes a missing check, an unhandled case, the same mistake in a neighbouring path, or a guard that was already missing before the change. The usual review and regression-test rules apply. Never leave such a gap as a "left alone" line in the summary or as a follow-up. Only problems outside the area the fix touches fall under the rules below.
-- **Assess first.** Is it real? How bad is it, on the Priority scale in `/new-story`? Does it block the current task?
-- **A workflow issue comes with an IR to import.** When an issue is about how a workflow is built, checked, generated or run (canvas, Code view, save checks, codegen), write the smallest realistic workflow that shows it as an IR JSON file on the Desktop (`~/Desktop/<slug>.json`), named nodes and all, so the user can import it and see it on the canvas. Before calling it an issue, run it through every save check (`validateIR` then `generatedCodeProblems`) and generate its code: an IR the save refuses proves nothing. Show the generated code that goes wrong next to the path the canvas draws, and name the IR file in the report and in the issue note.
-- **It blocks the task:** fix it on the current branch, with the usual review and regression-test rules, and mention it in the summary.
-- **It doesn't block the task:** don't fix it in this run.
-  - **Medium priority or higher:** write it to `issues/<yyyy-mm-dd>-<slug>.md` at the repo root. The folder is gitignored, and each issue gets its own file. Include:
-    - a title
-    - what you saw
-    - where (files and lines)
-    - how to see it (for a workflow issue, the IR file and the generated code that goes wrong)
-    - a guessed priority, with a reason
-    - the repo
-    - the task that found it
-  - **Low or Lowest:** one line in the final report, nothing more.
-- **At the end of the run**, list the new issue files and ask whether to file them.
-- **Once the user approves**, run `/file-issues`.
-  - It spawns one `issue-triager` sub-agent (on Sonnet; never in parallel, never a fork).
-  - The triager verifies each issue in the code and assigns its Priority.
-  - It files each confirmed issue as a Backlog story labelled `found-by-agent`, then deletes its file.
-  - Unverified issues are never filed.
-
 ## Release Notes (What's new)
 
 - What's new and the changelog show **only what matters, grouped by month**, never the commit log. A note is written only for a **major product feature** (something new people will use, or a change that reshapes how they use something they already know) or a **critical fix** (lost work, a broken deploy or run, security, data shown to the wrong person). Everything else gets **no** note: improvements, hints, limits, refusals on save, internal hardening and smaller fixes. GitHub's release notes already list every change.
 - **Read the month first.** Before writing a note, read the current month's notes. A change to a feature already noted this month goes into that note (a sentence or a point), not a new one. A month shows **at most 8 notes** (app and self-host together; the release-notes tests fail above 8): when it is full, a new note goes in only if it matters more than the month's weakest note, which is then removed. Otherwise no note.
 - **One change per note:** the title names the change, the body is one or two sentences. The note is a fragment in `apps/web/release-notes/<slug>.md` (copy `_template.md.example`); its `kind` picks its form: `launch` (screenshot, paragraph, 2–4 `- ` points with optional **bold leads**, link), `feature` (paragraph and link), `short` (one or two sentences, no picture, tagged `improved` or `fixed` only). **Launches are rare: at most 2 a month**, for the month's biggest changes (the release-notes tests check it); everything else new is a `feature`. A launch always has a screenshot; a feature adds one only when the picture shows something the text can't. Screenshots are a `.webp` under 200 KB in `apps/web/public/whats-new/`, with `imageAlt:`, and no real names, emails or keys in frame; the release-notes tests check this.
 - Date a note when the work landed (the commit that completed it), not when the note was written; its month comes from that date (UTC). The file name is the note's id — never rename it once shipped. What's new bundles the newest whole months within 20 notes.
-
-## UI Copy
-
-- Text on the canvas boards is draft wording. Keep a board's structure, states and labels, but write descriptions short and brief (one short sentence a person would say), and never copy a claim the app doesn't back up (a time window, a retention rule, "last checked").
-
-## QA Notes
-
-- When the PR opens, add the QA notes to the story's description, never as a comment (agents can't read story comments): a **QA notes** section at the end, after Technical notes. Then move the story to In Review, and add the `needs qa` label if a hand check is owed. When review fixes change what to check, edit that section in place.
-- Notes must be runnable: exact commands, URLs, request bodies and expected responses. Never "verify it works".
-- Always state the prerequisites (migrations to run, env vars, which entry point — `pnpm dev` wires different runtimes than the deployed Worker) and anything destructive.
-- Always state what the notes do **not** cover: what needs a browser, a live Cloudflare account, or a deploy, and which failure modes are only reasoned about rather than observed.
-- Keep a short "what broke before" list per feature. The bugs found in review are the first things worth re-testing by hand.
-- The notes stay on the story after the merge. Remove `needs qa` once the hand check is done. Anything worth keeping beyond the story, such as a design decision or why something is the way it is, goes in the decision record in the AwaitStep reference.
-
-## File Organization
-
-- Don't create utility grab-bag files (`utils.ts`, `helpers.ts`). Place functions in domain-specific modules.
-- One concern per file. If a file grows beyond ~300 lines, it likely needs splitting.
-- Test fixtures go in `__tests__/fixtures/`, not inline in test files (unless trivially small).
