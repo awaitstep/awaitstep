@@ -2,7 +2,7 @@
 
 <img src="docs/images/banner.png" alt="AwaitStep: Durable workflows made easy. The canvas, the Code view and a finished run" width="100%" />
 
-Draw them on a canvas or write them in TypeScript. AwaitStep retries what fails, shows every step, and deploys the code it generates — code you can read in full.
+Design them on a canvas or write them in TypeScript. AwaitStep retries what fails, shows every step, and deploys the code it generates — code you can read in full.
 Use AwaitStep Cloud, or self-host the open-source edition.
 
 [![Stable](https://img.shields.io/github/v/release/awaitstep/awaitstep?display_name=tag&label=stable)](https://github.com/awaitstep/awaitstep/releases/latest)
