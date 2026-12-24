@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0-beta.2](https://github.com/awaitstep/awaitstep/compare/v2.1.0-beta.1...v2.1.0-beta.2) (2026-12-24)
+
+
+### Features
+
+* add search, page reading and vector store nodes ([610a77e](https://github.com/awaitstep/awaitstep/commit/610a77e29d51cc74f2f122bc63793b1525f97b2e))
+* add the AI Model node ([e3a6c0e](https://github.com/awaitstep/awaitstep/commit/e3a6c0e47f0a91416717913987efa85e1e815f9d))
+* add thirteen integration nodes ([4ea760f](https://github.com/awaitstep/awaitstep/commit/4ea760f274740bd0f433f90105d346a02647d60b))
+* let agent apps map bindings and edit project files ([68a4f46](https://github.com/awaitstep/awaitstep/commit/68a4f46e798661f084e5b0832135fd45f5fb6704))
+
+
+### Bug Fixes
+
+* close the gaps the reviews found in what a deploy ships ([17832bc](https://github.com/awaitstep/awaitstep/commit/17832bc18cf7d0c97001f41d8f87e043a55a44f7))
+* deploy the files a version holds, saving file changes first ([947a5b9](https://github.com/awaitstep/awaitstep/commit/947a5b927afd0a5a6985aad4637f98d477de04c3))
+* keep a version as it ships while its deploy is running ([0c137dc](https://github.com/awaitstep/awaitstep/commit/0c137dce9255a00decac975d27b4dabe4def713e))
+* record a consumer added on the canvas in the version ([2db2700](https://github.com/awaitstep/awaitstep/commit/2db2700add3fd276293c49f96a0e049b1eff22cc))
+
 ## [2.1.0-beta.1](https://github.com/awaitstep/awaitstep/compare/v2.1.0-beta.0...v2.1.0-beta.1) (2026-12-23)
 
 
