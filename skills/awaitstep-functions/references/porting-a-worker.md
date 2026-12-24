@@ -4,7 +4,8 @@ Most of a fetch Worker maps onto a Function (`kind: "script"`) or a workflow:
 the handler becomes `handlers/fetch.ts` (or a Trigger node), `env` bindings
 become workflow bindings and variables, queues become
 `handlers/queue/<queue>.ts`, and cron triggers become Trigger schedules. Some
-things do not carry over.
+things do not carry over. A Worker that runs a Cloudflare Workflow
+(`WorkflowEntrypoint`) has [its own guide](https://docs.awaitstep.dev/skills/awaitstep-workflows/references/from-cloudflare-workflows.md).
 
 ## The request stops at the handler
 

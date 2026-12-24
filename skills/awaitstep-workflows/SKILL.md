@@ -1,7 +1,7 @@
 ---
 name: awaitstep-workflows
 description: >-
-  Create or change a durable AwaitStep workflow (kind "workflow") through the REST API. Designs the node graph, writes step modules and expressions, saves a version with a conflict check, verifies it and deploys. Use for steps, branches, loops, parallels, waits, retries, cron and HTTP triggers, runs and run control, rollback, take-down and delete.
+  Create or change a durable AwaitStep workflow (kind "workflow") through the REST API. Designs the node graph, writes step modules and expressions, saves a version with a conflict check, verifies it and deploys. Use for steps, branches, loops, parallels, waits, retries, cron and HTTP triggers, runs and run control, rollback, take-down and delete, or to port a Cloudflare Workflow.
 license: Apache-2.0
 compatibility: Needs an AwaitStep instance and an API key with workflows:read (which lists nodes) and workflows:write, and library:read for custom nodes, modules, source (plus workflows:run for test sessions and run control, workflows:deploy for deploys, schedules and take-down, workflows:delete to delete). IR v4; read GET /workflows/:id/full and GET /nodes for the live contract.
 ---
@@ -16,9 +16,8 @@ editor's Publish Check then blocks (a wait with empty `onEventNode` /
 `onTimeoutNode`, a dotted event type).
 
 Read `references/anti-patterns.md` before designing. It lists the shapes that
-pass `source/check` and still fail at run time - a sleep inside a loop, two
-side effects in one step, a key in `data`, a parent waiting on a workflow that
-returns nothing - each with the shape to build instead.
+pass `source/check` and still fail at run time, such as a sleep inside a loop,
+each with a fix.
 
 ## Setup
 
@@ -117,6 +116,7 @@ Deep references:
   retries, exports.
 - `references/expressions.md` — the expression grammar and scope.
 - `references/validation.md` — what Save and the editor refuse, per node.
+- `references/from-cloudflare-workflows.md` — porting one from Cloudflare.
 - `references/operate.md` — triggers, runs, deploy cancel, rollback, take-down,
   rename, share, delete.
 

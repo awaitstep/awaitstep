@@ -149,6 +149,9 @@ export default async function ({ cron, scheduledTime, env }: ScheduledContext<En
 }
 ```
 
+To start a run per item of a list from one schedule, see
+[One schedule, a run per item](https://docs.awaitstep.dev/skills/awaitstep-workflows/references/operate.md#one-schedule-a-run-per-item).
+
 `handlers/queue/<queue-name>.ts`:
 
 ```ts
