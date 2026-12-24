@@ -9,8 +9,8 @@ import {
   sqliteHarness,
 } from './fixtures/workspaces-db.js'
 
-// PGlite migrates a fresh database per test; under a parallel `pnpm test` that
-// runs past vitest's 5s default.
+// Every test opens its own Postgres; under a parallel `pnpm test` that can run
+// past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 // Agent apps' OAuth tokens, through the real migrations on every driver:
