@@ -3,14 +3,14 @@
 <img src="docs/images/banner.png" alt="AwaitStep: Durable workflows made easy. The canvas, the Code view and a finished run" width="100%" />
 
 Design them on a canvas or write them in TypeScript. AwaitStep retries what fails, shows every step, and deploys the code it generates — code you can read in full.
-Use AwaitStep Cloud, or self-host the open-source edition.
+Open source and self-hosted: run it with Docker, Node or Cloudflare Workers.
 
 [![Stable](https://img.shields.io/github/v/release/awaitstep/awaitstep?display_name=tag&label=stable)](https://github.com/awaitstep/awaitstep/releases/latest)
 [![Beta](https://img.shields.io/github/v/tag/awaitstep/awaitstep?sort=semver&filter=*-beta.*&label=beta)](https://github.com/awaitstep/awaitstep/releases)
 [![License](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Deploy on Cloudflare](https://img.shields.io/badge/Deploy%20on-Cloudflare-f6821f?logo=cloudflare&logoColor=white)](https://docs.awaitstep.dev/installation/cloudflare-workers)
 
-[Website](https://awaitstep.dev) &bull; [AwaitStep Cloud](https://app.awaitstep.dev) &bull; [Self-host](https://docs.awaitstep.dev/installation/docker-compose) &bull; [Documentation](https://docs.awaitstep.dev) &bull; [REST API](https://docs.awaitstep.dev/api/rest) &bull; [Releases](https://github.com/awaitstep/awaitstep/releases)
+[Website](https://awaitstep.dev) &bull; [Self-host](https://docs.awaitstep.dev/installation/docker-compose) &bull; [Documentation](https://docs.awaitstep.dev) &bull; [REST API](https://docs.awaitstep.dev/api/rest) &bull; [Releases](https://github.com/awaitstep/awaitstep/releases)
 
 </div>
 
@@ -159,14 +159,14 @@ Or install it in Claude Code from the plugin marketplace:
 
 ---
 
-## Cloud or self-hosted
+## Self-hosted
 
-|                    | **AwaitStep Cloud**                                              | **Self-hosted**                            |
-| ------------------ | ---------------------------------------------------------------- | ------------------------------------------ |
-| Setup              | Nothing to install — [start building](https://app.awaitstep.dev) | Docker, Node, or Cloudflare Workers        |
-| Where runs execute | On AwaitStep, or bring your own Cloudflare account               | Your Cloudflare account, on its plan       |
-| Database           | Managed                                                          | SQLite or Postgres (D1 on Cloudflare)      |
-| License            | —                                                                | AGPL-3.0; your data stays in your database |
+|                    |                                            |
+| ------------------ | ------------------------------------------ |
+| Setup              | Docker, Node, or Cloudflare Workers        |
+| Where runs execute | Your Cloudflare account, on its plan       |
+| Database           | SQLite or Postgres (D1 on Cloudflare)      |
+| License            | AGPL-3.0; your data stays in your database |
 
 Workflows deploy to Cloudflare today; more providers are on the way.
 
