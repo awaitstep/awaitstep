@@ -3,7 +3,7 @@ name: awaitstep
 description: >-
   Entry point for building on AwaitStep with an AI agent. Covers instance setup, API key scopes, the read-before-write rules, and which skill to use for workflows, Cloudflare bindings, Functions, Library modules, custom nodes, Canvas mode or Code mode. Use for any request to create, change, deploy, run or inspect something in AwaitStep.
 license: Apache-2.0
-compatibility: Needs an AwaitStep instance (cloud or self-hosted) and an API key with workflows and library permissions. The REST API and IR v3 are the contract; read GET /workflows/:id/project and GET /nodes at runtime for the live rules.
+compatibility: Needs an AwaitStep instance and an API key with workflows and library permissions. The REST API and IR v3 are the contract; read GET /workflows/:id/project and GET /nodes at runtime for the live rules.
 ---
 
 # AwaitStep
@@ -20,11 +20,11 @@ returns the conventions that apply.
 
 Ask the user for what is missing. Never guess, and never write the key to a file.
 
-| Value            | Environment variable | Notes                                                                                                   |
-| ---------------- | -------------------- | ------------------------------------------------------------------------------------------------------- |
-| API root         | `AWAITSTEP_API_URL`  | `https://app.awaitstep.dev/api` on the cloud; `http://localhost:8080/api` self-hosted (adjust the port) |
-| API key          | `AWAITSTEP_API_KEY`  | `ask_…`, made in the dashboard under Access keys                                                        |
-| Scope (optional) | `AWAITSTEP_SCOPE`    | A query string such as `?org=acme&project=store` (add `&workspace=sales` to name a workspace)           |
+| Value            | Environment variable | Notes                                                                                         |
+| ---------------- | -------------------- | --------------------------------------------------------------------------------------------- |
+| API root         | `AWAITSTEP_API_URL`  | `https://<your-instance>/api`, or `http://localhost:8080/api` for a local install             |
+| API key          | `AWAITSTEP_API_KEY`  | `ask_…`, made in the dashboard under Access keys                                              |
+| Scope (optional) | `AWAITSTEP_SCOPE`    | A query string such as `?org=acme&project=store` (add `&workspace=sales` to name a workspace) |
 
 A project or workspace key that reaches exactly one project or workspace needs
 no scope. A key that reaches several needs one; without it a project-scoped call
@@ -32,7 +32,7 @@ answers `400`. Prefer a project key for building; an organization key cannot
 reach a workflow or the Library.
 
 ```bash
-: "${AWAITSTEP_API_URL:?set AWAITSTEP_API_URL (cloud: https://app.awaitstep.dev/api)}"
+: "${AWAITSTEP_API_URL:?set AWAITSTEP_API_URL (such as http://localhost:8080/api)}"
 : "${AWAITSTEP_API_KEY:?set AWAITSTEP_API_KEY}"
 SCOPE="${AWAITSTEP_SCOPE:-}"
 
