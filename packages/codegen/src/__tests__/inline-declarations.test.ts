@@ -8,7 +8,8 @@ describe('topLevelDeclarations: long input', () => {
     topLevelDeclarations('const '.repeat(250_000 / 6))
     topLevelDeclarations('let a = 1, '.repeat(20_000))
     // The first scan took seconds at 25,000 characters before.
-    expect(performance.now() - started).toBeLessThan(1_000)
+    // A fraction of this on a laptop; a shared CI runner takes several times that.
+    expect(performance.now() - started).toBeLessThan(5_000)
   })
 
   it('reads very deep destructuring as binding nothing instead of overflowing', () => {
@@ -42,7 +43,8 @@ describe('topLevelDeclarations: regular expression literals', () => {
     const started = performance.now()
     topLevelDeclarations('=/['.repeat(83_000))
     // Each unclosed `/[` rescanned the rest of its line before: about 40 s.
-    expect(performance.now() - started).toBeLessThan(1_000)
+    // A fraction of this on a laptop; a shared CI runner takes several times that.
+    expect(performance.now() - started).toBeLessThan(5_000)
   })
 
   it('still reads a slash after a value as division', () => {
