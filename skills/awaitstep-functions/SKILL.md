@@ -24,7 +24,7 @@ one invocation, and a re-run from the start is harmless.
 ## Setup
 
 ```bash
-: "${AWAITSTEP_API_URL:?set AWAITSTEP_API_URL (cloud: https://app.awaitstep.dev/api)}"
+: "${AWAITSTEP_API_URL:?set AWAITSTEP_API_URL (such as http://localhost:8080/api)}"
 : "${AWAITSTEP_API_KEY:?set AWAITSTEP_API_KEY}"
 SCOPE="${AWAITSTEP_SCOPE:-}"
 AUTH="Authorization: Bearer $AWAITSTEP_API_KEY"
