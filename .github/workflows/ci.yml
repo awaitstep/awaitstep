@@ -78,7 +78,7 @@ jobs:
           www=$(touches "$www_paths")
           workflows=$(touches "$workflow_paths")
 
-          # The registry-index and release pull requests are generated, and their own workflows
+          # The registry-index, release and promotion pull requests are generated, and their workflows
           # report `ci` on them. One that a person reopens or pushes to does start this workflow,
           # and needs none of these checks while it holds only the files its generator writes. A
           # fork chooses its own branch names, and so does anyone who can push here, so the name
@@ -87,8 +87,8 @@ jobs:
           if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ "$AUTHOR" = 'github-actions[bot]' ]; then
             case "$HEAD_REF" in
               chore/registry-index-*) generated_paths='^registry/(index\.json|nodes/[^/]+/[^/]+/node\.json)$' ;;
-              # Keep in step with the same list in release.yml.
-              release-please--*) generated_paths='^(CHANGELOG\.md|\.release-please-manifest\.json|((apps|packages)/[^/]+/)?package\.json)$' ;;
+              # Keep in step with the same list in release.yml. A promotion writes the same files.
+              release-please--* | chore/promote-v*) generated_paths='^(CHANGELOG\.md|\.release-please-manifest\.json|((apps|packages)/[^/]+/)?package\.json)$' ;;
             esac
           fi
 

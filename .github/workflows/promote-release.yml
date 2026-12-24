@@ -45,13 +45,14 @@ jobs:
       contents: write
       packages: write
       pull-requests: write
+      statuses: write
     outputs:
       version: ${{ steps.version.outputs.stable }}
       commit: ${{ steps.version.outputs.commit }}
       skipped: ${{ steps.version.outputs.skipped }}
     steps:
       # Pinned to a commit (the release in the comment). The token stays in .git/config: this
-      # job pushes the stable tag and the release-please state commit.
+      # job pushes the stable tag and the branch that holds the release-please state.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -109,10 +110,18 @@ jobs:
             exit 1
           fi
 
-          if git rev-parse -q --verify "refs/tags/$STABLE_TAG" >/dev/null; then
-            COMMIT=$(git rev-parse "$STABLE_TAG^{commit}")
-          else
-            COMMIT=$(git rev-parse "v$BETA^{commit}")
+          # The commit the beta tested is what gets tagged, released and deployed. Anyone who can
+          # push can create a `v*` tag, so neither tag is taken at its word: a stable tag that
+          # exists must be on its beta's commit, and that commit must be on main.
+          COMMIT=$(git rev-parse "refs/tags/v$BETA^{commit}")
+          if git rev-parse -q --verify "refs/tags/$STABLE_TAG" >/dev/null &&
+            [ "$(git rev-parse "refs/tags/$STABLE_TAG^{commit}")" != "$COMMIT" ]; then
+            echo "::error::$STABLE_TAG is not on the commit of v$BETA. Someone moved or created it by hand; check it before promoting."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main; then
+            echo "::error::The commit of v$BETA is not on main; refusing to promote it."
+            exit 1
           fi
 
           PREVIOUS_STABLE=$(git tag --list 'v*' \
@@ -267,14 +276,34 @@ jobs:
             echo "Closed release pull request #$number; the next beta release opens a fresh one."
           done
 
+      # main takes changes through pull requests that pass `ci`, so the state goes in through one.
+      # A pull request opened with GITHUB_TOKEN starts no workflows, so `ci` is reported here, on
+      # the commit this step writes: only what update-release-state.mjs changes. The state is
+      # written on top of main as it is now, so a re-run finds what an earlier one already merged.
       - name: Update release-please state
         if: steps.version.outputs.skipped == 'false'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STABLE: ${{ steps.version.outputs.stable }}
           BETA: ${{ steps.version.outputs.beta }}
           PREVIOUS_STABLE: ${{ steps.version.outputs.previous_stable }}
         run: |
           set -euo pipefail
+          title="ci: promote v$STABLE to stable"
+          branch="chore/promote-v$STABLE"
+          # Full names: a tag called `origin/main` or `main` would win over the short ones.
+          git fetch origin +refs/heads/main:refs/remotes/origin/main
+          git checkout --no-track -B "$branch" refs/remotes/origin/main
+
+          current=$(node -p "require('./.release-please-manifest.json')['.']")
+          case "$current" in
+            "$STABLE" | "$STABLE-beta."*) ;;
+            *)
+              echo "main is already at $current, past $STABLE: its release state stays as it is"
+              exit 0
+              ;;
+          esac
+
           betas=()
           while IFS= read -r tag; do
             [ -n "$tag" ] || continue
@@ -284,11 +313,37 @@ jobs:
           node scripts/update-release-state.mjs "$STABLE" "$PREVIOUS_STABLE" "${betas[@]}"
           git add -A
           if git diff --cached --quiet; then
-            echo "The repository already holds the $STABLE release state"
-          else
-            git commit -m "ci: promote v$STABLE to stable"
-            git pull --rebase origin main
-            git push origin HEAD:main
+            echo "main already holds the $STABLE release state"
+            exit 0
+          fi
+
+          git commit -m "$title"
+          head=$(git rev-parse HEAD)
+          git push --force origin "HEAD:refs/heads/$branch"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$head" -f state=success -f context=ci \
+            -f description='Generated pull request: the test suite does not run' >/dev/null
+
+          # One left open by a run that stopped here is used again.
+          url=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --head "$branch" \
+            --json url,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository == false)][0].url // empty')
+          if [ -z "$url" ]; then
+            url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+              --title "$title" \
+              --body "Versions, manifest and changelog for v$STABLE. The promotion merges this itself. If it is still open, re-run the failed jobs of that run rather than merging by hand: they also start the Cloudflare deploy, where it is on.")
+          fi
+
+          # Auto-merge is off for this repository, so wait until GitHub has worked out that this
+          # commit can merge. The pull request can lag the push by a few seconds.
+          for _ in $(seq 1 30); do
+            state=$(gh pr view "$url" --json headRefOid,mergeStateStatus \
+              --jq '.headRefOid + " " + .mergeStateStatus' || true)
+            case "$state" in "$head CLEAN" | "$head UNSTABLE" | "$head HAS_HOOKS") break ;; esac
+            sleep 2
+          done
+          if ! gh pr merge "$url" --merge --match-head-commit "$head"; then
+            echo "::error::v$STABLE is published, but $url did not merge. Re-run the failed jobs of this run to finish."
+            exit 1
           fi
 
   cf-deploy:
