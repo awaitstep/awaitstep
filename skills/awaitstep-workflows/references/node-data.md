@@ -481,6 +481,38 @@ and returns `matches`: `[{ id, score, metadata }]`).
 - Keep Upsert and Delete out of a model's tools, and type the `namespace` or
   `collection`.
 
+**Email, SQL and work apps are nodes too.** `postmark`, `mailgun` and `brevo`
+send an email (`Send Email`, `Send With Template`) from the same settings
+(`from`, `to`, `subject`, a body, `cc`, `bcc`, `replyTo`); `whatsapp-business`
+sends text or an approved template; `neon` and `turso` run one SQL statement
+(`rows`, `count`, `rowsAffected`, `columns`); `gitlab`, `posthog`, `calendly`,
+`cal-com`, `clickup`, `pipedrive` and `clerk` each do a handful of actions.
+
+- SQL values go in `params`, never in `query`: `$1`, `$2` for `neon`; `?` (a
+  list) or `:name` (an object) for `turso`. An expression inside the SQL text
+  is pasted in as it comes, so a caller can rewrite the statement.
+  A list inside `neon`'s `params` goes as a Postgres array (`= any($1)`).
+- Give `params`, and every other JSON setting here (template values, `gitlab`
+  `variables`, `posthog` `properties`, `whatsapp-business` `parameters`), a
+  whole value from a step (`{{to_params.params}}`) when any part comes from a
+  run; never `["{{event.payload.id}}"]`, where a caller can add entries.
+- `to`, `cc` and `bcc` take one address, a comma-separated text or a list; 50
+  addresses a send at most. Never take `to` from a caller unchecked.
+- A retry sends again (a second email, pipeline or row). Give a node no
+  retries where a repeat would hurt.
+- An address a key goes to is a variable (`TURSO_DATABASE_URL`,
+  `NEON_DATABASE_URL`, `GITLAB_URL`, `WHATSAPP_PHONE_NUMBER_ID`), never a
+  field.
+- `calendly` and `cal-com` cancel a booking by the `uuid` / `uid` their
+  `List Bookings` returns; the next page takes `nextPageToken` / `nextCursor`.
+  `gitlab` List Merge Requests returns `nextPage` for its `page`.
+- `clerk` returns a user without private metadata and never sets a password.
+  Set `publicMetadata` and `externalId` from your own data, not a caller's.
+- Type a `gitlab` Start Pipeline's `ref`; a caller who picks it runs any
+  branch's pipeline.
+- An update (`clickup` Update Task, `pipedrive` Update Person or Deal, `clerk`
+  Update User) changes only the settings that are filled in.
+
 Write a step that calls the service yourself only when the registry has no node
 for it, or the node has no action for the call.
 

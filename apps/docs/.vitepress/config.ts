@@ -131,6 +131,7 @@ export default withMermaid(
             { text: 'Marketplace', link: '/nodes/marketplace' },
             { text: 'AI Model', link: '/nodes/ai-model' },
             { text: 'Tools for agents', link: '/nodes/agent-tools' },
+            { text: 'Email, databases and work apps', link: '/nodes/integrations' },
             { text: 'Library', link: '/nodes/library' },
           ],
         },
