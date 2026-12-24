@@ -102,7 +102,7 @@ const deleteRows = (filter: unknown) => ({
 const FILTER = { column: 'user_id', op: 'eq', value: '{{event.payload.user}}' }
 const REWRITES_FILTER = 'x", "op": "neq", "value": "x'
 
-describe.each(['1.0.0', '1.1.0'])('the Supabase %s filter', (version) => {
+describe.each(['1.0.0', '1.1.0', '1.1.1'])('the Supabase %s filter', (version) => {
   it.each([
     ['text', JSON.stringify(FILTER)],
     ['an object', FILTER],
@@ -113,11 +113,82 @@ describe.each(['1.0.0', '1.1.0'])('the Supabase %s filter', (version) => {
     }
   })
 
-  it('still filters when the run has no user', async () => {
-    const { query } = await send('supabase', version, deleteRows(FILTER), {})
-    expect(query).toContainEqual(['filter', 'user_id', 'eq', null])
+  it('never sends the request without its filter when the run has no user', async () => {
+    const sent = send('supabase', version, deleteRows(FILTER), {})
+    if (version === '1.1.1') await expect(sent).rejects.toThrow('no value for "user_id"')
+    else expect((await sent).query).toContainEqual(['filter', 'user_id', 'eq', null])
   })
 })
+
+describe.each(['Select Rows', 'Count Rows', 'Update Rows', 'Delete Rows'])(
+  'a Supabase filter on %s',
+  (action) => {
+    const run = (filter: unknown, payload: Record<string, unknown> = {}) =>
+      send('supabase', '1.1.1', { ...deleteRows(filter), action, data: { a: 1 } }, payload)
+
+    it.each([
+      ['{}', {}, 'column, op, value'],
+      ['a plain key and value', { id: 5 }, 'column, op, value'],
+      ['a misspelled column', { colum: 'id', op: 'eq', value: 5 }, 'column'],
+      ['an empty column', { column: ' ', op: 'eq', value: 5 }, 'column'],
+      ['no op', { column: 'id', value: 5 }, 'op'],
+      ['no value', { column: 'id', op: 'eq' }, 'value'],
+    ])('stops the step on %s, saved or from a step', async (_what, filter, missing) => {
+      const error = new RegExp(`Missing or empty: ${missing}$`)
+      await expect(run(filter)).rejects.toThrow(error)
+      await expect(run(JSON.stringify(filter))).rejects.toThrow(error)
+      await expect(run('{{event.payload.filter}}', { filter })).rejects.toThrow(error)
+    })
+
+    it('stops the step on a list, and on an expression that gave nothing', async () => {
+      await expect(run([FILTER, FILTER])).rejects.toThrow('not a list')
+      await expect(run('{{event.payload.filter}}')).rejects.toThrow('no condition')
+      await expect(run('{{event.payload.filter}}', { filter: null })).rejects.toThrow(
+        'no condition',
+      )
+    })
+
+    it('uses a complete filter, also one whose value is 0 or false', async () => {
+      for (const value of [0, false, 'ann']) {
+        const { query } = await run({ column: 'user_id', op: 'eq', value })
+        expect(query).toContainEqual(['filter', 'user_id', 'eq', value])
+      }
+    })
+
+    it('takes null only with an operator that can compare with it', async () => {
+      for (const op of ['is', 'not.is']) {
+        const { query } = await run({ column: 'user_id', op, value: null })
+        expect(query).toContainEqual(['filter', 'user_id', op, null])
+      }
+      for (const op of ['eq', 'neq', 'not.eq', 'gte', 'isdistinct']) {
+        const filter = { column: 'user_id', op, value: '{{event.payload.user}}' }
+        await expect(run(filter)).rejects.toThrow('no value for "user_id"')
+      }
+    })
+
+    it.each([
+      ['limit', '"limit"'],
+      [' select ', '"select"'],
+      ['notes.offset', 'notes."offset"'],
+      ['"limit"', '"limit"'],
+      ['user_limit', 'user_limit'],
+    ])('names the column %s so the API reads it as a column', async (column, name) => {
+      const { query } = await run({ column, op: 'eq', value: 2 })
+      expect(query).toContainEqual(['filter', name, 'eq', 2])
+    })
+  },
+)
+
+it.each(['Select Rows', 'Count Rows'])(
+  'reads the whole table on %s with no filter',
+  async (action) => {
+    for (const setting of [{ filter: '' }, {}]) {
+      const data = { action, supabaseUrl: 'https://notes.supabase.co', table: 'notes', ...setting }
+      const { query } = await send('supabase', '1.1.1', data, {})
+      expect(query.map(([name]) => name)).not.toContain('filter')
+    }
+  },
+)
 
 it('keeps an operator sent to a Pinecone filter out of it', async () => {
   const data = {

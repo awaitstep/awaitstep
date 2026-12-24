@@ -74,6 +74,7 @@ export default async function (ctx) {
 
 - One default async function; no named exports.
 - `ctx.config.<field>` for config, `ctx.env.<ENV_VAR>` for secrets.
+- To tell a field that was never set from an expression that gave nothing, use `'field' in ctx.config`.
 - Web APIs only (`fetch`, `crypto`, `URL`); no `fs`, `path`, `process`, `Buffer`.
 - Throw on errors; never return `{ success: false }`.
 - Never call durable primitives (`step.do`, `step.sleep`, `step.waitForEvent`).

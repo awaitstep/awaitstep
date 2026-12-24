@@ -130,6 +130,7 @@ Template rules:
 
 - Export one default async function.
 - Read config from `ctx.config.<field>` and secrets from `ctx.env.<ENV_VAR>`.
+- To tell a field that was never set from an expression that gave nothing, use `'field' in ctx.config`.
 - Use only Web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`).
 - Throw on errors; do not return `{ success: false }`.
 - Do not use `console.`, `process.`, `Buffer`, `require(`, `eval(`, `new Function(` or `import(`. The validator refuses them.
