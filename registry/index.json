@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-20T12:14:43.891Z",
+  "generatedAt": "2026-12-24T11:01:10.348Z",
   "nodes": [
     {
       "id": "activecampaign",
@@ -25,6 +25,26 @@
           "checksum": "sha256:3d604aefb7f7aec9a3ae8b120fe00be3beb1c23399475c74bd635f9cba691933",
           "stableChecksum": "sha256:eed8fbb6b4a4da45700f0ac1a74246a6d1c5b24201a93bdc75a8c6aceb6fb88b",
           "publishedAt": "2026-12-13T12:40:43.713Z"
+        }
+      ]
+    },
+    {
+      "id": "ai-model",
+      "name": "AI Model",
+      "description": "Chat with any model provider: conversations, tools and JSON answers in one shape",
+      "category": "AI",
+      "tags": ["ai", "llm", "chat", "agent", "tools", "json"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/ai-model/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:ee6b82179469d6555ab8479f5a0a5a7b55844eb9b6a3b96410b8c5893c5be015",
+          "stableChecksum": "sha256:12636b9609ff5d530dccc9c070a858a0f21b49334a90e348f93a9e822503b17e",
+          "publishedAt": "2026-12-24T11:01:09.995Z"
         }
       ]
     },
@@ -103,6 +123,106 @@
           "checksum": "sha256:af272b7973e2e97b24ac3accf7bd6a3a90dc11951c91711fd71c325310b240a0",
           "stableChecksum": "sha256:fde0c6bd0c595b10af2f35169a61db9e7d33d464976087f41020227037823957",
           "publishedAt": "2026-12-13T12:40:43.732Z"
+        }
+      ]
+    },
+    {
+      "id": "brevo",
+      "name": "Brevo",
+      "description": "Send a transactional email through Brevo, written here or from a Brevo template",
+      "category": "Email",
+      "tags": ["brevo", "email", "transactional", "templates"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/brevo/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:3315b3372dd7e62c4b32c3abede76db2b34def046ee98078e6359d6ce6f62a85",
+          "stableChecksum": "sha256:ca55840b7f1133ebe640b837ef8c52e43fc0d9f615060b29169e6762cadbd009",
+          "publishedAt": "2026-12-24T11:01:10.016Z"
+        }
+      ]
+    },
+    {
+      "id": "cal-com",
+      "name": "Cal.com",
+      "description": "List the meetings you offer and what is booked on Cal.com, or cancel a booking",
+      "category": "Scheduling",
+      "tags": ["cal.com", "scheduling", "bookings", "meetings", "calendar"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/cal-com/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:bec7f50057306a0f47ce35fa3888de8d9830338983d03df119e95ae0046b890f",
+          "stableChecksum": "sha256:63eed490b2dd111d745eb8dc1774fd67dd00608cc1b42a0376d96d0315313928",
+          "publishedAt": "2026-12-24T11:01:10.018Z"
+        }
+      ]
+    },
+    {
+      "id": "calendly",
+      "name": "Calendly",
+      "description": "List the meetings you offer and what is booked on Calendly, or cancel a booking",
+      "category": "Scheduling",
+      "tags": ["calendly", "scheduling", "bookings", "meetings", "calendar"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/calendly/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:6f254ce846cd196c3ddcd436cb1ca023c68d49f1db10a91e5fb869cf30ea7884",
+          "stableChecksum": "sha256:23b6d6410f8d089e2c607282f270169153348eab924b27fb50c155d4c8b02155",
+          "publishedAt": "2026-12-24T11:01:10.021Z"
+        }
+      ]
+    },
+    {
+      "id": "clerk",
+      "name": "Clerk",
+      "description": "Read, create, change or ban a user in your Clerk app",
+      "category": "Authentication",
+      "tags": ["clerk", "users", "authentication", "sign-in"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/clerk/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:48646dec3499a6e21c9d6904d39655222a6c62fa11268ee8e08c7503c05fd5f9",
+          "stableChecksum": "sha256:45d5430becd38f95bb4246b0227d262d7a981843eb88bddd784770adc717a9b4",
+          "publishedAt": "2026-12-24T11:01:10.023Z"
+        }
+      ]
+    },
+    {
+      "id": "clickup",
+      "name": "ClickUp",
+      "description": "Create, change or read a task in ClickUp",
+      "category": "Project Management",
+      "tags": ["clickup", "project-management", "tasks"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/clickup/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:7e9d678f62b7be3e55d4b4f98fc24e40e2bbff9a5a25b64cbdf39c8bc8bbcffb",
+          "stableChecksum": "sha256:579224b94fdb0f46770c4521689440234317c910cd0dbecbe4a62b7f5d8b7333",
+          "publishedAt": "2026-12-24T11:01:10.025Z"
         }
       ]
     },
@@ -243,6 +363,26 @@
       ]
     },
     {
+      "id": "exa",
+      "name": "Exa",
+      "description": "Search the web by meaning or read pages with Exa, and get clean text for a model",
+      "category": "AI",
+      "tags": ["exa", "search", "web", "agent", "tools"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/exa/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:64d6085da55b92744d259583cb580ef69934ec4f8d38c1e2d072b63ca60f1c33",
+          "stableChecksum": "sha256:51f09f5e3e11aa1d88951381d1168df6d7f0b6f67009c5bcac81972e243cb5c2",
+          "publishedAt": "2026-12-24T11:01:10.125Z"
+        }
+      ]
+    },
+    {
       "id": "firebase-firestore",
       "name": "Firebase Firestore",
       "description": "Read and write Firestore documents with explicit query value types",
@@ -269,6 +409,26 @@
       ]
     },
     {
+      "id": "firecrawl",
+      "name": "Firecrawl",
+      "description": "Read a page as clean Markdown, crawl a site or list its addresses with Firecrawl",
+      "category": "AI",
+      "tags": ["firecrawl", "scrape", "crawl", "web", "agent", "tools"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/firecrawl/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:727ec3f7304ff742a3ff58611a4d393021890a873b9f27e5aafd92ec01d9c406",
+          "stableChecksum": "sha256:9b22eda225bb0bb9514c184f5e98d60ffbc368ca45c7cff60e518def320f62a9",
+          "publishedAt": "2026-12-24T11:01:10.132Z"
+        }
+      ]
+    },
+    {
       "id": "github",
       "name": "GitHub",
       "description": "Work with GitHub issues, pull requests, comments, and repositories",
@@ -291,6 +451,26 @@
           "checksum": "sha256:e75f9e94e5f476e8e3ae65ca81ad7d65762e6d2192c281a3d374c408384cc036",
           "stableChecksum": "sha256:e313dd6b7f9f223598e17f58be0c4b4215aef466835cd0ea3ca2f5c0533474cf",
           "publishedAt": "2026-12-13T12:40:43.753Z"
+        }
+      ]
+    },
+    {
+      "id": "gitlab",
+      "name": "GitLab",
+      "description": "Open an issue, comment on one, list merge requests or start a pipeline on GitLab",
+      "category": "Utilities",
+      "tags": ["gitlab", "issues", "merge-requests", "pipelines", "ci"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/gitlab/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:438eb3fb7f4014133c5633c1f64977dc60da52819f4cef035034b4ae3cbb4bb0",
+          "stableChecksum": "sha256:af9f7392117e49f4e8b654baa3674882e04dfa58c5e5516dfba09b8b102ae037",
+          "publishedAt": "2026-12-24T11:01:10.137Z"
         }
       ]
     },
@@ -535,6 +715,26 @@
       ]
     },
     {
+      "id": "mailgun",
+      "name": "Mailgun",
+      "description": "Send an email through Mailgun, written here or from a Mailgun template",
+      "category": "Email",
+      "tags": ["mailgun", "email", "transactional", "templates"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/mailgun/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:f55bfcaff6646cbb2653ddacf1109e0fcb9a88aa0bda559d7508eaedd575d07d",
+          "stableChecksum": "sha256:1297222c43c6b781db899b2a976cd5172b703207d2b1102bcb12264b8bd6f103",
+          "publishedAt": "2026-12-24T11:01:10.226Z"
+        }
+      ]
+    },
+    {
       "id": "microsoft-teams",
       "name": "Microsoft Teams",
       "description": "Send Teams messages through Workflows webhooks or Microsoft Graph",
@@ -583,6 +783,26 @@
           "checksum": "sha256:67b9efb6e948d4955da0b9f56daee0f10190c712f249d8f7d8a27441763a3331",
           "stableChecksum": "sha256:5f7bf44305b7a1abb600ea662ca273da796089dbec52cc51af81d95697857516",
           "publishedAt": "2026-12-13T12:40:43.782Z"
+        }
+      ]
+    },
+    {
+      "id": "neon",
+      "name": "Neon",
+      "description": "Run a SQL statement on a Neon Postgres database and get its rows",
+      "category": "Database",
+      "tags": ["neon", "postgres", "sql", "database", "serverless"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/neon/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:8461a8004b7d90f04b64f90408d5a454e11e03acf1614f7d50a7f47509e09379",
+          "stableChecksum": "sha256:1b95b7971de3d5503c2b339cbb97f054873b61e218516b821a7d904ddee096c8",
+          "publishedAt": "2026-12-24T11:01:10.240Z"
         }
       ]
     },
@@ -739,6 +959,106 @@
           "checksum": "sha256:dd4caf55d9ad8022c00e1357c7d83521b87adda1a399645a2eecdd98354f5e51",
           "stableChecksum": "sha256:b45deb2cb6f8731aab24412cfa4065f935b9af512314131e7433580ee296d501",
           "publishedAt": "2026-12-13T12:40:43.792Z"
+        }
+      ]
+    },
+    {
+      "id": "pinecone",
+      "name": "Pinecone",
+      "description": "Store embeddings in a Pinecone index and find the nearest by meaning",
+      "category": "Database",
+      "tags": ["pinecone", "vector", "embeddings", "search", "agent", "memory"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/pinecone/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:4cd921d4dd8a7cf275991e8299c5ee622e404e0cd2fe15537720a0a0715b8931",
+          "stableChecksum": "sha256:2c0270aef22cee3e843d419cb3b0170d20a9901fc7da0b94b3e401e0121bb89b",
+          "publishedAt": "2026-12-24T11:01:10.283Z"
+        }
+      ]
+    },
+    {
+      "id": "pipedrive",
+      "name": "Pipedrive",
+      "description": "Add or change a person or a deal in Pipedrive",
+      "category": "CRM",
+      "tags": ["pipedrive", "crm", "deals", "contacts", "sales"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/pipedrive/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:4387a299591b69745ec9992bb8193c8d7d74ee6370e96deecb87c3bff1f636ad",
+          "stableChecksum": "sha256:9fb528bdf961b4f7c9dc899e8b7a7523f54f06eb11e45f09454120395cfac9f2",
+          "publishedAt": "2026-12-24T11:01:10.284Z"
+        }
+      ]
+    },
+    {
+      "id": "posthog",
+      "name": "PostHog",
+      "description": "Record an event in PostHog, or set what is known about a person",
+      "category": "Analytics",
+      "tags": ["posthog", "analytics", "events", "product", "tracking"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/posthog/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:269ff368c5269131a6ab0f81ffd1745fc7b28db568031cf7d52bb0cb5a9c749f",
+          "stableChecksum": "sha256:9f46021a087a25c08a11b0122e0e4668c3ce343bee46b9599cdd8e4ac89829a6",
+          "publishedAt": "2026-12-24T11:01:10.286Z"
+        }
+      ]
+    },
+    {
+      "id": "postmark",
+      "name": "Postmark",
+      "description": "Send an email through Postmark, written here or from a Postmark template",
+      "category": "Email",
+      "tags": ["postmark", "email", "transactional", "templates"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/postmark/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:1359487f971a9b00d376e5db56c122ee61dbe03ac59deaef14e149ccb8e59304",
+          "stableChecksum": "sha256:33ba8a58fc694ef6c14581f77a8620dd45d12cac93de96ceed9b52dc713b11d8",
+          "publishedAt": "2026-12-24T11:01:10.287Z"
+        }
+      ]
+    },
+    {
+      "id": "qdrant",
+      "name": "Qdrant",
+      "description": "Store embeddings in a Qdrant collection and find the nearest by meaning",
+      "category": "Database",
+      "tags": ["qdrant", "vector", "embeddings", "search", "agent", "memory"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/qdrant/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:4ce78cbf389326717e86d4c641ff1392cdb9a95afe4e0bcd1bbd1f7abb5f8f7e",
+          "stableChecksum": "sha256:953f93a6089e9a02e14ca7ba508565da5ffb707d90b60437c66ff6924b9dec44",
+          "publishedAt": "2026-12-24T11:01:10.288Z"
         }
       ]
     },
@@ -1029,6 +1349,26 @@
       ]
     },
     {
+      "id": "tavily",
+      "name": "Tavily",
+      "description": "Search the web or read pages with Tavily, and get clean text for a model",
+      "category": "AI",
+      "tags": ["tavily", "search", "web", "agent", "tools"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/tavily/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:d9a42b519b4f5750216d2afc6966285a1839aeed4037c3eb0f5dbb51a2f6cc17",
+          "stableChecksum": "sha256:1aa841e9dc9887bf59e5264acead0a090e00e0b549add1501802cb598c7687ac",
+          "publishedAt": "2026-12-24T11:01:10.321Z"
+        }
+      ]
+    },
+    {
       "id": "telegram",
       "name": "Telegram",
       "description": "Send and manage Telegram messages, photos, documents, and locations",
@@ -1077,6 +1417,26 @@
           "checksum": "sha256:13bd074aff5076b7183f9103995f2a1c7f9082b3f8a066334f3f1b639ab3ed95",
           "stableChecksum": "sha256:b67ee5d8fe13d0d672b6e6330fb4a5ab4be9183d75997d7fec1d0497ad44c494",
           "publishedAt": "2026-12-13T12:40:43.814Z"
+        }
+      ]
+    },
+    {
+      "id": "turso",
+      "name": "Turso",
+      "description": "Run a SQL statement on a Turso (libSQL) database and get its rows",
+      "category": "Database",
+      "tags": ["turso", "libsql", "sqlite", "sql", "database"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/turso/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:e4ae81584c0098f27c54190e9b1226c067d009709b523a4bf9d9ac5bb73008e1",
+          "stableChecksum": "sha256:8a7139792ccda98b1598edf77ad7c2945c060e5572adfaee964ea1c75c1960c4",
+          "publishedAt": "2026-12-24T11:01:10.330Z"
         }
       ]
     },
@@ -1155,6 +1515,46 @@
           "checksum": "sha256:3c844b2110bde04592dfe962006c376d8ebcef37e6b309f12bf3077ccc501a91",
           "stableChecksum": "sha256:dc4f16bcd12cb93ddb042f3f50c8f45612d5bee882b0f26af0e5c1feb888caa1",
           "publishedAt": "2026-12-13T12:40:43.818Z"
+        }
+      ]
+    },
+    {
+      "id": "upstash-vector",
+      "name": "Upstash Vector",
+      "description": "Store embeddings in an Upstash Vector index and find the nearest by meaning",
+      "category": "Database",
+      "tags": ["upstash", "vector", "embeddings", "search", "agent", "memory"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/upstash-vector/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:e6d1b7aea04eaef0b6433ca20e1008c51a3a6c8b265022a3eb5291726693498e",
+          "stableChecksum": "sha256:20a32cef9bd4f3c54cf0ba41e324506fa21c5209f8cbb2a949a968555f9bbb52",
+          "publishedAt": "2026-12-24T11:01:10.342Z"
+        }
+      ]
+    },
+    {
+      "id": "whatsapp-business",
+      "name": "WhatsApp Business",
+      "description": "Send a WhatsApp message from your business number: text, or an approved template",
+      "category": "Messaging",
+      "tags": ["whatsapp", "meta", "messaging", "chat", "templates"],
+      "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/whatsapp-business/icon.svg",
+      "author": "awaitstep",
+      "license": "Apache-2.0",
+      "providers": ["cloudflare"],
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "checksum": "sha256:6c521bae67fe9dff48c7d5dbe5e015777559e8db3c7847e888d30b8254c28ee9",
+          "stableChecksum": "sha256:808bc8e808fcf232ff67d5ce0611d571024840e499b69374b9fae53ae0f0782a",
+          "publishedAt": "2026-12-24T11:01:10.344Z"
         }
       ]
     },

@@ -1,0 +1,132 @@
+{
+  "id": "whatsapp-business",
+  "name": "WhatsApp Business",
+  "category": "Messaging",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/whatsapp-business/icon.svg",
+  "tags": ["whatsapp", "meta", "messaging", "chat", "templates"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Send Text",
+          "options": ["Send Text", "Send Template"],
+          "description": "Send text you write here (inside the 24 hours after someone wrote to you), or an approved template (any time)."
+        },
+        "to": {
+          "type": "string",
+          "label": "To",
+          "required": true,
+          "placeholder": "+233201234567",
+          "description": "The phone number to message, with its country code."
+        },
+        "body": {
+          "type": "textarea",
+          "label": "Message",
+          "required": true,
+          "description": "The text to send, up to 4,096 characters.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Text"]
+          }
+        },
+        "previewUrl": {
+          "type": "boolean",
+          "label": "Preview links",
+          "default": false,
+          "description": "Show a preview of the first link in the text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Text"]
+          }
+        },
+        "templateName": {
+          "type": "string",
+          "label": "Template",
+          "required": true,
+          "placeholder": "order_update",
+          "description": "The approved template's name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Template"]
+          }
+        },
+        "languageCode": {
+          "type": "string",
+          "label": "Language",
+          "default": "en_US",
+          "placeholder": "en_US",
+          "description": "The template's language code.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Template"]
+          }
+        },
+        "parameters": {
+          "type": "json",
+          "label": "Body values",
+          "placeholder": "[\"Ada\", \"42\"]",
+          "description": "The values for the template body's placeholders, in order.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Template"]
+          }
+        },
+        "components": {
+          "type": "json",
+          "label": "Components",
+          "description": "For a template with a header or buttons: the full components list as Meta writes it. Used instead of Body values.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Template"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "phoneNumberId": {
+          "type": "secret",
+          "label": "Phone number ID",
+          "required": true,
+          "envVarName": "WHATSAPP_PHONE_NUMBER_ID",
+          "description": "The ID of the number messages come from, in Meta under WhatsApp > API Setup. Digits only."
+        },
+        "accessToken": {
+          "type": "secret",
+          "label": "Access token",
+          "required": true,
+          "envVarName": "WHATSAPP_ACCESS_TOKEN",
+          "description": "A Meta access token allowed to send messages. Use a system user token: a temporary one stops working within a day."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "messageId": {
+      "type": "string",
+      "description": "The message's id at WhatsApp"
+    },
+    "waId": {
+      "type": "string",
+      "description": "The WhatsApp id of the person messaged"
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of the service's answer"
+    }
+  },
+  "providers": ["cloudflare"],
+  "version": "1.0.0",
+  "description": "Send a WhatsApp message from your business number: text, or an approved template",
+  "docsUrl": "https://developers.facebook.com/docs/whatsapp/cloud-api/reference/messages",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

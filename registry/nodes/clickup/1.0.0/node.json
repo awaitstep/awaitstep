@@ -1,0 +1,173 @@
+{
+  "id": "clickup",
+  "name": "ClickUp",
+  "category": "Project Management",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/clickup/icon.svg",
+  "tags": ["clickup", "project-management", "tasks"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "task": {
+      "label": "Task",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Create Task",
+          "options": ["Create Task", "Update Task", "Get Task"],
+          "description": "Create a task in a list, change one, or read one."
+        },
+        "listId": {
+          "type": "string",
+          "label": "List",
+          "required": true,
+          "placeholder": "901234567",
+          "description": "The id of the list to add the task to: the number in the list's address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Task"]
+          }
+        },
+        "taskId": {
+          "type": "string",
+          "label": "Task",
+          "required": true,
+          "placeholder": "86a1b2c3d",
+          "description": "The task's id: the end of its address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Task", "Get Task"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "description": "The task's name. On an update, empty leaves it as it is.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Task", "Update Task"]
+          }
+        },
+        "description": {
+          "type": "textarea",
+          "label": "Description",
+          "description": "The task's text. On an update, empty leaves it as it is.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Task", "Update Task"]
+          }
+        }
+      }
+    },
+    "details": {
+      "label": "Details",
+      "fields": {
+        "status": {
+          "type": "string",
+          "label": "Status",
+          "placeholder": "in progress",
+          "description": "One of the statuses the list has, by name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Task", "Update Task"]
+          }
+        },
+        "priority": {
+          "type": "number",
+          "label": "Priority",
+          "validation": {
+            "min": 1,
+            "max": 4
+          },
+          "description": "1 is the most urgent, 4 the least.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Task", "Update Task"]
+          }
+        },
+        "dueDate": {
+          "type": "string",
+          "label": "Due date",
+          "placeholder": "2026-01-31",
+          "description": "A date (2026-01-31), a date and time (2026-01-31T15:00:00Z), or a time in milliseconds.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Task", "Update Task"]
+          }
+        },
+        "assignees": {
+          "type": "json",
+          "label": "Assignees",
+          "placeholder": "[183]",
+          "description": "User ids to give the task to: a list of numbers. On an update, these are added.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Task", "Update Task"]
+          }
+        },
+        "removeAssignees": {
+          "type": "json",
+          "label": "Remove assignees",
+          "placeholder": "[183]",
+          "description": "User ids to take off the task.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Task"]
+          }
+        },
+        "tags": {
+          "type": "json",
+          "label": "Tags",
+          "placeholder": "[\"launch\"]",
+          "description": "Tags to put on the task: a list, or one tag on its own.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Task"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiToken": {
+          "type": "secret",
+          "label": "API token",
+          "required": true,
+          "envVarName": "CLICKUP_API_TOKEN",
+          "description": "A ClickUp personal API token (it starts pk_), from Settings > Apps."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "The task's id"
+    },
+    "name": {
+      "type": "string",
+      "description": "The task's name"
+    },
+    "status": {
+      "type": "string",
+      "description": "The task's status"
+    },
+    "url": {
+      "type": "string",
+      "description": "The task's address in ClickUp"
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of the task as ClickUp returns it"
+    }
+  },
+  "providers": ["cloudflare"],
+  "version": "1.0.0",
+  "description": "Create, change or read a task in ClickUp",
+  "docsUrl": "https://developer.clickup.com/reference/createtask",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}
