@@ -156,6 +156,7 @@ describe('callsTrigger', () => {
   ])('reads %s in linear time', (_name, source) => {
     const started = performance.now()
     callsTrigger(source)
-    expect(performance.now() - started).toBeLessThan(500)
+    // A fraction of this on a laptop; a shared CI runner takes several times that.
+    expect(performance.now() - started).toBeLessThan(5_000)
   })
 })

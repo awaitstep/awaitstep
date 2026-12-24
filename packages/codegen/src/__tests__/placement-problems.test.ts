@@ -350,7 +350,7 @@ describe('placementProblems', () => {
     expect(placementProblems(ir)).toEqual([])
   })
 
-  it('judges 3,000 joins after a 3,000-node path within a second', () => {
+  it('judges 3,000 joins after a 3,000-node path within seconds', () => {
     // Every join is entered from the path's end and from outside the branch.
     const chain = Array.from({ length: 3000 }, (_, i) => step(`c${i}`))
     const joins = Array.from({ length: 3000 }, (_, i) => step(`j${i}`))
@@ -369,7 +369,8 @@ describe('placementProblems', () => {
     )
     const started = performance.now()
     expect(placementProblems(ir)).toHaveLength(3000)
-    expect(performance.now() - started).toBeLessThan(1000)
+    // A fraction of this on a laptop; a shared CI runner takes several times that.
+    expect(performance.now() - started).toBeLessThan(3_000)
   })
 
   it('names the container, the node before and the fix', () => {

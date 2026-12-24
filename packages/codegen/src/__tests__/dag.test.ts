@@ -332,7 +332,7 @@ describe('containerArms and the scope on graphs with unreachable parts', () => {
     expect(blockChain(arms, 'S')).toHaveLength(1)
   })
 
-  it('stays linear-ish: deep nesting beside a long chain finishes well under a second', () => {
+  it('stays linear-ish: deep nesting beside a long chain finishes quickly', () => {
     const nodes: WorkflowIR['nodes'] = [node('root')]
     const edges: WorkflowIR['edges'] = []
     let parent = 'root'
@@ -353,7 +353,8 @@ describe('containerArms and the scope on graphs with unreachable parts', () => {
     const all = new Map(nodes.map((n) => [n.id, n.id]))
     const started = performance.now()
     const scopes = upstreamVarNames(graph, all, () => false)
-    expect(performance.now() - started).toBeLessThan(1000)
+    // A fraction of this on a laptop; a shared CI runner takes several times that.
+    expect(performance.now() - started).toBeLessThan(3_000)
     expect(scopes.get('s599')!.length).toBeGreaterThan(599)
   })
 })

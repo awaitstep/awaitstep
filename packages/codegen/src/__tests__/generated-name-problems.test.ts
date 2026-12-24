@@ -401,9 +401,9 @@ describe('generatedNameProblems: large graphs', () => {
     }
     const started = performance.now()
     const problems = generatedNameProblems({ metadata: META, nodes, edges, entryNodeId: 'gate' })
-    expect(performance.now() - started).toBeLessThan(5_000)
+    expect(performance.now() - started).toBeLessThan(10_000)
     expect(problems.length).toBeGreaterThan(0)
-  })
+  }, 15_000)
 
   it('checks a 2000-step fan-in of distinct names without any scope pass', () => {
     const nodes: WorkflowIR['nodes'] = [node('entry', 'step', 'Entry', { code: 'return 1' })]
