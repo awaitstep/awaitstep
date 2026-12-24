@@ -12,14 +12,14 @@ export const META = {
     'Design durable workflows on an open-source canvas, write TypeScript where you need it, and deploy to your Cloudflare account. Failed steps retry on their own.',
 }
 
-/** Names AI agents: this hero goes live with them, not before. */
+/** Names no AI agents until they ship: the AI steps in the stories are AI model nodes. */
 export const HERO = {
-  title: 'Durable AI agents',
+  title: 'Durable workflows,',
   /** The headline's second line. */
-  titleSecond: 'and workflows.',
+  titleSecond: 'by design.',
   line: 'Design the steps once. AwaitStep waits for days, retries what fails and picks up right where it stopped.',
   storiesSummary:
-    'Four examples play in turn: a refund, a late payment, a new lead and a weekly report. In each, an agent does the work, the workflow waits as long as it needs to, and a step that fails is tried again.',
+    'Four examples play in turn: a refund, a late payment, a new lead and a weekly report. In each, an AI step does part of the work, the workflow waits as long as it needs to, and a step that fails is tried again.',
 }
 
 export const STACK = {

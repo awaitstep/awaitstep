@@ -35,11 +35,11 @@ export const HERO_STORIES: readonly Story[] = [
       {
         object: {
           kind: 'agent',
-          name: 'Support agent',
+          name: 'AI step',
           title: 'Order found',
           line: 'Worth a $40 refund.',
         },
-        title: 'An agent looks into it',
+        title: 'AI looks into it',
         line: 'Monday, 9:01',
       },
       { object: { kind: 'clock' }, title: 'It waits for your OK', line: 'For hours or days' },
@@ -78,11 +78,11 @@ export const HERO_STORIES: readonly Story[] = [
       {
         object: {
           kind: 'agent',
-          name: 'Billing agent',
+          name: 'AI step',
           title: 'Reminder written',
           line: 'With the invoice.',
         },
-        title: 'An agent follows up',
+        title: 'AI drafts a reminder',
         line: 'Monday, 9:01',
       },
       {
@@ -118,11 +118,11 @@ export const HERO_STORIES: readonly Story[] = [
       {
         object: {
           kind: 'agent',
-          name: 'Sales agent',
+          name: 'AI step',
           title: 'A good fit',
           line: 'A shop with 40 people.',
         },
-        title: 'An agent does the research',
+        title: 'AI does the research',
         line: 'Monday, 9:01',
       },
       {
@@ -155,11 +155,11 @@ export const HERO_STORIES: readonly Story[] = [
       {
         object: {
           kind: 'agent',
-          name: 'Report agent',
+          name: 'AI step',
           title: 'Numbers ready',
           line: 'Sales and signups.',
         },
-        title: 'An agent writes it up',
+        title: 'AI writes it up',
         line: 'Friday, 9:02',
       },
       { object: { kind: 'clock' }, title: 'It waits for your OK', line: 'Even through a restart' },
