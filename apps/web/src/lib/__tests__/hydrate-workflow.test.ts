@@ -327,6 +327,27 @@ describe('buildWorkflowStoreState', () => {
     expect(nodes[0].id).toBe('n1')
   })
 
+  it.each([
+    ['a readable', { version: '1.0.0', provider: 'cloudflare', position: { x: 0, y: 0 } }],
+    ['a schema-invalid', {}],
+  ])('opens %s older row with its typed ${…} converted, as the next save stores it', (_n, rest) => {
+    const node = { id: 'a', type: 'http_request', name: 'A', ...rest }
+    const ir = {
+      metadata: { name: 'W', version: 1, createdAt: '', updatedAt: '' },
+      entryNodeId: 'a',
+      nodes: [{ ...node, data: { method: 'GET', url: 'https://x/${env.HOST}' } }],
+      edges: [],
+    }
+    const state = buildWorkflowStoreState(
+      baseWorkflow,
+      { ...baseVersion, ir: JSON.stringify(ir) },
+      1,
+      false,
+    )
+    const [opened] = state.nodes as { data: { irNode: { data: { url: string } } } }[]
+    expect(opened!.data.irNode.data.url).toBe('https://x/{{env.HOST}}')
+  })
+
   it('keeps only an edge’s own fields from a legacy row', () => {
     const version = {
       ...baseVersion,

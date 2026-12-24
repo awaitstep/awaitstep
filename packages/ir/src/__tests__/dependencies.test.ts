@@ -64,7 +64,7 @@ describe('assertRegistryDependencies', () => {
 
 describe('validateArtifact runtime.dependencies gate', () => {
   const baseIR = {
-    irVersion: 3,
+    irVersion: 4,
     metadata: { name: 'DepGate', version: 1, createdAt: '', updatedAt: '' },
     entryNodeId: 'a',
     nodes: [

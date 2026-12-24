@@ -338,7 +338,7 @@ be read.
     "workspaceId": "ws_1"
   },
   "version": { "id": "v_1", "number": 1, "createdAt": "2026-12-19T00:00:00.000Z" },
-  "ir": { "irVersion": 3, "entryNodeId": "fetch_order", "nodes": [], "edges": [] },
+  "ir": { "irVersion": 4, "entryNodeId": "fetch_order", "nodes": [], "edges": [] },
   "graphHash": "9f2c…"
 }
 ```
@@ -1389,6 +1389,8 @@ The same rule applies to an IR that is already stored: reading its source (`GET 
 | `replaceEntries` | no       | When this save adds a Trigger node, also replace these changed entry files (`handlers/fetch.ts`, `handlers/scheduled.ts`) that don't call it. See below. |
 
 The current version is saved over in place while it has never gone out on any account (`200`); once it has — live there now, since taken down, or on its way out in a deploy still running — a changed IR becomes the next version (`201`). An unchanged IR answers `200` with the current version and writes nothing. The response is the version row plus `graphHash`, the precondition for the next save.
+
+It may also carry `warnings`, a list of `{ nodeId, nodeName, message }`. The version is saved all the same. One names a workflow or function a call node can't reach, which a deploy refuses; the other a `${…}` typed in a text field, which is sent as typed. A revert answers with the same list.
 
 With `baseGraphHash`, the save only goes through while the latest version's `graphHash` is the one sent; otherwise it answers `409` with `{ error, currentVersionId, currentGraphHash }` and writes nothing (`currentVersionId` and `currentGraphHash` are `null` while the workflow has no version). The check and the write are one statement, so two clients saving from the same base get one `2xx` and one `409`. An unchanged IR is accepted whatever the base, so a save retried after a lost response does not conflict with its own result. Without `baseGraphHash` the last writer wins, as before.
 

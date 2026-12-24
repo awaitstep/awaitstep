@@ -1,5 +1,5 @@
 import { Rocket } from 'lucide-react'
-import type { WorkflowNode, Edge as IREdge } from '@awaitstep/ir'
+import { migrateArtifact, type WorkflowNode, type Edge as IREdge } from '@awaitstep/ir'
 import { Button } from '../ui/button'
 import { actionToast, failureLine } from '../../lib/action-toast'
 import { fallbackPosition } from '../../lib/hydrate-workflow'
@@ -56,7 +56,7 @@ export function DeployButton({
     }
     try {
       const ver = await api.getVersion(workflowId, currentVersionId)
-      const ir = JSON.parse(ver.ir) as {
+      const ir = migrateArtifact(JSON.parse(ver.ir)) as {
         metadata: { name: string; description?: string }
         nodes: WorkflowNode[]
         edges: IREdge[]

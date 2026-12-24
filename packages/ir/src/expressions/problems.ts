@@ -1,6 +1,7 @@
 import { configFields, type ConfigSchemaSource } from '../field-visibility.js'
 import { scanExpressions } from './parse.js'
-import { isExpressionMap } from './text-fields.js'
+import { isExpressionMap, textFieldsOf } from './text-fields.js'
+import { findCodeInBraces } from './typed-dollar.js'
 import { isBuiltinNodeType } from '../types.js'
 import {
   expressionInText,
@@ -175,8 +176,14 @@ export function nodeExpressionProblems(
       add({ field, expression: '', start: 0, message: jsonProblemMessage('depth', '') })
     }
   }
+  const holdsText = (field: string) => template || textFieldsOf(type)?.fields.has(field) === true
   const check = (field: string, value: string, json = false) => {
     if (problems.length >= MAX_PROBLEMS_PER_NODE) return
+    const found = holdsText(field) ? findCodeInBraces(value) : undefined
+    if (found) {
+      const message = `“${shown(found.code)}” is code, and a text field takes only a value. Work it out in a step before this one, and insert that step’s result.`
+      return add({ field, expression: found.raw, start: found.start, message })
+    }
     const code = json || CODE_FIELDS.has(field) || codeFields.has(field)
     for (const problem of valueExpressionProblems(value, scope, { code })) {
       if (problems.length >= MAX_PROBLEMS_PER_NODE) return

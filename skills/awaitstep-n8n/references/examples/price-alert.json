@@ -1,6 +1,6 @@
 {
   "kind": "script",
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Price alert",
     "description": "Telegram alert when the price moves 5% in a day",

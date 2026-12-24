@@ -3,7 +3,7 @@ name: awaitstep
 description: >-
   Entry point for building on AwaitStep with an AI agent. Covers instance setup, API key scopes, the read-before-write rules, and which skill to use for workflows, Cloudflare bindings, Functions, Library modules, custom nodes, Canvas mode or Code mode. Use for any request to create, change, deploy, run or inspect something in AwaitStep.
 license: Apache-2.0
-compatibility: Needs an AwaitStep instance and an API key with workflows and library permissions. The REST API and IR v3 are the contract; read GET /workflows/:id/project and GET /nodes at runtime for the live rules.
+compatibility: Needs an AwaitStep instance and an API key with workflows and library permissions. The REST API and IR v4 are the contract; read GET /workflows/:id/project and GET /nodes at runtime for the live rules.
 ---
 
 # AwaitStep

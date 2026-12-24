@@ -102,6 +102,54 @@ describe('version routes', () => {
   })
 
   describe('POST /api/workflows/:workflowId/versions', () => {
+    describe('a ${…} typed in a text field', () => {
+      const withUrl = (irVersion: number, typed: string) => ({
+        ...validIR,
+        irVersion,
+        nodes: [
+          {
+            ...validIR.nodes[0]!,
+            type: 'http_request',
+            data: { method: 'GET', url: typed },
+          },
+        ],
+      })
+      const save = async (ir: object) => {
+        const res = await app.request(url('/api/workflows/wf-1/versions'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ir }),
+        })
+        const body = (await res.json()) as { id: string; ir: string; warnings?: unknown[] }
+        return { ...body, url: JSON.parse(body.ir).nodes[0].data.url as string }
+      }
+
+      it('is saved as text, and the save says it is sent as typed', async () => {
+        const saved = await save(withUrl(4, 'https://x/${env.HOST}'))
+        expect(saved.url).toBe('https://x/${env.HOST}')
+        expect(saved.warnings).toEqual([
+          {
+            nodeId: 'step-1',
+            nodeName: 'Hello',
+            message:
+              '“${env.HOST}” in “url” is sent as typed. To insert a value, write {{env.HOST}}.',
+          },
+        ])
+      })
+
+      it('from an older document becomes an expression, and saving that again changes nothing', async () => {
+        const saved = await save(withUrl(4, 'https://x/{{env.HOST}}'))
+        const old = JSON.parse(saved.ir.replace('{{env.HOST}}', '${env.HOST}'))
+        old.irVersion = 3
+        patchStoredVersion(saved.id, { ir: JSON.stringify(old) })
+        const again = await save(old)
+        expect(again.id).toBe(saved.id)
+        expect(again).not.toHaveProperty('warnings')
+        // Nothing was written: the stored row is still the older document.
+        expect(JSON.parse(storedVersion(saved.id)!.ir).irVersion).toBe(3)
+      })
+    })
+
     it('creates a version with IR only', async () => {
       const res = await app.request(url('/api/workflows/wf-1/versions'), {
         method: 'POST',

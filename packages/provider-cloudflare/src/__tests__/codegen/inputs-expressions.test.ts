@@ -107,11 +107,15 @@ describe.each(KINDS)('{{inputs.name}} in a %s', (kind) => {
     expect(code).toContain('url: `https://x.example/${_loop_i}/${row}`')
 
     // A registry node alone in the body: the loop still declares the counter its call hands over.
-    const registry = graph(kind, [loop, say('{{inputs.index}}')], [['lp', 'say', 'body']])
+    const registry = graph(
+      kind,
+      [loop, say('{{inputs.index}}/{{inputs.row}}')],
+      [['lp', 'say', 'body']],
+    )
     expect(problems(registry)).toEqual([])
     const withRegistry = program(registry)
     expect(withRegistry).toContain('for (const [_loop_i, row] of ([1,2,3]).entries()) {')
-    expect(withRegistry).toContain('$Say_It({ env, inputs: { index: _loop_i } })')
+    expect(withRegistry).toContain('$Say_It({ env, inputs: { row, index: _loop_i } })')
 
     // Outside the loop neither name is there.
     const outside = graph(

@@ -241,7 +241,7 @@ export function resolveNodeExpressions(
   const textFields = textFieldsOf(node.type)
   const resolve = (value: string, field?: string): string | FieldExpression => {
     if (field !== undefined && textFields?.fields.has(field)) {
-      return compileInterpolatedField(value, refFor, textFields)
+      return compileInterpolatedField(value, refFor)
     }
     return resolveExpressions(value, refFor)
   }
