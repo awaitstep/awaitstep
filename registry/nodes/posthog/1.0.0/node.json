@@ -1,0 +1,108 @@
+{
+  "id": "posthog",
+  "name": "PostHog",
+  "category": "Analytics",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/posthog/icon.svg",
+  "tags": ["posthog", "analytics", "events", "product", "tracking"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "event": {
+      "label": "Event",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Capture Event",
+          "options": ["Capture Event", "Identify"],
+          "description": "Record something a person did, or set what is known about a person."
+        },
+        "distinctId": {
+          "type": "string",
+          "label": "Person",
+          "required": true,
+          "placeholder": "{{event.payload.userId}}",
+          "description": "The id your product knows this person by, up to 200 characters."
+        },
+        "event": {
+          "type": "string",
+          "label": "Event",
+          "required": true,
+          "placeholder": "order_completed",
+          "description": "What happened.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Capture Event"]
+          }
+        },
+        "properties": {
+          "type": "json",
+          "label": "Properties",
+          "placeholder": "{ \"plan\": \"pro\", \"amount\": 49 }",
+          "description": "Details of the event, as an object.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Capture Event"]
+          }
+        },
+        "personProperties": {
+          "type": "json",
+          "label": "Person properties",
+          "placeholder": "{ \"email\": \"ada@example.com\", \"plan\": \"pro\" }",
+          "description": "What to set on the person, as an object.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Identify"]
+          }
+        },
+        "timestamp": {
+          "type": "string",
+          "label": "Time",
+          "placeholder": "2026-01-31T09:00:00Z",
+          "description": "When it happened, if not now."
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "region": {
+          "type": "select",
+          "label": "Region",
+          "default": "US",
+          "options": ["US", "EU"],
+          "description": "Where your PostHog project lives."
+        },
+        "apiKey": {
+          "type": "secret",
+          "label": "Project token",
+          "required": true,
+          "envVarName": "POSTHOG_API_KEY",
+          "description": "The project's token (it starts phc_), from the project's settings. Not a personal API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "event": {
+      "type": "string",
+      "description": "The event that was recorded"
+    },
+    "distinctId": {
+      "type": "string",
+      "description": "The person it was recorded for"
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of the service's answer"
+    }
+  },
+  "providers": ["cloudflare"],
+  "version": "1.0.0",
+  "description": "Record an event in PostHog, or set what is known about a person",
+  "docsUrl": "https://posthog.com/docs/api/capture",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}

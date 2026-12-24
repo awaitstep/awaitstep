@@ -1,0 +1,206 @@
+{
+  "id": "qdrant",
+  "name": "Qdrant",
+  "category": "Database",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/qdrant/icon.svg",
+  "tags": ["qdrant", "vector", "embeddings", "search", "agent", "memory"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "request": {
+      "label": "Request",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Query",
+          "options": ["Upsert", "Query", "Fetch", "Delete"],
+          "description": "Add or replace vectors, find the nearest to one, fetch by id, or delete by id."
+        },
+        "collection": {
+          "type": "string",
+          "label": "Collection",
+          "required": true,
+          "description": "The collection to work in. It must already exist."
+        },
+        "vectors": {
+          "type": "json",
+          "label": "Vectors",
+          "required": true,
+          "placeholder": "[{ \"id\": 42, \"values\": [0.1, 0.2], \"metadata\": { \"text\": \"…\" } }]",
+          "description": "A list of { id, values, metadata }; values is the embedding, usually from an expression. Ids are whole numbers or UUIDs.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Upsert"]
+          }
+        },
+        "vector": {
+          "type": "json",
+          "label": "Vector",
+          "required": true,
+          "placeholder": "{{embed.result}}",
+          "description": "The embedding to find the nearest vectors to: a list of numbers.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query"]
+          }
+        },
+        "ids": {
+          "type": "json",
+          "label": "Ids",
+          "required": true,
+          "placeholder": "[42]",
+          "description": "The ids to fetch (up to 100) or delete (up to 1,000): a list, or one id on its own. Ids are whole numbers or UUIDs.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Fetch", "Delete"]
+          }
+        }
+      }
+    },
+    "options": {
+      "label": "Options",
+      "fields": {
+        "topK": {
+          "type": "number",
+          "label": "Results",
+          "default": 5,
+          "validation": {
+            "min": 1,
+            "max": 1000
+          },
+          "description": "How many of the nearest vectors to return, up to 1,000.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query"]
+          }
+        },
+        "filter": {
+          "type": "json",
+          "label": "Filter",
+          "placeholder": "{ \"must\": [{ \"key\": \"genre\", \"match\": { \"value\": \"news\" } }] }",
+          "description": "Only points whose payload matches, in Qdrant's filter form.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query"]
+          }
+        },
+        "includeMetadata": {
+          "type": "boolean",
+          "label": "Include metadata",
+          "default": true,
+          "description": "Return each match's metadata.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query"]
+          }
+        },
+        "includeValues": {
+          "type": "boolean",
+          "label": "Include values",
+          "default": false,
+          "description": "Return each vector's numbers too. They are large: a step's output has a size limit.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query", "Fetch"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "url": {
+          "type": "secret",
+          "label": "Cluster address",
+          "required": true,
+          "envVarName": "QDRANT_URL",
+          "description": "The cluster's address, such as https://xyz.cloud.qdrant.io:6333. Your key is sent there: https only, or http for localhost."
+        },
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "QDRANT_API_KEY",
+          "description": "Qdrant API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "matches": {
+      "type": "array",
+      "description": "The nearest vectors, nearest first (Query)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The vector's id"
+          },
+          "score": {
+            "type": "number",
+            "nullable": true,
+            "description": "How near it is"
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true,
+            "description": "What was stored with it"
+          },
+          "values": {
+            "type": "array",
+            "nullable": true,
+            "description": "Its numbers, when Include values is on",
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "vectors": {
+      "type": "array",
+      "description": "The vectors found by id (Fetch)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The vector's id"
+          },
+          "values": {
+            "type": "array",
+            "nullable": true,
+            "description": "Its numbers, when Include values is on",
+            "items": {
+              "type": "number"
+            }
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true,
+            "description": "What was stored with it"
+          }
+        }
+      }
+    },
+    "count": {
+      "type": "number",
+      "description": "How many vectors were sent to be added, matched, found, or asked to be deleted"
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of Qdrant's answer"
+    }
+  },
+  "providers": ["cloudflare"],
+  "version": "1.0.0",
+  "description": "Store embeddings in a Qdrant collection and find the nearest by meaning",
+  "docsUrl": "https://api.qdrant.tech/api-reference/search/query-points",
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}
