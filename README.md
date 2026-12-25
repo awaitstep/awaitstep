@@ -107,7 +107,7 @@ Every deploy is a version. See which version is live on each account, roll back,
 </td>
 <td width="60%">
 
-<img src="docs/images/overview.png" alt="A workflow overview: the live version, its trigger, versions and recent runs" />
+<img src="docs/images/overview.png" alt="A workflow overview: the live version, its Run URL, versions and recent runs" />
 
 </td>
 </tr>
