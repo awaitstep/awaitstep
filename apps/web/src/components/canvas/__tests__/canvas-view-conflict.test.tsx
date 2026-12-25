@@ -58,7 +58,10 @@ vi.mock('../../../hooks/use-auto-save', () => ({
   },
 }))
 vi.mock('../../../lib/export-workflow', () => ({ exportWorkflowFile: vi.fn() }))
-vi.mock('../../../lib/action-toast', () => ({ actionToast: { error: vi.fn() } }))
+vi.mock('../../../lib/action-toast', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  actionToast: { error: vi.fn() },
+}))
 vi.mock('../workflow-canvas', () => ({ WorkflowCanvas: () => null }))
 vi.mock('../node-palette', () => ({ NodePalette: () => null }))
 vi.mock('../template-picker', () => ({ TemplatePicker: () => null }))

@@ -12,6 +12,7 @@ import { Button } from '../ui/button'
 import { Tile } from '../ui/tile'
 import { OnboardingFrame } from './onboarding-frame'
 import type { WelcomeNeeds } from './onboarding-steps'
+import { failureText, failureLine } from '../../lib/action-toast'
 
 type View = 'choose' | 'authenticator' | 'passkey'
 
@@ -46,7 +47,7 @@ export function SecurityStep({
   const leavePending = leave.isPending || leaving
   const leaveError = leave.error ? (
     <p role="alert" className="text-2xs text-status-error">
-      {leave.error.message}
+      {failureLine(leave.error, 'Couldn’t continue. Try again.')}
     </p>
   ) : null
 
@@ -196,7 +197,7 @@ export function SecurityStep({
   }
 
   const busy = addPasskey.isPending || authenticator.starting || leavePending
-  const problem = addPasskey.error?.message
+  const problem = failureText(addPasskey.error, 'Couldn’t add the passkey.')
   return (
     <OnboardingFrame current="security" width="sm" screen="choose" back={back}>
       <AuthCard

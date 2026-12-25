@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
-import { actionToast } from '../../lib/action-toast'
+import { actionToast, failureText } from '../../lib/action-toast'
 import { createDraftUndo } from '../../lib/ide/draft-undo'
 import { fileLabels } from '../../lib/ide/step-labels'
 import { useQueries } from '../../contexts/api-client-context'
@@ -204,12 +204,22 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
 
   if (fullQuery.isPending) return <IdeSkeleton />
   if (!fullData) {
-    return <LoadFailure workflowId={workflowId} message={fullQuery.error?.message} />
+    return (
+      <LoadFailure
+        workflowId={workflowId}
+        message={failureText(fullQuery.error, 'Reload to try again.')}
+      />
+    )
   }
   // Switching to the canvas for a node it can't build: no failure page meanwhile.
   if (sourceQuery.isPending || missingNode) return <IdeSkeleton />
   if (!source || !data.workspace) {
-    return <LoadFailure workflowId={workflowId} message={sourceQuery.error?.message} />
+    return (
+      <LoadFailure
+        workflowId={workflowId}
+        message={failureText(sourceQuery.error, 'Reload to try again.')}
+      />
+    )
   }
 
   // Shown in the narrow-window notice too: the blocker still guards unsaved

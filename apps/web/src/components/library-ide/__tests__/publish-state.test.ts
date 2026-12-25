@@ -18,7 +18,7 @@ describe('publishState', () => {
 
   it('says the check failed instead of checking forever', () => {
     expect(publishState(undefined, false, false, true).disabledReason).toBe(
-      'Couldn’t check it. Save to try again',
+      'Couldn’t check it. Save to try again.',
     )
   })
 })

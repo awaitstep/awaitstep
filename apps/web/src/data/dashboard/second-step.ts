@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import type { AccountPasskey } from '@awaitstep/ir'
-import { passkeyName, passkeyProblem } from '../../components/second-step/second-step-format'
+import {
+  passkeyName,
+  passkeyProblem,
+  isBrowserFailure,
+} from '../../components/second-step/second-step-format'
 import { ApiError } from '../../lib/api-client'
 import { authClient } from '../../lib/auth-client'
 import { withConfirm } from '../../lib/confirm-gate'
@@ -42,7 +46,7 @@ export function useStartAuthenticator() {
         throw new ApiError('Your authenticator app is already on. Manage it in Account.', 400)
       }
       if (res.error || res.data.method !== 'totp') {
-        throw authError(res.error, 'Could not set up the authenticator app')
+        throw authError(res.error, 'Couldn’t set up the authenticator app')
       }
       return { totpURI: res.data.totpURI, recoveryCodes: res.data.backupCodes }
     },
@@ -73,7 +77,7 @@ export function useTurnOffAuthenticator() {
     },
     mutationFn: async () => {
       const res = await withConfirm(() => authClient.twoFactor.disable({}))
-      if (res.error) throw authError(res.error, 'Could not turn off the authenticator app')
+      if (res.error) throw authError(res.error, 'Couldn’t turn off the authenticator app')
     },
     onSuccess: () => invalidateAll(client, SECOND_STEP_READS),
   })
@@ -93,6 +97,7 @@ export function useAddPasskey() {
       if (res.error) {
         const problem = passkeyProblem(res.error, 'This browser couldn’t add a passkey.')
         if (problem === null) return null
+        if (isBrowserFailure(res.error)) throw new Error(problem)
         throw new ApiError(problem, res.error.status ?? 400)
       }
       // The API answers the id, name and date only.
@@ -109,7 +114,7 @@ export function useRenamePasskey() {
     meta: { toast: { success: 'Passkey renamed', error: 'Couldn’t rename the passkey' } },
     mutationFn: async ({ id, name }: { id: string; name: string }) => {
       const res = await authClient.passkey.updatePasskey({ id, name })
-      if (res.error) throw authError(res.error, 'Could not rename the passkey', 'name')
+      if (res.error) throw authError(res.error, 'Couldn’t rename the passkey', 'name')
     },
     onSuccess: () => invalidateAll(client, SECOND_STEP_READS),
   })
@@ -121,7 +126,7 @@ export function useRemovePasskey() {
     meta: { toast: { success: 'Passkey removed', error: 'Couldn’t remove the passkey' } },
     mutationFn: async (id: string) => {
       const res = await withConfirm(() => authClient.passkey.deletePasskey({ id }))
-      if (res.error) throw authError(res.error, 'Could not remove the passkey')
+      if (res.error) throw authError(res.error, 'Couldn’t remove the passkey')
     },
     onSuccess: () => invalidateAll(client, SECOND_STEP_READS),
   })

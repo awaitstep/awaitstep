@@ -1,7 +1,7 @@
 import { Play } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { RunPageRun } from '@awaitstep/ir'
-import type { ActionToast } from '../../lib/action-toast'
+import { upstreamToast, type ActionToast } from '../../lib/action-toast'
 import { isTerminalRunStatus } from '../../lib/run-steps'
 import { runPath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { useApi } from '../../contexts/api-client-context'
@@ -14,7 +14,10 @@ import { callOffReason } from '../workflow-detail/function-call'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
 // It opens the new run: that says it worked.
-const RUN_AGAIN_TOAST: ActionToast = { success: null, error: 'Couldn’t run it again' }
+const RUN_AGAIN_TOAST: ActionToast = {
+  success: null,
+  error: upstreamToast('Couldn’t run it again'),
+}
 
 /** Runs that stopped short; a finished one isn't offered again (26b). */
 const RETRYABLE = new Set(['errored', 'terminated'])

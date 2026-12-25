@@ -1,3 +1,4 @@
+import { failureText } from '../../lib/action-toast'
 import { useState } from 'react'
 import { Monitor, Smartphone, SquareTerminal } from 'lucide-react'
 import { useRevokeOtherSessions, useRevokeSession, useSessions } from '../../data/dashboard/account'
@@ -53,7 +54,10 @@ export function SessionsSection() {
   }
 
   const pending = revokeOne.isPending || revokeOthers.isPending
-  const failed = asking?.kind === 'one' ? revokeOne.error : revokeOthers.error
+  const failed =
+    asking?.kind === 'one'
+      ? failureText(revokeOne.error, 'Couldn’t sign out that session.')
+      : failureText(revokeOthers.error, 'Couldn’t sign out the other sessions.')
 
   return (
     <section className="settings-width flex flex-col gap-3">
@@ -91,7 +95,7 @@ export function SessionsSection() {
               : `Sign out ${plural(asking.count, 'other session')}?`
           }
           description={
-            failed?.message ??
+            failed ??
             (asking.kind === 'one'
               ? 'That device is signed out right away and has to sign in again.'
               : 'Every device except this one is signed out right away. You stay signed in here.')

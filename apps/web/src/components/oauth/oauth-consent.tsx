@@ -1,3 +1,4 @@
+import { failureText } from '../../lib/action-toast'
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useOrgs } from '../../data/dashboard/session'
@@ -109,7 +110,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
     if (orgs.isError || page.isError) {
       return (
         <LoadError
-          title="We couldn’t load this page"
+          title="Couldn’t load this page"
           detail="Nothing was shared. Try again, or connect again from the app."
           onRetry={handleRetry}
           retrying={orgs.isFetching || page.isFetching}
@@ -159,7 +160,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
         page={page.data}
         start={start}
         busy={allow.isPending || deny.isPending}
-        failure={(allow.error ?? deny.error)?.message ?? null}
+        failure={failureText(allow.error ?? deny.error, 'Couldn’t send your answer.') ?? null}
         onAllow={handleAllow}
         onDeny={handleDeny}
       />

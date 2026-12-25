@@ -5,7 +5,7 @@ import { Banner } from '../ui/banner'
 import { LoadError } from '../ui/load-error'
 
 interface WorkspaceLoadErrorProps {
-  /** "workflows": the title reads "We couldn’t load workflows". */
+  /** "workflows": the title reads "Couldn’t load workflows". */
   what: string
   error: unknown
   onRetry: () => void
@@ -45,7 +45,7 @@ export function WorkspaceLoadError({
   return (
     <>
       <LoadError
-        title={`We couldn’t load ${what}`}
+        title={`Couldn’t load ${what}`}
         detail={detail}
         onRetry={handleRetry}
         retrying={retrying}

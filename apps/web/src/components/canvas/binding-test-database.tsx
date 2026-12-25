@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useApi } from '../../contexts/api-client-context'
-import { actionToast } from '../../lib/action-toast'
+import { actionToast, failureLine } from '../../lib/action-toast'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
@@ -103,7 +103,7 @@ function TestDatabaseDialog({
       actionToast.success(done)
       onOpenChange(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t save the test database.')
+      setError(failureLine(err, 'Couldn’t save the test database.'))
       setPending(null)
     }
   }

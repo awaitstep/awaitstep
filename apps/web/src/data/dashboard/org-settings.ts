@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ConnectionAccount } from '@awaitstep/ir'
-import { defineToast } from '../../lib/action-toast'
+import { defineToast, upstreamToast } from '../../lib/action-toast'
 import { authError } from './errors'
 import { authClient } from '../../lib/auth-client'
 import { withConfirm } from '../../lib/confirm-gate'
@@ -223,7 +223,9 @@ const LEGACY_CONNECTIONS = ['connections']
 export function useConnect(org: string) {
   const client = useQueryClient()
   return useMutation({
-    meta: { toast: { success: 'Connection added', error: 'Couldn’t add the connection' } },
+    meta: {
+      toast: { success: 'Connection added', error: upstreamToast('Couldn’t add the connection') },
+    },
     mutationFn: async (input: NewConnectionInput) => {
       await dashboardApi.createConnection(org, {
         name: input.name.trim(),
@@ -239,7 +241,9 @@ export function useConnect(org: string) {
 export function useReplaceToken(org: string) {
   const client = useQueryClient()
   return useMutation({
-    meta: { toast: { success: 'Token replaced', error: 'Couldn’t replace the token' } },
+    meta: {
+      toast: { success: 'Token replaced', error: upstreamToast('Couldn’t replace the token') },
+    },
     mutationFn: async ({
       connectionId,
       token,
@@ -324,7 +328,7 @@ export function useUpdateOrg(org: string) {
       }
       if (Object.keys(data).length > 0) {
         const res = await authClient.organization.update({ organizationId: current.id, data })
-        if (res.error) throw orgAuthError(res.error, 'Could not save the organization')
+        if (res.error) throw orgAuthError(res.error, 'Couldn’t save the organization')
       }
       return { slug: update.slug ?? current.slug, logo: savedLogo }
     },
@@ -345,7 +349,7 @@ export function useDeleteOrg(org: string) {
       if (!current) throw new Error('The organization has not loaded yet')
       const organizationId = current.id
       const res = await withConfirm(() => authClient.organization.delete({ organizationId }))
-      if (res.error) throw orgAuthError(res.error, 'Could not delete the organization')
+      if (res.error) throw orgAuthError(res.error, 'Couldn’t delete the organization')
     },
     onSuccess: () => invalidateAll(client, [['dash']], { org }),
   })

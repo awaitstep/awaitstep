@@ -51,7 +51,7 @@ export function RestoreConfirmDialog({
   if (restore.error) {
     description = (
       <span role="alert" className="text-status-error">
-        {failureLine(restore.error, 'Couldn’t do that')}
+        {failureLine(restore.error, 'Couldn’t restore that version. Try again.')}
       </span>
     )
   }

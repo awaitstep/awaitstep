@@ -10,6 +10,7 @@ import {
   useSetWorkspaceConnection,
 } from '../../data/dashboard/project-connections'
 import { orgPath, type ProjectSlugs } from '../../lib/dashboard-paths'
+import { failureText, failureLine } from '../../lib/action-toast'
 import { useAccountConnecting } from '../connections/account-connecting'
 import type {
   ProjectAccount,
@@ -200,7 +201,11 @@ export function ProjectConnectionsPage({
     const { rows: connections, totals } = listed.data
     body = (
       <>
-        {setDefault.error && <Banner tone="warn">{setDefault.error.message}</Banner>}
+        {setDefault.error && (
+          <Banner tone="warn">
+            {failureLine(setDefault.error, 'Couldn’t change the default account.')}
+          </Banner>
+        )}
         <OverviewCard title="Connections" caption={totals ? accountsCaption(totals) : undefined}>
           {connections.length === 0 ? (
             <ConnectionsEmpty
@@ -257,7 +262,7 @@ export function ProjectConnectionsPage({
         : `Remove ${overlay.connection.name} from ${project.name}?`
   const removeBody =
     overlay?.kind === 'remove' &&
-    (remove.error?.message ?? (
+    (failureText(remove.error, 'Couldn’t remove the account.') ?? (
       <RemoveAccountBody
         slugs={slugs}
         connection={overlay.connection}
@@ -296,7 +301,7 @@ export function ProjectConnectionsPage({
         <ChangeWorkspaceDialog
           slugs={slugs}
           workspace={overlay.workspace}
-          error={setWorkspace.error?.message}
+          error={failureText(setWorkspace.error, 'Couldn’t change where it deploys.')}
           pending={setWorkspace.isPending}
           onConnectNew={oauthEnabled ? handleConnectWorkspaceAccount : undefined}
           connectPending={startOAuth.starting}
@@ -316,7 +321,7 @@ export function ProjectConnectionsPage({
           label="Name"
           initial={overlay.connection.name}
           submitLabel="Rename"
-          error={rename.error?.message}
+          error={failureText(rename.error, 'Couldn’t rename the account.')}
           pending={rename.isPending}
           onSubmit={handleRename}
           onClose={handleCloseOverlay}

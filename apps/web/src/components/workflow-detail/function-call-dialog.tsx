@@ -87,7 +87,7 @@ export function FunctionCallDialog({ workflowId, runHref, onClose }: FunctionCal
       void queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
     } catch (err) {
       setAnswer(null)
-      setError(failureLine(err, 'Couldn’t call the function'))
+      setError(failureLine(err, 'Couldn’t call the function.'))
     } finally {
       setSending(false)
     }

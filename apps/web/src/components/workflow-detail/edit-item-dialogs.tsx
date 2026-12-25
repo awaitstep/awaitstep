@@ -104,7 +104,7 @@ export function MoveItemDialog({ workflow, slugs, word, onClose }: MoveItemDialo
             />
           </FormField>
         )}
-        <FailureLine error={move.error} general={`Couldn’t move the ${word}`} />
+        <FailureLine error={move.error} general={`Couldn’t move the ${word}.`} />
       </div>
     </ModalDialog>
   )

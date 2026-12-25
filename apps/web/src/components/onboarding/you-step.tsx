@@ -7,6 +7,7 @@ import { viewerFromUser } from '../../data/dashboard/api/session'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { useFinishYouStep } from '../../data/dashboard/onboarding'
 import { handleSignOut } from '../../lib/auth-client'
+import { failureText, failureLine } from '../../lib/action-toast'
 import { PhotoPicker } from '../account-pages/photo-picker'
 import { AuthCard } from '../ui/auth-card'
 import { Button } from '../ui/button'
@@ -50,8 +51,14 @@ export function YouStep({ user, next }: YouStepProps) {
   }
 
   // Only a problem with the name goes under it; a failed save (service down) goes below.
-  const nameError = errorFieldOf(finish.error) === 'name' ? finish.error?.message : undefined
-  const saveError = finish.error && !nameError ? finish.error.message : undefined
+  const nameError =
+    errorFieldOf(finish.error) === 'name'
+      ? failureText(finish.error, 'Couldn’t continue. Try again.')
+      : undefined
+  const saveError =
+    finish.error && !nameError
+      ? failureLine(finish.error, 'Couldn’t continue. Try again.')
+      : undefined
 
   return (
     <AuthCard width="sm" title="What should we call you?" lead={lead}>

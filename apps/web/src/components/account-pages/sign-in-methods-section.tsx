@@ -7,6 +7,7 @@ import {
   useSignInMethods,
 } from '../../data/dashboard/account'
 import { accountPath } from '../../lib/dashboard-paths'
+import { failureLine } from '../../lib/action-toast'
 import type { SignInMethod, SignInMethods, SignInProvider } from '../../types/dashboard/account'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -110,7 +111,7 @@ function ConnectButton({ provider, label }: { provider: SignInProvider; label: s
       </Button>
       {connect.error && (
         <span role="alert" className="text-2xs text-status-error">
-          {connect.error.message}
+          {failureLine(connect.error, 'Couldn’t connect the account.')}
         </span>
       )}
     </>
@@ -155,7 +156,7 @@ function DisconnectButton({ method, label, allowed }: DisconnectButtonProps) {
       )}
       {disconnect.error && (
         <span role="alert" className="text-2xs text-status-error">
-          {disconnect.error.message}
+          {failureLine(disconnect.error, 'Couldn’t disconnect the account.')}
         </span>
       )}
     </>

@@ -121,7 +121,7 @@ export function LibraryWorkspaceView({
       openWhenListed(item.id)
       return null
     } catch (error) {
-      return failureLine(error, 'Couldn’t create it')
+      return failureLine(error, 'Couldn’t create it.')
     }
   }
 

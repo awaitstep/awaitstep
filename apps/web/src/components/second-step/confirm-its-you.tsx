@@ -5,6 +5,7 @@ import type { ConfirmWays } from '@awaitstep/ir'
 import { ApiError } from '../../lib/api-client'
 import { authClient } from '../../lib/auth-client'
 import { dashboardApi } from '../../lib/dashboard-api'
+import { failureText, failureLine } from '../../lib/action-toast'
 import { dashKeys } from '../../data/dashboard/keys'
 import { useAuthStore } from '../../stores/auth-store'
 import { useConfirmStore } from '../../stores/confirm-store'
@@ -141,13 +142,16 @@ function ConfirmForm({ ways }: { ways: ConfirmWays }) {
         )}
         {withPasskey.error && (
           <p role="alert" className="text-2xs text-status-error">
-            {withPasskey.error.message}
+            {failureLine(withPasskey.error, 'That passkey didn’t work. Try again.')}
           </p>
         )}
         {ways.authenticator && (
           <form id={FORM_ID} onSubmit={handleSubmit} className="flex flex-col gap-3">
             {recovery ? (
-              <FormField label="Recovery code" error={withCode.error?.message}>
+              <FormField
+                label="Recovery code"
+                error={failureText(withCode.error, 'Couldn’t check the code. Try again.')}
+              >
                 <Input
                   value={code}
                   onChange={handleRecoveryCode}
@@ -177,7 +181,8 @@ function ConfirmForm({ ways }: { ways: ConfirmWays }) {
                     withCode.error ? 'text-2xs text-status-error' : 'text-2xs text-muted-foreground'
                   }
                 >
-                  {withCode.error?.message ?? 'Code from your authenticator app'}
+                  {failureText(withCode.error, 'Couldn’t check the code. Try again.') ??
+                    'Code from your authenticator app'}
                 </p>
               </div>
             )}
