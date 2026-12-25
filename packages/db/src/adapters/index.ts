@@ -572,6 +572,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       db,
       {
         ...tables,
+        apiKeys: schema.apiKeys,
+        apiKeyProjects: schema.apiKeyProjects,
+        apiKeyWorkspaces: schema.apiKeyWorkspaces,
         invitation: schema.invitation,
         invitationPlaces: schema.invitationPlaces,
         envVars: schema.envVars,

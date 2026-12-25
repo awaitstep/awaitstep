@@ -180,7 +180,7 @@ function AccessEditor({
   const canSave = !locked && !save.isPending
   const removeBody =
     failureText(remove.error, 'Couldn’t remove them from the organization.') ??
-    `${person.name} loses access to every project in ${org.name} right away. Their work stays.`
+    `${person.name} loses access to every project in ${org.name} right away, and their API keys and agent apps stop for good. Their work stays.`
 
   return (
     <>

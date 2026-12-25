@@ -16,6 +16,7 @@ import { PHOTO_RULE } from '@awaitstep/storage'
 import type { AppEnv } from '../types.js'
 import { parseOrgRole } from '../lib/org-role.js'
 import { recordAudit, recordPersonAudit } from '../lib/audit.js'
+import { keysEnded } from '../lib/ended-keys.js'
 import { imageBodyLimit, readImageUpload } from '../lib/image-upload.js'
 import { IMAGE_RACE, clearOwnerImage, saveOwnerImage } from '../lib/images.js'
 
@@ -129,11 +130,15 @@ account.post('/orgs/:orgId/leave', async (c) => {
       ? c.json({ error: 'Not found' }, 404)
       : c.json({ error: KEEP_AN_OWNER }, 409)
   }
-  await recordAudit(c, {
-    event: 'member.leave',
-    facts: { name: left.organizationName ?? organizationId },
-    organizationId,
-  })
+  await recordAudit(
+    c,
+    {
+      event: 'member.leave',
+      facts: { name: left.organizationName ?? organizationId },
+      organizationId,
+    },
+    ...(await keysEnded(c, organizationId, left.endedKeys, 'Its creator left')),
+  )
   return c.json({ ok: true })
 })
 

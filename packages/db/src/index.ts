@@ -96,6 +96,7 @@ export type {
   InvitationWording,
   ResentInvitation,
   RemovedMember,
+  EndedKey,
   KeyPlace,
   LatestGraph,
   LiveOAuthGrant,

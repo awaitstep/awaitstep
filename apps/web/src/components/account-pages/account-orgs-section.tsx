@@ -78,7 +78,7 @@ export function AccountOrgsSection({ currentOrg, orgs }: AccountOrgsSectionProps
           title={`Leave ${leaving.name}?`}
           description={
             failureText(leave.error, 'Couldn’t leave the organization.') ??
-            'You lose access to its projects right away. API keys you created there keep working until an admin revokes them. To come back, someone has to invite you again.'
+            'You lose access to its projects right away, and your API keys and agent apps there stop for good. To come back, you need a new invite.'
           }
           cancelLabel="Stay"
           confirmLabel="Leave organization"

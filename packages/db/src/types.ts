@@ -1099,11 +1099,25 @@ export interface ApiKeyWorkspaceScope {
   revokedAt: string | null
 }
 
+/** A key or agent app of someone who left, ended with their membership. */
+export interface EndedKey {
+  id: string
+  name: string
+  /** `oauth` for an agent app's grant. */
+  source: 'key' | 'oauth'
+  keyHash: string
+  /** The key's home place, where its revoke is logged; null above it. */
+  projectId: string | null
+  workspaceId: string | null
+}
+
 /** Someone a removal took out of an organization, as its audit row names them and it. */
 export interface RemovedMember {
   /** Their name, or their email when the name is blank. */
   personName: string | null
   organizationName: string | null
+  /** Their keys and agent apps in the organization, revoked by the same removal. */
+  endedKeys: EndedKey[]
 }
 
 /**

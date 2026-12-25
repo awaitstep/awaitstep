@@ -112,7 +112,7 @@ A Viewer in a workspace sees **Ask for edit access**. The request goes to one of
 
 ### Leave an organization
 
-Open your account, then **Profile**. **Organizations** lists the organizations you belong to, each with **Leave**. You lose access to its projects right away, and someone has to invite you again to come back. API keys you created there stop working at once (see [API keys](../api/keys.md)). The only owner cannot leave: make someone else an owner first.
+Open your account, then **Profile**. **Organizations** lists the organizations you belong to, each with **Leave**. You lose access to its projects right away, and someone has to invite you again to come back. API keys and agent apps you added there stop for good, even if you come back later (see [API keys](../api/keys.md)). The only owner cannot leave: make someone else an owner first.
 
 ## The audit log
 

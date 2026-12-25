@@ -12,7 +12,7 @@ An API key is minted at one **level** and carries a **grid** of permissions — 
 
 Every endpoint below names the cell it needs as **Permission:** `resource:action`; a key without it answers `403 API key lacks permission: resource:action`. A key of a level the resource is not offered at is refused for its level (`403`): an organization key never reaches a project route, a project or workspace key never manages organization resources. Project and workspace keys may still read the connections and nodes their workflows deploy with through their own `workflows:read` cell, and what their workflows resolve against through `GET /env-vars/resolved` with `variables:read`. A project- or workspace-level key reaches a **set** of places: a project-level key one or more projects, a workspace-level key one or more workspaces of a single project. Every request is cut to that set — a project or workspace outside it is not found, exactly like one the creator cannot open.
 
-A key acts with the standing of whoever minted it: a key minted by a Viewer cannot edit workflows, and a key minted by someone who does not manage a level cannot set its variables, whatever its grid; a key stops working (`401`) when its creator leaves the organization or can no longer open the key's project or workspace. Keys never manage keys: listing, minting and revoking them take a session (see the end of this document).
+A key acts with the standing of whoever minted it. A key minted by a Viewer cannot edit workflows, and one minted by someone who does not manage a level cannot set its variables, whatever its grid. A key stops working (`401`) while its creator can no longer open its project or workspace. It is revoked for good when its creator leaves or is removed from the organization. Keys never manage keys: listing, minting and revoking them take a session (see the end of this document).
 
 Base URL: `http://localhost:8080/api` (adjust to match your instance URL)
 
@@ -1143,7 +1143,9 @@ the person is skipped. An org-wide role (`owner`, `admin`) drops the rows.
 
 ### `DELETE /members/:userId`
 
-Remove from the organization, with every row of theirs in it. Owners alone
+Remove from the organization, with every row of theirs in it. The keys and
+agent apps they made there are revoked in the same step, and an invite back
+does not bring them back. Owners alone
 remove an owner (`403`); the only owner cannot be removed (`409`).
 
 ### `GET /workspaces/:id/members`
@@ -4844,7 +4846,8 @@ characters.
 #### `POST /account/orgs/:orgId/leave`
 
 Leave an organization, with the person's project and workspace roles in it,
-as one unit; recorded there as `member.leave`. The only owner gets `409`
+as one unit; recorded there as `member.leave`. The keys and agent apps they
+made there are revoked for good in the same step. The only owner gets `409`
 ("Make someone else an owner first"); an organization the person is not in
 is `404`. better-auth's `/organization/leave` stays closed.
 

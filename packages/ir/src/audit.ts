@@ -224,7 +224,7 @@ export const AUDIT_EVENTS = {
   'api_key.revoke': {
     kind: 'key',
     action: fixed('revoked the API key'),
-    detail: (f) => onlyHere(f),
+    detail: (f) => joined(onlyHere(f), f.reason),
   },
   'agent_app.connect': {
     kind: 'key',
