@@ -70,7 +70,7 @@ export const APP_SHORTCUTS = {
   goResources: go('global', 'r', 'Resources'),
   goInbox: go('global', 'i', 'Inbox'),
   goAudit: go('global', 'a', 'Audit log'),
-  goApiKeys: go('global', 'k', 'Access keys'),
+  goApiKeys: go('global', 'k', 'API keys'),
   goSettings: go('global', 's', 'Settings'),
   goWhatsNew: go('global', 'n', 'What’s new'),
   goWorkflows: go('global', 'w', 'Workflows in this workspace'),

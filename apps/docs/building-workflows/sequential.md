@@ -67,7 +67,7 @@ A Resend node's code comes from its registry template, not from your workflow. I
 - Steps run one at a time. The second step does not start until the first completes.
 - A step's return value is stored in a variable named after the step's display name, with spaces turned into `_`. A step named **Validate Input** is `Validate_Input`, and a step named **Get user** is `Get_user`. The case is kept. Two steps with the same name get `_2`, `_3` and so on.
 - A step reads an upstream value as `inputs.<Name>`, for example `inputs.Get_user.email`. A step whose value nothing reads is emitted without a variable.
-- If a step fails after its retries, the workflow stops and the run is marked `errored`. Put the step in a [Try/Catch](./error-handling.md#try-catch-node) to handle the error.
+- If a step fails after its retries, the workflow stops and the run is marked `errored`. Put the step in a [Try / Catch](./error-handling.md#try-catch-node) to handle the error.
 - AwaitStep sets no limit on the number of steps. Cloudflare limits the steps in one instance, and sleeps do not count. See [Cloudflare Limits](../concepts/cloudflare-limits.md).
 
 ## Adding retries to a step

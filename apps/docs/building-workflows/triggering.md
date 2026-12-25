@@ -8,7 +8,7 @@ A deployed workflow can be started from the dashboard, with an API key, or by a 
 
 ## Manual trigger
 
-Click **Run** in the workflow's header (**Call** for a function). The button is disabled until the workflow is deployed. A dialog titled **Trigger a run** has a **Connection** picker, a **Payload (JSON)** box and a **Trigger** button. The payload becomes `event.payload`, after it is checked against the Trigger node's inputs, if it has any. The dialog also shows a ready-made `curl` command you can use from another system.
+Click **Run** in the workflow's header (**Call** for a function). The button is disabled until the workflow is deployed. A dialog titled **Run the workflow** has an **Account** picker, a **Payload (JSON)** box and a **Run** button. The payload becomes `event.payload`, after it is checked against the Trigger node's inputs, if it has any. The dialog also shows a ready-made `curl` command you can use from another system.
 
 Manual triggers are useful for testing and one-off executions.
 

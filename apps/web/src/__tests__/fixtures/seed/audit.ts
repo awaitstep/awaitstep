@@ -107,7 +107,7 @@ const BOARD: { minutes: number; event: Event }[] = [
       actor: 'Ama Mensah',
       action: 'invited',
       target: 'sam@acme.test',
-      detail: 'Org role: Member',
+      detail: 'Organization role: Member',
       ...at.org,
     },
   },

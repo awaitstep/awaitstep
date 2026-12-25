@@ -51,7 +51,7 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
   const editorHref = links.editor('canvas')
   const offReason = startOffReason(head)
   const startTitle = withShortcutHint(
-    isFunction ? 'Call this function' : 'Trigger a run',
+    isFunction ? 'Call this function' : 'Run this workflow',
     'run',
     isMac,
   )

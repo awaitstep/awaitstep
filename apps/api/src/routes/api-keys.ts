@@ -272,7 +272,8 @@ async function keyDataFor(
   const addressError = (message: string) => ({ refusal: c.json({ error: message }, 400) })
   let data: CreateApiKeyData
   if (body.level === 'organization') {
-    if (addressed !== 'organization') return addressError('Address the organization for an org key')
+    if (addressed !== 'organization')
+      return addressError('Address the organization for an organization key')
     data = { ...common, level: 'organization', organizationId }
   } else if (body.level === 'project') {
     // A project key spans projects only when created at the organization; at a

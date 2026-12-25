@@ -93,7 +93,7 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
   // A failed revoke stays in the dialog, in place of the warning.
   const revokeDescription = revoking && (mutError ?? revokeText(revoking))
   const links = {
-    organization: { href: orgPath(slugs.org, 'api-keys'), label: 'Org keys' },
+    organization: { href: orgPath(slugs.org, 'api-keys'), label: 'Organization keys' },
     ...(lastWorkspace && {
       workspace: {
         href: workspaceSettingsPath({ ...slugs, workspace: lastWorkspace }, 'keys'),
@@ -117,7 +117,7 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
       )}
       <PageBody>
         <PageIntro
-          title="Project access keys"
+          title="Project API keys"
           description="Keys that work across every workspace in this project."
         />
         <KeyLevelCards current="project" links={links} />

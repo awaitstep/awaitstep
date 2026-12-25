@@ -241,7 +241,7 @@ describe('validateWorkflowForPublish', () => {
         nodeId: 'b1',
         nodeName: 'Paid',
         message:
-          'Paid’s arm leads straight into Ship, which another path also reaches. Add a step to that arm first.',
+          'Paid’s path leads straight into Ship, which another path also reaches. Add a node to that path first.',
       })
     })
 
@@ -336,7 +336,7 @@ describe('validateWorkflowForPublish', () => {
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'error',
-          message: 'Two branches are labeled "yes". Give each a unique label.',
+          message: 'Two paths are labeled "yes". Give each a unique label.',
         }),
       )
     })
@@ -360,7 +360,7 @@ describe('validateWorkflowForPublish', () => {
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'error',
-          message: 'Branch "yes" has no connection. Connect it or remove the branch.',
+          message: 'Path "yes" has no connection. Connect it or remove it.',
         }),
       )
     })
@@ -386,7 +386,7 @@ describe('validateWorkflowForPublish', () => {
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'warning',
-          message: 'Add a last branch with no condition to cover every other case.',
+          message: 'Add a last path with no condition to cover every other case.',
         }),
       )
     })

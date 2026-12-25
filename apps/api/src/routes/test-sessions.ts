@@ -311,7 +311,7 @@ testSessions.get(
 
 // ── One instance as JSON ───────────────────────────────
 
-const NO_SUCH_INSTANCE = 'No such instance in this test session'
+const NO_SUCH_INSTANCE = 'No such run in this test session'
 
 const logsQuerySchema = z.object({
   after: z.string().max(64).optional(),
@@ -483,7 +483,7 @@ testSessions.post(
     const terminate = context.runner.terminate?.bind(context.runner)
     if (!terminate) {
       return c.json(
-        { error: 'This test runner cannot end one instance. Stop ends the whole session.' },
+        { error: 'This test runner can’t end one run. Stop ends the whole session.' },
         501,
       )
     }

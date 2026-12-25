@@ -38,7 +38,7 @@ interface AddConnectionDialogProps {
 }
 
 /**
- * "Add a connection to {project}" (`AttachConnection`, 23b): an account the
+ * "Add an account to {project}" (`AttachConnection`, 23b): an account the
  * organization already has, or a new one — its provider first, then that
  * provider's own connect step (`new-account/`).
  */
@@ -192,7 +192,7 @@ export function AddConnectionDialog({
       open
       onOpenChange={handleOpenChange}
       size="md"
-      title={`Add a connection to ${projectName}`}
+      title={`Add an account to ${projectName}`}
       description="Its workflows deploy to the accounts you add here."
       actions={
         <>

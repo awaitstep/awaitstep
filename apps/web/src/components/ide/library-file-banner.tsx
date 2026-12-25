@@ -25,13 +25,13 @@ export function LibraryFileBanner({ path, module }: LibraryFileBannerProps) {
             href={libraryItemHref(scope, module, file)}
             className="text-xs font-medium text-primary-ink "
           >
-            Open in Scripts & nodes
+            Open in the Library
           </ShellLink>
         )
       }
     >
-      {module.slug} {module.version} from Scripts & nodes. Workflows get the latest published
-      version on deploy.
+      {module.slug} {module.version} from the Library. Workflows get the latest published version on
+      deploy.
     </EditorBanner>
   )
 }

@@ -152,11 +152,11 @@ A model asks for a tool by name; your workflow runs it. Give the AI Model node's
 A model may ask for several tools in one turn, and every call needs its own answer before the model is asked again. So the round is a loop over the calls:
 
 1. **AI Model** (`ask`), with the tools.
-2. **Branch** on `ask.toolCalls.length > 0`; the rest sits in that arm.
+2. **Branch** on `ask.toolCalls.length > 0`; the rest sits in that path.
 3. **Loop** (`each_call`): **Collection** <code v-pre>{{ask.toolCalls}}</code>, **Item Variable** `call`. In its body:
-   1. **Branch** on `call.name === 'search_web'`, with an else arm for `read_page`.
-   2. In the first arm, **Tavily** (`search_web`): **Question** <code v-pre>{{inputs.call.arguments.query}}</code>. In the else arm, **Firecrawl** (`read_page`): **Scrape**, **Address** <code v-pre>{{inputs.call.arguments.url}}</code>.
-   3. After each node, a **step** that answers the call. It is the last node of its arm, so its value is the pass's value:
+   1. **Branch** on `call.name === 'search_web'`, with an else path for `read_page`.
+   2. In the first path, **Tavily** (`search_web`): **Question** <code v-pre>{{inputs.call.arguments.query}}</code>. In the else path, **Firecrawl** (`read_page`): **Scrape**, **Address** <code v-pre>{{inputs.call.arguments.url}}</code>.
+   3. After each node, a **step** that answers the call. It is the last node of its path, so its value is the pass's value:
 
       ```ts
       export default async function search_result({ inputs }) {
@@ -169,7 +169,7 @@ A model may ask for several tools in one turn, and every call needs its own answ
       }
       ```
 
-      The `read_page` arm's step returns the same with `content: inputs.read_page.text`.
+      The `read_page` path's step returns the same with `content: inputs.read_page.text`.
 
 4. After the loop, a **step** adds the answers to the conversation. The loop's value is the list of them, one per call:
 

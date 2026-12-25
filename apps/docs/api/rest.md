@@ -47,7 +47,7 @@ This page lists the endpoints an API key can call. Every path is under `/api`.
 
 Your instance serves it at `<your address>/api`. The examples use `http://localhost:8080/api`.
 
-The dashboard also uses endpoints that keys cannot reach: sign-in, the account, the Inbox, API key management, members and invitations, and the data behind each page. They are not part of the public API, can change with the screen, and are not listed here. A key that calls one gets `403` `{ "error": "This endpoint is not available to API keys" }`. A path that exists only for other methods answers `405`. A path nothing answers is `404`.
+The dashboard also uses endpoints that keys cannot reach: sign-in, the account, the Inbox, API key management, members and invites, and the data behind each page. They are not part of the public API, can change with the screen, and are not listed here. A key that calls one gets `403` `{ "error": "This endpoint is not available to API keys" }`. A path that exists only for other methods answers `405`. A path nothing answers is `404`.
 
 ## Authentication
 
@@ -594,7 +594,7 @@ The accounts one project deploys to. These routes are under `/projects/:id`, so 
 | Endpoint                                                                                   | Scope                | Purpose                                                                                                  |
 | ------------------------------------------------------------------------------------------ | -------------------- | -------------------------------------------------------------------------------------------------------- |
 | <span class="api-method get">GET</span> `/projects/:id/connections`                        | `connections:read`   | The project's accounts and where each workspace deploys                                                  |
-| <span class="api-method get">GET</span> `/projects/:id/connections/available`              | `connections:read`   | The organization's accounts as Add connection lists them: added, available and restricted                |
+| <span class="api-method get">GET</span> `/projects/:id/connections/available`              | `connections:read`   | The organization's accounts as Add account lists them: added, available and restricted                   |
 | <span class="api-method get">GET</span> `/projects/:id/connections/summary`                | `connections:read`   | A summary of the project's accounts. `?workspaceId=` summarizes one workspace                            |
 | <span class="api-method post">POST</span> `/projects/:id/connections`                      | `connections:write`  | Add organization accounts: `{ "connectionIds": ["con_1"] }`. `201`. `400` when none could be added       |
 | <span class="api-method post">POST</span> `/projects/:id/connections/new`                  | `connections:write`  | Connect a new account the project owns: `{ name, accountId, token, makeDefault? }`. `201`                |

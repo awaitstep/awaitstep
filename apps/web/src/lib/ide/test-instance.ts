@@ -169,9 +169,9 @@ export function instanceStatusLabel(view: InstanceView | undefined): string {
     case 'paused':
       return 'Paused'
     case 'complete':
-      return 'Complete'
+      return 'Succeeded'
     case 'errored':
-      return 'Errored'
+      return 'Failed'
     case 'terminated':
       return 'Terminated'
     default:

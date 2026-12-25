@@ -89,7 +89,7 @@ export function LibraryRowMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>{row.name}</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={handleOpen}>Open in IDE</DropdownMenuItem>
+        <DropdownMenuItem onSelect={handleOpen}>Open in Code</DropdownMenuItem>
         <DropdownMenuItem onSelect={handleHistory}>Version history</DropdownMenuItem>
         {canEdit && <DropdownMenuItem onSelect={handleRename}>Rename</DropdownMenuItem>}
         {canEdit && <DropdownMenuItem onSelect={handleDuplicate}>Duplicate</DropdownMenuItem>}

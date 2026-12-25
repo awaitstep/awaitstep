@@ -80,7 +80,7 @@ Canvas and Code edit the same workflow. Each step is a TypeScript module in your
 
 Every deploy is a version. See which version runs on each account, roll back (it asks first), and take one account down on its own.
 
-- A trigger URL to start runs with an API key
+- A Run URL to start runs with an API key
 - Version history and per-account deployments
 - Recent runs at a glance
 
@@ -124,7 +124,7 @@ Each run has its own page: the path it took, every step with its attempts and ti
 | --------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | What it is      | Background work that survives restarts and picks up where it stopped                                         | A request in, a response out                                              |
 | What you get    | Retries with backoff, sleeps up to a year, waits for events with a timeout path, parallel paths, try / catch | Your own routes, steps that retry inside a request, a response you choose |
-| How you call it | A trigger URL, the REST API, or another workflow                                                             | Its own URL, with an API key                                              |
+| How you call it | Its Run URL, the REST API, or another workflow                                                               | Its own URL, with an API key                                              |
 
 ### Building blocks
 
@@ -145,7 +145,7 @@ Add your own nodes and integrations from the Library on top.
 - **API keys scoped to the work** — one workspace or several; start runs from your own systems. Try every endpoint in the built-in API playground.
 - **Your coding agent** — install the skill pack, give it a project key, and describe the job.
 
-AwaitStep ships an [Agent Skills](https://docs.awaitstep.dev/agents/) pack that teaches Claude Code, Cursor, Codex and other coding agents to build workflows, Functions, Library modules and custom nodes through the API, and to work safely in Canvas or Code mode.
+AwaitStep ships an [Agent Skills](https://docs.awaitstep.dev/agents/) pack that teaches Claude Code, Cursor, Codex and other coding agents to build workflows, Functions, Library modules and custom nodes through the API, and to work safely in Canvas or the Code view.
 
 ```bash
 npx skills add awaitstep/awaitstep

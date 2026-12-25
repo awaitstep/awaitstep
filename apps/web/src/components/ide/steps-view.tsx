@@ -54,7 +54,7 @@ interface StepsViewProps {
  * The side bar's Steps view: the workflow's steps in the order the canvas
  * reads them, containers nested. Picking one opens its file and selects it in
  * the preview; the step whose file is in the editor is marked. A row's menu
- * (or Add step, under the list) opens the add-step dialog.
+ * (or Add node, under the list) opens the add-step dialog.
  */
 export function StepsView({
   onEscape,
@@ -366,13 +366,13 @@ export function StepsView({
             data-steps-add
             title={
               canEdit
-                ? 'Add a step or custom node'
+                ? 'Add a node'
                 : (readOnlyMessage ?? 'You can view this workflow but not edit it.')
             }
             className="w-full border-dashed"
           >
             <Plus />
-            Add step
+            Add node
           </Button>
         </div>
       )}

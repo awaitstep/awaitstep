@@ -23,7 +23,7 @@ export function oauthResultToast(result: OAuthResult): OAuthResultToast {
           tone: 'success',
           text: result.account ? `Cloudflare connected: ${result.account}` : 'Cloudflare connected',
         }
-      : { tone: 'info', text: 'OAuth finished without saving a connection' }
+      : { tone: 'info', text: 'OAuth finished without saving an account' }
   }
   if (result.status === 'denied') {
     return { tone: 'info', text: 'Cloudflare connection cancelled' }
@@ -41,7 +41,7 @@ export function oauthResultToast(result: OAuthResult): OAuthResultToast {
     return { tone: 'error', text: 'Cloudflare denied a permission. Check the OAuth app’s scopes.' }
   }
   if (result.reason === 'save') {
-    return { tone: 'error', text: 'Couldn’t save the connection. Try again.' }
+    return { tone: 'error', text: 'Couldn’t save the account. Try again.' }
   }
   return { tone: 'error', text: 'Couldn’t connect to Cloudflare. Try again.' }
 }

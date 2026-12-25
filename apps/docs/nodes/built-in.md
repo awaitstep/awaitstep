@@ -54,11 +54,11 @@ Conditional routing with several outgoing paths. Conditions are evaluated in ord
 
 **Config:**
 
-| Field      | Type   | Required | Description                                                                                          |
-| ---------- | ------ | -------- | ---------------------------------------------------------------------------------------------------- |
-| `branches` | `list` | yes      | Ordered arms, each with a `label` and a `condition`. An empty condition on the last arm is the else. |
+| Field      | Type   | Required | Description                                                                                            |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------ |
+| `branches` | `list` | yes      | Ordered paths, each with a `label` and a `condition`. An empty condition on the last path is the else. |
 
-Set the arms in the Branch node's settings. An outgoing edge's label names the arm it leads to.
+Set the paths in the Branch node's settings. An outgoing edge's label names the path it leads to.
 
 **Output:** none (routes to other nodes).
 
@@ -118,7 +118,7 @@ Repeat a set of steps using one of three loop modes. Nested loops are not suppor
 | `condition`  | `expression` | no       | none      | Continue condition for `while` mode.       |
 | `count`      | `number`     | no       | `5`       | Iteration count for `times` mode. Min: 1.  |
 
-**Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a branch's arm or a try/catch too), or `null` when none did.
+**Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a path of a branch or a try/catch too), or `null` when none did.
 
 **Generated code (forEach):**
 
@@ -302,7 +302,7 @@ Make an HTTP API call.
 - A 2xx reply with a JSON content type is parsed JSON.
 - A 2xx reply with any other content type is the text of the body.
 - An empty body is `null`.
-- A reply that is not 2xx, or no reply, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try/Catch to handle it; the catch path reads `inputs.error.status`.
+- A reply that is not 2xx, or no reply, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try / Catch to handle it; the catch path reads `inputs.error.status`.
 
 **Generated code:** by default the node is **durable**: the call is wrapped in a step, so a resumed run gets its response back instead of sending it again. The recorded response shows on the run's page and in the API, so keep tokens and personal data out of what the request returns. A failure is retried, so a request that isn't safe to send twice (a charge, a webhook) can go out again when its reply is lost: set **Retries** to 0, or send an idempotency key that stays the same on each attempt (from an earlier step, not `crypto.randomUUID()` in the request).
 

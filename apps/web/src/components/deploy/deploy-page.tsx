@@ -261,7 +261,6 @@ export function DeployPage({
   if (stream.state === 'success') outcome = 'success'
   else if (stream.state === 'cancelled') outcome = 'cancelled'
   else if (stream.state === 'error') outcome = stream.failure === 'connection' ? 'lost' : 'error'
-  const verb = kind === 'script' ? 'Publish' : 'Deploy'
   let blockedReason: string | undefined
   if (versionLocked) blockedReason = VERSION_LOCKED
   else if (live?.locked) blockedReason = LOCKED_HERE
@@ -314,7 +313,6 @@ export function DeployPage({
           <DeployRunningCard
             running={view.running}
             version={version}
-            verb={verb}
             deploymentsHref={links.deployments}
           />
         ) : (
@@ -325,7 +323,6 @@ export function DeployPage({
             liveKnown={liveOnAccounts !== undefined}
             accountName={selected?.name}
             changes={changes}
-            verb={verb}
             blockedReason={blockedReason}
             pending={!settings.data || !liveOnAccounts}
             cancelHref={links.overview}

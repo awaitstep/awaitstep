@@ -110,7 +110,7 @@ A step connected as **After the wait** runs once either path is done, whichever 
 
 In the Code view's **Steps** side bar, the **⋯** menu of a wait, or of a branch, loop, parallel or try/catch, has two ways to add:
 
-- **New step after…** adds a step that runs after the whole block.
-- **Add to a branch** lists each arm. An arm that has steps gets the new step first. An empty arm, such as an unconnected on-timeout path, starts with it. A parallel also offers a new arm.
+- **New node after…** adds a step that runs after the whole block.
+- **Add to a path** lists each path. A path that has steps gets the new step first. An empty path, such as an unconnected on-timeout path, starts with it. A parallel also offers a new path.
 
 Like every change in Code, it waits for Save.

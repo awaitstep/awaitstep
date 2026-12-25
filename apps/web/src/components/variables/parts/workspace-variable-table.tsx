@@ -7,7 +7,10 @@ import { ShellLink } from '../../ui/shell-link'
 
 const SECRET_MASK = '••••••••'
 
-const OVERRIDES_NOTE = { project: 'Overrides project', organization: 'Overrides the org' } as const
+const OVERRIDES_NOTE = {
+  project: 'Overrides project',
+  organization: 'Overrides the organization',
+} as const
 
 interface WorkspaceVariableTableProps {
   caption: string

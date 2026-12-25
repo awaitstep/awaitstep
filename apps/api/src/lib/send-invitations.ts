@@ -14,7 +14,7 @@ import type { AppEnv } from '../types.js'
 export const INVITE_DAYS = 7
 const DAY_MS = 24 * 60 * 60 * 1000
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-export const TOO_MANY_EMAILS = 'Too many invitation emails sent in the last hour. Try again later'
+export const TOO_MANY_EMAILS = 'Too many invite emails sent in the last hour. Try again later'
 
 export const inviteEmailsSchema = z.array(z.string().trim().min(3).max(254)).min(1).max(20)
 

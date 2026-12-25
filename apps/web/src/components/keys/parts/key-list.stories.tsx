@@ -56,7 +56,7 @@ const KEYS: ApiKey[] = [
 ]
 
 const LINKS = {
-  organization: { href: '#org-keys', label: 'Org keys' },
+  organization: { href: '#org-keys', label: 'Organization keys' },
   workspace: { href: '#workspace-settings', label: 'In Workspace settings' },
 }
 

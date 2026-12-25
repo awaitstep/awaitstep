@@ -220,9 +220,7 @@ describe('POST /workflows/:id/call', () => {
     await deployed('wf-1', 'https://wf.acme.workers.dev')
     const wf = await call(app, 'wf-1', { connectionId: 'conn-1', body: '{}' })
     expect(wf.status).toBe(400)
-    expect((await wf.json()).error).toBe(
-      'Only a function can be called. Trigger a workflow instead.',
-    )
+    expect((await wf.json()).error).toBe('Only a function can be called. Run a workflow instead.')
 
     // Its only deploy there failed: not live.
     await deployed('fn-1', 'https://fn.acme.workers.dev', 'failed')

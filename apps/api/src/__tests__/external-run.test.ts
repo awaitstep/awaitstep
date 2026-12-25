@@ -819,7 +819,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1?account=conn-b', { key: PROJECT_KEY, body: '{}' })
       expect(res.status).toBe(404)
       expect(((await res.json()) as { error: string }).error).toBe(
-        'This workflow isn’t deployed with that connection',
+        'This workflow isn’t deployed to that account',
       )
       expect(provider.triggered).toEqual([])
       expect(recordedRuns('wf-1')).toEqual([])

@@ -296,7 +296,7 @@ function armOf(
   if (!edge) return null
   if (edge.label === 'then') return { container: container.name, arm: 'then' }
   if (!isArmEdgeOf(container.type, edge.label)) return null
-  return { container: container.name, arm: edge.label || 'an arm' }
+  return { container: container.name, arm: edge.label || 'a path' }
 }
 
 /** The fields whose values differ (order and absent-vs-undefined aside). */

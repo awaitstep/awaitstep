@@ -107,7 +107,7 @@ describe('validateArmsIntoJoins', () => {
     expect(result.errors).toContainEqual({
       path: 'edges.a',
       message:
-        'br’s “a” arm leads straight into jj, which another path also reaches. Add a step to that arm first.',
+        'br’s “a” path leads straight into jj, which another path also reaches. Add a node to that path first.',
       nodeId: 'br',
     })
   })
@@ -153,7 +153,7 @@ describe('validateArmsIntoJoins', () => {
     const once = validateArmsIntoJoins(doc([node('p', 'parallel'), node('jj')], fanIn))
     expect(once).toHaveLength(1)
     expect(once[0]!.message).toBe(
-      `p’s “${'x'.repeat(40)}…” arm leads straight into jj, which another path also reaches. Add a step to that arm first.`,
+      `p’s “${'x'.repeat(40)}…” path leads straight into jj, which another path also reaches. Add a node to that path first.`,
     )
 
     const containers = Array.from({ length: 60 }, (_, i) => node(`b${i}`, 'branch'))
@@ -166,7 +166,7 @@ describe('validateArmsIntoJoins', () => {
     expect(many).toHaveLength(51)
     expect(many.at(-1)).toEqual({
       path: 'edges',
-      message: '10 more arms lead straight into a step another path also reaches.',
+      message: '10 more paths lead straight into a node another path also reaches.',
     })
   })
 

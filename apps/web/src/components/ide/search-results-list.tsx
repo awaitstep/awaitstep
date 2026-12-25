@@ -136,7 +136,7 @@ const GROUP_LABEL: Record<ResultGroup, string> = {
 
 const GROUP_HEADING: Record<ResultGroup, string> = {
   yours: 'Your files',
-  library: 'Scripts & nodes · read-only',
+  library: 'Library · read-only',
   generated: 'Generated · read-only',
 }
 

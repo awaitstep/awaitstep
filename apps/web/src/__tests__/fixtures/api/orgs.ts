@@ -15,7 +15,7 @@ const ALL_ORG: ApiCapabilities<OrgCapability> = {
 
 const ORG_ADMIN: ApiCapabilities<OrgCapability> = {
   ...ALL_ORG,
-  delete: { allowed: false, reason: 'Only org owners can do this' },
+  delete: { allowed: false, reason: 'Only organization owners can do this' },
 }
 
 /** Ama's organizations as `GET /scope` names them: owner of Acme, admin of Bolt Labs. */

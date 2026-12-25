@@ -10,8 +10,6 @@ interface DeployRunningCardProps {
   running: ItemDeployInFlight
   /** The version this tab was about to send, for the disabled button's label. */
   version: number | undefined
-  /** A function publishes; a workflow deploys. */
-  verb: 'Deploy' | 'Publish'
   /** The Deployments tab, where the running deploy is cancelled. */
   deploymentsHref: string
 }
@@ -30,13 +28,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  * someone else): what it is and how to wait for or stop it, in place of the
  * summary and its Deploy button.
  */
-export function DeployRunningCard({
-  running,
-  version,
-  verb,
-  deploymentsHref,
-}: DeployRunningCardProps) {
-  const label = version !== undefined ? `${verb} v${version}` : verb
+export function DeployRunningCard({ running, version, deploymentsHref }: DeployRunningCardProps) {
+  const label = version !== undefined ? `Deploy v${version}` : 'Deploy'
   const startedBy = running.startedByName ?? 'Someone'
   const when = running.startedAt ? timeAgo(running.startedAt) : 'just now'
 

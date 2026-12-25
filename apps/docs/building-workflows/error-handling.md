@@ -10,7 +10,7 @@ When a step throws an error, the platform retries it according to the step's ret
 
 ## Configuring retries on a step
 
-Retry settings exist on **Step**, durable **HTTP**, **Call Function** (in a workflow) and registry nodes. Branch, Loop, Parallel, Sleep, Wait for Event and Try/Catch take none. Open the node's settings and set the fields on its **Retries** tab:
+Retry settings exist on **Step**, durable **HTTP**, **Call Function** (in a workflow) and registry nodes. Branch, Loop, Parallel, Sleep, Wait for Event and Try / Catch take none. Open the node's settings and set the fields on its **Retries** tab:
 
 | Field       | Default       | Description                                   |
 | ----------- | ------------- | --------------------------------------------- |
@@ -37,9 +37,9 @@ An HTTP node is **Durable** by default: the request runs inside a step, with ret
 
 A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status`, `statusText`, `body`, `method` and `url`. See [Node Types](../concepts/node-types.md#http-request).
 
-## Try/Catch node
+## Try / Catch node
 
-The **Try/Catch** node wraps a set of steps in a `try / catch / finally` block. Use it to handle an error without stopping the workflow.
+The **Try / Catch** node wraps a set of steps in a `try / catch / finally` block. Use it to handle an error without stopping the workflow.
 
 ### Structure
 
@@ -75,7 +75,7 @@ export default async function Refund({ env, event, inputs, ctx }) {
 ```
 
 :::tip
-The Try/Catch node has no output. On the catch path, read the error as `inputs.error` in a step's code, or as <code v-pre>{{inputs.error.message}}</code> in a settings field. After a failed HTTP node, `inputs.error.status` and `inputs.error.body` are set.
+The Try / Catch node has no output. On the catch path, read the error as `inputs.error` in a step's code, or as <code v-pre>{{inputs.error.message}}</code> in a settings field. After a failed HTTP node, `inputs.error.status` and `inputs.error.body` are set.
 :::
 
 ## NonRetryableError
@@ -100,10 +100,10 @@ export default async function Call_api({ env, event, inputs, ctx }) {
 
 ## Error propagation summary
 
-| Scenario                        | Behavior                                                    |
-| ------------------------------- | ----------------------------------------------------------- |
-| Step throws a retryable error   | The platform retries up to the retry limit                  |
-| Step throws `NonRetryableError` | Fails at once, with no retries                              |
-| Step exhausts its retries       | The error propagates to the parent (Try/Catch or the top)   |
-| Catch path throws               | The error propagates to the next outer Try/Catch or the top |
-| Uncaught error at the top       | The run is marked `errored`                                 |
+| Scenario                        | Behavior                                                      |
+| ------------------------------- | ------------------------------------------------------------- |
+| Step throws a retryable error   | The platform retries up to the retry limit                    |
+| Step throws `NonRetryableError` | Fails at once, with no retries                                |
+| Step exhausts its retries       | The error propagates to the parent (Try / Catch or the top)   |
+| Catch path throws               | The error propagates to the next outer Try / Catch or the top |
+| Uncaught error at the top       | The run is marked `errored`                                   |

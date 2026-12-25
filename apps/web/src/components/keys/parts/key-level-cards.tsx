@@ -26,7 +26,7 @@ const LEVELS: Record<KeyLevel, LevelInfo> = {
     glyph: 'P',
     tone: 'neutral',
     can: ['Everything in one project', 'Every workspace, including new ones'],
-    cant: 'Other projects, or org settings',
+    cant: 'Other projects, or organization settings',
   },
   workspace: {
     name: 'Workspace keys',

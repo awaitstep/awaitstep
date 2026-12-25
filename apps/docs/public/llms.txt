@@ -11,8 +11,8 @@
 - [awaitstep-functions](https://docs.awaitstep.dev/skills/awaitstep-functions/SKILL.md): build a single-invocation Function (kind script), its entry and response.
 - [awaitstep-modules](https://docs.awaitstep.dev/skills/awaitstep-modules/SKILL.md): create, publish and import a Library module as #modules/<slug>.
 - [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md): create, publish and place a custom node in the palette.
-- [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md): work on the graph in Canvas mode, including layout, arm labels and conflicts.
-- [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md): work in Code mode: handlers, package.json, #app imports, step sources and checks.
+- [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md): work on the graph in Canvas mode, including layout, path labels and conflicts.
+- [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md): work in the Code view: handlers, package.json, #app imports, step sources and checks.
 - [awaitstep-n8n](https://docs.awaitstep.dev/skills/awaitstep-n8n/SKILL.md): convert an n8n workflow export into an AwaitStep workflow or Function: triggers, nodes, expressions and credentials.
 - [skills/manifest.json](https://docs.awaitstep.dev/skills/manifest.json): the pack index, version and API contract.
 
@@ -21,7 +21,7 @@
 - [Introduction](https://docs.awaitstep.dev/): what AwaitStep is and the Workflows vs Functions split.
 - [Quickstart](https://docs.awaitstep.dev/getting-started/quickstart): install and build a first workflow.
 - [Workflow IR](https://docs.awaitstep.dev/concepts/workflow-ir): the document the canvas edits.
-- [Canvas](https://docs.awaitstep.dev/concepts/canvas): nodes, expressions, validation and Code mode.
+- [Canvas](https://docs.awaitstep.dev/concepts/canvas): nodes, expressions, validation and the Code view.
 - [Compilation](https://docs.awaitstep.dev/concepts/compilation): how the IR becomes TypeScript.
 - [Node Types](https://docs.awaitstep.dev/concepts/node-types): the built-in node catalog.
 - [Custom Nodes](https://docs.awaitstep.dev/nodes/custom-nodes): the node definition and template contract.

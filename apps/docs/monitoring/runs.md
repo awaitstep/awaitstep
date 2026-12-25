@@ -15,7 +15,7 @@ Open a workflow and choose its **Runs** tab. The heading shows how many runs sta
 The tab has two lists:
 
 - **All**: every run, newest first.
-- **Failed**: runs that ended **Errored** or **Terminated**.
+- **Failed**: runs that failed or were terminated.
 
 Each row shows the **Result**, the **Run** ID, the **Version** it ran, how long it **Took** and when it **Started**. A run that is still going updates on its own. Click a row to open the run. **Load more** shows older runs.
 
@@ -36,7 +36,7 @@ Each row also shows the **Trigger**: Webhook, Schedule, HTTP or Manual.
 
 ## Start a run
 
-Click **Run** on a deployed workflow, enter a payload and click **Trigger**. The dashboard starts the run on the account you pick. Over HTTP, see [Triggers](../api/triggers.md). To try a workflow before you deploy it, see [Testing](../building-workflows/testing.md).
+Click **Run** on a deployed workflow, enter a payload and click **Run** in the dialog. The dashboard starts the run on the account you pick. Over HTTP, see [Triggers](../api/triggers.md). To try a workflow before you deploy it, see [Testing](../building-workflows/testing.md).
 
 ## The run page
 
@@ -46,7 +46,7 @@ Click a run to open its page.
 
 The head shows the run's short ID, its status and the full instance ID with a copy button. The instance ID is what you send an event to.
 
-The status is one of **Queued**, **Running**, **Waiting**, **Paused**, **Complete**, **Errored**, **Terminated** or **Stopped reporting**. See [Run statuses](../concepts/run-lifecycle.md#run-statuses).
+The status is one of **Queued**, **Running**, **Waiting**, **Paused**, **Succeeded**, **Failed**, **Terminated** or **Stopped reporting**. See [Run statuses](../concepts/run-lifecycle.md#run-statuses).
 
 ### Facts
 
@@ -103,7 +103,7 @@ They need the right to run the workflow. See [Run Lifecycle](../concepts/run-lif
 
 ## Run again
 
-A run that ended **Errored** or **Terminated** has a **Run again** button. It starts a new run with the same payload, on the account the first run used, and opens it. The new run has its own instance ID, so it does not collide with the first. A payload that was sent as plain text is sent again as plain text.
+A run that ended **Failed** or **Terminated** has a **Run again** button. It starts a new run with the same payload, on the account the first run used, and opens it. The new run has its own instance ID, so it does not collide with the first. A payload that was sent as plain text is sent again as plain text.
 
 Runs that completed have no **Run again**. Start them with **Run**.
 

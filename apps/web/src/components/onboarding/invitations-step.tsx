@@ -207,7 +207,7 @@ export function InvitationsStep({ invites, email, next, needs = {} }: Invitation
       title={invitationsTitle(rows.length)}
       lead={invitationsLead(rows.length, email)}
     >
-      <ListCard label="Invitations">
+      <ListCard label="Invites">
         {rows.map((invite) => (
           <InvitationRow
             key={invite.token}

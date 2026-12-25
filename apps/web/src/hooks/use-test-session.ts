@@ -399,13 +399,13 @@ export function useTestSession({
         appendLocal(sessionId, [responseLine(result, Date.now())])
         const instanceId = triggeredInstanceId(result)
         if (instanceId) watchInstance(sessionId, instanceId)
-        actionToast.success('Workflow triggered')
+        actionToast.success('Run started')
       } catch (err) {
         if (err instanceof ApiError && (err.status === 410 || err.status === 404)) {
           await refetchSession()
         }
         setActionError(failureLine(err, 'Couldn’t reach the test session.'))
-        actionToast.error(failureLine(err, 'Couldn’t trigger the workflow'))
+        actionToast.error(failureLine(err, 'Couldn’t start the run'))
       } finally {
         triggeringRef.current = false
         setTriggering(false)
@@ -482,9 +482,9 @@ export function useTestSession({
               appendLocal(current.id, [responseLine(result, Date.now())])
               const instanceId = triggeredInstanceId(result)
               if (instanceId) watchInstance(current.id, instanceId)
-              actionToast.success('Workflow triggered')
+              actionToast.success('Run started')
             } catch (err) {
-              actionToast.error(failureLine(err, 'Couldn’t trigger the workflow'))
+              actionToast.error(failureLine(err, 'Couldn’t start the run'))
             } finally {
               triggeringRef.current = false
               setTriggering(false)
@@ -504,7 +504,7 @@ export function useTestSession({
           await new Promise((resolve) => setTimeout(resolve, STARTING_POLL_MS))
         }
         if (aliveRef.current) {
-          actionToast.error('The new test session didn’t start, so nothing was triggered')
+          actionToast.error('The new test session didn’t start, so nothing ran')
         }
       } finally {
         restartTriggerRef.current = false

@@ -48,7 +48,7 @@ export function tokenStatus(
       return {
         text:
           connection.tokenStatus === 'invalid'
-            ? 'OAuth connection needs reconnecting'
+            ? 'OAuth account needs reconnecting'
             : 'OAuth · missing a Workers deploy scope',
         variant: 'error' as const,
         needsToken: false,
@@ -181,7 +181,7 @@ export function ConnectionCard({
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={actions.onRemove}>Remove connection…</DropdownMenuItem>
+              <DropdownMenuItem onSelect={actions.onRemove}>Remove account…</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

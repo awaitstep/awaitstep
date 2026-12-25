@@ -188,7 +188,7 @@ export function WorkspaceStart({
         >
           {deploysLine}
         </SummaryRow>
-        <SummaryRow icon={Share2} label="Shared" href={libraryHref} action="Scripts & nodes">
+        <SummaryRow icon={Share2} label="Shared" href={libraryHref} action="Library">
           {sharedSentence(sharedIn.length, sharedOut)}
         </SummaryRow>
       </ul>

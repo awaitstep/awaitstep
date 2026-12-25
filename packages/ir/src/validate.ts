@@ -398,7 +398,7 @@ export function validateNodeData(
   return errors
 }
 
-// ── Try/Catch validation ──
+// ── Try / Catch validation ──
 
 function validateTryCatchNodes(ir: ArtifactIR): ValidationError[] {
   const errors: ValidationError[] = []
@@ -412,14 +412,14 @@ function validateTryCatchNodes(ir: ArtifactIR): ValidationError[] {
     if (!labels.has('try')) {
       errors.push({
         path: `nodes.${node.id}`,
-        message: `Try/Catch node "${node.name}" must have a "try" edge`,
+        message: `Try / Catch node "${node.name}" must have a "try" edge`,
         nodeId: node.id,
       })
     }
     if (!labels.has('catch')) {
       errors.push({
         path: `nodes.${node.id}`,
-        message: `Try/Catch node "${node.name}" must have a "catch" edge`,
+        message: `Try / Catch node "${node.name}" must have a "catch" edge`,
         nodeId: node.id,
       })
     }
@@ -428,7 +428,7 @@ function validateTryCatchNodes(ir: ArtifactIR): ValidationError[] {
       if (edge.label && !['try', 'catch', 'finally', 'then'].includes(edge.label)) {
         errors.push({
           path: `edges.${edge.id}`,
-          message: `Try/Catch edge label must be "try", "catch", or "finally" — got "${edge.label}"`,
+          message: `Try / Catch edge label must be "try", "catch", or "finally" — got "${edge.label}"`,
           nodeId: node.id,
         })
       }

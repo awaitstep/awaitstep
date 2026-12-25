@@ -46,7 +46,7 @@ export function TriggerPayload({
           onClick={onTrigger}
         >
           <Send className="h-3 w-3" />
-          {triggering ? 'Running…' : 'Trigger'}
+          {triggering ? 'Running…' : 'Run'}
         </Button>
       </div>
       <textarea

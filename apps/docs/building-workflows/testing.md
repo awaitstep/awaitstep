@@ -44,7 +44,7 @@ A session runs your saved files, not unsaved edits. The panel says so, and once 
 
 ### Send a trigger
 
-The **Payload** box takes JSON up to 100 KB. An empty box sends `{}`. Click **Trigger** to send it. The payload is sent as the body of a POST to the session's `handlers/fetch.ts`. With the default handler, it becomes `event.payload`.
+The **Payload** box takes JSON up to 100 KB. An empty box sends `{}`. Click **Run** to send it. The payload is sent as the body of a POST to the session's `handlers/fetch.ts`. With the default handler, it becomes `event.payload`.
 
 With a [Trigger node](./handlers.md) that declares inputs, the payload is checked against them as a request body would be, and a payload that breaks them answers `422` with each field named. The session always sends a `POST`, so a node set to another method answers `405`, and a node with HTTP off answers `404`. Use `POST` while you test.
 
@@ -52,7 +52,7 @@ In Code, with a file open that is not a step, `Alt` + `Enter` starts the session
 
 The panel has three panes:
 
-- **Payload**, where you type the payload and click **Trigger**.
+- **Payload**, where you type the payload and click **Run**.
 - **Run**, the run the trigger started.
 - **Output**, the worker's console output with a time on every line and a filter. The answer to the trigger shows here too. **stderr** shows only error output. The newest line stays in view until you scroll up, and **Latest** takes you back to it.
 

@@ -34,7 +34,7 @@ Open the URL and sign in. A self-hosted install signs people in with:
 - **Google**: requires `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
 
 :::info
-There is no password sign-in. At least one method must be set up before you can sign in. To try AwaitStep with none of them, see [Sign in](../installation/docker-compose#sign-in). Sign in with the owner's email address you gave the script to own the install.
+There is no password sign-in. At least one method must be set up before you can sign in. To try AwaitStep with none of them, see [Sign in](../installation/docker-compose#sign-in). Sign in with the owner's email address you gave the script to own the instance.
 :::
 
 ## 2. Create an organization and a project
@@ -55,7 +55,7 @@ The first time you sign in, AwaitStep asks for your name and offers to set up a 
 
 1. Open your project's workspace, go to **Workflows** and click **New workflow**.
 2. Choose **Blank**, name it `Hello World` and click **Create workflow**. The canvas opens.
-3. Click **Add step** and choose **Step**, or drag it onto the canvas.
+3. Click **Add node** and choose **Step**, or drag it onto the canvas.
 4. Double-click the step to open its settings: name it `greet` and give it code, such as `return { message: 'Hello, world' }`.
 5. Add a **Sleep** of `5 seconds` and a second **Step** named `done`, and connect each node to the next by dragging from one handle to another.
 6. Click **Save**.
@@ -72,7 +72,7 @@ AwaitStep compiles the workflow to TypeScript, bundles it with `wrangler` and up
 ## 6. Start a run
 
 1. Open the workflow's page and click **Run**, beside **Open editor** and **Deploy**.
-2. Leave the payload empty and click **Trigger**.
+2. Leave the payload empty and click **Run**.
 3. Open the run from the **Runs** tab (see [Runs](../monitoring/runs.md)) to see each step, its output and how long it took.
 
 :::tip

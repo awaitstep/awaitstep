@@ -32,7 +32,7 @@ functionCall.post('/:workflowId/call', zValidator('json', callSchema), async (c)
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
   if (workflow.kind !== 'script') {
-    return c.json({ error: 'Only a function can be called. Trigger a workflow instead.' }, 400)
+    return c.json({ error: 'Only a function can be called. Run a workflow instead.' }, 400)
   }
   const { connectionId, body } = c.req.valid('json')
   return callFunction(c, workflow, connectionId, async () => ({ body }))

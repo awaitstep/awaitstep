@@ -161,7 +161,7 @@ export function NodeHandles({ nodeId, nodeName, selected }: NodeHandlesProps) {
             onMouseDown={stopAtSelector}
           >
             <NodeInsertList
-              title={`Add a step ${isExit(openSide) ? 'after' : 'before'} ${nodeName}`}
+              title={`Add a node ${isExit(openSide) ? 'after' : 'before'} ${nodeName}`}
               onPick={handlePick}
             />
           </div>

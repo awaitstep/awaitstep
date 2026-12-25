@@ -65,8 +65,8 @@ export function NodePalette({ onBrowseMarketplace }: NodePaletteProps) {
           />
           <Input
             ref={searchRef}
-            aria-label="Search steps"
-            placeholder="Search steps…"
+            aria-label="Search nodes"
+            placeholder="Search nodes…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="h-8 pl-8 text-xs"

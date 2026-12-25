@@ -31,10 +31,10 @@ interface QuickOpenDialogProps {
   projectPaths?: ReadonlySet<string>
 }
 
-type FileGroup = 'Steps' | 'Project' | 'Scripts & nodes' | 'Generated'
+type FileGroup = 'Steps' | 'Project' | 'Library' | 'Generated'
 
 /** The order the Files list has them in. */
-const GROUPS: readonly FileGroup[] = ['Steps', 'Project', 'Scripts & nodes', 'Generated']
+const GROUPS: readonly FileGroup[] = ['Steps', 'Project', 'Library', 'Generated']
 
 interface GroupedFile extends OpenableFile {
   group: FileGroup
@@ -54,7 +54,7 @@ export function QuickOpenDialog({ files, libraryPaths, projectPaths }: QuickOpen
   const listed = useMemo(() => {
     function groupOf(path: string, role: GeneratedFile['role']): FileGroup {
       if (role === 'source') return 'Steps'
-      if (libraryPaths?.has(path)) return 'Scripts & nodes'
+      if (libraryPaths?.has(path)) return 'Library'
       return !projectPaths || projectPaths.has(path) ? 'Project' : 'Generated'
     }
     return [...files]

@@ -14,7 +14,7 @@ A loop with a step, sleep or wait in its body runs as plain code: each of those 
 
 Inline code is not durable: when the run resumes, it runs again, in a loop as anywhere else. A step's code does not: its result comes back from the record. So a value inline code sets before a sleep is set again after it, and a value set inside a step is kept only if the step returns it.
 
-For example, an inline step declares `let total = 0`, a loop's inline body adds `total += invoice.amount`, then a sleep, then a step sends `total`. When the run resumes after the sleep, the inline code and the loop run again from the same invoices, and the step sends the same total. Inline code that sends or writes something (a `fetch`, a non-durable HTTP Request, an Inline node) runs again too: make that work a step, or leave **Durable** on for the HTTP Request (the default), to send it once. Inline code must also give the same result each time it runs: `Date.now()`, `Math.random()` or a non-durable HTTP Request whose answer can change give a different list after a resume, and steps after the loop that go through that list by position then answer from the records of other items. Leave such a request durable, so its answer is recorded once. And inline code has no retries or timeout: an error in it fails the run unless a Try/Catch catches it.
+For example, an inline step declares `let total = 0`, a loop's inline body adds `total += invoice.amount`, then a sleep, then a step sends `total`. When the run resumes after the sleep, the inline code and the loop run again from the same invoices, and the step sends the same total. Inline code that sends or writes something (a `fetch`, a non-durable HTTP Request, an Inline node) runs again too: make that work a step, or leave **Durable** on for the HTTP Request (the default), to send it once. Inline code must also give the same result each time it runs: `Date.now()`, `Math.random()` or a non-durable HTTP Request whose answer can change give a different list after a resume, and steps after the loop that go through that list by position then answer from the records of other items. Leave such a request durable, so its answer is recorded once. And inline code has no retries or timeout: an error in it fails the run unless a Try / Catch catches it.
 
 ## Loop types
 
@@ -130,7 +130,7 @@ const Retry = await flow.block('Retry (lp)', async () => {
 
 ## Returning a value from a loop
 
-The loop's value is a list with one entry per pass. Each entry is the value of the last node in the body that gave one back in that pass, wherever it sits (inside a Branch's arm or a Try/Catch too), or `null` when none did. The pass that hit an Exit counts too.
+The loop's value is a list with one entry per pass. Each entry is the value of the last node in the body that gave one back in that pass, wherever it sits (inside a path of a Branch or a Try / Catch too), or `null` when none did. The pass that hit an Exit counts too.
 
 A downstream step reads it by the loop's name, for example `inputs.Each_order`:
 

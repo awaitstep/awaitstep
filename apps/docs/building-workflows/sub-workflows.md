@@ -10,7 +10,7 @@ The **Call Workflow** node starts a separate deployed workflow as a child of the
 
 - A workflow has grown too large and should be split into logical units.
 - The same sequence of steps is reused across multiple parent workflows.
-- You want the child to have its own retry settings and run history. With **Wait for Completion** on, a failed or terminated child still fails the parent unless you wrap the node in a Try/Catch. With it off, the parent does not see the child's failure.
+- You want the child to have its own retry settings and run history. With **Wait for Completion** on, a failed or terminated child still fails the parent unless you wrap the node in a Try / Catch. With it off, the parent does not see the child's failure.
 - A step sequence needs its own retry configuration and versioning lifecycle.
 
 ## Configuration
@@ -118,7 +118,7 @@ When **Wait for Completion** is on, the node's value is the output Cloudflare re
 
 ## Error handling
 
-With **Wait for Completion** on, a child that errors or is terminated makes the parent's polling step throw a `NonRetryableError`, and the parent fails. Wrap the Call Workflow node in a **Try/Catch** node if you want to handle a failed child. With it off, the parent does not wait and does not see the child's failure.
+With **Wait for Completion** on, a child that errors or is terminated makes the parent's polling step throw a `NonRetryableError`, and the parent fails. Wrap the Call Workflow node in a **Try / Catch** node if you want to handle a failed child. With it off, the parent does not wait and does not see the child's failure.
 
 ## Calls that loop back
 

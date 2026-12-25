@@ -37,7 +37,7 @@ DATABASE_URL=postgresql://user:password@host:5432/awaitstep
 If you use Neon or another serverless Postgres provider, prefer a pooled connection string to avoid connection exhaustion.
 :::
 
-Pick before you start: there is no tool to move an install from SQLite to PostgreSQL later.
+Pick before you start: there is no tool to move an instance from SQLite to PostgreSQL later.
 
 Either way, run one AwaitStep process. Rate limits and the instance settings cache live in each process, so more than one replica gives each its own limits.
 

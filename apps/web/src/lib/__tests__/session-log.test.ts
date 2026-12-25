@@ -133,9 +133,9 @@ describe('instanceLine', () => {
       { status: 'errored', error: { name: 'Error', message: 'boom' } },
       'running',
       'stderr',
-      'Run errored\nError: boom',
+      'Run failed\nError: boom',
     ],
-    [{ status: 'errored', error: 'plain' }, undefined, 'stderr', 'Run errored\nplain'],
+    [{ status: 'errored', error: 'plain' }, undefined, 'stderr', 'Run failed\nplain'],
     [{ status: 'terminated' }, 'waiting', 'stdout', 'Run terminated'],
   ])('puts %j (after %s) in the output on %s', (body, previous, stream, text) => {
     expect(instanceLine(body, previous, 1_000)).toEqual({ timestamp: 1_000, stream, text })

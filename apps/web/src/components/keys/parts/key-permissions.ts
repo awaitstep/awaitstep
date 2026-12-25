@@ -50,7 +50,7 @@ const RESOURCE_LABEL: Record<KeyResource, string> = {
   workflows: 'Workflows & functions',
   runs: 'Runs',
   variables: 'Variables',
-  library: 'Scripts & nodes',
+  library: 'Library',
   audit: 'Audit log',
 }
 
@@ -59,7 +59,7 @@ const RESOURCE_HINT: Record<KeyLevel, Partial<Record<KeyResource, string>>> = {
     projects: 'Create, rename, delete projects',
     members: 'Who is in the organization',
     connections: 'Cloudflare accounts',
-    resources: 'Org nodes and variables',
+    resources: 'Organization nodes and variables',
     audit: 'Who changed what, read only',
   },
   project: {

@@ -127,7 +127,7 @@ import { validateArtifact } from '@awaitstep/ir'
 const result = validateArtifact(ir) // dispatches on ir.kind
 ```
 
-`validateArtifact` reads the `kind` field and dispatches to either `validateIR` (workflow) or `validateScript`. A missing `kind` is treated as `'workflow'`. Validation checks the schema, node and edge ids, cycles, unreachable nodes, branch arms, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
+`validateArtifact` reads the `kind` field and dispatches to either `validateIR` (workflow) or `validateScript`. A missing `kind` is treated as `'workflow'`. Validation checks the schema, node and edge ids, cycles, unreachable nodes, branch paths, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
 
 ### Sub-workflow nodes in functions
 
