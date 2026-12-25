@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditorAccessProvider, EditorScopeProvider } from '../../../contexts/editor-scope-context'
 import { useWorkflowStore } from '../../../stores/workflow-store'
 import type { EditorToolbarProps } from '../editor-toolbar'
@@ -129,16 +129,14 @@ async function mount() {
       </EditorScopeProvider>
     </QueryClientProvider>,
   )
-  await waitFor(() => expect(useWorkflowStore.getState().workflowId).toBe('wf_1'))
-  await screen.findByTestId('conflict')
+  // The toolbar sits behind lazy modules (React Flow and the canvas); a busy CI runner can take
+  // more than testing-library's default second to show it.
+  await waitFor(() => expect(useWorkflowStore.getState().workflowId).toBe('wf_1'), {
+    timeout: 5000,
+  })
+  await screen.findByTestId('conflict', undefined, { timeout: 5000 })
   return view
 }
-
-// The view loads React Flow lazily. Loading it here keeps that out of the first case's one-second
-// wait for the toolbar, which a busy CI runner overran.
-beforeAll(async () => {
-  await import('@xyflow/react')
-})
 
 beforeEach(() => {
   full.get.mockReset()
