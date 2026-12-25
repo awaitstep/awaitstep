@@ -4,6 +4,7 @@ import {
   scheduleProblemIn,
   timetableOf,
   scheduleTriggers,
+  type ScheduleDetails,
   type ScheduleEntry,
 } from '@awaitstep/ir'
 
@@ -24,18 +25,46 @@ export function timeZones(): string[] {
   return ['UTC', ...known.filter((zone) => zone !== 'UTC')]
 }
 
+// The inputs a schedule had before its handler took over, by the entry that
+// replaced it: they follow the schedule when the list or its tab changes.
+const setAside = new WeakMap<ScheduleDetails, { params: unknown }>()
+
+/** An entry left to its handler: it carries no inputs, and its own are kept for {@link takenBack}. */
+export function leftToHandler(entry: ScheduleEntry): ScheduleEntry {
+  const next = entryWith(entry, { params: undefined, paramsFrom: 'handler' })
+  if (typeof entry !== 'string' && entry.params !== undefined && typeof next !== 'string') {
+    setAside.set(next, { params: entry.params })
+  }
+  return next
+}
+
+/** An entry with its own inputs again: the ones it had, or `blank` when it never had any. */
+export function takenBack(entry: ScheduleEntry, blank: unknown): ScheduleEntry {
+  const kept = typeof entry === 'string' ? undefined : setAside.get(entry)
+  return entryWith(entry, { params: kept ? kept.params : blank, paramsFrom: undefined })
+}
+
 /** An entry with one part changed, kept as a bare cron while that says it all. */
 export function entryWith(
   entry: ScheduleEntry,
-  change: { cron?: string; timezone?: string; params?: unknown },
+  change: { cron?: string; timezone?: string; params?: unknown; paramsFrom?: 'handler' },
 ): ScheduleEntry {
-  const current = typeof entry === 'string' ? { cron: entry } : entry
+  const current: ScheduleDetails = typeof entry === 'string' ? { cron: entry } : entry
   const cron = change.cron ?? current.cron
   const timezone = 'timezone' in change ? change.timezone : current.timezone
   const params = 'params' in change ? change.params : current.params
+  const paramsFrom = 'paramsFrom' in change ? change.paramsFrom : current.paramsFrom
   const zoned = timezone !== undefined && timezone !== 'UTC'
-  if (!zoned && params === undefined) return cron
-  return { cron, ...(zoned && { timezone }), ...(params !== undefined && { params }) }
+  if (!zoned && params === undefined && paramsFrom === undefined) return cron
+  const next: ScheduleDetails = {
+    cron,
+    ...(zoned && { timezone }),
+    ...(params !== undefined && { params }),
+    ...(paramsFrom !== undefined && { paramsFrom }),
+  }
+  const kept = setAside.get(current)
+  if (kept && paramsFrom !== undefined) setAside.set(next, kept)
+  return next
 }
 
 export type ScheduleReading =

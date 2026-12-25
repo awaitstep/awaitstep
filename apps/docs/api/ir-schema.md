@@ -197,12 +197,13 @@ interface TriggerInput {
   fields?: TriggerInput[] // object
 }
 
-type ScheduleEntry = string | { cron: string; timezone?: string; params?: unknown }
+type ScheduleEntry =
+  string | { cron: string; timezone?: string; params?: unknown; paramsFrom?: 'handler' }
 ```
 
 - A new workflow starts with `{ "inputs": [], "http": { "method": "POST" } }`.
 - Validation refuses a trigger with HTTP off and no schedules.
-- A schedule is a cron expression, read in UTC, or an object with an IANA `timezone` and the `params` each run is given (at most 100 KB). A schedule's params must pass the inputs. The same expression and timezone twice is refused.
+- A schedule is a cron expression, read in UTC, or an object with an IANA `timezone` and the `params` each run is given (at most 100 KB). A schedule's params must pass the inputs. With `paramsFrom: 'handler'` it takes no `params`: `handlers/scheduled.ts` gives each run its inputs. The same expression and timezone twice is refused.
 - `GET` and `DELETE` read their inputs from the query string, so they cannot have `object` or `array` inputs.
 - An input name cannot be `instanceId`, or a name every object has, such as `constructor`.
 - A document without `trigger` starts as before: through its `handlers/fetch.ts`.

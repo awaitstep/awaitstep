@@ -258,6 +258,7 @@ const scheduleEntrySchema = z.union([
     cron: z.string().min(1),
     timezone: z.string().min(1).optional(),
     params: z.unknown().optional(),
+    paramsFrom: z.literal('handler').optional(),
   }),
 ])
 

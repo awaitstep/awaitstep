@@ -373,6 +373,7 @@ export type { TriggerModuleOptions } from './trigger-module.js'
 export type { HandlerTarget } from './handlers.js'
 export {
   callsTrigger,
+  handlerScheduleProblem,
   sameEntrySource,
   triggerEntryChanges,
   type EntryFileChange,

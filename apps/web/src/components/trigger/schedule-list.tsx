@@ -1,16 +1,19 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
-import type { ScheduleEntry } from '@awaitstep/ir'
+import { handlerSuppliesParams, type ScheduleEntry } from '@awaitstep/ir'
 import { Trash2 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { SearchableSelect } from '../ui/searchable-select'
 import { SuggestInput } from '../ui/suggest-input'
+import { SwitchField } from '../ui/switch-field'
 import { Textarea } from '../ui/textarea'
 import {
   SCHEDULE_PRESETS,
   entryWith,
+  leftToHandler,
   paramsFromText,
   readSchedule,
+  takenBack,
   timeZones,
   zonedTriggers,
 } from '../deploy/schedule-model'
@@ -97,7 +100,8 @@ function ScheduleRow({
         : JSON.stringify(details.params, null, 2)
   const [paramsOpen, setParamsOpen] = useState(details.params !== undefined)
   // Params that break the inputs stay open, so the problem sits beside its fix.
-  const showParams = runInputs !== undefined || paramsOpen || problems.length > 0
+  const fromHandler = handlerSuppliesParams(entry)
+  const showParams = !fromHandler && (runInputs !== undefined || paramsOpen || problems.length > 0)
   const paramsValid = paramsFromText(paramsText).ok
   const paramsError = !paramsValid
     ? 'This is not JSON yet.'
@@ -124,6 +128,10 @@ function ScheduleRow({
     // Text that is not JSON yet leaves the entry as it is.
     setTyped({ text, standsFor: parsed.ok ? paramsKey(parsed.params) : current })
     if (parsed.ok) replace(entryWith(entry, { params: parsed.params }))
+  }
+
+  function handleFromHandler(on: boolean) {
+    replace(on ? leftToHandler(entry) : takenBack(entry, runInputs))
   }
 
   function handleToggleParams() {
@@ -154,7 +162,7 @@ function ScheduleRow({
           options={ZONE_OPTIONS}
           searchPlaceholder="Search timezones"
         />
-        {runInputs === undefined && (
+        {runInputs === undefined && !fromHandler && (
           <Button type="button" variant="ghost" size="sm" onClick={handleToggleParams}>
             Params
           </Button>
@@ -183,6 +191,15 @@ function ScheduleRow({
           Cloudflare runs it on UTC triggers{' '}
           <span className="font-mono">{triggers.join(' · ')}</span>
         </p>
+      )}
+      {(runInputs !== undefined || fromHandler) && (
+        <SwitchField
+          label="Inputs come from the handler"
+          hint="handlers/scheduled.ts starts each run with its inputs."
+          error={fromHandler && problems.length > 0 ? problems.join(' · ') : undefined}
+          checked={fromHandler}
+          onCheckedChange={handleFromHandler}
+        />
       )}
       {showParams && (
         <FormField

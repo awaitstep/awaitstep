@@ -1,6 +1,12 @@
 import { RE2JS } from 're2js'
 import { isIdentifierName } from '../identifiers.js'
-import { sameSchedule, scheduleOf, scheduleProblemIn, type Schedule } from '../schedule/entry.js'
+import {
+  handlerSuppliesParams,
+  sameSchedule,
+  scheduleOf,
+  scheduleProblemIn,
+  type Schedule,
+} from '../schedule/entry.js'
 import type { HttpMethod, ValidationError, WorkflowTrigger } from '../types.js'
 import { validateInputs, type TriggerInput, type TriggerInputShape } from './inputs.js'
 
@@ -251,6 +257,16 @@ export function triggerProblems(trigger: WorkflowTrigger): ValidationError[] {
       return
     }
     seen.push(schedule)
+    if (handlerSuppliesParams(entry)) {
+      // `runTrigger` checks each run's inputs instead. Params here would never be used.
+      if (schedule.params !== undefined) {
+        errors.push({
+          path: `${path}.params`,
+          message: `Schedule ${index + 1}: its inputs come from the handler, so leave its params out`,
+        })
+      }
+      return
+    }
     if (!inputsSound) return
     const checked = validateInputs(trigger.inputs, schedule.params)
     if (!checked.ok) {

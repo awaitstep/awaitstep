@@ -14,6 +14,7 @@ import {
   generatedCodeProblems,
   bundleCodeFiles,
   callsTrigger,
+  handlerScheduleProblem,
   bundleDeployFiles,
   bundlePackageManifest,
   checkRequirements,
@@ -835,6 +836,12 @@ export async function prepareWorkflow(
     const message = `${orphan.path} imports #awaitstep/trigger, but this workflow has no Trigger node. Add the node back, or change the file.`
     if (!lenient) return { error: message, status: 422 }
     diagnostics.push({ source: 'import', message, path: orphan.path })
+  }
+  // A schedule whose handler is to supply its inputs, and a handler that doesn't: no tick would start a run.
+  const unsupplied = handlerScheduleProblem(ir.trigger, codeFiles)
+  if (unsupplied) {
+    if (!lenient) return { error: unsupplied.message, status: 422 }
+    diagnostics.push({ source: 'import', ...unsupplied })
   }
   // An entry file that left the node out: it runs, but the node's settings don't.
   if (ir.trigger && lenient) diagnostics.push(...entryBypassWarnings(ir.trigger, codeFiles))

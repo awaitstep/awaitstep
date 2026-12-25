@@ -1834,7 +1834,11 @@ version's `trigger.schedules` (the Trigger node): every deploy writes them over
 `deploymentConfig.cronTriggers`, and a version with no trigger deploys none. Each entry is
 a cron expression, read in UTC, or `{ "cron", "timezone", "params" }`: an IANA
 timezone the expression is read in (default UTC) and the JSON each run it
-starts is given (at most 100 KB). Expressions are Cloudflare's five fields:
+starts is given (at most 100 KB). `params` must pass the trigger's inputs. An
+entry with `"paramsFrom": "handler"` carries no `params`: `handlers/scheduled.ts`
+gives each run its inputs, checked by `runTrigger`. Check reports, and a
+deploy and a test start refuse with `422`, such an entry while that file is
+missing, or still the one saving wrote while the trigger has a required input. Expressions are Cloudflare's five fields:
 weekdays are `1` (Sunday) to `7` or names (`MON-FRI`), with `L`, `W` and `#`
 as Cron Triggers read them. On the two days a year a timezone's clock changes
 a schedule still fires once: a time the clock jumps over fires at the jump,
