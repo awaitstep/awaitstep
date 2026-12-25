@@ -10,7 +10,7 @@ AwaitStep does not send outgoing webhooks from the platform itself. There are no
 
 If you need to be notified when a run finishes, you have two options:
 
-- **Poll the run endpoint.** See [Triggering Runs via API](./triggers.md) for a polling example.
+- **Poll the run endpoint.** See [Triggering runs via API](./triggers.md) for a polling example.
 - **Add a final step to your workflow.** Place an HTTP Request node at the end of your workflow that sends a request to your endpoint. This is the recommended approach.
 
 ### Notify your server on completion
@@ -46,7 +46,7 @@ Runs started this way appear in the Runs tab, marked **Outside AwaitStep**. See 
 Anyone who can reach a route, a custom domain or `workers.dev` can call the handler. Check what you need to (a signature, a shared secret) in `handlers/fetch.ts` before you start a run.
 :::
 
-### Customising the handler
+### Customizing the handler
 
 The default handler starts an instance for any request that passes the Trigger node's checks, and it does not know who sent it. To change it, open `handlers/fetch.ts` in Code and keep calling `httpTrigger`, or call `readInputs` and answer yourself. You can:
 
@@ -60,4 +60,4 @@ The default handler starts a workflow instance and answers right away. The work 
 
 ## REST API trigger as an alternative
 
-If you want a key to decide when a workflow starts, without giving the workflow a public URL, use `POST /api/run/:workflowId`. See [Triggering Runs via API](./triggers.md).
+If you want a key to decide when a workflow starts, without giving the workflow a public URL, use `POST /api/run/:workflowId`. See [Triggering runs via API](./triggers.md).

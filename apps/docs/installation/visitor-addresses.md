@@ -1,8 +1,8 @@
 ---
-title: Visitor Addresses
+title: Visitor addresses
 ---
 
-# Visitor Addresses
+# Visitor addresses
 
 AwaitStep rate-limits by client address and records it on sessions and in the audit log. A proxy in front of it has to tell AwaitStep who the client is, and has to **prove** it is the proxy, because an address cannot: workflow code AwaitStep runs for test sessions reaches the API from the same host, and from the same Docker network, as any proxy would.
 
@@ -36,7 +36,7 @@ sequenceDiagram
 ### Your own proxy: `TRUSTED_PROXY_SECRET`
 
 1. Generate a secret with `openssl rand -hex 32` and put it in AwaitStep's `.env` as `TRUSTED_PROXY_SECRET`.
-2. Give the same value to the proxy. The configurations on [Reverse Proxy](./reverse-proxy) send it as `X-AwaitStep-Proxy` and name the client in `X-AwaitStep-Client`. The [install script](../getting-started/quickstart) does all of this for you.
+2. Give the same value to the proxy. The configurations on [Reverse proxy](./reverse-proxy) send it as `X-AwaitStep-Proxy` and name the client in `X-AwaitStep-Client`. The [install script](../getting-started/quickstart) does all of this for you.
 
 A request without the secret (a client reaching port `8080` directly, workflow code on the host) is keyed on its own connection, whatever headers it sends, unless `TRUSTED_PROXY_HOPS` is set (below).
 
@@ -45,7 +45,7 @@ Without `TRUSTED_PROXY_SECRET`, AwaitStep cannot tell who is behind the proxy, a
 :::
 
 ::: warning Upgrading from an earlier release
-Earlier releases believed `X-Forwarded-For` from anyone. They no longer do: after upgrading, a deployment behind a proxy keeps working, but every user shares one set of rate limits until the proxy sends the secret. Add `TRUSTED_PROXY_SECRET` to `.env`, add the `X-AwaitStep-Proxy` / `X-AwaitStep-Client` lines from [Reverse Proxy](./reverse-proxy#configure-the-proxy) to your proxy configuration, and restart both. Do not re-run the install script for this. It stops when it finds the existing `.env`, and a fresh install makes a new `TOKEN_ENCRYPTION_KEY` that cannot decrypt stored credentials.
+Earlier releases believed `X-Forwarded-For` from anyone. They no longer do: after upgrading, a deployment behind a proxy keeps working, but every user shares one set of rate limits until the proxy sends the secret. Add `TRUSTED_PROXY_SECRET` to `.env`, add the `X-AwaitStep-Proxy` / `X-AwaitStep-Client` lines from [Reverse proxy](./reverse-proxy#configure-the-proxy) to your proxy configuration, and restart both. Do not re-run the install script for this. It stops when it finds the existing `.env`, and a fresh install makes a new `TOKEN_ENCRYPTION_KEY` that cannot decrypt stored credentials.
 :::
 
 ### Managed platforms: `TRUSTED_PROXY_HOPS` or `TRUSTED_PROXIES`
@@ -71,7 +71,7 @@ DigitalOcean App Platform fits neither: its `X-Forwarded-For` names its own ingr
 
 ### A CDN in front
 
-Some proxies cannot work out the visitor themselves. Coolify's Traefik, for one, sets `X-Real-IP` to whatever connected — Cloudflare's edge, when Cloudflare proxies the domain — and passes `CF-Connecting-IP` on unchanged. Only Cloudflare knows the visitor, and it overwrites that header on every request to your domain.
+Some proxies cannot work out the visitor themselves. Coolify's Traefik, for one, sets `X-Real-IP` to whatever connected (Cloudflare's edge, when Cloudflare proxies the domain) and passes `CF-Connecting-IP` on unchanged. Only Cloudflare knows the visitor, and it overwrites that header on every request to your domain.
 
 Set `TRUSTED_CLIENT_IP_HEADER=CF-Connecting-IP` on AwaitStep, and keep `TRUSTED_PROXY_SECRET` and the proxy's proof as they are. When a request proves itself and the proxy names no client in `X-AwaitStep-Client`, AwaitStep reads that header before `X-Real-IP` and `X-Forwarded-For`. A proxy that names the client itself, such as Caddy, is still believed over the header. Without the proof the header is ignored like any other claim, so a visitor reaching the API directly cannot name an address with it.
 

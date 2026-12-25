@@ -4,7 +4,7 @@ title: Runs
 
 # Runs
 
-Every run of a workflow is recorded with its status, the path it took and each step's output. This page covers where to find runs, how to read a run's page, and what you can do to a run. For the statuses and how runs move between them, see [Run Lifecycle](../concepts/run-lifecycle.md).
+Every run of a workflow is recorded with its status, the path it took and each step's output. This page covers where to find runs, how to read a run's page, and what you can do to a run. For the statuses and how runs move between them, see [Run lifecycle](../concepts/run-lifecycle.md).
 
 ## Find runs
 
@@ -61,7 +61,7 @@ When AwaitStep holds the run's payload, **See the payload** opens it. A run star
 
 ### Path
 
-The **Path** card draws the workflow's graph as this run took it, coloured by each step's result. Only what the run reported is coloured. Steps it did not reach stay plain. If the version the run used was deleted, the card says there is no graph to show.
+The **Path** card draws the workflow's graph as this run took it, colored by each step's result. Only what the run reported is colored. Steps it did not reach stay plain. If the version the run used was deleted, the card says there is no graph to show.
 
 ### Steps
 
@@ -99,7 +99,7 @@ A run that has not ended shows **Pause** and **Terminate** in its head. A paused
 - **Resume** continues a paused run.
 - **Terminate** asks first: "It stops where it is and can't be resumed."
 
-They need the right to run the workflow. See [Run Lifecycle](../concepts/run-lifecycle.md#pausing-resuming-and-terminating) for the API calls.
+They need the right to run the workflow. See [Run lifecycle](../concepts/run-lifecycle.md#pausing-resuming-and-terminating) for the API calls.
 
 ## Run again
 
@@ -129,4 +129,4 @@ A call to a deployed function is recorded as a run too. Its page is different. I
 
 Cloudflare keeps a run's state for a time after it ends, set by **Instance retention** in the deploy settings. The default is 7 days. See [Deploy](../deploying/deploy.md#settings).
 
-Cloudflare also limits how many steps and how much output a run records. See [Cloudflare Limits](../concepts/cloudflare-limits.md).
+Cloudflare also limits how many steps and how much output a run records. See [Cloudflare limits](../concepts/cloudflare-limits.md).

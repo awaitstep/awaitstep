@@ -21,7 +21,7 @@ interface SwatchPickerProps {
  * The five workspace colours as a radio group: arrow keys move between them
  * and each is read out by name.
  */
-export function SwatchPicker({ legend = 'Colour', value, onChange }: SwatchPickerProps) {
+export function SwatchPicker({ legend = 'Color', value, onChange }: SwatchPickerProps) {
   const name = useId()
   return (
     <FieldGroup legend={legend}>

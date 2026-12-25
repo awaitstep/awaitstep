@@ -1,10 +1,10 @@
 ---
-title: Triggering Workflows
+title: Triggering workflows
 ---
 
-# Triggering Workflows
+# Triggering workflows
 
-A deployed workflow can be started from the dashboard, with an API key, or by a request to its own URL. It can also start from a schedule, from a queue, or from a test run in the editor. The [Trigger node](./handlers.md) sets the inputs a run takes, the HTTP method and the schedules. For how a run moves after it starts, see [Run Lifecycle](../concepts/run-lifecycle.md).
+A deployed workflow can be started from the dashboard, with an API key, or by a request to its own URL. It can also start from a schedule, from a queue, or from a test run in the editor. The [Trigger node](./handlers.md) sets the inputs a run takes, the HTTP method and the schedules. For how a run moves after it starts, see [Run lifecycle](../concepts/run-lifecycle.md).
 
 ## Manual trigger
 

@@ -1,8 +1,8 @@
 ---
-title: Custom Routes
+title: Custom routes
 ---
 
-# Custom Routes
+# Custom routes
 
 A workflow has no public URL by default. It deploys with `workers.dev` and preview URLs off, and AwaitStep starts its runs through Cloudflare's API. A route or a custom domain lets you serve a workflow from your own domain, such as `api.example.com/process-order/*`. A function is different: it is called at its own URL, so it keeps `workers.dev` on by default.
 
@@ -41,7 +41,7 @@ The same **Routing** group has a **Custom domains** field. Enter a hostname such
 
 ## What a route or domain exposes
 
-A request to a route, a custom domain or `workers.dev` is public. It reaches the workflow's `handlers/fetch.ts`. The runs it starts appear in the Runs tab, marked **Outside AwaitStep**. See [Triggering Workflows](./triggering.md#http-trigger-worker-url) and [Trigger node and handlers](./handlers.md).
+A request to a route, a custom domain or `workers.dev` is public. It reaches the workflow's `handlers/fetch.ts`. The runs it starts appear in the Runs tab, marked **Outside AwaitStep**. See [Triggering workflows](./triggering.md#http-trigger-worker-url) and [Trigger node and handlers](./handlers.md).
 
 ## DNS setup
 

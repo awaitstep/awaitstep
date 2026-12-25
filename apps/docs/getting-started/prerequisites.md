@@ -19,7 +19,7 @@ title: Prerequisites
 | Docker Compose | 2.23.1          | Shipped with Docker Desktop; `docker compose` not `docker-compose`                                 |
 | PostgreSQL     | 14              | Optional. Without a database URL, AwaitStep uses SQLite. See [Database](../installation/database). |
 
-Other setups (from source, Cloudflare Workers, Railway, Render and others) have their own needs. [Choose a Setup](../installation/) compares them: Cloudflare Workers, for one, needs the Workers Paid plan.
+Other setups (from source, Cloudflare Workers, Railway, Render and others) have their own needs. [Choose a setup](../installation/) compares them: Cloudflare Workers, for one, needs the Workers Paid plan.
 
 ## Network access
 
@@ -43,7 +43,7 @@ Create a **Custom token** in the [Cloudflare dashboard](https://dash.cloudflare.
 | Account | Workers KV Storage | Edit       |
 | Zone    | Workers Routes     | Edit       |
 
-[Cloudflare Connection](../installation/cloudflare-connection) has the steps.
+[Cloudflare connection](../installation/cloudflare-connection) has the steps.
 
 :::warning
 Do not use your Global API Key. Always create a scoped Custom token.
@@ -51,4 +51,4 @@ Do not use your Global API Key. Always create a scoped Custom token.
 
 ## To contribute
 
-Running AwaitStep from source needs more than Docker. See [Local Setup](../contributing/local-setup) for what to install. None of it is needed to run the Docker image.
+Running AwaitStep from source needs more than Docker. See [Local setup](../contributing/local-setup) for what to install. None of it is needed to run the Docker image.

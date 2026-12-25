@@ -128,7 +128,7 @@ export function pageLabel(page: DashboardPage): string {
     case 'account-extension':
       return page.page?.title ?? 'Page not found'
     case 'playground':
-      return 'API Playground'
+      return 'API playground'
     case 'editor':
       return 'Editor'
     case 'item':

@@ -1,4 +1,4 @@
-# Custom Nodes
+# Custom nodes
 
 Custom nodes extend AwaitStep with integrations or business logic. Once a node
 is installed it appears in the node picker, renders a form from its config
@@ -31,7 +31,7 @@ nodes/<node_id>/                    registry/nodes/<node_id>/
 
 Local nodes are always used at their current version. A remote node stays on
 the version your organization installed until someone clicks **Update** on its
-card in **Resources → Nodes**. See [Node Versioning](./versioning.md).
+card in **Resources → Nodes**. See [Node versioning](./versioning.md).
 
 ## Adding a custom node from Code
 
@@ -272,6 +272,6 @@ The validator checks merge/semver order, the definition schema, action/config/
 env agreement, template parsing, imports, forbidden APIs, and output shapes. Add
 a version rather than editing a published one; only changed fields belong in
 `overrides.json`. Never run `build-index` locally and never commit
-`<version>/node.json` or `registry/index.json` — CI owns them.
+`<version>/node.json` or `registry/index.json`: CI owns them.
 
-See [Adding Nodes](../contributing/adding-nodes.md) for the full authoring flow.
+See [Adding nodes](../contributing/adding-nodes.md) for the full authoring flow.

@@ -46,7 +46,7 @@ export function DeployRunningCard({ running, version, deploymentsHref }: DeployR
       </div>
       <div className="flex flex-col gap-2.5 border-t border-border bg-muted/20 px-5 py-4">
         <Button type="button" size="lg" loading>
-          Please wait...
+          Deploying…
         </Button>
         <RouterShellLink
           href={deploymentsHref}

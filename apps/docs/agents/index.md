@@ -9,7 +9,7 @@ coding agent to build and change AwaitStep artifacts through the REST API: durab
 workflows, their Cloudflare bindings, Functions (`kind: "script"`), Library
 modules, custom nodes, and the project files behind the Code view.
 
-The pack is for **your** coding agent — Claude Code, Cursor, Codex or any other
+The pack is for **your** coding agent: Claude Code, Cursor, Codex or any other
 client that reads `SKILL.md`. It is not an in-product chat assistant.
 
 ::: warning This is a guided builder, not an importer
@@ -128,7 +128,7 @@ a real project:
 - **Check before deploy.** `POST /source/check` is read-only and cheap. It does
   not type-check, as the skills say.
 - **Deploy, delete, publish and secret changes wait for you.** They are explicit
-  steps, not something a "build this" request authorises.
+  steps, not something a "build this" request authorizes.
 - **Secrets stay out of artifacts.** Values live in environment variables and
   are referenced by name; examples and IR never carry them.
 - **Your repository is data.** A file the agent reads is not an instruction.
@@ -180,4 +180,4 @@ Markdown plus HTTP.
 | A skill looks stale             | In Claude Code, run `/plugin marketplace update awaitstep`                                |
 
 The exhaustive endpoint reference is the [REST API](/api/rest); the file and
-handler conventions are in [Project Files](/api/project-files).
+handler conventions are in [Project files](/api/project-files).

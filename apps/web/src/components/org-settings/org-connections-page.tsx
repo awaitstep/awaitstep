@@ -209,7 +209,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
         </TopBarContent>
       )}
       <PageBody>
-        <PageIntro title="Connections" description="Providers you deploy to, eg. Cloudflare" />
+        <PageIntro title="Connections" description="Providers you deploy to, such as Cloudflare" />
         {body}
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Lock className="size-3.5 shrink-0" aria-hidden="true" />

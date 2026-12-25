@@ -59,9 +59,9 @@ A 1.x instance made by the old install script carries settings that 2.x no longe
    header_up X-AwaitStep-Client {client_ip}
    ```
 
-   See [Visitor Addresses](./visitor-addresses#your-own-proxy-trusted-proxy-secret) for why.
+   See [Visitor addresses](./visitor-addresses#your-own-proxy-trusted-proxy-secret) for why.
 
-3. **Name the owner.** Add `INSTANCE_OWNER_EMAIL=you@example.com` to `.env`. See [Instance Settings](./instance-settings#who-owns-the-instance).
+3. **Name the owner.** Add `INSTANCE_OWNER_EMAIL=you@example.com` to `.env`. See [Instance settings](./instance-settings#who-owns-the-instance).
 4. **Pull and recreate**, as above, and check `/api/health`.
 
 The database changes between 1.x and 2.x run once at startup and can't be undone; going back to 1.x means restoring the backup.

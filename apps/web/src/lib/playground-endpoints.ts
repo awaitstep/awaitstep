@@ -1171,7 +1171,7 @@ export const endpoints: EndpointDef[] = [
   // needs none of them.
   {
     id: 'list-env-vars',
-    group: 'Environment Variables',
+    group: 'Environment variables',
     method: 'GET',
     path: '/api/env-vars',
     label: 'List the level’s own variables',
@@ -1186,7 +1186,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'resolved-env-vars',
-    group: 'Environment Variables',
+    group: 'Environment variables',
     method: 'GET',
     path: '/api/env-vars/resolved',
     label: 'Resolved variables of a project or workspace',
@@ -1200,7 +1200,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'create-env-var',
-    group: 'Environment Variables',
+    group: 'Environment variables',
     method: 'POST',
     path: '/api/env-vars',
     label: 'Set a variable at the level',
@@ -1219,7 +1219,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'update-env-var',
-    group: 'Environment Variables',
+    group: 'Environment variables',
     method: 'PATCH',
     path: '/api/env-vars/:id',
     label: 'Update a variable at the level',
@@ -1235,7 +1235,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'delete-env-var',
-    group: 'Environment Variables',
+    group: 'Environment variables',
     method: 'DELETE',
     path: '/api/env-vars/:id',
     label: 'Delete a variable at the level',

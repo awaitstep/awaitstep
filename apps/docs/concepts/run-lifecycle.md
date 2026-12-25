@@ -1,4 +1,4 @@
-# Run Lifecycle
+# Run lifecycle
 
 A run is a single execution of a deployed **workflow**. Each run has its own run ID, instance ID, status, steps and output. All paths on this page are under `/api`. The full request and response shapes are in the [REST API](/api/rest) reference.
 
@@ -146,4 +146,4 @@ The run page shows the status, duration, version and the path the run took, and 
 
 ## Limits that affect runs
 
-Cloudflare sets the limits on steps, state size, concurrency and sleep time. AwaitStep adds a few of its own. See [Cloudflare Limits](./cloudflare-limits.md).
+Cloudflare sets the limits on steps, state size, concurrency and sleep time. AwaitStep adds a few of its own. See [Cloudflare limits](./cloudflare-limits.md).

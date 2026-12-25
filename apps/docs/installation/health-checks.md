@@ -1,8 +1,8 @@
 ---
-title: Health Checks
+title: Health checks
 ---
 
-# Health Checks
+# Health checks
 
 ## Health endpoint
 

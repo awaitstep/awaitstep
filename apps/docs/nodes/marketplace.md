@@ -41,7 +41,7 @@ A node that is in use can still be uninstalled. The dialog says how many workflo
 By default AwaitStep fetches nodes from the official registry at `https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry`. There are two ways to use a private registry:
 
 - Set the `REGISTRY_URL` environment variable in the deployment's environment.
-- Set **Registry URL** in the instance settings. See [Instance Settings](../installation/instance-settings.md).
+- Set **Registry URL** in the instance settings. See [Instance settings](../installation/instance-settings.md).
 
 ```
 REGISTRY_URL=https://registry.your-company.com
@@ -73,7 +73,7 @@ Anyone can propose a node for the official registry. To contribute:
 
 ### 1. Author the node
 
-Follow the [Adding Nodes](../contributing/adding-nodes.md) guide. A registry node lives in `registry/nodes/<node_id>/` with a shared `base.json` and one directory per version containing `overrides.json` and `template.ts`.
+Follow the [Adding nodes](../contributing/adding-nodes.md) guide. A registry node lives in `registry/nodes/<node_id>/` with a shared `base.json` and one directory per version containing `overrides.json` and `template.ts`.
 
 ### 2. Validate
 

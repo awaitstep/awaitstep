@@ -10,8 +10,7 @@ export function OwnerMissingNotice() {
   if (data?.ownerMissing !== true) return null
   return (
     <Banner tone="warn">
-      This instance is pending ownership. Sign in with the email address assign to
-      INSTANCE_OWNER_EMAIL to complete ownership.
+      This instance has no owner yet. Sign in with the address set in INSTANCE_OWNER_EMAIL.
     </Banner>
   )
 }

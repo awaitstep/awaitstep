@@ -82,7 +82,7 @@ export function SessionsSection() {
         )}
       </LoadedQuery>
       <p className="text-2xs text-muted-foreground">
-        Sessions last 7 days without use. Don’t recognise one? Sign it out, then check Sign-in
+        Sessions last 7 days without use. Don’t recognize one? Sign it out, then check Sign-in
         methods above.
       </p>
       {asking && (

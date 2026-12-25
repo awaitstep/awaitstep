@@ -184,9 +184,9 @@ Or install it in Claude Code from the plugin marketplace:
 
 - [Quickstart](https://docs.awaitstep.dev/getting-started/quickstart): Build and deploy your first workflow
 - [Architecture](docs/architecture.md): System design, data flow, and package structure
-- [API Reference](docs/api-reference.md): All endpoints and database schema
+- [API reference](docs/api-reference.md): All endpoints and database schema
 - [How code is generated](docs/compilation.md): How the graph becomes deployed code
-- [Custom Nodes](docs/custom-nodes.md): Build and publish your own node types
+- [Custom nodes](docs/custom-nodes.md): Build and publish your own node types
 
 **Built with** TypeScript &bull; React &bull; Hono &bull; Cloudflare Workers
 

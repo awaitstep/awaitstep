@@ -4,7 +4,7 @@ title: Introduction
 
 # Introduction
 
-AwaitStep builds durable **Workflows** (multi-step, instance-based) and **Functions** (stateless, request-scoped). Draw one on the canvas or write it in TypeScript in Code: both edit the same workflow. AwaitStep is open source and runs on your own infrastructure.
+AwaitStep builds durable **Workflows** (multi-step, instance-based) and **Functions** (stateless, request-scoped). Design one on the canvas or write it in TypeScript in the Code view. Both edit the same workflow. AwaitStep is open source and runs on your own infrastructure.
 
 Every workflow compiles to readable TypeScript. The default codegen is provider-neutral: a workflow compiles to an `awaitstep/workflow.ts` module that imports `#awaitstep/runtime` and names no deploy target. A provider adapter wraps that module in its own bootstrap. Cloudflare is the first adapter.
 
@@ -15,7 +15,7 @@ Writing durable workflow code by hand is tedious: retries, waits, branching and 
 ## Who is it for?
 
 - Teams who want durable workflows without writing the structural plumbing by hand
-- Developers who switch between drawing a flow and writing its steps in TypeScript
+- Developers who switch between designing a flow and writing its steps in TypeScript
 - Teams who want their coding agents to build and change workflows through an API
 
 ## What AwaitStep is NOT
@@ -26,7 +26,7 @@ Writing durable workflow code by hand is tedious: retries, waits, branching and 
 
 ## How it works
 
-1. **Canvas or Code**: draw the graph on the canvas, or write step modules and imports in Code.
+1. **Canvas or Code**: design the graph on the canvas, or write step modules and imports in the Code view.
 2. **IR**: both save the same Intermediate Representation, a JSON document describing the workflow.
 3. **Codegen**: AwaitStep compiles the IR to a provider-neutral `awaitstep/workflow.ts` plus one module per node.
 4. **Deploy**: a provider adapter adds its bootstrap and deploy configuration. Cloudflare is the adapter shipped today: the bundle is deployed with `wrangler` to your Cloudflare account. <Badge type="warning" text="Cloudflare Only" />

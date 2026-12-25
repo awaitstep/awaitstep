@@ -1,12 +1,12 @@
 ---
-title: Error Handling
+title: Error handling
 ---
 
-# Error Handling
+# Error handling
 
 ## How errors work by default
 
-When a step throws an error, the platform retries it according to the step's retry settings. After it runs out of retries, the error propagates up. If it reaches the top of the workflow, the run is marked `errored` and stops. See [Run Lifecycle](../concepts/run-lifecycle.md).
+When a step throws an error, the platform retries it according to the step's retry settings. After it runs out of retries, the error propagates up. If it reaches the top of the workflow, the run is marked `errored` and stops. See [Run lifecycle](../concepts/run-lifecycle.md).
 
 ## Configuring retries on a step
 
@@ -35,7 +35,7 @@ const Fetch_data = await flow.step(
 
 An HTTP node is **Durable** by default: the request runs inside a step, with retries and a timeout, and keeps its response as the step's result, read or not, so the response must fit Cloudflare's 1 MiB limit for a step's result. The recorded response shows on the run's page and in the API, so keep tokens and personal data out of what the request returns. A failure is retried, so a request that isn't safe to send twice (a charge, a webhook) can go out again when its reply is lost: set **Retries** to 0, or send an idempotency key that stays the same on each attempt (from an earlier step, not `crypto.randomUUID()` in the request). Turn **Durable** off for a response larger than that: the request is then not a step, has no retries and no timeout, and runs again whenever the run's code does.
 
-A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status`, `statusText`, `body`, `method` and `url`. See [Node Types](../concepts/node-types.md#http-request).
+A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status`, `statusText`, `body`, `method` and `url`. See [Node types](../concepts/node-types.md#http-request).
 
 ## Try / Catch node
 

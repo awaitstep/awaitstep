@@ -253,7 +253,7 @@ export function VariableDialog({ org, mode, target, places, onClose }: VariableD
           {formError && <Banner tone="warn">{formError}</Banner>}
           <FormField
             label="Name"
-            hint="Letters, numbers and underscores, eg. STRIPE_API_KEY"
+            hint="Letters, numbers and underscores, such as STRIPE_API_KEY"
             error={nameError}
           >
             <Input

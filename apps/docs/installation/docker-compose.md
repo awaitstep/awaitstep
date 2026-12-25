@@ -31,10 +31,10 @@ What the script sets up depends on the URL and the certificate answer:
 | You enter                         | Caddy serves                                                                                                                                                   |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A domain, and **y** to SSL        | HTTPS on ports 80 and 443, with a Let's Encrypt certificate.                                                                                                   |
-| A domain, and **N** (the default) | Plain HTTP on port 80, trusting Cloudflare's addresses. Use it only behind Cloudflare's proxy: see [Visitor Addresses](./visitor-addresses#behind-cloudflare). |
+| A domain, and **N** (the default) | Plain HTTP on port 80, trusting Cloudflare's addresses. Use it only behind Cloudflare's proxy: see [Visitor addresses](./visitor-addresses#behind-cloudflare). |
 | `localhost` or an IP address      | Plain HTTP on the port you pick.                                                                                                                               |
 
-Sign in with the owner's email address to own the instance. Until that account signs in with the address verified, the instance has no owner and the dashboard says so. To change the address, edit `INSTANCE_OWNER_EMAIL` in `.env` and run `docker compose up -d`. See [Instance Settings](./instance-settings#who-owns-the-instance).
+Sign in with the owner's email address to own the instance. Until that account signs in with the address verified, the instance has no owner and the dashboard says so. To change the address, edit `INSTANCE_OWNER_EMAIL` in `.env` and run `docker compose up -d`. See [Instance settings](./instance-settings#who-owns-the-instance).
 
 **Check:** `docker compose ps` shows `healthy` in the `STATUS` column within a minute.
 
@@ -128,12 +128,12 @@ The `latest` image is the production channel. To follow the beta or alpha builds
 
 AwaitStep serves the API on port `8080` and the web UI on port `3000`. Caddy sends `/api/*` to the API and everything else to the web UI, so people only use one address.
 
-To serve on another port, change the left side of `'8080:80'`, and set `BETTER_AUTH_URL` in `.env` to the new address, such as `http://localhost:9000`. Sign-in only accepts requests from that address. Which variable moves which port is on [Environment Variables](./environment-variables#address-and-ports).
+To serve on another port, change the left side of `'8080:80'`, and set `BETTER_AUTH_URL` in `.env` to the new address, such as `http://localhost:9000`. Sign-in only accepts requests from that address. Which variable moves which port is on [Environment variables](./environment-variables#address-and-ports).
 
 The healthcheck runs `curl` inside the AwaitStep container, so `docker compose ps` shows when it is ready.
 
 :::tip
-To test a workflow from the canvas, click **Test workflow**. It starts a test session and needs no extra setting. See [Environment Variables](./environment-variables#test-sessions) for its limits.
+To test a workflow from the canvas, click **Test workflow**. It starts a test session and needs no extra setting. See [Environment variables](./environment-variables#test-sessions) for its limits.
 :::
 
 ### 3. Write .env
@@ -185,7 +185,7 @@ DATABASE_URL=postgresql://user:password@host:5432/awaitstep
 
 :::
 
-See [Environment Variables](./environment-variables) for every setting, and [Database](./database) for the choice.
+See [Environment variables](./environment-variables) for every setting, and [Database](./database) for the choice.
 
 ### 4. Generate secrets
 
@@ -249,7 +249,7 @@ With no email service and no OAuth app, you can still sign in on a new install. 
 Anyone who can read the container log can sign in with these links, so set up Resend or OAuth for anything shared. Remove `LOG_EMAIL_LINKS` from `.env` after your first sign-in, and run `docker compose up -d` again.
 :::
 
-Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
 
 ## Check the client address
 
@@ -258,7 +258,7 @@ Caddy tells AwaitStep each visitor's address, and AwaitStep keeps it in the audi
 **Check:** sign in from another network, such as a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in shows your public address, not an address starting `172.` and not a Cloudflare address. The audit log hides the last part: an IPv4 address shows as `203.0.113.x`, an IPv6 one as its first three groups and `::x`, such as `2001:db8:85a3::x`. Then run the [forge check](./visitor-addresses#check-that-visitors-can-t-pick-their-own-address).
 
 ::: info Docker Desktop and IPv6
-On Docker Desktop (macOS and Windows), published ports go through Docker's own proxy. Caddy then sees the Docker network gateway (`172.x.0.1`) instead of the visitor's address, and so do the audit log and the rate limits. That is Docker Desktop, not an AwaitStep setting. On a Linux server, IPv4 visitors normally keep their real address. For IPv6, see [Visitor Addresses](./visitor-addresses#ipv6).
+On Docker Desktop (macOS and Windows), published ports go through Docker's own proxy. Caddy then sees the Docker network gateway (`172.x.0.1`) instead of the visitor's address, and so do the audit log and the rate limits. That is Docker Desktop, not an AwaitStep setting. On a Linux server, IPv4 visitors normally keep their real address. For IPv6, see [Visitor addresses](./visitor-addresses#ipv6).
 :::
 
 ## Data persistence

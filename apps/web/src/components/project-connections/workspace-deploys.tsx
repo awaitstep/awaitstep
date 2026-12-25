@@ -52,7 +52,7 @@ function WorkspaceTable({
   now: Date
 }) {
   return (
-    <OverviewCard title="Deployment Config">
+    <OverviewCard title="Where workspaces deploy">
       <div className="overflow-x-auto">
         <div role="table" aria-label="Where each workspace deploys" className="min-w-[720px]">
           <div

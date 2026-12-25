@@ -4,7 +4,7 @@ title: Deploy
 
 # Deploy
 
-The Deploy page sends a saved version of a workflow or function to one of your connected accounts. This page covers what you set there, what is checked first, and how to cancel or take a deploy down. For what happens inside a deploy, see [Deploy Pipeline](../concepts/deploy-pipeline.md).
+The Deploy page sends a saved version of a workflow or function to one of your connected accounts. This page covers what you set there, what is checked first, and how to cancel or take a deploy down. For what happens inside a deploy, see [Deploy pipeline](../concepts/deploy-pipeline.md).
 
 ## Open the Deploy page
 
@@ -28,7 +28,7 @@ The account card at the top left shows where this deploy goes: the account's nam
 
 Click **Change** to pick another account. The menu lists the accounts this project can deploy to, with the state of each one's token. When the project's Connections page is on, the menu also has **Manage project connections**.
 
-If the project has no account yet, the page says "No account connected yet" and **Deploy** stays off. Add an account first. See [Cloudflare Connection](../installation/cloudflare-connection.md).
+If the project has no account yet, the page says "No account connected yet" and **Deploy** stays off. Add an account first. See [Cloudflare connection](../installation/cloudflare-connection.md).
 
 Each account has its own settings and its own live version. Switching account loads that account's settings.
 
@@ -46,7 +46,7 @@ Each group is one row with a short summary and a badge, **Default** or **Changed
 
 | Group              | What is in it                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------- |
-| Routing            | **Route patterns** and **Custom domains**. See [Custom Routes](../building-workflows/custom-routes.md). |
+| Routing            | **Route patterns** and **Custom domains**. See [Custom routes](../building-workflows/custom-routes.md). |
 | Preview & access   | **workers.dev subdomain** and **Preview URLs**.                                                         |
 | Compatibility      | **Compatibility date** and **Flags**.                                                                   |
 | Performance        | **Smart Placement** and **CPU limit (ms)**.                                                             |
@@ -57,7 +57,7 @@ Schedules are not a deploy setting. They live on the workflow's Trigger node, an
 
 A few settings are worth knowing:
 
-- **Compatibility date** pins the Cloudflare runtime behaviour. Leave it empty to use the deploy date.
+- **Compatibility date** pins the Cloudflare runtime behavior. Leave it empty to use the deploy date.
 - **Flags** turn on runtime features, for example `nodejs_compat`.
 - **workers.dev subdomain** and **Preview URLs** are off by default for a workflow, which has no public URL until you add a route, a custom domain or turn `workers.dev` on. A function keeps both on. The Run URL on the Overview works either way.
 - **Instance retention** is how long Cloudflare keeps a run's state after it ends. AwaitStep defaults to 7 days for successful and failed runs, because stored state is billed past 1 GB. Cloudflare caps it at your plan's maximum: 3 days on Workers Free and 30 days on Workers Paid.
@@ -87,11 +87,11 @@ A deploy is refused, with the reason, before anything is built. The checks are:
 - **Graph and expressions.** The workflow must validate, and every expression must be valid and refer to a step that runs before it.
 - **Required fields.** A custom or Marketplace node with a required field left empty stops the deploy. The message reads "Node name: Field is required".
 - **Library.** The modules and custom nodes the workflow uses must be published, and what the workflow calls must be within reach. See [Library](../nodes/library.md#deploy-checks).
-- **Environment variables.** Every variable the workflow reads must have a value. The message lists the missing names. See [Secrets & Environment Variables](../building-workflows/secrets.md).
+- **Environment variables.** Every variable the workflow reads must have a value. The message lists the missing names. See [Secrets and environment variables](../building-workflows/secrets.md).
 - **Provider and nodes.** The account's provider must match the workflow's, and every node must be supported there.
 - **Source.** Every file must compile, and no import may reach outside the project.
 
-Each refusal and its fix is listed in [Deploy Failures](../troubleshooting/deploy-failures.md). Deploys are limited to 10 a minute per user.
+Each refusal and its fix is listed in [Deploy failures](../troubleshooting/deploy-failures.md). Deploys are limited to 10 a minute per user.
 
 ## Progress
 
@@ -101,7 +101,7 @@ When you click **Deploy**, the card on the right turns into the progress card. I
 2. **Create the worker.** The build is uploaded to Cloudflare.
 3. **Go live.** The new version starts serving and the deployment record is updated.
 
-A phase that has not started reads "Not reached". The stages inside the phases are in [Deploy Pipeline](../concepts/deploy-pipeline.md#deploy-stages).
+A phase that has not started reads "Not reached". The stages inside the phases are in [Deploy pipeline](../concepts/deploy-pipeline.md#deploy-stages).
 
 You can leave the page. The deploy keeps going, and the result shows in the Deployments tab.
 
@@ -117,7 +117,7 @@ If the page loses its connection to the deploy, the card reads "Lost the connect
 
 While the deploy is compiling, **Cancel deploy** stops it. Nothing has reached Cloudflare at that point, and the card says so. The card then reads "Deploy cancelled" with **Deploy again** and **Back to settings**.
 
-Once the upload starts, the deploy cannot be cancelled. A deploy that is still running also shows **Cancel** on its row in the Deployments tab. The cancel call is in [Deploy Pipeline](../concepts/deploy-pipeline.md#cancelling-a-deploy).
+Once the upload starts, the deploy cannot be cancelled. A deploy that is still running also shows **Cancel** on its row in the Deployments tab. The cancel call is in [Deploy pipeline](../concepts/deploy-pipeline.md#cancelling-a-deploy).
 
 ## Take a deploy down
 

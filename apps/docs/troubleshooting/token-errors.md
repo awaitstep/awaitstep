@@ -1,8 +1,8 @@
 ---
-title: Token Errors
+title: Token errors
 ---
 
-# Token Errors
+# Token errors
 
 ## `Cloudflare doesn’t accept this token, or it has expired`
 
@@ -34,7 +34,7 @@ A deploy reports the same problem as `This API token is wrong or has expired.`
 
 ---
 
-## Required Cloudflare API Token Permissions
+## Required Cloudflare API token permissions
 
 When creating an API token for AwaitStep, you must grant all of the following permissions:
 
@@ -56,7 +56,7 @@ Workers Scripts needs **Admin**. **Editor** can only deploy a Worker that alread
 4. Add each of the permissions above.
 5. Under **Account Resources**, select the one account you want to deploy to, not **All accounts**. Under **Zone Resources**, choose the specific zones your Workers use, not all zones.
 6. Click **Continue to summary**, then **Create Token**.
-7. Copy the token — it is shown only once.
+7. Copy the token. It is shown only once.
 
 :::warning
 Token values are shown only once at creation. If you lose it, you must create a new one. Store it in a password manager before saving it in AwaitStep.

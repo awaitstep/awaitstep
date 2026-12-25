@@ -110,7 +110,7 @@ export function useResendInvite(org: string) {
 export function useCancelInvite(org: string) {
   const client = useQueryClient()
   return useMutation({
-    meta: { toast: { success: 'Invite canceled', error: 'Couldn’t cancel the invite' } },
+    meta: { toast: { success: 'Invite cancelled', error: 'Couldn’t cancel the invite' } },
     mutationFn: async (invitationId: string) => {
       await dashboardApi.cancelInvite(org, invitationId)
     },

@@ -65,7 +65,7 @@ The Inbox lists your latest 100 notices. Notices are deleted after 30 days.
 
 The Inbox also holds requests for edit access and their answers, answers to invites, and deploys of a workflow shared with every workspace. Failures and edit-access requests are also emailed.
 
-The key and token notices appear in the Inbox only. The token notice links to **Replace token**, or **Reconnect** for a connection made by signing in with Cloudflare. A deploy to an account with a dead token fails. See [Token Errors](../troubleshooting/token-errors.md).
+The key and token notices appear in the Inbox only. The token notice links to **Replace token**, or **Reconnect** for a connection made by signing in with Cloudflare. A deploy to an account with a dead token fails. See [Token errors](../troubleshooting/token-errors.md).
 
 ## Self-hosting
 

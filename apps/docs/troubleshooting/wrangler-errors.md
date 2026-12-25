@@ -1,8 +1,8 @@
 ---
-title: Wrangler Errors
+title: Wrangler errors
 ---
 
-# Wrangler Errors
+# Wrangler errors
 
 AwaitStep uses `wrangler` internally to bundle and deploy Cloudflare Workers. Wrangler errors are surfaced in the deploy log. Wrangler and Cloudflare write those messages, not AwaitStep, so this page describes the symptoms and does not quote them.
 
@@ -40,7 +40,7 @@ npm error request to https://registry.npmjs.org/wrangler failed, reason: getaddr
 
 **Fix:**
 
-1. Open **Connections** and check that the Cloudflare account is connected and its token is valid. See [Token Errors](./token-errors.md).
+1. Open **Connections** and check that the Cloudflare account is connected and its token is valid. See [Token errors](./token-errors.md).
 2. Deploy again.
 
 ---
@@ -87,7 +87,7 @@ npm error request to https://registry.npmjs.org/wrangler failed, reason: getaddr
 1. Check that the node's packages are listed in the `dependencies` field of its `base.json`.
 2. If it is a custom node, make sure every import in its template is declared.
 
-See [Adding Nodes](../contributing/adding-nodes.md) for the dependency rules.
+See [Adding nodes](../contributing/adding-nodes.md) for the dependency rules.
 
 ---
 

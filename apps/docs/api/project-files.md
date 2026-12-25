@@ -1,8 +1,8 @@
 ---
-title: Project Files
+title: Project files
 ---
 
-# Project Files
+# Project files
 
 A workflow is a small TypeScript project. Beside the code the canvas
 generates, you own files: handler modules, shared helpers, a `package.json`,
@@ -21,7 +21,7 @@ reference of every endpoint.
 
 An API key carries a grid of permissions, and a missing cell is the first
 thing to go wrong. Project files are workflow work, so every call here needs
-a cell of the `workflows` resource — on a project key or a workspace key
+a cell of the `workflows` resource, on a project key or a workspace key
 (an organization key never reaches a workflow):
 
 | Cell               | What it covers                                                                                           |
@@ -32,7 +32,7 @@ a cell of the `workflows` resource — on a project key or a workspace key
 | `workflows:run`    | Triggering and stopping a test session, run control, and starting a run with `POST /api/run/:workflowId` |
 | `workflows:deploy` | `deploy`, `takedown`                                                                                     |
 
-So a key that only reads can still answer "is this workflow healthy?" — but
+So a key that only reads can still answer "is this workflow healthy?", but
 creating a file needs `workflows:write`, and running one `workflows:run`.
 Reading the generated bundle (`GET /source`) needs `library:read` as well,
 because it carries the Library code the workflow uses; a workspace key is
@@ -83,7 +83,7 @@ otherwise find by trial:
 ## Reading and writing one file
 
 ```bash
-# Read it — the ETag is the content hash
+# Read it: the ETag is the content hash
 curl -si "$API/workflows/$WF/files/lib/retry.ts?projectId=$P" -H "Authorization: Bearer $KEY"
 
 # Create it, and only if it does not exist yet
@@ -102,9 +102,9 @@ curl -s -X PUT "$API/workflows/$WF/files/lib/retry.ts?projectId=$P" \
 `201` created, `200` replaced, `204` deleted. A precondition that does not
 hold is a `409` carrying `currentHash`, so you can re-read and retry rather
 than guess. Any `If-None-Match` value means create only. Sending both
-headers is a `400`. A path or a source the rules refuse — a bad path, a file
+headers is a `400`. A path or a source the rules refuse (a bad path, a file
 over the size limit, more than the file limit, a `package.json` that does not
-parse, a handler rule — is a `422`. `DELETE` takes `If-Match` too.
+parse, a handler rule) is a `422`. `DELETE` takes `If-Match` too.
 
 :::tip
 Send `If-Match` whenever you are changing a file you read earlier. A person
@@ -121,7 +121,7 @@ that version as it was saved, without file changes made since.
 ## Importing your files
 
 Any file can import any other with the prefix `GET /project` reports as
-`importPrefix` — `#app/`, rooted at the project:
+`importPrefix`: `#app/`, rooted at the project:
 
 ```ts
 // handlers/fetch.ts
@@ -138,7 +138,7 @@ the project root (`'../../config.json'` from a top-level file) or an
 absolute one (`'/etc/…'`) would have the bundler pick up a file from the
 machine doing the build, so deploys, test sessions and local runs refuse it
 with a `422` naming the file and specifier, and `source/check` reports it.
-The scan is deliberately blunt — it reads the raw source, so the same
+The scan is deliberately blunt: it reads the raw source, so the same
 specifier inside a comment or a string is reported too.
 
 A step on the canvas can import your code the same way, which is the usual
@@ -181,12 +181,12 @@ import { score } from '#modules/lead-scoring'
 What starts a workflow is part of the workflow definition; the code that runs
 when it starts is a file you own, under `handlers/`:
 
-| File                             | Runs on                         |
-| -------------------------------- | ------------------------------- |
-| `handlers/fetch.ts`              | an HTTP request                 |
-| `handlers/scheduled.ts`          | a cron trigger                  |
-| `handlers/queue/<queue-name>.ts` | a message on that queue         |
-| `handlers/shared.ts`             | nothing — code the others share |
+| File                             | Runs on                        |
+| -------------------------------- | ------------------------------ |
+| `handlers/fetch.ts`              | an HTTP request                |
+| `handlers/scheduled.ts`          | a cron trigger                 |
+| `handlers/queue/<queue-name>.ts` | a message on that queue        |
+| `handlers/shared.ts`             | nothing: code the others share |
 
 Each exports a default function. The filename is the only thing the deploy
 reads from it, so `handlers/queue/orders.ts` consumes the `orders` queue; the
@@ -200,8 +200,8 @@ file that still holds the stock source. A file you changed is kept. A handler
 that imports `#awaitstep/trigger` while the workflow has no Trigger node is
 refused at deploy. See [Trigger node and handlers](/building-workflows/handlers).
 
-One file per entry. A second file for the same entry is refused — including a
-different extension for the same name — because nothing would say which one
+One file per entry. A second file for the same entry is refused, including a
+different extension for the same name, because nothing would say which one
 runs:
 
 ```
@@ -218,7 +218,7 @@ Invalid handler path "handlers/Fetch.ts": would never run. Did you mean handlers
 
 If the real `handlers/fetch.ts` is already there, that same write is refused
 one step earlier as a compile collision (`Fetch.ts` and `fetch.ts` become the
-same file) — a different message for the same mistake.
+same file). It is a different message for the same mistake.
 
 :::warning
 Older workflows carry a single annotated `handlers.ts` instead. It and the
@@ -234,7 +234,7 @@ changes nothing. A conversion that would break a project rule answers `422`.
 ## Checking your work
 
 `POST /workflows/:id/source/check` answers the question worth asking after
-every write — _did that work?_ — without returning the code:
+every write (_did that work?_) without returning the code:
 
 ```bash
 curl -s -X POST "$API/workflows/$WF/source/check?projectId=$P" -H "Authorization: Bearer $KEY"
@@ -270,7 +270,7 @@ A `read` key is enough, which makes it cheap to call in a loop.
 
 ### Checking files you have not written yet
 
-Send candidates and they are judged in memory and discarded — nothing is
+Send candidates and they are judged in memory and discarded: nothing is
 stored:
 
 ```bash
@@ -286,7 +286,7 @@ curl -s -X POST "$API/workflows/$WF/source/check?projectId=$P" \
 most likely to orphan an import. The set is judged together, so two files
 that are only valid as a pair pass as a pair. The rules are the ones the
 matching write would apply, so a candidate the save path refuses is refused
-here too — with the same reason, as a `422`.
+here too, with the same reason, as a `422`.
 
 This is how to avoid publishing a broken intermediate state: ask first, write
 once.
@@ -297,7 +297,7 @@ The canvas owns `worker.ts`, `nodes/*`, `awaitstep/*` and `wrangler.*` (and
 the Library owns `modules/*`): they are generated
 from the graph on every read and every deploy, so a write to one is refused
 and an edit would be overwritten regardless. Your own files live in the
-project, which is everything above — put the code there and import it with
+project, which is everything above: put the code there and import it with
 `#app/`.
 
 The whole generated bundle is readable at any time through
@@ -307,7 +307,7 @@ workspace shows. It needs `library:read` as well as `workflows:read` (see
 
 ## A complete pass
 
-Create a file, import it from a handler, check it, and deploy — with a key
+Create a file, import it from a handler, check it and deploy, with a key
 holding `workflows:write` and `workflows:run` (the Deploy & run preset plus
 write does), and `workflows:deploy` for the last step:
 

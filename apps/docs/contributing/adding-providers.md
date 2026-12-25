@@ -1,8 +1,8 @@
 ---
-title: Adding Providers
+title: Adding providers
 ---
 
-# Adding Providers
+# Adding providers
 
 A **provider** is a workflow execution backend. AwaitStep ships one, `cloudflare`. This guide says what a new provider implements, where it is registered and what to test. The Cloudflare provider in `packages/provider-cloudflare` is the working example for each step.
 
@@ -56,7 +56,7 @@ Provider-specific logic (API calls, credential checks, deploy validation) lives 
 | `flushRun`, `flushOwnRun`, `tracksRuns`                        | Ask a run's tracker to report now.                                                                                                               |
 | `convertHandlers`, `applyHandlerDeclarations`                  | Convert the older annotated entry-handler source into handler modules.                                                                           |
 
-A run's status is not a provider method. The deployed code carries a run tracker that reports each run to AwaitStep (see [Run Lifecycle](../concepts/run-lifecycle.md)). The provider's part is to start runs, and to pause, resume, terminate and send events when asked.
+A run's status is not a provider method. The deployed code carries a run tracker that reports each run to AwaitStep (see [Run lifecycle](../concepts/run-lifecycle.md)). The provider's part is to start runs, and to pause, resume, terminate and send events when asked.
 
 A provider can also implement `LocalDevProvider` (`startLocalDev`, `stopLocalDev`, `triggerLocalDev`, `localDevInstance`, `readLocalDevLogs`). `supportsLocalDev` tells the two apart.
 

@@ -20,7 +20,7 @@
 <!-- How can this be verified? -->
 
 - [ ] `pnpm build` passes
-- [ ] `pnpm test` passes
+- [ ] `pnpm test:affected` passes
 - [ ] `pnpm lint` passes
 - [ ] Manually tested (describe below)
 

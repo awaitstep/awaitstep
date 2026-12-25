@@ -16,7 +16,7 @@ Use Parallel for independent work that does not depend on each other's results. 
 
 1. Drag a **Parallel** node onto the canvas.
 2. Connect two or more paths from it. Each path starts at the first step you connect.
-3. To continue after the paths, connect the next node to the Parallel node's continue connection (labelled `then`).
+3. To continue after the paths, connect the next node to the Parallel node's continue connection (labeled `then`).
 
 With no connections the canvas shows an error. With one connection it warns you to connect at least two to run them at the same time.
 
