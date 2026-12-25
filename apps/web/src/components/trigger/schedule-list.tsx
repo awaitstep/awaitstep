@@ -53,7 +53,7 @@ export function ScheduleList({
   const triggers = useMemo(() => zonedTriggers(items, Date.now()), [items])
   if (items.length === 0) return null
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex flex-col divide-y divide-border">
       {items.map((_, index) => (
         <ScheduleRow
           key={index}
@@ -144,7 +144,7 @@ function ScheduleRow({
   }
 
   return (
-    <li className="flex flex-col gap-1.5">
+    <li className="flex flex-col gap-1.5 py-5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
         <SuggestInput
           label={name}
