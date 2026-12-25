@@ -13,6 +13,7 @@ import {
 } from '../../lib/dashboard-paths'
 import { listNames } from '../../lib/name-list'
 import { plural } from '../../lib/plural'
+import { failureText } from '../../lib/action-toast'
 import type { ProjectScope, ScopeProject } from '../../types/dashboard/scope'
 import type { ProjectGeneral } from '../../types/dashboard/setup'
 import { BlockedAction } from '../ui/blocked-action'
@@ -173,7 +174,7 @@ function GeneralSettings({ slugs, scope, general, orgName }: GeneralSettingsProp
   }
 
   // Each error sits under the field it names; the rest under the name.
-  const error = update.error?.message
+  const error = failureText(update.error, 'Couldn’t save the project.')
   const slugError = errorFieldOf(update.error) === 'slug' ? error : undefined
   const nameError = slugError ? undefined : error
   const lockSetBy = lock
@@ -187,10 +188,13 @@ function GeneralSettings({ slugs, scope, general, orgName }: GeneralSettingsProp
     : can.toggleLock.allowed
       ? undefined
       : can.toggleLock.reason
-  const lockDescription = setLock.error?.message ?? lockText(project.name, lock !== null)
+  const lockDescription =
+    failureText(setLock.error, `Couldn’t ${lock ? 'unlock' : 'lock'} the project.`) ??
+    lockText(project.name, lock !== null)
   const deleteSummary = `Deletes ${workspaces}, ${workflows}, their run history and every project key.`
   const deleteWarning = `This removes ${removed}, ${workflows} and all their history. It can’t be undone.`
-  const deleteDescription = remove.error?.message ?? deleteWarning
+  const deleteDescription =
+    failureText(remove.error, 'Couldn’t delete the project.') ?? deleteWarning
 
   return (
     <>

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ActionToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
+import { failureLine } from '../../lib/action-toast'
 import type { AcceptedInvite, InviteView, PendingInvite } from '../../types/dashboard/invites'
 import { toAcceptedInvite, toInviteView, toPendingInvite } from './api/access'
 import { dashKeys, invalidateAll } from './keys'
@@ -93,7 +94,7 @@ export function useAcceptInvites() {
             landing: toAcceptedInvite(await dashboardApi.acceptInvite(token)),
           })
         } catch (failure) {
-          const error = failure instanceof Error ? failure.message : 'Couldn’t accept the invite'
+          const error = failureLine(failure, 'Couldn’t accept the invite.')
           outcomes.push({ token, error })
         }
       }

@@ -106,7 +106,7 @@ export function removeText(
 
 /** Said when what is live on the account couldn't be read, so a removal is not confirmed blind. */
 export const REMOVAL_UNCHECKED =
-  'Couldn’t check what is live on it. Any that are can’t be run or managed from AwaitStep after this.'
+  'Couldn’t check what’s live on it. Anything live can’t be run or managed from AwaitStep after this.'
 
 /** What removing it means for the workflows live on it, said before their names. */
 export function liveOnRemovedText(scope: ProjectAccount['scope'], count: number): string {

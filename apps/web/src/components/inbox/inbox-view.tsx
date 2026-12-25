@@ -1,3 +1,4 @@
+import { failureLine } from '../../lib/action-toast'
 import { useState } from 'react'
 import { Settings } from 'lucide-react'
 import {
@@ -105,7 +106,7 @@ export function InboxList({ inbox, scroll }: { inbox: InboxView; scroll?: boolea
       )}
       {inbox.decideError && (
         <p role="alert" className={cn('text-xs text-status-error', scroll && 'px-4 pb-2')}>
-          {inbox.decideError.message}
+          {failureLine(inbox.decideError, 'Couldn’t answer the request.')}
         </p>
       )}
       <div

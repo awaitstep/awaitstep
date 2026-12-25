@@ -42,7 +42,7 @@ interface SignInPageProps {
   challenge?: ComponentType<SignInChallengeProps>
 }
 
-const SIGN_IN_FAILED = 'Sign-in failed. Please try again.'
+const SIGN_IN_FAILED = 'Couldn’t sign you in. Try again.'
 
 /** better-auth's limiter names the wait in `X-Retry-After`; its magic-link window is a minute. */
 const DEFAULT_RETRY_SECONDS = 60

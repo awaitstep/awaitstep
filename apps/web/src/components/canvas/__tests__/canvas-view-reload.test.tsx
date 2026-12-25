@@ -200,7 +200,7 @@ describe('CanvasView: a refused save, then Reload', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
     expect(toast.error.mock.calls.map((c) => c[0])).toEqual([
       SAVE_CONFLICT_MESSAGE,
-      'Failed to load workflow',
+      'Couldn’t load the workflow',
     ])
     expect(screen.getByTestId('conflict')).toHaveTextContent('true')
     expect(useWorkflowStore.getState().graphHash).toBe('g2')

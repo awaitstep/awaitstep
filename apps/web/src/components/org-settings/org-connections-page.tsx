@@ -23,6 +23,7 @@ import { ConnectionCard } from './parts/connection-card'
 import { TextFieldDialog } from './text-field-dialog'
 import { ReplaceTokenDialog, type ReplacedToken } from '../connections/replace-token-dialog'
 import { ApiError } from '../../lib/api-client'
+import { failureText } from '../../lib/action-toast'
 import { useOrgScope } from './use-org-scope'
 
 type Overlay = { kind: 'rename' | 'token' | 'remove'; connection: Connection } | null
@@ -194,7 +195,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
   const stillDeployed = remove.error instanceof ApiError && remove.error.field === 'leaveRunning'
   const removeBody =
     overlay?.kind === 'remove' &&
-    (remove.error?.message ??
+    (failureText(remove.error, 'Couldn’t remove the connection.') ??
       `Projects using ${overlay.connection.name} can’t deploy until they get another account.`)
 
   return (
@@ -230,7 +231,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
           label="Name"
           initial={overlay.connection.name}
           submitLabel="Rename"
-          error={update.error?.message}
+          error={failureText(update.error, 'Couldn’t rename the connection.')}
           pending={update.isPending}
           onSubmit={handleRename}
           onClose={handleCloseOverlay}

@@ -37,7 +37,7 @@ export function DeleteLibraryItemDialog({
 
   const description = remove.error ? (
     <span role="alert" className="text-status-error">
-      {failureLine(remove.error, 'Couldn’t delete it')}
+      {failureLine(remove.error, 'Couldn’t delete it.')}
     </span>
   ) : (
     'Its code and every published version go. This can’t be undone.'

@@ -117,8 +117,8 @@ export function TakeDownDialog({ item, takedown, canForget, onClose }: TakeDownD
             there end. You can deploy it again any time.
           </p>
         )}
-        <FailureLine error={query.error} general="Couldn’t read where it’s live" />
-        <FailureLine error={takedown.error} general="Couldn’t take it down" />
+        <FailureLine error={query.error} general="Couldn’t read where it’s live." />
+        <FailureLine error={takedown.error} general="Couldn’t take it down." />
         {canForget && takedown.isError && target && !target.locked && (
           <Banner
             tone="warn"
@@ -219,8 +219,8 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
         {needsTakeDown && locks.length === 0 && (
           <Banner tone="warn">{STILL_DEPLOYED_REASONS.workflow}</Banner>
         )}
-        <FailureLine error={removal.error} general="Couldn’t check what deleting it affects" />
-        <FailureLine error={remove.error} general={`Couldn’t delete the ${word}`} />
+        <FailureLine error={removal.error} general="Couldn’t check what deleting it affects." />
+        <FailureLine error={remove.error} general={`Couldn’t delete the ${word}.`} />
       </div>
     </ModalDialog>
   )

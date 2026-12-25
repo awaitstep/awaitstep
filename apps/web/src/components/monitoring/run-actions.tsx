@@ -3,7 +3,7 @@ import { Pause, Play, Square } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
-import { defineToast } from '../../lib/action-toast'
+import { defineToast, upstreamLine } from '../../lib/action-toast'
 import { runPageKey } from '../../lib/run-page-cache'
 import { useApi } from '../../contexts/api-client-context'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
@@ -19,7 +19,7 @@ const DONE: Record<RunAction, string> = {
 /** What pausing, resuming and terminating a run say. */
 export const RUN_ACTION_TOAST = defineToast<RunAction>({
   success: (action) => DONE[action],
-  error: (action) => `Couldn’t ${action} the run`,
+  error: (action, error) => upstreamLine(error, `Couldn’t ${action} the run`),
 })
 
 interface RunActionsProps {

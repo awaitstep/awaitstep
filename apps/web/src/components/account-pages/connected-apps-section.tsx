@@ -1,3 +1,4 @@
+import { failureText } from '../../lib/action-toast'
 import { useState } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { API_BASE } from '../../lib/api-path'
@@ -61,7 +62,10 @@ export function ConnectedAppsSection() {
   }
 
   const pending = disconnectOne.isPending || disconnectAll.isPending
-  const failed = asking?.kind === 'one' ? disconnectOne.error : disconnectAll.error
+  const failed =
+    asking?.kind === 'one'
+      ? failureText(disconnectOne.error, 'Couldn’t disconnect the app.')
+      : failureText(disconnectAll.error, 'Couldn’t disconnect your apps.')
 
   return (
     <section className="settings-width flex flex-col gap-3">
@@ -113,7 +117,7 @@ export function ConnectedAppsSection() {
               : `Disconnect ${plural(asking.count, 'app')}?`
           }
           description={
-            failed?.message ??
+            failed ??
             (asking.kind === 'one'
               ? `It loses access to ${appWhere(asking.app)} right away. To use it again, connect it from the app.`
               : 'Every app loses access right away. To use one again, connect it from that app.')

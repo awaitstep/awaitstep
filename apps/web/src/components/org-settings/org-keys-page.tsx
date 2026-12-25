@@ -4,6 +4,7 @@ import { useOrgKeys, useRevokeOrgKey } from '../../data/dashboard/api-keys'
 import { NoAccessPanel } from '../access/parts/no-access-panel'
 import { useLandingProject, useOrgAdmins } from '../../data/dashboard/pickers'
 import { orgPath, projectPagePath, withNewDialog } from '../../lib/dashboard-paths'
+import { failureText, failureLine } from '../../lib/action-toast'
 import type { ApiKey } from '../../types/dashboard/api-keys'
 import { Banner } from '../ui/banner'
 import { buttonVariants } from '../ui/button'
@@ -66,7 +67,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
     : {}
   const revokeBody =
     revoking &&
-    (revoke.error?.message ??
+    (failureText(revoke.error, 'Couldn’t revoke the key.') ??
       `Anything using ${revoking.prefix} stops working immediately (last used: ${lastUsedLabel(revoking.lastUsedAt).toLowerCase()}). This can’t be undone.`)
 
   let body
@@ -117,7 +118,9 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
           description="Organization keys manage the organization through the API."
         />
         <KeyLevelCards current="organization" links={links} />
-        {revoke.error && !revoking && <Banner tone="warn">{revoke.error.message}</Banner>}
+        {revoke.error && !revoking && (
+          <Banner tone="warn">{failureLine(revoke.error, 'Couldn’t revoke the key.')}</Banner>
+        )}
         {body}
       </PageBody>
       {createOpen && canManage && (

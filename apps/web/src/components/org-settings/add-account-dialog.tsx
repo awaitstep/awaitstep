@@ -15,6 +15,7 @@ import {
   type NewAccountDetails,
 } from '../connections/new-account/providers'
 import { useDisabledFeatures } from '../../lib/feature-switches'
+import { upstreamLine } from '../../lib/action-toast'
 
 /** Errors shown under their own field; any other is shown under the form. */
 const FIELD_ERRORS = new Set(['name', 'accountId', 'token'])
@@ -71,10 +72,13 @@ export function AddAccountDialog({ org, onClose }: AddAccountDialogProps) {
   }
 
   const field = errorFieldOf(connect.error)
-  const errorOn = (name: string) => (field === name ? connect.error?.message : undefined)
+  const errorOn = (name: string) =>
+    field === name ? upstreamLine(connect.error, 'Couldn’t add the connection.') : undefined
   // Cloudflare unreachable, a lockout, a project list the org no longer has: under the form.
   const formError =
-    connect.error && !FIELD_ERRORS.has(field ?? '') ? connect.error.message : undefined
+    connect.error && !FIELD_ERRORS.has(field ?? '')
+      ? upstreamLine(connect.error, 'Couldn’t add the connection.')
+      : undefined
 
   let body
   if (!provider) {

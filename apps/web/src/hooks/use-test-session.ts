@@ -231,7 +231,9 @@ export function useTestSession({
             setStreamError(sessionId!, 'Your sign-in ended — sign in again')
             return
           }
-          if (!response.ok) throw new Error(`Log stream failed (${response.status})`)
+          if (!response.ok) {
+            throw new ApiError('The log stream was refused', response.status, { hasReason: false })
+          }
 
           setStreamError(sessionId!, null)
           let final = false
@@ -342,7 +344,7 @@ export function useTestSession({
       }
       // The reserved row the polling showed is settled now (failed or stopped).
       void refetchSession()
-      setActionError(failureLine(err, 'Could not start a test session'))
+      setActionError(failureLine(err, 'Couldn’t start the test session.'))
       actionToast.error(failureLine(err, 'Couldn’t start the test session'))
       return false
     } finally {
@@ -374,7 +376,7 @@ export function useTestSession({
         setSession(session ? { ...session, status: 'stopped', error: null } : null)
         actionToast.success('Test session stopped')
       } else {
-        setActionError(failureLine(err, 'Could not stop the test session'))
+        setActionError(failureLine(err, 'Couldn’t stop the test session.'))
         actionToast.error(failureLine(err, 'Couldn’t stop the test session'))
         await refetchSession()
       }
@@ -402,7 +404,7 @@ export function useTestSession({
         if (err instanceof ApiError && (err.status === 410 || err.status === 404)) {
           await refetchSession()
         }
-        setActionError(failureLine(err, 'Could not reach the test session'))
+        setActionError(failureLine(err, 'Couldn’t reach the test session.'))
         actionToast.error(failureLine(err, 'Couldn’t trigger the workflow'))
       } finally {
         triggeringRef.current = false

@@ -96,7 +96,7 @@ export function DuplicateLibraryItemDialog({
             <p role="alert" className="text-xs text-status-error">
               {failureLine(
                 duplicate.error,
-                toProject ? 'Couldn’t copy it' : 'Couldn’t duplicate it',
+                toProject ? 'Couldn’t copy it.' : 'Couldn’t duplicate it.',
               )}
             </p>
           )}

@@ -1,3 +1,4 @@
+import { failureText } from '../../lib/action-toast'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import {
@@ -76,7 +77,9 @@ export function KeysTab({
 
   const onRevoke = canManage ? (key: ApiKey) => startRevoke(key, 'whole') : undefined
   const onRevokeScope = canManage ? (key: ApiKey) => startRevoke(key, 'scope') : undefined
-  const mutError = (revoke.error ?? revokeScope.error)?.message
+  const mutError = revoke.error
+    ? failureText(revoke.error, 'Couldn’t revoke the key.')
+    : failureText(revokeScope.error, 'Couldn’t revoke access.')
   const revokeBody =
     revoking &&
     (mutError ??

@@ -1,6 +1,7 @@
 import { describeHandlerDeclarations, type HandlerConversionPreview } from '../../lib/api-client'
 import { useSwitchView } from '../../hooks/use-switch-view'
 import { useWorkflowLinks } from '../../lib/workflows/detail-links'
+import { failureLine } from '../../lib/action-toast'
 import { RouterShellLink } from '../navigation/router-shell-link'
 import { Button } from '../ui/button'
 
@@ -20,7 +21,7 @@ export function describeConversion(
   preview: HandlerConversionPreview | undefined,
   error: Error | null,
 ): string {
-  if (error) return `The conversion cannot run: ${error.message}`
+  if (error) return failureLine(error, 'Couldn’t check the conversion.')
   if (!preview) return 'Working out what the handlers become…'
   const origin = {
     file: 'handlers.ts is replaced by',
@@ -79,7 +80,7 @@ export function LoadFailure({ workflowId, message }: { workflowId: string; messa
   return (
     <Notice
       title="Couldn’t load the source"
-      description={message || 'Unknown error'}
+      description={message || 'Reload to try again.'}
       action={
         <RouterShellLink href={links.overview}>
           <Button size="sm" variant="outline">

@@ -141,7 +141,7 @@ export function OrgHome({ org, summary, recent, canCreateProject }: OrgHomeProps
         </ul>
         {projects.isError && (
           <LoadError
-            title="We couldn’t load your projects"
+            title="Couldn’t load your projects"
             detail="Nothing was changed. Your deployed workflows keep running."
             onRetry={handleRetry}
             retrying={projects.isFetching}

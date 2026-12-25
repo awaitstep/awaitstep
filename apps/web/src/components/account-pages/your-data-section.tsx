@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useDeleteAccount, useExportAccount } from '../../data/dashboard/account'
 import { downloadJsonFile } from '../../lib/download-file'
+import { failureText } from '../../lib/action-toast'
 import type { Account } from '../../types/dashboard/account'
 import { BlockedAction } from '../ui/blocked-action'
 import { Button } from '../ui/button'
@@ -79,7 +80,7 @@ export function YourDataSection({ account }: YourDataSectionProps) {
           icon={Trash2}
           title="Delete your account?"
           description={
-            remove.error?.message ??
+            failureText(remove.error, 'Couldn’t delete your account.') ??
             'You’re signed out everywhere and removed from every organization. It can’t be undone. Type your email to confirm.'
           }
           confirmLabel="Delete account"

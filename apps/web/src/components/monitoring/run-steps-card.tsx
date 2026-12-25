@@ -14,7 +14,7 @@ import { SegmentedFilter } from '../ui/segmented-filter'
 /** Past this many rows the list gets its filter, jump and scroll (26c). */
 const LONG_LIST = 10
 
-const READ_FAILED = 'Couldn’t read this run. Reload to try again.'
+const READ_FAILED = 'Couldn’t load this run. Reload to try again.'
 
 type Filter = 'all' | 'failed'
 

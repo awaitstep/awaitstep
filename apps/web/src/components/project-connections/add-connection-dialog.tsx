@@ -20,6 +20,7 @@ import {
   type NewAccountDetails,
 } from '../connections/new-account/providers'
 import { useDisabledFeatures } from '../../lib/feature-switches'
+import { upstreamLine, failureLine, failureText } from '../../lib/action-toast'
 import { useAccountConnecting } from '../connections/account-connecting'
 
 export type AddTab = 'org' | 'new'
@@ -105,12 +106,16 @@ export function AddConnectionDialog({
     { value: 'new' as const, label: 'Connect a new account' },
   ]
   const field = errorFieldOf(create.error)
-  const errorOn = (name: string) => (field === name ? create.error?.message : undefined)
+  const errorOn = (name: string) =>
+    field === name ? upstreamLine(create.error, 'Couldn’t connect the account.') : undefined
   const formError =
     tab === 'org'
-      ? add.error?.message
+      ? failureText(
+          add.error,
+          picked.length === 1 ? 'Couldn’t add the account.' : 'Couldn’t add the accounts.',
+        )
       : create.error && !FIELD_ERRORS.has(field ?? '')
-        ? create.error.message
+        ? upstreamLine(create.error, 'Couldn’t connect the account.')
         : undefined
   const pending = add.isPending || create.isPending
   // A new account has nothing to submit until its provider is picked.
@@ -122,7 +127,11 @@ export function AddConnectionDialog({
 
   let orgBody
   if (available.isError) {
-    orgBody = <p className="text-xs text-status-error">{available.error.message}</p>
+    orgBody = (
+      <p className="text-xs text-status-error">
+        {failureLine(available.error, 'Couldn’t load the accounts.')}
+      </p>
+    )
   } else if (!available.data) {
     orgBody = (
       <div className="flex flex-col gap-2" aria-busy="true">

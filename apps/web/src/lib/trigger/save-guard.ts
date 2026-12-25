@@ -119,7 +119,7 @@ export function noticeLines(
 }
 
 /** Said when the check itself failed: the save can still go ahead. */
-export const CHECK_FAILED_LINE = 'Couldn’t check what this save changes about how runs start.'
+export const CHECK_FAILED_LINE = 'Couldn’t check how this save changes its triggers.'
 
 /**
  * Records the answer on the waiting trigger edits, so the save that posts

@@ -11,7 +11,7 @@ import { ModalDialog } from '../ui/modal-dialog'
 import { Select } from '../ui/select'
 import { Textarea } from '../ui/textarea'
 import { Tile } from '../ui/tile'
-import { runAction, failureLine } from '../../lib/action-toast'
+import { runAction, upstreamLine } from '../../lib/action-toast'
 import { isCallRun } from '@awaitstep/ir'
 import { runCurl } from '../../lib/workflows/run-endpoint'
 import { useApi, useQueries } from '../../contexts/api-client-context'
@@ -88,7 +88,7 @@ export function TriggerDialog({
         api.triggerWorkflow(selectedWorkflowId, { connectionId, params }),
         {
           success: triggeredLine,
-          error: 'Couldn’t trigger the workflow',
+          error: (err) => upstreamLine(err, 'Couldn’t trigger the workflow'),
         },
       )
       // An event resumes a run that is already there: nothing new to open.
@@ -102,7 +102,7 @@ export function TriggerDialog({
       // The run just started opens.
       goTo(workflowLinks(scope, selectedWorkflowId).run(run.id))
     } catch (err) {
-      setError(failureLine(err, 'Failed to trigger workflow'))
+      setError(upstreamLine(err, 'Couldn’t trigger the workflow.'))
     } finally {
       setTriggering(false)
     }

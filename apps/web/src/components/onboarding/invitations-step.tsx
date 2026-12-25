@@ -1,3 +1,4 @@
+import { failureText } from '../../lib/action-toast'
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import {
@@ -57,7 +58,10 @@ function InvitationRow({
   const undo = useUndoDeclineInvite(invite.token)
   const busy = locked || decline.isPending || undo.isPending
   const answer = answered?.answer
-  const error = answered?.error ?? (decline.error ?? undo.error)?.message
+  const error =
+    answered?.error ??
+    failureText(decline.error, 'Couldn’t decline the invite.') ??
+    failureText(undo.error, 'Couldn’t undo the decline.')
   const canAnswer = accepting || answer === undefined || (answer === 'refused' && stillOpen)
   const line =
     answer === 'declined' ? `Declined. ${invite.invitedBy} was told.` : inviteLine(invite)

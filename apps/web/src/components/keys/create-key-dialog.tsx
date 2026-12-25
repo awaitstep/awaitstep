@@ -6,6 +6,7 @@ import { useProjectOptions, useWorkspaceOptions } from '../../data/dashboard/pic
 import { usePlace } from '../../data/dashboard/place'
 import { PlaceRecheck } from '../navigation/scope-recheck'
 import { cn } from '../../lib/utils'
+import { failureText, failureLine } from '../../lib/action-toast'
 import type {
   CreatedKey,
   KeyExpiry,
@@ -237,8 +238,12 @@ export function CreateKeyDialog({
   }
 
   const field = errorFieldOf(create.error)
-  const nameError = field === 'name' ? create.error?.message : undefined
-  const otherError = create.error && field !== 'name' ? create.error.message : undefined
+  const nameError =
+    field === 'name' ? failureText(create.error, 'Couldn’t create the key.') : undefined
+  const otherError =
+    create.error && field !== 'name'
+      ? failureLine(create.error, 'Couldn’t create the key.')
+      : undefined
   const isCopied = created !== null && copied === created.secret
 
   const modeCan =

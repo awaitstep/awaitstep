@@ -103,7 +103,7 @@ describe('SignInPage', () => {
     auth.social.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     render(<SignInPage redirectPath={null} authMethods={ALL} />)
     await userEvent.click(screen.getByRole('button', { name: 'Continue with GitHub' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed. Please try again.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t sign you in. Try again.')
     expect(toast.error).toHaveBeenCalledWith(
       'Couldn’t sign you in',
       expect.objectContaining({ duration: 6000 }),

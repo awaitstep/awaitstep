@@ -102,7 +102,7 @@ export function RenameLibraryItemDialog({
           </FormField>
           {update.error && (
             <p role="alert" className="text-xs text-status-error">
-              {failureLine(update.error, 'Couldn’t rename it')}
+              {failureLine(update.error, 'Couldn’t rename it.')}
             </p>
           )}
         </fieldset>

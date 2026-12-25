@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useInvitations } from '../../data/dashboard/members'
 import { useCancelInvite, useResendInvite } from '../../data/dashboard/org-settings'
 import { timeAgoOrDay } from '../../lib/time'
+import { failureText } from '../../lib/action-toast'
 import type { Invitation } from '../../types/dashboard/org-settings'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
@@ -87,7 +88,7 @@ export function PendingInvitations({ org }: { org: string }) {
           onOpenChange={handleCancelOpenChange}
           title={`Cancel the invite to ${cancelling.email}?`}
           description={
-            cancel.error?.message ??
+            failureText(cancel.error, 'Couldn’t cancel the invite.') ??
             'The link in their email stops working. Their access is never granted. You can invite them again later.'
           }
           confirmLabel="Cancel invite"

@@ -14,6 +14,7 @@ import { ScopeMultiPicker } from '../shell/scope-multi-picker'
 import { scopeOptions, type PickerProject } from '../shell/scope-picks'
 import { PROJECT_ROLE_LABEL, WORKSPACE_ROLE_LABEL } from '../access/parts/access-draft'
 import { defaultRole, inviteSummary, parseEmails, picksToPlaces } from './invite-form'
+import { failureText, failureLine } from '../../lib/action-toast'
 
 const ROLE_OPTIONS = [
   { value: 'member', label: 'Member' },
@@ -106,8 +107,12 @@ export function InvitePeopleDialog({ org, onClose }: InvitePeopleDialogProps) {
     return `${p.name} (${roleLabel})`
   })
   const summary = inviteSummary(count, role, placeLabels, org.name)
-  const emailError = errorFieldOf(send.error) === 'emails' ? send.error?.message : undefined
-  const otherError = send.error && !emailError ? send.error.message : undefined
+  const emailError =
+    errorFieldOf(send.error) === 'emails'
+      ? failureText(send.error, 'Couldn’t send the invites.')
+      : undefined
+  const otherError =
+    send.error && !emailError ? failureLine(send.error, 'Couldn’t send the invites.') : undefined
   const sendLabel = count === 1 ? 'Send 1 invite' : `Send ${count} invites`
   const canSend = count > 0 && !send.isPending
   const footerText = otherError ?? summary

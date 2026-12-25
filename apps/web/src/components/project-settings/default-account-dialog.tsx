@@ -6,6 +6,7 @@ import {
   useSetDefaultConnection,
 } from '../../data/dashboard/project-connections'
 import type { ProjectSlugs } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { ModalDialog } from '../ui/modal-dialog'
@@ -47,14 +48,16 @@ export function DefaultAccountDialog({
   const [value, setValue] = useState(currentId ?? '')
 
   const choices = offered.data?.map((option) => toAccountChoice(option, orgName)) ?? null
-  const loadError = offered.error
+  const loadError = failureText(offered.error, 'Couldn’t load the accounts.')
   const options = (choices ?? []).map((c) => ({
     value: c.id,
     label: c.name,
     description: c.description,
   }))
   const pending = add.isPending || setDefault.isPending
-  const error = add.error?.message ?? setDefault.error?.message
+  const error =
+    failureText(add.error, 'Couldn’t add the account.') ??
+    failureText(setDefault.error, 'Couldn’t change the default account.')
 
   function handleOpenChange(open: boolean) {
     if (!open) onClose()
@@ -83,7 +86,7 @@ export function DefaultAccountDialog({
 
   let body
   if (loadError) {
-    body = <p className="text-xs text-status-error">{loadError.message}</p>
+    body = <p className="text-xs text-status-error">{loadError}</p>
   } else if (!choices) {
     body = <Bone className="h-10 w-full rounded" />
   } else if (choices.length === 0) {

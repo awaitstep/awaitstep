@@ -77,7 +77,7 @@ export function useUpdateInstanceSettings(
   const client = useQueryClient()
   const router = useRouter()
   return useMutation({
-    meta: { toast: { success: toast.success, error: 'Couldn’t save instance settings' } },
+    meta: { toast: { success: toast.success, error: 'Couldn’t save the instance settings' } },
     mutationFn: (change: InstanceSettingsChange) =>
       request<{ ok: true }>(`${base}/settings`, { method: 'PATCH', body: JSON.stringify(change) }),
     onSuccess: async () => {
@@ -95,7 +95,7 @@ export function useUpdateInstancePlatform() {
   const client = useQueryClient()
   return useMutation({
     meta: {
-      toast: { success: 'Platform settings saved', error: 'Couldn’t save platform settings' },
+      toast: { success: 'Platform settings saved', error: 'Couldn’t save the platform settings' },
     },
     mutationFn: (logging: DeployLogging) =>
       request<{ ok: true }>(`${base}/platform`, {
