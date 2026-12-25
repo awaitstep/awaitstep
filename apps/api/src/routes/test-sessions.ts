@@ -89,6 +89,7 @@ function serialize(session: TestSession, runner: TestSessionRunner) {
     lastUsedAt: session.lastUsedAt,
     files: built.files,
     graphHash: built.graphHash,
+    callsNotRun: built.callsNotRun,
     schedules: scheduleState(session),
     /** What the runner can show and do for one instance, beyond status and send-event. */
     capabilities: {

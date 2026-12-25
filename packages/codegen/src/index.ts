@@ -159,6 +159,7 @@ export {
 } from './runtime.js'
 export {
   callsPlatform,
+  runsAnotherArtifact,
   checkRequirements,
   collectProviderImports,
   collectRuntimeRequirements,

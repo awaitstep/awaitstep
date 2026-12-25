@@ -6,11 +6,12 @@ import type { TestSessionState } from '../../hooks/use-test-session'
 import { useElementWidth } from '../../hooks/use-element-width'
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { InstancePane } from './instance-pane'
+import { callsNotRunLine } from '../../lib/ide/session-log'
 import { describeSavedChanges, describeUnsaved } from '../../lib/ide/session-staleness'
 import { useTestSessionStore, sessionView } from '../../stores/test-session-store'
 import { OutputPanel } from './output-panel'
 import { SessionHeader } from './session-header'
-import { StalenessLine } from './session-bars'
+import { SessionNotice } from './session-bars'
 import { TriggerPayload } from './trigger-payload'
 
 /**
@@ -53,7 +54,9 @@ export function TestSessionPanel({
       : null
   const unsavedLine = running && stale.unsaved > 0 ? (unsavedWords ?? describeUnsaved(stale)) : null
 
-  const notices = Boolean(savedLine || versionLine || unsavedLine || actionError)
+  const callsLine = callsNotRunLine(session)
+
+  const notices = Boolean(callsLine || savedLine || versionLine || unsavedLine || actionError)
 
   function handleRestart() {
     void restart()
@@ -74,14 +77,15 @@ export function TestSessionPanel({
       <SessionHeader state={state} title={title} trailing={headerAction} />
       {notices && (
         <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-3 py-2">
+          {callsLine && <SessionNotice text={callsLine} />}
           {savedLine && (
-            <StalenessLine text={savedLine} action="Restart" onAction={handleRestart} />
+            <SessionNotice text={savedLine} action="Restart" onAction={handleRestart} />
           )}
           {versionLine && (
-            <StalenessLine text={versionLine} action="Restart" onAction={handleRestart} />
+            <SessionNotice text={versionLine} action="Restart" onAction={handleRestart} />
           )}
           {unsavedLine && (
-            <StalenessLine
+            <SessionNotice
               text={unsavedLine}
               action="Save and restart"
               onAction={handleSaveAndRestart}

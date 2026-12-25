@@ -1,5 +1,5 @@
 import type { ArtifactIR, WorkflowNode } from '@awaitstep/ir'
-import { isProjectCodePath } from '@awaitstep/ir'
+import { isCallNodeType, isProjectCodePath } from '@awaitstep/ir'
 import { AWAITSTEP_IMPORT_PREFIX, GENERATED_GRAPH_MODULES } from './runtime.js'
 
 /**
@@ -333,11 +333,17 @@ const FLOW_PLATFORM_CALL_RE =
  * is in scope).
  */
 export function callsPlatform(nodes: readonly WorkflowNode[]): boolean {
-  return nodes.some(
-    (node) =>
-      node.type === 'sub_workflow' ||
-      node.type === 'sub_script' ||
-      (typeof node.data.code === 'string' &&
-        FLOW_PLATFORM_CALL_RE.test(withoutComments(node.data.code))),
-  )
+  return nodes.some((node) => isCallNodeType(node.type) || codeCalls(node, FLOW_PLATFORM_CALL_RE))
+}
+
+/** The calls in {@link FLOW_PLATFORM_CALL_RE} that run another artifact or wait for one. */
+const FLOW_RUN_CALL_RE = /\bflow\??\.(?:startWorkflow|awaitWorkflow|callScript)\(/
+
+/** Whether a step runs another workflow or function: a Call Workflow / Call Function node, or code that calls one itself. */
+export function runsAnotherArtifact(node: WorkflowNode): boolean {
+  return isCallNodeType(node.type) || codeCalls(node, FLOW_RUN_CALL_RE)
+}
+
+function codeCalls(node: WorkflowNode, calls: RegExp): boolean {
+  return typeof node.data.code === 'string' && calls.test(withoutComments(node.data.code))
 }

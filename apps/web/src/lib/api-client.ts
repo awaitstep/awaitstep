@@ -363,6 +363,11 @@ export interface TestSession {
   files: Record<string, string> | null
   /** The hash of the saved graph the session was built from; null for an older session. */
   graphHash?: string | null
+  /**
+   * The steps that call another workflow or function, when the session runs only its own code: the
+   * first few by name, and how many there are. Null when every call runs.
+   */
+  callsNotRun?: { steps: string[]; count: number } | null
   /** What the session's runner shows and does, beyond a run's status and send-event. */
   capabilities?: { steps: boolean; terminate: boolean; schedules?: boolean }
   /**

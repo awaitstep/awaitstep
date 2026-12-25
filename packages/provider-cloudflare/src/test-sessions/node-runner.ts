@@ -115,6 +115,8 @@ export interface NodeTestSessionRunnerOptions {
 export class NodeTestSessionRunner implements TestSessionRunner {
   readonly runtime = 'node' as const
   readonly testDatabases = hyperdriveTestDatabases
+  // `wrangler dev` runs this one Worker; the Workers it is bound to are not there.
+  readonly runsCalls = false
   private readyTimeoutMs: number
   private portRange: { from: number; to: number }
   private processGroups: ProcessGroupWatcher | undefined

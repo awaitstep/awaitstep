@@ -120,4 +120,5 @@ On a self-hosted install, a test session runs on the AwaitStep server itself. Th
 - A test run is not a deployed run. It shows in the Run pane, not on the workflow's **Runs** tab.
 - A test session is not a deployment. It has no public URL and is gone when the session ends.
 - A test run does real work. It sends the emails and calls the APIs its steps describe, using the workflow's variables.
+- On a self-hosted install, a test session doesn't run other workflows or functions. A step that calls one can fail, or show as **Succeeded** although nothing ran. The panel names those steps. Deploy to test them.
 - Unsaved edits are not in a test session. Save first, or let Run ask you to.

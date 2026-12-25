@@ -121,6 +121,8 @@ export interface SandboxTestSessionRunnerOptions {
 export class SandboxTestSessionRunner implements TestSessionRunner {
   readonly runtime = 'sandbox' as const
   readonly testDatabases = hyperdriveTestDatabases
+  // `wrangler dev` runs this one Worker; the Workers it is bound to are not there.
+  readonly runsCalls = false
   private getSandbox: (id: string) => Sandbox
   private readyTimeoutMs: number
   private inactivityTimeoutMs: number

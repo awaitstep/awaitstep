@@ -204,6 +204,13 @@ export interface TestSessionRunner {
   readonly testDatabases?: TestDatabaseSupport
 
   /**
+   * `false` when a session runs only its own code, so another workflow or
+   * function it calls has nothing to run on. A session then names the steps
+   * that make such calls. A runner that does not say is taken to run them.
+   */
+  readonly runsCalls?: boolean
+
+  /**
    * The runner's name for a session id: a container, a workspace, or any
    * handle of its own. The API stores this when it records the session, so
    * the reaper can dispose a session whose start never reported back.

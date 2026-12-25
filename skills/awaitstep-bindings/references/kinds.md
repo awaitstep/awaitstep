@@ -59,7 +59,9 @@ A test session runs without a connection or a mapping:
   trigger one that writes.
 - Workers AI, Vectorize, Analytics Engine, Browser, Service and
   sub-workflow bindings are not emulated; calls to them may fail. A test session
-  prints no warnings (local dev does).
+  prints no warnings (local dev does), but its answer names the steps that call
+  another workflow or function (`callsNotRun`). Those calls don't run, even if
+  the step shows as complete: test them on the deployed version.
 - A mapping is only read at deploy.
 
 ## What the checks say

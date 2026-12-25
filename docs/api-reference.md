@@ -4052,6 +4052,13 @@ session started before it was recorded). Compare it with `graphHash` from
 `GET /workflows/:workflowId/full`: a save onto an undeployed version keeps the
 version's id and changes this.
 
+And `callsNotRun`: the steps that call another workflow or function, as
+`{ steps, count }` (the names of the first three, and how many there are).
+Those calls don't run in a test session, even if the step shows as complete.
+A step also counts when its own code calls `flow.startWorkflow`,
+`flow.awaitWorkflow` or `flow.callScript`. `null` when no step makes such a
+call, or when a custom runner does run them.
+
 A Hyperdrive binding has nothing to stand in for it in a session, so the session
 connects straight to a database set for that binding (its test database). A
 start without one answers `422`, naming each binding that has none, and starts
