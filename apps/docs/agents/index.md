@@ -21,17 +21,17 @@ guided rebuild. For an n8n export, the `awaitstep-n8n` skill is that guide.
 
 ## What the pack covers
 
-| Skill                                                                                       | Use it for                                                                              |
-| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [awaitstep](https://docs.awaitstep.dev/skills/awaitstep/SKILL.md)                           | Start here: instance setup, API key scopes, read-before-write rules, which skill to use |
-| [awaitstep-workflows](https://docs.awaitstep.dev/skills/awaitstep-workflows/SKILL.md)       | Durable workflows: build, test, deploy, schedule, control runs, roll back, take down    |
-| [awaitstep-bindings](https://docs.awaitstep.dev/skills/awaitstep-bindings/SKILL.md)         | Cloudflare KV, D1, R2, queues and other bindings: declare, map and read as `env.NAME`   |
-| [awaitstep-functions](https://docs.awaitstep.dev/skills/awaitstep-functions/SKILL.md)       | A Function (`kind: "script"`): HTTP-only, request-scoped; calls are recorded as runs    |
-| [awaitstep-modules](https://docs.awaitstep.dev/skills/awaitstep-modules/SKILL.md)           | Reusable Library code imported as `#modules/<slug>`                                     |
-| [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md) | A reusable palette node: `node.json`, a template, versions and placement                |
-| [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md)             | Working on a graph the user is looking at: layout, arm labels, conflicts, handoff       |
-| [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md)                   | Code mode: handlers, `package.json`, `#app` imports, step sources, check and deploy     |
-| [awaitstep-n8n](https://docs.awaitstep.dev/skills/awaitstep-n8n/SKILL.md)                   | Converting an n8n workflow export: triggers, nodes, expressions and credentials         |
+| Skill                                                                                       | Use it for                                                                                        |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [awaitstep](https://docs.awaitstep.dev/skills/awaitstep/SKILL.md)                           | Start here: instance setup, API key scopes, read-before-write rules, which skill to use           |
+| [awaitstep-workflows](https://docs.awaitstep.dev/skills/awaitstep-workflows/SKILL.md)       | Durable workflows: build, test, deploy, schedule, control runs, roll back, take down              |
+| [awaitstep-bindings](https://docs.awaitstep.dev/skills/awaitstep-bindings/SKILL.md)         | Cloudflare KV, D1, R2, queues and other bindings: declare, map and read as `env.NAME`             |
+| [awaitstep-functions](https://docs.awaitstep.dev/skills/awaitstep-functions/SKILL.md)       | A Function (`kind: "script"`): one invocation per request or schedule; calls are recorded as runs |
+| [awaitstep-modules](https://docs.awaitstep.dev/skills/awaitstep-modules/SKILL.md)           | Reusable Library code imported as `#modules/<slug>`                                               |
+| [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md) | A reusable palette node: `node.json`, a template, versions and placement                          |
+| [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md)             | Working on a graph the user is looking at: layout, arm labels, conflicts, handoff                 |
+| [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md)                   | Code mode: handlers, `package.json`, `#app` imports, step sources, check and deploy               |
+| [awaitstep-n8n](https://docs.awaitstep.dev/skills/awaitstep-n8n/SKILL.md)                   | Converting an n8n workflow export: triggers, nodes, expressions and credentials                   |
 
 The word **script** is overloaded. The `awaitstep` skill asks which one is meant:
 a Function, a module, or a project file.

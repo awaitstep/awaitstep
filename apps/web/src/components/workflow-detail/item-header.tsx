@@ -194,7 +194,7 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
 /** Why Run or Call is off, or null when it can start. */
 function startOffReason(head: ItemHead): string | null {
   const isFunction = head.kind === 'script'
-  if (head.live === null) return isFunction ? 'Publish it first' : 'Deploy it first'
+  if (head.live === null) return 'Deploy it first'
   if (head.dropped) return DROPPED
   // A function is called over HTTP at its URL: with HTTP off on its Trigger node, or no URL, the API refuses the call.
   return isFunction ? callOffReason(head) : null
