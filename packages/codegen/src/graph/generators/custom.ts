@@ -1,5 +1,6 @@
 import {
   CUSTOM_NODE_RESERVED_FIELDS,
+  codeLines,
   compileExpression,
   configFields,
   scanExpressions,
@@ -77,20 +78,22 @@ function templateFunctionSpan(source: string): TemplateFunctionSpan {
     )
   }
 
-  let depth = 1
-  let i = startIndex
-
-  while (i < source.length && depth > 0) {
-    if (source[i] === '{') depth++
-    else if (source[i] === '}') depth--
-    i++
-  }
-
-  if (depth !== 0) {
+  const bodyEnd = templateBodyEnd(source, startIndex)
+  if (bodyEnd === null) {
     throw new GenerateInputError('Unmatched braces in template function', 'provider')
   }
 
-  return { head: TEMPLATE_HEAD.exec(source)!.index, bodyStart: startIndex, bodyEnd: i - 1 }
+  return { head: TEMPLATE_HEAD.exec(source)!.index, bodyStart: startIndex, bodyEnd }
+}
+
+/** Where the body's closing `}` is, or null when its braces don't match. */
+function templateBodyEnd(source: string, bodyStart: number): number | null {
+  let depth = 1
+  for (let i = bodyStart; i < source.length; i++) {
+    if (source[i] === '{') depth++
+    else if (source[i] === '}' && --depth === 0) return i
+  }
+  return null
 }
 
 export function extractTemplateBody(source: string): string {
@@ -310,6 +313,26 @@ function isTypeOnlyImport(statement: string): boolean {
   return members.length > 0 && members.every((member) => /^type\s/.test(member))
 }
 
+/**
+ * The lines that stand only in text inside the template's function: one that reads like an import
+ * is none. Read from the source as it is, before anything is cut from it.
+ */
+function linesOnlyInText(source: string): ReadonlySet<string> {
+  const text = new Set<string>()
+  const start = templateBodyStart(source)
+  const end = start === null ? null : templateBodyEnd(source, start)
+  if (start === null || end === null) return text
+  const elsewhere = new Set<string>()
+  let at = 0
+  for (const line of codeLines(source)) {
+    const inText = !line.isCode && at > start && at < end
+    ;(inText ? text : elsewhere).add(line.text.trim())
+    at += line.text.length + 1
+  }
+  for (const line of elsewhere) text.delete(line)
+  return text
+}
+
 export interface TemplateImports {
   /** The statements hoisted into the generated module. */
   kept: string[]
@@ -324,11 +347,14 @@ export interface TemplateImports {
  * bundled). A relative value import is refused: the template is hoisted
  * into a generated module, where `./x` names something else. The publish
  * check applies the same function, so what publishes also generates.
+ * A line of text in the function that reads like an import is judged too, as
+ * telling text from code has no parser behind it, but never hoisted.
  */
 export function templateImports(source: string): TemplateImports {
   const kept: string[] = []
   const problems = new Set<string>()
   const code = withoutComments(source)
+  const onlyText = linesOnlyInText(source)
   for (const call of code.matchAll(DYNAMIC_IMPORT)) {
     const specifier = call[2]
     if (specifier === undefined) {
@@ -352,7 +378,7 @@ export function templateImports(source: string): TemplateImports {
       problems.add(
         `"${specifier}": a node template can import npm packages and #modules/ only; move shared code into a module`,
       )
-    } else kept.push(statement)
+    } else if (!onlyText.has(statement.split('\n')[0]!)) kept.push(statement)
   }
   // Only line-start imports are hoisted; one after `;` or `}` would ride
   // along unjudged with the template's top-level code. An import line

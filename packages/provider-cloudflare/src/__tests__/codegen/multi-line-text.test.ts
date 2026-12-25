@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ScriptIR, WorkflowNode } from '@awaitstep/ir'
-import { createGenerationContext, generateCustomNode } from '@awaitstep/codegen'
-import { generateScriptBundle } from '../../codegen/generate.js'
+import { createGenerationContext, generateCustomNode, templateImports } from '@awaitstep/codegen'
+import { generateScriptBundle, generateWorkflowBundle } from '../../codegen/generate.js'
 import { handlerModulesFromTriggerCode } from '../../codegen/handler-modules.js'
 
 const TEXT = '`Order shipped\nconst total = 5\n  Tracking: 12`'
@@ -58,6 +58,43 @@ describe('multi-line text in code', () => {
       createGenerationContext([{ id: 'say', name: 'say' }]),
     )
     expect(code).toContain(TEXT)
+  })
+
+  it('keeps a line that reads like an import in the text of a node’s template', () => {
+    const text = '`Fix this:\nimport x from "y"\nThanks`'
+    const template = `import a from 'a'\nexport default async function (ctx) {\n  return a(${text})\n}`
+    expect(templateImports(template)).toEqual({ kept: ["import a from 'a'"], problems: [] })
+    const say = node('say', 'custom_say', {})
+    const context = createGenerationContext([{ id: 'say', name: 'say' }])
+    expect(generateCustomNode(say, template, context)).toContain(text)
+  })
+
+  it.each([
+    ['text with "import type" in it', 'const HELP = `Prefer import type over import`'],
+    ['a template inside a template', "const url = (h) => `${h ? `https://${h}` : ''}/v1`"],
+    ['code the scan misreads', "let row: { a: string } | undefined\n/`/.test('x') && row"],
+  ])('hoists and judges a template’s own imports after %s', (_, line) => {
+    const template = (from: string) =>
+      `${line}\nimport Client from '${from}'\nexport default async function (ctx) {\n  return new Client()\n}`
+    expect(templateImports(template('stripe')).kept).toEqual(["import Client from 'stripe'"])
+    expect(templateImports(template('./secret')).problems).toHaveLength(1)
+  })
+
+  it.each([
+    ['an inline step', { inline: true }],
+    ['a step', {}],
+  ])('keeps a line that reads like an import in the text of %s when deployed', (_, data) => {
+    const text = '`Fix this:\nimport x from "y"\nThanks`'
+    const say = node('say', 'step', { ...data, code: `const mail = ${text}` })
+    const { files } = generateWorkflowBundle({
+      metadata: { name: 'w', version: 1, createdAt: '', updatedAt: '' },
+      nodes: [say],
+      edges: [],
+      entryNodeId: 'say',
+    })
+    const sources = files.map((file) => file.source).join('\n')
+    expect(sources).toContain(text)
+    expect(sources.match(/import x from/g)).toHaveLength(1)
   })
 
   it('stays as written when annotated trigger code becomes handler files', () => {
