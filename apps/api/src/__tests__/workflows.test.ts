@@ -103,7 +103,7 @@ describe('workflow routes', () => {
       expect(res.status).toBe(400)
       const body = await res.json()
       // Never the worker's own URL, which pages no longer carry (D-8).
-      expect(body.error).toBe('A function is called, not triggered: use POST /api/run/:id or Call')
+      expect(body.error).toBe('A function is called: use POST /api/run/:id or Call')
     })
   })
 

@@ -96,7 +96,7 @@ export async function startWorkflowRun(
     return {
       ok: false,
       status: 400,
-      error: 'A function is called, not triggered: use POST /api/run/:id or Call',
+      error: 'A function is called: use POST /api/run/:id or Call',
     }
   }
 

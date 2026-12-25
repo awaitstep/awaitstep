@@ -321,7 +321,7 @@ Ask a running deploy to stop. No body. Answers `202` `{ "status": "cancelling" }
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/takedown</span> <span class="api-scope">workflows:deploy</span>
 
-Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: a person unlocks it in the dashboard. `422` when the account's saved credentials can't be read: add its token again, or remove the deployment in the dashboard. Other accounts are not affected.
+Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed to that account. `400` when the version live on that account is locked: a person unlocks it in the dashboard. `422` when the account's saved credentials can't be read: add its token again, or remove the deployment in the dashboard. Other accounts are not affected.
 
 ---
 

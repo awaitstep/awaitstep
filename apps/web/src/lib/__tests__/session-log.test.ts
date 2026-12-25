@@ -127,7 +127,7 @@ describe('instanceLine', () => {
       { status: 'complete', output: { n: 42 } },
       undefined,
       'stdout',
-      'Run complete\n{\n  "n": 42\n}',
+      'Run succeeded\n{\n  "n": 42\n}',
     ],
     [
       { status: 'errored', error: { name: 'Error', message: 'boom' } },

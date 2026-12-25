@@ -26,7 +26,7 @@ export function oauthResultToast(result: OAuthResult): OAuthResultToast {
       : { tone: 'info', text: 'OAuth finished without saving an account' }
   }
   if (result.status === 'denied') {
-    return { tone: 'info', text: 'Cloudflare connection cancelled' }
+    return { tone: 'info', text: 'Cloudflare account not added' }
   }
   if (result.reason === 'forbidden') {
     return { tone: 'error', text: 'You no longer have permission to connect that account.' }

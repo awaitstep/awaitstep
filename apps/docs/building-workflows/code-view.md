@@ -149,7 +149,7 @@ Not every change in Code writes at once. These wait for Save, and show under **U
 
 You do not need the canvas to add a node. In the **Steps** tab, use **Add node** under the list. A step's menu offers **New node after…**. On a Branch or another node that splits, it also offers **Add to a path**. The dialog has two tabs: **New step**, for a new step with its own file, and **Custom node**, for a node from your Library or the marketplace.
 
-Give the step a name, pick the step it goes after or before, and add it. **Put it in a branch** opens a map of the workflow: pick **Add here** where the step goes. The new step's file opens, or the step is selected. The change is pending until you save. A workflow with no saved version asks you to save one on the canvas first.
+Give the step a name, pick the step it goes after or before, and add it. **Put it on a path** opens a map of the workflow: pick **Add here** where the step goes. The new step's file opens, or the step is selected. The change is pending until you save. A workflow with no saved version asks you to save one on the canvas first.
 
 ## Running code from Code
 

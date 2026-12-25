@@ -384,7 +384,7 @@ export const cloudflareDeploymentConfigUiSchema: DeploymentConfigUiSchema = {
           label: 'Failed runs',
           widget: 'text',
           placeholder: '7 days',
-          help: 'Errored and terminated runs',
+          help: 'Failed and terminated runs',
           summaryLabel: 'Failure',
         },
       ],

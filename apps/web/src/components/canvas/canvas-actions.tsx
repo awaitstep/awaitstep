@@ -55,7 +55,7 @@ export function CanvasActions({ workflowId, canCheck, onExport, empty }: CanvasA
           <ControlButton
             id="view-code"
             label="View code"
-            tip={empty ? 'View code: add a step first' : undefined}
+            tip={empty ? 'View code: add a node first' : undefined}
             pressed={codeOpen}
             off={empty}
             onClick={handleToggleCode}
@@ -65,7 +65,7 @@ export function CanvasActions({ workflowId, canCheck, onExport, empty }: CanvasA
           {canCheck && (
             <ControlButton
               label="Check"
-              tip={empty ? 'Check: add a step first' : 'Check for problems'}
+              tip={empty ? 'Check: add a node first' : 'Check for problems'}
               pressed={checkOpen}
               // Still closes a result left open by removing the last step.
               off={empty && !checkOpen}
@@ -76,7 +76,7 @@ export function CanvasActions({ workflowId, canCheck, onExport, empty }: CanvasA
           )}
           <ControlButton
             label="Export"
-            tip={empty ? 'Export: add a step first' : undefined}
+            tip={empty ? 'Export: add a node first' : undefined}
             off={empty}
             onClick={handleExport}
           >

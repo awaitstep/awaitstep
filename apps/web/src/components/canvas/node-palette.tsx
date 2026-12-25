@@ -128,7 +128,7 @@ export function NodePalette({ onBrowseMarketplace }: NodePaletteProps) {
 
       {/* Educational hint */}
       <div className="border-t text-center border-border px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-        Drag a step onto the canvas or click to add it.
+        Drag a node onto the canvas or click to add it.
       </div>
 
       <div className="border-t border-border px-1.5 py-1.5">

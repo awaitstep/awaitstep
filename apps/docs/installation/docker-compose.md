@@ -17,7 +17,7 @@ The script creates no folder. It writes `.env`, `Caddyfile` and `docker-compose.
 
 It asks for:
 
-- the owner's email address, written to `.env` as `INSTANCE_OWNER_EMAIL`: that account owns the install;
+- the owner's email address, written to `.env` as `INSTANCE_OWNER_EMAIL`: that account owns the instance;
 - the public URL people will type, such as `http://localhost:8080` or `https://workflows.example.com`;
 - for a domain, whether Caddy should manage an SSL certificate (the default is No, below);
 - for `localhost` or an IP address, the port;
@@ -146,7 +146,7 @@ BETTER_AUTH_SECRET=your-second-generated-key
 TRUSTED_PROXY_SECRET=your-third-generated-key
 # The address people type in the browser
 BETTER_AUTH_URL=http://localhost:8080
-# Owns the install (see Instance Settings). Set it before anyone signs in.
+# Owns the instance (see Instance Settings). Set it before anyone signs in.
 INSTANCE_OWNER_EMAIL=you@example.com
 
 # Sign-in. With no Resend key and no OAuth app, this puts the sign-in

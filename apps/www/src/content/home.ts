@@ -210,7 +210,7 @@ export const TEAMS = {
   line: 'Roles, scoped keys and an MCP server, so people and their agents build in the same place.',
   rows: [
     {
-      title: 'Orgs, projects, workspaces',
+      title: 'Organizations, projects, workspaces',
       body: 'Admin, editor and viewer roles, invites and an audit log.',
     },
     {

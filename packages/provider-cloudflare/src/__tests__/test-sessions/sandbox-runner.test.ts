@@ -352,7 +352,7 @@ describe('SandboxTestSessionRunner', () => {
       status: 429,
       retryAfterSeconds: 30,
       message:
-        'No container could be started. The install may be at its container limit: try again in a moment.',
+        'No container could be started. The instance may be at its container limit: try again in a moment.',
     })
     expect(sandbox.destroyed).toBe(1)
   })

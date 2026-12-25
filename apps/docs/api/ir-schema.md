@@ -298,7 +298,7 @@ Expression references, such as <code v-pre>{{parse_order.email}}</code>, are che
 - Every edge's `source` and `target` exist in `nodes`.
 - There are no cycles.
 - Every node is reachable from the start.
-- A container’s path does not lead straight into a node another path also reaches. Add a node to that path first.
+- A container’s path does not lead straight into a node another path also reaches. Add a node between them first.
 - A `try_catch` node has a `try` edge and a `catch` edge, and its edge labels are `try`, `catch`, `finally` or `then`.
 - A `loop` node has a `body` edge and a `loopType` of `forEach`, `while` or `times`. A `forEach` loop has a `collection`. A `times` loop has a `count` of 1 or more. `itemVar` is a plain identifier that is not a reserved name. Loops are not nested.
 - A `branch`, `loop` or `break` condition and a loop's `collection` do not call `Date.now()`, `new Date()` with no argument, `Math.random()` or `crypto.randomUUID()`: they change when Cloudflare replays a run. Compute the value in a step first.

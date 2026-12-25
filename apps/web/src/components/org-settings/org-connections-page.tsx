@@ -196,7 +196,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
   const removeBody =
     overlay?.kind === 'remove' &&
     (failureText(remove.error, 'Couldn’t remove the account.') ??
-      `Projects using ${overlay.connection.name} can’t deploy until they get another account.`)
+      `Projects using ${overlay.connection.name} can’t deploy until they get another account. Your Cloudflare account is unchanged.`)
 
   return (
     <>

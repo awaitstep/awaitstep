@@ -76,7 +76,7 @@ The card on the right shows:
 - **Account**: the account's name.
 - A list of the settings that differ from the live deployment, each with what it was. It reads "Same as what is live" when none differ, and "First deploy to this account" on a first deploy.
 
-Click **Deploy v4** to start. For a function the button reads **Publish v4**. The note under it says the live version keeps serving until the new one is live. **Cancel** on this card goes back to the workflow without deploying.
+Click **Deploy v4** to start. The note under it says the live version keeps serving until the new one is live. **Cancel** on this card goes back to the workflow without deploying.
 
 If the version live on that account is locked, the button is off and the card says so. Unlock it from the **More actions** menu on the workflow's page. A locked version also cannot be deployed. See [Versions](./versions.md#lock-a-version).
 

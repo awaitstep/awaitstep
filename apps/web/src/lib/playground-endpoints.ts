@@ -1370,7 +1370,7 @@ export const endpoints: EndpointDef[] = [
     group: 'Test sessions',
     method: 'POST',
     path: '/api/test-sessions/:sessionId/trigger',
-    label: 'Trigger a test session',
+    label: 'Run in a test session',
     permission: 'workflows:run',
     params: [{ name: 'sessionId', in: 'path', required: true }],
     hasBody: true,

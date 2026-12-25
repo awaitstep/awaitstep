@@ -15,7 +15,7 @@ curl -fsSL https://raw.githubusercontent.com/awaitstep/awaitstep/main/scripts/in
 
 The script creates no folder: it writes `.env`, `Caddyfile` and `docker-compose.yml` into the folder you run it from, so make one first, as above. It asks for:
 
-- the owner's email address: that account owns the install;
+- the owner's email address: that account owns the instance;
 - the public URL, such as `http://localhost:8080` or `https://workflows.example.com`;
 - whether Caddy should manage SSL (for a domain only), or the port (for `localhost` or an IP address);
 - a Postgres URL, or nothing for SQLite;

@@ -220,7 +220,7 @@ const REPORTED_STATUSES = new Set(['complete', 'errored', 'terminated', 'waiting
 
 /**
  * What a triggered workflow instance did, as a line of the session's output:
- * `Run complete` with its output under it, `Run failed` with the error (on
+ * `Run succeeded` with its output under it, `Run failed` with the error (on
  * stderr), or a pause the run is in. Null for a status not worth a line, or
  * one already shown (`previous`).
  */
@@ -242,10 +242,11 @@ export function instanceLine(
     return { timestamp, stream: 'stderr', text: detail ? `Run failed\n${detail}` : 'Run failed' }
   }
   const output = status === 'complete' ? formatBody(body.output) : ''
+  const head = status === 'complete' ? 'Run succeeded' : `Run ${status}`
   return {
     timestamp,
     stream: 'stdout',
-    text: output ? `Run ${status}\n${output}` : `Run ${status}`,
+    text: output ? `${head}\n${output}` : head,
   }
 }
 
