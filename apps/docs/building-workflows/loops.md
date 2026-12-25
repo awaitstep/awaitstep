@@ -8,13 +8,13 @@ The **Loop** node repeats a sequence of steps. Three loop types are supported: `
 
 Connect the steps to repeat to the loop's body. Each body step runs once per pass.
 
-A loop with a step, sleep or wait in its body runs as plain code: each of those is a step of its own, named per pass, and none runs inside another step, as Cloudflare's [rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) ask. After a sleep or wait, Cloudflare runs the workflow's code again from the top: finished steps answer from their records and are not run again. A loop whose body is only inline code is plain code too, and uses no step.
+A loop with a step, sleep or wait in its body runs as plain code. Each of those is a step of its own, named per pass. None runs inside another step, as Cloudflare's [rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) ask. After a sleep or wait, Cloudflare runs the workflow's code again from the top: finished steps answer from their records and are not run again. A loop whose body is only inline code is plain code too, and uses no step.
 
 ### What runs again when a run resumes
 
 Inline code is not durable: when the run resumes, it runs again, in a loop as anywhere else. A step's code does not: its result comes back from the record. So a value inline code sets before a sleep is set again after it, and a value set inside a step is kept only if the step returns it.
 
-For example, an inline step declares `let total = 0`, a loop's inline body adds `total += invoice.amount`, then a sleep, then a step sends `total`. When the run resumes after the sleep, the inline code and the loop run again from the same invoices, and the step sends the same total. Inline code that sends or writes something (a `fetch`, a non-durable HTTP Request, an Inline node) runs again too: make that work a step, or leave **Durable** on for the HTTP Request (the default), to send it once. Inline code must also give the same result each time it runs: `Date.now()`, `Math.random()` or a non-durable HTTP Request whose answer can change give a different list after a resume, and steps after the loop that go through that list by position then answer from the records of other items. Leave such a request durable, so its answer is recorded once. And inline code has no retries or timeout: an error in it fails the run unless a Try / Catch catches it.
+For example, an inline step declares `let total = 0`, a loop's inline body adds `total += invoice.amount`, then a sleep, then a step sends `total`. When the run resumes after the sleep, the inline code and the loop run again from the same invoices, and the step sends the same total. Inline code that sends or writes something (a `fetch`, a non-durable HTTP Request, an Inline node) runs again too. To send it once, make that work a step, or leave **Durable** on for the HTTP Request (the default). Inline code must also give the same result each time it runs: `Date.now()`, `Math.random()` or a non-durable HTTP Request whose answer can change give a different list after a resume. Steps after the loop that go through that list by position then use the results of other items. Leave such a request durable, so its answer is recorded once. And inline code has no retries or timeout: an error in it fails the run unless a Try / Catch catches it.
 
 ## Loop types
 
@@ -95,7 +95,7 @@ const Poll = await flow.block('Poll (lp)', async () => {
 })
 ```
 
-To poll for longer than a step may take (30 minutes), put a **Sleep** in the body: each pass checks, then sleeps, and the run costs nothing while it sleeps.
+To poll for longer than a step may take (30 minutes), put a **Sleep** in the body. Each pass checks, then sleeps, and the run costs nothing while it sleeps.
 
 :::warning
 A `while` loop whose condition never becomes false and that has no Exit node that fires stops with an error after **Most iterations**, and the run fails. Set the number no higher than the loop needs.
@@ -130,7 +130,7 @@ const Retry = await flow.block('Retry (lp)', async () => {
 
 ## Returning a value from a loop
 
-The loop's value is a list with one entry per pass. Each entry is the value of the last node in the body that gave one back in that pass, wherever it sits (inside a path of a Branch or a Try / Catch too), or `null` when none did. The pass that hit an Exit counts too.
+The loop's value is a list with one entry per pass. Each entry is the value of the last node in the body that gave one back in that pass, or `null` when none did. A node inside a path of a Branch or a Try / Catch counts too. The pass that hit an Exit counts too.
 
 A downstream step reads it by the loop's name, for example `inputs.Each_order`:
 

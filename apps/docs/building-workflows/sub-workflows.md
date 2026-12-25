@@ -62,7 +62,7 @@ const Order = await flow.awaitWorkflow('Order (s)--await', Order__instance.insta
 })
 ```
 
-The wait checks the child's status in a step, then sleeps: 5 seconds at first and twice as long each time, up to 5 minutes (longer for a wait of days, so a wait makes about 500 checks at most). When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`, with the child's error or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](../concepts/cloudflare-limits.md) and the sleeps don't: a child that ends within a minute costs about 5 steps, a wait of days up to about 500.
+The wait checks the child's status in a step, then sleeps. It sleeps 5 seconds at first and twice as long each time, up to 5 minutes. A wait of days sleeps longer, so a wait makes about 500 checks at most. When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`. The error is the child's own, or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](../concepts/cloudflare-limits.md) and the sleeps don't. A child that ends within a minute costs about 5 steps, a wait of days up to about 500.
 
 ### With `waitForCompletion: false`
 
@@ -78,7 +78,7 @@ const Order = await flow.step('Order (s)--create', () =>
 
 The parent continues immediately after creating the child instance, and the node's value is `{ instanceId }`. Use this for fire-and-forget scenarios.
 
-A node's value is declared only when something reads it. When nothing reads `Order`, the step is written without `const` but still returns the instance, so the run shows it, and a waiting call keeps `Order__instance` but drops `const Order =`. The same goes for a step, an HTTP Request, a Call Function and a custom node. A Parallel nothing reads builds no list of its paths' values.
+A node's value is declared only when something reads it. When nothing reads `Order`, the step is written without `const` but still returns the instance, so the run shows it. A waiting call keeps `Order__instance` but drops `const Order =`. The same goes for a step, an HTTP Request, a Call Function and a custom node. A Parallel nothing reads builds no list of its paths' values.
 
 ## Wrangler bindings <Badge type="warning" text="Cloudflare Only" />
 
@@ -124,7 +124,7 @@ With **Wait for Completion** on, a child that errors or is terminated makes the 
 
 A workflow that starts itself would start a new run with every run, and each of those would start another.
 
-- **A node that names its own workflow is refused.** A save warns about it, and a deploy, a test session and a local run refuse it, with `This calls "X", which is the one it is in`.
-- **A chain may be five calls deep.** A calls B, B calls C, and so on: the fifth workflow in a row may still call a sixth, and the sixth may call nothing. Its Call Workflow node fails with `Workflow "X" was not started: this run is already 5 calls deep`, and is not retried. This is what stops two workflows that call each other, which nothing checks when you deploy.
+- **A node that names its own workflow is refused.** A save warns about it. A deploy, a test session and a local run refuse it with `This calls "X", which is the one it is in`.
+- **A chain may be five calls deep.** A calls B, B calls C, and so on. The fifth workflow in a row may still call a sixth, but the sixth may call nothing. Its Call Workflow node fails with `Workflow "X" was not started: this run is already 5 calls deep`, and is not retried. This is what stops two workflows that call each other, which nothing checks when you deploy.
 
 To keep the count, a run that a Call Workflow node started has `_depth` and a number at the end of its instance id, for example `0b6c…_depth2`. A function has no run id, so a Call Function node sends the count in the `x-awaitstep-call-depth` header, and a function that starts a workflow counts on from it. A function called from outside AwaitStep starts its own chain.

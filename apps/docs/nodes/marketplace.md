@@ -23,7 +23,7 @@ Use the search box ("Search nodes"), the **Show** filter (All, Installed, Availa
 2. Click **Install**.
 3. The node is fetched from the registry, validated and added to your organization.
 
-There is no version to choose: **Install** adds the latest version. The install is per organization: once installed, the node is in the palette of every project in the organization, and a workflow in any of them can use it. Installing a node that is already installed answers `409`.
+There is no version to choose: **Install** adds the latest version. The install is per organization. The node is then in the palette of every project in it, and any workflow there can use it. Installing a node that is already installed answers `409`.
 
 :::tip
 An installed node stays on the version it was installed at, for every workflow in the organization, until someone clicks **Update** on its card. See [Versioning](./versioning.md).

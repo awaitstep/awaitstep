@@ -112,7 +112,7 @@ Your first sign-in as the owner ends with **Set up this instance**, where you ch
 
 ### Visitor addresses
 
-App Platform puts its own ingress server's address in `X-Forwarded-For`, not the visitor's, and DigitalOcean doesn't say whether a visitor can forge the header it uses for the visitor's address. So AwaitStep can't tell visitors apart here: all of them share one sign-in rate limit, and the audit log shows DigitalOcean's address. Leave `TRUSTED_PROXY_HOPS` and `TRUSTED_PROXIES` unset; the warning about forwarded addresses in the log is expected. If per-visitor limits matter to you, use a Droplet.
+App Platform puts its own ingress server's address in `X-Forwarded-For`, not the visitor's. DigitalOcean doesn't say whether a visitor can forge the header it uses for the visitor's address. So AwaitStep can't tell visitors apart here: all of them share one sign-in rate limit, and the audit log shows DigitalOcean's address. Leave `TRUSTED_PROXY_HOPS` and `TRUSTED_PROXIES` unset; the warning about forwarded addresses in the log is expected. If per-visitor limits matter to you, use a Droplet.
 
 ### Upgrades and backups
 

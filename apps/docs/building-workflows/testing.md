@@ -36,7 +36,7 @@ A test session runs your saved workflow without deploying it. Nothing is deploye
 
 ### Start one
 
-Click **Test workflow** at the bottom of the canvas, or in the top bar in Code. A test session needs a saved version, and the button is off, with the reason in its tooltip, if the workflow has none, if you can only view it, or if a [Hyperdrive](#hyperdrive) binding has no test database. The test run panel opens under the graph on the canvas, and in the bottom panel in Code as the **Test session** tab.
+Click **Test workflow** at the bottom of the canvas, or in the top bar in Code. A test session needs a saved version. The button is off if the workflow has none, if you can only view it, or if a [Hyperdrive](#hyperdrive) binding has no test database. Its tooltip gives the reason. The test run panel opens under the graph on the canvas, and in the bottom panel in Code as the **Test session** tab.
 
 In the panel, **Start** starts the session. While it starts, the panel shows where it is and how long it has taken, and the button reads **Cancel**. A running session shows **Stop**. You can close the panel while a session runs: **Show test** brings it back.
 
@@ -46,7 +46,7 @@ A session runs your saved files, not unsaved edits. The panel says so, and once 
 
 The **Payload** box takes JSON up to 100 KB. An empty box sends `{}`. Click **Run** to send it. The payload is sent as the body of a POST to the session's `handlers/fetch.ts`. With the default handler, it becomes `event.payload`.
 
-With a [Trigger node](./handlers.md) that declares inputs, the payload is checked against them as a request body would be, and a payload that breaks them answers `422` with each field named. The session always sends a `POST`, so a node set to another method answers `405`, and a node with HTTP off answers `404`. Use `POST` while you test.
+With a [Trigger node](./handlers.md) that declares inputs, the payload is checked against them as a request body would be. A payload that breaks them answers `422` with each field named. The session always sends a `POST`, so a node set to another method answers `405`, and a node with HTTP off answers `404`. Use `POST` while you test.
 
 In Code, with a file open that is not a step, `Alt` + `Enter` starts the session if it needs to, or restarts one that is behind, and sends the payload in one go.
 

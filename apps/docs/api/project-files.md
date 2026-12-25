@@ -35,8 +35,7 @@ a cell of the `workflows` resource, on a project key or a workspace key
 So a key that only reads can still answer "is this workflow healthy?", but
 creating a file needs `workflows:write`, and running one `workflows:run`.
 Reading the generated bundle (`GET /source`) needs `library:read` as well,
-because it carries the Library code the workflow uses; a workspace key is
-refused when the version uses a module or custom node from the project.
+because it carries the Library code the workflow uses. A workspace key is refused when the version uses a module or custom node from the project.
 A workspace key sees only its own workspace's workflows; one elsewhere in
 the project is `404`.
 
@@ -64,8 +63,7 @@ curl -s "$API/workflows/$WF/project?projectId=$P" -H "Authorization: Bearer $KEY
 ```
 
 **Read those values from the response rather than hard-coding what you see
-here.** They are the same values the server enforces, so a limit that
-changes changes in one place. The numbers printed above are an illustration,
+here.** They are the values the server enforces. The numbers printed above are an illustration,
 not a contract.
 
 Two rules are worth stating in prose because they explain refusals you will
@@ -108,8 +106,7 @@ parse, a handler rule) is a `422`. `DELETE` takes `If-Match` too.
 
 :::tip
 Send `If-Match` whenever you are changing a file you read earlier. A person
-editing in the browser and an agent writing over the API are two writers; the
-header is what stops the later one silently discarding the other's work.
+editing in the browser and an agent writing over the API are two writers. The header stops the later one from silently discarding the other's work.
 :::
 
 Writes are stored at once, and checks and test runs use them. They do not
@@ -135,9 +132,7 @@ but `#app/` does not change meaning when a file moves.
 
 Imports must stay inside the project. A relative import that climbs above
 the project root (`'../../config.json'` from a top-level file) or an
-absolute one (`'/etc/…'`) would have the bundler pick up a file from the
-machine doing the build, so deploys, test sessions and local runs refuse it
-with a `422` naming the file and specifier, and `source/check` reports it.
+absolute one (`'/etc/…'`) would make the bundler pick up a file from the machine doing the build. Deploys, test sessions and local runs refuse it with a `422` that names the file and the import. `source/check` reports it too.
 The scan is deliberately blunt: it reads the raw source, so the same
 specifier inside a comment or a string is reported too.
 
@@ -189,8 +184,7 @@ when it starts is a file you own, under `handlers/`:
 | `handlers/shared.ts`             | nothing: code the others share |
 
 Each exports a default function. The filename is the only thing the deploy
-reads from it, so `handlers/queue/orders.ts` consumes the `orders` queue; the
-queue binding and cron expressions stay in the workflow definition (the cron
+reads from it, so `handlers/queue/orders.ts` consumes the `orders` queue. The queue binding and cron expressions stay in the workflow definition (the cron
 expressions are the Trigger node's `trigger.schedules`). A queue name is
 lowercase letters, digits and `-`, 1 to 63 characters.
 
@@ -294,9 +288,7 @@ once.
 ## Generated files
 
 The canvas owns `worker.ts`, `nodes/*`, `awaitstep/*` and `wrangler.*` (and
-the Library owns `modules/*`): they are generated
-from the graph on every read and every deploy, so a write to one is refused
-and an edit would be overwritten regardless. Your own files live in the
+the Library owns `modules/*`): they are generated from the graph on every read and every deploy, so a write to one is refused. Your own files live in the
 project, which is everything above: put the code there and import it with
 `#app/`.
 
@@ -359,5 +351,4 @@ shipping a broken file is not.
 The per-file and per-project limits come from `GET /project`. One more does
 not, because it is not about files: **no API request body may exceed 1 MB**,
 whatever the project total allows. A larger request is rejected with `413`
-before any of the file rules are considered, so a project is built up over
-several writes, and a single file close to the per-file limit travels alone.
+before any of the file rules are checked. Build a large project up over several writes, and send a file close to the per-file limit on its own.

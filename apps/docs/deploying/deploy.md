@@ -59,11 +59,11 @@ A few settings are worth knowing:
 
 - **Compatibility date** pins the Cloudflare runtime behavior. Leave it empty to use the deploy date.
 - **Flags** turn on runtime features, for example `nodejs_compat`.
-- **workers.dev subdomain** and **Preview URLs** are off by default for a workflow, which has no public URL until you add a route, a custom domain or turn `workers.dev` on. A function keeps both on. The Run URL on the Overview works either way.
+- **workers.dev subdomain** and **Preview URLs** are off by default for a workflow, which has no public URL until you add a route or custom domain, or turn `workers.dev` on. A function keeps both on. The Run URL on the Overview works either way.
 - **Instance retention** is how long Cloudflare keeps a run's state after it ends. AwaitStep defaults to 7 days for successful and failed runs, because stored state is billed past 1 GB. Cloudflare caps it at your plan's maximum: 3 days on Workers Free and 30 days on Workers Paid.
 - **Logs and traces** are on by default, and not kept: Cloudflare charges for the logs and traces it keeps. **Keep logs** and **Keep traces** make them searchable in the Cloudflare dashboard, and **Invocation events** records one event per request. A workflow whose logging is the instance's default keeps following that default on every deploy, so setting it back (or **Reset to defaults**) hands it back. The default is set under **Instance settings → Platform settings**.
 
-What you set here is kept for the account once a deploy succeeds, so the next deploy starts from it. A deploy through the API can change settings for that deploy alone: they are laid over the saved ones, which stay as they are unless the deploy asks to keep them (see [Deploy in the REST API](../api/rest.md#deployments)). A closed card under the settings, named after the generated config file, opens to show **What gets sent**: a read-only preview of that file for the settings as they are now, with a **Copy** button. A setting the workflow doesn't name is shown as the default it deploys with, logging included.
+What you set here is kept for the account once a deploy succeeds, so the next deploy starts from it. A deploy through the API can change settings for that deploy alone. They are laid over the saved ones, which stay as they are unless the deploy asks to keep them (see [Deploy in the REST API](../api/rest.md#deployments)). A closed card under the settings, named after the generated config file, opens to show **What gets sent**. It is a read-only preview of that file for the settings as they are now, with a **Copy** button. A setting the workflow doesn't name is shown as the default it deploys with, logging included.
 
 Bindings to Cloudflare resources such as KV and D1 are mapped per account, not here. See [Binding detection](../concepts/deploy-pipeline.md#binding-detection).
 
@@ -130,7 +130,7 @@ Taking a deploy down stops the worker on one account. The workflow, its versions
 
 The worker stops answering on that account, and its Cloudflare Workflow is deleted with it: runs still going, sleeping or waiting there end. Their history stays in AwaitStep. Other accounts are not touched. You can deploy it again at any time: the Deployments tab keeps the row as **Taken down** with a **Redeploy** button.
 
-When an account is removed from a project, or restricted to other projects, workflows live on it keep running there, but you can no longer run them or pause, resume or terminate their runs from AwaitStep. **Take down** still works on that account.
+When an account is removed from a project, or restricted to other projects, workflows live on it keep running there. You can no longer run them, or pause, resume or terminate their runs, from AwaitStep. **Take down** still works on that account.
 
 If Cloudflare refuses the take down (a token that no longer works, an account that is closed), the dialog says so and offers **Remove here**, which project admins can use. Use it only when you cannot fix the account: the deploy is recorded as taken down, and the worker stays on Cloudflare for you to delete there. Until then the workflow, its workspace and its project cannot be deleted.
 

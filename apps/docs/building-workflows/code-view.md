@@ -129,8 +129,8 @@ Edits are drafts until you save. A file with unsaved changes shows a dot, and th
 
 ### What holds a save back
 
-- **A file with errors is not saved.** A type error or a syntax error in the file keeps it as a draft, and a notice names it, for example "get_user.ts has 1 error, so it wasn't saved". The other files in the same save go through. Warnings never hold a save back.
-- **The workflow must pass the same check as the canvas.** If it does not, the save is refused with "Fix N issues before saving", and the notice names the first issue. See [Checking a workflow](../concepts/canvas.md#checking-a-workflow).
+- **A file with errors is not saved.** A type error or a syntax error in the file keeps it as a draft. A notice names it, for example "get_user.ts has 1 error, so it wasn't saved". The other files in the same save go through. Warnings never hold a save back.
+- **The workflow must pass the same check as the canvas.** If it does not, the save is refused with "Fix N issues before saving". The notice names the first issue. See [Checking a workflow](../concepts/canvas.md#checking-a-workflow).
 - **A file changed elsewhere.** If the file changed on the server after you opened it, the save is not made. The editor shows a conflict and a **Compare** view, where you can keep your version and overwrite.
 
 ### Review changes

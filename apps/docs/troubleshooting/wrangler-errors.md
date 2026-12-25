@@ -6,7 +6,7 @@ title: Wrangler errors
 
 AwaitStep uses `wrangler` internally to bundle and deploy Cloudflare Workers. Wrangler errors are surfaced in the deploy log. Wrangler and Cloudflare write those messages, not AwaitStep, so this page describes the symptoms and does not quote them.
 
-The Docker image does not include wrangler. Each deploy runs `npx --yes wrangler@<version>`, with the version AwaitStep pins, so the container downloads it from the npm registry the first time and keeps it in its npm cache after that. A source install uses the copy of wrangler that comes with the repository and does not need the registry.
+The Docker image does not include wrangler. Each deploy runs `npx --yes wrangler@<version>`, with the version AwaitStep pins. The container downloads it from the npm registry the first time, then keeps it in its npm cache. A source install uses the copy of wrangler that comes with the repository and does not need the registry.
 
 ## The deploy fails fetching wrangler
 
@@ -36,7 +36,7 @@ npm error request to https://registry.npmjs.org/wrangler failed, reason: getaddr
 
 ## Wrangler says you must be logged in
 
-**Cause:** Wrangler is trying to use its own login instead of the API token AwaitStep gives it. AwaitStep runs wrangler with a cleaned environment and its own home folder, so no login saved in the container is read, and nothing in the container needs deleting. The usual cause is a connection whose token is no longer valid.
+**Cause:** Wrangler is trying to use its own login instead of the API token AwaitStep gives it. AwaitStep runs wrangler with a cleaned environment and its own home folder. No login saved in the container is read, so nothing there needs deleting. The usual cause is a connection whose token is no longer valid.
 
 **Fix:**
 

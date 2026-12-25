@@ -246,7 +246,7 @@ With no email service and no OAuth app, you can still sign in on a new install. 
 3. Open the link in your browser. It works once and expires in 5 minutes.
 
 ::: warning Logged links are for a private test instance
-Anyone who can read the container log can sign in with these links, so set up Resend or OAuth for anything shared. Remove `LOG_EMAIL_LINKS` from `.env` after your first sign-in, and run `docker compose up -d` again.
+Anyone who can read the container log can sign in with these links. Set up Resend or OAuth for anything shared. Remove `LOG_EMAIL_LINKS` from `.env` after your first sign-in, and run `docker compose up -d` again.
 :::
 
 Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).

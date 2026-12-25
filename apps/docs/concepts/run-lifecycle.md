@@ -23,7 +23,7 @@ A retry is a step status (`retrying`), not a run status.
 
 The run's status comes from AwaitStep's own database. The deployed code carries a run tracker that reports each run's status and steps to AwaitStep as it goes. AwaitStep asks the platform only when you press Pause, Resume or Terminate. Reading a run never waits on Cloudflare.
 
-A run becomes `lost` when its code can no longer find out how it is, when nothing has been heard of it for 7 days while it was still open, or when nothing was ever heard of it and it was started more than an hour ago. In that last case the deploy cannot reach AwaitStep, or was made before deploys reported their runs: deploy the workflow again. A `lost` run moves on if it reports again.
+A run becomes `lost` when its code can no longer find out how it is. It also does when nothing has been heard of an open run for 7 days, or nothing at all within an hour of its start. In that last case the deploy cannot reach AwaitStep, or was made before deploys reported their runs: deploy the workflow again. A `lost` run moves on if it reports again.
 
 ## Status transitions
 
@@ -60,7 +60,7 @@ Content-Type: application/json
 { "userId": "usr_abc123" }
 ```
 
-How the run starts depends on the workflow's deploy. When the deploy has a URL of its own (a custom domain, a route, or `workers.dev` turned on), the request goes to the workflow's `handlers/fetch.ts` there and the answer is the handler's own, with the run's ID in the `X-AwaitStep-Run-Id` header. Without a URL, which is the default for a workflow, AwaitStep starts the run through Cloudflare's API and answers `201`:
+How the run starts depends on the workflow's deploy. When the deploy has a URL of its own (a custom domain, a route, or `workers.dev` turned on), the request goes to the workflow's `handlers/fetch.ts` there. The answer is the handler's own, with the run's ID in the `X-AwaitStep-Run-Id` header. Without a URL, which is the default for a workflow, AwaitStep starts the run through Cloudflare's API and answers `201`:
 
 ```json
 { "runId": "run_7", "instanceId": "01JXXX...", "status": "queued" }

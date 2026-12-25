@@ -45,7 +45,7 @@ If you used the install script, the containers are named `awaitstep` and `awaits
 
 A 1.x instance made by the old install script carries settings that 2.x no longer wants. Back up first (above), then, in the install folder:
 
-1. **Remove the local dev route.** Delete `ENABLE_LOCAL_DEV=true` from `.env`, and the `handle /local-dev/* { … }` block from the `Caddyfile`. 2.x still honours the setting, but the dashboard no longer uses those routes, and they run workflow code on the server.
+1. **Remove the local dev route.** Delete `ENABLE_LOCAL_DEV=true` from `.env`, and the `handle /local-dev/* { … }` block from the `Caddyfile`. 2.x still honors the setting, but the dashboard no longer uses those routes. They run workflow code on the server.
 2. **Let Caddy name the visitor.** Add a secret to `.env`:
 
    ```bash

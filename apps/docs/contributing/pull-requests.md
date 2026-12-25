@@ -88,7 +88,7 @@ Run the same checks locally before you push:
 pnpm build && pnpm test:affected && pnpm lint && pnpm type-check
 ```
 
-`pnpm test:affected` runs the tests your changes reach. On a pull request to `dev`, CI runs the tests of every package you changed and of the packages that depend on them; on a pull request to `main` it runs the full suite. The pre-commit hook runs `pnpm format:check`, `pnpm lint` and `pnpm type-check`. If you change `skills/`, run `pnpm skills:check` too.
+`pnpm test:affected` runs the tests your changes reach. On a pull request to `dev`, CI runs the tests of every package you changed and of the packages that depend on them. On a pull request to `main` it runs the full suite. The pre-commit hook runs `pnpm format:check`, `pnpm lint` and `pnpm type-check`. If you change `skills/`, run `pnpm skills:check` too.
 
 ## Opening the PR
 

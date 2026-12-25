@@ -38,7 +38,7 @@ A function is different: it keeps `workers.dev` on by default, so it has a URL a
 2. Deploy.
 3. Register the URL as a webhook endpoint in the sending service (GitHub, Stripe, Shopify, and so on).
 
-With the default `handlers/fetch.ts`, a request on the Trigger node's method (`POST` unless you changed it) is checked against the node's inputs, starts a new workflow instance with that data as params, and is answered with what `startWorkflow` returns for the new instance. A request that breaks the inputs is `422`. See [Trigger node and handlers](/building-workflows/handlers). A GET request with `?instanceId=` reports that instance's status.
+With the default `handlers/fetch.ts`, a request on the Trigger node's method (`POST` unless you changed it) is checked against the node's inputs. It starts a new workflow instance with that data as params, and is answered with what `startWorkflow` returns for the new instance. A request that breaks the inputs is `422`. See [Trigger node and handlers](/building-workflows/handlers). A GET request with `?instanceId=` reports that instance's status.
 
 Runs started this way appear in the Runs tab, marked **Outside AwaitStep**. See [Runs started outside AwaitStep](/monitoring/runs#runs-started-outside-awaitstep).
 

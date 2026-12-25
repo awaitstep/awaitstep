@@ -15,7 +15,7 @@ ghcr.io/awaitstep/awaitstep:latest
 ```
 
 ::: warning Pick a paid instance type
-A free instance has no disk, so its SQLite database is lost on every restart, and it sleeps after 15 minutes without visitors.
+A free instance has no disk, so its SQLite database is lost on every restart. It also sleeps after 15 minutes without visitors.
 :::
 
 **Check:** the service shows the image you entered. If it deploys before step 2 sets the keys, that deploy fails: AwaitStep will not start without them.

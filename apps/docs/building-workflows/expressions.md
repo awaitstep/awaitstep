@@ -31,13 +31,12 @@ In a node's settings, anything inside <code v-pre>{{ }}</code> that does not
 match this grammar is an error (see [Validation](#validation)). To keep braces
 as text (a template for a service further on), put a space after them:
 <code v-pre>{{ name }}</code> stays as it is. In code and JSON fields, and in a
-step's code, braces are the language's own: only a well-formed expression
-there is read, and other braces are left as they are (code kept from an older workflow is the one
+step's code, braces are the language's own. Only a well-formed expression there is read, and other braces are left as they are (code kept from an older workflow is the one
 exception, below).
 
 Only <code v-pre>{{ }}</code> inserts a value. A `${price}` typed in a setting is sent as those characters, and saving says so in case you meant a value. Code goes in a step: work the value out there, and insert that step's result.
 
-Until workflow format 4, a `${…}` in an HTTP node's URL, headers and query values, or in a marketplace or custom node's settings, ran as code. A workflow saved before that is converted when it is next opened, saved or deployed: `${env.REGION}` becomes <code v-pre>{{env.REGION}}</code>. Code such as `${btoa(env.KEY)}` becomes <code v-pre>{{${btoa(env.KEY)}}}</code>, which is marked as a problem: move it to a step before the workflow can be saved in the editor or deployed.
+Until workflow format 4, a `${…}` in an HTTP node's URL, headers and query values, or in a marketplace or custom node's settings, ran as code. A workflow saved before that is converted when it is next opened, saved or deployed: `${env.REGION}` becomes <code v-pre>{{env.REGION}}</code>. Code such as `${btoa(env.KEY)}` becomes <code v-pre>{{${btoa(env.KEY)}}}</code>, which is marked as a problem. Until you move it to a step, the workflow can't be saved in the editor or deployed.
 
 ## Where expressions can be used
 
@@ -69,7 +68,7 @@ A value only fills the place its expression has. Whatever it holds, it can't end
 - When the setting itself is a list, its entries, and the values directly in an object in it, are passed as they are, lists and objects included.
 - An expression can't be a key.
 
-A setting sent through the API as JSON text also takes an expression without quotes (<code v-pre>{"limit": {{event.payload.limit}}}</code>), which passes the value itself; the text `10`, `true` or `null` becomes a number, true/false or null. In quotes there, it is always text, and a missing value is the text `undefined`.
+A setting sent through the API as JSON text also takes an expression without quotes (<code v-pre>{"limit": {{event.payload.limit}}}</code>), which passes the value itself. The text `10`, `true` or `null` becomes a number, true/false or null. In quotes there, it is always text, and a missing value is the text `undefined`.
 
 ## Examples
 

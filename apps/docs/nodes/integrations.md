@@ -1,6 +1,6 @@
 # Email, databases and work apps
 
-Thirteen nodes for services that need nothing more than a key: send an email or a WhatsApp message, run SQL, and work with GitLab, PostHog, Calendly, Cal.com, ClickUp, Pipedrive and Clerk. Install them from the [Marketplace](./marketplace.md), then set each node's variables once in **Variables**.
+Thirteen nodes for services that need nothing more than a key. Send an email or a WhatsApp message, run SQL, or work with GitLab, PostHog, Calendly, Cal.com, ClickUp, Pipedrive and Clerk. Install them from the [Marketplace](./marketplace.md), then set each node's variables once in **Variables**.
 
 | Node              | What it does                                                  | Variables                                            |
 | ----------------- | ------------------------------------------------------------- | ---------------------------------------------------- |
@@ -38,7 +38,7 @@ Mailgun also needs the **Domain** you send from and its **Region** (US or EU).
 
 ## WhatsApp Business
 
-**Send Text** works only inside the 24 hours after the person last wrote to your number; outside it, WhatsApp takes only **Send Template**, with a template Meta has approved. **Body values** fills the template's placeholders in order. A template with a header or buttons takes **Components**, the full list as Meta writes it.
+**Send Text** works only inside the 24 hours after the person last wrote to your number. Outside it, WhatsApp takes only **Send Template**, with a template Meta has approved. **Body values** fills the template's placeholders in order. A template with a header or buttons takes **Components**, the full list as Meta writes it.
 
 The answer (`messageId`, `waId`) means WhatsApp accepted the message, not that it was delivered.
 
@@ -66,7 +66,7 @@ A value from a run goes in quotes where it belongs: <code v-pre>["{{event.payloa
 
 When a step builds all the values, give **Parameters** its result: <code v-pre>{{to_params.params}}</code>.
 
-On Neon a list inside Parameters is sent as a Postgres array, for `where id = any($1)`, and an object as JSON; to store a list in a `json` column, pass it as JSON text.
+On Neon a list inside Parameters is sent as a Postgres array, for `where id = any($1)`, and an object as JSON. To store a list in a `json` column, pass it as JSON text.
 
 What comes back:
 
@@ -113,9 +113,9 @@ Both list the kinds of meeting you offer (**List Event Types**), list what is bo
 - **A value from a run stays where you put it in a JSON setting** (SQL **Parameters**, **Template values**, GitLab **Variables**, PostHog **Properties**, WhatsApp **Body values** and **Components**): a caller can't add entries. The value itself is still theirs, so check it in a step where that matters.
 - **An address from a run is the caller's choice.** A **To** taken from a request body lets whoever sends the request mail anyone from your account. Check it in a step first, or take it from your own data. The nodes hold a send to 50 addresses, which caps a mistake and no more.
 - **Text from a run in an HTML body is the caller's markup.** They can put a link of their own in mail sent from your domain. Escape it in a step, or use a template at the service.
-- **Type the ids that pick whose data is touched** (a Clerk user to ban, a deal to change, a booking to cancel), or check them in a step: an id taken from a caller is the caller's choice.
-- **Type what a pipeline runs on.** A caller who chooses GitLab's **Branch or tag** can run a protected branch's pipeline, with its deploy jobs; one who chooses **Variables** can change how any job behaves.
-- **Clerk's Public metadata and External id decide who a user is to your app.** Apps often read a role from public metadata, and an external id ties the user to a record of yours. Set both from your own data, never from the request that asks for the account.
+- **Type the ids that pick whose data is touched** (a Clerk user to ban, a deal to change, a booking to cancel), or check them in a step. An id taken from a caller is the caller's choice.
+- **Type what a pipeline runs on.** A caller who chooses GitLab's **Branch or tag** can run a protected branch's pipeline, with its deploy jobs. One who chooses **Variables** can change how any job behaves.
+- **Clerk's Public metadata and External id decide who a user is to your app.** Apps often read a role from public metadata. An external id ties the user to a record of yours. Set both from your own data, never from the request that asks for the account.
 - **Passwords stay at Clerk.** The node sets none: a password passed through a workflow would be kept with the run that carried it. Let the user set theirs through Clerk's own sign-up or reset, and create the user with **No password needed** if your app asks for one.
 - **A key shorter than 8 characters is refused.** A key is taken out of everything a step stores; one that short could not be told from ordinary text.
 
