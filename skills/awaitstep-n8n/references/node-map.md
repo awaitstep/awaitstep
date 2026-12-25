@@ -242,9 +242,8 @@ The inventory for `examples/price-alert.n8n.json`, which becomes
 It is a Function (`kind: "script"`): a schedule, one call, a branch and a
 message, no Wait, done in seconds. The message is the last node, so a failed
 run sends nothing twice, and the next one comes 15 minutes later. Tell the
-user what changes: its ticks are not listed under Runs (a failed one shows in
-Cloudflare's logs), where n8n listed every execution. If they need that list,
-build a workflow instead.
+user what changes: each tick is a run under Runs, but without steps, where n8n
+showed every node. If they need to see each step, build a workflow instead.
 
 The Telegram credential became the Function's variable `TELEGRAM_BOT_TOKEN`, a
 reference to the shared variable of that name. `runtime.env` mirrors it, and

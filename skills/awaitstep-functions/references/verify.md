@@ -69,7 +69,7 @@ Runs.
 
 ## 5. Invoke it
 
-From an API key, **`POST /run/:workflowId`** is the recorded path. The body is
+From an API key, **`POST /run/:workflowId`** calls it. The body is
 sent on as-is (bytes, with its `Content-Type`; JSON when none), the answer is
 the Function's own status, `Content-Type` and body, and the run id is in
 `X-AwaitStep-Run-Id`. A redirect's target comes as

@@ -19,7 +19,7 @@ The tab has two lists:
 
 Each row shows the **Result**, the **Run** ID, the **Version** it ran, how long it **Took** and when it **Started**. A run that is still going updates on its own. Click a row to open the run. **Load more** shows older runs.
 
-A workflow that has never run shows "No runs yet". A run appears there when it is started from AwaitStep or the API.
+A workflow that has never run shows "No runs yet". Each run appears there, however it was started.
 
 The **Overview** shows the latest few runs too, with a link to the tab.
 
@@ -111,7 +111,7 @@ Runs that completed have no **Run again**. Start them with **Run**.
 
 A workflow's own handler can start runs without AwaitStep, for example from a request to the worker's own URL. The deployed worker reports each run and its steps to AwaitStep as it goes, so these runs appear in the Runs tab like the others. They show **Outside AwaitStep** under **Triggered by**.
 
-The worker can only report to a public `https` address. See `RUN_REPORT_URL` in [Environment variables](../installation/environment-variables.md).
+The worker can only report to a public address. Use `https`, or the reports travel unencrypted. See `RUN_REPORT_URL` in [Environment variables](../installation/environment-variables.md).
 
 A run whose worker stops reporting shows **Stopped reporting**. See [Stuck runs](../troubleshooting/stuck-runs.md).
 

@@ -234,7 +234,7 @@ export interface WorkflowSummary {
   description?: string | null
   /**
    * `'workflow'` (default) or `'script'`. Scripts are fetch-only entries —
-   * no durable runtime, no instance lifecycle, no Runs tab.
+   * no durable runtime, no instance lifecycle.
    */
   kind?: 'workflow' | 'script'
   envVars?: string | null
@@ -1288,7 +1288,7 @@ export function createApiClient(scope: () => ApiScope) {
       })
     },
 
-    /** Calls a live function (24i); not recorded as a run. */
+    /** Calls a live function (24i); recorded as a run. */
     callFunction(
       workflowId: string,
       data: { connectionId: string; body: string },
