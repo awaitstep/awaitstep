@@ -141,7 +141,7 @@ Add your own nodes and integrations from the Library on top.
 
 ### Built for teams, and their agents
 
-- **Orgs, projects, workspaces** — admin, editor and viewer roles, invites and an audit log.
+- **Organizations, projects, workspaces** — admin, editor and viewer roles, invites and an audit log.
 - **API keys scoped to the work** — one workspace or several; start runs from your own systems. Try every endpoint in the built-in API playground.
 - **Your coding agent** — install the skill pack, give it a project key, and describe the job.
 

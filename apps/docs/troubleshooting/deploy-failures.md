@@ -20,7 +20,7 @@ See [Secrets & Environment Variables](../building-workflows/secrets.md).
 
 ---
 
-## `This workflow targets X, but this connection uses Y`
+## `This workflow targets X, but this account uses Y`
 
 **Cause:** The workflow was built for one provider and the account you chose belongs to another.
 

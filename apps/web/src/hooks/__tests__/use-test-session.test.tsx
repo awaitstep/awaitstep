@@ -337,7 +337,7 @@ describe('a triggered workflow instance', () => {
       expect(urls[0]).not.toContain('instanceId')
       await act(() => result.current.trigger({}))
       await waitFor(() =>
-        expect(result.current.logs.map((l) => l.text)).toContain('Run complete\n{\n  "n": 42\n}'),
+        expect(result.current.logs.map((l) => l.text)).toContain('Run succeeded\n{\n  "n": 42\n}'),
       )
       // Done: the stream reconnects without asking about it again.
       await waitFor(() => expect(urls.at(-1)).not.toContain('instanceId'))

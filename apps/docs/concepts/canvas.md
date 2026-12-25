@@ -86,11 +86,11 @@ The check is the editor's own and is not the same code as the server's. The serv
 | `Mod` + `Enter`       | Save                      |
 | `Mod` + `Z`           | Undo                      |
 | `Mod` + `Shift` + `Z` | Redo                      |
-| `Mod` + `C`           | Copy steps                |
-| `Mod` + `V`           | Paste steps               |
-| `Mod` + `D`           | Duplicate steps           |
-| `Backspace`           | Delete the selected steps |
-| `Mod` + `A`           | Select every step         |
+| `Mod` + `C`           | Copy nodes                |
+| `Mod` + `V`           | Paste nodes               |
+| `Mod` + `D`           | Duplicate nodes           |
+| `Backspace`           | Delete the selected nodes |
+| `Mod` + `A`           | Select every node         |
 | `Escape`              | Clear the selection       |
 | `F`                   | Fit to screen             |
 | `+` / `=`             | Zoom in                   |

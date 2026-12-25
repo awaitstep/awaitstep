@@ -195,7 +195,7 @@ export function validateArmsIntoJoins(ir: Pick<ArtifactIR, 'nodes' | 'edges'>): 
     }
     errors.push({
       path: edge.path,
-      message: `${container.name}’s ${armName(edge.label)} leads straight into ${target.name}, which another path also reaches. Add a node to that path first.`,
+      message: `${container.name}’s ${armName(edge.label)} leads straight into ${target.name}, which another path also reaches. Add a node between them first.`,
       nodeId: container.id,
     })
   }

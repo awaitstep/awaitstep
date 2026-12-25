@@ -241,7 +241,7 @@ describe('validateWorkflowForPublish', () => {
         nodeId: 'b1',
         nodeName: 'Paid',
         message:
-          'Paid’s path leads straight into Ship, which another path also reaches. Add a node to that path first.',
+          'Paid’s path leads straight into Ship, which another path also reaches. Add a node between them first.',
       })
     })
 

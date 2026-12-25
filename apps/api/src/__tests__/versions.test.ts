@@ -980,7 +980,7 @@ describe('version routes', () => {
         path: 'edges.a',
         nodeId: 'br',
         message:
-          'Paid’s path leads straight into Ship, which another path also reaches. Add a node to that path first.',
+          'Paid’s path leads straight into Ship, which another path also reaches. Add a node between them first.',
       })
     })
 

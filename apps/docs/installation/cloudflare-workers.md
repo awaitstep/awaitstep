@@ -231,7 +231,7 @@ For every other limit, add [Cloudflare rate limiting rules](https://developers.c
 - **CORS or "origin not allowed" errors:** the API's `CORS_ORIGIN` follows `CF_CORS_ORIGIN`, or `CF_PUBLIC_URL`; fix the variable and redeploy.
 - **`no such table: instance_settings`:** the `INSTANCE_DB` migrations were not applied. Run `pnpm --dir apps/api exec wrangler d1 migrations apply INSTANCE_DB --remote --config wrangler.json`.
 - **Workflow deploys time out:** raise `CF_SANDBOX_DEPLOY_TIMEOUT`, or use a bigger `CF_CONTAINER_INSTANCE_TYPE`.
-- **"No container could be started. The install may be at its container limit: try again in a moment.":** as many Sandbox containers are running as `CF_CONTAINER_MAX_INSTANCES` allows. Wait for a deploy or a test session to end, or raise it.
+- **"No container could be started. The instance may be at its container limit: try again in a moment.":** as many Sandbox containers are running as `CF_CONTAINER_MAX_INSTANCES` allows. Wait for a deploy or a test session to end, or raise it.
 
 ## Known limits
 

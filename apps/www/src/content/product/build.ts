@@ -17,7 +17,7 @@ export const BUILD: ProductPageCopy = {
         key: 'canvas',
         title: 'Design it',
         alt: 'The AwaitStep canvas: an abandoned-cart workflow that reads the cart, waits two hours for a purchase event, and either records the purchase or sends a reminder email.',
-        caption: 'A workflow on the canvas, with the Add step list open.',
+        caption: 'A workflow on the canvas, with the Add node list open.',
       },
       {
         key: 'canvasNode',
@@ -77,7 +77,7 @@ export const BUILD: ProductPageCopy = {
         {
           id: 'joins',
           title: 'Connect from any side.',
-          body: 'Join nodes on any side, and add the next node from the + on a free side. A step after a branch or a wait runs on every path, and an arm that skips straight to a shared step is caught before you save.',
+          body: 'Join nodes on any side, and add the next node from the + on a free side. A step after a branch or a wait runs on every path, and a path that skips straight to a shared step is caught before you save.',
         },
       ],
     },
@@ -136,7 +136,7 @@ export const BUILD: ProductPageCopy = {
       id: 'library',
       name: 'Library',
       claim: 'Reuse your own nodes and scripts.',
-      body: 'Publish modules and custom nodes to your Library as versions. Published nodes show up in the Add step list next to the built-ins, and the Marketplace opens right over the canvas.',
+      body: 'Publish modules and custom nodes to your Library as versions. Published nodes show up in the Add node list next to the built-ins, and the Marketplace opens right over the canvas.',
       shot: {
         key: 'library',
         title: 'Library',

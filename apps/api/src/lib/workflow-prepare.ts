@@ -494,7 +494,7 @@ export async function prepareWorkflow(
     providerRunsAs(input.provider, stated)
   if (!agrees) {
     return {
-      error: `This workflow targets ${stated}, but this connection uses ${input.provider}`,
+      error: `This workflow targets ${stated}, but this account uses ${input.provider}`,
       status: 400,
       finding: true,
       checked,

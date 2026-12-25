@@ -83,7 +83,7 @@ Click a step to see:
 - the **Output**, as JSON. An output longer than 64 KB is cut, and a note says so.
 - each **Attempt** with when it ended, for example "Attempt 2 · failed"
 
-A step that was running when its run ended shows **Interrupted**. A step that waits for an event and times out shows **Timed out**, and the run takes its `onTimeout` branch.
+A step that was running when its run ended shows **Interrupted**. A step that waits for an event and times out shows **Timed out**, and the run takes its `onTimeout` path.
 
 Rollback steps, when a run has them, are listed as steps of their own. The count shows them apart, as "1 rollback", and does not bill them.
 

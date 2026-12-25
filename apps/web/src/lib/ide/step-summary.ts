@@ -121,14 +121,14 @@ function hasTimeout(config: StepConfig | undefined): boolean {
 
 /**
  * A short line for a node that is not a step, as the Steps list shows it:
- * "try/catch", "http GET", "sleep 10s", "branch · 2 arms". Non-steps have no
+ * "try/catch", "http GET", "sleep 10s", "branch · 2 paths". Non-steps have no
  * file of their own, so the list must not imply one.
  */
 export function nodeMeta(node: SummaryNode, options: NodeMetaOptions = {}): string | null {
   if (node.type === 'step') return stepMeta(node, options.kind ? { kind: options.kind } : undefined)
   if (!isBuiltinNodeType(node.type)) return templateNodeMeta(node, options.template)
   const arms = options.arms ?? 0
-  const armLine = arms > 0 ? `${arms} ${arms === 1 ? 'arm' : 'arms'}` : null
+  const armLine = arms > 0 ? `${arms} ${arms === 1 ? 'path' : 'paths'}` : null
   switch (node.type) {
     case 'try_catch':
       return 'try/catch'
