@@ -228,7 +228,7 @@ export function useTestSession({
           if (response.status === 401) {
             // Signed out (here or in another tab): retrying only repeats the
             // refusal, and every retry would rewrite persisted state.
-            setStreamError(sessionId!, 'Your sign-in ended — sign in again')
+            setStreamError(sessionId!, 'Your sign-in ended. Sign in again.')
             return
           }
           if (!response.ok) {
@@ -286,7 +286,7 @@ export function useTestSession({
           attempt += 1
           // Say so: a stream that dies silently leaves the UI claiming the
           // session is healthy while nothing touches it and it gets reaped.
-          setStreamError(sessionId!, failureLine(err, 'Lost the log stream — retrying'))
+          setStreamError(sessionId!, failureLine(err, 'Lost the log stream. Retrying…'))
           await new Promise((resolve) => setTimeout(resolve, reconnectDelay(attempt)))
         }
       }

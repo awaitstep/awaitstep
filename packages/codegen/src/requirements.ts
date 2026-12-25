@@ -215,7 +215,7 @@ function defaultSupport(
   const kinds = target.supportedBindingKinds ?? []
   return kinds.includes(requirement.id)
     ? { supported: true }
-    : { supported: false, reason: `${target.name} cannot supply a ${requirement.label}` }
+    : { supported: false, reason: `${target.name} can’t supply a ${requirement.label}` }
 }
 
 /** One sentence a deploy refusal can show, naming the target and every requirement. */
@@ -224,7 +224,7 @@ export function formatUnsupportedRequirements(
   unsupported: readonly UnsupportedRequirement[],
 ): string {
   const requirements = unsupported.map(({ requirement }) => requirement.label).join('; ')
-  return `Cannot deploy to ${target}: this workflow requires ${requirements}. Choose a compatible connection or remove the provider-specific code.`
+  return `Can’t deploy to ${target}: this workflow requires ${requirements}. Choose an account that supports it or remove the provider-specific code.`
 }
 
 /**

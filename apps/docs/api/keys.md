@@ -133,13 +133,13 @@ A few routes take an API key only, and a signed-in session gets `401` there. `PO
 
 ## Key errors
 
-| Status and message                                                    | Meaning                                                                                                 |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `401` `Invalid API key`                                               | The key is wrong or was revoked. Leaving or being removed from the organization revokes a person's keys |
-| `401` `API key expired`                                               | Its expiry has passed                                                                                   |
-| `403` `API key lacks permission: resource:action`                     | The grid has no such cell                                                                               |
-| `403` `An organization-level API key cannot access project resources` | An organization key called a workflow or workspace route                                                |
-| `403` `A project-scoped API key cannot manage organization resources` | A project or workspace key called an organization route                                                 |
-| `403` `This endpoint is not available to API keys`                    | A dashboard-only route                                                                                  |
+| Status and message                                                   | Meaning                                                                                                 |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `401` `Invalid API key`                                              | The key is wrong or was revoked. Leaving or being removed from the organization revokes a person's keys |
+| `401` `API key expired`                                              | Its expiry has passed                                                                                   |
+| `403` `API key lacks permission: resource:action`                    | The grid has no such cell                                                                               |
+| `403` `An organization-level API key can’t access project resources` | An organization key called a workflow or workspace route                                                |
+| `403` `A project-scoped API key can’t manage organization resources` | A project or workspace key called an organization route                                                 |
+| `403` `This endpoint is not available to API keys`                   | A dashboard-only route                                                                                  |
 
 More cases are in [Token errors](../troubleshooting/token-errors.md#awaitstep-api-key-errors).

@@ -244,7 +244,7 @@ describe('test session routes', () => {
       })
       expect(refused.status).toBe(409)
       expect((await refused.json()) as { error: string }).toMatchObject({
-        error: expect.stringContaining('stop it'),
+        error: expect.stringContaining('Stop it'),
       })
       expect(runner.stopped).toEqual([])
 
@@ -684,7 +684,7 @@ describe('test session routes', () => {
       const res = await app.request(url('/api/workflows/fn-1/test-sessions'), { method: 'POST' })
       expect(res.status).toBe(400)
       expect(((await res.json()) as { error: string }).error).toContain(
-        '`step.do` cannot be called from a step',
+        '`step.do` can’t be called from a step',
       )
     })
 

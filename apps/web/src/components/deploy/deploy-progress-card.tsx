@@ -266,7 +266,7 @@ function ProgressActions({
   if (outcome === 'deploying') {
     foot = cancelling
       ? `Nothing has reached ${providerName}.`
-      : 'You can leave this page — it keeps going.'
+      : 'You can leave this page. It keeps going.'
   } else if (outcome === 'success') foot = 'Now serving every request.'
   else if (outcome === 'lost') foot = null
   else if (outcome === 'cancelled') foot = `Nothing changed on ${providerName}.`

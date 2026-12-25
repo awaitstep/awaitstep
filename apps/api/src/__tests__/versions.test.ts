@@ -185,7 +185,7 @@ describe('version routes', () => {
           expect(res.status).toBe(400)
           const body = await res.json()
           expect(body.details).toEqual([
-            { path: 'kind', message: expect.stringContaining('cannot change') },
+            { path: 'kind', message: expect.stringContaining('can’t become a function') },
           ])
           expect((await mockDb.listVersionsByWorkflow('wf-kind')).data).toHaveLength(0)
         },
@@ -210,7 +210,7 @@ describe('version routes', () => {
         })
         expect(res.status).toBe(400)
         expect((await res.json()).details).toEqual([
-          { path: 'kind', message: expect.stringContaining('cannot change') },
+          { path: 'kind', message: expect.stringContaining('can’t become a function') },
         ])
         expect((await mockDb.listVersionsByWorkflow('wf-old')).data).toHaveLength(1)
       })
@@ -404,7 +404,7 @@ describe('version routes', () => {
             nodeId: 'call',
             nodeName: 'Call it',
             message:
-              'This calls "wf-far", which it cannot reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.',
+              'This calls "wf-far", which it can’t reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.',
           },
         ])
         // Saved again unchanged: still said.
@@ -1246,7 +1246,9 @@ describe('version routes', () => {
           'Keep the 3 newest versions: they are what a bad deploy rolls back to',
         )
       }
-      expect((await (await remove('v-5')).json()).error).toBe('Cannot delete the active version')
+      expect((await (await remove('v-5')).json()).error).toBe(
+        'You can’t delete the current version.',
+      )
       expect(storedVersion('v-3')).not.toBeNull()
     })
 
@@ -1272,7 +1274,9 @@ describe('version routes', () => {
       // v-2 is older than the newest deploy, but still what conn-1 runs.
       const refused = await remove('v-2')
       expect(refused.status).toBe(400)
-      expect((await refused.json()).error).toBe('Cannot delete a deployed version')
+      expect((await refused.json()).error).toBe(
+        'You can’t delete a version that is live or being deployed.',
+      )
       await mockDb.createDeployment({
         id: 'dep-replace',
         workflowId: 'wf-1',
@@ -1629,7 +1633,7 @@ describe('version routes', () => {
         details: [
           {
             path: 'handlers/Fetch.ts',
-            message: expect.stringContaining('did you mean handlers/fetch.ts'),
+            message: expect.stringContaining('Did you mean handlers/fetch.ts'),
           },
         ],
       })

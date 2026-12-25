@@ -276,7 +276,7 @@ describe('checkRequirements', () => {
       [{ kind: 'binding', id: 'kv', name: 'USERS', label: 'kv "USERS"' }],
       inngestTarget,
     )
-    expect(unsupported[0]!.reason).toBe('inngest cannot supply a kv "USERS"')
+    expect(unsupported[0]!.reason).toBe('inngest can’t supply a kv "USERS"')
   })
 
   it('lets a provider answer for itself', () => {
@@ -311,7 +311,7 @@ describe('formatUnsupportedRequirements', () => {
       },
     ])
     expect(message).toBe(
-      'Cannot deploy to inngest: this workflow requires Cloudflare-only primitives; kv "USERS". Choose a compatible connection or remove the provider-specific code.',
+      'Can’t deploy to inngest: this workflow requires Cloudflare-only primitives; kv "USERS". Choose an account that supports it or remove the provider-specific code.',
     )
   })
 })

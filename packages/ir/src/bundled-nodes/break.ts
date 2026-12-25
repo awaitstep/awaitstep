@@ -17,7 +17,7 @@ export const breakDefinition: NodeDefinition = {
           type: 'expression',
           label: 'Condition',
           description:
-            'Optional JS expression — breaks only when truthy. Leave empty for unconditional break.',
+            'Optional JS expression: ends the loop only when it is truthy. Leave empty to always end it.',
           placeholder: 'poll_result.status === "complete"',
         },
       },

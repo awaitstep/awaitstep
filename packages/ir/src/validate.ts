@@ -116,7 +116,7 @@ function validateScriptCompatibility(ir: ScriptIR): ValidationError[] {
     if (SCRIPT_INCOMPATIBLE_NODE_TYPES.has(node.type)) {
       errors.push({
         path: `nodes.${node.id}`,
-        message: `Node type "${node.type}" requires a durable runtime and cannot be used in a script — use a workflow instead`,
+        message: `Node type "${node.type}" can’t run in a function. Use a workflow instead.`,
         nodeId: node.id,
       })
     }
@@ -428,7 +428,7 @@ function validateTryCatchNodes(ir: ArtifactIR): ValidationError[] {
       if (edge.label && !['try', 'catch', 'finally', 'then'].includes(edge.label)) {
         errors.push({
           path: `edges.${edge.id}`,
-          message: `Try / Catch edge label must be "try", "catch", or "finally" — got "${edge.label}"`,
+          message: `Try / Catch edge label must be "try", "catch", or "finally", not "${edge.label}"`,
           nodeId: node.id,
         })
       }
@@ -477,7 +477,7 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
         reportedInner.add(bodyNodeId)
         errors.push({
           path: `nodes.${bodyNodeId}`,
-          message: `Nested loops are not supported — loop "${bodyNode.name}" is inside loop "${node.name}"`,
+          message: `Nested loops are not supported: loop "${bodyNode.name}" is inside loop "${node.name}"`,
           nodeId: bodyNodeId,
         })
       }

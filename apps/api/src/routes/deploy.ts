@@ -98,7 +98,7 @@ export function deployStatus(result: DeployResult): 200 | 422 | 429 | 500 {
 }
 
 /** Why a cancel was refused, by what the deployment's row said. */
-export const CANCEL_TOO_LATE = 'Already uploading to Cloudflare — it can’t be stopped now.'
+export const CANCEL_TOO_LATE = 'It’s already uploading to Cloudflare, so it can’t be stopped now.'
 export const CANCEL_FINISHED = 'This deploy has already finished.'
 export const CANCEL_INTERRUPTED =
   'This deploy stopped without finishing; there is nothing to cancel.'

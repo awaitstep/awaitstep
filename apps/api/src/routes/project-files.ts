@@ -301,7 +301,7 @@ async function planConversion(
     conversion = convert(legacy.source, workflow.kind === 'script' ? 'script' : 'workflow')
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { error: `handlers.ts could not be parsed: ${message}`, status: 422 }
+    return { error: `handlers.ts couldn’t be parsed: ${message}`, status: 422 }
   }
   if (conversion.files.length === 0) {
     return { error: 'handlers.ts declares no handlers to convert', status: 422 }
@@ -411,7 +411,7 @@ projectFiles.post('/:workflowId/project/convert-handlers', async (c) => {
     return c.json(
       {
         error:
-          'handlers.ts changed during the conversion — nothing was converted; read it again and retry',
+          'handlers.ts changed during the conversion, so nothing was converted. Read it again and retry.',
         currentHash: await db.getWorkflowFileHash(workflow.id, PROJECT_HANDLERS_PATH),
       },
       409,

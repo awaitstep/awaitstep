@@ -207,7 +207,7 @@ connection; ask first.
 
 - **A generated path is refused.** Put the code in a project file and import it.
 - **`steps/` is the graph.** Do not PUT it.
-- **`handlers.ts` and `handlers/` cannot coexist.** Convert.
+- **`handlers.ts` and `handlers/` can’t both exist.** Convert.
 - **A file write is not a version.** Commit after the batch, and save the graph
   first if there is no version.
 - **A write without `If-Match` can silently overwrite the user's edit.** Always

@@ -29,7 +29,7 @@ export const CHALLENGED_PATHS: Readonly<Record<string, ChallengedSignIn>> = {
 
 /** Shown when the answer is missing, used or wrong: the page asks for a new one. */
 export const CHALLENGE_FAILED_MESSAGE =
-  'We couldn’t check that this sign-in came from a person. Please try again.'
+  'Couldn’t check that this sign-in came from a person. Try again.'
 
 /** Longest answer handed to a check: a real one is far shorter, and nothing longer is worth a call. */
 export const MAX_CHALLENGE_TOKEN = 4096

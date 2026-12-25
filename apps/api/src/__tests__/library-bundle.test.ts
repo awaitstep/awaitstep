@@ -217,7 +217,7 @@ describe('a workflow bundling the Library', () => {
     const result = await check()
     expect(result.ok).toBe(false)
     expect(libraryMessages(result)).toEqual([
-      'Cannot resolve "#modules/nope": no module of that name in this workspace or the project',
+      'Can’t resolve "#modules/nope": no module of that name in this workspace or the project',
       'Module "draft-mod" has no published version yet; publish it to use it',
     ])
     const deploy = await prepare()

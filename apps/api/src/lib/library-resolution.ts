@@ -63,7 +63,7 @@ export function importMessages(
   for (const slug of rootSlugs) {
     if (!reached.has(`\u0000${slug}`)) {
       messages.push(
-        `Cannot resolve "${LIBRARY_MODULE_IMPORT_PREFIX}${slug}": no module of that name in this workspace or the project`,
+        `Can’t resolve "${LIBRARY_MODULE_IMPORT_PREFIX}${slug}": no module of that name in this workspace or the project`,
       )
     }
   }

@@ -88,7 +88,7 @@ function runsInline(node: SummaryNode): boolean {
  */
 export function stepSettings(node: SummaryNode, options?: StepSettingsOptions): StepSettings {
   if (runsInline(node)) {
-    return { retries: 'Not used — runs inline', timeout: 'Not used — runs inline' }
+    return { retries: 'Not used: runs inline', timeout: 'Not used: runs inline' }
   }
   const applied = appliedStepSettings(node, options?.runtime, options?.kind)
   const runsAsStep =
@@ -104,7 +104,7 @@ export function stepSettings(node: SummaryNode, options?: StepSettingsOptions): 
       }
     }
     return {
-      retries: applied.config?.retries ? describeRetries(applied.config) : 'None — runs once',
+      retries: applied.config?.retries ? describeRetries(applied.config) : 'None: runs once',
       timeout: hasTimeout(applied.config) ? describeTimeout(applied.config) : 'None',
     }
   }

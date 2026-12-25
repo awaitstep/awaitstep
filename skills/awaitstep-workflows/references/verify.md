@@ -14,9 +14,7 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/source/check$SCOPE" -H "$AUTH
   "ok": false,
   "versionId": "v_…",
   "checked": ["ir", "library", "provider", "env", "compile", "import"],
-  "diagnostics": [
-    { "source": "import", "path": "handlers/fetch.ts", "message": "Cannot resolve …" }
-  ]
+  "diagnostics": [{ "source": "import", "path": "handlers/fetch.ts", "message": "Can’t resolve …" }]
 }
 ```
 

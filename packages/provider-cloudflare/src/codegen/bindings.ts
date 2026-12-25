@@ -336,7 +336,7 @@ export function validateBindingDeclarations(ir: WorkflowIR): ValidationError[] {
     if (!KNOWN_BINDING_TYPES.has(declaration.kind)) {
       errors.push({
         path: 'runtime.resources',
-        message: `Resource "${declaration.name}" has unknown kind "${declaration.kind}" — supported: ${[...KNOWN_BINDING_TYPES].join(', ')}`,
+        message: `Resource "${declaration.name}" has the unknown kind "${declaration.kind}". Use one of: ${[...KNOWN_BINDING_TYPES].join(', ')}`,
       })
     }
   }

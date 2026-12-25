@@ -129,6 +129,6 @@ describe('project files in generated bundles', () => {
         ...workflowIr,
         runtime: { files: [{ path: 'config/package.json', source: '{}' }] },
       }),
-    ).toThrow(/Reserved toolchain filename/)
+    ).toThrow(/is a reserved file name/)
   })
 })

@@ -39,7 +39,7 @@ export function nodeProblems(node: WorkflowNode, expectedFunctionName?: string):
   switch (node.type) {
     case 'step': {
       const code = String(node.data.code ?? '')
-      if (!code.trim()) add('code', 'Step code cannot be empty')
+      if (!code.trim()) add('code', 'Step code can’t be empty')
       const nested = nestedStepProblem(node)
       if (nested) add('code', nested)
       const moduleProblem =

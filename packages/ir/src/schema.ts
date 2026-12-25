@@ -32,7 +32,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 const nodeIdSchema = z
   .string()
   .min(1)
-  .refine((id) => !CONTROL_CHARACTERS.test(id), 'Node ids cannot contain control characters')
+  .refine((id) => !CONTROL_CHARACTERS.test(id), 'Node ids can’t contain control characters')
 
 // ── Per-builtin data schemas ──
 // Deliberately lenient: every field optional, unknown keys allowed, and

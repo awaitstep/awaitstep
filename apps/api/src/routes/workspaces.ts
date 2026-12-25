@@ -89,7 +89,7 @@ workspaces.post('/', zValidator('json', createWorkspaceSchema), async (c) => {
   const members = [...new Map((body.members ?? []).map((m) => [m.userId, m])).values()]
   // Who can get in is a person's decision: a key creates the workspace, not its roster.
   if (members.length > 0 && !isSession(c)) {
-    return c.json({ error: 'An API key cannot add people to a workspace' }, 403)
+    return c.json({ error: 'An API key can’t add people to a workspace' }, 403)
   }
   try {
     const workspace = await db.createWorkspace(

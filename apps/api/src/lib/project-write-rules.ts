@@ -107,7 +107,7 @@ export async function projectWriteRuleErrors(
   return [
     {
       path: firstHandler,
-      message: `The workflow still has legacy trigger code — convert it to handler modules first (POST /workflows/${input.workflow.id}/project/convert-handlers)`,
+      message: `The workflow still has legacy trigger code: convert it to handler modules first (POST /workflows/${input.workflow.id}/project/convert-handlers)`,
     },
   ]
 }

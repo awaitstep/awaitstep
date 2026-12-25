@@ -253,7 +253,7 @@ describe('validateProjectFiles', () => {
     expect(errors.map((e) => `${e.path}: ${e.message}`)).toEqual([
       'runtime.files[1].path: Duplicate project file "config/env.ts"',
       'runtime.files[2].path: "config/env.js" would overwrite "config/env.ts" after compile',
-      'runtime.files[4].source.type: Workers deploy as ES modules — use "module"',
+      'runtime.files[4].source.type: Workers deploy as ES modules: use "module"',
     ])
   })
 
@@ -376,10 +376,12 @@ describe('handler modules', () => {
     expect(handlerWriteError('handlers/util.ts', [])).toBeNull()
     expect(handlerWriteError('handlers/README.md', [])).toBeNull()
     expect(handlerWriteError('lib/fetch.ts', [])).toBeNull()
-    expect(handlerWriteError('handlers/Fetch.ts', [])).toMatch(/did you mean handlers\/fetch.ts/)
-    expect(handlerWriteError('handlers/scheduled.md', [])).toMatch(/did you mean/)
-    expect(handlerWriteError('handlers/queue/Orders.ts', [])).toMatch(/not a queue consumer/)
-    expect(handlerWriteError('handlers/queue/order_events.ts', [])).toMatch(/not a queue consumer/)
+    expect(handlerWriteError('handlers/Fetch.ts', [])).toMatch(/Did you mean handlers\/fetch.ts/)
+    expect(handlerWriteError('handlers/scheduled.md', [])).toMatch(/Did you mean/)
+    expect(handlerWriteError('handlers/queue/Orders.ts', [])).toMatch(/isn’t a queue consumer/)
+    expect(handlerWriteError('handlers/queue/order_events.ts', [])).toMatch(
+      /isn’t a queue consumer/,
+    )
 
     // One file per entry: a second extension for the same role is refused.
     expect(handlerWriteError('handlers/fetch.mjs', ['handlers/fetch.ts'])).toMatch(
@@ -441,7 +443,7 @@ describe('handler modules', () => {
       { path: 'handlers.ts', source: '' },
       { path: 'handlers/fetch.ts', source: '' },
     ])
-    expect(errors.map((e) => e.message)).toContain('handlers.ts and handlers/ cannot coexist')
+    expect(errors.map((e) => e.message)).toContain('handlers.ts and handlers/ can’t both exist')
   })
 })
 
@@ -464,7 +466,7 @@ describe('projectWriteErrors', () => {
       {
         path: 'handlers/Fetch.ts',
         message:
-          'Invalid handler path "handlers/Fetch.ts": would never run — did you mean handlers/fetch.ts?',
+          'Invalid handler path "handlers/Fetch.ts": would never run. Did you mean handlers/fetch.ts?',
       },
     ])
   })
@@ -478,12 +480,12 @@ describe('projectWriteErrors', () => {
       {
         path: 'handlers/fetch.ts',
         message:
-          'Invalid handler path "handlers/fetch.ts": would be a second fetch handler beside "handlers/fetch.mjs" — one file per entry',
+          'Invalid handler path "handlers/fetch.ts": would be a second fetch handler beside "handlers/fetch.mjs". Use one file per entry',
       },
       {
         path: 'handlers/fetch.mjs',
         message:
-          'Invalid handler path "handlers/fetch.mjs": would be a second fetch handler beside "handlers/fetch.ts" — one file per entry',
+          'Invalid handler path "handlers/fetch.mjs": would be a second fetch handler beside "handlers/fetch.ts". Use one file per entry',
       },
     ])
   })
@@ -502,7 +504,7 @@ describe('projectWriteErrors', () => {
     )
     expect(errors).toHaveLength(1)
     expect(errors[0]!.path).toBe('handlers/queue/Orders.ts')
-    expect(errors[0]!.message).toMatch(/^Invalid handler path .*not a queue consumer/)
+    expect(errors[0]!.message).toMatch(/^Invalid handler path .*isn’t a queue consumer/)
   })
 
   it('says nothing about files that merely exist', () => {

@@ -161,7 +161,7 @@ describe('validateWorkflowForPublish', () => {
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'error',
-          message: expect.stringContaining('cannot be called from a step’s code'),
+          message: expect.stringContaining('can’t be called from a step’s code'),
         }),
       )
     })

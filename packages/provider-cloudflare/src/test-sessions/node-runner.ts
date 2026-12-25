@@ -342,7 +342,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         throw new TestSessionRefusal('Test session has stopped', 410)
       }
       // Host paths stay out of what the client is told.
-      throw new Error('Could not start the schedules', { cause: err })
+      throw new Error('Couldn’t start the schedules', { cause: err })
     }
     // Our own node, with nothing from the host's environment: the loop needs none.
     const child = spawn(
@@ -355,7 +355,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     )
     await new Promise<void>((resolve, reject) => {
       child.once('spawn', () => resolve())
-      child.once('error', () => reject(new Error('Could not start the schedules')))
+      child.once('error', () => reject(new Error('Couldn’t start the schedules')))
     })
     const logPath = join(dir, LOG_FILE)
     child.stdout?.setEncoding('utf8')
@@ -461,7 +461,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     // 'error' event, which takes the whole API process down.
     const spawned = new Promise<ChildProcess>((resolve, reject) => {
       child.once('spawn', () => resolve(child))
-      child.once('error', (err) => reject(new Error(`Could not start wrangler: ${err.message}`)))
+      child.once('error', (err) => reject(new Error(`Couldn’t start wrangler: ${err.message}`)))
     })
 
     const logPath = join(dir, LOG_FILE)

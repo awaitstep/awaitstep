@@ -36,19 +36,19 @@ See [Secrets & Environment Variables](../building-workflows/secrets.md).
 
 ---
 
-## `Cannot deploy to X: this workflow requires …`
+## `Can’t deploy to X: this workflow requires …`
 
-**Cause:** The workflow needs something the target provider cannot supply, for example code that imports a capability only another provider has. The full message is `Cannot deploy to X: this workflow requires <what>. Choose a compatible connection or remove the provider-specific code.` The source check words the same problem as `<requirement> cannot run on cloudflare: <reason>`.
+**Cause:** The workflow needs something the target provider cannot supply, for example code that imports a capability only another provider has. The full message is `Can’t deploy to X: this workflow requires <what>. Choose an account that supports it or remove the provider-specific code.` The source check words the same problem as `<requirement> can’t run on cloudflare: <reason>`.
 
 **Fix:** Choose an account on a compatible provider, or remove the provider-specific code the message names.
 
 ---
 
-## `API token is invalid or expired`
+## `This API token is wrong or has expired.`
 
-**Cause:** Before it deploys, AwaitStep checks the connection with Cloudflare, and Cloudflare refused the token. It was revoked, expired, or replaced. `Failed to verify API token with Cloudflare` means the check could not reach Cloudflare. See [Token Errors](./token-errors.md).
+**Cause:** Before it deploys, AwaitStep checks the account with Cloudflare, and Cloudflare refused the token. It was revoked, expired, or replaced. `Couldn’t check the API token with Cloudflare.` means the check could not reach Cloudflare. See [Token Errors](./token-errors.md).
 
-For a connection made by signing in with Cloudflare, the two messages are `The OAuth connection is no longer authorized` and `Failed to reach Cloudflare to check the OAuth connection`. For the first, sign in again from **Connections**.
+For a connection made by signing in with Cloudflare, the two messages are `Cloudflare no longer accepts this sign-in. Reconnect the account.` and `Couldn’t reach Cloudflare to check the account.` For the first, sign in again from **Connections**.
 
 **Fix:**
 
@@ -123,7 +123,7 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 **Fix:** Move the file into the project and import it with `#app/` (or a relative path that stays inside), or add the package as a dependency. The source check reads raw text, so an escaping specifier in a comment or string is reported too. Remove it.
 
-## `Could not check that the bundle stays inside the project: …`
+## `Couldn’t check that the bundle stays inside the project: …`
 
 **Cause:** The build itself failed before it could be checked, most often an import of a file that does not exist. The text after the colon is the bundler's own error.
 

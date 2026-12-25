@@ -129,7 +129,7 @@ A custom node has a Cloudflare template only.
 A deploy bundles the latest published version of everything the workflow reaches, and refuses to start when the Library is not in order. Each message names the item. The checks are:
 
 - **Published.** "Module "dates" has no published version yet; publish it to use it", or "Custom node "Post to Slack" has no published version yet; publish it to use it".
-- **Resolves.** "Cannot resolve "#modules/dates": no module of that name in this workspace or the project", and "Unknown custom node ...: it is not in this workspace or the project".
+- **Resolves.** "Can’t resolve "#modules/dates": no module of that name in this workspace or the project", and "Unknown custom node ...: it is not in this workspace or the project".
 - **No conflicts.** If two modules with one slug would both ship, the message says which is meant where, for example `"#modules/dates" means the project’s module for this workflow, but this workspace’s module for Report; rename one of them`.
 - **Reserved folder.** A workflow's own files cannot live under `modules/` when it bundles a module.
 - **Dependencies.** Two items that want one npm package at different versions give "Dependency conflict: ...".

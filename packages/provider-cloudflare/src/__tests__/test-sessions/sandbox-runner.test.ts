@@ -594,7 +594,7 @@ describe('SandboxTestSessionRunner', () => {
       sandbox.failWrites = true
       const runner = new SandboxTestSessionRunner(() => sandbox)
       await expect(runner.startSchedules(handle, [])).rejects.toThrow(
-        /^Could not start the schedules$/,
+        /^Couldn’t start the schedules$/,
       )
     })
 

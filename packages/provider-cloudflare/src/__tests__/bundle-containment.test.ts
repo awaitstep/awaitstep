@@ -175,7 +175,7 @@ describe('assertBundleContained', () => {
     async () => {
       await projectWith({ 'worker.js': 'export default {{{' })
 
-      await expect(assertBundleContained(project)).rejects.toThrow(/Could not check/)
+      await expect(assertBundleContained(project)).rejects.toThrow(/Couldn’t check/)
     },
     TIMEOUT,
   )
@@ -233,7 +233,7 @@ describe('buildContainedBundle — the build a deploy uploads', () => {
       await projectWith({ 'worker.js': "import x from './missing.js'\nexport default x" })
 
       await expect(assertBundleContained(project)).rejects.toThrow(
-        /Could not check that the bundle stays inside the project: .*missing/s,
+        /Couldn’t check that the bundle stays inside the project: .*missing/s,
       )
     },
     TIMEOUT,

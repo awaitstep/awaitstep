@@ -24,7 +24,7 @@ export const stepDefinition: NodeDefinition = {
           label: 'Inline (no step)',
           default: false,
           description:
-            'Emit this code raw in the surrounding body — no step boundary, no wrapping. You own the scope: declare your own variables, add your own try/catch or IIFE if needed. No retries, no timeout, and in a workflow no durability.',
+            'Emit this code raw in the surrounding body: no step boundary, no wrapping. You own the scope: declare your own variables, add your own try/catch or IIFE if needed. No retries, no timeout, and in a workflow no durability.',
         },
       },
     },
