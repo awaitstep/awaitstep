@@ -7,9 +7,8 @@ import { KIND_LOCKED } from '../lib/kind-lock.js'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import {
-  NPM_PACKAGE_NAME_PATTERN,
-  NPM_VERSION_RANGE_PATTERN,
-  MAX_WORKFLOW_DEPENDENCIES,
+  HANDLER_FETCH_PATH,
+  PACKAGE_MANIFEST_PATH,
   PROJECT_HANDLERS_DIR,
   PROJECT_HANDLERS_PATH,
   hasHandlerModules,
@@ -92,21 +91,6 @@ const envVarListSchema = z
     message: 'Each variable name can be used once',
   })
 
-// Shared with IR validation and the deployers — see packages/ir/src/dependencies.ts.
-const dependenciesSchema = z
-  .record(
-    z.string().min(1).max(214).regex(NPM_PACKAGE_NAME_PATTERN, 'Invalid npm package name'),
-    z
-      .string()
-      .min(1)
-      .max(100)
-      .regex(NPM_VERSION_RANGE_PATTERN, 'Invalid version range (e.g. ^1.0.0, ~2.3, latest)'),
-  )
-  .refine(
-    (deps) => Object.keys(deps).length <= MAX_WORKFLOW_DEPENDENCIES,
-    `Maximum ${MAX_WORKFLOW_DEPENDENCIES} dependencies`,
-  )
-
 const deployConfigSchema = z
   .object({
     route: z
@@ -118,6 +102,9 @@ const deployConfigSchema = z
   })
   .optional()
 
+const TRIGGER_CODE_IS_A_FILE = `Trigger code is a project file: write ${HANDLER_FETCH_PATH} with PUT /workflows/:id/files/${HANDLER_FETCH_PATH}. If the workflow still has older trigger code, convert it first with POST /workflows/:id/project/convert-handlers`
+const DEPENDENCIES_ARE_A_FILE = `Dependencies are in ${PACKAGE_MANIFEST_PATH}: write it with PUT /workflows/:id/files/${PACKAGE_MANIFEST_PATH}`
+
 const updateSchema = z.object({
   name: z.string().min(1).max(255).optional(),
   description: z.string().max(1000).optional(),
@@ -128,8 +115,12 @@ const updateSchema = z.object({
    * what is stored, so one editor cannot silently drop another's changes.
    */
   envVarsBase: z.string().max(1_000_000).optional(),
-  triggerCode: z.string().max(50_000).optional(),
-  dependencies: dependenciesSchema.optional(),
+  /**
+   * Never accepted: the workflow's code and packages are project files, whose
+   * writes meet rules this call does not apply. Settings stored before still deploy.
+   */
+  triggerCode: z.never({ error: TRIGGER_CODE_IS_A_FILE }).optional(),
+  dependencies: z.never({ error: DEPENDENCIES_ARE_A_FILE }).optional(),
   deployConfig: deployConfigSchema,
   /** Never accepted: the kind is set at create (or import) and cannot change. */
   kind: z.never({ error: KIND_LOCKED }).optional(),
@@ -328,13 +319,10 @@ workflows.post('/', zValidator('json', createSchema), async (c) => {
 workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
   const db = c.get('db')
   const workflowId = c.req.param('id')
-  const { envVars, envVarsBase, triggerCode, dependencies, deployConfig, ...rest } =
-    c.req.valid('json')
+  const { envVars, envVarsBase, deployConfig, ...rest } = c.req.valid('json')
   const dbData: {
     name?: string
     description?: string
-    triggerCode?: string
-    dependencies?: string
     deployConfig?: string
   } = { ...rest }
   let envVarList: WorkflowEnvVar[] | undefined
@@ -379,12 +367,6 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
       return { name: v.name, value: v.value, isSecret: v.isSecret ?? false }
     })
     if (envVarsBase !== undefined) guard = { storedEnvVars: current.envVars ?? null }
-  }
-  if (triggerCode !== undefined) {
-    dbData.triggerCode = triggerCode
-  }
-  if (dependencies !== undefined) {
-    dbData.dependencies = JSON.stringify(dependencies)
   }
   if (deployConfig !== undefined) {
     // The legacy route ships with every deploy to an account with no settings

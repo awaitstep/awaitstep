@@ -370,7 +370,7 @@ project's answers `404`.
 
 ### `PATCH /workflows/:id`
 
-Update a workflow's name, description, environment variables, trigger code, dependencies, or deploy config.
+Update a workflow's name, description, environment variables, or deploy config.
 
 **Permission:** `workflows:write`
 
@@ -383,8 +383,6 @@ Update a workflow's name, description, environment variables, trigger code, depe
   "name": "Updated Name",
   "description": "optional",
   "envVars": [{ "name": "KEY", "value": "val", "isSecret": false }],
-  "triggerCode": "optional trigger code string",
-  "dependencies": { "lodash": "^4.0.0" },
   "deployConfig": {
     "route": {
       "pattern": "api.example.com/my-workflow/*",
@@ -395,6 +393,8 @@ Update a workflow's name, description, environment variables, trigger code, depe
 ```
 
 `kind` cannot be sent: it is set when the workflow or function is created and never changes. A body with `kind`, whatever its value, answers `422` (`Validation failed`, on `kind`) and saves nothing.
+
+`triggerCode` and `dependencies` are refused the same way: code and packages are project files. Write the HTTP entry to `handlers/fetch.ts` and packages to `package.json` with [`PUT /workflows/:workflowId/files/:path`](#put-workflowsworkflowidfilespath). A workflow that still has these older settings keeps deploying with them. Its trigger code must be converted with [`POST /workflows/:workflowId/project/convert-handlers`](#post-workflowsworkflowidprojectconvert-handlers) before a file under `handlers/` can be written.
 
 `envVars` replaces the whole list. A name is capital letters, digits and underscores and can appear once; a name starting with `SECRET_` must have `isSecret: true`. Secrets are read back as `••••••••`: send that mask unchanged, as a secret of the same name, to keep the stored value. A mask for any other name, or sent as a plain value, answers `400` and saves nothing.
 
@@ -585,7 +585,7 @@ try {
 }
 ```
 
-Override it by setting `triggerCode` on the workflow (`PATCH /workflows/:id`). Your code is emitted verbatim inside the fetch handler; the `runGraph` function and `graph.*` outputs stay stable across edits.
+Override it by writing your own `handlers/fetch.ts` (`PUT /workflows/:id/files/handlers/fetch.ts`); a function saved for the first time already has one to edit.
 
 `event.payload` mirrors the workflow runtime convention so node code referencing `event.payload.X` works unchanged whether deployed as a workflow or a script.
 
@@ -621,7 +621,7 @@ Content-Type: application/json
 { "anything": "here" }
 ```
 
-The body is parsed and exposed to nodes as `event.payload`. The response is `Response.json(graph)` by default (or whatever your `triggerCode` returns). `POST /workflows/:id/trigger` is **not** valid for scripts.
+The body is parsed and exposed to nodes as `event.payload`. The response is `Response.json(graph)` by default (or whatever your `handlers/fetch.ts` returns). `POST /workflows/:id/trigger` is **not** valid for scripts.
 
 ---
 
@@ -1398,7 +1398,7 @@ It may also carry `warnings`, a list of `{ nodeId, nodeName, message }`. The ver
 
 With `baseGraphHash`, the save only goes through while the latest version's `graphHash` is the one sent; otherwise it answers `409` with `{ error, currentVersionId, currentGraphHash }` and writes nothing (`currentVersionId` and `currentGraphHash` are `null` while the workflow has no version). The check and the write are one statement, so two clients saving from the same base get one `2xx` and one `409`. An unchanged IR is accepted whatever the base, so a save retried after a lost response does not conflict with its own result. Without `baseGraphHash` the last writer wins, as before.
 
-A document's `runtime.files` seeds the project-file table only on a workflow's first version and only while the table is empty (an import); every path it would create is held to the path, handler and manifest rules a `PUT /files` write meets, so a generated path, one under `steps/`, a handler look-alike (`handlers/Fetch.ts`) or an invalid `package.json` answers `422` `{ error: "Invalid project file path", details: [{ path, message }] }` (or `400` where the IR schema catches it first) and nothing is saved. Inline `runtime.triggerCode` / `runtime.dependencies` are honoured on a workflow's first version and, after that, only while the latest stored version itself carries that setting (see [Project files](#project-files)); the same holds for a `runtime.files` snapshot. A field the latest stored version does not carry — one it dropped when the file that owns it was created, one deleted since, or one the workflow never had — is ignored, and a document that differs from the current version only by such a field is an unchanged save (`200`, nothing written). To add trigger code, a dependency or a file to an existing workflow, write `handlers/…`, `package.json` or the file with `PUT /files`.
+A document's `runtime.files` seeds the project-file table only on a workflow's first version and only while the table is empty (an import); every path it would create is held to the path, handler and manifest rules a `PUT /files` write meets, so a generated path, one under `steps/`, a handler look-alike (`handlers/Fetch.ts`) or an invalid `package.json` answers `422` `{ error: "Invalid project file path", details: [{ path, message }] }` (or `400` where the IR schema catches it first) and nothing is saved. A file the save would add, one made from inline `runtime.triggerCode` / `runtime.dependencies` or a Trigger node's entry included, also meets the file limits (size, number and total): over one, it answers `422` `{ error: "Invalid project files", details: [{ path, message }] }` and nothing is saved. Inline `runtime.triggerCode` / `runtime.dependencies` are honoured on a workflow's first version and, after that, only while the latest stored version itself carries that setting (see [Project files](#project-files)); the same holds for a `runtime.files` snapshot. A field the latest stored version does not carry — one it dropped when the file that owns it was created, one deleted since, or one the workflow never had — is ignored, and a document that differs from the current version only by such a field is an unchanged save (`200`, nothing written). To add trigger code, a dependency or a file to an existing workflow, write `handlers/…`, `package.json` or the file with `PUT /files`.
 
 The document's `kind` must be the workflow's: a `"script"` document on a workflow, or a `"workflow"` document on a function, answers `400` with `{ "error": "Invalid IR", "details": [{ "path": "kind", "message": "This is a function: kind is set when a workflow or function is created and cannot change" }] }` and writes nothing.
 
@@ -1988,7 +1988,7 @@ together, and only while the file still holds the hash read (optional
 `If-Match` against it). Module-level code the handlers shared becomes
 `handlers/shared.ts`. The legacy setting is left as it is: versions saved
 before the conversion still deploy from it, while the current version uses
-the modules. The `@crons` / `@config` facts the annotations carried are
+the modules. Deleting every handler module later puts that setting back in use. The `@crons` / `@config` facts the annotations carried are
 folded by the provider into the workflow's deployment settings on each
 account — those stored, and, for an account the workflow is live on with
 none stored, what it deploys with now (for Cloudflare: `cronTriggers`,

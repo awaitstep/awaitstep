@@ -1047,8 +1047,6 @@ export function createApiClient(scope: () => ApiScope) {
         envVars?: { name: string; value: string; isSecret?: boolean }[]
         /** The `envVars` text as it was read: the write is refused (409) if they have changed since. */
         envVarsBase?: string
-        triggerCode?: string
-        dependencies?: Record<string, string>
         deployConfig?: DeployConfig
       },
     ): Promise<WorkflowSummary> {

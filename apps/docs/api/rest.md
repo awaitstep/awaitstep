@@ -151,21 +151,20 @@ Create a workflow or function. Answers `201`.
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/workflows/:id</span> <span class="api-scope">workflows:write</span>
 
-Update `name`, `description`, `envVars`, `dependencies` or `deployConfig`. Changing `deployConfig` also takes `workflows:deploy`, since its route is deployed to accounts with no settings stored; the stored route sent back unchanged is fine.
+Update `name`, `description`, `envVars` or `deployConfig`. Changing `deployConfig` also takes `workflows:deploy`, since its route is deployed to accounts with no settings stored; the stored route sent back unchanged is fine.
 
 ```json
 {
   "name": "Updated name",
   "envVars": [{ "name": "REGION", "value": "eu", "isSecret": false }],
-  "envVarsBase": "…",
-  "dependencies": { "lodash": "^4.0.0" }
+  "envVarsBase": "…"
 }
 ```
 
 - `envVars` replaces the whole list. Names are capital letters, digits and underscores, and appear once. A name starting with `SECRET_` must have `isSecret: true`. A value is up to 10,000 characters.
 - Secrets read back as a mask. Send the mask unchanged, as a secret of the same name, to keep the stored value. A mask for any other name answers `400` and saves nothing.
 - `envVarsBase` is the `envVars` string exactly as you last read it. If the stored variables differ now, the call answers `409` and saves nothing.
-- `triggerCode` is the legacy way to set the HTTP entry. When the project has handler modules it is ignored. Edit `handlers/fetch.ts` instead (see [Project files](./project-files)).
+- `triggerCode` and `dependencies` are refused with `422`. Write `handlers/fetch.ts` and `package.json` instead (see [Project files](./project-files)). A workflow that still has older trigger code keeps deploying with it, and is converted first with `POST /workflows/:workflowId/project/convert-handlers`.
 
 ### <span class="api-method put">PUT</span> <span class="api-endpoint">/workflows/:id/share</span> <span class="api-scope">workflows:write</span>
 
@@ -212,7 +211,7 @@ Save an IR as a version. The IR is validated and stored. It is not compiled. See
 - While the latest version has never been deployed on any account, a changed IR replaces it in place and answers `200`. Once it has gone out, or while a deploy of it is running, a changed IR becomes the next version and answers `201`. An unchanged IR answers `200` and writes nothing.
 - The answer is the version row plus `graphHash`, and `warnings` when there are any.
 - With `baseGraphHash`, the save goes through only while the latest version's `graphHash` is the one you sent. Otherwise it answers `409` with `{ error, currentVersionId, currentGraphHash }` and writes nothing. Without it the last writer wins.
-- `400` `Invalid IR` with `details` when validation fails. `422` `Invalid project file path` when `runtime.files` holds a path the file rules refuse.
+- `400` `Invalid IR` with `details` when validation fails. `422` `Invalid project file path` when `runtime.files` holds a path the file rules refuse. `422` `Invalid project files` when a file the save would add goes over the file size, number or total limits.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/versions/commit</span> <span class="api-scope">workflows:write</span>
 
