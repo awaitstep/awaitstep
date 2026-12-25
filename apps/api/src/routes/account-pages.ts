@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import type { DefaultAccount, ProjectAccountsPage } from '@awaitstep/ir'
+import type { AccountRemoval, DefaultAccount, ProjectAccountsPage } from '@awaitstep/ir'
 import { addableAccount, orgAccountCard, projectAccount } from '../lib/account-records.js'
 import { namePaginationQuerySchema, paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
@@ -32,12 +32,12 @@ projectAccountPages.get('/:id/page/accounts', byName, async (c) => {
   return c.json(page)
 })
 
-/** Removing an account: the workspaces that go back to the default. */
-projectAccountPages.get('/:id/page/accounts/:connectionId/workspaces', async (c) => {
-  const data = await c
+/** Removing an account: the workspaces that go back to the default, and what is live on it. */
+projectAccountPages.get('/:id/page/accounts/:connectionId/removal', async (c) => {
+  const removal: AccountRemoval = await c
     .get('db')
-    .listAccountWorkspaces(c.get('projectId'), c.req.param('connectionId'), c.get('userId'))
-  return c.json({ data })
+    .getAccountRemoval(c.get('projectId'), c.req.param('connectionId'), c.get('userId'))
+  return c.json(removal)
 })
 
 projectAccountPages.get('/:id/page/workspace-accounts', byName, async (c) => {

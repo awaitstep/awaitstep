@@ -93,7 +93,7 @@ export function FunctionCallDialog({ workflowId, runHref, onClose }: FunctionCal
     }
   }
 
-  let description = 'Not live on any account yet.'
+  let description = 'Not live on any of this project’s accounts.'
   if (target) {
     description =
       target.version !== null

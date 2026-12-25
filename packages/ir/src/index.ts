@@ -732,6 +732,7 @@ export type {
 } from './place-pages.js'
 export type {
   AccountOption,
+  AccountRemoval,
   AddableAccount,
   DefaultAccount,
   DefaultAccountOption,

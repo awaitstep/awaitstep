@@ -131,7 +131,7 @@ export async function prepareDeploy(
     namesNewest ? db.listWorkflowFiles(input.workflow.id) : null,
   ])
   if (!workflow) return { error: 'Workflow not found', status: 404 }
-  // Only new deploys are held to the project's list: takedown and run controls are not.
+  // Deploys, runs and run controls are held to the project's list; takedown is not.
   if (!found) {
     return { error: 'Connection not found', status: 404 }
   }

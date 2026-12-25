@@ -46,8 +46,8 @@ export function TriggerDialog({
   const [triggering, setTriggering] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // A trigger may only name an account the workflow went out with (the API holds
-  // it to that), whether or not the project still has it: its latest first.
+  // A trigger may only name an account the workflow went out with and its project
+  // still uses (the API holds it to that): its latest first.
   const targets = useQuery(queries.itemPage.runTargets(selectedWorkflowId))
   const connections = targets.data
   const connectionId = picked ?? connections?.[0]?.accountId ?? ''
@@ -179,7 +179,7 @@ export function TriggerDialog({
           </FormField>
         ) : (
           <p className="text-sm text-muted-foreground">
-            This workflow isn’t deployed yet. Deploy it first.
+            This workflow isn’t live on any of this project’s accounts. Deploy it first.
           </p>
         )}
 

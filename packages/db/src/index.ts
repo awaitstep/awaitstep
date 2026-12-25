@@ -397,6 +397,7 @@ export type {
 } from './key-list-types.js'
 export type {
   AccountOptionRow,
+  AccountRemovalRow,
   AccountPageReads,
   DefaultAccountOptionRow,
   ProjectAccountRow,

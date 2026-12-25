@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
 import {
   createTestApp,
+  dropFromProject,
   mockDb,
   recordedRuns,
   removeStoredVersion,
@@ -161,6 +162,19 @@ describe('POST /workflows/:id/trigger records the deployed version', () => {
     const res = await trigger(app, 'conn-a')
     expect(res.status).toBe(201)
     expect(await res.json()).toMatchObject({ versionId: null, versionNumber: 1 })
+  })
+
+  it('refuses to trigger or run again on an account taken from the project', async () => {
+    await deployed('dep-1', 'v-1', 'conn-a')
+    const first = (await (await trigger(app, 'conn-a')).json()) as { id: string }
+    dropFromProject('conn-a')
+    const again = await post(app, `/runs/${first.id}/run-again`, { connectionId: 'conn-a' })
+    for (const res of [await trigger(app, 'conn-a'), again]) {
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toContain('isn’t one of the project’s any more')
+    }
+    expect(triggeredUnder.names).toHaveLength(1)
+    expect(recordedRuns('wf-1')).toHaveLength(1)
   })
 
   it('refuses an account the workflow isn’t deployed on, and records no run', async () => {

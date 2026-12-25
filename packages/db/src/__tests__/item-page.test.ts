@@ -87,6 +87,7 @@ describe.each([
         deployCount: 2,
         live: { versionId: 'v-enrich-2', version: 2, locked: false },
         deployBlocked: false,
+        dropped: false,
         stamp: expect.any(String),
       })
     })
@@ -111,6 +112,9 @@ describe.each([
       await ir({ inputs: [], schedules: [{ cron: '0 9 * * *' }] })
       // A second account runs v1, which has no Trigger node: that one answers.
       await account('c-two', 'Second')
+      await h.db
+        .insert(h.schema.projectConnections)
+        .values({ projectId: 'p-101', connectionId: 'c-two', createdAt: T0 })
       await deploy({ id: 'd-two', connectionId: 'c-two' })
       expect((await h.adapter.getItemHead('wf-enrich'))?.httpOff).toBe(false)
       // A graph nested deeper than SQLite reads is no Trigger node, and the head still answers.
@@ -132,6 +136,9 @@ describe.each([
       expect((await h.adapter.getItemHead('wf-enrich'))?.noUrl).toBe(true)
       // A second account answers at its workers.dev address: it can be called there.
       await account('c-two', 'Second')
+      await h.db
+        .insert(h.schema.projectConnections)
+        .values({ projectId: 'p-101', connectionId: 'c-two', createdAt: T0 })
       await deploy({ id: 'd-two', connectionId: 'c-two', serviceUrl: 'https://w.acme.workers.dev' })
       expect((await h.adapter.getItemHead('wf-enrich'))?.noUrl).toBe(false)
       // A workflow is started without its URL: it never says so.
@@ -220,6 +227,7 @@ describe.each([
       ],
       ['a lock on what is live', () => lock('v-enrich-2')],
       ['the live version deleted', () => change('deployments', 'd-2', { versionId: null })],
+      ['its account taken from the project', () => h.db.delete(h.schema.projectConnections)],
       ['a takedown', () => change('deployments', 'd-2', { status: 'taken_down' })],
       [
         'a deploy to a second account',
@@ -264,6 +272,7 @@ describe.each([
           },
         ],
         callTarget: null,
+        dropped: false,
         latest: { version: 2, at: T0 },
         took: { p50Ms: null, p95Ms: null },
         libraryUpdates: [],

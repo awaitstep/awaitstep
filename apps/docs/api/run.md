@@ -36,7 +36,7 @@ curl http://localhost:8080/api/run/wf_abc123 \
 }
 ```
 
-`kind` is `workflow` or `script` (a function). `key.readsRuns` says whether the key also holds `runs:read`. `live` is the account the newest live deploy went out on, or `null` when it is not live there. A key that could not run the workflow gets the `401`, `403` or `404` the `POST` gives.
+`kind` is `workflow` or `script` (a function). `key.readsRuns` says whether the key also holds `runs:read`. `live` is the account the newest live deploy on one of the project's accounts went out on, or `null` when there is none. A key that could not run the workflow gets the `401`, `403` or `404` the `POST` gives.
 
 ## Parameters
 
@@ -45,7 +45,7 @@ curl http://localhost:8080/api/run/wf_abc123 \
 | `account`    | query | A connection ID to run on. Without it, the account of the newest live deploy is used          |
 | `instanceId` | body  | Names the run's instance: up to 100 letters, digits, `-` or `_`. Without it, a new id is made |
 
-With `?account=`, the workflow must be live on that account. The body is capped at 100 KB.
+With `?account=`, the workflow must be live on that account, and the account must still be one of the project's. The body is capped at 100 KB.
 
 ## Start a workflow
 
@@ -139,8 +139,8 @@ Errors come as `{ "error": "…" }`.
 | `400`  | The body is over 100 KB, or is not JSON for a workflow with no URL of its own. `Content-Type` is not a media type. A function has no URL to call |
 | `401`  | A session was used, or the key is invalid or expired                                                                                             |
 | `403`  | The key lacks `workflows:run`, or is an organization key                                                                                         |
-| `404`  | The workflow is not found, or is not live on any account, or not live on the account named by `?account=`                                        |
-| `409`  | The `instanceId` is already in use, or a function has HTTP off                                                                                   |
+| `404`  | The workflow is not found, or is not live on any of its project's accounts, or not live on the account named by `?account=`                      |
+| `409`  | The `instanceId` is already in use, a function has HTTP off, or the account was taken from the project                                           |
 | `422`  | The `instanceId` is not valid, or the body breaks the Trigger node's inputs                                                                      |
 | `429`  | The provider is busy, or the rate limit is used up                                                                                               |
 | `502`  | Cloudflare refused to start the run. Nothing is recorded                                                                                         |

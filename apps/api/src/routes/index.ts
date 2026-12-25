@@ -339,7 +339,7 @@ export function createRouter(
     router.get(`/projects/:id/page/${dialog}`, requireProjectCan('manageSettings'))
   }
   router.get(
-    '/projects/:id/page/accounts/:connectionId/workspaces',
+    '/projects/:id/page/accounts/:connectionId/removal',
     requireProjectCan('manageSettings'),
   )
   router.get('/projects/:id/page/add-people', requireProjectCan('manageMembers'))

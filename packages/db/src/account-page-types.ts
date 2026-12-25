@@ -35,6 +35,14 @@ export interface DefaultAccountOptionRow {
   attached: boolean
 }
 
+/** What removing an account from a project changes. */
+export interface AccountRemovalRow {
+  /** The workspaces set to it that the viewer can open, by name. */
+  workspaces: string[]
+  /** The project's workflows live on it: all of them counted, the first few the viewer can open named. */
+  live: { count: number; first: { id: string; name: string; workspaceSlug: string }[] }
+}
+
 /** What a project's Connections page and the account pickers read, one statement each. */
 export interface AccountPageReads {
   /** The default first, then by name; the cursor is `encodeNameCursor`'s. */
@@ -51,10 +59,9 @@ export interface AccountPageReads {
   ): Promise<PaginatedResult<ProjectWorkspaceConnectionRow>>
   listAccountOptions(projectId: string): Promise<AccountOptionRow[]>
   listDefaultAccountOptions(projectId: string): Promise<DefaultAccountOptionRow[]>
-  /** Removing an account: the workspaces set to it that the viewer can open, by name. */
-  listAccountWorkspaces(
+  getAccountRemoval(
     projectId: string,
     connectionId: string,
     viewerId: string,
-  ): Promise<string[]>
+  ): Promise<AccountRemovalRow>
 }

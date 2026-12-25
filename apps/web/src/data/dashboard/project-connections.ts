@@ -104,13 +104,13 @@ export function useAddableAccounts(org: string, project: string, enabled: boolea
   )
 }
 
-/** Removing an account: the workspaces that go back to the default. */
-export function useAccountWorkspaces(org: string, project: string, connectionId: string | null) {
+/** Removing an account: the workspaces that go back to the default, and what is live on it. */
+export function useAccountRemoval(org: string, project: string, connectionId: string | null) {
   return useProjectRead(
     org,
     project,
-    `workspaces-of-${connectionId}`,
-    (id) => dashboardApi.listAccountWorkspaces(id, connectionId!).then((res) => res.data),
+    `removal-of-${connectionId}`,
+    (id) => dashboardApi.getAccountRemoval(id, connectionId!),
     connectionId !== null,
   )
 }

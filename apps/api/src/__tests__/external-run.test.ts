@@ -4,6 +4,7 @@ import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
 import {
   createTestApp,
+  dropFromProject,
   mockDb,
   recordedRuns,
   resetStore,
@@ -824,11 +825,30 @@ describe('POST /api/run/:workflowId', () => {
       expect(recordedRuns('wf-1')).toEqual([])
     })
 
+    it('never runs on an account taken from the project, named or not', async () => {
+      await deployed('wf-1', 'conn-a', '2026-11-01T00:00:00.000Z')
+      await deployed('wf-1', 'conn-b', '2026-11-02T00:00:00.000Z')
+      dropFromProject('conn-b')
+      const named = await run(app, 'wf-1?account=conn-b', { key: PROJECT_KEY, body: '{}' })
+      expect(named.status).toBe(409)
+      expect(((await named.json()) as { error: string }).error).toContain(
+        'isn’t one of the project’s any more',
+      )
+      expect(provider.triggered).toEqual([])
+      expect(recordedRuns('wf-1')).toEqual([])
+      // None named: the newest deploy on an account the project still uses, not the newest of all.
+      expect((await run(app, 'wf-1', { key: PROJECT_KEY, body: '{}' })).status).toBe(201)
+      expect(provider.triggered.map((t) => t.account)).toEqual(['acct-a'])
+      dropFromProject('conn-a')
+      expect((await run(app, 'wf-1', { key: PROJECT_KEY, body: '{}' })).status).toBe(404)
+      expect(provider.triggered).toHaveLength(1)
+    })
+
     it('answers 404 when the workflow isn’t live anywhere', async () => {
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{}' })
       expect(res.status).toBe(404)
       expect(((await res.json()) as { error: string }).error).toBe(
-        'This workflow isn’t live on any account',
+        'This workflow isn’t live on any of its project’s accounts',
       )
     })
   })

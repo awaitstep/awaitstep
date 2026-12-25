@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Info, Pencil, Plus } from 'lucide-react'
 import {
-  useAccountWorkspaces,
+  useAccountRemoval,
   useProjectAccounts,
   useRemoveProjectConnection,
   useRenameProjectConnection,
@@ -35,7 +35,8 @@ import { ChangeWorkspaceDialog } from './change-workspace-dialog'
 import { AccountRow } from './parts/account-row'
 import { ConnectionsEmpty } from './parts/connections-empty'
 import { WorkspaceDeploys } from './workspace-deploys'
-import { accountsCaption, removeText } from './project-connections-copy'
+import { accountsCaption } from './project-connections-copy'
+import { RemoveAccountBody } from './parts/remove-account-body'
 
 type Overlay =
   | { kind: 'remove' | 'token' | 'rename'; connection: ProjectAccount }
@@ -72,7 +73,7 @@ export function ProjectConnectionsPage({
   const startOAuth = useStartCloudflareOAuth()
   const [overlay, setOverlay] = useState<Overlay>(null)
   const removing = overlay?.kind === 'remove' ? overlay.connection.id : null
-  const goingBack = useAccountWorkspaces(slugs.org, slugs.project, removing)
+  const removal = useAccountRemoval(slugs.org, slugs.project, removing)
 
   if (!scope) return null
   const orgName = scope.org.org.name
@@ -256,7 +257,15 @@ export function ProjectConnectionsPage({
         : `Remove ${overlay.connection.name} from ${project.name}?`
   const removeBody =
     overlay?.kind === 'remove' &&
-    (remove.error?.message ?? removeText(overlay.connection, goingBack.data ?? [], project.name))
+    (remove.error?.message ?? (
+      <RemoveAccountBody
+        slugs={slugs}
+        connection={overlay.connection}
+        removal={removal.data}
+        unchecked={removal.isError}
+        projectName={project.name}
+      />
+    ))
 
   return (
     <>
@@ -332,7 +341,7 @@ export function ProjectConnectionsPage({
           confirmLabel={removingOwned ? 'Delete account' : 'Remove'}
           variant="destructive"
           onConfirm={handleRemove}
-          loading={remove.isPending || goingBack.isPending}
+          loading={remove.isPending || removal.isPending}
         />
       )}
     </>

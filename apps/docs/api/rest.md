@@ -338,7 +338,7 @@ Start a workflow, call a function, or send an event to a waiting run. This is th
 - **Call a function.** The answer is the function's own status, `Content-Type` and body, with the run's id in `X-AwaitStep-Run-Id`.
 - **Send an event.** Send `{ "action": "send-event", "instanceId", "type", "payload" }`. Answers `200` `{ "ok": true }`.
 
-It is served at `<your address>/api/run/<workflow-id>`. `?account=<connectionId>` picks the account. Without it, the account of the newest live deploy is used. The full request, every answer and the error statuses are on [Run endpoint](./run). A polling example is in [Triggers](./triggers).
+It is served at `<your address>/api/run/<workflow-id>`. `?account=<connectionId>` picks the account. Without it, the newest live deploy on one of the project's accounts is used. The full request, every answer and the error statuses are on [Run endpoint](./run). A polling example is in [Triggers](./triggers).
 
 ### <span class="api-method get">GET</span> <span class="api-endpoint">/run/:workflowId</span> <span class="api-scope">workflows:run</span>
 
@@ -398,13 +398,13 @@ Live run events as Server-Sent Events: `run` (status changed), `step` (a step mo
 
 Pause a run. `…/resume` resumes a paused run and `…/terminate` stops one. All three answer `{ "ok": true }`.
 
-| Status | When                                                        |
-| ------ | ----------------------------------------------------------- |
-| `404`  | The run is not found                                        |
-| `409`  | The run has already ended, or the provider no longer has it |
-| `400`  | The run has no account                                      |
-| `502`  | The provider refused the call or cannot be reached          |
-| `501`  | The provider has no run control                             |
+| Status | When                                                                                                |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| `404`  | The run is not found                                                                                |
+| `409`  | The run has already ended, the provider no longer has it, or its account was taken from the project |
+| `400`  | The run has no account                                                                              |
+| `502`  | The provider refused the call or cannot be reached                                                  |
+| `501`  | The provider has no run control                                                                     |
 
 ---
 

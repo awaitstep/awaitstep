@@ -218,7 +218,7 @@ describe.each([
     await setWorkspace('ws-ops', 'c-archive')
     await setWorkspace('ws-sales', 'c-archive')
     const named = (viewer: string, id = 'c-archive') =>
-      h.adapter.listAccountWorkspaces('p-101', id, viewer)
+      h.adapter.getAccountRemoval('p-101', id, viewer).then((removal) => removal.workspaces)
     expect(await named('u-ama')).toEqual(['Ops', 'Sales'])
     expect(await named('u-dan')).toEqual(['Sales'])
     expect(await named('u-ama', 'c-prod')).toEqual([])
