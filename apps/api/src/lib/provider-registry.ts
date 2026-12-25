@@ -121,7 +121,7 @@ export function useExtensionProviders(
         name = factory({}).name
       } catch (err) {
         throw new Error(
-          `Provider "${id}" (extension "${extension.id}") could not be built: ${err instanceof Error ? err.message : String(err)}`,
+          `Provider "${id}" (extension "${extension.id}") couldn’t be built: ${err instanceof Error ? err.message : String(err)}`,
           { cause: err },
         )
       }

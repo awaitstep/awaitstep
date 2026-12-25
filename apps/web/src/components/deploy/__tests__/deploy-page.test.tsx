@@ -350,7 +350,7 @@ describe('DeployPage progress', () => {
     expect(card).toHaveTextContent('Compiled')
     expect(card).toHaveTextContent('Creating the worker')
     expect(card).toHaveTextContent('Not reached')
-    expect(card).toHaveTextContent('You can leave this page — it keeps going.')
+    expect(card).toHaveTextContent('You can leave this page. It keeps going.')
     expect(screen.getByRole('button', { name: 'Change' })).toBeDisabled()
   })
 

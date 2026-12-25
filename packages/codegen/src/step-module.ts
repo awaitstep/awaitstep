@@ -383,7 +383,7 @@ export function nestedStepProblem(node: Pick<WorkflowNode, 'type' | 'data'>): st
     STEP_PARAMETER_RE.test(masked) ||
     imports.some((line) => identifierWords(maskNonCode(line)).has('step'))
   if (own) return null
-  return `\`step.${call[1]}\` cannot be called from a step’s code: a step does not start another step. Move it into its own node.`
+  return `\`step.${call[1]}\` can’t be called from a step’s code: a step does not start another step. Move it into its own node.`
 }
 
 /** `stepModuleProblem` and `nestedStepProblem` over a graph, as validation errors with the node's id. */

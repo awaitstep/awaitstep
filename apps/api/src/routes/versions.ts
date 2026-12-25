@@ -526,11 +526,11 @@ versions.delete('/:workflowId/versions/:versionId', async (c) => {
     if (!version) return c.json({ error: 'Not found' }, 404)
     if (version.locked) {
       return c.json(
-        { error: 'Version is locked — unlock it in the dashboard before deleting' },
+        { error: 'This version is locked. Unlock it in the dashboard before you delete it.' },
         400,
       )
     }
-    if (version.isCurrent) return c.json({ error: 'Cannot delete the active version' }, 400)
+    if (version.isCurrent) return c.json({ error: 'You can’t delete the current version.' }, 400)
     if (version.newerVersions < KEPT_VERSIONS) {
       return c.json(
         {
@@ -539,7 +539,8 @@ versions.delete('/:workflowId/versions/:versionId', async (c) => {
         400,
       )
     }
-    if (version.isLive) return c.json({ error: 'Cannot delete a deployed version' }, 400)
+    if (version.isLive)
+      return c.json({ error: 'You can’t delete a version that is live or being deployed.' }, 400)
     // Whatever held it let go between the two statements.
     return c.json({ error: CHANGED_WHILE_DELETING }, 409)
   }

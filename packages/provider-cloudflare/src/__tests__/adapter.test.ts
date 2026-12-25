@@ -630,7 +630,7 @@ describe('CloudflareWorkflowsAdapter', () => {
       })
       expect(result.success).toBe(false)
       expect(result.error).toContain('KV_CACHE')
-      expect(result.error).toContain('not mapped')
+      expect(result.error).toContain('isn’t mapped')
     })
 
     it.each([
@@ -1209,7 +1209,7 @@ describe('generated Env bindings', () => {
       'a variable of the same name',
       ['DB'],
       [
-        "Binding 'DB' has the same name as a variable or secret — rename one, both are read as env.DB",
+        "Binding 'DB' has the same name as a variable or secret: rename one, both are read as env.DB",
       ],
     ],
     ['a <NAME>_BINDING_ID variable, never uploaded', ['DB_BINDING_ID'], []],

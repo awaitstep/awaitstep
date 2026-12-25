@@ -12,6 +12,7 @@ import {
   isSession,
 } from './auth.js'
 import { applyGrantRows } from './access.js'
+import { ORG_KEY_ON_PROJECT, PROJECT_KEY_ON_ORG } from './key-permissions.js'
 
 // Scope is read off the query string, by id (`organizationId`, `projectId`,
 // `workspaceId`) or by the slugs the dashboard's URLs carry (`org`,
@@ -23,8 +24,6 @@ import { applyGrantRows } from './access.js'
 // project pin — and a workspace key's workspace pin — is checked against
 // what was found, and a workspace key naming another workspace is told
 // "not found", as for a workspace its creator cannot open.
-
-const ORG_KEY_ON_PROJECT = 'An organization-level API key cannot access project resources'
 
 /** `?workspaceId=` or `?workspace=<slug>`, when the request names one. */
 export function workspaceParam(c: Context<AppEnv>): WorkspaceInProjectRef | undefined {
@@ -199,7 +198,7 @@ export const requireProjectParam = createMiddleware<AppEnv>(async (c, next) => {
   // workspace-scoped key's business, its own projects included, and said so
   // rather than hidden. Organization keys reach their org's projects here.
   if (apiKeyLevel(c) === 'project' || apiKeyLevel(c) === 'workspace') {
-    return c.json({ error: 'A project-scoped API key cannot manage organization resources' }, 403)
+    return c.json({ error: PROJECT_KEY_ON_ORG }, 403)
   }
 
   const found = await c.get('db').getProjectIfMember(c.get('userId'), { id })

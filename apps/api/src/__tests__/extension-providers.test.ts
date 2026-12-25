@@ -102,7 +102,7 @@ describe('providers from extensions', () => {
       },
     }
     expect(() => createTestApp({ extensions: [throws] })).toThrow(
-      'Provider "test-provider" (extension "broken") could not be built: no deployer',
+      'Provider "test-provider" (extension "broken") couldn’t be built: no deployer',
     )
   })
 

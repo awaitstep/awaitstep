@@ -615,7 +615,7 @@ export async function prepareWorkflow(
     for (const { requirement, reason } of unsupported) {
       diagnostics.push({
         source: 'provider',
-        message: `${requirement.label} cannot run on ${adapter.name}: ${reason}`,
+        message: `${requirement.label} can’t run on ${adapter.name}: ${reason}`,
         ...(requirement.nodeId && { nodeId: requirement.nodeId }),
       })
     }
@@ -858,7 +858,7 @@ export async function prepareWorkflow(
         message:
           escape.specifier === TOO_COMPLEX
             ? TOO_COMPLEX
-            : `${escapeMessage(escape, 'the project')} — imports must stay inside it`,
+            : `${escapeMessage(escape, 'the project')}: imports must stay inside it`,
         path: escape.path,
       })
     }
@@ -873,7 +873,7 @@ export async function prepareWorkflow(
     )) {
       diagnostics.push({
         source: 'import',
-        message: `Cannot resolve "${unresolved.specifier}" — no project file matches it`,
+        message: `Can’t resolve "${unresolved.specifier}": no project file matches it`,
         path: unresolved.path,
       })
     }

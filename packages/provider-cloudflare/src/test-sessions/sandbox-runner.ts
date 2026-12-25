@@ -360,7 +360,7 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
       })
     } catch (err) {
       // The platform's own wording stays out of what the client is told.
-      throw new Error('Could not start the schedules', { cause: err })
+      throw new Error('Couldn’t start the schedules', { cause: err })
     }
   }
 
@@ -371,7 +371,7 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
       await sandbox.writeFile(`${WORKSPACE}/${SCHEDULE_CURRENT_PATH}`, '')
       await this.endScheduleLoops(sandbox)
     } catch (err) {
-      throw new Error('Could not stop the schedules', { cause: err })
+      throw new Error('Couldn’t stop the schedules', { cause: err })
     }
   }
 

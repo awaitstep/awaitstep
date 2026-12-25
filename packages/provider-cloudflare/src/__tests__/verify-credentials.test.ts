@@ -49,10 +49,10 @@ describe('the check a deploy makes of its connection’s token', () => {
   })
 
   it.each([
-    ['a token both endpoints refuse', { [USER]: REFUSED, [ACCOUNT]: REFUSED }, 'API token is invalid or expired'], // prettier-ignore
-    ['a token that is no longer active', { [USER]: json(200, { result: { status: 'expired' } }) }, 'API token is invalid or expired'], // prettier-ignore
-    ['Cloudflare not answering', { [USER]: new Error('network') }, 'Failed to verify API token with Cloudflare'], // prettier-ignore
-    ['Cloudflare failing', { [USER]: json(503, {}) }, 'Failed to verify API token with Cloudflare'], // prettier-ignore
+    ['a token both endpoints refuse', { [USER]: REFUSED, [ACCOUNT]: REFUSED }, 'This API token is wrong or has expired.'], // prettier-ignore
+    ['a token that is no longer active', { [USER]: json(200, { result: { status: 'expired' } }) }, 'This API token is wrong or has expired.'], // prettier-ignore
+    ['Cloudflare not answering', { [USER]: new Error('network') }, 'Couldn’t check the API token with Cloudflare.'], // prettier-ignore
+    ['Cloudflare failing', { [USER]: json(503, {}) }, 'Couldn’t check the API token with Cloudflare.'], // prettier-ignore
   ])('stops the deploy on %s, saying which it was', async (_name, answers, error) => {
     stubCloudflare(answers as Record<string, Response | Error>)
     await expect(verify()).resolves.toEqual({ valid: false, error })
@@ -60,7 +60,7 @@ describe('the check a deploy makes of its connection’s token', () => {
 
   it.each([
     ['still reaches its account', json(200, { result: { id: ACC } }), { valid: true }],
-    ['was revoked', json(401, {}), { valid: false, error: 'The OAuth connection is no longer authorized' }], // prettier-ignore
+    ['was revoked', json(401, {}), { valid: false, error: 'Cloudflare no longer accepts this sign-in. Reconnect the account.' }], // prettier-ignore
   ])('reads an OAuth connection that %s off its account', async (_name, answer, expected) => {
     const paths = stubCloudflare({ [`/accounts/${ACC}`]: answer })
     await expect(verify({ authKind: 'oauth' })).resolves.toEqual(expected)

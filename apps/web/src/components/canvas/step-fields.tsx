@@ -169,7 +169,7 @@ function ScopeHint({ scope, inline }: { scope: StepScope; inline: boolean }) {
       <p className="text-xs text-muted-foreground">
         {scope.status === 'cycle'
           ? 'The graph has a cycle, so nothing can be listed as in scope.'
-          : 'What is in scope could not be read.'}
+          : 'What is in scope couldn’t be read.'}
       </p>
     )
   }

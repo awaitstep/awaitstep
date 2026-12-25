@@ -322,7 +322,13 @@ apiKeys.post('/', zValidator('json', createApiKeySchema), async (c) => {
 
   const apiKey = await db.createApiKey(data)
   if (!apiKey) {
-    return c.json({ error: 'A scope is not in this organization, or you cannot open it' }, 403)
+    return c.json(
+      {
+        error:
+          'One of those projects or workspaces isn’t in this organization, or you can’t open it.',
+      },
+      403,
+    )
   }
   await recordAudit(c, {
     event: 'api_key.create',
@@ -428,7 +434,13 @@ apiKeys.post(
     if ('refusal' in minting) return minting.refusal
     const apiKey = await c.get('db').createApiKey(minting.data)
     if (!apiKey) {
-      return c.json({ error: 'A scope is not in this organization, or you cannot open it' }, 403)
+      return c.json(
+        {
+          error:
+            'One of those projects or workspaces isn’t in this organization, or you can’t open it.',
+        },
+        403,
+      )
     }
     // Approving again replaces what the app had from this person, wherever it was.
     const replaced = await c

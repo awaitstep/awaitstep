@@ -153,7 +153,7 @@ describe('testSessionStartRefusal', () => {
       limits,
     )
     expect(refusal.limit).toBe('concurrency')
-    expect(refusal.error).toContain('stop it')
+    expect(refusal.error).toContain('Stop it')
   })
 
   it('answers a conflict for the caller’s own state and a rate limit for the shared caps', () => {
@@ -203,6 +203,6 @@ describe('testSessionStartRefusal', () => {
       limits,
     )
     expect(refusal.limit).toBe('race')
-    expect(refusal.error).toContain('try again')
+    expect(refusal.error).toContain('Try again')
   })
 })

@@ -356,7 +356,7 @@ describe('a step is handed no `step`', () => {
           {
             path: 'nodes.s1.data.code',
             nodeId: 's1',
-            message: `\`step.${method}\` cannot be called from a step’s code: a step does not start another step. Move it into its own node.`,
+            message: `\`step.${method}\` can’t be called from a step’s code: a step does not start another step. Move it into its own node.`,
           },
         ])
       }

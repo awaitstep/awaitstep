@@ -64,7 +64,7 @@ describe('source read with a Cloudflare primitive import', () => {
       diagnostics: { message: string }[]
     }
     const messages = body.diagnostics.map((d) => d.message)
-    expect(messages.filter((m) => m.includes('Cannot resolve'))).toEqual([])
+    expect(messages.filter((m) => m.includes('Can’t resolve'))).toEqual([])
     expect(body.files.map((f) => f.path)).toContain('awaitstep/cloudflare.ts')
     expect(body.files.find((f) => f.path === 'awaitstep/env.ts')?.source).toContain(
       'DB: D1Database;',

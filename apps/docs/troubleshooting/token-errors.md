@@ -6,7 +6,7 @@ title: Token Errors
 
 ## `Cloudflare doesn’t accept this token, or it has expired`
 
-A deploy reports the same problem as `API token is invalid or expired`.
+A deploy reports the same problem as `This API token is wrong or has expired.`
 
 **Cause:** Cloudflare refused the token when AwaitStep checked it. It is mistyped, was revoked, was never valid, or it expired.
 
@@ -90,6 +90,6 @@ AwaitStep API keys (`ask_...`) are separate from Cloudflare API tokens. If you r
 | `403` `This endpoint requires session authentication`      | The route takes a signed-in session, not a key. Starting a run from the dashboard (`POST /workflows/:id/trigger`) is one | Call it from the browser, or use `POST /run/:workflowId` with a key   |
 | `401` on `POST /run/:workflowId` with a browser session    | That route takes an API key only                                                                                         | Send an `Authorization: Bearer ask_...` header                        |
 
-A key can also be refused for its level, for example an organization key on a workflow: `An organization-level API key cannot access project resources`, or a project key on organization resources: `A project-scoped API key cannot manage organization resources`.
+A key can also be refused for its level, for example an organization key on a workflow: `An organization-level API key can’t access project resources`, or a project key on organization resources: `A project-scoped API key can’t manage organization resources`.
 
 To manage API keys, open **API keys** in the organization sidebar (this needs a browser login; a key cannot manage keys). See [API keys](../api/keys.md).

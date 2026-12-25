@@ -206,14 +206,14 @@ runs:
 
 ```
 Invalid handler path "handlers/fetch.mjs": would be a second fetch handler
-beside "handlers/fetch.ts" — one file per entry
+beside "handlers/fetch.ts". Use one file per entry
 ```
 
 A name that only looks like an entry is refused too, because it would never
 run:
 
 ```
-Invalid handler path "handlers/Fetch.ts": would never run — did you mean handlers/fetch.ts?
+Invalid handler path "handlers/Fetch.ts": would never run. Did you mean handlers/fetch.ts?
 ```
 
 If the real `handlers/fetch.ts` is already there, that same write is refused
@@ -249,7 +249,7 @@ curl -s -X POST "$API/workflows/$WF/source/check?projectId=$P" -H "Authorization
     {
       "source": "import",
       "path": "handlers/fetch.ts",
-      "message": "Cannot resolve \"#app/lib/retyr\" — no project file matches it"
+      "message": "Can’t resolve \"#app/lib/retyr\": no project file matches it"
     }
   ]
 }

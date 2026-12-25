@@ -204,7 +204,7 @@ describe('workflow routes', () => {
           body: JSON.stringify({ name: 'Renamed', kind }),
         })
         expect(res.status).toBe(422)
-        expect(JSON.stringify(await res.json())).toContain('cannot change')
+        expect(JSON.stringify(await res.json())).toContain('can’t become a function')
         const stored = await mockDb.getWorkflowById('wf-1')
         expect(stored).toMatchObject({ kind: 'script', name: 'Fixed' })
       },

@@ -834,7 +834,7 @@ describe('connections on the API', () => {
       })
       expect(prepared).toEqual({
         error:
-          'The version deployed on this account is locked — unlock it in the dashboard before deploying',
+          'The version deployed on this account is locked. Unlock it in the dashboard before you deploy.',
         status: 400,
       })
     })

@@ -159,7 +159,7 @@ workflowTestSessions.post(
       return c.json(
         {
           error:
-            'An API key cannot stop other test sessions; stop one with DELETE /test-sessions/:id',
+            'An API key can’t stop other test sessions; stop one with DELETE /test-sessions/:id',
         },
         403,
       )
@@ -229,7 +229,7 @@ async function runnerFailure(
     }
     return c.json({ error: err.message }, err.status as 429)
   }
-  const message = err instanceof Error ? err.message : 'Could not reach the test session'
+  const message = err instanceof Error ? err.message : 'Couldn’t reach the test session'
   return c.json({ error: message }, 502)
 }
 

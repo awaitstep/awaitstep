@@ -416,7 +416,7 @@ export async function startTestSession(
     // answer is what ended it, not what the runner met.
     const ended = await endedWhileStarting(db, id, userId, projectId, limits)
     const message =
-      ended?.error ?? (err instanceof Error ? err.message : 'Could not start the test session')
+      ended?.error ?? (err instanceof Error ? err.message : 'Couldn’t start the test session')
     if (!ended && hadNoRoom(err)) {
       // Nothing started, so nothing is recorded: a failed session would count
       // toward the project's quota for a start that was never the caller's fault.

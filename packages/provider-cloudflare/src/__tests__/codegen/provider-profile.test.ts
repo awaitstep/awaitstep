@@ -142,7 +142,7 @@ describe('extractCloudflareSource', () => {
     `
     const result = extractCloudflareSource(source)
     expect(result.profile).toBeNull()
-    expect(result.diagnostics[0]!.message).toContain('cannot carry an id')
+    expect(result.diagnostics[0]!.message).toContain('can’t have an id')
   })
 
   it('rejects spreads in a profile', () => {

@@ -1093,7 +1093,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1', { key: ORG_KEY, body: '{}' })
       expect(res.status).toBe(403)
       expect(((await res.json()) as { error: string }).error).toBe(
-        'An organization-level API key cannot access project resources',
+        'An organization-level API key can’t access project resources',
       )
     })
 
