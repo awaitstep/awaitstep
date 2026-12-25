@@ -20,7 +20,7 @@ Writing durable workflow code by hand is tedious: retries, waits, branching and 
 
 ## What AwaitStep is NOT
 
-- **Not no-code.** You still write expressions and step code in TypeScript. AwaitStep generates the structural plumbing.
+- **Not no-code.** You write expressions, and TypeScript when a step needs your own logic. AwaitStep generates the structural plumbing.
 - **Not a proprietary engine.** Your workflows compile to TypeScript you can read in full in Code and through the API.
 - **Not the runtime.** Your provider runs the workflow. AwaitStep builds and deploys it, starts runs, and records them.
 
@@ -36,7 +36,7 @@ Writing durable workflow code by hand is tedious: retries, waits, branching and 
 AwaitStep produces two artifact kinds:
 
 - **Workflows**: durable, multi-step, instance-based. Compile to a provider-neutral `defineWorkflow` module. Support `sleep`, `sleep_until`, `wait_for_event`, runs/pause/resume/terminate, and the full [run lifecycle](/concepts/run-lifecycle).
-- **Functions** (`kind: "script"`): stateless, request-scoped. Compile to a portable `runGraph` module plus a provider fetch handler. Each HTTP request is a fresh invocation, with no instance lifecycle and no Runs tab. Designed for webhooks, HTTP proxies and transform-and-forward request handlers.
+- **Functions** (`kind: "script"`): stateless, request-scoped. Compile to a portable `runGraph` module plus a provider fetch handler. Each HTTP request is a fresh invocation, with no instance lifecycle. Each call is one run in the Runs tab, without steps. Designed for webhooks, HTTP proxies and transform-and-forward request handlers.
 
 The discriminator is the `kind` field on the IR. See [Workflow IR](/concepts/workflow-ir#scripts-vs-workflows) for the type-level split and constraints.
 

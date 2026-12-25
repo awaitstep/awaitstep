@@ -41,7 +41,7 @@ The same **Routing** group has a **Custom domains** field. Enter a hostname such
 
 ## What a route or domain exposes
 
-A request to a route, a custom domain or `workers.dev` is public. It reaches the workflow's `handlers/fetch.ts`, and calls made there are not recorded as runs in AwaitStep. See [Triggering Workflows](./triggering.md#http-trigger-worker-url) and [Trigger node and handlers](./handlers.md).
+A request to a route, a custom domain or `workers.dev` is public. It reaches the workflow's `handlers/fetch.ts`. The runs it starts appear in the Runs tab, marked **Outside AwaitStep**. See [Triggering Workflows](./triggering.md#http-trigger-worker-url) and [Trigger node and handlers](./handlers.md).
 
 ## DNS setup
 

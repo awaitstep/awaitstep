@@ -275,7 +275,7 @@ export const FAQ: readonly FaqEntry[] = [
   {
     id: 'write-code',
     q: 'Do I have to write code?',
-    a: 'No. Build on the canvas, and open the code only when a step needs it.',
+    a: 'Not for everything. Built-in nodes and integrations need only their fields. Write code when a step needs your own logic.',
   },
   {
     id: 'open-source',

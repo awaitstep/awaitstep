@@ -362,11 +362,11 @@ Create a new workflow or script.
 parameter, else the project's oldest workspace. One that is not the
 project's answers `404`.
 
-| Field         | Required | Description                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`        | yes      | Display name                                                                                                                                                                                                                                                                                                                                                                                 |
-| `description` | no       | Optional description                                                                                                                                                                                                                                                                                                                                                                         |
-| `kind`        | no       | `"workflow"` (default) or `"script"` (a Function). A Function runs its whole graph in one invocation, with no durable runtime or instance lifecycle; calls through `POST /run/:id` are recorded as runs. Set at create (or import) only: `PATCH` refuses it, and a version whose document is of the other kind is refused. See [Scripts](#scripts) for constraints and invocation semantics. |
+| Field         | Required | Description                                                                                                                                                                                                                                                                                                                                                              |
+| ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`        | yes      | Display name                                                                                                                                                                                                                                                                                                                                                             |
+| `description` | no       | Optional description                                                                                                                                                                                                                                                                                                                                                     |
+| `kind`        | no       | `"workflow"` (default) or `"script"` (a Function). A Function runs its whole graph in one invocation, with no durable runtime or instance lifecycle; each call is recorded as a run. Set at create (or import) only: `PATCH` refuses it, and a version whose document is of the other kind is refused. See [Scripts](#scripts) for constraints and invocation semantics. |
 
 ### `PATCH /workflows/:id`
 
@@ -486,10 +486,10 @@ Scripts run inside an `async fetch(request, env)` handler with no durable runtim
 
 | Constraint                 | Detail                                                                                                                                                                                                          |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One invocation per run     | A script runs on an HTTP request (its Worker URL, or `POST /run/:id`) or a Trigger node's schedule. Only calls through AwaitStep (`POST /run/:id`, the dashboard) are recorded as runs.                         |
+| One invocation per run     | A script runs on an HTTP request (its Worker URL, or `POST /run/:id`) or a Trigger node's schedule. Each one is recorded as a run.                                                                              |
 | No durable-runtime nodes   | `sleep`, `sleep_until`, and `wait_for_event` are rejected at validation time. They require a durable instance the script doesn't have. Use a workflow if you need any of these.                                 |
 | No `WORKFLOW` self-binding | The generated Worker has no Workflow binding to itself (it isn't a Workflow). Sub-workflow bindings (calls into other deployed workflows) and resource bindings (KV/D1/R2/etc.) are still detected and emitted. |
-| No instance lifecycle      | No pause/resume/terminate. `POST /workflows/:id/trigger` returns 400 for scripts. Each HTTP request is a fresh invocation; calls through `POST /run/:id` are recorded as runs.                                  |
+| No instance lifecycle      | No pause/resume/terminate. `POST /workflows/:id/trigger` returns 400 for scripts. Each HTTP request is a fresh invocation, recorded as a run.                                                                   |
 
 ### Steps in a function
 
@@ -611,8 +611,8 @@ The legacy form — a display name starting with `EXPORT_` — still returns the
 ### Invocation
 
 Once deployed, call it through the API with a key —
-[`POST /run/:workflowId`](#post-runworkflowid), recorded as a run — or invoke
-the Worker directly via HTTP, which isn't recorded:
+[`POST /run/:workflowId`](#post-runworkflowid), or invoke the Worker directly
+via HTTP. Both are [recorded as runs](#post-workflowsworkflowidcall):
 
 ```
 POST https://<your-worker-url>
@@ -2844,7 +2844,8 @@ told. No answer within 30 s, or none at all, is `504`:
 ```
 
 The worker's own URL is not part of any API answer. A route or custom domain
-set on a deployment is public, and calls made there directly are not recorded.
+set on a deployment is public. A function reports calls made there to AwaitStep,
+which records them as runs with `trigger` `direct`.
 
 ### `POST /workflows/:workflowId/trigger`
 

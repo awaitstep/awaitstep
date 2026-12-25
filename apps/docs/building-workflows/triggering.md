@@ -127,7 +127,7 @@ curl "https://<your-worker-url>?instanceId=abc-123-def"
 ```
 
 :::warning
-Anyone who can reach the worker's URL can start instances and read their status. Calls made there are not recorded as runs in AwaitStep.
+Anyone who can reach the worker's URL can start instances and read their status. The runs they start appear in the Runs tab, marked **Outside AwaitStep**. See [Runs started outside AwaitStep](../monitoring/runs.md#runs-started-outside-awaitstep).
 :::
 
 :::tip

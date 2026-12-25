@@ -138,7 +138,7 @@ These endpoints need the `/api` prefix and the workflow in the path. A run that 
 
 `POST /run/:workflowId` sends the body on to the function's deploy. The answer is the function's own status, `Content-Type` and body, with the call's id in `X-AwaitStep-Run-Id`. The headers, the 30 second limit and the errors are on [Call a function](./run#call-a-function).
 
-A function keeps `workers.dev` on by default, so you can also send a request to its own URL. These calls are not recorded.
+A function keeps `workers.dev` on by default, so you can also send a request to its own URL. The function reports these calls to AwaitStep, so they appear in its Runs tab too. This needs AwaitStep to have a [public `https` address](/installation/environment-variables).
 
 ```bash
 curl -X POST https://<function-url> \

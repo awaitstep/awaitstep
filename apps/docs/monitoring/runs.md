@@ -111,6 +111,8 @@ Runs that completed have no **Run again**. Start them with **Run**.
 
 A workflow's own handler can start runs without AwaitStep, for example from a request to the worker's own URL. The deployed worker reports each run and its steps to AwaitStep as it goes, so these runs appear in the Runs tab like the others. They show **Outside AwaitStep** under **Triggered by**.
 
+The worker can only report to a public `https` address. See `RUN_REPORT_URL` in [Environment variables](../installation/environment-variables.md).
+
 A run whose worker stops reporting shows **Stopped reporting**. See [Stuck runs](../troubleshooting/stuck-runs.md).
 
 ## Function calls

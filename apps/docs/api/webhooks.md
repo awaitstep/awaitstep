@@ -40,7 +40,7 @@ A function is different: it keeps `workers.dev` on by default, so it has a URL a
 
 With the default `handlers/fetch.ts`, a request on the Trigger node's method (`POST` unless you changed it) is checked against the node's inputs, starts a new workflow instance with that data as params, and is answered with what `startWorkflow` returns for the new instance. A request that breaks the inputs is `422`. See [Trigger node and handlers](/building-workflows/handlers). A GET request with `?instanceId=` reports that instance's status.
 
-Runs started this way are not recorded in AwaitStep's Runs. Runs started through `POST /api/run/:workflowId` are, because AwaitStep names the run's instance in a header, and the first instance the handler creates takes it. See [Triggering Workflows](/building-workflows/triggering).
+Runs started this way appear in the Runs tab, marked **Outside AwaitStep**. See [Runs started outside AwaitStep](/monitoring/runs#runs-started-outside-awaitstep).
 
 :::warning The URL is public
 Anyone who can reach a route, a custom domain or `workers.dev` can call the handler. Check what you need to (a signature, a shared secret) in `handlers/fetch.ts` before you start a run.
