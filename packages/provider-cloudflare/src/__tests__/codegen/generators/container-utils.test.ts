@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { prepareContainerContext, indentCode, getForkTargets } from '@awaitstep/codegen'
+import { prepareContainerContext, getForkTargets } from '@awaitstep/codegen'
 
 const V = '1.0.0'
 const P = 'cloudflare'
@@ -30,20 +30,6 @@ describe('prepareContainerContext', () => {
     expect(ctx.inDegree.get('b')).toBe(1)
     expect(ctx.nodeMap.get('a')?.id).toBe('a')
     expect(ctx.edgeLabels.get('a')?.get('b')).toBe('body')
-  })
-})
-
-describe('indentCode', () => {
-  it('indents non-empty lines', () => {
-    expect(indentCode('a\nb\nc', 2)).toBe('  a\n  b\n  c')
-  })
-
-  it('preserves empty lines', () => {
-    expect(indentCode('a\n\nb', 4)).toBe('    a\n\n    b')
-  })
-
-  it('handles single line', () => {
-    expect(indentCode('hello', 3)).toBe('   hello')
   })
 })
 

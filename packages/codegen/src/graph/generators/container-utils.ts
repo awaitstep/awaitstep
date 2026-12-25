@@ -10,6 +10,9 @@ import {
   childContext,
   computeVarNames,
   getEdgeLabels,
+  holdText,
+  indentHeld,
+  releaseText,
   stepLabel,
   upstreamScopeIn,
   type GenerateMode,
@@ -19,6 +22,7 @@ import { collectChain, computeInDegree } from './branch.js'
 import { boundVarNames } from '../export-plan.js'
 import { declaresBinding } from '../../code-text.js'
 import { exitStatement } from './break.js'
+import { plainContainer } from '../held-code.js'
 
 export interface ContainerContext {
   adj: Map<string, string[]>
@@ -163,15 +167,8 @@ export function armContext(
   }
 }
 
-export function indentCode(code: string, spaces: number): string {
-  const pad = ' '.repeat(spaces)
-  return code
-    .split('\n')
-    .map((line) => (line.trim() ? `${pad}${line}` : line))
-    .join('\n')
-}
-
-export function inlineChain(
+/** The code of a chain of nodes, moved in by `spaces`. Takes and returns held code (`holdText`). */
+export function heldChain(
   startId: string,
   containers: ContainerContext,
   generateNode: (node: WorkflowNode, ir: WorkflowIR, ctx?: GenerationContext) => string,
@@ -188,7 +185,20 @@ export function inlineChain(
     containers.edgeLabels,
     containers.afterOf,
   )
-  return chain.map((n) => indentCode(generateNode(n, ir, override), spaces)).join('\n')
+  return chain.map((n) => indentHeld(generateNode(n, ir, override), spaces)).join('\n')
+}
+
+/** {@link heldChain} for a caller whose code is plain. */
+export function inlineChain(...args: Parameters<typeof heldChain>): string {
+  const [startId, containers, generateNode, ...rest] = args
+  return releaseText(
+    heldChain(
+      startId,
+      containers,
+      (node, ir, ctx) => holdText(generateNode(node, ir, ctx)),
+      ...rest,
+    ),
+  )
 }
 
 /**
@@ -221,8 +231,9 @@ export const STEP_CALL_RE =
  * runs inside another (Cloudflare's rule); the run reports the parallel as
  * one block. Arms of inline code only are plain code too, so a resumed run
  * runs them again rather than losing what they set outside the parallel.
+ * Takes and returns held code (`holdText`).
  */
-export function generatePromiseContainer(
+export function generateHeldPromiseContainer(
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
@@ -275,7 +286,7 @@ export function generatePromiseContainer(
     const lastNode = chain[chain.length - 1]!
     const lastVar = ctx.varName(lastNode.id)
     const tail = declaresBinding(code, lastVar) ? `\n      return ${lastVar};` : ''
-    return { code, fn: `    async () => {\n${indentCode(code, 6)}${tail}\n    }` }
+    return { code, fn: `    async () => {\n${indentHeld(code, 6)}${tail}\n    }` }
   })
 
   const arms = branches.map((branch) => branch.fn).join(',\n')
@@ -303,3 +314,5 @@ ${arms}
   ].map(fn => fn()));
 });${after}`
 }
+
+export const generatePromiseContainer = plainContainer(generateHeldPromiseContainer)

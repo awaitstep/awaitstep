@@ -1,5 +1,5 @@
 import { maskNonCode } from './code-mask.js'
-import { identifierAt, isWordChar, matchingBracket, skipWhitespace } from './code-scan.js'
+import { identifierAt, isWordChar, matchingBracket, regexEnd, skipWhitespace } from './code-scan.js'
 import { extractImports } from './extract-imports.js'
 import { JS_RESERVED_WORDS, isIdentifierName } from './identifiers.js'
 import type { WorkflowNode } from './types.js'
@@ -37,22 +37,10 @@ export function maskRegexLiterals(masked: string): string {
       REGEX_PRECEDERS.has(prev) ||
       REGEX_KEYWORD_RE.test(masked.slice(Math.max(0, before - 9), before + 1))
     if (!startsValue) continue
-    let end = i + 1
-    let inClass = false
-    for (; end < masked.length && masked[end] !== '\n'; end++) {
-      const char = masked[end]
-      if (char === '\\') end += 1
-      else if (char === '[') inClass = true
-      else if (char === ']') inClass = false
-      else if (char === '/' && !inClass) break
-    }
+    const { end, closed } = regexEnd(masked, i)
     // Not closed on its line: a division after all. Every later `/` on the
     // line would scan the same stretch again, so the line is done.
-    if (end >= masked.length || masked[end] !== '/') {
-      i = end
-      continue
-    }
-    for (let k = i; k <= end; k++) out[k] = ' '
+    if (closed) for (let k = i; k <= end; k++) out[k] = ' '
     i = end
   }
   return out.join('')

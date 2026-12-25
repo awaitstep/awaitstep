@@ -6,7 +6,7 @@ import { generationLimitProblems } from './generation-limits.js'
 import { inlineStepNames } from './inline-declarations.js'
 import { blockBindingsOf } from './block-bindings.js'
 import { isExportedNode } from './sanitize.js'
-import { indent } from './format.js'
+import { dedent, indent } from './format.js'
 import {
   defaultFunctionHeader,
   identifierWords,
@@ -335,15 +335,6 @@ export function stepBodyFromModule(
   if (nested) body = dedent(nested[1]!)
   body = body.replace(INPUTS_MEMBER_RE, (_, key: string) => bindings[key] ?? key)
   return (imports.length > 0 ? imports.join('\n') + '\n\n' : '') + body.trim() + '\n'
-}
-
-function dedent(text: string): string {
-  const lines = text.split('\n')
-  const widths = lines
-    .filter((line) => line.trim() !== '')
-    .map((line) => /^[ \t]*/.exec(line)![0].length)
-  const width = widths.length > 0 ? Math.min(...widths) : 0
-  return lines.map((line) => line.slice(Math.min(width, line.length))).join('\n')
 }
 
 /**

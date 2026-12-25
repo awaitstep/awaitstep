@@ -1,3 +1,4 @@
+import { releasedLength } from './format.js'
 import { buildVarNameMap, sanitizeIdentifier } from './sanitize.js'
 import type { GeneratedFile } from './types.js'
 import { GenerateInputError } from './errors.js'
@@ -152,8 +153,9 @@ export function createGenerationContext(
   const budget = nodes.length + MAX_REPEATED_NODES
   let written = 0
   const countWritten = (code: string): void => {
-    written += code.length
-    if (code.length > MAX_GENERATED_BYTES || written > MAX_WRITTEN_BYTES) {
+    const size = releasedLength(code)
+    written += size
+    if (size > MAX_GENERATED_BYTES || written > MAX_WRITTEN_BYTES) {
       throw new GenerateInputError(GENERATES_TOO_MUCH)
     }
   }

@@ -27,6 +27,8 @@ export interface FunctionBindings {
  * A node whose `const` was not written at the start of a line is left out. A reference is the
  * bare name: not inside a step label, not the `$name` import at a module call.
  *
+ * `body` is held code (`holdText`).
+ *
  * One pass over the body for each kind of work, whatever the node count: the body can be large
  * and nodes many, and nodes × body was work a crafted Function could ask of every Check.
  */
@@ -36,10 +38,10 @@ export function functionBindings(
   varName: (nodeId: string) => string,
   plan: ReadonlyMap<string, ExportPlanEntry>,
 ): FunctionBindings {
-  // The first line-start declaration of each name, with its indentation.
-  const declared = new Map<string, string>()
-  for (const match of body.matchAll(/^([ \t]*)const (\w+)\s*=/gm)) {
-    if (!declared.has(match[2]!)) declared.set(match[2]!, match[1]!)
+  // The first line-start declaration of each name. A line of a person's text is none: it is held.
+  const nested = new Map<string, boolean>()
+  for (const match of body.matchAll(DECLARATION_RE)) {
+    if (!nested.has(match[2]!)) nested.set(match[2]!, match[1]!.length > 0)
   }
   // How often each name is read as itself: a whole word, not after `$` or a quote, not before one.
   const masked = maskStepLabels(body)
@@ -57,12 +59,11 @@ export function functionBindings(
   const unbound = new Set<string>()
   for (const node of nodes) {
     const name = varName(node.id)
-    const indentation = declared.get(name)
-    if (indentation === undefined) continue
+    if (!nested.has(name)) continue
     const planned = plan.get(node.id)
     if (planned) {
       exportKeys.set(name, planned.key)
-      if (indentation.length > 0) hoisted.push(name)
+      if (nested.get(name)) hoisted.push(name)
     } else if (
       (uses.get(name) ?? 0) <= 1 &&
       !RESULT_CONTAINERS.has(node.type) &&
@@ -79,12 +80,14 @@ export function functionBindings(
   // unbound one. Only an `await` right-hand side is cut: what else starts it (an object literal)
   // would not stand as a statement.
   const settled = body.replace(
-    /\bconst (\w+)(\s*)=(\s*)(await\b)?/g,
-    (whole, name: string, _before: string, after: string, wait: string | undefined) => {
-      if (hoistedSet.has(name)) return `${name} =${after}${wait ?? ''}`
-      if (wait && unbound.has(name)) return wait
+    DECLARATION_RE,
+    (whole, indentation: string, name: string, after: string, wait: string | undefined) => {
+      if (hoistedSet.has(name)) return `${indentation}${name} =${after}${wait ?? ''}`
+      if (wait && unbound.has(name)) return `${indentation}${wait}`
       return whole
     },
   )
   return { body: settled, exportKeys, hoisted }
 }
+
+const DECLARATION_RE = /^([ \t]*)const (\w+)\s*=(\s*)(await\b)?/gm

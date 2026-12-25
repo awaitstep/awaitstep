@@ -13,6 +13,7 @@ import type { GenerateMode, TemplateResolver, StepKind } from './internal.js'
 import type { GenerationContext, GeneratorLookup } from './internal.js'
 import { GenerateInputError, blockBindingsOf, childContext, containerArms } from './internal.js'
 import { declaresBinding } from '../code-text.js'
+import { releaseText } from '../format.js'
 import type { FieldExpression } from './generators/custom.js'
 import {
   compileFieldExpressions,
@@ -24,6 +25,7 @@ import {
 import { resolveTemplateFields } from './generators/template-fields.js'
 import { CONTAINER_TYPES } from './generators/branch.js'
 import { builtinGenerators } from './generator-registry.js'
+import { holdNodeText } from './held-code.js'
 import { inlineMark } from './generators/inline.js'
 import { nodeYieldsValue } from './export-plan.js'
 export { extractImports } from '../imports.js'
@@ -82,7 +84,15 @@ export function endsWithReturn(body: string): boolean {
  * node templates are looked up via `templateResolver` and (when
  * `classDefinitions` is provided) hoisted to module top level.
  */
-export function generateNodeCode(
+export function generateNodeCode(...args: Parameters<typeof generateHeldNodeCode>): string {
+  return releaseText(generateHeldNodeCode(...args))
+}
+
+/**
+ * {@link generateNodeCode} as held code (`holdText`), for what still lays it out: each node's text
+ * is found once, here, and a node's children come held already.
+ */
+export function generateHeldNodeCode(
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
@@ -96,26 +106,24 @@ export function generateNodeCode(
   // marks the block and carries the container's bindings (a loop's item,
   // a catch arm's error) that a generator may add through `override`.
   const childCtx = CONTAINER_TYPES.has(node.type) ? childContext(ctx) : ctx
-  const recurse = (n: WorkflowNode, ir2: WorkflowIR, override?: GenerationContext) =>
-    generateNodeCode(
-      n,
-      ir2,
-      override ?? childCtx,
-      templateResolver,
-      classDefinitions,
-      mode,
-      generators,
-    )
+  const recurseWith =
+    (child: typeof generateNodeCode) =>
+    (n: WorkflowNode, ir2: WorkflowIR, override?: GenerationContext): string =>
+      child(n, ir2, override ?? childCtx, templateResolver, classDefinitions, mode, generators)
 
-  const builtin = generators.get(node.type)
-  const code = withRoundValue(
-    builtin
-      ? builtin.generate({ node, ir, ctx, mode, recurse })
-      : templateNodeCode(node, ctx, templateResolver, classDefinitions, mode),
-    node,
-    ir,
-    ctx,
-  )
+  const generator = generators.get(node.type)
+  let generated: string
+  if (generator?.generate.held) {
+    const recurse = recurseWith(generateHeldNodeCode)
+    generated = generator.generate.held({ node, ir, ctx, mode, recurse })
+  } else {
+    const recurse = recurseWith(generateNodeCode)
+    const plain = generator
+      ? generator.generate({ node, ir, ctx, mode, recurse })
+      : templateNodeCode(node, ctx, templateResolver, classDefinitions, mode)
+    generated = holdNodeText(plain, node, ctx)
+  }
+  const code = withRoundValue(generated, node, ir, ctx)
   ctx.countWritten?.(code)
   return code
 }
