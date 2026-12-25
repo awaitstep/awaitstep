@@ -542,6 +542,38 @@ describe('version routes', () => {
         expect(await files()).toEqual({ 'handlers/fetch.ts': triggerFetchScaffold() })
       })
 
+      describe('near the file limit', () => {
+        const addFiles = (count: number) =>
+          mockDb.upsertWorkflowFiles(
+            toWorkflowFileRows(
+              'wf-1',
+              Array.from({ length: count }, (_, i) => ({ path: `lib/f${i}.ts`, source: '//' })),
+            ),
+          )
+
+        it('saves when the entry files it adds and removes leave the count at the limit', async () => {
+          const first = await post({ ...validIR, trigger: scheduled })
+          const { graphHash: base } = (await first.json()) as { graphHash: string }
+          await mockDb.deleteWorkflowFile({ workflowId: 'wf-1', path: 'handlers/fetch.ts' })
+          await addFiles(99)
+          expect((await post({ ...validIR, trigger: http }, base)).ok).toBe(true)
+          const paths = Object.keys(await files())
+          expect(paths).toHaveLength(100)
+          expect(paths).toContain('handlers/fetch.ts')
+        })
+
+        it('refuses to add a file to a project already over it', async () => {
+          await addFiles(101)
+          const res = await post({ ...validIR, trigger: http })
+          expect(res.status).toBe(422)
+          expect(await res.json()).toMatchObject({
+            error: 'Invalid project files',
+            details: [{ message: 'Maximum 100 project files' }],
+          })
+          expect(Object.keys(await files())).toHaveLength(101)
+        })
+      })
+
       describe('asking before the save', () => {
         const preview = (body: unknown) =>
           app.request(url('/api/workflows/wf-1/versions/entry-preview'), {
@@ -787,6 +819,19 @@ describe('version routes', () => {
       const project = await app.request(url('/api/workflows/wf-1/project'))
       const body = (await project.json()) as { files: { path: string }[] }
       expect(body.files.map((f) => f.path)).toEqual([])
+    })
+
+    it('refuses inline trigger code larger than a project file may be, and stores nothing', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: { ...validIR, runtime: { triggerCode: 'x'.repeat(512_001) } } }),
+      })
+      expect(res.status).toBe(422)
+      expect(await res.json()).toMatchObject({
+        details: [{ message: '"handlers.ts" exceeds 512000 bytes' }],
+      })
+      expect(await mockDb.listWorkflowFiles('wf-1')).toEqual([])
     })
 
     it('treats re-posting a body-shaped document stored before steps were modules as unchanged', async () => {

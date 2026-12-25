@@ -28,7 +28,8 @@ import {
   withoutStaleProjectRuntime,
 } from '../lib/runtime-fold.js'
 import { projectWriteRuleErrors } from '../lib/project-write-rules.js'
-import { triggerEntryWrites } from '../lib/trigger-entry-files.js'
+import { newProjectFileProblems } from '../lib/source-check.js'
+import { plannedFiles, triggerEntryWrites } from '../lib/trigger-entry-files.js'
 import { hasDeploySchedules, triggerNoticesFor } from '../lib/trigger-save-preview.js'
 import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
@@ -305,6 +306,18 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   }
   if (pathProblems.length > 0) {
     return c.json({ error: 'Invalid project file path', details: pathProblems }, 422)
+  }
+  // Files a save adds meet the limits a `PUT /files` does: inline code was
+  // checked as a document only, never as the file it becomes.
+  if (newSeeds.length > 0) {
+    const problems = newProjectFileProblems(
+      storedFiles,
+      plannedFiles(storedFiles, entries.swaps, toWorkflowFileRows(workflowId, newSeeds)),
+      newSeeds.map((file) => file.path),
+    )
+    if (problems.length > 0) {
+      return c.json({ error: 'Invalid project files', details: problems }, 422)
+    }
   }
 
   // Persist the schema-parsed value (unknown top-level keys stripped, as the

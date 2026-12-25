@@ -118,7 +118,7 @@ export function toFileSwaps(workflowId: string, swaps: readonly EntrySwap[]): Wo
 }
 
 /** The stored files with the swaps and seeds applied, without writing them. */
-function plannedFiles(
+export function plannedFiles(
   files: readonly WorkflowFile[],
   swaps: readonly EntrySwap[],
   seeds: readonly Omit<WorkflowFile, 'createdAt' | 'updatedAt'>[],
