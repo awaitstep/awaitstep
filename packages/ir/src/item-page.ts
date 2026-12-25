@@ -280,6 +280,22 @@ export interface ItemBindings {
   consumedQueues: string[]
   /** The project uses handler modules, so there is no trigger code to convert. */
   handlerModules: boolean
+  /**
+   * Bindings that test sessions reach through a database set here: the kinds
+   * that take one, and the names that have one, never its address. `elsewhere`
+   * holds the ones only project files or Library code use, which the canvas
+   * can't find by itself. Null where test sessions need none.
+   */
+  testDatabases: {
+    kinds: string[]
+    set: string[]
+    elsewhere: { name: string; kind: string }[]
+  } | null
+}
+
+/** Why the editor's Test button is off for the workflow as saved; null when a session can start. */
+export interface ItemTestStart {
+  blocked: string | null
 }
 
 /** A binding the provider's own project file declares (`providers/cloudflare.ts`), for the Bindings panel. */

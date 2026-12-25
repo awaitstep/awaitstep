@@ -179,6 +179,7 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
     activeFile,
     onSaveAll: projectFiles.saveAll,
     unsavedCount,
+    canEdit: data.canEdit,
   })
 
   const handlers = useWorkspaceActions({

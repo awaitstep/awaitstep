@@ -13,11 +13,13 @@ export interface TestSessionSource {
   workflowName: string
   envVars?: Record<string, { value: string; isSecret: boolean }>
   dependencies?: Record<string, string>
+  /** The database each of its bindings connects to in a session. */
+  testDatabases?: Record<string, string>
 }
 
 /**
  * The fingerprint of what a session would run: every built file, the
- * prepared document, the variables (secret values included, so a rotated
+ * prepared document, the test databases, the variables (secret values included, so a rotated
  * secret is picked up), the dependencies and the name the config is generated
  * from. Two starts with the same fingerprint run the same thing, so the live
  * session can be handed back; anything else — a save onto the same version, a
@@ -47,6 +49,9 @@ export async function testSessionSourceHash(
       Object.entries(source.envVars ?? {}).map(([name, v]) => [name, [v.value, v.isSecret]]),
     ),
     dependencies: sortedEntries(Object.entries(source.dependencies ?? {})),
+    ...(source.testDatabases && {
+      testDatabases: sortedEntries(Object.entries(source.testDatabases)),
+    }),
   })
   return digest(input)
 }

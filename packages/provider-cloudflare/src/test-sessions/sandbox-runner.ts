@@ -22,6 +22,14 @@ import {
   UNREADABLE_SCHEDULE_REPORT,
 } from './schedule-records.js'
 import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
+import { hyperdriveTestDatabases } from './test-databases.js'
+import {
+  hiddenDatabases,
+  hide,
+  OUTPUT_FILTER_PATH,
+  outputFilterSource,
+  type HiddenText,
+} from './hidden-text.js'
 import {
   SCHEDULE_CURRENT_PATH,
   SCHEDULE_DIR,
@@ -112,6 +120,7 @@ export interface SandboxTestSessionRunnerOptions {
  */
 export class SandboxTestSessionRunner implements TestSessionRunner {
   readonly runtime = 'sandbox' as const
+  readonly testDatabases = hyperdriveTestDatabases
   private getSandbox: (id: string) => Sandbox
   private readyTimeoutMs: number
   private inactivityTimeoutMs: number
@@ -168,7 +177,10 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
             cause: err,
           })
         })
-      const files = await buildDevWorkspaceFiles(bundle, target, { token: processId })
+      const files = await buildDevWorkspaceFiles(bundle, target, {
+        token: processId,
+        ...(target.testDatabases && { testDatabases: target.testDatabases }),
+      })
       const nestedDirs = [
         ...new Set(
           files
@@ -200,10 +212,21 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
       const readyWithin = within(this.readyTimeoutMs)
       // Its record and its logs stay after an exit: a crash on startup is the
       // one case where the output matters most.
-      await sandbox.startProcess(`npx wrangler dev --port ${WRANGLER_PORT} --ip 0.0.0.0`, {
-        cwd: WORKSPACE,
-        processId,
-      })
+      const hidden = hiddenDatabases(target.testDatabases)
+      const worker = `npx wrangler dev --port ${WRANGLER_PORT} --ip 0.0.0.0`
+      if (hidden.length > 0) {
+        await sandbox.writeFile(
+          `${WORKSPACE}/${OUTPUT_FILTER_PATH}`,
+          outputFilterSource(hidden, [markerOf(processId), scheduleMarker(processId)]),
+        )
+      }
+      await sandbox.startProcess(
+        hidden.length > 0 ? `node ${OUTPUT_FILTER_PATH} ${worker}` : worker,
+        {
+          cwd: WORKSPACE,
+          processId,
+        },
+      )
 
       const handle: StartedTestSessionHandle = {
         sessionId: target.sessionId,
@@ -212,7 +235,7 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
         processId,
         port: WRANGLER_PORT,
       }
-      await this.waitForReady(sandbox, handle, readyWithin)
+      await this.waitForReady(sandbox, handle, readyWithin, hidden)
       return { processId: handle.processId, port: handle.port }
     } catch (err) {
       // Nothing else knows this container exists yet, and it bills from the
@@ -425,6 +448,7 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
     sandbox: Sandbox,
     handle: StartedTestSessionHandle,
     timeoutMs: number,
+    hidden: readonly HiddenText[],
   ): Promise<void> {
     try {
       await sandbox.waitForPort(handle.port, {
@@ -438,7 +462,7 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
         .map((entry) => entry.text)
         .join('\n')
       // The process id is the session's token: kept out of the error the client sees.
-      const reason = (tail || (err instanceof Error ? err.message : String(err)))
+      const reason = hide(tail || (err instanceof Error ? err.message : String(err)), hidden)
         .split(handle.processId)
         .join('[process]')
       throw new Error(

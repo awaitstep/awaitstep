@@ -52,6 +52,9 @@ Start the session again after a save or a file write: the live one is handed
 back (`reused: true`) only while it runs the current code, and replaced
 otherwise. Delete it when done (`DELETE /test-sessions/$SESSION`).
 
+A `422 "HYPERDRIVE needs a test database…"` means the person sets one in the dashboard
+(Bindings on the canvas); a key cannot. Test runs write to it for real.
+
 ## 4. Deploy
 
 ```bash

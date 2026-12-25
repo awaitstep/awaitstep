@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { useTestSession } from '../../hooks/use-test-session'
+import { useTestStartBlock } from '../../hooks/use-test-start-block'
 import { useRunAction } from '../../hooks/use-run-action'
 import { OWN_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { SAVE_VERSION_FIRST } from '../../lib/ide/run-intent'
@@ -68,6 +69,12 @@ export function CanvasTestRun({
     graphHash,
   })
   const hasVersion = versionId !== null
+  const startBlock = useTestStartBlock({
+    workflowId,
+    canStart: hasVersion && !viewOnlyReason,
+    status: session.session?.status ?? null,
+    starting: session.starting,
+  })
 
   // One panel under the canvas at a time: a check's result makes way.
   function showPanel() {
@@ -106,7 +113,7 @@ export function CanvasTestRun({
     status: session.session?.status ?? null,
     starting: session.starting,
     open,
-    blockedReason: viewOnlyReason ?? (hasVersion ? null : SAVE_VERSION_FIRST),
+    blockedReason: viewOnlyReason ?? (hasVersion ? startBlock : SAVE_VERSION_FIRST),
     onStart: handleStart,
     onToggle: handleToggle,
   })

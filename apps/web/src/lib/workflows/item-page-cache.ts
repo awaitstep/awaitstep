@@ -50,6 +50,7 @@ export const itemPageKeys = {
   callInputs: (id: string, kind: string, target: string) =>
     [...itemPageKey(id), 'call-inputs', kind, target] as const,
   bindings: (id: string) => [...itemPageKey(id), 'bindings'] as const,
+  testStart: (id: string) => [...itemPageKey(id), 'test-start'] as const,
   envVars: (id: string) => [...itemPageKey(id), 'env-vars'] as const,
   removal: (id: string) => [...itemPageKey(id), 'removal'] as const,
 }

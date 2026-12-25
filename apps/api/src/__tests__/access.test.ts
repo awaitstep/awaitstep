@@ -197,6 +197,8 @@ describe('what each role is refused', () => {
       ['PUT', salesWorkflow('/files/lib/x.ts')],
       ['POST', salesWorkflow('/project/convert-handlers')],
       ['POST', salesWorkflow('/test-sessions')],
+      ['PUT', salesWorkflow('/test-databases/HYPERDRIVE')],
+      ['DELETE', salesWorkflow('/test-databases/HYPERDRIVE')],
     ]
     for (const [method, path] of edits) {
       const res = await h.app.request(path, eve(h.json({ name: 'x' }, method)))

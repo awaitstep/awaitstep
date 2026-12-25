@@ -46,6 +46,8 @@ export interface RunnerDescription {
   provider?: string
   pooled?: boolean
   replaces?: boolean
+  /** Works on the graph alone, so it is asked in this process. */
+  testDatabases?: TestSessionRunner['testDatabases']
   optional: readonly (typeof OPTIONAL_RUNNER_METHODS)[number][]
   /** Synchronous in the interface, so worked out here: it must name sessions as the real runner does. */
   containerId: (sessionId: string) => string
@@ -58,6 +60,7 @@ export function describeRunner(runner: TestSessionRunner): RunnerDescription {
     ...(runner.provider !== undefined && { provider: runner.provider }),
     ...(runner.pooled !== undefined && { pooled: runner.pooled }),
     ...(runner.replaces !== undefined && { replaces: runner.replaces }),
+    ...(runner.testDatabases !== undefined && { testDatabases: runner.testDatabases }),
     optional: OPTIONAL_RUNNER_METHODS.filter((name) => typeof runner[name] === 'function'),
     containerId: (sessionId) => runner.containerId(sessionId),
   }
@@ -77,6 +80,7 @@ export function createRunnerProxy(
     ...(description.provider !== undefined && { provider: description.provider }),
     ...(description.pooled !== undefined && { pooled: description.pooled }),
     ...(description.replaces !== undefined && { replaces: description.replaces }),
+    ...(description.testDatabases !== undefined && { testDatabases: description.testDatabases }),
     containerId: description.containerId,
   }
   for (const method of REQUIRED_RUNNER_METHODS) proxy[method] = ask(method)

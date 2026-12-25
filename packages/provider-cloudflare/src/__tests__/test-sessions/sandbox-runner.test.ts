@@ -146,6 +146,20 @@ function target(overrides: Partial<TestSessionTarget> = {}): TestSessionTarget {
 }
 
 describe('SandboxTestSessionRunner', () => {
+  it('hides a test database from what the container keeps of the worker’s output', async () => {
+    const sandbox = makeFakeSandbox()
+    const runner = new SandboxTestSessionRunner(() => sandbox)
+    const testDatabases = { HYPERDRIVE: 'postgres://app:pw-7731@db.example.com/shop' }
+    await runner.start(bundle, target({ testDatabases }))
+    const { command, options } = sandbox.started[0]!
+    expect(command).toMatch(/^node awaitstep-output\.mjs npx wrangler dev /)
+    const filter = sandbox.files.get('/workspace/awaitstep-output.mjs')!
+    expect(filter).toContain('db\\\\.example')
+    expect(filter).toContain(
+      JSON.stringify([stepMarker(options.processId!), scheduleMarker(options.processId!)]),
+    )
+  })
+
   it('derives a container id the API can record before the container exists', () => {
     const runner = new SandboxTestSessionRunner(() => makeFakeSandbox())
     // Lowercased, because the platform lowercases sandbox ids.

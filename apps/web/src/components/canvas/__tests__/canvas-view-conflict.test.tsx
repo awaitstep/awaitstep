@@ -26,6 +26,14 @@ vi.mock('../../../contexts/api-client-context', () => ({
     getTestSession: () => Promise.resolve({ session: null }),
   }),
   useApiReady: () => true,
+  useQueries: () => ({
+    itemPage: {
+      testStart: () => ({
+        queryKey: ['test-start'],
+        queryFn: () => Promise.resolve({ blocked: null }),
+      }),
+    },
+  }),
 }))
 vi.mock('../../../contexts/node-registry-context', () => ({
   useNodeRegistry: () => ({ registry: { getAll: () => [] } }),

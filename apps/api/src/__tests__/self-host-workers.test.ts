@@ -192,6 +192,17 @@ describe('self-host workers', () => {
     expect(cluster.supervisor.runningGroups()).toEqual([])
   })
 
+  it('says which bindings need a test database, as the runner itself does', () => {
+    const cluster = clusterWith(runner)
+    runner.testDatabases = {
+      kinds: ['db'],
+      needed: () => [{ name: 'DB', kind: 'db' }],
+      problem: () => null,
+    }
+    const proxy = createRunnerProxy(cluster.clients[0]!, describeRunner(runner))
+    expect(proxy.testDatabases?.needed({})).toEqual([{ name: 'DB', kind: 'db' }])
+  })
+
   it('carries a runner refusal back with its status and wait', async () => {
     const cluster = clusterWith(runner)
     cluster.supervisor.start(1)

@@ -44,8 +44,10 @@ Keep the old step names: they make the runs of both easy to compare.
 
 1. `source/check`, then a test session (`references/verify.md`). KV, D1, R2 and
    Queues are emulated there and start empty: the session does not read the live
-   data. Workers AI, Vectorize, Hyperdrive, Browser and service bindings are not
-   emulated, so a step that uses one can fail there and still be right.
+   data. Hyperdrive connects to the real database the person sets for it in the
+   dashboard; the session is refused until they do. Workers AI, Vectorize,
+   Browser and service bindings are not emulated, so a step that uses one can
+   fail there and still be right.
 2. Prove those steps with a real run: the user deploys the version **without
    its schedule**, then starts one run from the dashboard. It uses the live
    resources, so choose an input that is safe to write twice.

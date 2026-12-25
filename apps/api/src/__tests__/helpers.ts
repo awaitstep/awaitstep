@@ -46,6 +46,7 @@ import type {
   TestScheduleFire,
   TestSessionRunner,
   TestSessionTarget,
+  TestDatabaseSupport,
 } from '@awaitstep/codegen'
 import { createApp, type AppDeps } from '../app.js'
 import type { Auth } from '../auth/config.js'
@@ -72,6 +73,8 @@ const store = {
   /** Users who can no longer edit where their sessions' workflows sit (the adapter reads roles in SQL). */
   testSessionNonEditors: new Set<string>(),
   deploymentConfigs: new Map<string, DeploymentConfig>(),
+  /** Connection strings by workflow, then by binding. */
+  testDatabases: new Map<string, Record<string, string>>(),
   apiKeys: new Map<string, ApiKey>(),
   apiKeyProjects: [] as { keyId: string; projectId: string; revokedAt: string | null }[],
   apiKeyWorkspaces: [] as { keyId: string; workspaceId: string; revokedAt: string | null }[],
@@ -185,6 +188,7 @@ export function resetStore() {
   store.testSessions.clear()
   store.testSessionNonEditors.clear()
   store.deploymentConfigs.clear()
+  store.testDatabases.clear()
   store.apiKeys.clear()
   store.apiKeyProjects.length = 0
   store.apiKeyWorkspaces.length = 0
@@ -2729,6 +2733,27 @@ const mockDb: DatabaseAdapter = {
     return abandoned
   },
 
+  // Test databases (one per workflow + binding)
+  async listTestDatabaseNames(workflowId) {
+    return Object.keys(store.testDatabases.get(workflowId) ?? {}).sort()
+  },
+  async getTestDatabases(workflowId) {
+    return { ...store.testDatabases.get(workflowId) }
+  },
+  async setTestDatabase({ workflowId, binding, connection }) {
+    store.testDatabases.set(workflowId, {
+      ...store.testDatabases.get(workflowId),
+      [binding]: connection,
+    })
+  },
+  async removeTestDatabase(workflowId, binding) {
+    const own = { ...store.testDatabases.get(workflowId) }
+    const had = binding in own
+    delete own[binding]
+    store.testDatabases.set(workflowId, own)
+    return had
+  },
+
   // Deployment configs (one per workflow + connection)
   async getDeploymentConfig(workflowId, connectionId) {
     return store.deploymentConfigs.get(`${workflowId}|${connectionId}`) ?? null
@@ -3806,6 +3831,8 @@ export class FakeTestSessionRunner implements TestSessionRunner {
   pooled?: boolean
   /** Set for a runner whose start ends the workflow's earlier session itself. */
   replaces?: boolean
+  /** Set for a runner some of whose bindings need a test database. */
+  testDatabases?: TestDatabaseSupport
   started: string[] = []
   /** What each start was told about whose session it is. */
   targets: TestSessionTarget[] = []

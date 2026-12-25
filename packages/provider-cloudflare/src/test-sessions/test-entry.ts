@@ -1,3 +1,4 @@
+import type { HiddenText } from './hidden-text.js'
 import { TEST_STEP_ERROR_LIMIT, TEST_STEP_OUTPUT_LIMIT } from '@awaitstep/codegen'
 import { RUN_TRACKER_BINDING } from '../codegen/run-tracker.js'
 import { scheduleMarker } from './schedule-records.js'
@@ -51,6 +52,10 @@ export interface TestEntryOptions {
   token: string
   /** The names of the session's secrets: their values are kept out of step output. */
   secretNames: readonly string[]
+  /** The names of the bindings with a test database: its address and password are kept out as well. */
+  databaseNames?: readonly string[]
+  /** The databases' hosts, which an error can name. */
+  hiddenHosts?: readonly HiddenText[]
 }
 
 /**
@@ -210,14 +215,36 @@ export * from ${from};
 
 const SCHEDULE_MARKER = ${JSON.stringify(scheduleMarker(options.token))};
 const SECRET_NAMES = ${JSON.stringify([...options.secretNames])};
+const DATABASE_NAMES = ${JSON.stringify([...(options.databaseNames ?? [])])};
+const HOSTS = ${JSON.stringify(options.hiddenHosts ?? [])}.map(({ source, flags }) => new RegExp(source, flags));
 const OUTPUT_LIMIT = ${TEST_STEP_OUTPUT_LIMIT};
 const ERROR_LIMIT = ${TEST_STEP_ERROR_LIMIT};
 const LINE_BUDGET = ${MARKER_LINE_BUDGET};
 const MAX_NAME = ${MAX_NAME};
 const ANSWER_MS = ${SCHEDULE_ANSWER_MS};
 
+/** A database's address as \`URL\` writes it, and its password as written there, raw and encoded. */
+function addressParts(database) {
+  const password = database?.password;
+  const parts = [password];
+  if (typeof password === "string") parts.push(encodeURIComponent(password));
+  try {
+    const url = new URL(database.connectionString);
+    parts.unshift(url.href);
+    parts.push(url.password);
+  } catch {
+    // Not an address: what it says is hidden as a whole.
+  }
+  return parts;
+}
+
 function secretsOf(env) {
-  return SECRET_NAMES.map((name) => env?.[name]).filter((value) => typeof value === "string" && value.length >= 6);
+  const databases = DATABASE_NAMES.map((name) => env?.[name]);
+  return [
+    ...SECRET_NAMES.map((name) => env?.[name]),
+    ...databases.map((database) => database?.connectionString),
+    ...databases.flatMap(addressParts),
+  ].filter((value) => typeof value === "string" && value.length >= 6);
 }
 
 function redact(text, secrets) {
@@ -227,6 +254,7 @@ function redact(text, secrets) {
     const escaped = JSON.stringify(secret).slice(1, -1);
     if (escaped !== secret) out = out.split(escaped).join("[secret]");
   }
+  for (const host of HOSTS) out = out.replace(host, "[secret]");
   return out;
 }
 

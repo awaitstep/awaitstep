@@ -419,6 +419,14 @@ export function useTestSession({
     restartingRef.current = true
     try {
       if (sessionId) {
+        // Asked before the stop: a start that would be refused must not cost the session that works.
+        // A check that fails says nothing, and the start still answers for itself.
+        const check = await api.getItemTestStart(workflowId).catch(() => null)
+        if (check?.blocked) {
+          setActionError(check.blocked)
+          actionToast.error(check.blocked)
+          return false
+        }
         try {
           await api.stopTestSession(sessionId)
         } catch (err) {
@@ -433,7 +441,7 @@ export function useTestSession({
     } finally {
       restartingRef.current = false
     }
-  }, [api, sessionId, setSession, start])
+  }, [api, sessionId, workflowId, setSession, start])
 
   // A restart-and-trigger outlives neither the workspace nor a newer click.
   const aliveRef = useRef(true)

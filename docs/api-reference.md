@@ -1018,6 +1018,10 @@ byHour }, libraryUpdates }`. `libraryUpdates` lists
   `run-statuses?ids=` (1–100, for the rows still going), `deployments`, and, read when
   they open, `deployments/:deploymentId` (a row's details), `live` (Take down),
   `removal` (Delete) and `unshare-impact` (who else calls it, as Unshare is pressed).
+  `test-start` answers `{ blocked }`: why a test session can't start for the
+  workflow as saved, or `null`. `bindings` lists in `testDatabases.set` which
+  bindings have a test database, never the database itself, and in
+  `testDatabases.elsewhere` the ones only project files or Library code use.
 - `GET /resources/counts?org=` — `{ installedNodes, variables }` for
   Resources' two tab pills.
 - `GET /connections/accounts?org=` — `{ data: [{ id, name, accountSuffix,
@@ -4045,7 +4049,17 @@ session started before it was recorded). Compare it with `graphHash` from
 `GET /workflows/:workflowId/full`: a save onto an undeployed version keeps the
 version's id and changes this.
 
-Refusals: `400` no saved version to run, `409` the user already has a session
+A Hyperdrive binding has nothing to stand in for it in a session, so the session
+connects straight to a database set for that binding (its test database). A
+start without one answers `422`, naming each binding that has none, and starts
+nothing. The dashboard sets it, under Bindings on the canvas:
+`PUT /workflows/:workflowId/test-databases/:binding` with
+`{ "connectionString": "postgres://…" }`, and `DELETE` on the same path. Both are
+session only (an API key gets `403`), need the workspace's Editor role and
+answer `204`. The connection string is stored encrypted and no endpoint
+returns it.
+
+Refusals: `400` no saved version to run, `422` a binding has no test database, `409` the user already has a session
 running (stop it first, or sign in and pass `stopOthers=true`; a key counts as the person who made it), another start
 overlapped (start again) or the session was stopped while starting, `429` the instance's capacity or the project's quota, or no container
 could be started for the session (with `Retry-After`), `503`

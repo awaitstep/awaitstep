@@ -36,7 +36,7 @@ A test session runs your saved workflow without deploying it. Nothing is deploye
 
 ### Start one
 
-Click **Test workflow** at the bottom of the canvas, or in the top bar in Code. A test session needs a saved version, and the button is off, with the reason in its tooltip, if the workflow has none or if you can only view it. The test run panel opens under the graph on the canvas, and in the bottom panel in Code as the **Test session** tab.
+Click **Test workflow** at the bottom of the canvas, or in the top bar in Code. A test session needs a saved version, and the button is off, with the reason in its tooltip, if the workflow has none, if you can only view it, or if a [Hyperdrive](#hyperdrive) binding has no test database. The test run panel opens under the graph on the canvas, and in the bottom panel in Code as the **Test session** tab.
 
 In the panel, **Start** starts the session. While it starts, the panel shows where it is and how long it has taken, and the button reads **Cancel**. A running session shows **Stop**. You can close the panel while a session runs: **Show test** brings it back.
 
@@ -88,6 +88,22 @@ When the session's saved code has [schedules](../deploying/schedules.md#try-sche
 Saving while a session runs does not change that session. The panel says "Changes were saved after this session started. Restart to run them." and offers **Restart**. If you have unsaved edits, it offers **Save and restart**. A restart stops the session and starts a new one from the saved files.
 
 Running or triggering with unsaved files asks "Save before running?" first. **Save and run** saves, restarts the session and runs. **Run saved files** goes ahead without them.
+
+### Hyperdrive
+
+KV, D1, R2 and queues are emulated in a test session and start empty. Hyperdrive has no local stand-in, so the session connects straight to a database you choose. Until you set one, **Test workflow** is off and its tooltip names the binding.
+
+To set it, open **Bindings** on the canvas, find the Hyperdrive binding (one that only project files or the Library use is listed too) and click **Set test database**. Paste a connection string:
+
+```
+postgres://user:password@host:5432/database
+```
+
+- The AwaitStep server must be able to reach the database. An address that only works on your own computer or inside a private network the server is not in will not do.
+- Use the database your Hyperdrive config points to in production, or a replica of it. Test runs read and write real data there. A read-only user or a replica keeps a test from changing anything.
+- Postgres and MySQL both work. Add `?sslmode=require` (Postgres) or `?ssl-mode=REQUIRED` (MySQL) when the database only takes encrypted connections. Other options after the `?`, such as a certificate file, are refused. Special characters in the user, password and database name must be URL-encoded, so a `%` is written `%25`.
+
+Each workflow has its own. The connection string is stored encrypted and is not shown again: to change it, enter a new one. A session that is already running keeps the one it started with until you restart it. Your workflow's code can read it in a session, as it can read a secret, and the session's output shows it as `[secret]`. Deployed runs never use it. They go through Hyperdrive as before.
 
 ### Limits
 

@@ -169,6 +169,7 @@ import type {
   ReserveTestSessionLimits,
   Deployment,
   DeploymentConfig,
+  TestDatabaseWrite,
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
@@ -341,6 +342,7 @@ import { ApiKeysAdapter } from './api-keys.js'
 import { EnvVarsAdapter } from './env-vars.js'
 import { ProjectsAdapter } from './projects.js'
 import { InstalledNodesAdapter } from './installed-nodes.js'
+import { TestDatabasesAdapter } from './test-databases.js'
 import { DeploymentConfigsAdapter } from './deployment-configs.js'
 import { AccountAdapter } from './account.js'
 import { ImagesAdapter } from './images.js'
@@ -368,6 +370,7 @@ export interface SchemaRef {
   workflowRunSteps: unknown
   workflowFiles: unknown
   testSessions: unknown
+  workflowTestDatabases: unknown
   deployments: unknown
   deploymentConfigs: unknown
   apiKeys: unknown
@@ -455,6 +458,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _projects: ProjectsAdapter
   private _installedNodes: InstalledNodesAdapter
   private _deploymentConfigs: DeploymentConfigsAdapter
+  private _testDatabases: TestDatabasesAdapter
   private _account?: AccountAdapter
   private _images: ImagesAdapter
   private _libraryItems: LibraryItemsAdapter
@@ -789,6 +793,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       db,
       schema.deploymentConfigs,
       this._dialect,
+    )
+    this._testDatabases = new TestDatabasesAdapter(
+      db,
+      schema.workflowTestDatabases,
+      options?.tokenCrypto,
     )
     this._images = new ImagesAdapter(
       db,
@@ -2287,6 +2296,18 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     if (this._crypto) return this._crypto.digest(input)
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  }
+  listTestDatabaseNames(workflowId: string): Promise<string[]> {
+    return this._testDatabases.names(workflowId)
+  }
+  getTestDatabases(workflowId: string): Promise<Record<string, string>> {
+    return this._testDatabases.connections(workflowId)
+  }
+  setTestDatabase(data: TestDatabaseWrite): Promise<void> {
+    return this._testDatabases.set(data)
+  }
+  removeTestDatabase(workflowId: string, binding: string): Promise<boolean> {
+    return this._testDatabases.remove(workflowId, binding)
   }
   reserveTestSession(
     data: ReserveTestSessionData,

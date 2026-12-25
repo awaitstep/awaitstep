@@ -87,6 +87,7 @@ import { nodeCatalog, nodes } from './nodes.js'
 import { marketplace } from './marketplace.js'
 import { localDevRoutes } from './local-dev.js'
 import { createInProcessLocalDevHost, type LocalDevHost } from '../lib/local-dev-host.js'
+import { testDatabases } from './test-databases.js'
 import { testSessions, workflowTestSessions } from './test-sessions.js'
 import { workspaces } from './workspaces.js'
 import { scope } from './scope.js'
@@ -138,6 +139,7 @@ const WORKFLOW_ITEM_PATHS = [
   '/workflows/:workflowId/deployments',
   '/workflows/:workflowId/deployments/:deploymentId/cancel',
   '/workflows/:workflowId/test-sessions',
+  '/workflows/:workflowId/test-databases/:binding',
 ] as const
 
 export function createRouter(
@@ -385,6 +387,7 @@ export function createRouter(
     // A test runs the saved code with the workspace's secrets, and its logs show
     // what that code prints: Editors only, as local dev. A key also needs `run`.
     '/workflows/:workflowId/test-sessions',
+    '/workflows/:workflowId/test-databases/:binding',
   ]) {
     router.use(path, requireWorkspaceCanWrite('edit'))
   }
@@ -758,6 +761,7 @@ export function createRouter(
   router.post('/env-vars', writeLimit)
   router.patch('/env-vars/:id', writeLimit)
   router.delete('/env-vars/:id', writeLimit)
+  router.use('/workflows/:workflowId/test-databases/:binding', writeLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
   router.post('/connections', verifyLimit)
@@ -882,6 +886,7 @@ export function createRouter(
   router.route('/run', externalRun)
   router.route('/workflows', runs)
   router.route('/workflows', workflowTestSessions)
+  router.route('/workflows', testDatabases)
   router.route('/', testSessions)
   router.route('/connections', createConnectionRoutes())
   router.route('/api-keys', apiKeys)
