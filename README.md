@@ -2,8 +2,10 @@
 
 <img src="docs/images/banner.png" alt="AwaitStep: Durable workflows made easy. The canvas, the Code view and a finished run" width="100%" />
 
-Design them on a canvas or write them in TypeScript. AwaitStep retries what fails, shows every step, and deploys the code it generates — code you can read in full.
-Open source and self-hosted: run it with Docker, Node or Cloudflare Workers.
+**AwaitStep is an open-source, self-hosted builder for durable workflows.**
+
+Design a workflow on a canvas or write it in TypeScript, then deploy it to your Cloudflare account.
+AwaitStep retries steps that fail, shows every run, and lets you read all the code it generates.
 
 [![Stable](https://img.shields.io/github/v/release/awaitstep/awaitstep?display_name=tag&label=stable)](https://github.com/awaitstep/awaitstep/releases/latest)
 [![Beta](https://img.shields.io/github/v/tag/awaitstep/awaitstep?sort=semver&filter=*-beta.*&label=beta)](https://github.com/awaitstep/awaitstep/releases)
@@ -22,7 +24,25 @@ Open source and self-hosted: run it with Docker, Node or Cloudflare Workers.
   <img src="apps/www/public/video/demo-poster.jpg" alt="AwaitStep in one minute: build a workflow on the canvas, edit it in code, deploy it to Cloudflare, start a run with an API call and send the event it waits for" width="100%" />
 </a>
 
-<p align="center"><sub>▶ <a href="https://awaitstep.dev/video/demo.mp4">Watch AwaitStep in one minute</a> — build a workflow on the canvas, edit it in code, deploy it, start a run and send the event it waits for.</sub></p>
+<p align="center"><sub>▶ <a href="https://awaitstep.dev/video/demo.mp4">Watch AwaitStep in one minute</a>: build a workflow on the canvas, edit it in code, deploy it and start a run.</sub></p>
+
+---
+
+## Get started
+
+The quickest way is Docker. The script asks a few questions, writes the files and starts AwaitStep:
+
+```bash
+mkdir awaitstep && cd awaitstep
+curl -fsSL https://raw.githubusercontent.com/awaitstep/awaitstep/main/scripts/install.sh -o install.sh && bash install.sh
+```
+
+Then open the URL you entered and follow the [quickstart](https://docs.awaitstep.dev/getting-started/quickstart) to deploy your first workflow.
+
+- **Other ways to install:** [Cloudflare Workers](https://docs.awaitstep.dev/installation/cloudflare-workers) or [from source](https://docs.awaitstep.dev/installation/from-source).
+- **To work on AwaitStep itself:** see [local setup](https://docs.awaitstep.dev/contributing/local-setup).
+- **Where workflows run:** your own Cloudflare account, on its plan. More providers are planned.
+- **Database:** SQLite or Postgres, or D1 on Cloudflare. Your data stays in it.
 
 ---
 
@@ -32,10 +52,10 @@ Open source and self-hosted: run it with Docker, Node or Cloudflare Workers.
 
 ### Build on the canvas
 
-Steps, branches, loops, parallel paths, try / catch, sleeps and waits for events — drawn as a graph. Join nodes from any side, and add the next node straight from a `+`.
+Lay out steps, branches, loops, parallel paths and waits as a graph. Add the next node from a `+`, and join nodes from any side.
 
-- 12 built-in nodes, plus 45 integrations ready to drop in
-- Custom nodes and reusable scripts from your Library
+- 12 built-in nodes, plus more than 60 integrations ready to drop in
+- Your own modules and custom nodes, kept in the Library
 - Start from a template, or import a workflow
 
 </td>
@@ -58,11 +78,11 @@ Steps, branches, loops, parallel paths, try / catch, sleeps and waits for events
 </td>
 <td width="40%" valign="top">
 
-### Drop into code anytime
+### Edit it as code
 
-Canvas and Code edit the same workflow. Each step is a TypeScript module in your project, with a typed editor, search across files, and changes you review before you save.
+The canvas and the Code view edit the same workflow. Each step is a TypeScript file in your project. The editor knows your types, searches every file and shows your changes before you save.
 
-- The generated `workflow.ts` is readable, and yours
+- The generated `workflow.ts` is readable, and yours to keep
 - The canvas preview follows every edit
 - Run one step, or the whole workflow in a test session
 
@@ -76,13 +96,13 @@ Canvas and Code edit the same workflow. Each step is a TypeScript module in your
 <tr>
 <td width="40%" valign="top">
 
-### Ship it, see what's live
+### Deploy it and see what's live
 
-Every deploy is a version. See which version runs on each account, roll back (it asks first), and take one account down on its own.
+Every deploy is a version. See which version is live on each account, roll back, or take a workflow down from one account.
 
 - A Run URL to start runs with an API key
-- Version history and per-account deployments
-- Recent runs at a glance
+- Version history and deployments per account
+- Recent runs on the overview
 
 </td>
 <td width="60%">
@@ -106,9 +126,9 @@ Every deploy is a version. See which version runs on each account, roll back (it
 
 ### Watch every run
 
-Each run has its own page: the path it took, every step with its attempts and timing, its output, and the version that ran. Failed runs land in your inbox.
+Each run has its own page: the path it took, every step with its attempts and timing, its output, and the version that ran. Failed runs show in your Inbox.
 
-- Live step-by-step progress
+- Each step, live as it runs
 - Step and run output
 - Pause, resume and terminate
 
@@ -141,11 +161,11 @@ Add your own nodes and integrations from the Library on top.
 
 ### Built for teams, and their agents
 
-- **Organizations, projects, workspaces** — admin, editor and viewer roles, invites and an audit log.
-- **API keys scoped to the work** — one workspace or several; start runs from your own systems. Try every endpoint in the built-in API playground.
-- **Your coding agent** — install the skill pack, give it a project key, and describe the job.
+- **Organizations, projects and workspaces:** admin, editor and viewer roles, invites and an audit log.
+- **API keys with limits:** give a key one workspace or several, and start runs from your own systems. Try the endpoints in the API playground.
+- **Your coding agent:** install the skills, give it a project key and describe the job.
 
-AwaitStep ships an [Agent Skills](https://docs.awaitstep.dev/agents/) pack that teaches Claude Code, Cursor, Codex and other coding agents to build workflows, Functions, Library modules and custom nodes through the API, and to work safely in Canvas or the Code view.
+The [agent skills](https://docs.awaitstep.dev/agents/) teach Claude Code, Cursor, Codex and other coding agents to build with AwaitStep. They cover workflows, Functions, modules and custom nodes.
 
 ```bash
 npx skills add awaitstep/awaitstep
@@ -160,46 +180,13 @@ Or install it in Claude Code from the plugin marketplace:
 
 ---
 
-## Self-hosted
-
-- **Setup:** Docker, Node, or Cloudflare Workers.
-- **Where runs execute:** your Cloudflare account, on its plan.
-- **Database:** SQLite or Postgres (D1 on Cloudflare).
-- **License:** AGPL-3.0; your data stays in your database.
-
-Workflows deploy to Cloudflare today; more providers are on the way.
-
-[![Deploy on Cloudflare](https://img.shields.io/badge/Deploy%20on-Cloudflare-f6821f?style=for-the-badge&logo=cloudflare&logoColor=white)](https://docs.awaitstep.dev/installation/cloudflare-workers)
-
-## Quickstart (from source)
-
-**Prerequisites:** Node.js >= 22.23.4, pnpm >= 12
-
-```bash
-git clone https://github.com/awaitstep/awaitstep.git
-cd awaitstep
-cp .env.example .env
-```
-
-Set `TOKEN_ENCRYPTION_KEY` in `.env` to the output of `openssl rand -hex 32`. Then build and start:
-
-```bash
-pnpm install
-pnpm build
-pnpm dev
-```
-
-Open `http://localhost:3000` and sign in with any email: the sign-in link is printed in the `pnpm dev` output. See [Local Setup](https://docs.awaitstep.dev/contributing/local-setup) for more.
-
-For Docker Compose, a VPS or Cloudflare Workers, see the [installation guides](https://docs.awaitstep.dev/installation/docker-compose).
-
 ## Documentation
 
-- [Quickstart](https://docs.awaitstep.dev/getting-started/quickstart) — Build and deploy your first workflow
-- [Architecture](docs/architecture.md) — System design, data flow, and package structure
-- [API Reference](docs/api-reference.md) — All endpoints and database schema
-- [Compilation Pipeline](docs/compilation.md) — How canvas IR becomes deployed code
-- [Custom Nodes](docs/custom-nodes.md) — Build and publish your own node types
+- [Quickstart](https://docs.awaitstep.dev/getting-started/quickstart): Build and deploy your first workflow
+- [Architecture](docs/architecture.md): System design, data flow, and package structure
+- [API Reference](docs/api-reference.md): All endpoints and database schema
+- [How code is generated](docs/compilation.md): How the graph becomes deployed code
+- [Custom Nodes](docs/custom-nodes.md): Build and publish your own node types
 
 **Built with** TypeScript &bull; React &bull; Hono &bull; Cloudflare Workers
 
