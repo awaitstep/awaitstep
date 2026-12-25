@@ -33,3 +33,17 @@ export function matchingBracket(
   }
   return -1
 }
+
+/** Where the regular expression opened at `open` ends: its closing `/`, or its line's end when it has none. */
+export function regexEnd(text: string, open: number): { end: number; closed: boolean } {
+  let end = open + 1
+  let inClass = false
+  for (; end < text.length && text[end] !== '\n'; end++) {
+    const char = text[end]
+    if (char === '\\') end += 1
+    else if (char === '[') inClass = true
+    else if (char === ']') inClass = false
+    else if (char === '/' && !inClass) return { end, closed: true }
+  }
+  return { end, closed: false }
+}

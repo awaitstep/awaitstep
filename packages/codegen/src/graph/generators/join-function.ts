@@ -1,10 +1,9 @@
 import { alwaysLeaves } from '../../inline-returns.js'
 import type { BranchCondition, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { childContext, collectChain, type GenerationContext } from '../internal.js'
+import { childContext, collectChain, indentHeld, type GenerationContext } from '../internal.js'
 import {
   armContext,
-  indentCode,
-  inlineChain,
+  heldChain,
   joinTarget,
   prepareContainerContext,
   type ContainerContext,
@@ -128,7 +127,7 @@ export function armsCode(
   const arms = starts.map((start) => {
     if (!start) return ''
     // A path that starts at the shared nodes runs just them.
-    const own = start === shared?.node.id ? '' : inlineChain(start, containers, generateNode, ir, 2)
+    const own = start === shared?.node.id ? '' : heldChain(start, containers, generateNode, ir, 2)
     const call = fn && calls(start) ? fn.call(caller++) : ''
     return [own, call].filter(Boolean).join('\n')
   })
@@ -263,7 +262,7 @@ function joinFunction(
     upstreamVars,
     ...(breaksLoop && { loopExit: { ...ctx.loopExit!, leave: 'return;' } }),
   }
-  const body = inlineChain(join.id, containers, generateNode, ir, 2, shared)
+  const body = heldChain(join.id, containers, generateNode, ir, 2, shared)
   // The names the body mentions, read from its text as it is: a body holds every join nested in
   // it, so blanking its strings and comments at every level would cost depth × size. A name only
   // in a string is passed in for nothing; one the code reads is never missed.
@@ -306,11 +305,11 @@ function joinFunction(
       const given = params.filter((param) => has?.has(param))
       const args = params.length === 0 ? '' : given.length === 0 ? '{}' : `{ ${given.join(', ')} }`
       const call = `await ${name}(${args})`
-      if (!leavesEarly) return indentCode(`${call};`, 2)
-      if (leavesAlways) return indentCode(breaksLoop ? `${call};\nbreak;` : `return ${call};`, 2)
+      if (!leavesEarly) return indentHeld(`${call};`, 2)
+      if (leavesAlways) return indentHeld(breaksLoop ? `${call};\nbreak;` : `return ${call};`, 2)
       const result = `$$left_${ctx.varName(join.id)}`
       const leave = breaksLoop ? 'break;' : `return ${result};`
-      return indentCode(`const ${result} = ${call};\nif (${result} !== ${name}) ${leave}`, 2)
+      return indentHeld(`const ${result} = ${call};\nif (${result} !== ${name}) ${leave}`, 2)
     },
   }
 }

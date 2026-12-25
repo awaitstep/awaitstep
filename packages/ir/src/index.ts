@@ -339,6 +339,7 @@ export {
   workflowRuleProblems,
 } from './workflow-rules.js'
 export { maskNonCode } from './code-mask.js'
+export { textLineStarts } from './text-lines.js'
 export { identifierAt, isWordChar, matchingBracket, skipWhitespace } from './code-scan.js'
 export { extractImports } from './extract-imports.js'
 export {

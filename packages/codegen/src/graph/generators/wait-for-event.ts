@@ -2,8 +2,10 @@ import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { stepLabel, type GenerationContext } from '../internal.js'
 import { prepareContainerContext } from './container-utils.js'
 import { armsCode, pathStarts } from './join-function.js'
+import { plainContainer } from '../held-code.js'
 
-export function generateWaitForEvent(
+/** Takes and returns held code (`holdText`). */
+export function generateHeldWaitForEvent(
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
@@ -60,3 +62,5 @@ export function generateWaitForEvent(
   ]
   return lines.filter((line) => line !== '').join('\n')
 }
+
+export const generateWaitForEvent = plainContainer(generateHeldWaitForEvent)
