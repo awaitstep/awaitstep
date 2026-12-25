@@ -5,6 +5,7 @@ export type { Timetable } from './due.js'
 export {
   SCHEDULE_PARAMS_MAX_BYTES,
   sameSchedule,
+  handlerSuppliesParams,
   scheduleOf,
   scheduleProblemIn,
   timetableOf,

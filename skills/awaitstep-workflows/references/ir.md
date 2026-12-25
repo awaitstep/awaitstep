@@ -65,7 +65,9 @@ interface WorkflowIR {
   trigger?: {
     inputs: TriggerInput[] // what a run is sent; [] takes any body
     http?: { method: 'POST' | 'GET' | 'PUT' | 'PATCH' | 'DELETE' } // absent: no HTTP entry
-    schedules?: (string | { cron: string; timezone?: string; params?: unknown })[]
+    schedules?: (
+      string | { cron: string; timezone?: string; params?: unknown; paramsFrom?: 'handler' }
+    )[]
   }
   runtime?: {
     provider?: string
@@ -283,7 +285,9 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
   export of `#awaitstep/trigger` (and `handlers/scheduled.ts` calling
   `runTrigger` while there are schedules): add a token or signature check there.
 - `schedules` replace the deploy configuration's `cronTriggers` on every
-  deploy. Each schedule's `params` must pass the inputs. The same cron in the
+  deploy. Each schedule's `params` must pass the inputs, unless it has
+  `"paramsFrom": "handler"`: then it takes no `params`, and your
+  `handlers/scheduled.ts` gives each run its own. The same cron in the
   same timezone can't be listed twice, whatever its `params`: to start several
   runs from one schedule, see "One schedule, a run per item" in
   `references/operate.md`.

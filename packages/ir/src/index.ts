@@ -648,6 +648,7 @@ export {
   offsetIn,
   parseCron,
   sameSchedule,
+  handlerSuppliesParams,
   scheduleOf,
   scheduleProblemIn,
   timetableOf,

@@ -46,6 +46,12 @@ A schedule starts a run with its own inputs, so a nightly report can send `{ "re
 - Defaults fill in what a schedule leaves out, as they do for a request.
 - Params can be up to 100 KB.
 
+### Inputs from the handler
+
+When the inputs are known only at run time, such as one run per shop, turn on **Inputs come from the handler** under the schedule. The schedule then keeps no inputs, and `handlers/scheduled.ts` calls `runTrigger` with each run's own. `runTrigger` still checks them against the **Inputs** tab. The switch shows once the node has inputs.
+
+Write the handler before you deploy or start a test session. Both are refused while a required input is declared and the file is missing or still the one saving wrote: `A schedule takes its inputs from the handler, but handlers/scheduled.ts doesn't supply any yet.` You can save at any time.
+
 ## What runs
 
 Each fire calls `handlers/scheduled.ts`. While the node has schedules, saving writes one that calls `runTrigger`, which checks the schedule's inputs like a request's and starts the run. Schedules start runs whether HTTP is on or off. You can add your own work in that file. See [Trigger node and handlers](../building-workflows/handlers.md#handler-files).

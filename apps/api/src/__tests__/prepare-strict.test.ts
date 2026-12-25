@@ -83,6 +83,18 @@ describe('a strict prepare', () => {
     ])
   })
 
+  it('refuses a schedule left to a handler that supplies no inputs: every tick would fail', async () => {
+    const prepared = await prepareStoredIr({
+      ...validIR,
+      trigger: {
+        inputs: [{ name: 'shopId', type: 'string' }],
+        schedules: [{ cron: '0 9 * * *', paramsFrom: 'handler' }],
+      },
+    })
+    expect(isPrepareError(prepared) && prepared.status).toBe(422)
+    expect(isPrepareError(prepared) && prepared.error).toContain('handlers/scheduled.ts')
+  })
+
   it('refuses a node the provider cannot deploy as configured', async () => {
     // A sub_script with no function picked: the graph is schema-valid, so
     // only the IR's node checks catch it.

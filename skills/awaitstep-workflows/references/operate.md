@@ -32,7 +32,8 @@ Set `trigger.schedules` and save a version like any other change:
 ```
 
 - An entry is a cron expression (UTC) or `{ "cron", "timezone", "params" }`.
-  `params` must pass `trigger.inputs`; save refuses one that doesn't.
+  `params` must pass `trigger.inputs`; save refuses one that doesn't. With
+  `"paramsFrom": "handler"` instead, `handlers/scheduled.ts` supplies them.
 - Removing every schedule: drop `schedules`. A trigger needs `http` or a
   schedule, so with HTTP off remove the whole trigger instead.
 - The schedule takes effect on the **next deploy**. Say so. Every deploy
@@ -70,10 +71,11 @@ export default async function ({ env, scheduledTime }: ScheduledContext<Env>): P
 - **Keep the inputs declared.** Declare what one run needs (`shopId`) in
   `trigger.inputs`. `runTrigger` checks each item against them before it starts
   the run, and `Inputs` types the steps.
-- **The schedule still needs `params` that pass them**, or save refuses it.
-  Give one valid item, such as `{ "shopId": "example" }`. This handler never
-  reads its `params`, so no run gets them; tell the user they are a placeholder.
-  `"inputs": []` also saves, but then nothing checks what a run is given.
+- **Leave the schedule's `params` to the handler**:
+  `{ "cron": "0 * * * *", "paramsFrom": "handler" }`. Without it, save asks the
+  schedule for a `shopId`. On the canvas it is the switch "Inputs come from the
+  handler". The first save writes a stock `handlers/scheduled.ts`; the check, a
+  test session and a deploy refuse the schedule until you replace it with yours.
 - **Keep to one schedule with this handler.** It runs for every schedule, so a
   second one due in the same minute starts each item again. With more than one,
   check `cron` first.
