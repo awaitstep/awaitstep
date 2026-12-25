@@ -22,8 +22,30 @@ function inWord(char: string | undefined): boolean {
  * told from a regular expression by whether a value came just before it.
  */
 export function textLineStarts(code: string): ReadonlySet<number> {
+  return code.includes('`') || CONTINUED_LINE_RE.test(code) ? scan(code, false) : new Set()
+}
+
+/** One line of a piece of code, and whether it starts in the code itself: not in text, nor in a comment. */
+export interface CodeLine {
+  text: string
+  isCode: boolean
+}
+
+/** The lines of `code`, for a search that reads statements line by line. */
+export function codeLines(code: string): CodeLine[] {
+  const plain = !/`|\/\*/.test(code) && !CONTINUED_LINE_RE.test(code)
+  const starts = plain ? new Set<number>() : scan(code, true)
+  let at = 0
+  return code.split('\n').map((text) => {
+    const isCode = !starts.has(at)
+    at += text.length + 1
+    return { text, isCode }
+  })
+}
+
+/** Where a line starts inside text and, with `comments`, inside a comment. */
+function scan(code: string, comments: boolean): ReadonlySet<number> {
   const starts = new Set<number>()
-  if (!code.includes('`') && !CONTINUED_LINE_RE.test(code)) return starts
   const length = code.length
   // One entry per nested template and per `${ … }`, which holds the brackets open in it: whether what
   // stands behind the closing one is a value.
@@ -73,7 +95,12 @@ export function textLineStarts(code: string): ReadonlySet<number> {
       i = end === -1 ? length : end
     } else if (char === '/' && next === '*') {
       const end = code.indexOf('*/', i + 2)
-      i = end === -1 ? length : end + 2
+      const past = end === -1 ? length : end + 2
+      if (comments) {
+        // Only as far as the comment goes: there can be many on one line.
+        for (let at = i; at < past; at += 1) if (code[at] === '\n') starts.add(at + 1)
+      }
+      i = past
     } else if (inWord(char)) {
       const from = i
       while (inWord(code[i])) i += 1
