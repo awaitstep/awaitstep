@@ -10,7 +10,7 @@ compatibility: Needs an AwaitStep instance and an API key with workflows:read (w
 
 A Function is an AwaitStep artifact with `kind: "script"`. It shares the canvas,
 the IR and the node graph with a workflow, but it runs inside one invocation:
-no durable instance, no sleeps, no waits. Calls made through AwaitStep are
+no durable instance, no sleeps, no waits. Its calls are
 listed under Runs. It compiles to a `runGraph` module plus a fetch handler, and a
 scheduled handler when it has schedules.
 
@@ -185,8 +185,8 @@ save or a file write, start the session again: the live one is handed back
 (`reused: true`) only while it runs the current code.
 
 A Function has no durable instance or lifecycle. A call to a **deployed**
-Function through AwaitStep is a run under Runs; a scheduled tick or a call to
-its own URL is not. From an API key, call it with `POST /run/$WF`
+Function is a run under Runs, and so is a scheduled tick or a call to its own
+URL (see `references/limits.md` for what is not recorded). From an API key, call it with `POST /run/$WF`
 (permission `workflows:run`): the body is sent on as-is, the answer is the
 Function's own status and body, and the run id is in `X-AwaitStep-Run-Id`.
 `POST /workflows/$WF/trigger` is session-only (`403` for a key) and is not a
@@ -196,7 +196,7 @@ Function's entry.
 
 Deploy works like a workflow (`POST /workflows/$WF/deploy` with a
 `connectionId`), but the deployed artifact is a fetch Worker. Call it through
-the recorded path:
+`POST /run`:
 
 ```bash
 curl -sS -X POST "$AWAITSTEP_API_URL/run/$WF" -H "$AUTH" \

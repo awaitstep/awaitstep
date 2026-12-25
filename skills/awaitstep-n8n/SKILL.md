@@ -199,7 +199,7 @@ Follow the skill for the kind (create, build the document, save a version, run
 3. Every behaviour that changed. Check each of these: retries (a step retries
    twice by default, an n8n node not at all), the webhook's URL and reply,
    schedule time zones, error handling, a per-item run that became a loop,
-   run history (a Function's scheduled ticks are not listed under Runs), and
+   run history (a Function's run has no steps), and
    every `no equivalent` row. `references/node-map.md` says what each becomes.
 4. What is left for the user: registry nodes to install (id and version),
    variables to set, the deploy. **The n8n workflow is still active**: until
