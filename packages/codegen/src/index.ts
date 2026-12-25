@@ -54,6 +54,8 @@ export type {
   TestSessionRunner,
   TestSessionRuntime,
   TestSessionTarget,
+  TestDatabaseNeed,
+  TestDatabaseSupport,
   TestSessionHandle,
   StartedTestSessionHandle,
   TestSessionStart,

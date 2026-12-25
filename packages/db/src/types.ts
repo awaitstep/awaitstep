@@ -1335,6 +1335,16 @@ export type Workspace = InferSelectModel<typeof workspaces>
 export type InstalledNode = InferSelectModel<typeof installedNodes>
 /** An install as its list and its writes answer it: never the bundle, which the node reads fetch. */
 export type InstalledNodeRow = Omit<InstalledNode, 'bundle' | 'organizationId'>
+/** A test session's database for one binding, as it is saved. */
+export interface TestDatabaseWrite {
+  workflowId: string
+  /** The binding's name in the workflow. */
+  binding: string
+  /** The connection string, in the clear: the adapter encrypts it. */
+  connection: string
+  updatedBy: string | null
+}
+
 export type DeploymentConfig = InferSelectModel<typeof deploymentConfigs>
 
 // Dashboard scope (B1): what `/{org}/{project}/{workspace}` names, with the

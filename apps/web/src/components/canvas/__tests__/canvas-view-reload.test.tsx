@@ -26,6 +26,14 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('../../../contexts/api-client-context', () => ({
   useApi: () => api,
   useApiReady: () => true,
+  useQueries: () => ({
+    itemPage: {
+      testStart: () => ({
+        queryKey: ['test-start'],
+        queryFn: () => Promise.resolve({ blocked: null }),
+      }),
+    },
+  }),
 }))
 vi.mock('../../../contexts/editor-scope-context', async (importOriginal) => ({
   ...(await importOriginal<object>()),

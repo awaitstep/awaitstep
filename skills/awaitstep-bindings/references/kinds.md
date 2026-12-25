@@ -3,18 +3,18 @@
 The declaration and the connection mapping use the same logical name. The kind
 is one of these:
 
-| Kind               | Profile declaration                    | Connection needs           | Required to deploy | Local test   |
-| ------------------ | -------------------------------------- | -------------------------- | ------------------ | ------------ |
-| `kv`               | `{ kind: 'kv' }`                       | `resourceId`: namespace ID | yes                | emulated     |
-| `d1`               | `{ kind: 'd1' }`                       | `resourceId`: database ID  | yes                | emulated     |
-| `r2`               | `{ kind: 'r2', bucket: 'assets' }`     | `resourceName`: bucket     | no                 | emulated     |
-| `queue`            | `{ kind: 'queue', queue: 'jobs' }`     | `resourceName`: queue      | no                 | emulated     |
-| `service`          | `{ kind: 'service', service: 'api' }`  | `resourceName`: Worker     | no                 | not emulated |
-| `ai`               | `{ kind: 'ai' }`                       | —                          | no                 | not emulated |
-| `vectorize`        | `{ kind: 'vectorize', index: 'docs' }` | `resourceName`: index      | no                 | not emulated |
-| `analytics_engine` | `{ kind: 'analytics_engine' }`         | —                          | no                 | not emulated |
-| `hyperdrive`       | `{ kind: 'hyperdrive' }`               | `resourceId`: config ID    | yes                | not emulated |
-| `browser`          | `{ kind: 'browser' }`                  | —                          | no                 | not emulated |
+| Kind               | Profile declaration                    | Connection needs           | Required to deploy | Local test            |
+| ------------------ | -------------------------------------- | -------------------------- | ------------------ | --------------------- |
+| `kv`               | `{ kind: 'kv' }`                       | `resourceId`: namespace ID | yes                | emulated              |
+| `d1`               | `{ kind: 'd1' }`                       | `resourceId`: database ID  | yes                | emulated              |
+| `r2`               | `{ kind: 'r2', bucket: 'assets' }`     | `resourceName`: bucket     | no                 | emulated              |
+| `queue`            | `{ kind: 'queue', queue: 'jobs' }`     | `resourceName`: queue      | no                 | emulated              |
+| `service`          | `{ kind: 'service', service: 'api' }`  | `resourceName`: Worker     | no                 | not emulated          |
+| `ai`               | `{ kind: 'ai' }`                       | —                          | no                 | not emulated          |
+| `vectorize`        | `{ kind: 'vectorize', index: 'docs' }` | `resourceName`: index      | no                 | not emulated          |
+| `analytics_engine` | `{ kind: 'analytics_engine' }`         | —                          | no                 | not emulated          |
+| `hyperdrive`       | `{ kind: 'hyperdrive' }`               | `resourceId`: config ID    | yes                | needs a test database |
+| `browser`          | `{ kind: 'browser' }`                  | —                          | no                 | not emulated          |
 
 `workflow` is not a declaration: Call Workflow adds its own. A Call Function
 adds a `service` binding the same way.
@@ -50,7 +50,14 @@ workflow declares kv".
 A test session runs without a connection or a mapping:
 
 - KV, D1, R2 and Queues use wrangler's local emulation.
-- Workers AI, Vectorize, Analytics Engine, Hyperdrive, Browser, Service and
+- Hyperdrive connects straight to a **test database** set for that binding on that
+  workflow. Without one the session does not start:
+  `422 "HYPERDRIVE needs a test database. Set one under Bindings, or test the deployed version."`
+  You cannot set it with a key: ask the person to, in the dashboard
+  (Bindings on the canvas → Set test database). It is a real database, usually
+  production or a replica, so a test run's writes are real: say so before you
+  trigger one that writes.
+- Workers AI, Vectorize, Analytics Engine, Browser, Service and
   sub-workflow bindings are not emulated; calls to them may fail. A test session
   prints no warnings (local dev does).
 - A mapping is only read at deploy.

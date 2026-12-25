@@ -666,6 +666,7 @@ export type {
 } from './schedule/index.js'
 export type {
   ItemBindings,
+  ItemTestStart,
   ItemCallers,
   ItemCallOption,
   ItemCallPicked,

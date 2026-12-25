@@ -88,6 +88,7 @@ export type {
   WorkflowRun,
   Deployment,
   DeploymentConfig,
+  TestDatabaseWrite,
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,

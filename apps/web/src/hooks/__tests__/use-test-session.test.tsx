@@ -6,6 +6,7 @@ import type { TestSession } from '../../lib/api-client'
 
 const api = vi.hoisted(() => ({
   getTestSession: vi.fn(),
+  getItemTestStart: vi.fn(),
   startTestSession: vi.fn(),
   stopTestSession: vi.fn(),
   triggerTestSession: vi.fn(),
@@ -46,6 +47,7 @@ function wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
   vi.clearAllMocks()
   api.getTestSession.mockResolvedValue({ session: session('old') })
+  api.getItemTestStart.mockResolvedValue({ blocked: null })
 })
 
 async function setup() {
@@ -75,6 +77,15 @@ describe('restartAndTrigger', () => {
     await act(() => result.current.restartAndTrigger({ a: 1 }))
     expect(api.triggerTestSession).toHaveBeenCalledTimes(1)
     expect(api.triggerTestSession.mock.calls[0]![0]).toBe('new')
+  })
+
+  it('keeps the running session when a new one would be refused', async () => {
+    api.getItemTestStart.mockResolvedValue({ blocked: 'HYPERDRIVE needs a test database.' })
+    const { result } = await setup()
+    await act(() => result.current.restartAndTrigger({}))
+    expect(api.stopTestSession).not.toHaveBeenCalled()
+    expect(api.startTestSession).not.toHaveBeenCalled()
+    expect(result.current.session).toMatchObject({ id: 'old', status: 'running' })
   })
 
   it('does not trigger when the new session fails to start', async () => {

@@ -40,7 +40,7 @@ export function bindingResourceField(
 }
 
 /** Where a row in the bindings list comes from, which decides how it is removed. */
-export type BindingSource = 'workflow' | 'profile' | 'code'
+export type BindingSource = 'workflow' | 'profile' | 'code' | 'files'
 
 export type BindingRowAction = 'remove' | 'edit-profile' | 'none'
 
@@ -60,6 +60,7 @@ export const BINDING_SOURCE_LABELS: Record<BindingSource, string | null> = {
   workflow: null,
   profile: 'From providers/cloudflare.ts',
   code: 'Found in step code',
+  files: 'Used in project files or the Library',
 }
 
 /**

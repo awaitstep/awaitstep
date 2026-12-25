@@ -125,6 +125,8 @@ curl -sS -X DELETE "$AWAITSTEP_API_URL/test-sessions/$SESSION$SCOPE" -H "$AUTH"
   - curl exits `28` when `--max-time` ends the stream. That is the normal end,
     not a failure; read the events you got.
 - The session has no saved version? `400`. Save first.
+- `422 "HYPERDRIVE needs a test database…"`: the person sets one in the dashboard
+  (Bindings on the canvas); a key cannot. Test runs write to it for real.
 - Start the session again after a save or a file write. A start hands back the
   live session (`reused: true`) only when it runs the code that would be built
   now: same version, files, modules, variables, dependencies and workflow

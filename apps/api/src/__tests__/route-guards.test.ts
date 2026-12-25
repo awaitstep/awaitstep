@@ -127,6 +127,8 @@ function sessionOnly(method: string, path: string): boolean {
   ) {
     return true
   }
+  // A database's password is typed in by a person, in the dashboard.
+  if (path === '/api/workflows/:workflowId/test-databases/:binding') return true
   // The run page's own stream; a key follows `…/stream`.
   if (path === '/api/workflows/:workflowId/runs/:runId/live') return true
   return path === '/api/projects/:id/move'

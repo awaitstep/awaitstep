@@ -113,6 +113,7 @@ import type {
   RunListRow,
   Deployment,
   DeploymentConfig,
+  TestDatabaseWrite,
   ApiKey,
   EnvVar,
   Project,
@@ -1353,6 +1354,17 @@ export interface DatabaseAdapter
    * clear anyway, and it is a plain SHA-256.
    */
   fingerprint(input: string): Promise<string>
+  /** The bindings of the workflow that have a test database; never the connection strings. */
+  listTestDatabaseNames(workflowId: string): Promise<string[]>
+  /**
+   * The connection string of each binding's test database, decrypted. They
+   * hold passwords: only the start of a test session reads them.
+   */
+  getTestDatabases(workflowId: string): Promise<Record<string, string>>
+  /** Sets a binding's test database, over the one it had. */
+  setTestDatabase(data: TestDatabaseWrite): Promise<void>
+  /** False when the binding had none. */
+  removeTestDatabase(workflowId: string, binding: string): Promise<boolean>
   /**
    * Records a session as `starting` if both caps have room — the counts are
    * subqueries of the INSERT. Null when a cap was full.

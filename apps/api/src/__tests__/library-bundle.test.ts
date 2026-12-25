@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { hyperdriveTestDatabases } from '@awaitstep/provider-cloudflare'
+import { savedTestDatabaseNeeds } from '../lib/test-databases.js'
 import { isPrepareError, prepareWorkflow } from '../lib/workflow-prepare.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
@@ -157,6 +159,24 @@ describe('a workflow bundling the Library', () => {
     expect(prepared.library).toEqual([{ itemId: id, slug: 'lead-scoring', version: '1.4.2' }])
     // What the deploy's package.json maps as `#modules/<slug>`.
     expect(prepared.bundle.libraryModules).toEqual(['lead-scoring'])
+  })
+
+  it('finds a binding only a module uses, so its test database can be set', async () => {
+    await module(
+      'Reports',
+      '1.0.0',
+      "import { hyperdrive } from '#awaitstep/cloudflare'\nexport const db = (env: never) => hyperdrive(env, 'reportsDb')\n",
+    )
+    await save(stepIr(`import { db } from '#modules/reports'\nreturn db(env).host`))
+    const workflow = await h.adapter.getWorkflowById('wf-sales')
+    const wanted = [{ name: 'reportsDb', kind: 'hyperdrive' }]
+    expect(await savedTestDatabaseNeeds(h.adapter, hyperdriveTestDatabases, workflow!)).toEqual({
+      needed: wanted,
+      elsewhere: wanted,
+    })
+    const prepared = await prepare()
+    if (isPrepareError(prepared)) throw new Error(prepared.error)
+    expect(hyperdriveTestDatabases.needed(prepared.ir)).toEqual(wanted)
   })
 
   it('records what a save uses, so Used by names the workflow and a delete is refused', async () => {

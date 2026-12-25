@@ -3,6 +3,7 @@ import type { SaveWarning } from './save-warnings'
 import type {
   ConnectionSummary as ApiConnectionSummary,
   ItemBindings,
+  ItemTestStart,
   ItemCallOption,
   ItemCallPicked,
   ItemCallInputs,
@@ -198,6 +199,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     })
   }
 
+  if (res.status === 204) return undefined as T
   return res.json()
 }
 
@@ -812,6 +814,24 @@ export function createApiClient(scope: () => ApiScope) {
 
     getItemBindings(id: string): Promise<ItemBindings> {
       return request(withProject(`/workflows/${pathSegment(id)}/page/bindings`))
+    },
+
+    getItemTestStart(id: string): Promise<ItemTestStart> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/test-start`))
+    },
+
+    setTestDatabase(id: string, binding: string, connectionString: string): Promise<void> {
+      return request(
+        withProject(`/workflows/${pathSegment(id)}/test-databases/${pathSegment(binding)}`),
+        { method: 'PUT', body: JSON.stringify({ connectionString }) },
+      )
+    },
+
+    removeTestDatabase(id: string, binding: string): Promise<void> {
+      return request(
+        withProject(`/workflows/${pathSegment(id)}/test-databases/${pathSegment(binding)}`),
+        { method: 'DELETE' },
+      )
     },
 
     getItemProfileBindings(id: string): Promise<ItemProfileBinding[]> {

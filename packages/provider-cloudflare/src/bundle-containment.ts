@@ -116,7 +116,7 @@ export async function buildContainedBundle(
         [...wrangler.args, 'deploy', '--dry-run', '--outdir', outdir, '--metafile', metafilePath],
         {
           cwd: root,
-          env: wranglerEnv(),
+          env: wranglerEnv({ WRANGLER_WRITE_LOGS: 'false' }),
           timeout: DRY_RUN_TIMEOUT_MS,
           signal,
           label: 'The build check',

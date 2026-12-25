@@ -284,6 +284,16 @@ export const AUDIT_EVENTS = {
     action: fixed('changed the variable'),
     detail: (f) => f.change,
   },
+  'test_database.set': {
+    kind: 'key',
+    action: fixed('set a test database for'),
+    detail: (f) => f.change,
+  },
+  'test_database.remove': {
+    kind: 'key',
+    action: fixed('removed a test database from'),
+    detail: (f) => f.change,
+  },
   'variable.delete': { kind: 'key', action: fixed('deleted the variable') },
 
   'invitation.create': { kind: 'access', action: fixed('invited'), detail: roleDetail },
