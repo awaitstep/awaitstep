@@ -22,7 +22,7 @@ const FORM_ID = 'instance-platform'
 
 /**
  * `/instance/platform`: the Platform settings tab. Its Cloudflare section is
- * what the Workers this install deploys record unless a workflow says.
+ * what the Workers this instance deploys record unless a workflow says.
  */
 export function InstancePlatformPage() {
   const platform = useInstancePlatform()
@@ -76,7 +76,7 @@ function PlatformForm({ saved }: { saved: ApiInstancePlatform }) {
           <SectionHeader
             title="Cloudflare"
             direction="column"
-            caption="What the Workers this install deploys record, unless a workflow’s deploy settings say otherwise. Cloudflare charges for the logs and traces it keeps. A change applies on each workflow’s next deploy; Workers already live are left alone."
+            caption="What the Workers this instance deploys record, unless a workflow’s deploy settings say otherwise. Cloudflare charges for the logs and traces it keeps. A change applies on each workflow’s next deploy; Workers already live are left alone."
           />
           <ListCard label="Cloudflare logging">
             {LOGGING_SWITCHES.map((name) => (

@@ -13,7 +13,7 @@ interface CanvasTestBarProps {
 /** Test workflow, floating at the bottom centre in the look of the controls either side of it. */
 export function CanvasTestBar({ testRun, empty }: CanvasTestBarProps) {
   const reasonId = useId()
-  const reason = empty ? 'Add a step first' : testRun.title
+  const reason = empty ? 'Add a node first' : testRun.title
   const off = empty || !!testRun.disabled
 
   function handleTest() {

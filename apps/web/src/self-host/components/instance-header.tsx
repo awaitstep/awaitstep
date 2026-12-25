@@ -23,7 +23,7 @@ export function InstanceHeader({ page, owners }: InstanceHeaderProps) {
     <>
       <PageIntro
         title="Instance settings"
-        description="How this install works for everyone on it. Only instance owners see this page."
+        description="How this instance works for everyone on it. Only instance owners see this page."
       />
       <LinkTabs
         label="Instance settings sections"

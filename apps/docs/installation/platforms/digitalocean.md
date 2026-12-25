@@ -29,7 +29,7 @@ There are two ways to run AwaitStep on DigitalOcean:
 
    Enter `https://` and your domain as the public URL, and answer `y` to **Manage SSL certificate with Caddy** (the default is No).
 
-   Give your own email as the owner's address, so the install is yours and not the first visitor's.
+   Give your own email as the owner's address, so the instance is yours and not the first visitor's.
 
    **Check:** `docker compose ps` shows `healthy`, and `https://<your-domain>/api/health` answers `{"status":"ok","runtime":"node"}`.
 

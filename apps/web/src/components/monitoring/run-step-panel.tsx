@@ -271,7 +271,7 @@ export function attemptLines(item: StepItem, attempts: RunStepAttempt[]): Attemp
 
 function errorHint(item: StepItem): string | null {
   if (item.state === 'timedOut') {
-    return 'No event arrived inside the timeout, so the run took the onTimeout branch.'
+    return 'No event arrived inside the timeout, so the run took the onTimeout path.'
   }
   // An inline node runs again whenever the run's code does: those are not tries of it.
   if (item.step.attemptCount > 1 && item.step.kind !== 'inline')

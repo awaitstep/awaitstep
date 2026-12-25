@@ -44,7 +44,7 @@ An organization always keeps one owner. Only an owner can make someone an owner,
 | **Project admin**  | Changes project settings, creates workspaces, manages members, API keys and variables, turns the deletion lock on or off, and deletes the project. |
 | **Project member** | Opens every workspace in the project as an Editor.                                                                                                 |
 
-Org owners and admins count as admins of every project. Moving a project to another organization is for org owners and admins only.
+Organization owners and admins count as admins of every project. Moving a project to another organization is for organization owners and admins only.
 
 ### Workspace roles
 
@@ -79,7 +79,7 @@ A workspace also cannot be deleted while it is the project's last workspace, or 
 
 ### Invite to the organization
 
-Org owners and admins invite people from **Settings → Members** with **Invite people**.
+Organization owners and admins invite people from **Settings → Members** with **Invite people**.
 
 1. Enter up to 20 email addresses, separated by commas.
 2. Choose the role in the organization: **Member** or **Admin**. To make an owner, invite them first, then an owner changes their role with **Edit access**.
@@ -88,7 +88,7 @@ Org owners and admins invite people from **Settings → Members** with **Invite 
 
 Each person gets an email from AwaitStep with a subject such as "Ama Mensah invited you to Northwind on AwaitStep". It shows the organization, the project or workspace and role they are joining, the invited address and the expiry date, and has an **Accept invite** button. They open the link signed in with the address you invited, then click **Accept and open ...** or **Decline**. An invite works for 7 days.
 
-- **Pending invitations** on the Members page lists open invites. **Resend** sends the email again with a fresh 7 days, at most once every 10 minutes for each invite. **Cancel invite** stops the link working.
+- **Pending invites** on the Members page lists open invites. **Resend** sends the email again with a fresh 7 days, at most once every 10 minutes for each invite. **Cancel invite** stops the link working.
 - A person whose invite expired can click **Ask ... for a new invite**, and the sender is told.
 - An address that is already a member, or already invited, is refused. So is an address the instance does not let sign up. See [Instance Settings](../installation/instance-settings.md).
 
@@ -96,13 +96,13 @@ Self-hosted, invite emails need a mail provider. See [Environment Variables](../
 
 ### Add people from a project or workspace
 
-Project admins use **Add people** on the project's **Members** page. Workspace admins use it on the **Members** tab of **Workspace settings**. You can pick people already in the organization, or invite a new address. A new address becomes an invite to the organization as a Member, limited to that place. Only org owners and admins see other people's email addresses.
+Project admins use **Add people** on the project's **Members** page. Workspace admins use it on the **Members** tab of **Workspace settings**. You can pick people already in the organization, or invite a new address. A new address becomes an invite to the organization as a Member, limited to that place. Only organization owners and admins see other people's email addresses.
 
 A role given in a workspace must be above the one the person already has through the project. Otherwise it is refused, for example "They already have editor access through the project".
 
 ### Change or remove access
 
-Org owners and admins open **Edit access** on a member's row. It sets their organization role and their role in each project or workspace, with **Save access**. **Remove from** the organization takes away every role they have in it.
+Organization owners and admins open **Edit access** on a member's row. It sets their organization role and their role in each project or workspace, with **Save access**. **Remove from** the organization takes away every role they have in it.
 
 Removing a member, or changing someone's access, asks for the [second step](#passkeys-and-authenticator-apps) first.
 
@@ -116,7 +116,7 @@ Open your account, then **Profile**. **Organizations** lists the organizations y
 
 ## The audit log
 
-The audit log lists who changed what in the organization. Open **Audit log** in the organization sidebar. Only org owners and admins can see it.
+The audit log lists who changed what in the organization. Open **Audit log** in the organization sidebar. Only organization owners and admins can see it.
 
 Each row shows who acted (a person or an API key), what they did, the target, the place (**Organization**, **Project** or **Workspace**) and where from. It records:
 

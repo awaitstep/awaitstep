@@ -73,7 +73,7 @@ Because a rejected path does not fail the node, check `status` before you use `v
 
 ## Taking the first result
 
-There is no Race node. Cloudflare's rules of Workflows ask for a race to be one step with plain code inside, so its winner is saved once and a replay gets the same one back. Put the arms' work in one **Step** node and use `Promise.race` in its code:
+There is no Race node. Cloudflare's rules of Workflows ask for a race to be one step with plain code inside, so its winner is saved once and a replay gets the same one back. Put the paths' work in one **Step** node and use `Promise.race` in its code:
 
 ```typescript
 // steps/fastest.ts
@@ -83,4 +83,4 @@ export default async function Fastest({ env, event, inputs, ctx }) {
 }
 ```
 
-The step's retries and timeout cover the whole race, and a retry runs every arm again. The arms that lose keep running until they finish or the step ends.
+The step's retries and timeout cover the whole race, and a retry runs every path again. The paths that lose keep running until they finish or the step ends.

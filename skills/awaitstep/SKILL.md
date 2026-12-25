@@ -1,7 +1,7 @@
 ---
 name: awaitstep
 description: >-
-  Entry point for building on AwaitStep with an AI agent. Covers instance setup, API key scopes, the read-before-write rules, and which skill to use for workflows, Cloudflare bindings, Functions, Library modules, custom nodes, Canvas mode or Code mode. Use for any request to create, change, deploy, run or inspect something in AwaitStep.
+  Entry point for building on AwaitStep with an AI agent. Covers instance setup, API key scopes, the read-before-write rules, and which skill to use for workflows, Cloudflare bindings, Functions, Library modules, custom nodes, Canvas mode or the Code view. Use for any request to create, change, deploy, run or inspect something in AwaitStep.
 license: Apache-2.0
 compatibility: Needs an AwaitStep instance and an API key with workflows and library permissions. The REST API and IR v4 are the contract; read GET /workflows/:id/project and GET /nodes at runtime for the live rules.
 ---
@@ -23,7 +23,7 @@ Ask the user for what is missing. Never guess, and never write the key to a file
 | Value            | Environment variable | Notes                                                                                         |
 | ---------------- | -------------------- | --------------------------------------------------------------------------------------------- |
 | API root         | `AWAITSTEP_API_URL`  | `https://<your-instance>/api`, or `http://localhost:8080/api` for a local install             |
-| API key          | `AWAITSTEP_API_KEY`  | `ask_…`, made in the dashboard under Access keys                                              |
+| API key          | `AWAITSTEP_API_KEY`  | `ask_…`, made in the dashboard under API keys                                                 |
 | Scope (optional) | `AWAITSTEP_SCOPE`    | A query string such as `?org=acme&project=store` (add `&workspace=sales` to name a workspace) |
 
 A project or workspace key that reaches exactly one project or workspace needs

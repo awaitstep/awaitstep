@@ -59,7 +59,7 @@ describe('startWorkflowRun', () => {
     expect(await startWorkflowRun(deps, { workflow: wf, connectionId: 'conn-x' }, read)).toEqual({
       ok: false,
       status: 404,
-      error: 'This workflow isn’t deployed with that connection',
+      error: 'This workflow isn’t deployed to that account',
     })
     expect(await startWorkflowRun(deps, { workflow: wf, connectionId: null }, read)).toEqual({
       ok: false,

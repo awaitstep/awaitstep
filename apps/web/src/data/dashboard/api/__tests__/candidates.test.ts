@@ -57,8 +57,8 @@ describe('projectPool (21a)', () => {
       { ...row(tom), wide: { orgRole: 'admin', projectRole: 'member' }, workspaces: ['IT'] },
     ])
     expect(pool.map((p) => p.note)).toEqual([
-      'Already in this project · Org owner',
-      'Already in this project · Org admin',
+      'Already in this project · Organization owner',
+      'Already in this project · Organization admin',
     ])
   })
 

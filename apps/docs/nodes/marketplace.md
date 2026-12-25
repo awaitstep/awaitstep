@@ -4,7 +4,7 @@ The AwaitStep marketplace is a public registry of custom nodes. Browse integrati
 
 ## Browsing nodes
 
-Open the marketplace with **Browse Marketplace** at the bottom of the canvas's node palette. It also opens from the Code view (**Add step → Custom node → Browse marketplace**), and the same list is the **Resources → Nodes** page.
+Open the marketplace with **Browse Marketplace** at the bottom of the canvas's node palette. It also opens from the Code view (**Add node → Custom node → Browse marketplace**), and the same list is the **Resources → Nodes** page.
 
 The dialog is titled **Marketplace**: "Nodes installed here are available in every project."
 

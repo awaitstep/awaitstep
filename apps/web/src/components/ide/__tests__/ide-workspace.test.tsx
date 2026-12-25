@@ -271,7 +271,7 @@ describe('IdeWorkspace', () => {
     const client = createWorkspaceClient()
     seedWorkspaceQueries(client)
     mount(client)
-    expect(screen.getByText('The code workspace needs a wider window')).toBeTruthy()
+    expect(screen.getByText('The Code view needs a wider window')).toBeTruthy()
     expect(screen.getByRole('alertdialog')).toBeTruthy()
     expect(screen.getByText(/One change is unsaved/)).toBeTruthy()
   })
@@ -283,7 +283,7 @@ describe('IdeWorkspace', () => {
     expect(screen.getByTestId('editor-group')).toBeTruthy()
     width.wide = false
     rerenderWith(WORKFLOW_ID)
-    expect(screen.getByText('The code workspace needs a wider window')).toBeTruthy()
+    expect(screen.getByText('The Code view needs a wider window')).toBeTruthy()
     width.wide = true
     rerenderWith(WORKFLOW_ID)
     expect(screen.getByTestId('editor-group')).toBeTruthy()

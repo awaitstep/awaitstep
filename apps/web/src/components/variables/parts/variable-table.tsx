@@ -25,7 +25,8 @@ function Notes({
 }) {
   const notes = []
   if (variable.isSecret) notes.push(<span key="secret">Secret</span>)
-  if (variable.setAt.level === 'organization') notes.push(<span key="org">From the org</span>)
+  if (variable.setAt.level === 'organization')
+    notes.push(<span key="org">From the organization</span>)
   for (const workspace of variable.overriddenIn) {
     notes.push(
       <ShellLink key={workspace.id} href={overrideHref(workspace)} className="text-status-success">

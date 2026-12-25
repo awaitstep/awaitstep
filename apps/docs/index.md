@@ -10,7 +10,7 @@ Every workflow compiles to readable TypeScript. The default codegen is provider-
 
 ## What problem does it solve?
 
-Writing durable workflow code by hand is tedious: retries, waits, branching and state all have to be wired correctly. AwaitStep gives you a canvas and a code editor for the same graph, then handles code generation, type checking, deployment to the account you connect, and a record of every run.
+Writing durable workflow code by hand is tedious: retries, waits, branching and state all have to be wired correctly. AwaitStep gives you a canvas and a Code view for the same graph, then handles code generation, type checking, deployment to the account you connect, and a record of every run.
 
 ## Who is it for?
 
@@ -42,7 +42,7 @@ The discriminator is the `kind` field on the IR. See [Workflow IR](/concepts/wor
 
 ## Key features
 
-- A canvas and a Code editor for the same workflow, with built-in nodes and Marketplace integrations
+- A canvas and a Code view for the same workflow, with built-in nodes and Marketplace integrations
 - Templates to start from, and a [Library](/nodes/library) of modules and custom nodes your workflows share
 - Deploy from the dashboard to one or more connected accounts, with [versions and rollback](/deploying/versions) <Badge type="warning" text="Cloudflare Only" />
 - [A page for every run](/monitoring/runs), and [failed runs in your Inbox and email](/monitoring/alerts)

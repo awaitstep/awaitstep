@@ -224,7 +224,7 @@ export function useConnect(org: string) {
   const client = useQueryClient()
   return useMutation({
     meta: {
-      toast: { success: 'Connection added', error: upstreamToast('Couldn’t add the connection') },
+      toast: { success: 'Account added', error: upstreamToast('Couldn’t add the account') },
     },
     mutationFn: async (input: NewConnectionInput) => {
       await dashboardApi.createConnection(org, {
@@ -265,7 +265,7 @@ export function useReplaceToken(org: string) {
 export function useUpdateConnection(org: string) {
   const client = useQueryClient()
   return useMutation({
-    meta: { toast: { success: 'Connection saved', error: 'Couldn’t save the connection' } },
+    meta: { toast: { success: 'Account saved', error: 'Couldn’t save the account' } },
     mutationFn: async ({
       connectionId,
       update,
@@ -285,7 +285,7 @@ export function useUpdateConnection(org: string) {
 export function useRemoveConnection(org: string) {
   const client = useQueryClient()
   return useMutation({
-    meta: { toast: { success: 'Connection removed', error: 'Couldn’t remove the connection' } },
+    meta: { toast: { success: 'Account removed', error: 'Couldn’t remove the account' } },
     /** A connection id, or `{ connectionId, leaveRunning }` to delete it with workflows still deployed. */
     mutationFn: async (target: string | { connectionId: string; leaveRunning?: boolean }) => {
       const { connectionId, leaveRunning = false } =

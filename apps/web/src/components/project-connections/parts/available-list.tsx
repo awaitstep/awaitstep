@@ -66,7 +66,7 @@ export function AvailableList({
               </span>
               {account.state === 'restricted' && (
                 <span className="whitespace-nowrap text-xs text-status-warning">
-                  Ask an org admin
+                  Ask an organization admin
                 </span>
               )}
             </label>

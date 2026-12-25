@@ -53,7 +53,7 @@ describe('the + on a line', () => {
         <EdgeInsert edgeId="line" source="a" target="b" x={0} y={0} />
       </div>,
     )
-    const plus = screen.getByRole('button', { name: /Add a step after/ })
+    const plus = screen.getByRole('button', { name: /Add a node after/ })
     fireEvent.keyDown(plus, { key: 'Enter' })
     fireEvent.keyDown(plus, { key: ' ' })
     fireEvent.click(plus)

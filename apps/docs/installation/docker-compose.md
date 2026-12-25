@@ -34,7 +34,7 @@ What the script sets up depends on the URL and the certificate answer:
 | A domain, and **N** (the default) | Plain HTTP on port 80, trusting Cloudflare's addresses. Use it only behind Cloudflare's proxy: see [Visitor Addresses](./visitor-addresses#behind-cloudflare). |
 | `localhost` or an IP address      | Plain HTTP on the port you pick.                                                                                                                               |
 
-Sign in with the owner's email address to own the install. Until that account signs in with the address verified, the install has no owner and the dashboard says so. To change the address, edit `INSTANCE_OWNER_EMAIL` in `.env` and run `docker compose up -d`. See [Instance Settings](./instance-settings#who-owns-the-install).
+Sign in with the owner's email address to own the instance. Until that account signs in with the address verified, the instance has no owner and the dashboard says so. To change the address, edit `INSTANCE_OWNER_EMAIL` in `.env` and run `docker compose up -d`. See [Instance Settings](./instance-settings#who-owns-the-instance).
 
 **Check:** `docker compose ps` shows `healthy` in the `STATUS` column within a minute.
 

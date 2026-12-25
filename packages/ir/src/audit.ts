@@ -297,15 +297,15 @@ export const AUDIT_EVENTS = {
   'variable.delete': { kind: 'key', action: fixed('deleted the variable') },
 
   'invitation.create': { kind: 'access', action: fixed('invited'), detail: roleDetail },
-  'invitation.cancel': { kind: 'access', action: fixed('cancelled the invitation for') },
+  'invitation.cancel': { kind: 'access', action: fixed('cancelled the invite for') },
   'member.access': {
     kind: 'access',
     action: fixed('changed the access of'),
     detail: (f) => {
       const changed = f.fromRole && f.role && f.fromRole !== f.role
       const role = changed
-        ? `Org role: ${roleLabel(f.fromRole!)} → ${roleLabel(f.role!)}`
-        : f.role && `Org role: ${roleLabel(f.role)}`
+        ? `Organization role: ${roleLabel(f.fromRole!)} → ${roleLabel(f.role!)}`
+        : f.role && `Organization role: ${roleLabel(f.role)}`
       return joined(role || undefined, f.summary)
     },
   },

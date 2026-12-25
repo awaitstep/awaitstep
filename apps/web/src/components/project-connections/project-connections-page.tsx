@@ -278,7 +278,7 @@ export function ProjectConnectionsPage({
         <TopBarContent>
           <Button type="button" size="sm" onClick={handleAdd}>
             <Plus aria-hidden="true" />
-            Add connection
+            Add account
           </Button>
         </TopBarContent>
       )}

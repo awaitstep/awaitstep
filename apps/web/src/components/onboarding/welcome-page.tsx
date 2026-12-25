@@ -36,7 +36,7 @@ function InvitationsScreen({ email, next, needs }: InvitationsScreenProps) {
   if (!invites.data) {
     return (
       <OnboardingFrame current="invitations" width="md">
-        <LoadingRegion label="Looking for invitations">
+        <LoadingRegion label="Looking for invites">
           <Bone className="h-12 w-64" />
           <Bone className="h-36 w-full rounded" />
         </LoadingRegion>

@@ -37,7 +37,7 @@ export function inviteSummary(
 ): string {
   const invites = plural(count, 'invite')
   const expiry = 'The link expires in 7 days.'
-  if (role === 'admin') return `${invites} · they’ll be org admins. ${expiry}`
+  if (role === 'admin') return `${invites} · they’ll be organization admins. ${expiry}`
   if (places.length === 0) {
     return `${invites} · they’ll join ${orgName} and see nothing until someone adds them. ${expiry}`
   }

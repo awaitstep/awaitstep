@@ -20,13 +20,13 @@ Older versions open read-only. A viewer who cannot edit sees the same view with 
 
 The **Files** tab groups files under three headings:
 
-| Group               | What it holds                                                                                                                 | Editable                                    |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| **Project**         | Your files, and one file per step in `steps/`. Also `package.json` and the `handlers/` folder.                                | Yes. Step files are owned by their node.    |
-| **Scripts & nodes** | Library modules and custom nodes the workflow uses. Shown only when it uses any.                                              | No. Change them in the Library and publish. |
-| **Generated**       | Files compiled from the canvas, such as those under `awaitstep/`. They appear after the first version is saved on the canvas. | No. The canvas rewrites them on every save. |
+| Group         | What it holds                                                                                                                 | Editable                                    |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| **Project**   | Your files, and one file per step in `steps/`. Also `package.json` and the `handlers/` folder.                                | Yes. Step files are owned by their node.    |
+| **Library**   | Library modules and custom nodes the workflow uses. Shown only when it uses any.                                              | No. Change them in the Library and publish. |
+| **Generated** | Files compiled from the canvas, such as those under `awaitstep/`. They appear after the first version is saved on the canvas. | No. The canvas rewrites them on every save. |
 
-A step's file is listed under the step's name, and pointing at it shows its path. **Scripts & nodes** and **Generated** start folded. To read what a workflow compiles to, open a generated file. See [Compilation](../concepts/compilation.md) for how the files fit together.
+A step's file is listed under the step's name, and pointing at it shows its path. **Library** and **Generated** start folded. To read what a workflow compiles to, open a generated file. See [Compilation](../concepts/compilation.md) for how the files fit together.
 
 Use the **New file** button (`Mod` + `Alt` + `N`) under your project's files to add a file. **More**, beside it, adds a folder, a handler or a config file. Rename and delete work from a row's menu. New files, renames and deletes wait for Save, like any other edit. A project holds up to 100 files, and one file can be up to 512,000 bytes. The line under the files shows how much of the limits you have used.
 
@@ -71,7 +71,7 @@ import { retry } from '#app/lib/retry'
 
 Leave the extension off, or use `.ts`. A bare folder name such as `#app/lib` means `lib.ts`, not `lib/index.ts`.
 
-**`#modules/<slug>` reaches a [Library](../nodes/library.md) module.** The module appears under **Scripts & nodes** once a step imports it:
+**`#modules/<slug>` reaches a [Library](../nodes/library.md) module.** The module appears under **Library** once a step imports it:
 
 ```typescript
 import { format } from '#modules/date-tools'
@@ -147,7 +147,7 @@ Not every change in Code writes at once. These wait for Save, and show under **U
 
 ## Adding steps from Code
 
-You do not need the canvas to add a step. In the **Steps** tab, **Add step**, under the list, adds a step, and a step's menu offers **New step after…**. On a Branch or another node that splits, it also offers **Add to a branch**. The dialog has two tabs: **New step**, for a new step with its own file, and **Custom node**, for a node from your Library or the marketplace.
+You do not need the canvas to add a node. In the **Steps** tab, use **Add node** under the list. A step's menu offers **New node after…**. On a Branch or another node that splits, it also offers **Add to a path**. The dialog has two tabs: **New step**, for a new step with its own file, and **Custom node**, for a node from your Library or the marketplace.
 
 Give the step a name, pick the step it goes after or before, and add it. **Put it in a branch** opens a map of the workflow: pick **Add here** where the step goes. The new step's file opens, or the step is selected. The change is pending until you save. A workflow with no saved version asks you to save one on the canvas first.
 

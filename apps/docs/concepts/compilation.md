@@ -22,7 +22,7 @@ You edit the graph on the canvas or in Code. When you save, the IR is stored as 
 
 Before any code is generated, the server checks the IR:
 
-- **Schema and graph:** `validateIR` from `@awaitstep/ir` checks the schema, duplicate ids, edge ends, cycles, unreachable nodes, branch arms that lead straight into a join, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
+- **Schema and graph:** `validateIR` from `@awaitstep/ir` checks the schema, duplicate ids, edge ends, cycles, unreachable nodes, branch paths that lead straight into a join, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
 - **[Library](../nodes/library.md) modules and nodes:** the modules and custom nodes the workflow uses must resolve.
 - **Expressions:** every <code v-pre>{{nodeId.property}}</code> must be well formed and name a node that runs before the one using it.
 - **Provider:** every node must support the target provider, and the provider checks its own constraints.
@@ -145,7 +145,7 @@ See [Node Types](./node-types.md#http-request) for what `flow.http` returns and 
 
 ### Example: branch node
 
-A branch node holds its arms in `data.branches`. Each arm has a `label` and a `condition`, and an outgoing edge with the same `label` leads to the arm's nodes. An empty condition on the last arm is the else:
+A branch node holds its paths in `data.branches`. Each path has a `label` and a `condition`, and an outgoing edge with the same `label` leads to the path's nodes. An empty condition on the last path is the else:
 
 ```json
 {

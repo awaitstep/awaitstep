@@ -44,11 +44,11 @@ const OPEN_RULES: InstanceRulesRow = {
 
 export interface InstanceRulesOptions {
   /**
-   * Addresses that own the install (`INSTANCE_OWNER_EMAIL`). When any is set,
+   * Addresses that own the instance (`INSTANCE_OWNER_EMAIL`). When any is set,
    * the oldest account no longer becomes owner on its own.
    */
   ownerEmails?: readonly string[]
-  /** Whether the install has Cloudflare OAuth: pasted tokens can't be switched off without it. */
+  /** Whether the instance has Cloudflare OAuth: pasted tokens can't be switched off without it. */
   hasCloudflareOAuth?: boolean
   now?: () => number
 }
@@ -59,7 +59,7 @@ export interface InstanceRules {
   /** Forget the cached rules: the next read is from the database. */
   clear(): void
   /**
-   * Whether `INSTANCE_OWNER_EMAIL` is set while no account owns the install,
+   * Whether `INSTANCE_OWNER_EMAIL` is set while no account owns the instance,
    * read past the cache: another process may have granted an owner since.
    */
   ownerMissing(): Promise<boolean>
@@ -71,7 +71,7 @@ export interface InstanceRules {
 
 /**
  * The owner-set switches that apply: pasted Cloudflare tokens stay on while
- * the install has no Cloudflare OAuth, whatever was saved when it had one —
+ * the instance has no Cloudflare OAuth, whatever was saved when it had one —
  * or there would be no way left to connect an account.
  */
 export function appliedSwitches(
@@ -173,7 +173,7 @@ export function createInstanceRules(
             // says what the operator checks.
             warnedNoOwner = true
             log.warn(
-              'INSTANCE_OWNER_EMAIL is set, but no account has become owner yet, so this install has no owner. The named address becomes owner when it signs in verified; if it already has, check INSTANCE_OWNER_EMAIL and sign in again.',
+              'INSTANCE_OWNER_EMAIL is set, but no account has become owner yet, so this instance has no owner. The named address becomes owner when it signs in verified; if it already has, check INSTANCE_OWNER_EMAIL and sign in again.',
             )
           }
           return
@@ -183,8 +183,8 @@ export function createInstanceRules(
         ownerKnown = true
         if (claimed) {
           cached = null
-          log.info('The first account on this install became its instance owner')
-          await joined(claimed, 'The first account on the install')
+          log.info('The first account on this instance became its instance owner')
+          await joined(claimed, 'The first account on the instance')
         }
       } catch (err) {
         log.error('Failed to settle instance ownership at sign-in', {
@@ -257,7 +257,7 @@ export function createInstanceRules(
     async deployLogging() {
       return (await get()).cloudflareObservability
     },
-    // One limit for every organization on the install; a stored value out of
+    // One limit for every organization on the instance; a stored value out of
     // the bounds (edited by hand) is no setting.
     async nodeLimit() {
       const saved = (await get()).nodeLimit

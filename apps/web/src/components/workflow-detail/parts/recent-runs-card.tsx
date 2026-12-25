@@ -36,7 +36,7 @@ export function RecentRunsCard({ runs, neverDeployed, runsHref, runHref }: Recen
         <CardEmpty
           icon={<Play />}
           title="No runs yet"
-          body={neverDeployed ? 'Deploy it, then trigger a run.' : 'Trigger it to see runs here.'}
+          body={neverDeployed ? 'Deploy it, then run it.' : 'Run it to see runs here.'}
         />
       ) : (
         <ul className="divide-y divide-border">

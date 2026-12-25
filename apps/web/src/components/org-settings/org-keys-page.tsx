@@ -30,7 +30,7 @@ interface OrgKeysPageProps {
 /** `/{org}/api-keys` (`KeysPage` at org level, the side menu's Access keys): keys for automating the org itself. */
 export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps) {
   const scope = useOrgScope(org)
-  // Org keys are owners' and admins' (the API refuses anyone else): nobody else asks for them.
+  // Organization keys are owners' and admins' (the API refuses anyone else): nobody else asks for them.
   const canSee = scope?.viewerCan.manageSettings.allowed ?? false
   const keys = useOrgKeys(org, { enabled: canSee })
   const admins = useOrgAdmins(org, { enabled: scope !== null && !canSee })
@@ -86,12 +86,12 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
     body = (
       <KeySection
         query={keys}
-        caption={`Org keys for ${scope.org.name}`}
+        caption={`Organization keys for ${scope.org.name}`}
         onRevoke={onRevoke}
-        empty={`No org keys in ${scope.org.name} yet.`}
+        empty={`No organization keys in ${scope.org.name} yet.`}
       >
         {(table, { active }) => (
-          <OverviewCard title="Org keys" caption={`${active} active`}>
+          <OverviewCard title="Organization keys" caption={`${active} active`}>
             {table}
           </OverviewCard>
         )}
@@ -114,7 +114,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
       )}
       <PageBody>
         <PageIntro
-          title="Organization access keys"
+          title="Organization API keys"
           description="Organization keys manage the organization through the API."
         />
         <KeyLevelCards current="organization" links={links} />

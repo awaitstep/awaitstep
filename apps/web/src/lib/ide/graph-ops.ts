@@ -140,7 +140,7 @@ export function insertLabel(
 ): string {
   if (!where) return `Added ${quoted(name)}`
   if (where.arm === 'then') return `Added ${quoted(name)} after ${quoted(where.container)}`
-  const arm = where.arm ?? 'a new arm'
+  const arm = where.arm ?? 'a new path'
   return `Added ${quoted(name)} to ${arm} of ${quoted(where.container)}`
 }
 

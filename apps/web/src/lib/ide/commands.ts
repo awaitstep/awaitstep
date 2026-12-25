@@ -353,7 +353,7 @@ export function buildIdeCommands(ctx: IdeCommandContext): IdeCommand[] {
     },
     {
       id: 'run.trigger',
-      label: 'Test Session: Trigger',
+      label: 'Test Session: Run',
       group: 'run',
       enabled: blocked === null && ctx.canTriggerSession,
       ...reason,

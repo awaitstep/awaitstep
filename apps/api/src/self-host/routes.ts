@@ -59,7 +59,7 @@ const NEEDS_OAUTH =
   'Pasted API tokens are the only way to connect Cloudflare here. Set up Cloudflare OAuth first.'
 const OWN_SECOND_STEP_FIRST =
   'Add a passkey or an authenticator app to your own account first, in Account → Security.'
-const OFF_AT_STARTUP = 'Switched off in this install’s configuration'
+const OFF_AT_STARTUP = 'Switched off in this instance’s configuration'
 
 const NO_PROVIDERS = { github: false, google: false, emailLink: false }
 
@@ -71,12 +71,12 @@ const changeSchema = z
     requireSecondStep: z.boolean(),
     disabledFeatures: z.array(z.enum(SELF_HOST_SWITCHES)),
     auditLog: z.boolean(),
-    // Null goes back to the registry the install is configured with.
+    // Null goes back to the registry the instance is configured with.
     registryUrl: z
       .string()
       .max(MAX_REGISTRY_URL_LENGTH + 100)
       .nullable(),
-    // Null goes back to the limit the install is configured with.
+    // Null goes back to the limit the instance is configured with.
     nodeLimit: z.number().nullable(),
     setupDone: z.literal(true),
   })
@@ -199,7 +199,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       router.on(method, path, requireConfirmed, writeLimit)
     }
 
-    // Whether the signed-in person owns the install: the account menu's entry.
+    // Whether the signed-in person owns the instance: the account menu's entry.
     router.get('/me', async (c) => {
       const body: ApiInstanceMe = { owner: await store.isOwnerId(c.get('userId')) }
       return c.json(body)
@@ -224,7 +224,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       return c.json(featuresBody(c, row))
     })
 
-    // Platform settings → Cloudflare: what the Workers this install deploys
+    // Platform settings → Cloudflare: what the Workers this instance deploys
     // record unless their own deploy settings say. The page's own read.
     router.get('/platform', async (c) => {
       const row = await store.getSettings(c.get('userId'))
@@ -238,7 +238,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
     router.patch('/platform', zValidator('json', platformSchema), async (c) => {
       const userId = c.get('userId')
       const { logging } = c.req.valid('json').cloudflare
-      // The built-in values are stored as "the built-in default", so the install
+      // The built-in values are stored as "the built-in default", so the instance
       // follows it if a later release changes it.
       const row = await store.updateSettings(userId, {
         cloudflareObservability: isDefaultDeployLogging(logging) ? null : logging,

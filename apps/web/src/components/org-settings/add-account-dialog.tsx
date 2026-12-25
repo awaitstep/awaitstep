@@ -73,11 +73,11 @@ export function AddAccountDialog({ org, onClose }: AddAccountDialogProps) {
 
   const field = errorFieldOf(connect.error)
   const errorOn = (name: string) =>
-    field === name ? upstreamLine(connect.error, 'Couldn’t add the connection.') : undefined
+    field === name ? upstreamLine(connect.error, 'Couldn’t add the account.') : undefined
   // Cloudflare unreachable, a lockout, a project list the org no longer has: under the form.
   const formError =
     connect.error && !FIELD_ERRORS.has(field ?? '')
-      ? upstreamLine(connect.error, 'Couldn’t add the connection.')
+      ? upstreamLine(connect.error, 'Couldn’t add the account.')
       : undefined
 
   let body

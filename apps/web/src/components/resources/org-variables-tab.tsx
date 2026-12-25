@@ -97,7 +97,7 @@ export function OrgVariablesTab({
           columns={columns}
           rows={variables}
           getRowKey={(v) => v.name}
-          empty="No org variables yet."
+          empty="No organization variables yet."
           minWidth="640px"
           framed={false}
         />

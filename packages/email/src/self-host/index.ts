@@ -5,7 +5,7 @@ import { formatDay, personLine, strong } from '../fragments.js'
 import { fill, rendered, type RenderedEmail } from '../render.js'
 import { OWNER_INVITE_HTML } from './templates/__generated__/owner-invite.js'
 
-/** An instance owner invited this address to own the install too: signing in with it makes them one. */
+/** An instance owner invited this address to own the instance too: signing in with it makes them one. */
 export async function renderOwnerInviteEmail(props: {
   /** The sign-in page. */
   url: string
@@ -24,7 +24,7 @@ export async function renderOwnerInviteEmail(props: {
     __SIGN_IN_URL__: props.url,
     __PERSON_HTML__: personLine(
       props.inviterName,
-      `${strong(props.inviterName)} invited you to own this install`,
+      `${strong(props.inviterName)} invited you to own this instance`,
     ),
     __HEADLINE__: `${props.inviterName} invited you to own ${appName}`,
     __LEAD_LINE__: leadLine,

@@ -84,7 +84,7 @@ export function AddNodeList({ onPick, error }: AddNodeListProps) {
           <p className="py-6 text-center text-xs text-muted-foreground">
             {search
               ? 'No nodes match your search.'
-              : 'No custom nodes yet. Publish one in Scripts & nodes, or install one from the marketplace.'}
+              : 'No custom nodes yet. Publish one in the Library, or install one from the marketplace.'}
           </p>
         )}
       </div>

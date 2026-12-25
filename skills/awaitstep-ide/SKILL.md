@@ -8,7 +8,7 @@ compatibility: Needs an AwaitStep instance and an API key with workflows:read an
 
 # Working in Code (the IDE)
 
-Code mode is the same workflow as a TypeScript project. You own handlers,
+The Code view is the same workflow as a TypeScript project. You own handlers,
 `package.json`, `tsconfig.json` and any `#app` files; the canvas owns the graph
 and the generated modules; the Library owns `#modules`.
 

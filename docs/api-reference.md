@@ -1615,7 +1615,7 @@ An empty `versionId` query (`?versionId=`) counts as none asked for.
 
 The Library modules the workflow's code imports, saved or not, resolved from the workflow's place
 exactly as its next deploy would resolve them (see [Library in a deploy](#library-in-a-deploy)). The
-code workspace calls it while unsaved code imports a module the saved code does not, so the import
+Code view calls it while unsaved code imports a module the saved code does not, so the import
 resolves and type-checks before the save that brings the module into the bundle. Name every slug the
 code imports: one slug meaning two modules, and the bundle limits, are judged across all of them.
 Nothing is stored or recorded.
@@ -1868,7 +1868,7 @@ name), since it would silently never run, and for a second file naming an
 entry another file already provides. Those are write-time rules only:
 versions stored before the convention keep validating and deploying.
 `GET /workflows/:id/full` reports
-`handlers.modules` and `handlers.consumedQueues`. The code workspace and the
+`handlers.modules` and `handlers.consumedQueues`. The Code view and the
 canvas's bindings panel create consumer modules; the annotation file below
 and the folder never coexist (`422` on either write).
 
@@ -1880,7 +1880,7 @@ legacy `triggerCode` setting is ignored (the `full` workflow response
 returns the file's contents as `triggerCode` so existing clients keep
 working). It is compiled into the entry and never shipped as a module, so
 it may not `import` other files; put shared code in a module and reach it
-from a generated step instead. The code workspace offers it (seeded from
+from a generated step instead. The Code view offers it (seeded from
 the setting) until it is saved for the first time; the canvas never writes
 trigger code itself, it only mirrors this file.
 
@@ -1893,7 +1893,7 @@ that setting entirely). It always forces `private`, `"type": "module"`, the
 `workspaces`, `overrides` and similar are dropped, and installs run with
 `--ignore-scripts`. A root `tsconfig.json`/`jsconfig.json` is kept for the
 editor's type program and is never written to the deploy directory: the
-code workspace honours its strictness switches (`strict`, `noImplicitAny`,
+Code view honours its strictness switches (`strict`, `noImplicitAny`,
 `strictNullChecks`, `noUnusedLocals`, `noUnusedParameters`,
 `noImplicitReturns`, `checkJs` and the like), while `paths`, `lib`,
 `types`, `module` and resolution settings are fixed by the workspace.
@@ -2698,7 +2698,7 @@ workflow the key doesn't reach — another workspace's, for a workspace key — 
 | `account`    | query | no       | Connection ID to run on. Without it, the newest live deploy on one of the project's accounts is used |
 
 With `?account=`, the workflow must be live on that account, else `404`
-`{ "error": "This workflow isn’t deployed with that connection" }`. An account that was
+`{ "error": "This workflow isn’t deployed to that account" }`. An account that was
 taken from the project answers `409`
 `{ "error": "This account isn’t one of the project’s any more. Add it to the project again, or deploy to another account." }`:
 what is live there keeps running, but AwaitStep starts nothing on it. Live on none of
@@ -2858,7 +2858,7 @@ which records them as runs with `trigger` `direct`.
 Trigger an execution of a deployed workflow. Params payload is capped at 100KB.
 `connectionId` must be a connection this workflow has a successful deployment
 with; any other answers `404`
-`{ "error": "This workflow isn’t deployed with that connection" }`, and one taken from the
+`{ "error": "This workflow isn’t deployed to that account" }`, and one taken from the
 project since `409`, as [`POST /run/:workflowId`](#post-runworkflowid) does.
 
 **Session only.**
@@ -2998,7 +2998,7 @@ waiting): the runs AwaitStep recorded stay listed.
 
 As a trigger, the connection must be one the workflow has a successful
 deployment with: any other answers `404`
-`{ "error": "This workflow isn’t deployed with that connection" }`. Unlike a trigger, it
+`{ "error": "This workflow isn’t deployed to that account" }`. Unlike a trigger, it
 also works on an account taken from the project since.
 
 When Cloudflare refuses the delete (a token that no longer works, an account that is gone) the answer is
@@ -3234,7 +3234,7 @@ Start a new run with the payload the given run was started with, on the same
 account. `connectionId` must be the account that run was started on — any other,
 or a run of another workflow, answers `404` `{ "error": "Run not found" }` — and
 the workflow must still be deployed there (`404`
-`{ "error": "This workflow isn’t deployed with that connection" }` otherwise; `409` when the
+`{ "error": "This workflow isn’t deployed to that account" }` otherwise; `409` when the
 account was taken from the project since). It
 runs what that account has deployed now. Answers `201` with the new run object.
 For a function the run is a call: it is called again with the same body and
@@ -3557,7 +3557,7 @@ that workspace**. Deploy offers only these accounts.
 
 - **Who.** Anyone who can open the project reads them. Adding, connecting,
   removing and choosing defaults need a **project admin** or an organization
-  owner or admin (`403` `{ "error": "Only project admins and org owners can do this" }`).
+  owner or admin (`403` `{ "error": "Only project admins and organization owners can do this" }`).
   An account connected from a project is always its own; accounts for the whole
   organization are connected with `POST /connections` by its owners and admins. Project keys are refused under `/projects/:id`
   (`403`); an organization key uses its `connections` cells.
@@ -3619,7 +3619,7 @@ can open.
 
 ### `GET /projects/:id/connections/available`
 
-The organization's accounts as _Add connection_ lists them: `state` is
+The organization's accounts as _Add account_ lists them: `state` is
 `added`, `available` or `restricted` (not available to this project);
 `restrictedTo` names the projects a restricted one serves that the reader can
 see.
@@ -3740,7 +3740,7 @@ at its workspace. A body naming a project or workspace is `400`.
 editing and deleting them is for whoever manages the level — org owners and
 admins at the organization, project admins at a project, that workspace's
 admins at a workspace — and a refusal is `403` with the dashboard's reason
-("Only project admins and org owners can do this", "Only this workspace's
+("Only project admins and organization owners can do this", "Only this workspace's
 admins can do this"). A level the caller cannot open is `404`. A key acts with
 its creator's standing here as everywhere. Masking hides a value from readers,
 not from workflows: anyone who may deploy or run a workflow in a workspace
@@ -4256,7 +4256,7 @@ Install a node from the marketplace.
 
 **Permission:** `resources:write`
 
-Only the organization's owners and admins change its installed nodes (a key acts as its creator, who must be one); anyone else gets `403 { "error": "Only org owners and admins can do this" }`.
+Only the organization's owners and admins change its installed nodes (a key acts as its creator, who must be one); anyone else gets `403 { "error": "Only organization owners and admins can do this" }`.
 
 ```json
 {
@@ -4277,7 +4277,7 @@ Uninstall a previously installed node.
 
 **Permission:** `resources:delete`
 
-Only the organization's owners and admins change its installed nodes (a key acts as its creator, who must be one); anyone else gets `403 { "error": "Only org owners and admins can do this" }`.
+Only the organization's owners and admins change its installed nodes (a key acts as its creator, who must be one); anyone else gets `403 { "error": "Only organization owners and admins can do this" }`.
 
 ```json
 {
@@ -4291,7 +4291,7 @@ Update an installed node to a newer version.
 
 **Permission:** `resources:write`
 
-Only the organization's owners and admins change its installed nodes (a key acts as its creator, who must be one); anyone else gets `403 { "error": "Only org owners and admins can do this" }`.
+Only the organization's owners and admins change its installed nodes (a key acts as its creator, who must be one); anyone else gets `403 { "error": "Only organization owners and admins can do this" }`.
 
 ```json
 {

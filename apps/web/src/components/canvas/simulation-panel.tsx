@@ -39,7 +39,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   branch: 'Branch',
   parallel: 'Parallel',
   loop: 'Loop',
-  try_catch: 'Try/Catch',
+  try_catch: 'Try / Catch',
   break: 'Exit',
   sub_workflow: 'Call Workflow',
   sub_script: 'Call Function',

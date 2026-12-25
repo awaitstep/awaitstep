@@ -575,7 +575,7 @@ deploy.post(
     // It also names the version live there and whether that one is locked.
     const target = await db.getTakedownTarget(connectionId, organizationId, workflow.id)
     if (!target) {
-      return c.json({ error: 'This workflow isn’t deployed with that connection' }, 404)
+      return c.json({ error: 'This workflow isn’t deployed to that account' }, 404)
     }
     // The lock protects what is live there, so it is judged before anything at
     // the provider is touched: a destroy cannot be undone.

@@ -52,11 +52,11 @@ The retry settings are emitted even when you leave them unset: `{ retries: { lim
 
 Route execution to one of several paths. Conditions are evaluated in order and the first truthy one wins.
 
-| Field      | Type   | Required | Description                                                                                          |
-| ---------- | ------ | -------- | ---------------------------------------------------------------------------------------------------- |
-| `branches` | `list` | yes      | Ordered arms, each with a `label` and a `condition`. An empty condition on the last arm is the else. |
+| Field      | Type   | Required | Description                                                                                            |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------ |
+| `branches` | `list` | yes      | Ordered paths, each with a `label` and a `condition`. An empty condition on the last path is the else. |
 
-Set the arms in the Branch node's settings. An outgoing edge's label only names which arm it leads to.
+Set the paths in the Branch node's settings. An outgoing edge's label only names which path it leads to.
 
 ```typescript
 if (Fetch_user.plan === 'paid') {
@@ -110,7 +110,7 @@ Repeat a set of steps with `forEach`, `while`, or a fixed count. Nested loops ar
 | `condition`  | `expression` | no       | none      | Continue condition (`while` only).                    |
 | `count`      | `number`     | no       | `5`       | Number of iterations (`times` only).                  |
 
-**Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a branch's arm or a try/catch too), or `null` when none did.
+**Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a path of a branch or a try/catch too), or `null` when none did.
 
 In a workflow a loop with a step, sleep or wait in its body is plain code around them: each is a step of its own, never one inside another, and `flow.block` tells the run's page where the loop began and ended. A loop of inline code only is the same block with no step inside, and runs again when the run resumes. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
 
@@ -265,7 +265,7 @@ Make an HTTP request.
 - A 2xx reply with a JSON content type is parsed JSON.
 - A 2xx reply with any other content type is the text of the body.
 - An empty body is `null`.
-- A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try/Catch to handle it; the catch path reads `inputs.error.status`.
+- A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try / Catch to handle it; the catch path reads `inputs.error.status`.
 
 By default an HTTP node is **durable**: the call is wrapped in a step. That buys retries, a timeout and, in a workflow, a result that survives a restart, so a resumed run doesn't send it again. The response must fit Cloudflare's 1 MiB limit for a step's result.
 

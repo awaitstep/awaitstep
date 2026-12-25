@@ -181,7 +181,7 @@ describe('POST /workflows/:id/trigger records the deployed version', () => {
     await deployed('dep-1', 'v-1', 'conn-a')
     const res = await trigger(app, 'conn-b')
     expect(res.status).toBe(404)
-    expect((await res.json()).error).toBe('This workflow isn’t deployed with that connection')
+    expect((await res.json()).error).toBe('This workflow isn’t deployed to that account')
     expect(recordedRuns('wf-1')).toEqual([])
   })
 })

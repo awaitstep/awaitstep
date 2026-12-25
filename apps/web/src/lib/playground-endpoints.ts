@@ -466,27 +466,27 @@ export const endpoints: EndpointDef[] = [
   // Library: modules and custom nodes. A workspace key's own workspace is its address.
   {
     id: 'library-summary',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/summary',
-    label: 'Scripts & nodes page: own, project and marketplace items',
+    label: 'Library page: own, project and marketplace items',
     permission: 'library:read',
     params: [{ name: 'workspace', in: 'query', required: false }],
     hasBody: false,
   },
   {
     id: 'library-tree',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/tree',
-    label: 'Scripts & nodes IDE: every item with its files',
+    label: 'Library in the Code view: every item with its files',
     permission: 'library:read',
     params: [{ name: 'workspace', in: 'query', required: false }],
     hasBody: false,
   },
   {
     id: 'create-library-item',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'POST',
     path: '/api/library/items',
     label: 'Create a module or custom node',
@@ -497,7 +497,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'get-library-item',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/items/:id',
     label: 'Get a library item',
@@ -507,7 +507,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'update-library-item',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'PATCH',
     path: '/api/library/items/:id',
     label: 'Rename or change the slug',
@@ -518,7 +518,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'duplicate-library-item',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'POST',
     path: '/api/library/items/:id/duplicate',
     label: 'Duplicate an item under a new name',
@@ -529,7 +529,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'move-library-item',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'POST',
     path: '/api/library/items/:id/move',
     label: 'Move a workspace’s item to the project',
@@ -540,7 +540,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'delete-library-item',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'DELETE',
     path: '/api/library/items/:id',
     label: 'Delete a library item (refused while used)',
@@ -550,7 +550,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'get-library-project',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/items/:id/project',
     label: 'List an item’s files (working copy and published folders)',
@@ -560,7 +560,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'get-library-file',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/items/:id/files/:path',
     label: 'Read a library file',
@@ -573,7 +573,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'put-library-file',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'PUT',
     path: '/api/library/items/:id/files/:path',
     label: 'Create or replace a working-copy file',
@@ -587,7 +587,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'delete-library-file',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'DELETE',
     path: '/api/library/items/:id/files/:path',
     label: 'Delete a working-copy file',
@@ -600,7 +600,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'check-library-item',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'POST',
     path: '/api/library/items/:id/check',
     label: 'Check what a publish would do',
@@ -610,7 +610,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'publish-library-item',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'POST',
     path: '/api/library/items/:id/versions',
     label: 'Publish a new version',
@@ -620,7 +620,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'list-library-versions',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/items/:id/versions',
     label: 'List published versions',
@@ -630,7 +630,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'get-library-version',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/items/:id/versions/:version',
     label: 'Read a published version',
@@ -643,7 +643,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'restore-library-version',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'POST',
     path: '/api/library/items/:id/versions/:version/restore',
     label: 'Restore a version into the working copy',
@@ -656,7 +656,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'library-usages',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/items/:id/usages',
     label: 'What an item uses and who uses it',
@@ -666,7 +666,7 @@ export const endpoints: EndpointDef[] = [
   },
   {
     id: 'library-icon',
-    group: 'Scripts & nodes',
+    group: 'Library',
     method: 'GET',
     path: '/api/library/items/:id/icon',
     label: 'A node’s icon as an image',

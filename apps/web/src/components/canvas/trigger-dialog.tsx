@@ -88,7 +88,7 @@ export function TriggerDialog({
         api.triggerWorkflow(selectedWorkflowId, { connectionId, params }),
         {
           success: triggeredLine,
-          error: (err) => upstreamLine(err, 'Couldn’t trigger the workflow'),
+          error: (err) => upstreamLine(err, 'Couldn’t start the run'),
         },
       )
       // An event resumes a run that is already there: nothing new to open.
@@ -102,7 +102,7 @@ export function TriggerDialog({
       // The run just started opens.
       goTo(workflowLinks(scope, selectedWorkflowId).run(run.id))
     } catch (err) {
-      setError(upstreamLine(err, 'Couldn’t trigger the workflow.'))
+      setError(upstreamLine(err, 'Couldn’t start the run.'))
     } finally {
       setTriggering(false)
     }
@@ -135,7 +135,7 @@ export function TriggerDialog({
           <Play />
         </Tile>
       }
-      title="Trigger a run"
+      title="Run the workflow"
       description={description}
       footerStart={
         <span className="text-xs text-muted-foreground">It appears in Runs straight away.</span>
@@ -151,7 +151,7 @@ export function TriggerDialog({
             disabled={!connectionId || !!jsonError}
             loading={triggering}
           >
-            Trigger
+            Run
           </Button>
         </>
       }
@@ -169,9 +169,9 @@ export function TriggerDialog({
         )}
 
         {connections && connections.length > 0 ? (
-          <FormField label="Connection" hint="Where this run executes.">
+          <FormField label="Account" hint="Where this run executes.">
             <Select
-              aria-label="Connection"
+              aria-label="Account"
               value={connectionId}
               onValueChange={setPicked}
               options={connections.map((c) => ({ value: c.accountId, label: c.account }))}
@@ -185,7 +185,7 @@ export function TriggerDialog({
 
         <FormField
           label="Payload (JSON)"
-          hint="The workflow reads it as the trigger input."
+          hint="The workflow reads it as its input."
           error={jsonError ?? undefined}
         >
           <Textarea
@@ -217,5 +217,5 @@ export function TriggerDialog({
 /** What a trigger came to: an event sent, a run, or the handler's answer with no run behind it. */
 function triggeredLine(answer: { instanceId: string } | { ok: true }): string {
   if ('ok' in answer) return 'Event sent'
-  return isCallRun(answer) ? 'The handler answered without starting a run' : 'Workflow triggered'
+  return isCallRun(answer) ? 'The handler answered without starting a run' : 'Run started'
 }

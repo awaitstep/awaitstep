@@ -195,7 +195,7 @@ export function SignInPage({
         <AuthCard
           width="sm"
           title="Check your email"
-          lead={`If ${sentTo} can sign in here, a link is on its way.${forInvite ? ' Open it to accept your invitation.' : ''}`}
+          lead={`If ${sentTo} can sign in here, a link is on its way.${forInvite ? ' Open it to accept your invite.' : ''}`}
           actions={
             <Button type="button" variant="outline" onClick={handleDifferentEmail}>
               Use a different email
@@ -220,7 +220,7 @@ export function SignInPage({
     <AuthLayout footerLinks={FOOTER_LINKS} scene>
       <AuthCard
         width="sm"
-        title={forInvite ? 'Sign in to accept your invitation' : 'Sign in to AwaitStep'}
+        title={forInvite ? 'Sign in to accept your invite' : 'Sign in to AwaitStep'}
         lead={
           forInvite
             ? 'Use the email address the invite was sent to. You’ll come straight back to the invite.'

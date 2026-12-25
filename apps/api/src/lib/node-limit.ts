@@ -34,13 +34,13 @@ export function nodeLimitFromEnv(env: EnvSource): number | undefined {
  * The node limit of the request's organization: an extension's own, else the
  * install's. An extension's answer that is no whole number of at least one
  * (a plan lookup gone wrong, a row edited by hand) would refuse every save,
- * so the install's limit applies instead, and the log says so.
+ * so the instance's limit applies instead, and the log says so.
  */
 export async function nodeLimitFor(c: Context<AppEnv>): Promise<number> {
   const own = await c.get('policy').nodeLimit(c.get('organizationId'))
   if (own === null) return c.get('defaultNodeLimit')
   if (Number.isInteger(own) && own >= 1) return own
-  log.warn(`An extension gave ${String(own)} as a node limit; the install's limit applies`)
+  log.warn(`An extension gave ${String(own)} as a node limit; the instance's limit applies`)
   return c.get('defaultNodeLimit')
 }
 

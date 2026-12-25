@@ -102,7 +102,7 @@ function RemoveDescription({ preview }: { preview: RemovePreview }) {
         </Impact>
       )}
       {emptiedArms.length > 0 && (
-        <Impact icon={CircleDashed} tone="text-muted-foreground" label="Empty arm">
+        <Impact icon={CircleDashed} tone="text-muted-foreground" label="Empty path">
           {emptiedArms.map((arm) => (
             <Chip key={`${arm.containerId}:${arm.label}`}>
               {arm.containerName} · {arm.label}

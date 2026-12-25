@@ -51,7 +51,7 @@ The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000`
 
 Alongside the request workers, one background worker runs test sessions and the clean-up jobs. A worker that crashes is started again. If the background worker crashes, the test sessions it was running stop, as they would on a restart.
 
-Sign-in limits, sign-in links and invitation emails are counted once for all workers, so more workers don't let more through. Other request limits are counted per worker, so with two workers they allow up to twice as many.
+Sign-in limits, sign-in links and invite emails are counted once for all workers, so more workers don't let more through. Other request limits are counted per worker, so with two workers they allow up to twice as many.
 
 Each request worker takes about 300 MB once it's busy, so the default setup needs about 1 GB of memory. On a smaller machine, set `WORKERS=1`.
 
@@ -72,11 +72,11 @@ AwaitStep has no passwords. Set at least one way to sign in: an email link, GitH
 
 ### Email
 
-| Variable            | Default                             | Description                                                                                                                                                                                     |
-| ------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invitations are sent by email.                                                                                             |
-| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                |
-| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invitation links to the container log, for an install with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
+| Variable            | Default                             | Description                                                                                                                                                                                  |
+| ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invites are sent by email.                                                                                              |
+| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                             |
+| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invite links to the container log, for an instance with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
 
 Resend is the only email service AwaitStep sends through; there is no SMTP setting.
 
@@ -105,7 +105,7 @@ The sign-in page shows a GitHub or Google button when that provider's client ID 
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `INSTANCE_OWNER_EMAIL` | (unset) | Comma-separated addresses that become instance owners when they sign in with that address verified. When unset, the first account to sign in becomes the owner, until the first-run setup is done. Set it before the first sign-in on a public address, or to get back in if you lose the owner. |
 
-Instance owners change the install's rules in the dashboard, under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
+Instance owners change the instance's rules in the dashboard, under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
 
 ## Cloudflare sign-in
 

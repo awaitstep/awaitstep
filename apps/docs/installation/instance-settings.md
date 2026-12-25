@@ -4,12 +4,12 @@ title: Instance Settings
 
 # Instance Settings
 
-Instance settings are the rules for everyone on a self-hosted install: who can sign up, who can create organizations, which features are on, what the deployed Workers record, and who owns the install. Only instance owners see them, under the account menu → **Instance settings**.
+Instance settings are the rules for everyone on a self-hosted instance: who can sign up, who can create organizations, which features are on, what the deployed Workers record, and who owns the instance. Only instance owners see them, under the account menu → **Instance settings**.
 
-## Who owns the install
+## Who owns the instance
 
 - Addresses in `INSTANCE_OWNER_EMAIL` (comma-separated) become owners when they sign in with that address verified. Set it before the first sign-in on any install a stranger could reach.
-- While it's set and no account owns the install, the dashboard says the install has no owner (without the address), and the API logs a warning when someone signs in (once per run). Check the address, then sign in with it again.
+- While it's set and no account owns the instance, the dashboard says the instance has no owner (without the address), and the API logs a warning when someone signs in (once per run). Check the address, then sign in with it again.
 - Without it, the first account to sign in becomes the owner. That holds until the first-run setup below is done; after that, a lost owner can only be restored through `INSTANCE_OWNER_EMAIL`.
 - Owners can add more owners on the **Owners** tab.
 
@@ -35,7 +35,7 @@ The owner's first sign-in ends with **Set up this instance**, before the dashboa
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API Playground        | The API Playground page and its links.                                                                                                                                              |
 | Agent apps            | Claude Code, Cursor and other agent apps signing in over MCP. Off cuts off connected ones. See [Connect an agent app](../agents/connect.md).                                        |
-| Cloudflare API tokens | Lets people connect Cloudflare with a pasted API token. Turned off, they use **Setup with Cloudflare.com**. It stays on when the install has no Cloudflare OAuth app.               |
+| Cloudflare API tokens | Lets people connect Cloudflare with a pasted API token. Turned off, they use **Setup with Cloudflare.com**. It stays on when the instance has no Cloudflare OAuth app.              |
 | Docs link             | The Docs link in the side menu and the account menu.                                                                                                                                |
 | Landing page          | The landing page at the app's root. Off, visitors go straight to sign-in.                                                                                                           |
 | Record audit events   | Sign-ins and changes in every organization. Off keeps past entries.                                                                                                                 |
@@ -65,7 +65,7 @@ These are the Workers deployed for your workflows. AwaitStep's own Workers — t
 The **Owners** tab lists the instance owners. **Add an owner** by email:
 
 - An existing account becomes an owner at once.
-- Anyone else gets an invite, valid for 7 days, and becomes an owner when they first sign in. The invite is emailed when the install can send email; otherwise you're told it wasn't sent, so pass the address on yourself.
+- Anyone else gets an invite, valid for 7 days, and becomes an owner when they first sign in. The invite is emailed when the instance can send email; otherwise you're told it wasn't sent, so pass the address on yourself.
 
 Owners can remove themselves. The last owner can't be removed and can't delete their account. Addresses in `INSTANCE_OWNER_EMAIL` count as owners while they're set.
 

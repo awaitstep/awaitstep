@@ -66,7 +66,7 @@ describe('sessionStaleness', () => {
     expect(isBehind(at(session({ 'a.ts': 'h1' }), { 'a.ts': 'h1' }, 2))).toBe(false)
   })
 
-  it('changes its signature on the next save, so "Trigger anyway" asks again', () => {
+  it('changes its signature on the next save, so "Run anyway" asks again', () => {
     const first = at(session({ 'a.ts': 'h1' }), { 'a.ts': 'h2' })
     const second = at(session({ 'a.ts': 'h1' }), { 'a.ts': 'h3' })
     expect(second.signature).not.toBe(first.signature)

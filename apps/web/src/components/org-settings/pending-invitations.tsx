@@ -11,7 +11,7 @@ import { OverviewCard } from '../workspaces/parts/overview-card'
 import { PagedSection } from '../workspaces/paged-section'
 import { invitationLabel } from './access-summary'
 
-/** Pending invitations, under the Members table; nothing while there are none. */
+/** Pending invites, under the Members table; nothing while there are none. */
 export function PendingInvitations({ org }: { org: string }) {
   const invitations = useInvitations(org)
   const resend = useResendInvite(org)
@@ -38,11 +38,11 @@ export function PendingInvitations({ org }: { org: string }) {
 
   return (
     <>
-      <PagedSection query={invitations} what="invitations" quiet>
+      <PagedSection query={invitations} what="invites" quiet>
         {(rows, more) =>
           rows.length === 0 ? null : (
-            <OverviewCard title="Pending invitations">
-              <ListCard framed={false} label="Pending invitations">
+            <OverviewCard title="Pending invites">
+              <ListCard framed={false} label="Pending invites">
                 {rows.map((invitation) => (
                   <ListRow
                     key={invitation.id}

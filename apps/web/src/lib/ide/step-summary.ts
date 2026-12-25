@@ -275,7 +275,7 @@ export function summarizeNodeRun(rows: readonly RunStep[]): LastRunSummary | nul
   if (picked.status === 'errored') {
     return {
       tone: 'error',
-      headline: `Errored after ${count}`,
+      headline: `Failed after ${count}`,
       detail: null,
       error: picked.error ? firstLine(picked.error) : null,
       occurrences: rows.length,
@@ -296,7 +296,7 @@ export function summarizeNodeRun(rows: readonly RunStep[]): LastRunSummary | nul
       : null
   return {
     tone: 'ok',
-    headline: 'Complete',
+    headline: 'Succeeded',
     detail: ms === null ? count : `${formatDurationMs(ms)} · ${count}`,
     error: null,
     occurrences: rows.length,

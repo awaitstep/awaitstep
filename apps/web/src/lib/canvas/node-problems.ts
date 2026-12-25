@@ -69,7 +69,7 @@ export function nodeProblems(node: WorkflowNode, expectedFunctionName?: string):
     }
     case 'branch': {
       const branches = (node.data.branches ?? []) as BranchCondition[]
-      if (branches.length < 1) add('branches', 'At least 1 branch is required')
+      if (branches.length < 1) add('branches', 'At least 1 path is required')
       break
     }
     case 'loop': {

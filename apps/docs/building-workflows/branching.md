@@ -4,21 +4,21 @@ title: Branching
 
 # Branching
 
-The **Branch** node routes execution to one of several paths based on conditions. One arm runs each time the node is reached, and the others are skipped.
+The **Branch** node routes execution to one of several paths based on conditions. One path runs each time the node is reached, and the others are skipped.
 
 ## Adding a branch
 
 1. Drag a **Branch** node onto the canvas from the control-flow panel.
-2. In the node's settings, add as many arms as you need.
-3. Each arm has a **label** and a **condition**, a JavaScript expression that evaluates to a boolean.
-4. The last arm can have an empty condition to act as the `else`.
-5. Connect each arm's output to the first node of its path.
+2. In the node's settings, add as many paths as you need.
+3. Each path has a **label** and a **condition**, a JavaScript expression that evaluates to a boolean.
+4. The last path can have an empty condition to act as the `else`.
+5. Connect each path to its first node.
 
-The canvas checks the arms when you save:
+The canvas checks the paths when you save:
 
-- Labels must be unique. An arm is matched to its outgoing connection by its label, so a label cannot be blank.
-- An arm with a condition and no connection is an error.
-- With no else arm, you get a warning.
+- Labels must be unique. A path is matched to its outgoing connection by its label, so a label cannot be blank.
+- A path with a condition and no connection is an error.
+- With no else path, you get a warning.
 
 ## Conditions
 
@@ -35,7 +35,7 @@ Cloudflare runs a workflow's code again from the top after every sleep, wait and
 
 ## Generated code
 
-A branch with a paid arm and an else arm compiles to:
+A branch with a paid path and an else path compiles to:
 
 ```typescript
 const Get_user = await flow.step(/* Get user (get) */)
@@ -57,7 +57,7 @@ if (Get_user.plan === 'paid') {
 
 ## Merging branches
 
-You can connect several arms to one downstream node. The node runs at the end of each arm: the generated code writes it once, as a function every arm calls, so it runs after whichever arm ran.
+You can connect several paths to one downstream node. The node runs at the end of each path: the generated code writes it once, as a function every path calls, so it runs after whichever path ran.
 
 ```typescript
 const $$join_Notify = async () => {
@@ -72,21 +72,21 @@ if (Get_user.plan === 'paid') {
 }
 ```
 
-When another path leads to that node too, such as an arm of a branch around this one, it runs after the outer branch instead, once, so every path that leads to it runs it. Check accepts this only when every path through the outer branch reaches the node. Otherwise the node would also run on paths that don't lead to it.
+When another path leads to that node too, such as one from a branch around this one, it runs after the outer branch instead, once, so every path that leads to it runs it. Check accepts this only when every path through the outer branch reaches the node. Otherwise the node would also run on paths that don't lead to it.
 
 A branch with no else path, whose `then` leads to the node its paths meet at, works the same way. The node runs right after the branch, where the branch sits, including inside a loop or another block's path.
 
-Only one arm runs each time the node is reached. A Branch inside a Loop runs once per iteration.
+Only one path runs each time the node is reached. A Branch inside a Loop runs once per iteration.
 
 :::tip
-Always include an else arm. If no arm matches, nothing in the branch runs, and that includes a merge step connected after it. The workflow does not run the merge step on its own.
+Always include an else path. If no path matches, nothing in the branch runs, and that includes a merge step connected after it. The workflow does not run the merge step on its own.
 :::
 
-A settings field after the arms join can read only what every arm has. A value only one arm creates does not exist when another arm ran, so reading it there is refused. Read it inside its own arm, or declare it before the branch in an inline step (`let message = "none"`) and assign it in the arm (`message = "hi"`).
+After the paths join, a settings field can read only what every path has. A value only one path creates does not exist when another path ran, so reading it there is refused. Read it inside its own path, or declare it before the branch in an inline step (`let message = "none"`) and assign it in the path (`message = "hi"`).
 
 ## Nested branches
 
-Branches can be nested. Place another Branch node inside any arm. The generated code has nested `if / else if / else` blocks.
+Branches can be nested. Place another Branch node inside any path. The generated code has nested `if / else if / else` blocks.
 
 :::warning
 Deep nesting makes workflows hard to read. If you nest more than two levels, consider splitting the workflow into a [sub-workflow](./sub-workflows.md).

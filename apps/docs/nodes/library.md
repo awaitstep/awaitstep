@@ -21,18 +21,18 @@ A custom node has the same shape as a node in the registry. See [Custom Nodes](.
 
 ## Open the Library
 
-The Library is the **Scripts & nodes** page. Open it from the sidebar of a project or of a workspace:
+Open the **Library** page from the sidebar of a project or of a workspace:
 
 - The project's page lists what the project owns, and below it **From the marketplace**: the nodes installed for the organization, read-only.
 - A workspace's page lists what the workspace owns, and below it **From** the project's name: the project's items, read-only.
 
 Each row shows the name, its kind (**Module** or **Node**), the version, how many consumers use it, and when it changed. An item that has never been published shows **draft**. Use the **All**, **Modules** and **Nodes** filter to narrow the list.
 
-A row's menu has **Open in IDE**, **Version history**, **Rename**, **Duplicate**, **Delete** and, for a module, **Copy import path**. In a workspace it also has **Copy to project** and **Move to project**.
+A row's menu has **Open in Code**, **Version history**, **Rename**, **Duplicate**, **Delete** and, for a module, **Copy import path**. In a workspace it also has **Copy to project** and **Move to project**.
 
 ## Create an item
 
-1. Click **Open IDE** on the Scripts & nodes page. If the place is empty, click **New module** or **New node** instead.
+1. Click **Open in Code** on the Library page. If the place is empty, click **New module** or **New node** instead.
 2. Under **Files**, click **New module** or **New node**.
 3. Type a name and press Enter. The item opens with its starter files.
 
@@ -87,7 +87,7 @@ An item belongs to a workspace or to the project.
 
 A workspace never sees another workspace's items. When a workspace and the project both have a module with the same slug, a workflow in that workspace gets the workspace's. A project item can import only the project's modules.
 
-Someone who can open a workspace but is not a member of the project can use the project's items and cannot add to them. A Viewer can read and cannot change anything: the page says "Changing library items needs an Editor". Org owners and admins can change everything. See [Teams and access](../concepts/teams.md) for roles.
+Someone who can open a workspace but is not a member of the project can use the project's items and cannot add to them. A Viewer can read and cannot change anything: the page says "Changing library items needs an Editor". Organization owners and admins can change everything. See [Teams and access](../concepts/teams.md) for roles.
 
 ### Copy or move to the project
 
@@ -114,11 +114,11 @@ Import a module by its slug in a step, a handler or any file:
 import { scoreLead } from '#modules/lead-scoring'
 ```
 
-The module shows under **Scripts & nodes** in Code once a step imports it, and its files are read-only there. See [Code view](../building-workflows/code-view.md#imports).
+The module shows under **Library** in Code once a step imports it, and its files are read-only there. See [Code view](../building-workflows/code-view.md#imports).
 
 ### Custom nodes
 
-A published custom node appears first in the node palette, in the **Custom nodes** group, and in **Add step → Custom node** in Code. Pick it, fill its fields and place it like any node.
+A published custom node appears first in the node palette, in the **Custom nodes** group, and in **Add node → Custom node** in Code. Pick it, fill its fields and place it like any node.
 
 A workflow always uses the **latest published version** of a Library item. There are no pins and no per-workflow update. This differs from a marketplace node, which stays on the version your organization installed. See [Versioning](./versioning.md).
 
@@ -143,4 +143,4 @@ A deployed workflow keeps running the Library versions it was deployed with. Whe
 
 ## Agents and the API
 
-Everything here is also available through the API for keys that hold the Scripts & nodes permissions. See [Library in the REST API](../api/rest.md#library) and [Agent skills](../agents/index.md).
+Everything here is also available through the API for keys that hold the Library permissions. See [Library in the REST API](../api/rest.md#library) and [Agent skills](../agents/index.md).

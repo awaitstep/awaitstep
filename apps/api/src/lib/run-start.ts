@@ -57,7 +57,7 @@ export interface RunTarget {
   connectionId: string | null
 }
 
-export const NOT_LIVE = 'This workflow isn’t deployed with that connection'
+export const NOT_LIVE = 'This workflow isn’t deployed to that account'
 export const NOT_LIVE_ANYWHERE = 'This workflow isn’t live on any of its project’s accounts'
 /** An account taken from the project: what is live there keeps running, but nothing is started or changed there. */
 export const ACCOUNT_DROPPED =

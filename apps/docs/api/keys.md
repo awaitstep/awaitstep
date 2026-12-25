@@ -10,11 +10,11 @@ An API key lets a script, a CI job or an agent call the AwaitStep API without a 
 
 A key is made at one level. The level decides which permissions the key can hold and what it can reach.
 
-| Level        | Reaches                                                                  | Made in                                                                               |
-| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| Organization | The organization's own settings. Never a workflow.                       | **Access keys** in the organization sidebar                                           |
-| Project      | One project, or a set of projects you pick. Every workspace in each.     | **Access keys** on the project, or **Access keys** at the organization                |
-| Workspace    | One workspace, or a set of workspaces you pick, all in the same project. | **Settings**, **Access keys** tab of the workspace, or **Access keys** on the project |
+| Level        | Reaches                                                                  | Made in                                                                         |
+| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Organization | The organization's own settings. Never a workflow.                       | **API keys** in the organization sidebar                                        |
+| Project      | One project, or a set of projects you pick. Every workspace in each.     | **API keys** on the project, or **API keys** at the organization                |
+| Workspace    | One workspace, or a set of workspaces you pick, all in the same project. | **Settings**, **API keys** tab of the workspace, or **API keys** on the project |
 
 A project key covers workspaces created later. A workspace key does not reach the project's other workspaces.
 
@@ -52,7 +52,7 @@ The actions are **Read**, **Write**, **Delete**, **Deploy** and **Run**. Only so
 | Workflows & functions | read, write, delete, deploy, run |              |   yes   |    yes    |
 | Runs                  | read                             |              |   yes   |    yes    |
 | Variables             | read, write, delete              |              |   yes   |    yes    |
-| Scripts & nodes       | read, write, delete              |              |   yes   |    yes    |
+| Library               | read, write, delete              |              |   yes   |    yes    |
 
 Each endpoint in the [REST API](./rest) names the cell it needs. A key without it gets `403` `API key lacks permission: resource:action`. Starting a run needs `workflows:run`, and reading its status needs `runs:read`.
 
@@ -126,7 +126,7 @@ A key can call the endpoints listed in the [REST API](./rest). Everything else b
 
 - creating, listing and revoking keys, so a key cannot mint another key
 - instance settings
-- sign-in, the account, the Inbox, members and invitations
+- sign-in, the account, the Inbox, members and invites
 - the data behind each dashboard page
 
 A few routes take an API key only, and a signed-in session gets `401` there. `POST /run/:workflowId` is one.

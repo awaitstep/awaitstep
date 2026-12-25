@@ -187,7 +187,7 @@ Report:
 Do not deploy from Canvas mode unless the user asks; the deploy button is
 theirs.
 
-## Canvas mode vs Code mode
+## Canvas mode vs the Code view
 
 They are two views of one version. A canvas save and a Code save both write the
 IR; a Code file write goes through the files API instead. If the user wants to

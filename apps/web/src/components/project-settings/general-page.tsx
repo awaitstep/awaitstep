@@ -45,7 +45,7 @@ interface GeneralPageProps {
 
 function lockText(name: string, on: boolean): string {
   return on
-    ? `On. ${name} and its workspaces can’t be deleted until a project admin or org owner turns this off.`
+    ? `On. ${name} and its workspaces can’t be deleted until a project admin or organization owner turns this off.`
     : `Off. Turn on to stop ${name} and its workspaces from being deleted by mistake.`
 }
 
