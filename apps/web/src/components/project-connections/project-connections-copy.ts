@@ -1,3 +1,4 @@
+import type { AccountRemoval } from '@awaitstep/ir'
 import { plural } from '../../lib/plural'
 import { timeAgoOrDay } from '../../lib/time'
 import type {
@@ -84,9 +85,10 @@ export function restrictedText(account: Pick<AddableAccount, 'restrictedTo'>): s
 /** The confirm's body when an account is removed: what changes (D-PC-6). */
 export function removeText(
   connection: Pick<ProjectAccount, 'name' | 'scope' | 'isDefault'>,
-  workspacesUsing: string[],
+  removal: AccountRemoval | undefined,
   projectName: string,
 ): string {
+  const workspacesUsing = removal?.workspaces ?? []
   const what =
     connection.scope === 'project'
       ? `${connection.name} belongs to ${projectName}, so removing it deletes it.`
@@ -98,7 +100,22 @@ export function removeText(
   const fallback = connection.isDefault
     ? ' It’s the default: until you pick another, Deploy asks which account to use.'
     : ''
-  return `${what}${workspaces}${fallback} Deployed workflows keep running.`
+  const running = removal?.live.count === 0 ? ' Nothing is live on it.' : ''
+  return `${what}${workspaces}${fallback}${running}`
+}
+
+/** Said when what is live on the account couldn't be read, so a removal is not confirmed blind. */
+export const REMOVAL_UNCHECKED =
+  'Couldn’t check what is live on it. Any that are can’t be run or managed from AwaitStep after this.'
+
+/** What removing it means for the workflows live on it, said before their names. */
+export function liveOnRemovedText(scope: ProjectAccount['scope'], count: number): string {
+  if (scope === 'project') {
+    return `${count === 1 ? '1 workflow or function is' : `${count} workflows or functions are`} live on it. Take ${count === 1 ? 'it' : 'them'} down first:`
+  }
+  return count === 1
+    ? '1 workflow or function is live on it. It keeps running, but you can’t run it or manage its runs from AwaitStep:'
+    : `${count} workflows or functions are live on it. They keep running, but you can’t run them or manage their runs from AwaitStep:`
 }
 
 function deployedFromList(names: string[]): string {

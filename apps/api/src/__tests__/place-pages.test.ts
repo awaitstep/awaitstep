@@ -24,7 +24,7 @@ const PROJECT: [string, string[]][] = [
   ['account-options', ['data']],
   ['default-account-options', ['data']],
   ['addable-accounts', ['data']],
-  ['accounts/c-none/workspaces', ['data']],
+  ['accounts/c-none/removal', ['live', 'workspaces']],
   ['default-account', ['account']],
 ]
 const WORKSPACE: [string, string[]][] = [

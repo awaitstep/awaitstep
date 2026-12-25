@@ -127,6 +127,8 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/runs/$RUN/terminate$SCOPE" -H
 - Each needs `workflows:run` and answers `200 { "ok": true }`.
 - `409` means the instance is gone from the provider, so it cannot be paused or
   resumed. A terminate still stands then: the run is recorded as terminated.
+  It also means the run's account was taken from the project: nothing changes
+  the run there, so tell the user what the error says.
 - `501` means the provider has no run control. `400 No connection` means the run
   was never started on an account (a test-session run).
 - Terminate cannot be undone. Name the run and ask first.

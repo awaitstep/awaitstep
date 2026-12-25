@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
 import {
   createTestApp,
+  dropFromProject,
   mockDb,
   recordedRuns,
   resetStore,
@@ -228,6 +229,15 @@ describe('POST /workflows/:id/call', () => {
     const notLive = await call(app, 'fn-1', { connectionId: 'conn-1', body: '{}' })
     expect(notLive.status).toBe(404)
     expect((await notLive.json()).error).toBe('This function isn’t live on that account')
+    expect(fetched.calls).toEqual([])
+  })
+
+  it('refuses an account taken from the project, without calling it', async () => {
+    await deployed('fn-1', 'https://fn.acme.workers.dev')
+    dropFromProject('conn-1')
+    const res = await call(app, 'fn-1', { connectionId: 'conn-1', body: '{}' })
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toContain('isn’t one of the project’s any more')
     expect(fetched.calls).toEqual([])
   })
 

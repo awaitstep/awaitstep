@@ -994,7 +994,8 @@ export interface DatabaseAdapter
   ): Promise<DeployConfigLookup | null>
   /**
    * Where the workflow is live on that account (provider, URL), without its credentials; null if
-   * not live there. A null `id` means the account of its newest successful deploy.
+   * not live there. A null `id` means the account of its newest successful deploy on one its project
+   * still uses; a named one the project no longer uses is answered `dropped`.
    */
   getLiveService(
     id: string | null,
@@ -1004,6 +1005,7 @@ export interface DatabaseAdapter
   /**
    * The org's connection, only if the workflow has a successful deployment made with it, with the
    * version live there and its lock. A null `id` is not accepted: a take down names its account.
+   * Answered also for an account the project no longer uses, so what is live there can be taken down.
    */
   getTakedownTarget(
     connectionId: string,
@@ -1012,7 +1014,8 @@ export interface DatabaseAdapter
   ): Promise<TakedownTarget | null>
   /**
    * The org's connection, only if the workflow has a successful deployment made with it. A null
-   * `id` means the account of its newest successful deploy.
+   * `id` means the account of its newest successful deploy on one its project still uses; a named one
+   * the project no longer uses is answered `dropped`, without credentials.
    */
   getConnectionDeployedWith(
     id: string | null,
@@ -1020,8 +1023,8 @@ export interface DatabaseAdapter
     workflowId: string,
   ): Promise<DeployedConnection | null>
   /**
-   * Which account the workflow is live on, by the same rule: its id and
-   * provider only. No credential is read.
+   * Which account the workflow can be run on, by the same rule: its id and
+   * provider only, null for one its project no longer uses. No credential is read.
    */
   getLiveAccount(
     id: string | null,
@@ -1275,7 +1278,7 @@ export interface DatabaseAdapter
     workflowId: string,
     organizationId: string,
   ): Promise<RunTrackerTarget | null>
-  /** A run with its control name and, only when it is the organization's, its account; one read. */
+  /** A run with its control name and, only when it is the organization's and its project still uses it, its account; one read. */
   getRunControl(
     runId: string,
     workflowId: string,

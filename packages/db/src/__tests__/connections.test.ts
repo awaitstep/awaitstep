@@ -380,7 +380,9 @@ describe.each([
   describe('what a trigger may use', () => {
     it('answers only a connection the workflow was deployed with, successfully', async () => {
       await h.adapter.createConnection(write())
+      await addToProjects(h)
       await h.adapter.createConnection(write({ id: 'c-2' }))
+      await addToProjects(h, ['p-101'], 'c-2')
       await h.db
         .update(h.schema.deployments)
         .set({ connectionId: 'c-1' })
@@ -455,7 +457,9 @@ describe.each([
 
     it('without an account, answers the one its newest successful deploy went out on', async () => {
       await h.adapter.createConnection(write())
+      await addToProjects(h)
       await h.adapter.createConnection(write({ id: 'c-2' }))
+      await addToProjects(h, ['p-101'], 'c-2')
       await h.db
         .update(h.schema.deployments)
         .set({ connectionId: 'c-1' })
@@ -559,6 +563,7 @@ describe.each([
 
     it('reads what run control needs in one go, the account only when it is the organization’s', async () => {
       await h.adapter.createConnection(write())
+      await addToProjects(h)
       await h.db
         .update(h.schema.deployments)
         .set({ connectionId: 'c-1', deployedName: 'From the deploy' })
@@ -927,7 +932,9 @@ describe.each([
 
     it('answers where it is live on an account: provider and newest URL, and null elsewhere', async () => {
       await h.adapter.createConnection(write())
+      await addToProjects(h)
       await h.adapter.createConnection(write({ id: 'c-2' }))
+      await addToProjects(h, ['p-101'], 'c-2')
       await h.db
         .update(h.schema.deployments)
         .set({ connectionId: 'c-1', serviceUrl: 'https://old.acme.workers.dev' })

@@ -118,7 +118,7 @@ describe('app', () => {
 
   it.each([
     ['a query value', `/api/org-page/home-projects?org=acme&search=a%00b`],
-    ['a path segment', `/api/projects/p%00/page/accounts/c/workspaces`],
+    ['a path segment', `/api/projects/p%00/page/accounts/c/removal`],
     ['an upper-case escape', `/api/members/u-1/access?org=acme&add=%00`],
   ])('refuses a NUL in %s with 400 before any route reads it', async (_, path) => {
     const res = await app.request(path)

@@ -361,7 +361,8 @@ projectFiles.post('/:workflowId/project/convert-handlers', async (c) => {
     planConversion(db, providerRead, workflow, versionRead),
     db.listDeploymentConfigsByWorkflow(workflow.id),
     providerRead,
-    db.listItemRunTargets(workflow.id),
+    // Settings are kept for an account the project dropped too: it may be added again.
+    db.listItemRunTargets(workflow.id, { dropped: true }),
   ])
   if ('error' in plan) return c.json({ error: plan.error }, plan.status)
   const { stored, conversion } = plan

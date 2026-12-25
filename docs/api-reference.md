@@ -980,7 +980,7 @@ people, runsByHour, needsAttention, recent[≤4], shared: { out, in } }` for a
   switcher, menus and dialogs draw: `workspace-switcher`, `menu`,
   `workspace-options`, `workspace-slug?name=`, `new-workspace/people`,
   `add-people`, `move-orgs`. Its settings lists, a page at a time (`?cursor=`):
-  `accounts` (with `accounts/:connectionId/workspaces`), `workspace-accounts`,
+  `accounts` (with `accounts/:connectionId/removal`, read when Remove opens), `workspace-accounts`,
   `keys/own`, `keys/reaching`, `keys/workspaces`, `members/whole`,
   `members/workspaces`; and what its account pickers draw: `account-options`,
   `default-account-options`, `addable-accounts`, `default-account`.
@@ -2686,15 +2686,19 @@ answers `403`). A session answers `401` `{ "error": "Use an API key" }`. A
 workflow the key doesn't reach — another workspace's, for a workspace key — is
 `404`. The workflow is named by its id alone: no `?projectId=` is needed.
 
-| Param        | In    | Required | Description                                                                              |
-| ------------ | ----- | -------- | ---------------------------------------------------------------------------------------- |
-| `workflowId` | path  | yes      | Workflow or function ID                                                                  |
-| `account`    | query | no       | Connection ID to run on. Without it, the account of the newest live deploy of it is used |
+| Param        | In    | Required | Description                                                                                          |
+| ------------ | ----- | -------- | ---------------------------------------------------------------------------------------------------- |
+| `workflowId` | path  | yes      | Workflow or function ID                                                                              |
+| `account`    | query | no       | Connection ID to run on. Without it, the newest live deploy on one of the project's accounts is used |
 
 With `?account=`, the workflow must be live on that account, else `404`
-`{ "error": "This workflow isn’t deployed with that connection" }`. Live nowhere is
-`404` `{ "error": "This workflow isn’t live on any account" }` (a function:
-`"This function isn’t live on any account"`). A provider that won't start the
+`{ "error": "This workflow isn’t deployed with that connection" }`. An account that was
+taken from the project answers `409`
+`{ "error": "This account isn’t one of the project’s any more. Add it to the project again, or deploy to another account." }`:
+what is live there keeps running, but AwaitStep starts nothing on it. Live on none of
+the project's accounts is
+`404` `{ "error": "This workflow isn’t live on any of its project’s accounts" }` (a function:
+`"This function isn’t live on any of its project’s accounts"`). A provider that won't start the
 run answers `502` `{ "error": "Cloudflare refused to start the run (HTTP 404). Nothing was recorded." }`
 (the same for `…/trigger` and Run again). Refused calls record nothing.
 The body is capped at 100 KB (`400`). Calls share the per-user write limit
@@ -2847,7 +2851,8 @@ set on a deployment is public, and calls made there directly are not recorded.
 Trigger an execution of a deployed workflow. Params payload is capped at 100KB.
 `connectionId` must be a connection this workflow has a successful deployment
 with; any other answers `404`
-`{ "error": "This workflow isn’t deployed with that connection" }`.
+`{ "error": "This workflow isn’t deployed with that connection" }`, and one taken from the
+project since `409`, as [`POST /run/:workflowId`](#post-runworkflowid) does.
 
 **Session only.**
 
@@ -2959,6 +2964,7 @@ No answer — it timed out or couldn't be reached — is also `200`, with the re
 
 Refused before calling, and not recorded: a workflow `400` (trigger it instead); a connection the
 function isn't live on `404` `{ "error": "This function isn’t live on that account" }`;
+one taken from the project since `409`, as for a workflow;
 a deployment without a URL `400` `{ "error": "This deployment has no URL to call" }`;
 a provider that can't call functions `400`.
 
@@ -2985,7 +2991,8 @@ waiting): the runs AwaitStep recorded stay listed.
 
 As a trigger, the connection must be one the workflow has a successful
 deployment with: any other answers `404`
-`{ "error": "This workflow isn’t deployed with that connection" }`.
+`{ "error": "This workflow isn’t deployed with that connection" }`. Unlike a trigger, it
+also works on an account taken from the project since.
 
 When Cloudflare refuses the delete (a token that no longer works, an account that is gone) the answer is
 `500` `{ "success": false, "error": "…" }` and nothing is recorded: the deployment stays live here, and
@@ -3173,7 +3180,8 @@ The stream also carries a comment line (`: beat`) every 5s, which event-stream c
 Pause a running workflow instance. Pause, resume and terminate answer `404`
 `{ "error": "Run not found" }` for another workflow's run, `400` `{ "error": "No connection" }`
 for a run with no account, `404` `{ "error": "Connection not found" }` when its account
-isn't the caller's organization's, and — when the provider no longer has the run —
+isn't the caller's organization's, `409` when its account was taken from the project since
+(the run goes on as it is), and — when the provider no longer has the run —
 `409` with the reason for pause and resume, while terminate records it as terminated.
 Pausing, resuming or terminating a run that has already ended answers `409`
 `{ "error": "The run has already ended" }`, and the run stays as it ended.
@@ -3219,7 +3227,8 @@ Start a new run with the payload the given run was started with, on the same
 account. `connectionId` must be the account that run was started on — any other,
 or a run of another workflow, answers `404` `{ "error": "Run not found" }` — and
 the workflow must still be deployed there (`404`
-`{ "error": "This workflow isn’t deployed with that connection" }` otherwise). It
+`{ "error": "This workflow isn’t deployed with that connection" }` otherwise; `409` when the
+account was taken from the project since). It
 runs what that account has deployed now. Answers `201` with the new run object.
 For a function the run is a call: it is called again with the same body and
 `Content-Type` it was sent with, and the answer is the call's (`200`, as `POST …/call` answers, with the new `runId`).
@@ -3682,7 +3691,8 @@ Answers `{ "id", "name", "tokenStatus", "tokenExpiresAt" }`.
 
 Take an account off the project: an added one leaves the project, an owned one
 is **deleted**. Workspaces set to it follow the project default again.
-Deployed workflows keep running on what they went out with. An owned account a
+Workflows live on an added account keep running there, but AwaitStep no longer runs them or
+manages their runs on it (`409`); they can still be taken down. An owned account a
 workflow is still deployed with is kept: `409` naming the workflow (workflows in
 other projects are only counted) until they're taken down.
 

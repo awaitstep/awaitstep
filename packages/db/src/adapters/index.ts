@@ -1068,8 +1068,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null> {
     return this._itemDeploy.deploy(workflowId, versionId)
   }
-  listItemRunTargets(workflowId: string): Promise<ItemRunTargetRow[]> {
-    return this._itemDeploy.runTargets(workflowId)
+  listItemRunTargets(
+    workflowId: string,
+    options?: { dropped?: boolean },
+  ): Promise<ItemRunTargetRow[]> {
+    return this._itemDeploy.runTargets(workflowId, options?.dropped)
   }
   getItemDeployAccount(
     workflowId: string,
@@ -1270,8 +1273,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listDefaultAccountOptions(...args: Parameters<AccountPageReads['listDefaultAccountOptions']>) {
     return this._accountPages.defaultOptions(...args)
   }
-  listAccountWorkspaces(...args: Parameters<AccountPageReads['listAccountWorkspaces']>) {
-    return this._accountPages.accountWorkspaces(...args)
+  getAccountRemoval(...args: Parameters<AccountPageReads['getAccountRemoval']>) {
+    return this._accountPages.accountRemoval(...args)
   }
   pageOrgMembers(...args: Parameters<MemberListReads['pageOrgMembers']>) {
     return this._memberLists.orgMembers(...args)

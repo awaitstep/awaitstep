@@ -64,6 +64,8 @@ const store = {
   controlledAt: new Map<string, number>(),
   /** The live report key by `workflow:connection`. */
   reportKeys: new Map<string, string>(),
+  /** Accounts taken from the project: what is live there stays live. */
+  droppedConnections: new Set<string>(),
   runSteps: new Map<string, WorkflowRunStep>(),
   files: new Map<string, WorkflowFile>(),
   testSessions: new Map<string, TestSession>(),
@@ -177,6 +179,7 @@ export function resetStore() {
   store.stepsAt.clear()
   store.controlledAt.clear()
   store.reportKeys.clear()
+  store.droppedConnections.clear()
   store.runSteps.clear()
   store.files.clear()
   store.testSessions.clear()
@@ -310,6 +313,11 @@ function envVarReach(v: EnvVar) {
     places: listed.filter((id) => !own(id)).flatMap((id) => named(id) ?? []),
     blocked: everyPlace.filter((p) => own(p.id)).map((p) => p.id),
   }
+}
+
+/** Takes an account from the test project, as removing it on Connections does. */
+export function dropFromProject(connectionId: string): void {
+  store.droppedConnections.add(connectionId)
 }
 
 /**
@@ -648,6 +656,7 @@ function newestLiveAccount(workflowId: string): string | null {
   return (
     [...store.deployments.values()]
       .filter((d) => d.workflowId === workflowId && d.status === 'success' && d.connectionId)
+      .filter((d) => !store.droppedConnections.has(d.connectionId!))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .at(-1)?.connectionId ?? null
   )
@@ -1058,11 +1067,12 @@ const mockDb: DatabaseAdapter = {
   async getItemDeploy() {
     return null
   },
-  async listItemRunTargets(workflowId) {
+  async listItemRunTargets(workflowId, options) {
     // As the real read: each account's newest successful deploy, newest first.
     return liveByAccount(workflowId).flatMap((d) => {
       const connection = store.connections.get(d.connectionId!)
       if (!connection) return []
+      if (!options?.dropped && store.droppedConnections.has(connection.id)) return []
       return [
         {
           accountId: connection.id,
@@ -1792,12 +1802,17 @@ const mockDb: DatabaseAdapter = {
           serviceUrl: newest.serviceUrl ?? null,
           deploySettings: newest.configSnapshot ?? null,
           deployedTrigger: liveTriggerOf(newest.versionId),
+          ...(store.droppedConnections.has(connection.id) && {
+            credentials: '',
+            dropped: true as const,
+          }),
         }
       : null
   },
   async getLiveAccount(named, organizationId, workflowId) {
     const found = deployedWith(named, organizationId, workflowId)
-    return found ? { id: found.connection.id, provider: found.connection.provider } : null
+    if (!found || store.droppedConnections.has(found.id)) return null
+    return { id: found.connection.id, provider: found.connection.provider }
   },
   async getConnectionForDeploy(id, organizationId, _projectId, workflowId) {
     const connection = store.connections.get(id)
@@ -1828,6 +1843,7 @@ const mockDb: DatabaseAdapter = {
           versionId: newest.versionId,
           versionNumber: newest.versionNumber,
           liveTrigger: liveTriggerOf(newest.versionId),
+          ...(store.droppedConnections.has(id) && { serviceUrl: null, dropped: true as const }),
         }
       : null
   },
@@ -2005,8 +2021,8 @@ const mockDb: DatabaseAdapter = {
   async listDefaultAccountOptions() {
     return notMocked('listDefaultAccountOptions')
   },
-  async listAccountWorkspaces() {
-    return notMocked('listAccountWorkspaces')
+  async getAccountRemoval() {
+    return notMocked('getAccountRemoval')
   },
   async pageOrgMembers() {
     return notMocked('pageOrgMembers')
@@ -2381,7 +2397,9 @@ const mockDb: DatabaseAdapter = {
         settings: live?.configSnapshot ?? null,
       },
       reportKey: own ? (store.reportKeys.get(`${workflowId}:${own.id}`) ?? null) : null,
-      connection: own,
+      ...(own && store.droppedConnections.has(own.id)
+        ? { connection: null, dropped: true as const }
+        : { connection: own }),
     }
   },
   async getRunTracker(runId, workflowId, organizationId) {

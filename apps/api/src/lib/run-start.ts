@@ -58,12 +58,16 @@ export interface RunTarget {
 }
 
 export const NOT_LIVE = 'This workflow isn’t deployed with that connection'
-export const NOT_LIVE_ANYWHERE = 'This workflow isn’t live on any account'
+export const NOT_LIVE_ANYWHERE = 'This workflow isn’t live on any of its project’s accounts'
+/** An account taken from the project: what is live there keeps running, but nothing is started or changed there. */
+export const ACCOUNT_DROPPED =
+  'This account isn’t one of the project’s any more. Add it to the project again, or deploy to another account.'
 /** A deploy with no recorded workflow name: only a dev database's, from before names were kept. */
 export const UNNAMED_DEPLOY =
   'This deployment has no recorded workflow name: deploy it again to run it'
 export const FUNCTION_NOT_LIVE = 'This function isn’t live on that account'
-export const FUNCTION_NOT_LIVE_ANYWHERE = 'This function isn’t live on any account'
+export const FUNCTION_NOT_LIVE_ANYWHERE =
+  'This function isn’t live on any of its project’s accounts'
 export const RUN_NOT_FOUND = 'Run not found'
 export { NOT_JSON }
 export const INSTANCE_NOT_FOUND = 'Instance not found'
@@ -110,6 +114,8 @@ export async function startWorkflowRun(
       error: target.connectionId === null ? NOT_LIVE_ANYWHERE : NOT_LIVE,
     }
   }
+
+  if (connection.dropped) return { ok: false, status: 409, error: ACCOUNT_DROPPED }
 
   // Recorded with every successful deploy, so it is missing only from a deploy
   // older than the recorded name: ask for a new deploy rather than guess it.
@@ -307,6 +313,7 @@ export async function callFunctionRun(
       error: target.connectionId === null ? FUNCTION_NOT_LIVE_ANYWHERE : FUNCTION_NOT_LIVE,
     }
   }
+  if (live.dropped) return { ok: false, status: 409, error: ACCOUNT_DROPPED }
   if (!live.serviceUrl) {
     return { ok: false, status: 400, error: 'This deployment has no URL to call' }
   }

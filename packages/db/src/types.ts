@@ -262,6 +262,8 @@ export type DeployedConnection = Connection & {
   deploySettings: string | null
   /** The Trigger node of the version live there (JSON); null without one, or once that version is deleted. */
   deployedTrigger: string | null
+  /** The workflow's project no longer uses the account: nothing may run there, so `credentials` is empty. */
+  dropped?: true
 }
 
 /**
@@ -561,8 +563,10 @@ export interface RunControlTarget {
   }
   /** The workflow's report key on that account; null where `live` is. */
   reportKey: string | null
-  /** Credentials decrypted; null when the run has no account, or it isn't the organization's. */
+  /** Credentials decrypted; null when the run has no account, it isn't the organization's, or it is `dropped`. */
   connection: Connection | null
+  /** The workflow's project no longer uses the run's account: nothing may act on it there. */
+  dropped?: true
 }
 
 /**
@@ -591,6 +595,8 @@ export interface LiveService {
   versionNumber: number | null
   /** The Trigger node of the version live there (JSON), the way calls reach it; null without one. */
   liveTrigger: string | null
+  /** The function's project no longer uses the account: nothing may be called there, so `serviceUrl` is null. */
+  dropped?: true
 }
 
 /** An installed node as a registry is built from it: its bundle (JSON text), which names the node. */

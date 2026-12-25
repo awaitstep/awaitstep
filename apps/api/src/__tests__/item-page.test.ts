@@ -127,6 +127,7 @@ describe('an item page', () => {
       'deployBlocked',
       'deployCount',
       'description',
+      'dropped',
       'httpOff',
       'id',
       'kind',
@@ -146,8 +147,12 @@ describe('an item page', () => {
   })
 
   it('says whether a function can be called, judged here', async () => {
+    await h.db
+      .insert(h.schema.projectConnections)
+      .values({ projectId: 'p-101', connectionId: 'c-acme', createdAt: AT })
     const overview = await (await read('overview')).json()
     expect(keys(overview)).toEqual([
+      'dropped',
       'headStamp',
       'latest',
       'libraryUpdates',

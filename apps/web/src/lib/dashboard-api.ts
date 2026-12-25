@@ -47,6 +47,7 @@ import type {
   WorkspaceItemList,
   WorkspaceWelcome,
   AccountOption,
+  AccountRemoval,
   AddableAccount,
   DefaultAccount,
   DefaultAccountOption,
@@ -1018,9 +1019,9 @@ export const dashboardApi = {
     return request(apiPath`/projects/${projectId}/page/addable-accounts`)
   },
 
-  /** Removing an account: the workspaces set to it. */
-  listAccountWorkspaces(projectId: string, connectionId: string): Promise<{ data: string[] }> {
-    return request(apiPath`/projects/${projectId}/page/accounts/${connectionId}/workspaces`)
+  /** Removing an account: the workspaces set to it, and the workflows live on it. */
+  getAccountRemoval(projectId: string, connectionId: string): Promise<AccountRemoval> {
+    return request(apiPath`/projects/${projectId}/page/accounts/${connectionId}/removal`)
   },
 
   getDefaultAccount(projectId: string): Promise<DefaultAccount> {

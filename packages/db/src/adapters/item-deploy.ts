@@ -89,7 +89,7 @@ export class ItemDeployAdapter extends ItemReads {
     }
   }
 
-  async runTargets(workflowId: string): Promise<ItemRunTargetRow[]> {
+  async runTargets(workflowId: string, dropped = false): Promise<ItemRunTargetRow[]> {
     const { wf } = this.item()
     const list = jsonArrayOf(
       this.dialect,
@@ -104,7 +104,9 @@ export class ItemDeployAdapter extends ItemReads {
     )
     const rows = await this.db
       .with(this.live(workflowId))
-      .select({ targets: sql`(select ${list} ${FROM_LIVE})` })
+      .select({
+        targets: sql`(select ${list} ${FROM_LIVE}${dropped ? sql`` : sql` where ${LIVE.offered} = 1`})`,
+      })
       .from(wf)
       .where(eq(wf.id, workflowId))
       .limit(1)
