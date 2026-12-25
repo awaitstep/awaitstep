@@ -199,7 +199,9 @@ describe('self-host workers', () => {
       needed: () => [{ name: 'DB', kind: 'db' }],
       problem: () => null,
     }
+    runner.runsCalls = false
     const proxy = createRunnerProxy(cluster.clients[0]!, describeRunner(runner))
+    expect(proxy.runsCalls).toBe(false)
     expect(proxy.testDatabases?.needed({})).toEqual([{ name: 'DB', kind: 'db' }])
   })
 

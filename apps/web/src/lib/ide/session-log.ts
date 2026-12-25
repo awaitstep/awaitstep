@@ -72,6 +72,19 @@ export function sessionSummary(
   return RUNNING_ON[session.runtime]
 }
 
+/**
+ * What a session says of the calls it can't make: it runs only its own code, so the workflows and
+ * functions these steps call don't run, whatever the step then shows. Null when there is nothing to say.
+ */
+export function callsNotRunLine(session: TestSession | null): string | null {
+  if (session?.status !== 'starting' && session?.status !== 'running') return null
+  const calls = session.callsNotRun
+  if (!calls) return null
+  const more = calls.count - calls.steps.length
+  const named = `${calls.steps.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+  return `Other workflows and functions don’t run in a test session. Steps that call one: ${named}.`
+}
+
 /** Where a running session runs, by runtime. `managed` has no machine to name: it runs as a deployment does. */
 const RUNNING_ON: Record<TestSession['runtime'], string> = {
   sandbox: 'Running on a container',

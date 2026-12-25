@@ -3833,6 +3833,8 @@ export class FakeTestSessionRunner implements TestSessionRunner {
   replaces?: boolean
   /** Set for a runner some of whose bindings need a test database. */
   testDatabases?: TestDatabaseSupport
+  /** Set false for a runner that runs only the session's own code. */
+  runsCalls?: boolean
   started: string[] = []
   /** What each start was told about whose session it is. */
   targets: TestSessionTarget[] = []
