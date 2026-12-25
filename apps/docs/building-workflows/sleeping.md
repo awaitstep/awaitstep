@@ -4,7 +4,7 @@ title: Sleep, Sleep Until & Wait for Event
 
 # Sleep, Sleep Until & Wait for Event
 
-A workflow can pause for a duration, until a date, or until an event arrives. While it is paused the run is `waiting`. The platform keeps its state and resumes it, as described in [Run Lifecycle](../concepts/run-lifecycle.md#waiting-runs).
+A workflow can pause for a duration, until a date, or until an event arrives. While it is paused the run is `waiting`. The platform keeps its state and resumes it, as described in [Run lifecycle](../concepts/run-lifecycle.md#waiting-runs).
 
 These three nodes are for workflows only. A function has no sleep, Sleep Until or Wait for Event node.
 

@@ -1,4 +1,4 @@
-# Cloudflare Limits
+# Cloudflare limits
 
 Workflows deployed by AwaitStep run on Cloudflare Workflows, so Cloudflare's limits apply to them. Cloudflare changes these limits from time to time. This page lists the ones that matter most when you design a workflow, and checks them against [Cloudflare's Workflows limits page](https://developers.cloudflare.com/workflows/reference/limits/). Check that page for the current values and for anything not listed here.
 
@@ -66,7 +66,7 @@ export default async function Save_document({ env, event, inputs, ctx }) {
 }
 ```
 
-`env.BUCKET` is detected as an R2 binding. See [Deploy Pipeline](./deploy-pipeline.md#binding-detection).
+`env.BUCKET` is detected as an R2 binding. See [Deploy pipeline](./deploy-pipeline.md#binding-detection).
 
 ## Concurrency
 

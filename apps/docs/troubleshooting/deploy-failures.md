@@ -1,8 +1,8 @@
 ---
-title: Deploy Failures
+title: Deploy failures
 ---
 
-# Deploy Failures
+# Deploy failures
 
 A deploy that is refused answers with `{ "error": "…" }`, and the [Deploy page](../deploying/deploy.md#checks-before-a-deploy) shows the same text. Each section below starts with that text.
 
@@ -16,7 +16,7 @@ A deploy that is refused answers with `{ "error": "…" }`, and the [Deploy page
 2. Give each one a value.
 3. Retry the deploy.
 
-See [Secrets & Environment Variables](../building-workflows/secrets.md).
+See [Secrets and environment variables](../building-workflows/secrets.md).
 
 ---
 
@@ -46,7 +46,7 @@ See [Secrets & Environment Variables](../building-workflows/secrets.md).
 
 ## `This API token is wrong or has expired.`
 
-**Cause:** Before it deploys, AwaitStep checks the account with Cloudflare, and Cloudflare refused the token. It was revoked, expired, or replaced. `Couldn’t check the API token with Cloudflare.` means the check could not reach Cloudflare. See [Token Errors](./token-errors.md).
+**Cause:** Before it deploys, AwaitStep checks the account with Cloudflare, and Cloudflare refused the token. It was revoked, expired, or replaced. `Couldn’t check the API token with Cloudflare.` means the check could not reach Cloudflare. See [Token errors](./token-errors.md).
 
 For a connection made by signing in with Cloudflare, the two messages are `Cloudflare no longer accepts this sign-in. Reconnect the account.` and `Couldn’t reach Cloudflare to check the account.` For the first, sign in again from **Connections**.
 
@@ -56,7 +56,7 @@ For a connection made by signing in with Cloudflare, the two messages are `Cloud
 2. Choose **Replace token** on the failing account.
 3. Paste a new API token and confirm.
 
-See [Token Errors](./token-errors.md) for the full list of required Cloudflare permissions.
+See [Token errors](./token-errors.md) for the full list of required Cloudflare permissions.
 
 ---
 
@@ -70,7 +70,7 @@ See [Token Errors](./token-errors.md) for the full list of required Cloudflare p
 docker compose exec awaitstep curl -sI https://registry.npmjs.org/wrangler
 ```
 
-See [Wrangler Errors](./wrangler-errors.md) for the rest.
+See [Wrangler errors](./wrangler-errors.md) for the rest.
 
 ---
 
@@ -173,7 +173,7 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 **Cause:** Someone pressed **Cancel deploy** on the [Deploy page](../deploying/deploy.md#cancel-a-deploy), or called `POST /workflows/:workflowId/deployments/:deploymentId/cancel`. The stream reports `CANCELLED` and the deployment's status is `cancelled`.
 
-A deploy can be cancelled only before the upload starts. After that the call answers `409`. See [Deploy Pipeline](../concepts/deploy-pipeline.md#cancelling-a-deploy).
+A deploy can be cancelled only before the upload starts. After that the call answers `409`. See [Deploy pipeline](../concepts/deploy-pipeline.md#cancelling-a-deploy).
 
 **Fix:** Deploy again when you are ready.
 

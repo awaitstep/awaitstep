@@ -86,4 +86,4 @@ const post_summary = await flow.step('post_summary (post_summary)', () =>
 )
 ```
 
-See [Loops](../building-workflows/loops.md) and [Node Types](../concepts/node-types.md#loop).
+See [Loops](../building-workflows/loops.md) and [Node types](../concepts/node-types.md#loop).

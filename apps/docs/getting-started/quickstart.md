@@ -48,7 +48,7 @@ The first time you sign in, AwaitStep asks for your name and offers to set up a 
 
 1. Open **Connections** in the sidebar and click **Add account**.
 2. Choose **Cloudflare.com**.
-3. Click **Setup with Cloudflare.com** to sign in with Cloudflare. On a self-hosted install, you can enter a name, your Account ID and an API token instead; see [Cloudflare Connection](../installation/cloudflare-connection) for the token's permissions.
+3. Click **Setup with Cloudflare.com** to sign in with Cloudflare. On a self-hosted install, you can enter a name, your Account ID and an API token instead; see [Cloudflare connection](../installation/cloudflare-connection) for the token's permissions.
 4. Choose which projects may deploy with it, then connect.
 
 ## 4. Create a Hello World workflow

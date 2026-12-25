@@ -333,7 +333,7 @@ export const cloudflareDeploymentConfigUiSchema: DeploymentConfigUiSchema = {
           label: 'Compatibility date',
           widget: 'text',
           placeholder: 'YYYY-MM-DD',
-          help: 'The runtime behaviour to pin to. Empty uses the deploy date',
+          help: 'The runtime behavior to pin to. Empty uses the deploy date',
           summaryLabel: 'Date',
         },
         {

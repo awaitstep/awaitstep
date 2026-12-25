@@ -4,7 +4,7 @@ title: Database
 
 # Database
 
-AwaitStep stores all application data — users, projects, workflows, and connections — in a relational database: SQLite by default, or PostgreSQL.
+AwaitStep stores all application data (users, projects, workflows and connections) in a relational database: SQLite by default, or PostgreSQL.
 
 ## Choose one
 
@@ -47,7 +47,7 @@ On Workers the database is D1, Cloudflare's SQLite, or your PostgreSQL through H
 
 ## Migrations
 
-Database migrations run automatically on startup. You do not need to run any migration commands manually. If a migration fails, the container will exit with a non-zero code — check the logs for details.
+Database migrations run automatically on startup. You do not need to run any migration commands manually. If a migration fails, the container will exit with a non-zero code. Check the logs for details.
 
 ## Backups
 

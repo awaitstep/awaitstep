@@ -1,10 +1,10 @@
 ---
-title: Stuck Runs
+title: Stuck runs
 ---
 
-# Stuck Runs
+# Stuck runs
 
-The statuses used here are defined in [Run Lifecycle](../concepts/run-lifecycle.md#run-statuses).
+The statuses used here are defined in [Run lifecycle](../concepts/run-lifecycle.md#run-statuses).
 
 ## Run stays in `running` for a long time
 
@@ -96,7 +96,7 @@ In the last case the deployed workflow cannot reach AwaitStep, or it was deploye
 
 **Cause:** The `instanceId` in the body is already used by another run.
 
-**Fix:** Leave `instanceId` out, or send an unused one. See [Triggering Runs via API](../api/triggers.md).
+**Fix:** Leave `instanceId` out, or send an unused one. See [Triggering runs via API](../api/triggers.md).
 
 ---
 

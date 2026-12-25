@@ -1,8 +1,8 @@
 ---
-title: Triggering Runs via API
+title: Triggering runs via API
 ---
 
-# Triggering Runs via API
+# Triggering runs via API
 
 An API key starts a run of a deployed **workflow**, calls a deployed **function**, and sends events to a waiting run, all with one endpoint: `POST /run/:workflowId`, described on [Run endpoint](./run). This page adds polling and run control. The workflow or function must be deployed first.
 

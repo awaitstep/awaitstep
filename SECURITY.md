@@ -60,14 +60,14 @@ Report these as regular bugs, not security vulnerabilities:
 
 AwaitStep is built with security as a core concern:
 
-- **Input validation** — All user input validated with strict schemas (Zod)
-- **SQL injection prevention** — Parameterized database queries exclusively (Drizzle ORM)
-- **Encryption at rest** — Credentials and secrets encrypted with AES-256-GCM
-- **Authentication** — Dual-mode: session-based (OAuth) and scoped API keys (SHA-256 hashed)
-- **Authorization** — Ownership-based access control on all resources
-- **Rate limiting** — Multi-tier rate limiting on all endpoints
-- **CSRF protection** — Origin validation for session-based authentication
-- **Safe process spawning** — Array-form execution with no shell injection vectors
+- **Input validation:** All user input validated with strict schemas (Zod)
+- **SQL injection prevention:** Parameterized database queries exclusively (Drizzle ORM)
+- **Encryption at rest:** Credentials and secrets encrypted with AES-256-GCM
+- **Authentication:** Dual-mode: session-based (OAuth) and scoped API keys (SHA-256 hashed)
+- **Authorization:** Ownership-based access control on all resources
+- **Rate limiting:** Multi-tier rate limiting on all endpoints
+- **CSRF protection:** Origin validation for session-based authentication
+- **Safe process spawning:** Array-form execution with no shell injection vectors
 
 ## Scope
 

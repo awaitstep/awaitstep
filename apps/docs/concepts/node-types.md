@@ -1,4 +1,4 @@
-# Node Types
+# Node types
 
 AwaitStep ships 12 built-in nodes. In a workflow, a step node is wrapped in `flow.step()` by the compile pipeline, which gives it durable execution, automatic retries and stored output. A step marked **Inline** is not a step, and an HTTP node is wrapped too unless its **Durable** switch is off (in a function it is a plain request unless switched on). The generated module imports `#awaitstep/runtime` and is provider-neutral: even `sub_workflow` and `sub_script` call the runtime's platform adapter, which the provider implements over its own primitives.
 
@@ -239,7 +239,7 @@ if (typeof Wait_for_approval === 'symbol') {
 }
 ```
 
-To send the event, see [Built-in Nodes](../nodes/built-in.md#wait_for_event).
+To send the event, see [Built-in nodes](../nodes/built-in.md#wait_for_event).
 
 ---
 

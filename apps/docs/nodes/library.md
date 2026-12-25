@@ -17,7 +17,7 @@ Each item has a name and a slug. The slug is lowercase letters, digits and inner
 
 A place holds up to 200 items, and an item can import up to 100 modules. AwaitStep keeps the last 3 published versions of each item.
 
-A custom node has the same shape as a node in the registry. See [Custom Nodes](./custom-nodes.md) for its definition and template rules. A node may also have an `icon.svg` at the root of the item.
+A custom node has the same shape as a node in the registry. See [Custom nodes](./custom-nodes.md) for its definition and template rules. A node may also have an `icon.svg` at the root of the item.
 
 ## Open the Library
 

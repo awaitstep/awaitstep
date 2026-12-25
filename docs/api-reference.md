@@ -1,4 +1,4 @@
-# API Reference
+# API reference
 
 All endpoints require authentication via API key (`Authorization: Bearer ask_...`) or session cookie.
 
@@ -51,7 +51,7 @@ These answers are for API keys; a session gets the router's own `404`.
 - A path that exists only for other methods: `405`, with an `Allow` header and `{ "error": "Method not allowed. Use POST." }`.
 - A path no route answers: `404` `{ "error": "Not found" }`.
 
-## Rate Limits
+## Rate limits
 
 | Scope                   | Limit               |
 | ----------------------- | ------------------- |
@@ -197,7 +197,7 @@ written to the log: `LOG_EMAIL_LINKS=1`, and by default under `pnpm dev`).
 
 `features` lists the ids of the extensions the instance was started with; a
 self-hosted instance lists `instance` (its [Instance settings](#instance-settings-self-hosted)). `disabled` lists the open-source features the
-instance switches off, from a fixed set: `playground` (the API Playground),
+instance switches off, from a fixed set: `playground` (the API playground),
 `connections.ui` (the dashboard's Connections pages; the connections and the
 endpoints below stay), `connections.apiTokens` (connecting with a pasted
 token, see [Connections](#connections)), `connections.ownAccounts` (connecting
@@ -1752,7 +1752,7 @@ total — under the same 1 MB request-body limit as every other route.
 
 For the conventions in prose — the `#app/` import model, handler modules, the
 ETag rules and a worked end-to-end pass — see the
-[Project Files guide](https://docs.awaitstep.dev/api/project-files). This
+[Project files guide](https://docs.awaitstep.dev/api/project-files). This
 section is the per-endpoint reference.
 
 A workflow is a small project: beside the code the canvas generates
@@ -1914,7 +1914,7 @@ deploy of the current version uses the live set, and older versions deploy
 exactly what they snapshotted.
 
 **Limits.** 100 files, 512 KB per file, 2 MB in total — but every API
-request body is capped at **1 MB** (see [Rate Limits](#rate-limits)), and a
+request body is capped at **1 MB** (see [Rate limits](#rate-limits)), and a
 larger one is rejected with `413` before any of these apply. So the 2 MB
 project total is reached across several requests, never in one, and a single
 file near 512 KB has to be sent on its own. Paths use
@@ -3724,7 +3724,7 @@ workspace of another project, `400` for an account that isn't the project's.
 
 ---
 
-## Environment Variables
+## Environment variables
 
 A variable is set at one of three **levels** — the organization, a project, or
 one workspace — and a workflow's `{{global.env.NAME}}` references resolve

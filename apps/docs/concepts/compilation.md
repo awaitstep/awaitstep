@@ -141,7 +141,7 @@ const Fetch_user = await flow.step(
 )
 ```
 
-See [Node Types](./node-types.md#http-request) for what `flow.http` returns and when it throws.
+See [Node types](./node-types.md#http-request) for what `flow.http` returns and when it throws.
 
 ### Example: branch node
 
@@ -189,7 +189,7 @@ During deploy, every code file in the bundle (`awaitstep/*.ts`, `steps/*.ts`, `n
 
 The compiled files, a generated `wrangler.json` and a `package.json` are written to a temporary directory (inside the Sandbox container on a Cloudflare Workers install). The `package.json` always carries the `#app/` import map. Dependencies come from your project's `package.json` and from the nodes the workflow uses. The deployer installs them, builds the bundle and uploads that build with `wrangler deploy`. Deploy progress is reported as `DeployStage` events.
 
-See [Deploy Pipeline](./deploy-pipeline.md) for the stage breakdown.
+See [Deploy pipeline](./deploy-pipeline.md) for the stage breakdown.
 
 ## Full generated worker shape
 

@@ -1,8 +1,8 @@
 ---
-title: Environment Variables
+title: Environment variables
 ---
 
-# Environment Variables
+# Environment variables
 
 All configuration is passed to AwaitStep via environment variables in the `.env` file (or directly in `docker-compose.yml`). Restart the containers after changing one: `docker compose up -d`.
 
@@ -105,18 +105,18 @@ The sign-in page shows a GitHub or Google button when that provider's client ID 
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `INSTANCE_OWNER_EMAIL` | (unset) | Comma-separated addresses that become instance owners when they sign in with that address verified. When unset, the first account to sign in becomes the owner, until the first-run setup is done. Set it before the first sign-in on a public address, or to get back in if you lose the owner. |
 
-Instance owners change the instance's rules in the dashboard, under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
+Instance owners change the instance's rules in the dashboard, under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
 
 ## Cloudflare sign-in
 
-These add a **Setup with Cloudflare.com** button to **Connections → Add account**. Without them, people connect an account with an API token. See [Cloudflare Connection](./cloudflare-connection).
+These add a **Setup with Cloudflare.com** button to **Connections → Add account**. Without them, people connect an account with an API token. See [Cloudflare connection](./cloudflare-connection).
 
 | Variable                         | Default                                                                         | Description                                                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `CLOUDFLARE_OAUTH_CLIENT_ID`     | (none)                                                                          | The client ID of an OAuth client you created in Cloudflare.                                                     |
 | `CLOUDFLARE_OAUTH_CLIENT_SECRET` | (none)                                                                          | Its secret. Both are needed, and so is `BETTER_AUTH_URL` (or `WEB_URL`): without an address, the button is off. |
 | `CLOUDFLARE_OAUTH_REDIRECT_URI`  | `<BETTER_AUTH_URL origin>/api/oauth/cloudflare/callback`                        | The callback registered on the client.                                                                          |
-| `CLOUDFLARE_OAUTH_SCOPES`        | the five scopes in [Cloudflare Connection](./cloudflare-connection#permissions) | Space- or comma-separated scopes to request. The client must allow every one.                                   |
+| `CLOUDFLARE_OAUTH_SCOPES`        | the five scopes in [Cloudflare connection](./cloudflare-connection#permissions) | Space- or comma-separated scopes to request. The client must allow every one.                                   |
 
 Create the Cloudflare OAuth client with both the `authorization_code` and `refresh_token` grants. Without the second, Cloudflare returns no refresh token.
 
@@ -171,10 +171,10 @@ On Cloudflare Workers, test sessions and deploys share the containers `CF_CONTAI
 
 | Variable                   | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRUSTED_PROXY_SECRET`     | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Visitor Addresses](./visitor-addresses).                                                                                                                                                                                               |
+| `TRUSTED_PROXY_SECRET`     | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters. Generate it with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Visitor addresses](./visitor-addresses).                                                                                                                                                                                             |
 | `TRUSTED_PROXIES`          | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                                                                                                                                                                                     |
-| `TRUSTED_PROXY_HOPS`       | (none)  | Platforms that publish no address ranges (Railway, Render): the number of proxies that append to `X-Forwarded-For`, usually `1`. The client is the entry that many places from the right. Set it only when the platform's proxy is the only way to reach the service. A value outside 1–10, or both this and `TRUSTED_PROXIES`, stops startup. See [Visitor Addresses](./visitor-addresses#managed-platforms-trusted-proxy-hops-or-trusted-proxies).                                                                |
-| `TRUSTED_CLIENT_IP_HEADER` | (none)  | A CDN in front of a proxy that cannot resolve the client itself: the header the proxy forwards from the CDN: `CF-Connecting-IP`, for Cloudflare. Read only when the request proved itself with `TRUSTED_PROXY_SECRET` (startup warns if that is unset) and the proxy named no client in `X-AwaitStep-Client`; it comes before `X-Real-IP` and `X-Forwarded-For`. Only set it when the CDN is the only way to the proxy. Any other value stops startup. See [Visitor Addresses](./visitor-addresses#a-cdn-in-front). |
+| `TRUSTED_PROXY_HOPS`       | (none)  | Platforms that publish no address ranges (Railway, Render): the number of proxies that append to `X-Forwarded-For`, usually `1`. The client is the entry that many places from the right. Set it only when the platform's proxy is the only way to reach the service. A value outside 1–10, or both this and `TRUSTED_PROXIES`, stops startup. See [Visitor addresses](./visitor-addresses#managed-platforms-trusted-proxy-hops-or-trusted-proxies).                                                                |
+| `TRUSTED_CLIENT_IP_HEADER` | (none)  | A CDN in front of a proxy that cannot resolve the client itself: the header the proxy forwards from the CDN: `CF-Connecting-IP`, for Cloudflare. Read only when the request proved itself with `TRUSTED_PROXY_SECRET` (startup warns if that is unset) and the proxy named no client in `X-AwaitStep-Client`; it comes before `X-Real-IP` and `X-Forwarded-For`. Only set it when the CDN is the only way to the proxy. Any other value stops startup. See [Visitor addresses](./visitor-addresses#a-cdn-in-front). |
 
 Deploys run `npx` and `npm`, which follow the container's `npm_config_*`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `NODE_EXTRA_CA_CERTS` variables. Set them in `.env` if the container reaches the internet through a proxy or a private npm registry.
 

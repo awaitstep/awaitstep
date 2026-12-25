@@ -5,7 +5,7 @@
 
 /** Every switchable feature, with what switching it off removes. */
 export const OSS_FEATURES = {
-  playground: 'The API Playground page and its links in the rail and account menu.',
+  playground: 'The API playground page and its links in the rail and account menu.',
   'connections.ui':
     'The Connections pages and their nav entries. Connections themselves stay: deploys still use them.',
   'connections.apiTokens':

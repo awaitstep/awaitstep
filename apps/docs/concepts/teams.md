@@ -90,9 +90,9 @@ Each person gets an email from AwaitStep with a subject such as "Ama Mensah invi
 
 - **Pending invites** on the Members page lists open invites. **Resend** sends the email again with a fresh 7 days, at most once every 10 minutes for each invite. **Cancel invite** stops the link working.
 - A person whose invite expired can click **Ask ... for a new invite**, and the sender is told.
-- An address that is already a member, or already invited, is refused. So is an address the instance does not let sign up. See [Instance Settings](../installation/instance-settings.md).
+- An address that is already a member, or already invited, is refused. So is an address the instance does not let sign up. See [Instance settings](../installation/instance-settings.md).
 
-Self-hosted, invite emails need a mail provider. See [Environment Variables](../installation/environment-variables.md).
+Self-hosted, invite emails need a mail provider. See [Environment variables](../installation/environment-variables.md).
 
 ### Add people from a project or workspace
 
@@ -130,9 +130,9 @@ Each row shows who acted (a person or an API key), what they did, the target, th
 
 Narrow the list with the search box ("Search people, actions, targets"), the **Level** filter and **Period**: **Last 24 hours**, **Last 7 days** (the default), **Last 30 days** or **Last 90 days**. **Export CSV** downloads the events that match the filters.
 
-Entries are kept for 90 days. The address is masked: an IPv4 address shows only its first three parts (`81.2.69.x`), and an IPv6 address its first three groups. See [Visitor Addresses](../installation/visitor-addresses.md) for how AwaitStep learns the address.
+Entries are kept for 90 days. The address is masked: an IPv4 address shows only its first three parts (`81.2.69.x`), and an IPv6 address its first three groups. See [Visitor addresses](../installation/visitor-addresses.md) for how AwaitStep learns the address.
 
-Self-hosted, an instance owner can turn recording off with **Record audit events**. See [Instance Settings](../installation/instance-settings.md#features). Organization API keys with the **Audit log** read permission can read it through the [REST API](../api/rest.md#audit-log), acting as their creator.
+Self-hosted, an instance owner can turn recording off with **Record audit events**. See [Instance settings](../installation/instance-settings.md#features). Organization API keys with the **Audit log** read permission can read it through the [REST API](../api/rest.md#audit-log), acting as their creator.
 
 ## Passkeys and authenticator apps
 
@@ -154,4 +154,4 @@ With either set, these actions ask you to **Confirm it's you** first, and not ag
 
 Someone with neither a passkey nor an authenticator app is not asked. API keys are never asked: a key is its own credential.
 
-An instance owner can require everyone to add one. See [Instance Settings](../installation/instance-settings.md#general). While it is required, a person without one is told to add one before they can do anything else.
+An instance owner can require everyone to add one. See [Instance settings](../installation/instance-settings.md#general). While it is required, a person without one is told to add one before they can do anything else.

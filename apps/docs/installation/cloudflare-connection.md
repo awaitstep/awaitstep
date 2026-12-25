@@ -1,8 +1,8 @@
 ---
-title: Cloudflare Connection
+title: Cloudflare connection
 ---
 
-# Cloudflare Connection
+# Cloudflare connection
 
 AwaitStep deploys workflows to your Cloudflare account. You connect the account once, with a scoped API token, or with **Setup with Cloudflare.com** when your instance has it.
 
@@ -20,7 +20,7 @@ The token needs these permissions. The **Add account** form lists the same ones:
 
 Cloudflare's dashboard calls write access **Edit**; its API calls it **Write**. Workers Scripts needs **Admin**: AwaitStep creates the Worker on the first deploy, and **Editor** can only deploy a Worker that already exists.
 
-## Create a Custom API token
+## Create a custom API token
 
 1. Open the [Cloudflare API Tokens page](https://dash.cloudflare.com/profile/api-tokens).
 2. Click **Create Token**.
@@ -47,9 +47,9 @@ Do not use your Global API Key. It grants unrestricted access to your entire Clo
 
 ### Setup with Cloudflare.com
 
-When your instance has `CLOUDFLARE_OAUTH_CLIENT_ID` and `CLOUDFLARE_OAUTH_CLIENT_SECRET` set, the form also has a **Setup with Cloudflare.com** button. It signs you in to Cloudflare and connects the account without a token. See [Environment Variables](./environment-variables#cloudflare-sign-in) for the settings.
+When your instance has `CLOUDFLARE_OAUTH_CLIENT_ID` and `CLOUDFLARE_OAUTH_CLIENT_SECRET` set, the form also has a **Setup with Cloudflare.com** button. It signs you in to Cloudflare and connects the account without a token. See [Environment variables](./environment-variables#cloudflare-sign-in) for the settings.
 
-An instance owner can turn pasted tokens off under Instance settings → **Features** → **Cloudflare API tokens**. The form then shows only **Setup with Cloudflare.com**. See [Instance Settings](./instance-settings#features).
+An instance owner can turn pasted tokens off under Instance settings → **Features** → **Cloudflare API tokens**. The form then shows only **Setup with Cloudflare.com**. See [Instance settings](./instance-settings#features).
 
 ## Token rotation
 

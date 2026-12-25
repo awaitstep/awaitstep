@@ -4,7 +4,7 @@
  */
 const TITLE = 'AwaitStep'
 const DESCRIPTION =
-  'Build and run durable workflows. Draw them or write them in TypeScript; AwaitStep retries what fails and shows every step.'
+  'Build and run durable workflows. Design them or write them in TypeScript. AwaitStep retries what fails and shows every step.'
 const IMAGE = 'https://awaitstep.dev/og/home.png'
 
 export const SHARE_CARD_META = [

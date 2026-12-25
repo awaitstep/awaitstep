@@ -97,4 +97,4 @@ if (typeof wait_for_payment === 'symbol') {
 }
 ```
 
-The Resend node's code comes from its registry template, not from your workflow. See [Node Types](../concepts/node-types.md#wait_for_event) for the wait helper.
+The Resend node's code comes from its registry template, not from your workflow. See [Node types](../concepts/node-types.md#wait_for_event) for the wait helper.

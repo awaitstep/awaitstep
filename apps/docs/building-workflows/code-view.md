@@ -48,7 +48,7 @@ The function receives one object:
 
 | Name     | What it is                                                                                 |
 | -------- | ------------------------------------------------------------------------------------------ |
-| `env`    | The workflow's environment variables. See [Secrets & Env Vars](./secrets.md).              |
+| `env`    | The workflow's environment variables. See [Secrets and variables](./secrets.md).           |
 | `event`  | The run's trigger data. The trigger payload is `event.payload`.                            |
 | `inputs` | What earlier steps returned, by their variable names. See [Expressions](./expressions.md). |
 | `ctx`    | The attempt's context. `ctx.attempt` is the current attempt number, starting at 1.         |
@@ -101,7 +101,7 @@ The rules:
 
 ## Handlers
 
-A project can hold a `handlers/` folder. `handlers/fetch.ts` answers HTTP requests to the deployed worker, `handlers/scheduled.ts` runs on a cron schedule, `handlers/queue/<name>.ts` consumes a queue, and `handlers/shared.ts` holds code the handlers share. With a Trigger node, the first two call the node. The **Steps** view has a **Trigger** row that opens the node's settings, or **Add trigger** when there is none. Changes to it wait for Save like any other. See [Trigger node and handlers](./handlers.md) for what the handlers do, and [Custom Routes](./custom-routes.md) for the URL.
+A project can hold a `handlers/` folder. `handlers/fetch.ts` answers HTTP requests to the deployed worker, `handlers/scheduled.ts` runs on a cron schedule, `handlers/queue/<name>.ts` consumes a queue, and `handlers/shared.ts` holds code the handlers share. With a Trigger node, the first two call the node. The **Steps** view has a **Trigger** row that opens the node's settings, or **Add trigger** when there is none. Changes to it wait for Save like any other. See [Trigger node and handlers](./handlers.md) for what the handlers do, and [Custom routes](./custom-routes.md) for the URL.
 
 ## Generated files are read-only
 

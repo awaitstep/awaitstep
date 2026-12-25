@@ -50,7 +50,7 @@ export function useProjectAccounts(org: string, project: string) {
   })
 }
 
-/** *Deployment Config*: where each workspace deploys; empty while the project has no account. */
+/** *Where workspaces deploy*: where each workspace deploys; empty while the project has no account. */
 export function useWorkspaceAccounts(org: string, project: string) {
   const projectId = useProjectId(org, project)
   return useInfiniteQuery(

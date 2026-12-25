@@ -1,8 +1,8 @@
 ---
-title: Pull Requests
+title: Pull requests
 ---
 
-# Pull Requests
+# Pull requests
 
 ## Before you start
 
@@ -47,14 +47,14 @@ Use conventional commit prefixes:
 | `ci:`       | CI/CD changes                            |
 | `perf:`     | Performance improvement                  |
 
-Keep commits **atomic** — one logical change per commit. Do not mix unrelated changes.
+Keep commits **atomic**: one logical change per commit. Do not mix unrelated changes.
 
 ```bash
-# Good — separate logical changes
+# Good: separate logical changes
 git commit -m "feat: add a weather registry node"
 git commit -m "test: cover the weather registry node"
 
-# Bad — mixing unrelated changes
+# Bad: mixing unrelated changes
 git commit -m "add slack node and fix typo in README and update deps"
 ```
 
@@ -124,4 +124,4 @@ pnpm --filter @awaitstep/registry validate
 pnpm --filter @awaitstep/registry test
 ```
 
-See [Adding Nodes](./adding-nodes.md) for the full walkthrough.
+See [Adding nodes](./adding-nodes.md) for the full walkthrough.

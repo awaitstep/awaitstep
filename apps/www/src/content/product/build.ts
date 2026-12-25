@@ -152,7 +152,7 @@ export const BUILD: ProductPageCopy = {
       shot: {
         key: 'templates',
         title: 'Templates',
-        alt: 'The New Workflow dialog: start from scratch, or pick a template from Billing, Onboarding, Accounts and data, Integrations and ops, and Commerce, such as Failed payment recovery and Trial ending.',
+        alt: 'The New workflow dialog: start from scratch, or pick a template from Billing, Onboarding, Accounts and data, Integrations and ops, and Commerce, such as Failed payment recovery and Trial ending.',
         caption: 'A new workflow: start from scratch, or from a template.',
       },
     },

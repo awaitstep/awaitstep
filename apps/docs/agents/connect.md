@@ -102,8 +102,8 @@ Admins also see agent apps in **API keys** where they work, marked **Agent app**
 
 ## Self-hosting
 
-Agent apps need the instance at one fixed HTTPS address, set as `BETTER_AUTH_URL` (see [Environment Variables](../installation/environment-variables.md)). `http://localhost` also works for a local install.
+Agent apps need the instance at one fixed HTTPS address, set as `BETTER_AUTH_URL` (see [Environment variables](../installation/environment-variables.md)). `http://localhost` also works for a local install.
 
 When the address doesn't qualify, the server logs `Agent apps can't sign in:` with the reason at startup, and everything else keeps working.
 
-To turn agent apps off, untick **Agent apps** under [Instance Settings](../installation/instance-settings.md#features). Apps already connected stop working until it is ticked again.
+To turn agent apps off, untick **Agent apps** under [Instance settings](../installation/instance-settings.md#features). Apps already connected stop working until it is ticked again.

@@ -1,8 +1,8 @@
 ---
-title: Workflow IR Schema
+title: Workflow IR schema
 ---
 
-# Workflow IR Schema
+# Workflow IR schema
 
 The Intermediate Representation (IR) is the JSON format that describes a workflow. It is the source of truth: AwaitStep stores the IR, validates it, and generates the executable TypeScript from it on demand. Generated code is never stored. This page is the type reference. For how the IR fits the rest of the product, see [Workflow IR](/concepts/workflow-ir).
 

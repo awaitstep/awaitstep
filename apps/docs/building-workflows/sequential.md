@@ -1,14 +1,14 @@
 ---
-title: Sequential Steps
+title: Sequential steps
 ---
 
-# Sequential Steps
+# Sequential steps
 
 The most common workflow pattern is a series of steps that run one after another. Each step can read the values the steps before it returned.
 
 ## How it works
 
-Steps run in the order the edges connect them. A Step node becomes a `flow.step()` call in a provider-neutral module. Sleep, Sleep Until and Wait for Event use their own calls, and Branch, Loop and the other control-flow nodes become plain control flow around the steps. A durable HTTP node is a step too, and a step marked **Inline** emits no step at all. See [Node Types](../concepts/node-types.md) for each node's output.
+Steps run in the order the edges connect them. A Step node becomes a `flow.step()` call in a provider-neutral module. Sleep, Sleep Until and Wait for Event use their own calls, and Branch, Loop and the other control-flow nodes become plain control flow around the steps. A durable HTTP node is a step too, and a step marked **Inline** emits no step at all. See [Node types](../concepts/node-types.md) for each node's output.
 
 If a step throws, the platform retries it as the step's retry settings say. When it runs out of retries, the workflow stops and the run is marked `errored`. On Cloudflare, the adapter wraps the module in a `WorkflowEntrypoint` class. <Badge type="warning" text="Cloudflare Only" />
 
@@ -68,7 +68,7 @@ A Resend node's code comes from its registry template, not from your workflow. I
 - A step's return value is stored in a variable named after the step's display name, with spaces turned into `_`. A step named **Validate Input** is `Validate_Input`, and a step named **Get user** is `Get_user`. The case is kept. Two steps with the same name get `_2`, `_3` and so on.
 - A step reads an upstream value as `inputs.<Name>`, for example `inputs.Get_user.email`. A step whose value nothing reads is emitted without a variable.
 - If a step fails after its retries, the workflow stops and the run is marked `errored`. Put the step in a [Try / Catch](./error-handling.md#try-catch-node) to handle the error.
-- AwaitStep sets no limit on the number of steps. Cloudflare limits the steps in one instance, and sleeps do not count. See [Cloudflare Limits](../concepts/cloudflare-limits.md).
+- AwaitStep sets no limit on the number of steps. Cloudflare limits the steps in one instance, and sleeps do not count. See [Cloudflare limits](../concepts/cloudflare-limits.md).
 
 ## Adding retries to a step
 
@@ -82,7 +82,7 @@ const My_step = await flow.step(
 )
 ```
 
-Retry settings exist on Step, durable HTTP, Call Function and registry nodes. See [Error Handling](./error-handling.md).
+Retry settings exist on Step, durable HTTP, Call Function and registry nodes. See [Error handling](./error-handling.md).
 
 ## Inline steps
 

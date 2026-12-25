@@ -16,12 +16,12 @@ git clone https://github.com/awaitstep/awaitstep.git
 cd awaitstep
 pnpm install
 cp .env.example .env
-# Edit .env — set TOKEN_ENCRYPTION_KEY to the output of: openssl rand -hex 32
+# Edit .env: set TOKEN_ENCRYPTION_KEY to the output of: openssl rand -hex 32
 pnpm build
 pnpm dev
 ```
 
-Open `http://localhost:3000` and sign in with any email: the sign-in link is printed in the `pnpm dev` output. [Local Setup](apps/docs/contributing/local-setup.md) has the details.
+Open `http://localhost:3000` and sign in with any email: the sign-in link is printed in the `pnpm dev` output. [Local setup](apps/docs/contributing/local-setup.md) has the details.
 
 ### Development
 
@@ -100,6 +100,6 @@ AwaitStep is licensed under AGPL-3.0-only, except `packages/sdk`, `packages/temp
 
 By contributing, you agree that:
 
-- your contribution is licensed under the licence of the part of the repository it changes (AGPL-3.0-only or Apache-2.0);
-- you also grant AwaitStep a perpetual, worldwide, non-exclusive, royalty-free, irrevocable licence to use, reproduce, modify, sublicense and distribute your contribution under the Apache License 2.0, including in AwaitStep's commercial and closed-source offerings; and
+- your contribution is licensed under the license of the part of the repository it changes (AGPL-3.0-only or Apache-2.0);
+- you also grant AwaitStep a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license to use, reproduce, modify, sublicense and distribute your contribution under the Apache License 2.0, including in AwaitStep's commercial and closed-source offerings; and
 - you have the right to submit it under these terms.
