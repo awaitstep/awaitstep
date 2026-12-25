@@ -726,7 +726,7 @@ describe.each([
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('admin')
       // The removal names who went and from where: the audit row needs no read of its own.
       expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toEqual(
-        { personName: 'Ama Mensah', organizationName: 'Acme' },
+        { personName: 'Ama Mensah', organizationName: 'Acme', endedKeys: [] },
       )
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBeNull()
       // Already gone: nothing removed this time.
@@ -770,6 +770,61 @@ describe.each([
       await h.adapter.setOrgRole('org-acme', 'u-ama', 'owner')
       await h.adapter.removeOrgMember('org-acme', 'u-ben', owner)
       expect(await status('inv-ben')).toBe('canceled')
+    })
+
+    it('ends the keys and agent apps someone made there with their membership, and no others', async () => {
+      const key = (id: string, more: object = {}) => ({
+        id,
+        organizationId: 'org-acme',
+        level: 'organization' as const,
+        createdBy: 'u-ama',
+        name: id,
+        keyHash: `hash-${id}`,
+        keyPrefix: 'ask_',
+        scopes: '["read"]',
+        createdAt: T0,
+        ...more,
+      })
+      await h.db
+        .insert(h.schema.apiKeys)
+        .values([
+          key('k-org'),
+          key('k-ops', { level: 'workspace', source: 'oauth' }),
+          key('k-old', { revokedAt: T0 }),
+          key('k-globex', { organizationId: 'org-globex' }),
+          key('k-ben', { createdBy: 'u-ben' }),
+        ])
+      await h.db
+        .insert(h.schema.apiKeyWorkspaces)
+        .values([{ keyId: 'k-ops', workspaceId: 'ws-ops' }])
+      const live = () => h.count('api_keys', 'revoked_at IS NULL')
+      // Refused, as the only owner: nothing of theirs ends.
+      await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })
+      expect(await live()).toBe(4)
+      await h.adapter.setOrgRole('org-acme', 'u-ben', 'owner')
+      const removed = await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })
+      expect(removed!.endedKeys.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+        {
+          id: 'k-ops',
+          name: 'k-ops',
+          source: 'oauth',
+          keyHash: 'hash-k-ops',
+          projectId: 'p-101',
+          workspaceId: 'ws-ops',
+        },
+        {
+          id: 'k-org',
+          name: 'k-org',
+          source: 'key',
+          keyHash: 'hash-k-org',
+          projectId: null,
+          workspaceId: null,
+        },
+      ])
+      expect(await h.count('api_keys', "revoked_at IS NULL AND id IN ('k-globex', 'k-ben')")).toBe(
+        2,
+      )
+      expect(await live()).toBe(2)
     })
 
     it('takes any number of ids as one parameter', async () => {

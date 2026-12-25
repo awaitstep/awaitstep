@@ -524,9 +524,10 @@ export interface DatabaseAdapter
   ): Promise<void>
   /**
    * Removes them from the organization with every row of theirs and the
-   * invitations they sent, as one unit — unless they are its only owner, or
-   * an owner and the caller is not, when nothing changes. Answers who this
-   * call removed and from where, as the audit names them; on null,
+   * invitations they sent, and revokes the keys and agent apps they made
+   * there for good, as one unit — unless they are its only owner, or an owner
+   * and the caller is not, when nothing changes. Answers who this call removed
+   * and from where, as the audit names them, and the keys it ended; on null,
    * `getOrgRole` says why.
    */
   removeOrgMember(

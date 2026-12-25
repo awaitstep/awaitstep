@@ -20,7 +20,7 @@ A project key covers workspaces created later. A workspace key does not reach th
 
 An organization key never reads, changes, deploys or runs a workflow, even with every permission ticked. A project or workspace key never manages organization resources.
 
-A key acts with the standing of the person who created it. A key made by a [Viewer](../concepts/teams.md#workspace-roles) cannot edit workflows. It stops working with `401` when its creator leaves the organization or can no longer open the key's project or workspace.
+A key acts with the standing of the person who created it. A key made by a [Viewer](../concepts/teams.md#workspace-roles) cannot edit workflows. It stops working with `401` when its creator can no longer open the key's project or workspace. When its creator leaves or is removed from the organization, the key is revoked for good, even if they come back later.
 
 ## Create a key
 
@@ -133,14 +133,13 @@ A few routes take an API key only, and a signed-in session gets `401` there. `PO
 
 ## Key errors
 
-| Status and message                                                    | Meaning                                                  |
-| --------------------------------------------------------------------- | -------------------------------------------------------- |
-| `401` `Invalid API key`                                               | The key is wrong or was revoked                          |
-| `401` `API key expired`                                               | Its expiry has passed                                    |
-| `401` `API key creator is no longer a member of the organization`     | The person who made it left                              |
-| `403` `API key lacks permission: resource:action`                     | The grid has no such cell                                |
-| `403` `An organization-level API key cannot access project resources` | An organization key called a workflow or workspace route |
-| `403` `A project-scoped API key cannot manage organization resources` | A project or workspace key called an organization route  |
-| `403` `This endpoint is not available to API keys`                    | A dashboard-only route                                   |
+| Status and message                                                    | Meaning                                                                                                 |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `401` `Invalid API key`                                               | The key is wrong or was revoked. Leaving or being removed from the organization revokes a person's keys |
+| `401` `API key expired`                                               | Its expiry has passed                                                                                   |
+| `403` `API key lacks permission: resource:action`                     | The grid has no such cell                                                                               |
+| `403` `An organization-level API key cannot access project resources` | An organization key called a workflow or workspace route                                                |
+| `403` `A project-scoped API key cannot manage organization resources` | A project or workspace key called an organization route                                                 |
+| `403` `This endpoint is not available to API keys`                    | A dashboard-only route                                                                                  |
 
 More cases are in [Token errors](../troubleshooting/token-errors.md#awaitstep-api-key-errors).

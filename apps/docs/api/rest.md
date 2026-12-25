@@ -73,7 +73,7 @@ A key is created at one **level** (organization, project or workspace) and carri
 - Run control is `workflows:run`. Reading runs and deployments is `runs:read`.
 - An organization key never reaches a workflow or any workspace route. A project or workspace key gets `403` on every `/projects/:id/...` route, so the project connection endpoints below take an organization key only.
 - A project or workspace key may read the connections, nodes and marketplace its workflows deploy with through its own `workflows:read` cell, and resolve variables through `variables:read`.
-- A key acts with the standing of whoever created it. It stops working (`401`) when its creator leaves the organization, has the key revoked, or can no longer open the key's project or workspace.
+- A key acts with the standing of whoever created it. It stops working (`401`) when it is revoked or its creator can no longer open its project or workspace. It is revoked for good when its creator leaves or is removed from the organization.
 
 ### Addressing
 

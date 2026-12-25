@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm'
 import type {
   AccessGrantData,
+  EndedKey,
   GrantRows,
   InOrgCheck,
   OrgMemberRow,
@@ -32,6 +33,7 @@ import type {
 import { writeChanging } from './projects.js'
 import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
+import { keyHomePlace, updatedKey } from './key-home.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -49,6 +51,10 @@ const ORG_ADMINS = sql.raw(`('owner', 'admin')`)
 
 /** The overview tables, and the invitations a removal or demotion cancels and a project move trims. */
 export interface AccessAdapterTables extends OverviewTables {
+  /** The keys and agent apps a removal ends, with the scopes that say where each lives. */
+  apiKeys: unknown
+  apiKeyProjects: unknown
+  apiKeyWorkspaces: unknown
   invitation: unknown
   invitationPlaces: unknown
   /** A project's variables carry its organization; a move re-homes them (B4). */
@@ -426,13 +432,14 @@ export class AccessAdapter {
 
   /**
    * Removes someone from the organization with every project and workspace
-   * row of theirs in it, and cancels the invitations they sent, as one unit
-   * — unless they are its only owner, or an owner and the caller is not,
-   * when nothing changes (the checks are in the statement; the other
-   * statements are conditional on the member row being gone). Answers who
-   * this call removed and from where, read by the delete itself: null when
-   * it was refused or the row was already gone (`orgRoleOf` afterwards says
-   * which).
+   * row of theirs in it, cancels the invitations they sent and revokes the
+   * keys and agent apps they made there, so being invited back brings none of
+   * them back, as one unit — unless they are its only owner, or an owner
+   * and the caller is not, when nothing changes (the checks are in the
+   * statement; the other statements are conditional on the member row being
+   * gone). Answers who this call removed, from where and the keys it ended,
+   * read by the statements themselves: null when it was refused or the row
+   * was already gone (`orgRoleOf` afterwards says which).
    */
   async removeMember(
     organizationId: string,
@@ -443,13 +450,23 @@ export class AccessAdapter {
     const pm = this.t.projectMembers
     const wm = this.t.workspaceMembers
     const inv = this.t.invitation as typeof m
+    const k = this.t.apiKeys as typeof m
+    const keyHome = keyHomePlace(
+      {
+        apiKeyProjects: this.t.apiKeyProjects,
+        apiKeyWorkspaces: this.t.apiKeyWorkspaces,
+        workspaces: this.t.workspaces,
+      },
+      updatedKey(k),
+      'lk',
+    )
     const still = aliasedTable(this.t.member, 'still')
     const gone = sql`not exists (select 1 from ${aliasedFrom(still)} where ${still.organizationId} = ${organizationId} and ${still.userId} = ${userId})`
     const o = aliasedTable(this.t.organization, 'left_org')
     const organizationName = sql<
       string | null
     >`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = ${organizationId})`
-    const [removed] = await atomicallyReturning<unknown>(this.db, (tx) => [
+    const [removed, , , , ended] = await atomicallyReturning<unknown>(this.db, (tx) => [
       tx
         .delete(m)
         .where(
@@ -493,8 +510,28 @@ export class AccessAdapter {
           ),
         )
         .returning({ userId: wm.userId }),
+      tx
+        .update(k)
+        .set({ revokedAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(k.createdBy, userId),
+            eq(k.organizationId, organizationId),
+            isNull(k.revokedAt),
+            gone,
+          ),
+        )
+        .returning({
+          id: k.id,
+          name: k.name,
+          source: k.source,
+          keyHash: k.keyHash,
+          projectId: keyHome.projectId,
+          workspaceId: keyHome.workspaceId,
+        }),
     ])
-    return (removed as RemovedMember[] | undefined)?.[0] ?? null
+    const person = (removed as Omit<RemovedMember, 'endedKeys'>[] | undefined)?.[0]
+    return person ? { ...person, endedKeys: ended as EndedKey[] } : null
   }
 
   /** Everyone who can open the workspace, with the rows their role comes from, by name. */
