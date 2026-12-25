@@ -410,11 +410,29 @@ declare interface WorkflowInstanceCreateOptions<T = unknown> {
   locationHint?: string;
 }
 
+declare type WorkflowBatchCreateOptions<T = unknown> =
+  | (Omit<WorkflowInstanceCreateOptions<T>, "id"> & { count: number; instances?: never })
+  | { instances: WorkflowInstanceCreateOptions<T>[]; count?: never; params?: never; retention?: never; locationHint?: never };
+
+declare interface WorkflowBatchCreateResult {
+  created: WorkflowInstance[];
+  errors: { index: number; id?: string; code: number; message: string }[];
+}
+
+declare interface WorkflowBatchDeleteResult {
+  deleted: { id: string }[];
+  errors: { id: string; code: number; message: string }[];
+}
+
 declare interface Workflow<T = unknown> {
   /** Create a new workflow instance */
   create(options?: WorkflowInstanceCreateOptions<T>): Promise<WorkflowInstance>;
-  /** Create several instances in one call */
+  /** @deprecated Use the object form: this one leaves out an instance it could not create, and doesn't say so */
   createBatch(batch: WorkflowInstanceCreateOptions<T>[]): Promise<WorkflowInstance[]>;
+  /** Create up to 100 instances in one call: by count, or from a list of options */
+  createBatch(options: WorkflowBatchCreateOptions<T>): Promise<WorkflowBatchCreateResult>;
+  /** Delete up to 100 instances and what they stored */
+  deleteBatch(instanceIds: string[]): Promise<WorkflowBatchDeleteResult>;
   /** Get an existing workflow instance by ID */
   get(id: string): Promise<WorkflowInstance>;
 }

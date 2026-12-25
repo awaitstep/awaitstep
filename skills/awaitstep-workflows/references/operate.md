@@ -82,9 +82,10 @@ export default async function ({ env, scheduledTime }: ScheduledContext<Env>): P
 - `allSettled` starts the rest when one item is refused. The throw at the end
   puts the failure in the Worker's logs.
 - Each run is recorded like any other, with its own retries. A plain
-  `env.WORKFLOW.createBatch([{ params }, …])` is recorded too, but it skips
-  the check before the start (the run fails in `Check inputs` instead) and
-  the deploy's retention settings.
+  `env.WORKFLOW.createBatch({ instances: [{ params }, …] })` is recorded too,
+  but it skips the check before the start (the run fails in `Check inputs`
+  instead) and the deploy's retention settings. It takes 100 at a time and
+  doesn't throw for one it could not start: look in the answer's `errors`.
 - Cloudflare limits how fast one workflow starts runs (100 a second at the time
   of writing). For a longer list, start them in groups.
 - This is for a workflow. In a Function, `runTrigger` runs the whole graph
