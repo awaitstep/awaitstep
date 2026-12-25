@@ -23,12 +23,12 @@
 - [Workflow IR](https://docs.awaitstep.dev/concepts/workflow-ir): the document the canvas edits.
 - [Canvas](https://docs.awaitstep.dev/concepts/canvas): nodes, expressions, validation and the Code view.
 - [Compilation](https://docs.awaitstep.dev/concepts/compilation): how the IR becomes TypeScript.
-- [Node Types](https://docs.awaitstep.dev/concepts/node-types): the built-in node catalog.
-- [Custom Nodes](https://docs.awaitstep.dev/nodes/custom-nodes): the node definition and template contract.
+- [Node types](https://docs.awaitstep.dev/concepts/node-types): the built-in node catalog.
+- [Custom nodes](https://docs.awaitstep.dev/nodes/custom-nodes): the node definition and template contract.
 - [REST API](https://docs.awaitstep.dev/api/rest): the endpoints and their permissions.
-- [Project Files](https://docs.awaitstep.dev/api/project-files): the file tree, imports, handlers and checks an agent uses.
+- [Project files](https://docs.awaitstep.dev/api/project-files): the file tree, imports, handlers and checks an agent uses.
 - [Triggers](https://docs.awaitstep.dev/api/triggers): starting a deployed workflow or calling a function.
-- [IR Schema](https://docs.awaitstep.dev/api/ir-schema): the full IR reference.
+- [IR schema](https://docs.awaitstep.dev/api/ir-schema): the full IR reference.
 
 ## Optional
 

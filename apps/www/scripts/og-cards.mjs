@@ -19,9 +19,9 @@ const CARDS = [
   [
     'home',
     'Build &amp; run<br>durable <em>workflows</em>.',
-    'Draw them on a canvas or write them in TypeScript. Open source.',
+    'Design them on a canvas or write them in TypeScript. Open source.',
   ],
-  ['build', 'Build', 'Draw it on a canvas. Write it in TypeScript.'],
+  ['build', 'Build', 'Design it on a canvas. Write it in TypeScript.'],
   ['run', 'Deploy and run', 'Ship, roll back, and see every step of every run.'],
   ['api', 'API and agents', 'Scoped API keys, a REST API and agent skills.'],
   ['self-host', 'Self-host', 'Open source, on your own server.'],

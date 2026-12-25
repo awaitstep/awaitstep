@@ -239,7 +239,7 @@ if (typeof Wait_for_approval === 'symbol') {
 }
 ```
 
-To send the event, see [Built-in nodes](../nodes/built-in.md#wait_for_event).
+To send the event, see [Built-in nodes](../nodes/built-in.md#wait-for-event).
 
 ---
 

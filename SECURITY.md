@@ -1,6 +1,6 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
 AwaitStep follows a rolling release model. Only the latest release on `main` receives security fixes.
 
@@ -9,22 +9,22 @@ AwaitStep follows a rolling release model. Only the latest release on `main` rec
 | Latest on `main` | Yes       |
 | Older releases   | No        |
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-### Where to Report
+### Where to report
 
 Use [GitHub Security Advisories](https://github.com/awaitstep/awaitstep/security/advisories/new) to report vulnerabilities privately.
 
 **Do NOT open a public issue for security vulnerabilities.**
 
-### What to Include
+### What to include
 
 - Description of the vulnerability
 - Steps to reproduce or proof of concept
 - Affected component (API, web app, codegen, provider, etc.)
 - Impact assessment (what an attacker could achieve)
 
-### Response Timeline
+### Response timeline
 
 - **Acknowledgment:** within 48 hours
 - **Initial assessment:** within 7 days
@@ -32,9 +32,9 @@ Use [GitHub Security Advisories](https://github.com/awaitstep/awaitstep/security
 
 Timelines may vary for complex issues. We will communicate updates through the advisory.
 
-## What Qualifies as a Security Vulnerability
+## What qualifies as a security vulnerability
 
-### In Scope
+### In scope
 
 - Authentication or authorization bypasses
 - Injection vulnerabilities (SQL, XSS, command injection)
@@ -45,7 +45,7 @@ Timelines may vary for complex issues. We will communicate updates through the a
 - Privilege escalation
 - Remote code execution on the AwaitStep server
 
-### Out of Scope
+### Out of scope
 
 Report these as regular bugs, not security vulnerabilities:
 
@@ -56,7 +56,7 @@ Report these as regular bugs, not security vulnerabilities:
 - Issues in user-deployed Cloudflare Workers (user's own sandbox)
 - Missing security headers with no demonstrated exploit path
 
-## Security Practices
+## Security practices
 
 AwaitStep is built with security as a core concern:
 
@@ -79,7 +79,7 @@ It does **not** cover:
 - User-deployed workflow code running in external sandboxes
 - Self-hosted deployments with custom modifications
 
-## Safe Harbor
+## Safe harbor
 
 We support responsible security research. If you act in good faith:
 
@@ -89,7 +89,7 @@ We support responsible security research. If you act in good faith:
 
 Good faith means: you do not access or modify other users' data, you do not degrade service availability, and you report findings promptly through the channels above.
 
-## Disclosure Policy
+## Disclosure policy
 
 We follow coordinated disclosure:
 

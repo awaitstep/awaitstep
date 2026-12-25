@@ -14,7 +14,7 @@ export const stepDefinition: NodeDefinition = {
       fields: {
         code: {
           type: 'code',
-          label: 'Step Code',
+          label: 'Step code',
           required: true,
           description:
             'TypeScript code to execute. ctx.attempt is the current retry (1-indexed). Return value must be serializable.',

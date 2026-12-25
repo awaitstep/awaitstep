@@ -25,9 +25,9 @@ Iterates over a collection. The collection is an expression that evaluates to an
 | Field         | Description                                         | Example                                     |
 | ------------- | --------------------------------------------------- | ------------------------------------------- |
 | Collection    | Expression that evaluates to an array               | <code v-pre>{{Fetch_orders.results}}</code> |
-| Item Variable | Name for each item inside the body (default `item`) | `order`                                     |
+| Item variable | Name for each item inside the body (default `item`) | `order`                                     |
 
-A body step reads the current item as `inputs.<Item Variable>`, for example `inputs.order`, and the pass number as `inputs.index`. A settings field in the body reads them as <code v-pre>{{inputs.order}}</code> and <code v-pre>{{inputs.index}}</code>. Every loop type gives its body `inputs.index`, counting from 0. The item variable can't share a name with a step inside the loop. Check and Deploy refuse it until you rename one.
+A body step reads the current item as `inputs.<Item variable>`, for example `inputs.order`, and the pass number as `inputs.index`. A settings field in the body reads them as <code v-pre>{{inputs.order}}</code> and <code v-pre>{{inputs.index}}</code>. Every loop type gives its body `inputs.index`, counting from 0. The item variable can't share a name with a step inside the loop. Check and Deploy refuse it until you rename one.
 
 **Generated code:**
 

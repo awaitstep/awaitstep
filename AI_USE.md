@@ -1,13 +1,13 @@
-# AI Usage Policy
+# AI usage policy
 
 This document describes how AI tools are used in AwaitStep development and what safeguards are in place.
 
-## Tools Used
+## Tools used
 
 - **Claude Code** (Anthropic): AI coding assistant used during development
 - **Claude** (Anthropic): Used for planning, documentation, and code review
 
-## How AI Is Used
+## How AI is used
 
 - **Code generation:** Writing new features, tests, and boilerplate
 - **Refactoring:** Restructuring existing code with guidance from maintainers
@@ -15,7 +15,7 @@ This document describes how AI tools are used in AwaitStep development and what 
 - **Documentation:** Drafting and updating technical documentation
 - **Planning:** Breaking down tasks, designing architecture, and auditing code
 
-## How AI Is NOT Used
+## How AI is not used
 
 - **Final security decisions:** All security-related changes are reviewed and approved by human maintainers
 - **Architecture decisions:** System design is driven by maintainers; AI assists with analysis but does not make structural choices

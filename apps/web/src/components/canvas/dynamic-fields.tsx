@@ -568,7 +568,7 @@ function stringDefault(field: ConfigField): string | undefined {
   return field.default === undefined || field.default === null ? undefined : String(field.default)
 }
 
-/** "Headers" → "header", "Query Parameters" → "parameter": the add button's noun. */
+/** "Headers" → "header", "Query parameters" → "parameter": the add button's noun. */
 function singular(label: string): string {
   const last = label.trim().split(/\s+/).pop() ?? label
   return last.toLowerCase().replace(/s$/, '')

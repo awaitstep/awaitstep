@@ -139,7 +139,7 @@ export function generateHeldLoop(
       loopLines.push(`  for (let ${LOOP_TURNS_VAR} = 1; ${whileExpr}; ${LOOP_TURNS_VAR}++) {`)
       loopLines.push(
         `    if (${LOOP_TURNS_VAR} > ${most}) throw Object.assign(new Error(${JSON.stringify(
-          `Loop "${node.name}" stopped after ${most} iterations. Its condition never became false; raise Most Iterations if it needs more.`,
+          `Loop "${node.name}" stopped after ${most} iterations. Its condition never became false; raise Most iterations if it needs more.`,
         )}), { name: "NonRetryableError" });`,
       )
       if (hasBody) loopLines.push(indentedBody)
