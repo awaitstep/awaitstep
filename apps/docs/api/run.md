@@ -99,7 +99,7 @@ curl -X POST http://localhost:8080/api/run/wf_abc123 \
   }'
 ```
 
-`type` is the node's Event Type: up to 100 letters, digits, `-` or `_`. The query form `?action=send-event&instanceId=…&type=…` also works, with the body as the payload.
+`type` is the node's Event type: up to 100 letters, digits, `-` or `_`. The query form `?action=send-event&instanceId=…&type=…` also works, with the body as the payload.
 
 | Status | Body                                | When                                           |
 | ------ | ----------------------------------- | ---------------------------------------------- |

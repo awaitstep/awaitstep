@@ -32,7 +32,7 @@ The key needs `workflows:run`. A run that has already ended answers `409` `The r
 **Fix:** If the run is at a **Wait for Event** node and should not be waiting, check:
 
 1. The event was sent to the right instance. Use the run's `instanceId`, not its `runId`. `GET /workflows/<id>/runs/<runId>` returns both.
-2. The `type` you sent is exactly the **Event Type** set on the node.
+2. The `type` you sent is exactly the **Event type** set on the node.
 3. The send call succeeded. An unknown instance answers `404`.
 
 To send an event to a waiting run, call `POST /api/run/<workflowId>` with `action: "send-event"`. The key needs `workflows:run`:

@@ -2,14 +2,14 @@
 
 Thank you for your interest in contributing! This guide will help you get started.
 
-## Development Setup
+## Development setup
 
 ### Prerequisites
 
 - [Node.js](https://nodejs.org/) >= 22.23.4
 - [pnpm](https://pnpm.io/) 12.25.1, through corepack (`corepack enable`)
 
-### Getting Started
+### Getting started
 
 ```bash
 git clone https://github.com/awaitstep/awaitstep.git
@@ -33,7 +33,7 @@ pnpm lint           # Lint all packages
 pnpm type-check     # Type-check all packages
 ```
 
-### Custom Nodes
+### Custom nodes
 
 ```bash
 pnpm nodes:generate my_node    # Scaffold a new custom node
@@ -43,21 +43,21 @@ pnpm nodes:build               # Validate and bundle into nodes/registry.json
 
 See [`packages/node-cli/README.md`](packages/node-cli/README.md) for the full authoring guide.
 
-## Pull Request Guidelines
+## Pull request guidelines
 
 1. Fork the repo and create your branch from `dev`. Pull requests target `dev`.
 2. If you've added code that should be tested, add tests.
 3. Ensure `pnpm build`, `pnpm test:affected`, `pnpm lint` and `pnpm type-check` pass.
 4. Write a clear PR description explaining what changed and why.
 
-## Code Style
+## Code style
 
 - TypeScript strict mode
 - ESM modules
 - Prettier for formatting (runs automatically via lint)
 - Follow existing patterns in the codebase
 
-## Commit Messages
+## Commit messages
 
 Use clear, descriptive commit messages. We follow conventional-ish commits:
 
@@ -78,7 +78,7 @@ Maintainers release from GitHub Actions; nothing is published from a pull reques
 - Stable images are never rebuilt. Promotion requires the beta image's signature, and is rejected if retagging changes the image digest.
 - The images carry build provenance and an SBOM and are signed with [cosign](https://docs.sigstore.dev/cosign/). See [Choosing a version](apps/docs/installation/upgrading.md#choosing-a-version) and [Verifying an image](apps/docs/installation/upgrading.md#verifying-an-image) for the user-facing side.
 
-## Reporting Issues
+## Reporting issues
 
 Use GitHub Issues. Include:
 
@@ -86,11 +86,11 @@ Use GitHub Issues. Include:
 - Expected vs actual behavior
 - Environment details (OS, Node version, etc.)
 
-## Security Issues
+## Security issues
 
 If you discover a security vulnerability, do NOT open a public issue. Follow the process in [SECURITY.md](SECURITY.md).
 
-## AI Tools
+## AI tools
 
 This project uses AI-assisted development. See [AI_USE.md](AI_USE.md) for our AI usage policy and safeguards.
 

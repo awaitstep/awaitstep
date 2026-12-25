@@ -43,7 +43,7 @@ describe('a number set outside its field’s range', () => {
       data: { loopType: 'while', condition: 'true', maxIterations: 0 },
     }
     expect(rangeProblems(node, loop.configSchema)).toEqual([
-      { field: 'maxIterations', message: 'Most Iterations must be at least 1' },
+      { field: 'maxIterations', message: 'Most iterations must be at least 1' },
     ])
     // A hidden field is not judged: Count belongs to "times" loops.
     expect(

@@ -15,7 +15,7 @@
 - [ ] `apps/api`
 - [ ] `apps/web`
 
-## Test Plan
+## Test plan
 
 <!-- How can this be verified? -->
 
@@ -24,7 +24,7 @@
 - [ ] `pnpm lint` passes
 - [ ] Manually tested (describe below)
 
-## AI Disclosure
+## AI disclosure
 
 <!-- Select one. See AI_USE.md for our AI usage policy. -->
 

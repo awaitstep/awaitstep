@@ -65,7 +65,7 @@ export const httpRequestDefinition: NodeDefinition = {
       fields: {
         queryParams: {
           type: 'json',
-          label: 'Query Parameters',
+          label: 'Query parameters',
           flatObject: true,
           description: 'JSON object of URL query parameters.',
         },
