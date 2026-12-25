@@ -38,7 +38,7 @@ interface ScriptIR {
 
 The `kind` field decides what is generated. A workflow produces a `defineWorkflow` module. A function (`kind: "script"`) produces a `runGraph` module. The provider adds the deploy bootstrap: on Cloudflare, a `WorkflowEntrypoint` class or a fetch handler.
 
-A document without `irVersion` is an older one. `migrateArtifact` upgrades it when it is loaded, and `loadArtifact` migrates and then checks the schema. Stored rows are not rewritten in place. Send `irVersion: 4` with a document you write, and keep the `irVersion` of one you read: in an older one, a `${…}` typed in a text setting ran as code, and is converted to <code v-pre>{{…}}</code>.
+A document without `irVersion` is an older one. `migrateArtifact` upgrades it when it is loaded, and `loadArtifact` migrates and then checks the schema. Stored rows are not rewritten in place. Send `irVersion: 4` with a document you write, and keep the `irVersion` of one you read. In an older one, a `${…}` typed in a text setting ran as code. It is converted to <code v-pre>{{…}}</code>.
 
 ## Metadata
 
@@ -136,7 +136,7 @@ A function cannot contain `sleep`, `sleep_until` or `wait_for_event`. Validation
 `data` is lenient: every field is optional and unknown keys are kept. A few shapes matter when you write an IR by hand.
 
 - **`step`:** `code` is a module whose default-exported function is named after the step. A body of statements is accepted when you save and is wrapped into a module. `inline: true` runs the code with no step around it. `export` and `exportAs` mark a value a function returns.
-- **`http_request`:** `method`, `url`, `headers` and `queryParams` (objects), and `body`. `body` is a JavaScript expression: an object literal is sent as JSON, and any other expression is sent as written. The request runs inside a step, which gives it retries, a timeout and durability; `durable: false` runs it in the surrounding code instead, with no retries, and sends it again whenever the run resumes.
+- **`http_request`:** `method`, `url`, `headers` and `queryParams` (objects), and `body`. `body` is a JavaScript expression: an object literal is sent as JSON, and any other expression is sent as written. The request runs inside a step, which gives it retries, a timeout and durability. `durable: false` runs it in the surrounding code instead: it has no retries and is sent again whenever the run resumes.
 - **`branch`:** `branches` is a list of `{ label, condition }`. Each `label` matches an outgoing edge. An empty `condition` on the last path is the else path.
 - **`loop`:** `loopType` is `forEach` (needs `collection`), `while` (uses `condition`) or `times` (needs `count` of 1 or more). `itemVar` and `indexVar` name the bindings.
 

@@ -4,7 +4,7 @@ title: Visitor addresses
 
 # Visitor addresses
 
-AwaitStep rate-limits by client address and records it on sessions and in the audit log. A proxy in front of it has to tell AwaitStep who the client is, and has to **prove** it is the proxy, because an address cannot: workflow code AwaitStep runs for test sessions reaches the API from the same host, and from the same Docker network, as any proxy would.
+AwaitStep rate-limits by client address and records it on sessions and in the audit log. A proxy in front of it has to tell AwaitStep who the client is, and has to **prove** it is the proxy. An address can't prove that: workflow code run for test sessions reaches the API from the same host and Docker network as a proxy would.
 
 ## How AwaitStep learns the address
 
@@ -41,7 +41,7 @@ sequenceDiagram
 A request without the secret (a client reaching port `8080` directly, workflow code on the host) is keyed on its own connection, whatever headers it sends, unless `TRUSTED_PROXY_HOPS` is set (below).
 
 ::: warning Without the secret, everyone shares one limit
-Without `TRUSTED_PROXY_SECRET`, AwaitStep cannot tell who is behind the proxy, and every user shares the proxy's address and its rate limits. The startup log warns about it, and so does the first request that arrives with an `X-Forwarded-For` it had to ignore.
+Without `TRUSTED_PROXY_SECRET`, AwaitStep cannot tell who is behind the proxy. Every user then shares the proxy's address and its rate limits. The startup log warns about it, and so does the first request that arrives with an `X-Forwarded-For` it had to ignore.
 :::
 
 ::: warning Upgrading from an earlier release
@@ -115,7 +115,7 @@ Seeing your real address in the audit log proves the address is read; it doesn't
    Behind Cloudflare's proxy, `curl` usually gets Cloudflare's bot challenge (`403` with `cf-mitigated: challenge`), not AwaitStep, so this check can't run from outside. There, check instead that the server can't be reached around Cloudflare (the `curl --resolve` check on the [Coolify](./platforms/coolify#behind-cloudflare) page works for any proxy): Cloudflare replaces a `CF-Connecting-IP` a visitor sends, so the origin being closed is what keeps visitors from picking their address.
 
 ::: info Limits are counted in memory
-The limits are counted in memory, per process. They reset when the container restarts and are not shared between instances: fine for the single-instance deployment this guide sets up; a horizontally scaled deployment would need a shared store.
+The limits are counted in memory, per process. They reset when the container restarts and are not shared between instances. That is fine for the single instance this guide sets up. Several instances would need a shared store.
 :::
 
 ## Docker Desktop

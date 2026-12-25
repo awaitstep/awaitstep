@@ -85,12 +85,9 @@ interface NodeDefinition {
 }
 ```
 
-`configSchema` maps a tab id to `{ label, fields }`. Each field is a
-`ConfigField`; `showWhen: { field, in }` shows it only for some values of another
-field, `flatObject` marks a `json` field of plain key–value pairs, and
-`language` (`sql` or `json`) says what a text field holds.
+`configSchema` maps a tab id to `{ label, fields }`. Each field is a `ConfigField`. `showWhen: { field, in }` shows it only for some values of another field. `flatObject` marks a `json` field of plain key–value pairs, and `language` (`sql` or `json`) says what a text field holds.
 
-`providers` lists the platforms a node declares templates for. Only Cloudflare has a provider package today, so only Cloudflare templates run. `id` matches `^[a-z][a-z0-9_-]*$`, and `category` is one of a fixed set of 21 values (see [Categories](#categories)). A node's settings are grouped into tabs: each `configSchema` entry has a `label` and its `fields`, and field names are unique across the tabs so saved node data stays one flat object. A field can carry `showWhen: { field, in }` so it appears only for the values of another field (usually `action`); a hidden field is not required and codegen leaves it out. A node's `configSchema` cannot declare the fields `inline`, `export` or `exportAs`: they are reserved for how a node runs and whether a function returns it, and `retries`/`output` are reserved tab ids.
+`providers` lists the platforms a node declares templates for. Only Cloudflare has a provider package today, so only Cloudflare templates run. `id` matches `^[a-z][a-z0-9_-]*$`, and `category` is one of a fixed set of 21 values (see [Categories](#categories)). A node's settings are grouped into tabs: each `configSchema` entry has a `label` and its `fields`. Field names are unique across the tabs, so saved node data stays one flat object. A field can carry `showWhen: { field, in }` so it appears only for some values of another field (usually `action`). A hidden field is not required, and codegen leaves it out. A node's `configSchema` cannot declare the fields `inline`, `export` or `exportAs`. They are reserved for how a node runs and whether a function returns it. `retries` and `output` are reserved tab ids.
 
 ## How templates work
 

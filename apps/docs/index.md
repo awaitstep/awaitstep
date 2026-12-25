@@ -10,7 +10,7 @@ Every workflow compiles to readable TypeScript. The default codegen is provider-
 
 ## What problem does it solve?
 
-Writing durable workflow code by hand is tedious: retries, waits, branching and state all have to be wired correctly. AwaitStep gives you a canvas and a Code view for the same graph, then handles code generation, type checking, deployment to the account you connect, and a record of every run.
+Writing durable workflow code by hand is tedious: retries, waits, branching and state all have to be wired correctly. AwaitStep gives you a canvas and a Code view for the same graph. It generates and type-checks the code, deploys it to the account you connect and records every run.
 
 ## Who is it for?
 

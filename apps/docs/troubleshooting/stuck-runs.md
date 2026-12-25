@@ -84,7 +84,7 @@ A terminated run cannot be resumed.
 
 ## Run shows `lost` (Stopped reporting)
 
-**Cause:** The run went quiet and AwaitStep could not find out what became of it. The dashboard shows **Stopped reporting**. A run becomes `lost` when its code can no longer find out how it is, when nothing has been heard of it for 7 days while it was still open, or when nothing was ever heard of it and it was started more than an hour ago.
+**Cause:** The run went quiet and AwaitStep could not find out what became of it. The dashboard shows **Stopped reporting**. A run becomes `lost` when its code can no longer find out how it is. It also does when nothing has been heard of an open run for 7 days, or nothing at all within an hour of its start.
 
 In the last case the deployed workflow cannot reach AwaitStep, or it was deployed before deploys reported their runs.
 

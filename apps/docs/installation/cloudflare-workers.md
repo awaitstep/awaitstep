@@ -139,7 +139,7 @@ Set these under **Variables**:
 
 ### Logs and what they cost
 
-The API and web Workers keep their logs and traces in the Cloudflare dashboard for as long as your plan keeps them, and Cloudflare charges for what it keeps. They do not record one event per request. A kept trace records the URL of each request a Worker answers and each request it makes, so query strings are left out of logs and traces (`redact_query_string`): sign-in links and OAuth codes travel in them. `CF_LOGS_PERSIST`, `CF_TRACES_PERSIST` and `CF_INVOCATION_LOGS` change both Workers' settings; the install script reads the same three from its environment.
+The API and web Workers keep their logs and traces in the Cloudflare dashboard for as long as your plan keeps them, and Cloudflare charges for what it keeps. They do not record one event per request. A kept trace records the URL of each request a Worker answers and each request it makes. Query strings are left out of logs and traces (`redact_query_string`), because sign-in links and OAuth codes travel in them. `CF_LOGS_PERSIST`, `CF_TRACES_PERSIST` and `CF_INVOCATION_LOGS` change both Workers' settings; the install script reads the same three from its environment.
 
 That is the logging of AwaitStep's own Workers. The Workers it deploys for your workflows have their own default, which an instance owner can change under **Instance settings → Platform settings**. See [Instance settings](./instance-settings#platform-settings).
 
@@ -218,7 +218,7 @@ The API's rate limits are counted in memory, and every Worker isolate counts on 
 | `SIGN_IN_ADDRESS_LIMIT` | Sign-in links one caller has mailed to one inbox | 2        |
 | `RUN_REPORT_LIMIT`      | Run deliveries from one deployed workflow        | 3000     |
 
-Each isolate also keeps two counts of its own: one caller has at most 3 links mailed to one inbox in 10 minutes, and one inbox is mailed at most 30 an hour whoever asks. Cloudflare's bindings count over 10 or 60 seconds only, so the hourly count is not shared between isolates. For these counts only, `ama+x@acme.com` is the same inbox as `ama@acme.com`; they stay separate accounts.
+Each isolate also keeps two counts of its own. One caller has at most 3 links mailed to one inbox in 10 minutes, and one inbox is mailed at most 30 an hour, whoever asks. Cloudflare's bindings count over 10 or 60 seconds only, so the hourly count is not shared between isolates. For these counts only, `ama+x@acme.com` is the same inbox as `ama@acme.com`; they stay separate accounts.
 
 Change a limit by editing its `simple.limit` and deploying again. Each `namespace_id` must be a number no other rate limit on the account uses. An install whose config has no such binding still runs, with the in-memory limit alone. Cloudflare counts these per location and may let a few requests past a limit.
 

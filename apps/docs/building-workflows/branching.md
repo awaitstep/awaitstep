@@ -72,7 +72,7 @@ if (Get_user.plan === 'paid') {
 }
 ```
 
-When another path leads to that node too, such as one from a branch around this one, it runs after the outer branch instead, once, so every path that leads to it runs it. Check accepts this only when every path through the outer branch reaches the node. Otherwise the node would also run on paths that don't lead to it.
+When another path leads to that node too, such as one from a branch around this one, it runs after the outer branch instead. It runs once, whichever path led to it. Check accepts this only when every path through the outer branch reaches the node. Otherwise the node would also run on paths that don't lead to it.
 
 A branch with no else path, whose `then` leads to the node its paths meet at, works the same way. The node runs right after the branch, where the branch sits, including inside a loop or another block's path.
 

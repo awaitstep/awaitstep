@@ -142,7 +142,7 @@ systemd reads `.env` itself, as root, before it starts AwaitStep as `awaitstep`,
 
 ## 5. Put it behind a proxy
 
-AwaitStep listens on 3000 and 8080 on every interface. Put a reverse proxy with TLS in front of port 3000, firewall both ports from the outside, and have the proxy prove itself with `TRUSTED_PROXY_SECRET` so rate limits see each visitor's address. See [Reverse proxy](./reverse-proxy) and [Visitor addresses](./visitor-addresses).
+AwaitStep listens on 3000 and 8080 on every interface. Put a reverse proxy with TLS in front of port 3000, and firewall both ports from the outside. Have the proxy prove itself with `TRUSTED_PROXY_SECRET`, so rate limits see each visitor's address. See [Reverse proxy](./reverse-proxy) and [Visitor addresses](./visitor-addresses).
 
 **Check:** `https://workflows.example.com/api/health` answers from outside, and neither `http://<server-ip>:3000` nor `http://<server-ip>:8080` answers.
 
