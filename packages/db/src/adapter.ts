@@ -804,6 +804,8 @@ export interface DatabaseAdapter
   ): Promise<{ lockedUntil: string | null } | null>
   /** Whether the person has a passkey or an authenticator app. */
   hasSecondStep(userId: string): Promise<boolean>
+  /** How many organizations the person owns, alone or with others. */
+  countOwnedOrganizations(userId: string): Promise<number>
   /** The organizations the person is the only owner of, by name — what blocks deleting the account. */
   soleOwnedOrgNames(userId: string): Promise<string[]>
   /**

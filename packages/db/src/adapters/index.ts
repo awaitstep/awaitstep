@@ -1766,6 +1766,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this.account.hasSecondStep(userId)
   }
 
+  countOwnedOrganizations(userId: string): Promise<number> {
+    return this.account.countOwnedOrganizations(userId)
+  }
+
   soleOwnedOrgNames(userId: string): Promise<string[]> {
     return this.account.soleOwnedOrgNames(userId)
   }

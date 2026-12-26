@@ -20,7 +20,7 @@ import {
 import { createWebServer } from './web-server.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
 import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
-import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
+import { ACCESS_REASONS, deleteBlockedReason, ownedOrganizationsProblem } from '@awaitstep/ir'
 import { DEFAULT_REGISTRY_URL, withDashboardPolicy } from '@awaitstep/storage'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
@@ -112,6 +112,8 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
     onSessionCreated: (session) => recordSignIn(db, policy, session),
     onOrganizationCreated: (data) => organizationCreated(db, data),
     onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    createOrganizationProblem: async (userId) =>
+      ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
     giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
     onAccountEvent: (event) => recordAccountEvent(db, policy, event),

@@ -37,6 +37,8 @@ Each level has its own roles. A person's role in a workspace is the higher of th
 
 An organization always keeps one owner. Only an owner can make someone an owner, change an owner's role or remove one.
 
+Once you own 20 organizations, you can't create another. Being a member or admin of others doesn't count.
+
 ### Project roles
 
 | Role               | What it may do                                                                                                                                     |

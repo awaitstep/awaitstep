@@ -271,6 +271,11 @@ describe.each([
     })
   })
 
+  it('counts the organizations a person owns, not the ones they are only in', async () => {
+    expect(await h.adapter.countOwnedOrganizations('u-ama')).toBe(1)
+    expect(await h.adapter.countOwnedOrganizations('u-ben')).toBe(0)
+  })
+
   describe('soleOwnedOrgNames', () => {
     it('names the organizations the person owns alone', async () => {
       expect(await h.adapter.soleOwnedOrgNames('u-ama')).toEqual(['Acme'])

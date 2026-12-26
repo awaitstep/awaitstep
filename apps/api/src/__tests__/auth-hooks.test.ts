@@ -10,7 +10,11 @@ import {
   type AuthOptions,
 } from '../auth/config.js'
 import { CLIENT_IP_HEADER } from '../lib/client-ip.js'
-import { deleteBlockedReason } from '@awaitstep/ir'
+import {
+  MAX_OWNED_ORGANIZATIONS,
+  deleteBlockedReason,
+  ownedOrganizationsProblem,
+} from '@awaitstep/ir'
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
 import { AUDIT_ON } from './fixtures/audit-switch.js'
 import { createSqliteApp, type SqliteApp } from './sqlite-app.js'
@@ -34,6 +38,8 @@ function authOn(
     rateLimit: false,
     onSessionCreated: (session) => recordSignIn(h.adapter, AUDIT_ON, session),
     onOrganizationUpdated: (data) => recordOrganizationUpdate(h.adapter, AUDIT_ON, data),
+    createOrganizationProblem: async (userId) =>
+      ownedOrganizationsProblem(await h.adapter.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) =>
       deleteBlockedReason(await h.adapter.soleOwnedOrgNames(userId)),
     giveUpOwnership: async (userId) => deleteBlockedReason(await h.adapter.stepDownAsOwner(userId)),
@@ -177,6 +183,71 @@ describe('better-auth organization hooks', () => {
     })
     expect(org?.slug).toBe('new-org')
     expect(await h.adapter.getOrgRole(org!.id, 'u-new')).toBe('owner')
+  })
+
+  describe('names', () => {
+    async function owner() {
+      const h = createSqliteApp()
+      await h.seed.person('u-ama', 'Ama Mensah', 'ama@acme.test')
+      await h.seed.org('org-acme', 'Acme', 'acme')
+      await h.seed.member('u-ama', 'org-acme', 'owner')
+      const { auth, cookie } = await signIn(h, 'ama@acme.test')
+      const names = async () =>
+        (await h.db.select({ name: h.schema.organization.name }).from(h.schema.organization))
+          .map((o) => o.name)
+          .sort()
+      const create = (name: string) =>
+        auth.handler(
+          post(
+            '/organization/create',
+            { name, slug: 'new-org', keepCurrentActiveOrganization: true },
+            cookie,
+          ),
+        )
+      const rename = (name: string) =>
+        auth.handler(
+          post('/organization/update', { organizationId: 'org-acme', data: { name } }, cookie),
+        )
+      return { names, create, rename }
+    }
+
+    it('are stored without controls and direction overrides, on create and rename', async () => {
+      const { names, create, rename } = await owner()
+      expect((await create(' New\u202e Org\u0000 ')).status).toBe(200)
+      expect((await rename('Ac\u2066me Corp\n')).status).toBe(200)
+      expect(await names()).toEqual(['Acme Corp', 'New Org'])
+    })
+
+    it.each([
+      ['nothing to read', ' \u202e ', "The organization's name can't be empty"],
+      ['too long', 'x'.repeat(256), 'Names are at most 255 characters'],
+    ])('are refused with %s, on create and rename', async (_what, name, message) => {
+      const { names, create, rename } = await owner()
+      for (const res of [await create(name), await rename(name)]) {
+        expect(res.status).toBe(400)
+        expect((await res.json()).message).toBe(message)
+      }
+      expect(await names()).toEqual(['Acme'])
+    })
+  })
+
+  it('stops one person at the most organizations they may own, not counting where they are a member', async () => {
+    const h = createSqliteApp()
+    await h.seed.person('u-ama', 'Ama Mensah', 'ama@acme.test')
+    for (let i = 0; i < MAX_OWNED_ORGANIZATIONS; i++) {
+      await h.seed.org(`org-${i}`, `Org ${i}`, `org-${i}`)
+      await h.seed.member('u-ama', `org-${i}`, i === 0 ? 'admin' : 'owner')
+    }
+    const { auth, cookie } = await signIn(h, 'ama@acme.test')
+    const create = (slug: string) =>
+      auth.handler(post('/organization/create', { name: 'More', slug }, cookie))
+    expect((await create('more-1')).status).toBe(200)
+    const refused = await create('more-2')
+    expect(refused.status).toBe(403)
+    expect((await refused.json()).message).toBe(
+      'You can own at most 20 organizations. Delete one or hand it over first.',
+    )
+    expect(await h.adapter.countOwnedOrganizations('u-ama')).toBe(MAX_OWNED_ORGANIZATIONS)
   })
 
   it('closes leaving before any session is read', async () => {
