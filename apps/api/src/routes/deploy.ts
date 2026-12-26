@@ -16,6 +16,8 @@ import { callFunction } from './function-call.js'
 import {
   callBody,
   MAX_RUN_PAYLOAD_BYTES,
+  PARAMS_TOO_LARGE,
+  jsonBytes,
   refusalResponse,
   runStartDeps,
   startWorkflowRun,
@@ -64,9 +66,7 @@ const triggerSchema = z.object({
   params: z
     .unknown()
     .optional()
-    .refine((val) => val === undefined || JSON.stringify(val).length <= MAX_RUN_PAYLOAD_BYTES, {
-      message: `Trigger params must be under ${MAX_RUN_PAYLOAD_BYTES / 1024} KB`,
-    }),
+    .refine((val) => jsonBytes(val) <= MAX_RUN_PAYLOAD_BYTES, { message: PARAMS_TOO_LARGE }),
 })
 
 /**

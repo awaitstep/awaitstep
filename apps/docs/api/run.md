@@ -72,7 +72,7 @@ A workflow has a URL of its own once it has a route, a custom domain or `workers
 
 When the deployed version has a Trigger node with HTTP on and the workflow has a URL of its own, the call goes to that URL on the trigger's method. The entry then checks the inputs. For a `GET` or `DELETE` trigger, send a flat JSON object. AwaitStep moves its values into the query string. A nested object or list is `422`. See [Trigger node and handlers](/building-workflows/handlers).
 
-Without a URL of its own, or with HTTP off, a workflow's run starts through Cloudflare's API and AwaitStep checks the body against the trigger's inputs first. Defaults are filled in and undeclared keys are dropped. A body that breaks the inputs is `422`, naming each field:
+Without a URL of its own, or with HTTP off, a workflow's run starts through Cloudflare's API and AwaitStep checks the body against the trigger's inputs first. Defaults are filled in and undeclared keys are dropped. With the defaults added, the inputs must still fit in 100 KB, or the call is `422`. A body that breaks the inputs is `422`, naming each field:
 
 ```json
 {
@@ -141,7 +141,7 @@ Errors come as `{ "error": "…" }`.
 | `403`  | The key lacks `workflows:run`, or is an organization key                                                                                         |
 | `404`  | The workflow is not found, or is not live on any of its project's accounts, or not live on the account named by `?account=`                      |
 | `409`  | The `instanceId` is already in use, a function has HTTP off, or the account was taken from the project                                           |
-| `422`  | The `instanceId` is not valid, or the body breaks the Trigger node's inputs                                                                      |
+| `422`  | The `instanceId` is not valid, the body breaks the Trigger node's inputs, or the inputs are over 100 KB with the defaults added                  |
 | `429`  | The provider is busy, or the rate limit is used up                                                                                               |
 | `502`  | Cloudflare refused to start the run. Nothing is recorded                                                                                         |
 | `504`  | A function did not answer within 30 seconds                                                                                                      |

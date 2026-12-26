@@ -23,6 +23,13 @@ const log = createLogger('run-record')
 /** The most a run's payload, or a call's body, may carry. */
 export const MAX_RUN_PAYLOAD_BYTES = 102_400 // 100 KB
 
+export const PARAMS_TOO_LARGE = `Trigger params must be under ${MAX_RUN_PAYLOAD_BYTES / 1024} KB`
+
+/** The size of a value sent as JSON. */
+export function jsonBytes(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value) ?? '').byteLength
+}
+
 /** What starting a run needs of the request it came in on. */
 export interface RunStartDeps {
   db: DatabaseAdapter

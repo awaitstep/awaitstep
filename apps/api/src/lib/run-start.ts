@@ -16,7 +16,10 @@ import { resolveProvider } from './provider-resolver.js'
 import { deployedSettings } from './stored-deploy-config.js'
 import { createLogger } from './logger.js'
 import {
+  MAX_RUN_PAYLOAD_BYTES,
+  PARAMS_TOO_LARGE,
   asParams,
+  jsonBytes,
   recordCall,
   recordRun,
   type CallAnswer,
@@ -33,6 +36,8 @@ import { signCallTicket } from './call-ticket.js'
 
 export {
   MAX_RUN_PAYLOAD_BYTES,
+  PARAMS_TOO_LARGE,
+  jsonBytes,
   callBody,
   refusalResponse,
   runStartDeps,
@@ -76,6 +81,8 @@ export const FUNCTION_HTTP_OFF =
   'This function has HTTP off on its Trigger node, so it can’t be called. Turn HTTP on to call it.'
 
 const INVALID_INPUTS = 'The inputs are not valid'
+/** What was sent fitted; with the Trigger node's defaults added it no longer does. */
+const INPUTS_TOO_LARGE = `With the Trigger node’s defaults added, the inputs are over ${MAX_RUN_PAYLOAD_BYTES / 1024} KB. Send less or shorten the defaults.`
 
 /**
  * Starts one run of a workflow, or sends the built-in send-event body to one,
@@ -214,6 +221,12 @@ async function startDirectly(
     : { ok: true as const, params: payload.params }
   if (!checked.ok) {
     return { ok: false, status: 422, error: INVALID_INPUTS, fields: checked.fields }
+  }
+  // The routes limit what is sent; defaults can take it past that limit. Run again on an old run can
+  // send more than the limit by itself: the defaults aren't to blame then.
+  if (trigger && jsonBytes(checked.params) > MAX_RUN_PAYLOAD_BYTES) {
+    const sent = jsonBytes(payload.params) > MAX_RUN_PAYLOAD_BYTES
+    return { ok: false, status: 422, error: sent ? PARAMS_TOO_LARGE : INPUTS_TOO_LARGE }
   }
   let instanceId: string
   try {
