@@ -8,6 +8,7 @@
 const EXTRA_SOURCES: Record<string, readonly string[]> = {
   '/': ['src/components/home', 'src/assets/product', 'public/video'],
   '/changelog': ['../web/release-notes', '../web/public/whats-new'],
+  '/guides': ['src/guides', 'src/styles/guide.css'],
 }
 
 /** Product pages share a template and keep their copy and screenshots under `product/`. */
@@ -26,6 +27,10 @@ function pageSources(path: string): string[] {
   if (path === '/self-host' || path.startsWith('/product/')) {
     const slug = name.replace(/^product\//, '')
     return [`src/pages/${name}.astro`, `src/content/product/${slug}.ts`, ...PRODUCT_SOURCES]
+  }
+  if (path.startsWith('/guides/')) {
+    const slug = name.replace(/^guides\//, '')
+    return [`src/pages/guides/[slug].astro`, `src/guides/${slug}.md`, 'src/styles/guide.css']
   }
   const content = path === '/' ? 'home' : name
   return [`src/pages/${name}.astro`, `src/content/${content}.ts`, ...(EXTRA_SOURCES[path] ?? [])]

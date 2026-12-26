@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config'
 import sitemap from '@astrojs/sitemap'
 import { execFileSync } from 'node:child_process'
 import { lastModified } from './src/lib/lastmod.ts'
+import { CODE_THEME } from './src/lib/code-theme.ts'
 
 /**
  * The address this build is served at. Canonical links, share images and the sitemap are absolute
@@ -40,9 +41,9 @@ export default defineConfig({
       },
     }),
   ],
-  // No page renders Markdown (release notes are read as raw text), so Markdown highlighting is off.
-  // The product pages' snippets use <Code> with the site's own theme (lib/code-theme.ts).
-  markdown: { syntaxHighlight: false },
+  // Only the guides render Markdown (release notes are read as raw text). Their code blocks are
+  // highlighted at build time in the same theme as the product pages' <Code> snippets.
+  markdown: { syntaxHighlight: 'shiki', shikiConfig: { theme: CODE_THEME } },
   // A Content-Security-Policy <meta> on every page: Astro hashes the page's own scripts, so
   // nothing else can run. Styles allow 'unsafe-inline' because pages set custom properties in
   // style attributes (a drawing's width, the steps' count); every other source is this origin.

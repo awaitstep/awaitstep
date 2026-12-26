@@ -1,0 +1,138 @@
+/* The /guides index and a guide's page: a list of links, and one readable column of Markdown. */
+.guides__list {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guides__link {
+  display: block;
+  padding: var(--space-md);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+}
+.guides__link:hover {
+  border-color: var(--color-accent);
+}
+.guides__link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.guides__title {
+  margin: 0 0 var(--space-2xs);
+  font-size: 1.25rem;
+}
+.guides__line {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.guide {
+  padding-top: calc(var(--space-3xl) + var(--space-lg));
+}
+.guide__container {
+  max-width: 44rem;
+}
+.guide__crumb {
+  margin: 0 0 var(--space-xs);
+  font-size: 0.875rem;
+}
+.guide__crumb a {
+  color: var(--color-muted);
+}
+.guide__title {
+  margin: 0 0 var(--space-xs);
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  line-height: 1.1;
+}
+.guide__dates {
+  margin: 0 0 var(--space-xl);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+.guide__body {
+  line-height: 1.65;
+}
+.guide__body :is(h2, h3) {
+  margin: var(--space-xl) 0 var(--space-xs);
+  line-height: 1.25;
+}
+.guide__body h2 {
+  font-size: 1.5rem;
+}
+.guide__body h3 {
+  font-size: 1.15rem;
+}
+.guide__body :is(p, ul, ol, table, pre) {
+  margin: 0 0 var(--space-sm);
+}
+.guide__body li + li {
+  margin-top: var(--space-3xs);
+}
+.guide__body a {
+  color: var(--color-accent-text);
+}
+.guide__body :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--color-paper-2);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.guide__body pre {
+  overflow-x: auto;
+  padding: var(--space-sm);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-control);
+  background: var(--color-paper-2);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.guide__body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+.guide__body :is(th, td) {
+  padding: var(--space-2xs) var(--space-xs);
+  border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+  vertical-align: top;
+}
+.guide__body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-control);
+}
+.guide__next {
+  margin-top: var(--space-2xl);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--color-rule);
+}
+.guide__next a {
+  color: var(--color-accent-text);
+}
+/* The section's heading rules (a wide margin under an h2) are for page sections, not list cards. */
+.guides .guides__title {
+  max-width: none;
+}
+.guides .guides__title + .guides__line {
+  margin-top: 0;
+}
+/* The site resets list markers; a guide's lists keep theirs. */
+.guide__body ul {
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.guide__body ol {
+  padding-left: 1.5rem;
+  list-style: decimal;
+}
+.guides .container {
+  padding-bottom: var(--space-2xl);
+}
