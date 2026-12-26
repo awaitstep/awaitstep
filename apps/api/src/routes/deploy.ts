@@ -612,7 +612,7 @@ deploy.post(
     }
     const answer = forgotten ? { success: true, left: true } : result
 
-    // Only this account's rows, kept as its history: the workflow may still be live
+    // Only this account's rows, through any connection to it, kept as its history: the workflow may still be live
     // on another. The latest saved version (`currentVersionId`) is the editor's.
     // The worker is gone now, so this records it even if a lock was set since
     // the check above: rows saying live with nothing answering would be worse.
@@ -621,6 +621,7 @@ deploy.post(
       connectionId,
       startedAt,
       c.get('userId'),
+      { left: forgotten },
     )
     // Another take down already recorded these rows, and its audit row.
     if (!takenDown) return c.json(answer, 200)
