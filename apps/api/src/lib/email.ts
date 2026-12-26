@@ -105,6 +105,23 @@ export function createEmailService(options: EmailServiceOptions) {
       const { html, text, subject } = await render({ appName, appUrl })
       await resend.emails.send({ from, to, subject, html, text })
     },
+
+    /** The same mail to each address, which sees no other; all taken in one request, or none. */
+    async sendRenderedEach(
+      to: readonly string[],
+      render: (brand: { appName?: string; appUrl?: string }) => Promise<RenderedEmail>,
+      options: { idempotencyKey: string },
+    ): Promise<'sent' | 'refused' | 'unavailable'> {
+      const { html, text, subject } = await render({ appName, appUrl })
+      // Resend answers an error, it does not throw one.
+      const { error } = await resend.batch.send(
+        to.map((address) => ({ from, to: address, subject, html, text })),
+        { idempotencyKey: options.idempotencyKey },
+      )
+      if (!error) return 'sent'
+      const status = error.statusCode
+      return status === null || status === 429 || status >= 500 ? 'unavailable' : 'refused'
+    },
   }
 }
 
@@ -128,6 +145,7 @@ export function createAppEmails(options: {
 }): AppEmails {
   const logLink = options.logLink ?? options.log
   const base = options.webUrl.replace(/\/$/, '')
+  const { service } = options
   return {
     inviteUrl: (id) => `${base}/invite/${encodeURIComponent(id)}`,
     membersUrl: (orgSlug) => `${base}/${encodeURIComponent(orgSlug)}/settings/members`,
@@ -176,5 +194,8 @@ export function createAppEmails(options: {
       await options.service.sendRendered(to, render)
       return true
     },
+    ...(service && {
+      sendRenderedEach: (to, render, sending) => service.sendRenderedEach(to, render, sending),
+    }),
   }
 }

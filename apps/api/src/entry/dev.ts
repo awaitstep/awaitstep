@@ -44,6 +44,8 @@ import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
+import { startAlertLoop } from '../lib/alerts/index.js'
+import { notificationAlerts } from './serve-alerts.js'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { agentMcpDeps, agentOAuthProvider, agentSignInBlocked } from '../mcp/agent-sign-in.js'
 
@@ -246,6 +248,8 @@ async function start() {
     logLink: (message) => logger.warnAsIs(message),
   })
 
+  const alerts = notificationAlerts(process.env, { emails, webUrl })
+
   const localDevHost = createInProcessLocalDevHost()
   const app = createApp({
     ...(oauthProvider && { mcp: agentMcpDeps(auth, oauthProvider.resource) }),
@@ -275,6 +279,7 @@ async function start() {
     testSessionLimits,
     nodeLimit: nodeLimitFromEnv(process.env),
     emails,
+    alerts,
     publicFetch,
     imageStore,
     extensions,
@@ -291,11 +296,11 @@ async function start() {
 
   serve({ fetch: app.fetch, port })
 
-  const stopMaintenance = startMaintenanceLoop(
-    db,
-    imageStore,
-    maintenanceOptionsFromEnv(process.env),
-  )
+  const stopMaintenance = startMaintenanceLoop(db, imageStore, {
+    ...maintenanceOptionsFromEnv(process.env),
+    alerts,
+  })
+  const stopAlerts = startAlertLoop(db, alerts)
   // The dev entry reaps too: without it a session started here outlives its
   // window, keeps its port, and holds the developer's own concurrency slot.
   const stopTestSessionReaper = startTestSessionReaper(
@@ -316,6 +321,7 @@ async function start() {
   // `tsx watch` time to kill this process first, and leave them running.
   const shutdown = () => {
     stopMaintenance()
+    stopAlerts()
     stopTestSessionReaper()
     process.exit(0)
   }

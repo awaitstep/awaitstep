@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
-import { DrizzleDatabaseAdapter, schema } from '@awaitstep/db'
+import { DrizzleDatabaseAdapter, schema, type TokenCrypto } from '@awaitstep/db'
 import { createApp, type AppDeps } from '../app.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
 import type { Auth } from '../auth/config.js'
@@ -48,7 +48,10 @@ export function createSqliteApp(
     | 'nodeRegistry'
     | 'clientIpPolicy'
     | 'testSessionRunner'
+    | 'alerts'
   > & {
+    /** Encrypts what this database keeps secret; none by default. */
+    tokenCrypto?: TokenCrypto
     /** Extensions on this database's own tables, as a self-hosted entry builds them. */
     withDatabase?: (database: {
       adapter: DrizzleDatabaseAdapter
@@ -60,7 +63,10 @@ export function createSqliteApp(
   sqlite.pragma('foreign_keys = ON')
   const db = drizzle(sqlite, { schema: sqliteSchema })
   migrate(db, { migrationsFolder: MIGRATIONS })
-  const adapter = new DrizzleDatabaseAdapter(db, sqliteSchema, { dialect: 'sqlite' })
+  const adapter = new DrizzleDatabaseAdapter(db, sqliteSchema, {
+    dialect: 'sqlite',
+    tokenCrypto: options.tokenCrypto,
+  })
 
   const people = new Map<string, TestPerson>()
   const auth = {
@@ -123,7 +129,7 @@ export function createSqliteApp(
     },
   }
 
-  const { withDatabase, ...appOptions } = options
+  const { withDatabase, tokenCrypto: _, ...appOptions } = options
   const extensions = withDatabase?.({ adapter, db }) ?? []
   const app = createApp({
     db: adapter,

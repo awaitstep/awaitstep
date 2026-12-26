@@ -50,6 +50,7 @@ export type {
   ListedConnectionFacts,
   DeletedConnection,
   ConnectionRefresh,
+  CheckedConnectionPlace,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionWrite,
@@ -436,3 +437,25 @@ export type {
   WorkspaceCardRow,
 } from './picker-types.js'
 export type { NoticesToClear } from './adapters/notice-clearing.js'
+export type {
+  AlertPlace,
+  AlertRuleOption,
+  AlertRuleRow,
+  AlertRuleSave,
+  AlertStore,
+  ChannelMessageRecord,
+  ChannelWrite,
+  ClaimedDelivery,
+  DeliveryClaim,
+  DeliveryResult,
+  DueExpiryAlert,
+  ExpiryAlertCheck,
+  NewAlert,
+  NewNotificationChannel,
+  NotificationChannelDetails,
+  NotificationChannelRow,
+  NotificationChannelSecrets,
+  NotificationChannelStore,
+  NotificationChannelUpdate,
+} from './notification-channel-types.js'
+export { NoEncryptionKeyError } from './adapters/notification-channels.js'

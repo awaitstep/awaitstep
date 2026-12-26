@@ -162,6 +162,15 @@ export const dashKeys = {
   inOrg: (domain: ScopedDomain, org: string) => ['dash', domain, org] as const,
   workspaceKeys: (s: WorkspaceSlugs, table: 'own' | 'shared' | 'project') =>
     ['dash', 'keys', s.org, s.project, s.workspace, table] as const,
+  /** The organization's notification channels; each part of the page under its own. */
+  notificationChannels: (org: string) => ['dash', 'notification-channels', org, 'list'] as const,
+  notificationChannelOptions: (org: string) =>
+    ['dash', 'notification-channels', org, 'options'] as const,
+  notificationChannel: (org: string, id: string, part: 'details' | 'messages' | 'removal') =>
+    ['dash', 'notification-channels', org, 'one', id, part] as const,
+  notificationRules: (org: string) => ['dash', 'notification-channels', org, 'rules'] as const,
+  notificationRule: (org: string, kind: string) =>
+    ['dash', 'notification-channels', org, 'rules', kind] as const,
   workspaceVariables: (s: WorkspaceSlugs) =>
     ['dash', 'variables', s.org, s.project, s.workspace] as const,
 }
@@ -195,6 +204,7 @@ const ORG_DOMAINS = new Set([
   'orgNodes',
   'audit',
   'notifications',
+  'notification-channels',
 ])
 
 /** Any workspace's Overview (`dashKeys.workspaceOverview`), for a change that may reach every one. */

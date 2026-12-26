@@ -77,6 +77,7 @@ const ORG_PAGE_LABEL: Record<OrgPage, string> = {
 const ORG_SETTINGS_LABEL: Record<OrgSettingsPage, string> = {
   general: 'General',
   members: 'Members',
+  notifications: 'Notifications',
 }
 
 const PROJECT_PAGE_LABEL: Record<ProjectPage, string> = {

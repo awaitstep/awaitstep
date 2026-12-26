@@ -21,6 +21,7 @@ import { KeyExpiringEmail } from '../src/templates/key-expiring.js'
 import { NewSignInEmail } from '../src/templates/new-sign-in.js'
 import { WelcomeEmail } from '../src/templates/welcome.js'
 import { WeeklyEmail } from '../src/templates/weekly.js'
+import { AlertEmail } from '../src/templates/alert.js'
 import { OwnerInviteEmail } from '../src/self-host/templates/owner-invite.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -143,6 +144,21 @@ await renderTemplate(
   },
   'new-sign-in',
   'NEW_SIGN_IN',
+)
+
+await renderTemplate(
+  AlertEmail as never,
+  {
+    url: '__ALERT_URL__',
+    headline: '__HEADLINE__',
+    leadLine: '__LEAD_LINE__',
+    rowsHtml: '__ROWS_HTML__',
+    buttonLabel: '__BUTTON_LABEL__',
+    previewLine: '__PREVIEW_LINE__',
+    ...common,
+  },
+  'alert',
+  'ALERT',
 )
 
 await renderTemplate(

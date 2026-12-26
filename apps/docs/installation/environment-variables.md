@@ -99,6 +99,12 @@ To create a Google OAuth client: **Google Cloud Console → APIs & Services → 
 
 The sign-in page shows a GitHub or Google button when that provider's client ID is set. Set its secret too, or signing in with it fails.
 
+## Notifications
+
+| Variable                     | Default | Description                                                                                                                                                                                                                                       |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NOTIFICATION_PRIVATE_HOSTS` | (none)  | Hosts on your own network that a [notification channel's](../monitoring/notification-channels.md) webhook may reach, separated by commas: `ntfy.lan` for any port, `ntfy.lan:8080` for one. Unset, every private address is refused. Docker only. |
+
 ## Instance owner
 
 | Variable               | Default | Description                                                                                                                                                                                                                                                                                      |
@@ -223,6 +229,9 @@ BETTER_AUTH_URL=https://workflows.example.com
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # No email service or OAuth app (private test instance only):
 # LOG_EMAIL_LINKS=1
+
+# ── Notification channels (optional) ──────────────────────────────────────────
+# NOTIFICATION_PRIVATE_HOSTS=ntfy.lan:8080
 
 # ── Cloudflare sign-in (optional) ─────────────────────────────────────────────
 # CLOUDFLARE_OAUTH_CLIENT_ID=

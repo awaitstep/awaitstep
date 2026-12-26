@@ -132,6 +132,7 @@ import type {
   ConnectionListRow,
   ConnectionPlace,
   ConnectionRefresh,
+  CheckedConnectionPlace,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionFacts,
@@ -325,6 +326,8 @@ import { SharedWorkflowsAdapter } from './shared-workflows.js'
 import { CallTargetsAdapter } from './call-targets.js'
 import { AuditAdapter } from './audit.js'
 import { NotificationsAdapter } from './notifications.js'
+import { NotificationChannelsAdapter } from './notification-channels.js'
+import { AlertsAdapter } from './alerts.js'
 import { VersionsAdapter } from './versions.js'
 import { VersionSavesAdapter } from './version-saves.js'
 import { ConnectionsAdapter } from './connections.js'
@@ -409,6 +412,11 @@ export interface SchemaRef {
   auditEvents?: unknown
   notifications?: unknown
   releaseVisits?: unknown
+  notificationChannels?: unknown
+  notificationRules?: unknown
+  notificationRuleVersions?: unknown
+  notificationMessages?: unknown
+  notificationDeliveries?: unknown
   images?: unknown
   libraryItems?: unknown
   workflowCalls?: unknown
@@ -446,6 +454,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _callTargets: CallTargetsAdapter
   private _audit: AuditAdapter
   private _notifications: NotificationsAdapter
+  readonly notificationChannels: NotificationChannelsAdapter
+  readonly alerts: AlertsAdapter
   private _versions: VersionsAdapter
   private _versionSaves: VersionSavesAdapter
   private _connections: ConnectionsAdapter
@@ -639,6 +649,35 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       },
       this._dialect,
     )
+    const channelTables = {
+      notificationChannels: schema.notificationChannels,
+      notificationRules: schema.notificationRules,
+      notificationRuleVersions: schema.notificationRuleVersions,
+      notificationMessages: schema.notificationMessages,
+      notificationDeliveries: schema.notificationDeliveries,
+      organization: schema.organization,
+      user: schema.user,
+    }
+    this.notificationChannels = new NotificationChannelsAdapter(
+      db,
+      channelTables,
+      this._dialect,
+      options?.tokenCrypto,
+    )
+    this.alerts = new AlertsAdapter(
+      db,
+      {
+        ...channelTables,
+        projects: schema.projects,
+        workspaces: schema.workspaces,
+        apiKeys: schema.apiKeys,
+        apiKeyProjects: schema.apiKeyProjects,
+        apiKeyWorkspaces: schema.apiKeyWorkspaces,
+        connections: schema.connections,
+      },
+      this._dialect,
+      options?.tokenCrypto,
+    )
     this._versions = new VersionsAdapter(
       db,
       schema.workflowVersions,
@@ -653,6 +692,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         connections: schema.connections,
         connectionProjects: schema.connectionProjects,
         projectConnections: schema.projectConnections,
+        organization: schema.organization,
         projects: schema.projects,
         deployments: schema.deployments,
         deploymentConfigs: schema.deploymentConfigs,
@@ -2072,7 +2112,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     id: string,
     readCheckedAt: string | null,
     check: ConnectionTokenCheck,
-  ): Promise<{ organizationId: string } | null> {
+  ): Promise<CheckedConnectionPlace | null> {
     return this._connections.recordTokenCheck(id, readCheckedAt, check)
   }
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number> {

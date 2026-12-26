@@ -176,6 +176,7 @@ export default withMermaid(
           items: [
             { text: 'Runs', link: '/monitoring/runs' },
             { text: 'Alerts', link: '/monitoring/alerts' },
+            { text: 'Notification channels', link: '/monitoring/notification-channels' },
           ],
         },
         {

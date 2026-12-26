@@ -25,6 +25,7 @@ import type {
   ConnectionListRow,
   ConnectionPlace,
   ConnectionRefresh,
+  CheckedConnectionPlace,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionWrite,
@@ -83,6 +84,7 @@ export interface ConnectionTables {
   connectionProjects: AnyTable
   projectConnections: AnyTable
   projects: AnyTable
+  organization: AnyTable
   deployments: AnyTable
   deploymentConfigs: AnyTable
   workflowRuns: AnyTable
@@ -1363,15 +1365,21 @@ export class ConnectionsAdapter {
   /**
    * Stores a check made on the row as it was read (`readCheckedAt`): a
    * token replaced since then was checked by its own write, and wins. Null
-   * when nothing was written; else the organization, so a newly dead token
-   * can be told about.
+   * when nothing was written; else whose it is, so a newly dead token can be
+   * told about.
    */
   async recordTokenCheck(
     id: string,
     readCheckedAt: string | null,
     check: ConnectionTokenCheck,
-  ): Promise<{ organizationId: string } | null> {
+  ): Promise<CheckedConnectionPlace | null> {
     const c = this.table
+    const o = aliasedTable(this.t.organization, 'ctco')
+    const p = aliasedTable(this.t.projects, 'ctcp')
+    const project = (value: SQL) =>
+      fieldOf(
+        sql<string | null>`(select ${value} from ${aliasedFrom(p)} where ${p.id} = ${c.projectId})`,
+      )
     const same =
       readCheckedAt === null
         ? sql`${c.tokenCheckedAt} is null`
@@ -1388,8 +1396,15 @@ export class ConnectionsAdapter {
         tokenCheckedAt: check.checkedAt,
       })
       .where(and(eq(c.id, id), same))
-      .returning({ organizationId: c.organizationId })
-    return (rows[0] as { organizationId: string } | undefined) ?? null
+      .returning({
+        organizationId: c.organizationId,
+        organizationSlug: fieldOf(
+          sql<string>`(select ${o.slug} from ${aliasedFrom(o)} where ${o.id} = ${c.organizationId})`,
+        ),
+        projectSlug: project(sql`${p.slug}`),
+        projectName: project(sql`${p.name}`),
+      })
+    return (rows[0] as CheckedConnectionPlace | undefined) ?? null
   }
 
   /**

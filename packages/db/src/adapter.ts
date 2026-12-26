@@ -2,6 +2,7 @@ import type { NoticesToClear } from './adapters/notice-clearing.js'
 import type { AccountPageReads } from './account-page-types.js'
 import type { ItemPageReads } from './item-page-types.js'
 import type { KeyListReads } from './key-list-types.js'
+import type { AlertStore, NotificationChannelStore } from './notification-channel-types.js'
 import type { ConnectedAppReads } from './connected-app-types.js'
 import type { MemberListReads } from './member-list-types.js'
 import type { OrgHomeReads } from './org-home-types.js'
@@ -89,6 +90,7 @@ import type {
   ConnectionAccountRow,
   ConnectionListRow,
   ConnectionPlace,
+  CheckedConnectionPlace,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionFacts,
@@ -916,6 +918,10 @@ export interface DatabaseAdapter
   markAllNotificationsRead(organizationId: string, userId: string, now: string): Promise<number>
   /** Deletes rows last touched before `before`; how many went. */
   purgeNotifications(before: string): Promise<number>
+  /** Where the organization's alerts go besides the Inbox. */
+  readonly notificationChannels: NotificationChannelStore
+  /** Those alerts on their way. */
+  readonly alerts: AlertStore
   /** Deletes the sign-in links and other one-time proofs that ran out before `before` (ISO); how many went. */
   purgeExpiredVerifications(before: string): Promise<number>
   /** Agent apps' tokens that ran out or were revoked before `before`, and used client assertions; how many went. */
@@ -1085,7 +1091,7 @@ export interface DatabaseAdapter
     id: string,
     readCheckedAt: string | null,
     check: ConnectionTokenCheck,
-  ): Promise<{ organizationId: string } | null>
+  ): Promise<CheckedConnectionPlace | null>
   /** Warns creators and org owners/admins of tokens about to expire; rows written. */
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number>
   /**

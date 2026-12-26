@@ -50,6 +50,7 @@ import { Route as AuthedOrgSettingsApiKeysRouteImport } from './routes/_authed/$
 import { Route as AuthedOrgSettingsConnectionsRouteImport } from './routes/_authed/$org.settings.connections'
 import { Route as AuthedOrgSettingsGeneralRouteImport } from './routes/_authed/$org.settings.general'
 import { Route as AuthedOrgSettingsMembersRouteImport } from './routes/_authed/$org.settings.members'
+import { Route as AuthedOrgSettingsNotificationsRouteImport } from './routes/_authed/$org.settings.notifications'
 import { Route as AuthedOrglessAccountIndexRouteImport } from './routes/_authed/_orgless.account.index'
 import { Route as AuthedOrglessAccountAppsRouteImport } from './routes/_authed/_orgless.account.apps'
 import { Route as AuthedOrglessAccountProfileRouteImport } from './routes/_authed/_orgless.account.profile'
@@ -296,6 +297,12 @@ const AuthedOrgSettingsMembersRoute =
     path: '/settings/members',
     getParentRoute: () => AuthedOrgRoute,
   } as any)
+const AuthedOrgSettingsNotificationsRoute =
+  AuthedOrgSettingsNotificationsRouteImport.update({
+    id: '/settings/notifications',
+    path: '/settings/notifications',
+    getParentRoute: () => AuthedOrgRoute,
+  } as any)
 const AuthedOrglessAccountIndexRoute =
   AuthedOrglessAccountIndexRouteImport.update({
     id: '/account/',
@@ -518,6 +525,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/$org/settings/notifications': typeof AuthedOrgSettingsNotificationsRoute
   '/account/apps': typeof AuthedOrglessAccountAppsRoute
   '/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/account/sessions': typeof AuthedOrglessAccountSessionsRoute
@@ -586,6 +594,7 @@ export interface FileRoutesByTo {
   '/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/$org/settings/notifications': typeof AuthedOrgSettingsNotificationsRoute
   '/account/apps': typeof AuthedOrglessAccountAppsRoute
   '/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/account/sessions': typeof AuthedOrglessAccountSessionsRoute
@@ -659,6 +668,7 @@ export interface FileRoutesById {
   '/_authed/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/_authed/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/_authed/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/_authed/$org/settings/notifications': typeof AuthedOrgSettingsNotificationsRoute
   '/_authed/_orgless/account/apps': typeof AuthedOrglessAccountAppsRoute
   '/_authed/_orgless/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/_authed/_orgless/account/sessions': typeof AuthedOrglessAccountSessionsRoute
@@ -733,6 +743,7 @@ export interface FileRouteTypes {
     | '/$org/settings/connections'
     | '/$org/settings/general'
     | '/$org/settings/members'
+    | '/$org/settings/notifications'
     | '/account/apps'
     | '/account/profile'
     | '/account/sessions'
@@ -801,6 +812,7 @@ export interface FileRouteTypes {
     | '/$org/settings/connections'
     | '/$org/settings/general'
     | '/$org/settings/members'
+    | '/$org/settings/notifications'
     | '/account/apps'
     | '/account/profile'
     | '/account/sessions'
@@ -873,6 +885,7 @@ export interface FileRouteTypes {
     | '/_authed/$org/settings/connections'
     | '/_authed/$org/settings/general'
     | '/_authed/$org/settings/members'
+    | '/_authed/$org/settings/notifications'
     | '/_authed/_orgless/account/apps'
     | '/_authed/_orgless/account/profile'
     | '/_authed/_orgless/account/sessions'
@@ -1205,6 +1218,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/members'
       fullPath: '/$org/settings/members'
       preLoaderRoute: typeof AuthedOrgSettingsMembersRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/settings/notifications': {
+      id: '/_authed/$org/settings/notifications'
+      path: '/settings/notifications'
+      fullPath: '/$org/settings/notifications'
+      preLoaderRoute: typeof AuthedOrgSettingsNotificationsRouteImport
       parentRoute: typeof AuthedOrgRoute
     }
     '/_authed/_orgless/account/': {
@@ -1575,6 +1595,7 @@ interface AuthedOrgRouteChildren {
   AuthedOrgSettingsConnectionsRoute: typeof AuthedOrgSettingsConnectionsRoute
   AuthedOrgSettingsGeneralRoute: typeof AuthedOrgSettingsGeneralRoute
   AuthedOrgSettingsMembersRoute: typeof AuthedOrgSettingsMembersRoute
+  AuthedOrgSettingsNotificationsRoute: typeof AuthedOrgSettingsNotificationsRoute
   AuthedOrgAccountIndexRoute: typeof AuthedOrgAccountIndexRoute
   AuthedOrgSettingsIndexRoute: typeof AuthedOrgSettingsIndexRoute
   AuthedOrgSettingsExtSplatRoute: typeof AuthedOrgSettingsExtSplatRoute
@@ -1598,6 +1619,7 @@ const AuthedOrgRouteChildren: AuthedOrgRouteChildren = {
   AuthedOrgSettingsConnectionsRoute: AuthedOrgSettingsConnectionsRoute,
   AuthedOrgSettingsGeneralRoute: AuthedOrgSettingsGeneralRoute,
   AuthedOrgSettingsMembersRoute: AuthedOrgSettingsMembersRoute,
+  AuthedOrgSettingsNotificationsRoute: AuthedOrgSettingsNotificationsRoute,
   AuthedOrgAccountIndexRoute: AuthedOrgAccountIndexRoute,
   AuthedOrgSettingsIndexRoute: AuthedOrgSettingsIndexRoute,
   AuthedOrgSettingsExtSplatRoute: AuthedOrgSettingsExtSplatRoute,

@@ -6,6 +6,7 @@ import { deriveConnectionFacts } from './connection-facts-pass.js'
 import { recheckConnectionTokens } from './connection-token.js'
 import { databaseImageStore, sweepUnreferencedImages } from './images.js'
 import { migrateInlineImages } from './image-migration.js'
+import { purgeExpiredAlerts, raiseExpiring, type Alerts } from './alerts/index.js'
 import {
   notifyExpiringConnections,
   notifyExpiringKeys,
@@ -44,6 +45,8 @@ const RUN_PURGE_BUDGET_MS = 20_000
 export interface MaintenanceOptions {
   /** Days a run that is over is kept; `RUN_RETENTION_DAYS` when unset, and 0 keeps them for good. */
   runRetentionDays?: number
+  /** Tells channels of keys and tokens about to expire, and of tokens found dead; nobody when absent. */
+  alerts?: Alerts
 }
 
 /**
@@ -53,7 +56,7 @@ export interface MaintenanceOptions {
  */
 export function maintenanceOptionsFromEnv(
   env: Record<string, string | undefined>,
-): MaintenanceOptions {
+): Pick<MaintenanceOptions, 'runRetentionDays'> {
   // A Worker's var may be a number (`"RUN_RETENTION_DAYS": 30` in wrangler's `vars`), whatever its type says.
   const raw = String(env['RUN_RETENTION_DAYS'] ?? '').trim()
   if (!raw) return {}
@@ -117,6 +120,7 @@ export async function runMaintenance(
   imageStore: ImageStore = databaseImageStore(db),
   options: MaintenanceOptions = {},
 ): Promise<void> {
+  const { alerts } = options
   const jobs = {
     // Separate jobs: a migration that keeps failing must not stop the sweep,
     // which also removes the rows a failed migration batch left.
@@ -124,6 +128,7 @@ export async function runMaintenance(
     'image sweep': () => sweepUnreferencedImages(db, imageStore, now),
     'audit purge': () => purgeExpiredAuditEvents(db, now),
     'notification purge': () => purgeExpiredNotifications(db, now),
+    'alert purge': () => purgeExpiredAlerts(db, now),
     'run purge': () => purgeOldRuns(db, now, options.runRetentionDays),
     // A day past their end: nothing reads one that has run out, and each sign-in link asked for wrote one.
     'sign-in link purge': () =>
@@ -134,6 +139,7 @@ export async function runMaintenance(
     'agent app purge': () =>
       db.purgeUnusedOAuthClients(new Date(now.getTime() - 24 * 60 * 60_000).toISOString()),
     'key expiry check': () => notifyExpiringKeys(db, now),
+    'key expiry alerts': async () => alerts && raiseExpiring(db, alerts, 'api_key.expiring', now),
     'quiet runs': () =>
       db.markRunsNotHeardFrom(
         now.getTime() - RUN_QUIET_MS,
@@ -144,12 +150,16 @@ export async function runMaintenance(
     // The expiry warnings run after the re-check (a fresh expiry warns in the
     // same tick) but never depend on it: a failed re-check still warns.
     'token checks': async () => {
-      await recheckConnectionTokens(db, now).catch((err: unknown) => {
+      await recheckConnectionTokens(db, now, alerts).catch((err: unknown) => {
         log.error('token re-check failed', {
           error: err instanceof Error ? err.message : String(err),
         })
       })
-      return notifyExpiringConnections(db, now)
+      // Beside each other: a failed Inbox write still tells the channels.
+      await Promise.all([
+        notifyExpiringConnections(db, now),
+        alerts && raiseExpiring(db, alerts, 'connection.token_expiring', now),
+      ])
     },
   }
   const results = await Promise.allSettled(Object.values(jobs).map((job) => job()))

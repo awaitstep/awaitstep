@@ -29,11 +29,11 @@ Each level has its own roles. A person's role in a workspace is the higher of th
 
 ### Organization roles
 
-| Role       | What it may do                                                                                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Owner**  | Everything an admin may do. Also makes or changes owners, and deletes the organization once it has no projects left.                                                         |
-| **Admin**  | Manages members and invites, the audit log, Cloudflare connections, installed marketplace nodes and the organization's API keys. Is an admin of every project and workspace. |
-| **Member** | Sees only the projects and workspaces they were given. Can create a project, and becomes its admin.                                                                          |
+| Role       | What it may do                                                                                                                                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Owner**  | Everything an admin may do. Also makes or changes owners, and deletes the organization once it has no projects left.                                                                                                                          |
+| **Admin**  | Manages members and invites, the audit log, Cloudflare connections, installed marketplace nodes, [notification channels](../monitoring/notification-channels.md) and the organization's API keys. Is an admin of every project and workspace. |
+| **Member** | Sees only the projects and workspaces they were given. Can create a project, and becomes its admin.                                                                                                                                           |
 
 An organization always keeps one owner. Only an owner can make someone an owner, change an owner's role or remove one.
 
@@ -124,7 +124,7 @@ Each row shows who acted (a person or an API key), what they did, the target, th
 
 - deletions of projects, workspaces, workflows and versions, and blocked attempts at them
 - invites, joins, leaves, role changes and edit-access answers
-- API keys created or revoked, connections and variables changed (never their values)
+- API keys created or revoked, connections, notification channels and variables changed (never their values)
 - deploys, takedowns, rollbacks and marketplace node installs
 - deletion locks turned on or off
 - sign-ins, session changes, and passkeys or authenticator apps added or removed
