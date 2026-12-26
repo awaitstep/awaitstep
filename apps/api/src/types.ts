@@ -336,15 +336,15 @@ export interface ExtensionHooks {
     userId: string
   }) => Promise<void>
   /**
-   * A key, or one of its scopes, was revoked: whatever remembers what the key
-   * may do should forget it. Keys the revoked one created stop working with
+   * A key, or one of its scopes, was revoked, or what it may do, its expiry or
+   * its secret changed: whatever remembers what the key may do should forget it. Keys the revoked one created stop working with
    * it and are not named here.
    */
   apiKeyRevoked?: (event: {
     db: DatabaseAdapter
     organizationId: string
     keyId: string
-    /** The stored hash of the key, as `Authorization: Bearer` values are matched. */
+    /** The stored hash of the key, as `Authorization: Bearer` values are matched: the old one, when the secret changed. */
     keyHash: string
   }) => Promise<void>
 }

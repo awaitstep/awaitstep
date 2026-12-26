@@ -180,6 +180,9 @@ import type {
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,
+  HeldApiKey,
+  KeyEdit,
+  KeyReplacement,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
@@ -300,6 +303,7 @@ import { OrgHomeAdapter } from './org-home.js'
 import { AccountPagesAdapter } from './account-pages.js'
 import type { AccountPageReads } from '../account-page-types.js'
 import { MemberListsAdapter } from './member-lists.js'
+import { KeyChangesAdapter } from './key-changes.js'
 import { KeyListsAdapter } from './key-lists.js'
 import { ConnectedAppsAdapter } from './connected-apps.js'
 import type { ConnectedAppRevoked, ConnectedAppRow } from '../connected-app-types.js'
@@ -473,6 +477,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _itemPage: ItemPageAdapter
   private _itemDeploy: ItemDeployAdapter
   private _orgHome: OrgHomeAdapter
+  private _keyChanges: KeyChangesAdapter
   private _keyLists: KeyListsAdapter
   private _connectedApps: ConnectedAppsAdapter
   private _accountPages: AccountPagesAdapter
@@ -759,6 +764,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       workspaceMembers: schema.workspaceMembers,
     }
     this._apiKeys = new ApiKeysAdapter(db, keyTables, this._dialect, roles)
+    this._keyChanges = new KeyChangesAdapter(
+      db,
+      { ...keyTables, notifications: schema.notifications },
+      roles,
+    )
     this._keyLists = new KeyListsAdapter(db, keyTables, this._dialect)
     this._connectedApps = new ConnectedAppsAdapter(
       db,
@@ -2640,6 +2650,19 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null> {
     return this._apiKeys.revoke(id, target)
+  }
+  getHeldApiKey(id: string, target: ApiKeyTarget, actsFor?: string): Promise<HeldApiKey | null> {
+    return this._keyChanges.held(id, target, actsFor)
+  }
+  editApiKey(held: HeldApiKey, target: ApiKeyTarget, edit: KeyEdit): Promise<boolean> {
+    return this._keyChanges.edit(held, target, edit)
+  }
+  replaceApiKeySecret(
+    held: HeldApiKey,
+    target: ApiKeyTarget,
+    next: KeyReplacement,
+  ): Promise<boolean> {
+    return this._keyChanges.replaceSecret(held, target, next)
   }
   /** Per-consumer revoke: one project or workspace drops its own slice of a shared key. */
   revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null> {

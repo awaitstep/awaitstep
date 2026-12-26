@@ -37,6 +37,12 @@ export function lastUsedLabel(lastUsedAt: string | null, now: Date = new Date())
   return lastUsedAt ? timeAgoOrDay(lastUsedAt, now) : 'Never'
 }
 
+/** "Last used 22m ago.", "Last used yesterday." or "Never used." */
+export function lastUsedSentence(lastUsedAt: string | null, now: Date = new Date()): string {
+  if (!lastUsedAt) return 'Never used.'
+  return `Last used ${timeAgoOrDay(lastUsedAt, now).replace('Yesterday', 'yesterday')}.`
+}
+
 /** Why a picked expiry can't be used, or nothing when it can: it must be a date and time still ahead. */
 export function customExpiryError(at: Date | null, now: Date = new Date()): string | undefined {
   if (!at) return 'Pick a date and time'

@@ -413,6 +413,7 @@ export {
   parseKeyPermissions,
   presetPermissions,
   resourceAtLevel,
+  samePermissions,
   toggleGrant,
   type KeyAction,
   type KeyCatalogEntry,

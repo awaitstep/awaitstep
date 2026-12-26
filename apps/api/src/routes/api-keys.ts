@@ -8,12 +8,9 @@ import { requireFeature } from '../lib/feature-switches.js'
 import {
   KEY_LEVELS,
   agentGrantCeiling,
-  countGrants,
   describeKeyGrid,
   grantsAboveCeiling,
-  grantsOutsideLevel,
   keyScopesOf,
-  normalisePermissions,
   orgCapabilities,
   parseKeyPermissions,
   type KeyLevel,
@@ -23,15 +20,16 @@ import type {
   ApiKeyListItem,
   ApiKeyRecord,
   ApiKeyScopeTarget,
-  ApiKeyTarget,
   CreateApiKeyData,
   RevokedApiKey,
 } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
-import { hashApiKey } from '../lib/api-key-hash.js'
+import { keyAuditPlace, keyGrid, keyHome } from '../lib/key-place.js'
+import { keyExpirySchema } from '../lib/key-expiry.js'
+import { newKeySecret } from '../lib/key-secret.js'
 import { addressedLevel, levelCan } from '../middleware/level.js'
-import { recordAudit, type AuditRecord } from '../lib/audit.js'
+import { recordAudit } from '../lib/audit.js'
 import { notify } from '../lib/notify.js'
 import type { AppEnv } from '../types.js'
 
@@ -43,10 +41,6 @@ import type { AppEnv } from '../types.js'
 // one project (one, or several picked at the project). Each consumer revokes
 // its own slice; the owner's kill-switch revokes the whole key at once.
 
-const SECRET_LENGTH = 40
-const PREFIX_LENGTH = 8
-const SUFFIX_LENGTH = 4
-
 const createApiKeySchema = z.object({
   name: z.string().trim().min(1).max(255),
   level: z.enum(KEY_LEVELS as [KeyLevel, ...KeyLevel[]]),
@@ -57,20 +51,8 @@ const createApiKeySchema = z.object({
   /** A workspace-level key's workspaces — several only when created at the project. */
   workspaceIds: z.array(z.string().min(1)).max(100).optional(),
   // A key minted already expired would answer 401 to its first call.
-  expiresAt: z
-    .string()
-    .datetime()
-    .refine((value) => Date.parse(value) > Date.now(), 'expiresAt must be in the future')
-    .nullable()
-    .optional(),
+  expiresAt: keyExpirySchema.optional(),
 })
-
-/** The whole-key kill-switch target: the key's home is the addressed level. */
-function targetOf(c: Context<AppEnv>, level: KeyLevel): ApiKeyTarget {
-  if (level === 'workspace') return { level, workspaceId: c.get('workspaceId')! }
-  if (level === 'project') return { level, projectId: c.get('projectId') }
-  return { level, organizationId: c.get('organizationId') }
-}
 
 /**
  * A key as the keys pages read it: no hash, no parent, the grid as an object,
@@ -92,18 +74,6 @@ function keyRecord(key: ApiKeyRecord | ApiKeyListItem, { withSuffix }: { withSuf
     createdByName: 'createdByName' in key ? key.createdByName : null,
     projects: 'projects' in key ? key.projects : [],
     workspaces: 'workspaces' in key ? key.workspaces : [],
-  }
-}
-
-/** Where a key event is recorded: the home level the key belongs to. */
-function auditPlace(
-  c: Context<AppEnv>,
-  level: KeyLevel,
-): Pick<AuditRecord, 'projectId' | 'workspaceId'> {
-  if (level === 'organization') return {}
-  return {
-    projectId: c.get('projectId'),
-    workspaceId: level === 'workspace' ? c.get('workspaceId') : null,
   }
 }
 
@@ -135,10 +105,10 @@ async function keyRevoked(c: Context<AppEnv>, revoked: RevokedApiKey, level: Key
       ...(sliceOnly && { place }),
       ...(agentApp && { reason: 'Disconnected from API keys' }),
     },
-    ...auditPlace(c, level),
+    ...keyAuditPlace(c, level),
   })
   if (!agentApp) return
-  const where = auditPlace(c, level)
+  const where = keyAuditPlace(c, level)
   await notify(c, {
     event: 'agent_app.disconnected',
     organizationId: c.get('organizationId'),
@@ -235,7 +205,7 @@ async function keyDataFor(
   row: {
     name: string
     expiresAt: string | null
-    rawKey: string
+    secret: Awaited<ReturnType<typeof newKeySecret>>['stored']
     oauth?: CreateApiKeyData['oauth']
   },
 ): Promise<{ data: CreateApiKeyData; grid: KeyPermissions } | { refusal: Response }> {
@@ -246,23 +216,16 @@ async function keyDataFor(
       422,
     ),
   })
-  const permissions = parseKeyPermissions(body.permissions)
-  if (!permissions) return invalid('Unknown resource or action')
-  const outside = grantsOutsideLevel(body.level, permissions)
-  if (outside.length > 0) {
-    return invalid(`Not available on this kind of key: ${outside.join(', ')}`)
-  }
-  const grid = normalisePermissions(body.level, permissions)
-  if (countGrants(body.level, grid) === 0) return invalid('Pick at least one permission')
+  const checked = keyGrid(body.level, body.permissions)
+  if ('problem' in checked) return invalid(checked.problem)
+  const { grid } = checked
 
   const organizationId = c.get('organizationId')
   const common = {
     id: nanoid(),
     createdBy: c.get('userId'),
     name: row.name,
-    keyHash: await hashApiKey(row.rawKey),
-    keyPrefix: row.rawKey.slice(0, PREFIX_LENGTH),
-    keySuffix: row.rawKey.slice(-SUFFIX_LENGTH),
+    ...row.secret,
     permissions: JSON.stringify(grid),
     scopes: JSON.stringify(keyScopesOf(body.level, grid)),
     expiresAt: row.expiresAt,
@@ -311,11 +274,11 @@ apiKeys.post('/', zValidator('json', createApiKeySchema), async (c) => {
   const can = levelCan(c, 'manageKeys')
   if (!can.allowed) return c.json({ error: can.reason ?? 'Forbidden' }, 403)
 
-  const rawKey = `ask_${nanoid(SECRET_LENGTH)}`
+  const { rawKey, stored } = await newKeySecret()
   const minting = await keyDataFor(c, body, {
     name: body.name,
     expiresAt: body.expiresAt ?? null,
-    rawKey,
+    secret: stored,
   })
   if ('refusal' in minting) return minting.refusal
   const { data, grid } = minting
@@ -333,7 +296,7 @@ apiKeys.post('/', zValidator('json', createApiKeySchema), async (c) => {
   await recordAudit(c, {
     event: 'api_key.create',
     facts: { name: body.name, summary: describeKeyGrid(grid) },
-    ...auditPlace(c, addressed),
+    ...keyAuditPlace(c, addressed),
   })
   // The reveal carries the secret once; the scope set is returned as ids (the
   // keys page refetches the named rows), so a freshly minted key renders like
@@ -423,12 +386,12 @@ apiKeys.post(
       return c.json({ error: `Your role can’t give ${above.join(', ')}` }, 403)
     }
     // Never shown, never usable as a key: the grant is reached by id from a token.
-    const rawKey = `ask_${nanoid(SECRET_LENGTH)}`
+    const { stored } = await newKeySecret()
     const minting = await keyDataFor(c, body, {
       // The app's own name: the keys tables mark it as an agent app beside it.
       name: body.clientName ?? body.clientId,
       expiresAt: new Date(Date.now() + AGENT_GRANT_LIFETIME_MS).toISOString(),
-      rawKey,
+      secret: stored,
       oauth: { clientId: body.clientId, sessionId: session.id },
     })
     if ('refusal' in minting) return minting.refusal
@@ -460,7 +423,7 @@ apiKeys.post(
       {
         event: 'agent_app.connect',
         facts: { name: apiKey.name, summary: describeKeyGrid(minting.grid) },
-        ...auditPlace(c, addressedLevel(c)),
+        ...keyAuditPlace(c, addressedLevel(c)),
       },
       // Each in the log of the organization it reached.
       ...replaced.map((old) => ({
@@ -483,7 +446,7 @@ apiKeys.delete('/:id', async (c) => {
   const level = addressedLevel(c)
   const can = levelCan(c, 'manageKeys')
   if (!can.allowed) return c.json({ error: can.reason ?? 'Forbidden' }, 403)
-  const revoked = await c.get('db').revokeApiKey(c.req.param('id'), targetOf(c, level))
+  const revoked = await c.get('db').revokeApiKey(c.req.param('id'), keyHome(c, level))
   if (!revoked) return c.json({ error: 'Not found' }, 404)
   await keyRevoked(c, revoked, level)
   return c.json(keyRecord(revoked, { withSuffix: true }))

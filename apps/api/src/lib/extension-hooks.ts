@@ -49,7 +49,7 @@ export function projectCreated(
   return run('projectCreated', { db, ...event })
 }
 
-/** Tells every extension a key (or a scope of it) was revoked. Never throws. */
+/** Tells every extension a key (or a scope of it) was revoked, or changed. Never throws. */
 export function apiKeyRevoked(
   db: DatabaseAdapter,
   event: { organizationId: string; keyId: string; keyHash: string },

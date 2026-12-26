@@ -28,6 +28,8 @@ interface PermissionGridProps {
   level: KeyLevel
   value: KeyPermissions
   onChange: (next: KeyPermissions) => void
+  /** The most that may be ticked: cells above it can't be, and no preset is offered. */
+  ceiling?: KeyPermissions
   /** The line under the grid, e.g. `describeReach(level, names)`. */
   note?: ReactNode
 }
@@ -37,7 +39,7 @@ interface PermissionGridProps {
  * valid at `level` are checkboxes. The pressed preset follows the ticks;
  * Custom stays pressed once chosen, until a preset is picked again.
  */
-export function PermissionGrid({ level, value, onChange, note }: PermissionGridProps) {
+export function PermissionGrid({ level, value, onChange, ceiling, note }: PermissionGridProps) {
   const headingId = useId()
   const [customChosen, setCustomChosen] = useState(false)
   const matched = matchPreset(level, value)
@@ -67,12 +69,14 @@ export function PermissionGrid({ level, value, onChange, note }: PermissionGridP
         <span id={headingId} className="text-xs font-medium text-foreground">
           Permissions
         </span>
-        <SegmentedFilter
-          label="Preset"
-          options={presetOptions}
-          value={pressed}
-          onChange={handlePreset}
-        />
+        {!ceiling && (
+          <SegmentedFilter
+            label="Preset"
+            options={presetOptions}
+            value={pressed}
+            onChange={handlePreset}
+          />
+        )}
       </div>
       <div className="overflow-x-auto rounded border border-border">
         <PermissionTable
@@ -80,6 +84,7 @@ export function PermissionGrid({ level, value, onChange, note }: PermissionGridP
           level={level}
           value={value}
           onToggle={handleToggle}
+          ceiling={ceiling}
         />
       </div>
       {note && (
@@ -211,7 +216,7 @@ function GridCell({ resource, action, value, onToggle, capped }: GridCellProps) 
       checked={!capped && hasGrant(value, resource.id, action)}
       onChange={handleChange}
       disabled={capped}
-      aria-label={`${resource.label}: ${KEY_ACTION_LABEL[action]}${capped ? ' (not your role)' : ''}`}
+      aria-label={`${resource.label}: ${KEY_ACTION_LABEL[action]}${capped ? ' (you can’t add this)' : ''}`}
       className="size-4 cursor-pointer align-middle accent-primary-ink disabled:cursor-not-allowed disabled:opacity-30"
     />
   )

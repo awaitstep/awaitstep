@@ -120,7 +120,8 @@ export function normalisePermissions(level: KeyLevel, value: KeyPermissions): Ke
   return permissions
 }
 
-function samePermissions(level: KeyLevel, a: KeyPermissions, b: KeyPermissions): boolean {
+/** Whether two grids grant the same at `level`, whatever order they were written in. */
+export function samePermissions(level: KeyLevel, a: KeyPermissions, b: KeyPermissions): boolean {
   return (
     JSON.stringify(normalisePermissions(level, a)) ===
     JSON.stringify(normalisePermissions(level, b))

@@ -11,6 +11,7 @@ const ROW = [
   'keySuffix',
   'lastUsedAt',
   'level',
+  'mine',
   'name',
   'permissions',
   'reaches',

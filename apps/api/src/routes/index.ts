@@ -81,6 +81,7 @@ import { runPage } from './run-page.js'
 import { itemPage } from './item-page.js'
 import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
+import { keyChanges } from './key-changes.js'
 import { envVars } from './env-vars.js'
 import { projects } from './projects.js'
 import { nodeCatalog, nodes } from './nodes.js'
@@ -638,6 +639,8 @@ export function createRouter(
   router.post('/account/export', requireConfirmedEachTime)
   router.post('/api-keys', requireConfirmed)
   router.post('/api-keys/oauth-grant', requireConfirmed)
+  router.patch('/api-keys/:id', requireConfirmed)
+  router.post('/api-keys/:id/regenerate', requireConfirmed)
   router.delete('/api-keys/:id', requireConfirmed)
   router.delete('/api-keys/:id/scope', requireConfirmed)
   router.put('/members/:userId/access', requireConfirmed)
@@ -799,6 +802,8 @@ export function createRouter(
   router.post('/api-keys', apiKeyCreateLimit)
   // Approving an agent app makes a key too.
   router.post('/api-keys/oauth-grant', apiKeyCreateLimit)
+  router.post('/api-keys/:id/regenerate', apiKeyCreateLimit)
+  router.patch('/api-keys/:id', writeLimit)
   router.post('/library/items', writeLimit)
   router.post('/library/items/:id/duplicate', writeLimit)
   router.post('/library/items/:id/move', writeLimit)
@@ -890,6 +895,7 @@ export function createRouter(
   router.route('/', testSessions)
   router.route('/connections', createConnectionRoutes())
   router.route('/api-keys', apiKeys)
+  router.route('/api-keys', keyChanges)
   router.route('/env-vars', envVars)
   router.route('/projects', projects)
   router.route('/org-page', orgPages)

@@ -19,6 +19,8 @@ import { KeyLevelCards } from '../keys/parts/key-level-cards'
 import { OverviewCard } from '../workspaces/parts/overview-card'
 import { useOrgScope } from './use-org-scope'
 import { CreateKeyDialog } from '../keys/create-key-dialog'
+import { KeyChangeDialog } from '../keys/key-change-dialog'
+import type { KeyChange } from '../keys/parts/key-row-actions'
 
 interface OrgKeysPageProps {
   org: string
@@ -38,6 +40,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
   const project = useLandingProject(org, recentProjects(org), { enabled: canSee }).data
   const revoke = useRevokeOrgKey(org)
   const [revoking, setRevoking] = useState<ApiKey | null>(null)
+  const [changing, setChanging] = useState<KeyChange | null>(null)
 
   if (!scope) return null
   const canManage = scope.viewerCan.manageSettings.allowed
@@ -45,6 +48,10 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
   function handleRevoke(key: ApiKey) {
     revoke.reset()
     setRevoking(key)
+  }
+
+  function handleChangeClose() {
+    setChanging(null)
   }
 
   function handleRevokeOpenChange(open: boolean) {
@@ -87,6 +94,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
       <KeySection
         query={keys}
         caption={`Organization keys for ${scope.org.name}`}
+        onChange={setChanging}
         onRevoke={onRevoke}
         empty={`No organization keys in ${scope.org.name} yet.`}
       >
@@ -129,6 +137,9 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
           start="organization"
           onClose={onCloseCreate}
         />
+      )}
+      {changing && (
+        <KeyChangeDialog slugs={{ org }} change={changing} onClose={handleChangeClose} />
       )}
       {revoking && (
         <ConfirmDialog

@@ -1,11 +1,9 @@
 import { useId, useState, type SubmitEvent } from 'react'
-import { KeyRound } from 'lucide-react'
 import { useCreateKey } from '../../data/dashboard/api-keys'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { useProjectOptions, useWorkspaceOptions } from '../../data/dashboard/pickers'
 import { usePlace } from '../../data/dashboard/place'
 import { PlaceRecheck } from '../navigation/scope-recheck'
-import { cn } from '../../lib/utils'
 import { failureText, failureLine } from '../../lib/action-toast'
 import type {
   CreatedKey,
@@ -17,14 +15,10 @@ import type { Allowed } from '../../types/dashboard/scope'
 import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { RadioCardGroup, type RadioCardOption } from '../ui/choice-card'
-import { ConfirmDialog } from '../ui/confirm-dialog'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
-import { ModalDialog } from '../ui/modal-dialog'
 import { SearchableMultiSelect } from '../ui/searchable-select'
-import { SecretReveal } from '../ui/secret-reveal'
-import { Tile } from '../ui/tile'
-import { GrantSummary } from './parts/grant-summary'
+import { KeySecretDialog } from './key-secret-dialog'
 import { ExpiryField } from './parts/expiry-field'
 import { describeGrantCount, presetPermissions } from './parts/key-permissions'
 import { PermissionGrid } from './parts/permission-grid'
@@ -85,8 +79,8 @@ export function CreateKeyDialog({
     startingPermissions(levelOf(start === 'organization' ? 'org' : start)),
   )
   const [created, setCreated] = useState<CreatedKey | null>(null)
-  const [copied, setCopied] = useState<string | null>(null)
-  const [confirmClose, setConfirmClose] = useState(false)
+  // Set in the submit itself: the mutation says it is pending a moment later, and a close in between loses the key.
+  const [sending, setSending] = useState(false)
 
   // Loaded lazily, only for the pickers each level offers.
   const projectList = useProjectOptions(org.slug, { enabled: start === 'organization' })
@@ -152,19 +146,6 @@ export function CreateKeyDialog({
           ]
         : []
 
-  function handleOpenChange(open: boolean) {
-    if (!open) handleClose()
-  }
-
-  function handleClose() {
-    if (created && copied !== created.secret) setConfirmClose(true)
-    else onClose()
-  }
-
-  function handleConfirmCloseChange(open: boolean) {
-    if (!open) setConfirmClose(false)
-  }
-
   function handleName(value: string) {
     setName(value)
     create.reset()
@@ -186,8 +167,13 @@ export function CreateKeyDialog({
     create.reset()
   }
 
+  function handleSettled() {
+    setSending(false)
+  }
+
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault()
+    setSending(true)
     const base = { name, expires, permissions }
     const input =
       mode === 'org'
@@ -204,7 +190,7 @@ export function CreateKeyDialog({
                   project: project?.slug,
                   workspace: startWorkspace,
                 }
-    create.mutate(input, { onSuccess: setCreated })
+    create.mutate(input, { onSuccess: setCreated, onSettled: handleSettled })
   }
 
   function renderPicker(value: Mode) {
@@ -244,7 +230,6 @@ export function CreateKeyDialog({
     create.error && field !== 'name'
       ? failureLine(create.error, 'Couldn’t create the key.')
       : undefined
-  const isCopied = created !== null && copied === created.secret
 
   const modeCan =
     mode === 'org'
@@ -260,111 +245,75 @@ export function CreateKeyDialog({
       : mode === 'workspaces'
         ? workspaceIds.length > 0
         : true
-  const canCreate = !create.isPending && (modeCan?.allowed ?? false) && setChosen
-
-  const footerStart = created ? (
-    <span className={cn('text-2xs', isCopied ? 'text-status-success' : 'text-status-warning')}>
-      {isCopied
-        ? 'Key copied. You can close this.'
-        : 'Copy the key before closing. It won’t be shown again.'}
-    </span>
-  ) : (
-    <span className="text-2xs text-muted-foreground">{describeGrantCount(level, permissions)}</span>
-  )
-
-  const actions = created ? (
-    <Button type="button" onClick={handleClose}>
-      Done
-    </Button>
-  ) : (
-    <>
-      <Button type="button" variant="outline" onClick={onClose}>
-        Cancel
-      </Button>
-      <Button type="submit" form={formId} disabled={!canCreate}>
-        Create key
-      </Button>
-    </>
-  )
+  const canCreate = !sending && (modeCan?.allowed ?? false) && setChosen
 
   return (
     <>
       <PlaceRecheck />
-      <ModalDialog
-        open
-        onOpenChange={handleOpenChange}
-        size={created ? 'md' : 'xl'}
-        leading={
-          <Tile tone="warn" size="lg">
-            <KeyRound />
-          </Tile>
-        }
+      <KeySecretDialog
         title="Create an API key"
         description="Give it only what it needs. You’ll see the key once."
-        footerStart={footerStart}
-        actions={actions}
-      >
-        {created ? (
-          <div className="flex flex-col gap-4">
+        size="xl"
+        footerStart={
+          <span className="text-2xs text-muted-foreground">
+            {describeGrantCount(level, permissions)}
+          </span>
+        }
+        actions={
+          <>
+            <Button type="button" variant="outline" disabled={sending} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={!canCreate}>
+              Create key
+            </Button>
+          </>
+        }
+        busy={sending}
+        created={created}
+        secretLabel="Your API key"
+        secretIntro={
+          created && (
             <p className="text-sm text-foreground/90">
               <strong className="font-semibold">{created.key.name}</strong> is ready.
             </p>
-            <SecretReveal
-              label="Your API key"
-              value={created.secret}
-              warning="Copy it now and store it somewhere safe, this is shown only once."
-              onCopied={setCopied}
-            >
-              <GrantSummary level={created.key.level} value={created.key.permissions} />
-            </SecretReveal>
-          </div>
-        ) : (
-          <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-5">
-            {otherError && <Banner tone="warn">{otherError}</Banner>}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_200px]">
-              <FormField label="Name" error={nameError}>
-                <Input
-                  value={name}
-                  onChange={(e) => handleName(e.target.value)}
-                  placeholder="CI deploys"
-                  autoFocus
-                />
-              </FormField>
-              <FormField label="Expires">
-                <ExpiryField value={expires} onChange={handleExpires} />
-              </FormField>
-            </div>
-            {modeOptions.length > 0 && (
-              <RadioCardGroup
-                legend="Where it works"
-                layout="grid"
-                value={mode}
-                onChange={handleMode}
-                options={modeOptions}
-                renderExtra={renderPicker}
+          )
+        }
+        onClose={onClose}
+      >
+        <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-5">
+          {otherError && <Banner tone="warn">{otherError}</Banner>}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_200px]">
+            <FormField label="Name" error={nameError}>
+              <Input
+                value={name}
+                onChange={(e) => handleName(e.target.value)}
+                placeholder="CI deploys"
+                autoFocus
               />
-            )}
-            <PermissionGrid
-              key={level}
-              level={level}
-              value={permissions}
-              onChange={handlePermissions}
+            </FormField>
+            <FormField label="Expires">
+              <ExpiryField value={expires} onChange={handleExpires} />
+            </FormField>
+          </div>
+          {modeOptions.length > 0 && (
+            <RadioCardGroup
+              legend="Where it works"
+              layout="grid"
+              value={mode}
+              onChange={handleMode}
+              options={modeOptions}
+              renderExtra={renderPicker}
             />
-          </form>
-        )}
-      </ModalDialog>
-      {confirmClose && (
-        <ConfirmDialog
-          open
-          onOpenChange={handleConfirmCloseChange}
-          title="Close without copying?"
-          description="You won’t see this key again. If you lose it, revoke it and create a new one."
-          confirmLabel="Close anyway"
-          cancelLabel="Go back"
-          variant="warning"
-          onConfirm={onClose}
-        />
-      )}
+          )}
+          <PermissionGrid
+            key={level}
+            level={level}
+            value={permissions}
+            onChange={handlePermissions}
+          />
+        </form>
+      </KeySecretDialog>
     </>
   )
 }

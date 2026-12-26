@@ -33,7 +33,7 @@ Creating a key needs the right to manage keys where it is made. Organization key
 5. Set the permissions. Click **Create key**.
 6. Copy the key, then click **Done**.
 
-Creating a key from the dashboard is limited to 5 a minute per person.
+Creating and regenerating keys from the dashboard is limited to 5 a minute per person.
 
 ### Permissions
 
@@ -82,11 +82,11 @@ AwaitStep warns the key's creator in the [Inbox](../monitoring/alerts.md) 7 days
 
 AwaitStep shows the full key once, when you create it. It starts with `ask_`. Copy it and store it somewhere safe. Closing the dialog before you copy asks you to confirm.
 
-Afterwards the keys list shows only the start of the key, and the last four characters to the people who manage keys there. A lost key cannot be recovered. Revoke it and make a new one.
+Afterwards the keys list shows only the start of the key, and the last four characters to the people who manage keys there. A lost key cannot be recovered. [Regenerate it](#regenerate-a-key) to get a new one with the same access.
 
 ### The second step
 
-If your account has an [authenticator app or a passkey](../concepts/teams.md#passkeys-and-authenticator-apps), creating and revoking a key asks you to **Confirm it's you** first. You are not asked again for 10 minutes after you confirm. Someone with neither, signed in normally, is not asked.
+If your account has an [authenticator app or a passkey](../concepts/teams.md#passkeys-and-authenticator-apps), creating, editing, regenerating and revoking a key asks you to **Confirm it's you** first. You are not asked again for 10 minutes after you confirm. Someone with neither, signed in normally, is not asked.
 
 ## Use a key
 
@@ -113,9 +113,29 @@ A project key made for one project, or a workspace key made for one workspace, n
 
 The run endpoint names the workflow by its id, so it needs none of these. See [Addressing](./rest#addressing) for every form.
 
+## Edit a key
+
+Click **Edit** on a key's row to change when it expires and what it may do. The key itself stays the same, so the apps that use it keep working. You can't change the places it works in. Make a new key for that.
+
+Only the person a key belongs to can add permissions to it. Anyone else who manages keys there can take permissions away and change the expiry, or [regenerate the key](#regenerate-a-key) to make it theirs. If you take away a permission, calls that need it are refused.
+
+An expired key can't be edited. Regenerate it instead.
+
+## Regenerate a key
+
+Regenerating gives you a new key with the same name, places and permissions. Use it when a key is lost, leaked or expired.
+
+1. Open the menu on the key's row and click **Regenerate key**. An expired key has **Regenerate** on the row itself.
+2. Change **Expires** if you want to. A working key keeps its date. An expired key gets 30 days.
+3. Click **Regenerate key**, copy the new key and update the apps that use it.
+
+The old key stops working right away, and so do any keys it made (older versions of AwaitStep allowed that). The new key is yours, even if someone else made the old one. It works only while you have access to its places.
+
+You can edit or regenerate a key only where it was made, not in the other places it reaches.
+
 ## Revoke a key
 
-Revoke a key from the list it appears in: click **Revoke** on its row and confirm with **Revoke key**. It stops working at once, and this cannot be undone. The dialog shows when the key was last used.
+Revoke a key where it was made: open the menu on its row, click **Revoke key** and confirm. It stops working right away, and this cannot be undone. The dialog shows when the key was last used.
 
 A key that reaches several projects or workspaces can be revoked in two ways:
 
@@ -128,7 +148,7 @@ Revoking asks for the [second step](#the-second-step) too.
 
 A key can call the endpoints listed in the [REST API](./rest). Everything else belongs to the dashboard and answers `403` `This endpoint is not available to API keys`. That includes:
 
-- creating, listing and revoking keys, so a key cannot mint another key
+- creating, listing, editing, regenerating and revoking keys, so a key cannot make another key
 - instance settings
 - sign-in, the account, the Inbox, members and invites
 - the data behind each dashboard page

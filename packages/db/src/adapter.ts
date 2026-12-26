@@ -147,6 +147,9 @@ import type {
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,
+  HeldApiKey,
+  KeyEdit,
+  KeyReplacement,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
@@ -1639,6 +1642,19 @@ export interface DatabaseAdapter
   updateApiKeyLastUsed(id: string, lastUsedAt: string, unlessSince: string): Promise<void>
   /** The whole-key kill-switch, from the key's home; null when no such live key there. */
   revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null>
+  /**
+   * A live key of its own secret, read at its home before it is changed; null
+   * when none lives there. `opens` is about `actsFor`, or its creator.
+   */
+  getHeldApiKey(id: string, target: ApiKeyTarget, actsFor?: string): Promise<HeldApiKey | null>
+  /** Changes a key's grid and expiry; false when it changed since `held` was read. */
+  editApiKey(held: HeldApiKey, target: ApiKeyTarget, edit: KeyEdit): Promise<boolean>
+  /** Gives a key a new secret and holder, ending the old one; false when it changed since `held` was read. */
+  replaceApiKeySecret(
+    held: HeldApiKey,
+    target: ApiKeyTarget,
+    next: KeyReplacement,
+  ): Promise<boolean>
   /** Per-consumer revoke: one place drops its own slice; the last to go stamps the key dead. Null when no live slice. */
   revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null>
 

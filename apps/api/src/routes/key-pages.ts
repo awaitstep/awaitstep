@@ -25,6 +25,7 @@ async function keyTable(
   const { data, nextCursor, counts } = await c.get('db').listKeyRows(of, {
     ...page,
     now: new Date().toISOString(),
+    viewerId: c.get('userId'),
     everyPlace: orgRole !== null && orgCapabilities(orgRole).manageSettings.allowed,
     // Not read at all for anyone else.
     withSuffix: levelCan(c, 'manageKeys').allowed,
