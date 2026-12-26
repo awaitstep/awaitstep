@@ -467,6 +467,8 @@ if [ "${IS_DOMAIN}" = "true" ] && [ "${MANAGE_SSL}" = "false" ]; then
   echo "    Cloudflare's Full (strict) mode, or a Cloudflare Tunnel."
   echo "  - Allow port 80 only from Cloudflare's IP ranges, so nobody can reach this"
   echo "    server around Cloudflare."
+  echo "  - Use a Cloudflare Tunnel if you can. Every Cloudflare account shares those"
+  echo "    ranges, so another account could still send a made-up visitor address."
   echo "  See https://docs.awaitstep.dev/installation/visitor-addresses#behind-cloudflare"
 fi
 if [ "${MANAGE_SSL}" = "true" ]; then

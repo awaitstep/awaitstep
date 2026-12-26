@@ -159,7 +159,8 @@ With a proxy that cannot resolve the client itself, such as Coolify's Traefik, u
 ::: danger Keep the hop from Cloudflare to your server safe
 
 - Set Cloudflare's SSL mode to **Full (strict)**, with Caddy managing the certificate, or use a [Cloudflare Tunnel](#cloudflare-tunnel). Never use **Flexible**: the hop from Cloudflare to your server is then plain HTTP. The install script's no-SSL mode is Flexible, so use it only for a test.
-- Allow ports 80 and 443 only from Cloudflare's ranges in your firewall, or use [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain and Caddy set to require it. Otherwise anyone can reach the server directly, around Cloudflare.
+- Without a tunnel, allow ports 80 and 443 only from Cloudflare's ranges in your firewall. Otherwise anyone can reach the server directly, around Cloudflare.
+- Also make sure that requests come through your own domain. Every Cloudflare account shares those ranges, so someone else's account could still send a made-up visitor address. Use a [Cloudflare Tunnel](#cloudflare-tunnel), or [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain and Caddy set to require it. Cloudflare's shared certificate is not enough, because every account presents it.
 
 :::
 
