@@ -212,6 +212,12 @@ export interface AuthOptions {
    */
   deleteUserProblem?: (userId: string) => Promise<string | null>
   /**
+   * Gives up what must never be left without someone (an organization's ownership), once nothing else
+   * stops the deletion: null when done, or why it can't be, with nothing changed. Its check is in its
+   * write, where `deleteUserProblem` can be out of date by the time the account goes.
+   */
+  giveUpOwnership?: (userId: string) => Promise<string | null>
+  /**
    * The person's own account changed — a provider connected or disconnected,
    * the account about to be deleted — for the audit log (B10). Deletion is
    * reported before it happens, while their memberships still say where.
@@ -763,7 +769,7 @@ export function createAuth(options: AuthOptions) {
             options.deleteUserProblem?.(user.id),
             options.accessPolicy?.deleteUserProblem(user.id),
           ])
-          const problem = own ?? policy
+          const problem = own ?? policy ?? (await options.giveUpOwnership?.(user.id))
           if (problem) throw new APIError('CONFLICT', { message: problem })
           await options.onAccountEvent?.({
             event: 'account.delete',

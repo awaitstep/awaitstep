@@ -806,6 +806,11 @@ export interface DatabaseAdapter
   hasSecondStep(userId: string): Promise<boolean>
   /** The organizations the person is the only owner of, by name — what blocks deleting the account. */
   soleOwnedOrgNames(userId: string): Promise<string[]>
+  /**
+   * Makes the person an admin wherever they are an owner, right before their account is deleted. Changes
+   * nothing when they are some organization's only owner, and answers those by name.
+   */
+  stepDownAsOwner(userId: string): Promise<string[]>
   /** Unexpired sessions, the current one first. */
   listAccountSessions(
     userId: string,

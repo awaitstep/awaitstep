@@ -2025,3 +2025,36 @@ describe.each([
     ).toBeNull()
   })
 })
+
+// The embedded Postgres has one connection, so two units can't overlap here. What makes the second one wait
+// on a real server is that each unit locks the organization's row before it counts the owners.
+describe('taking an owner away on Postgres', () => {
+  it.each<[string, (h: Harness) => Promise<unknown>]>([
+    [
+      'removing a member or leaving',
+      (h) => h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true }),
+    ],
+    ['changing a role', (h) => h.adapter.setOrgRole('org-acme', 'u-ama', 'admin')],
+    [
+      'saving access',
+      (h) =>
+        h.adapter.saveAccess(
+          'org-acme',
+          'u-ama',
+          { orgRole: 'admin', projects: [], workspaces: [] },
+          'u-ama',
+          { callerIsOwner: true },
+        ),
+    ],
+    ['stepping down before an account is deleted', (h) => h.adapter.stepDownAsOwner('u-ama')],
+  ])('locks the organization before the check: %s', async (_name, go) => {
+    const h = await pgHarness()
+    await seed(h)
+    h.queries.length = 0
+    await go(h)
+    const lock = h.queries.findIndex((q) => /from "organization".*for no key update/s.test(q))
+    const change = h.queries.findIndex((q) => /^(update|delete from) "member"/.test(q))
+    expect(lock).toBeGreaterThanOrEqual(0)
+    expect(change).toBeGreaterThan(lock)
+  })
+})

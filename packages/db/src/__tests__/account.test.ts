@@ -279,6 +279,24 @@ describe.each([
     })
   })
 
+  describe('stepDownAsOwner', () => {
+    it('changes nothing for the only owner of an organization, and names it', async () => {
+      await h.adapter.setOrgRole('org-globex', 'u-ama', 'owner')
+      expect(await h.adapter.stepDownAsOwner('u-ama')).toEqual(['Acme'])
+      expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('owner')
+      // Globex has another owner, but it is all or none.
+      expect(await h.adapter.getOrgRole('org-globex', 'u-ama')).toBe('owner')
+    })
+
+    it('leaves the last of two owners in place when both go', async () => {
+      await h.adapter.setOrgRole('org-acme', 'u-ben', 'owner')
+      expect(await h.adapter.stepDownAsOwner('u-ama')).toEqual([])
+      expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('admin')
+      expect(await h.adapter.stepDownAsOwner('u-ben')).toEqual(['Acme'])
+      expect(await h.adapter.getOrgRole('org-acme', 'u-ben')).toBe('owner')
+    })
+  })
+
   describe('sessions', () => {
     it('lists only the person’s unexpired sessions, the current one first', async () => {
       const rows = await h.adapter.listAccountSessions('u-ama', 's-here', NOW)

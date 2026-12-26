@@ -1770,6 +1770,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this.account.soleOwnedOrgNames(userId)
   }
 
+  stepDownAsOwner(userId: string): Promise<string[]> {
+    return this.account.stepDownAsOwner(userId)
+  }
+
   listAccountSessions(
     userId: string,
     currentSessionId: string,

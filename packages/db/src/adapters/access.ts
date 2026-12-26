@@ -32,6 +32,7 @@ import type {
 } from '../types.js'
 import { writeChanging } from './projects.js'
 import { atomically, atomicallyReturning } from './atomic.js'
+import { lockOrganizations } from './owner-lock.js'
 import { boundFields } from './insert-where.js'
 import { keyHomePlace, updatedKey } from './key-home.js'
 import {
@@ -96,6 +97,13 @@ export class AccessAdapter {
   private anotherOwner(organizationId: string, userId: string): SQL {
     const other = aliasedTable(this.t.member, 'other_owner')
     return sql`exists (select 1 from ${aliasedFrom(other)} where ${other.organizationId} = ${organizationId} and ${other.role} = 'owner' and ${other.userId} <> ${userId})`
+  }
+
+  /** Before a unit that may take an owner away: see `lockOrganizations`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private lock(tx: any, organizationId: string) {
+    const o = this.t.organization
+    return lockOrganizations(this.dialect, tx, o, eq(o.id, organizationId))
   }
 
   /** The projects of the organization, as `member`'s subquery would see them. */
@@ -285,20 +293,23 @@ export class AccessAdapter {
    */
   async setOrgRole(organizationId: string, userId: string, role: string): Promise<boolean> {
     const m = this.t.member
-    const rows = await this.db
-      .update(m)
-      .set({ role })
-      .where(
-        and(
-          eq(m.organizationId, organizationId),
-          eq(m.userId, userId),
-          role === 'owner'
-            ? undefined
-            : sql`(${m.role} <> 'owner' or ${this.anotherOwner(organizationId, userId)})`,
-        ),
-      )
-      .returning({ id: m.id })
-    return rows.length > 0
+    const [, changed] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      this.lock(tx, organizationId),
+      tx
+        .update(m)
+        .set({ role })
+        .where(
+          and(
+            eq(m.organizationId, organizationId),
+            eq(m.userId, userId),
+            role === 'owner'
+              ? undefined
+              : sql`(${m.role} <> 'owner' or ${this.anotherOwner(organizationId, userId)})`,
+          ),
+        )
+        .returning({ id: m.id }),
+    ])
+    return (changed?.length ?? 0) > 0
   }
 
   /**
@@ -339,6 +350,7 @@ export class AccessAdapter {
       roles.projectGrantOf(userId, w.projectId),
     )
     await atomically(this.db, (tx) => [
+      this.lock(tx, organizationId),
       tx
         .update(m)
         .set({ role: grant.orgRole })
@@ -466,7 +478,8 @@ export class AccessAdapter {
     const organizationName = sql<
       string | null
     >`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = ${organizationId})`
-    const [removed, , , , ended] = await atomicallyReturning<unknown>(this.db, (tx) => [
+    const [, removed, , , , ended] = await atomicallyReturning<unknown>(this.db, (tx) => [
+      this.lock(tx, organizationId),
       tx
         .delete(m)
         .where(
