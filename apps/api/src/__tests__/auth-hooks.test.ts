@@ -36,6 +36,7 @@ function authOn(
     onOrganizationUpdated: (data) => recordOrganizationUpdate(h.adapter, AUDIT_ON, data),
     deleteUserProblem: async (userId) =>
       deleteBlockedReason(await h.adapter.soleOwnedOrgNames(userId)),
+    giveUpOwnership: async (userId) => deleteBlockedReason(await h.adapter.stepDownAsOwner(userId)),
     onAccountEvent: (event) => recordAccountEvent(h.adapter, AUDIT_ON, event),
     ...(onMagicLink && { sendMagicLink: async ({ token }) => onMagicLink(token) }),
     ...extra,
@@ -330,6 +331,18 @@ describe('your account (B10)', () => {
     it('refuses the only owner of an organization, even on better-auth’s own path', async () => {
       const h = await seeded()
       const { auth, cookie } = await signIn(h, 'ama@acme.test')
+      const res = await auth.handler(post('/delete-user', {}, cookie))
+      expect(res.status).toBe(409)
+      expect((await res.json()).message).toBe("You're the only owner of Acme")
+      expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('owner')
+      expect(events(h)).toEqual([])
+    })
+
+    it('keeps the account when the other owner went after the first check', async () => {
+      const h = await seeded()
+      const { cookie } = await signIn(h, 'ama@acme.test')
+      // Both checks ran while there were two owners: only the write can tell now.
+      const auth = authOn(h, undefined, { deleteUserProblem: async () => null })
       const res = await auth.handler(post('/delete-user', {}, cookie))
       expect(res.status).toBe(409)
       expect((await res.json()).message).toBe("You're the only owner of Acme")

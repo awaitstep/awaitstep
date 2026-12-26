@@ -306,6 +306,7 @@ export async function buildWorkerDeps(
     onOrganizationCreated: (data) => organizationCreated(db, data),
     onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
+    giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
     onAccountEvent: (event) => recordAccountEvent(db, policy, event),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl: dashboardUrl(env, baseURL),

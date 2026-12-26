@@ -30,7 +30,8 @@ import {
   readJsonArray,
   type Dialect,
 } from './json-array.js'
-import { atomically } from './atomic.js'
+import { atomically, atomicallyReturning } from './atomic.js'
+import { lockOrganizations } from './owner-lock.js'
 import type { RoleFields, AccessTables } from './role-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -162,9 +163,15 @@ export class AccountAdapter {
 
   /** The organizations `userId` is the only owner of, by name: what blocks deleting the account. */
   async soleOwnedOrgNames(userId: string): Promise<string[]> {
+    const rows: { name: string }[] = await this.soleOwned(this.db, userId)
+    return rows.map((r) => r.name)
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private soleOwned(db: any, userId: string) {
     const m = aliasedTable(this.t.member, 'acc_m')
     const o = aliasedTable(this.t.organization, 'acc_o')
-    const rows: { name: string }[] = await this.db
+    return db
       .select({ name: o.name })
       .from(m)
       .innerJoin(o, eq(o.id, m.organizationId))
@@ -172,7 +179,40 @@ export class AccountAdapter {
         and(eq(m.userId, userId), eq(m.role, 'owner'), sql`not ${this.anotherOwner(userId, o.id)}`),
       )
       .orderBy(asc(o.name), asc(o.id))
-    return rows.map((r) => r.name)
+  }
+
+  /**
+   * Gives up the person's ownership everywhere, as the last thing before their account is deleted: they
+   * stay an admin until the delete takes the row. All of it or none: when they are the only owner of an
+   * organization nothing changes, and its name is in the answer. The check is in the write, so of two
+   * owners deleting their accounts at once one is refused.
+   */
+  async stepDownAsOwner(userId: string): Promise<string[]> {
+    const m = this.t.member
+    const o = this.t.organization
+    const mine = aliasedTable(m, 'acc_mine')
+    const alone = aliasedTable(m, 'acc_alone')
+    const [, , left] = await atomicallyReturning<{ name: string }>(this.db, (tx) => [
+      lockOrganizations(
+        this.dialect,
+        tx,
+        o,
+        sql`${o.id} in (select ${mine.organizationId} from ${aliasedFrom(mine)} where ${mine.userId} = ${userId})`,
+      ),
+      tx
+        .update(m)
+        .set({ role: 'admin' })
+        .where(
+          and(
+            eq(m.userId, userId),
+            eq(m.role, 'owner'),
+            sql`not exists (select 1 from ${aliasedFrom(alone)} where ${alone.userId} = ${userId} and ${alone.role} = 'owner' and not ${this.anotherOwner(userId, alone.organizationId)})`,
+          ),
+        )
+        .returning({ id: m.id }),
+      this.soleOwned(tx, userId),
+    ])
+    return (left ?? []).map((r) => r.name)
   }
 
   /** The person's unexpired sessions, the current one first, then the most recently active. */

@@ -1381,6 +1381,9 @@ const mockDb: DatabaseAdapter = {
   async soleOwnedOrgNames() {
     return []
   },
+  async stepDownAsOwner() {
+    return []
+  },
   async hasSecondStep() {
     return false
   },
