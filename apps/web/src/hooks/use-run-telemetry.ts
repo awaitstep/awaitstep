@@ -30,8 +30,8 @@ export interface RunTelemetry {
 }
 
 /**
- * A run's graph and steps as its page holds them, worked into what the Path
- * and Steps cards draw. Reads nothing itself: the page's one read and its
+ * A run's graph and steps as its page holds them, worked into what the Canvas
+ * and Steps sections draw. Reads nothing itself: the page's one read and its
  * stream keep them current.
  */
 export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelemetry {

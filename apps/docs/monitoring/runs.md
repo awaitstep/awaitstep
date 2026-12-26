@@ -59,37 +59,41 @@ A band under the head shows:
 
 When AwaitStep holds the run's payload, **See the payload** opens it. A run started with no payload says so.
 
-### Path
-
-The **Path** card draws the workflow's graph as this run took it, colored by each step's result. Only what the run reported is colored. Steps it did not reach stay plain. If the version the run used was deleted, the card says there is no graph to show.
+Under the facts are three sections: **Steps**, **Canvas** and **Run output**. Steps is open when the page opens. Click a section's heading to open or close it.
 
 ### Steps
 
-The **Steps** card lists one row per step on a shared time axis. The heading counts the steps as Cloudflare bills them: for example "5 billable steps", then "2 inline" and "1 rollback" when there are any. Retries are not counted, so a step tried three times is one step. Steps still arriving add "so far".
+**Steps** lists one row per step on a shared time axis. The heading counts the steps as Cloudflare bills them: for example "5 billable steps", then "2 inline" and "1 rollback" when there are any. Retries are not counted, so a step tried three times is one step. Steps still arriving add "so far".
 
-Loop iterations are grouped into one row. Open it to see each iteration.
+Loop iterations are grouped into one row. Open it to see each one, from "Iteration 1".
 
-A run with more than 10 steps adds an **All** and **Failed** filter and a jump link: **Jump to failure** for an errored run, or **Jump to current** otherwise.
+A run with more than 10 steps adds an **All** and **Failed** filter. A failed run opens with **Failed** picked. While a long run is going, **Jump to current** goes to the step it is on.
 
 While a run is going, its steps appear as it reports them. The page follows the run until it ends. An empty list reads "No steps yet" for a run that is still going, and "No steps were recorded" for one that ended.
 
 ### Step details
 
-Click a step to see:
+Click a step to open it. One step is open at a time. A failed run opens on the step that failed. An opened step shows:
 
-- its state: **Succeeded**, **Failed**, **Waiting**, **Running**, **Paused**, **Timed out** or **Interrupted**, with its duration
-- an **Inline** badge for an inline step, and the number of tries for a step that was tried more than once
-- the **Error**, for a failed or timed-out step
-- the **Output**, as JSON. An output longer than 64 KB is cut, and a note says so.
-- each **Attempt** with when it ended, for example "Attempt 2 · failed"
+- the **Output**, as JSON. An output longer than 64 KB is cut, and a note says so. The output of an inline or block step is not recorded, and the page says so.
+- the **Error** in place of the output, for a failed or timed-out step
+- when it started and finished or, if it was tried more than once, each attempt with its time and any error: for example "Attempt 2 failed"
+
+The line under a step's name says what kind of step it is, such as **Inline**, **Block** or **Loop**, and which iteration. It also names the state of a step that did not simply succeed or fail: **Waiting**, **Running**, **Paused**, **Timed out** or **Interrupted**. A step that ran more than once outside a loop reads "Ran 3 times".
 
 A step that was running when its run ended shows **Interrupted**. A step that waits for an event and times out shows **Timed out**, and the run takes its `onTimeout` path.
 
 Rollback steps, when a run has them, are listed as steps of their own. The count shows them apart, as "1 rollback", and does not bill them.
 
-### Result
+### Canvas
 
-When a run completes and returned something, a **Run output** card shows it. When a run ended and no step explains why, a **Why it stopped** card shows the error, with **Raw** and **Copy**.
+**Canvas** draws the workflow's graph as this run took it, colored by each step's result. Steps the run did not reach stay plain. Click a step to open it in the list above. If the version the run used was deleted, the section says there is no graph to show.
+
+### Run output
+
+**Run output** shows what the run returned, or says why there is nothing to show.
+
+When a run ended and no step explains why, a **Why it stopped** card above the steps shows the error, with **Raw** and **Copy**.
 
 ## Control a run
 

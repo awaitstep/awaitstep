@@ -25,10 +25,10 @@ interface CallViewProps {
  */
 export function CallView({ slugs, workflowId, run }: CallViewProps) {
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-3 sm:gap-[18px]">
       <RunHead slugs={slugs} workflowId={workflowId} run={run} call />
       <RunBand workflowId={workflowId} run={run} whereabouts={callWhereabouts(run)} call />
-      <div className="flex flex-wrap items-stretch gap-[18px] [&>*]:min-w-0 [&>*]:flex-[1_1_320px]">
+      <div className="flex flex-wrap items-stretch gap-3 sm:gap-[18px] [&>*]:min-w-0 [&>*]:flex-[1_1_320px]">
         <CallRequest workflowId={workflowId} run={run} />
         <CallResponse run={run} />
       </div>

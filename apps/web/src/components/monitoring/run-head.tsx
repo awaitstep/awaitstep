@@ -55,9 +55,9 @@ export function RunHead({ slugs, workflowId, run, call = false }: RunHeadProps) 
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="truncate text-2xl font-semibold tracking-tight">
+    <div className="flex flex-col gap-0.5 sm:gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:gap-3">
+        <h2 className="truncate text-lg font-semibold tracking-tight sm:text-2xl">
           {call ? 'Call' : 'Run'} <span className="font-mono">{shortRunId(run.instanceId)}</span>
         </h2>
         <RunStatusBadge status={run.status} />
