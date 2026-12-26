@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
-import { flatSteps, focusStep, runWhereabouts, type StepItem } from '../../lib/run-step-list'
+import { flatSteps, runWhereabouts } from '../../lib/run-step-list'
 import type { HeldRunPage } from '../../lib/run-page-cache'
 import { isTerminalRunStatus } from '../../lib/run-steps'
 import { useRunSteps } from '../../hooks/use-run-steps'
@@ -10,7 +10,6 @@ import { useRunRecord } from '../../hooks/use-run-record'
 import { useRunTelemetry } from '../../hooks/use-run-telemetry'
 import { RunBand } from './run-band'
 import { RunHead } from './run-head'
-import { RunCanvasSection } from './run-canvas-section'
 import { RunErrorBlock } from './run-error-block'
 import { RunOutputSection } from './run-output-section'
 import { RunStepsSection } from './run-steps-section'
@@ -81,9 +80,7 @@ function RunView({
   const { run } = page
   const telemetry = useRunTelemetry(workflowId, page)
   const steps = useRunSteps(telemetry.entries, run.status)
-  const [open, setOpen] = useState({ steps: true, canvas: false, output: false })
-  // A node with no step of its own to open (a branch, one never reached) is only selected.
-  const [pickedNode, setPickedNode] = useState<string | undefined>(undefined)
+  const [open, setOpen] = useState({ steps: true, output: false })
 
   const items = flatSteps(telemetry.entries)
   const whereabouts = runWhereabouts(items, run.status)
@@ -94,33 +91,8 @@ function RunView({
     setOpen((was) => ({ ...was, steps: !was.steps }))
   }
 
-  function handleToggleCanvas() {
-    setOpen((was) => ({ ...was, canvas: !was.canvas }))
-  }
-
   function handleToggleOutput() {
     setOpen((was) => ({ ...was, output: !was.output }))
-  }
-
-  function handleToggleStep(item: StepItem) {
-    setPickedNode(undefined)
-    steps.toggleStep(item)
-  }
-
-  function handleShowCurrent() {
-    setPickedNode(undefined)
-    steps.showCurrent()
-  }
-
-  function handlePickNode(nodeId: string) {
-    setPickedNode(nodeId)
-    const step = focusStep(
-      items.filter((i) => i.row.nodeId === nodeId),
-      run.status,
-    )
-    if (!step) return
-    setOpen((was) => ({ ...was, steps: true }))
-    steps.show(step)
   }
 
   return (
@@ -138,22 +110,17 @@ function RunView({
         workflowId={workflowId}
         runId={run.id}
         runStatus={run.status}
-        steps={{ ...steps, toggleStep: handleToggleStep, showCurrent: handleShowCurrent }}
+        steps={steps}
         spanMs={telemetry.spanMs}
         loaded={telemetry.stepsLoaded}
         readFailed={readFailed}
+        graph={{
+          ir: telemetry.ir,
+          nodes: page.graph?.nodes,
+          nodeStatuses: telemetry.nodeStatuses,
+        }}
         open={open.steps}
         onToggle={handleToggleSteps}
-      />
-      <RunCanvasSection
-        workflowId={workflowId}
-        ir={telemetry.ir}
-        nodes={page.graph?.nodes}
-        nodeStatuses={telemetry.nodeStatuses}
-        selectedId={pickedNode ?? steps.openStep?.row.nodeId ?? undefined}
-        onPickNode={handlePickNode}
-        open={open.canvas}
-        onToggle={handleToggleCanvas}
       />
       <RunOutputSection run={run} open={open.output} onToggle={handleToggleOutput} />
     </div>

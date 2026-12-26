@@ -37,7 +37,7 @@ export function RunSection({ title, meta, actions, open, onToggle, children }: R
           </button>
         </h3>
         {open && actions && (
-          <div className="flex max-w-full items-center gap-1 px-1.5 py-1 sm:gap-3 sm:px-3 sm:py-1.5">
+          <div className="flex max-w-full flex-wrap items-center gap-1 px-1.5 py-1 sm:gap-3 sm:px-3 sm:py-1.5">
             {actions}
           </div>
         )}
