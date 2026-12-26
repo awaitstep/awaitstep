@@ -754,6 +754,39 @@ describe('POST /api/run/:workflowId', () => {
       expect(recordedRuns('wf-1')).toEqual([])
     })
 
+    it('refuses inputs that defaults take past 100 KB, starting and recording nothing', async () => {
+      // Three bytes a character: the limit counts bytes, not characters.
+      const note = { name: 'note', type: 'string', required: false, default: '€'.repeat(30_000) }
+      await liveWith({ inputs: [...inputs, note], http: { method: 'POST' } })
+      const send = (body: Record<string, unknown>) =>
+        run(app, 'wf-1', { key: PROJECT_KEY, body: JSON.stringify(body) })
+      const email = 'a@b.co'
+      expect((await send({ email })).status).toBe(201)
+
+      const list = { name: 'list', type: 'array', required: false }
+      await liveWith({ inputs: [...inputs, note, list], http: { method: 'POST' } })
+      const res = await send({ email, list: ['x'.repeat(20_000)] })
+      expect(res.status).toBe(422)
+      expect(await res.json()).toEqual({
+        error:
+          'With the Trigger node’s defaults added, the inputs are over 100 KB. Send less or shorten the defaults.',
+      })
+      expect(provider.triggered).toHaveLength(1)
+      expect(recordedRuns('wf-1')).toHaveLength(1)
+    })
+
+    it('never blames defaults for params that are too large as sent from the dashboard', async () => {
+      await liveWith({ inputs: [{ name: 'note', type: 'string' }], http: { method: 'POST' } })
+      const res = await app.request(`/api/workflows/wf-1/trigger?projectId=${TEST_PROJECT_ID}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ connectionId: 'conn-a', params: { note: '€'.repeat(40_000) } }),
+      })
+      expect(res.status).toBe(422)
+      expect(await res.text()).toContain('Trigger params must be under 100 KB')
+      expect(provider.triggered).toEqual([])
+    })
+
     it('starts directly, not through its URL, with HTTP off', async () => {
       await liveWith({ inputs, schedules: ['0 9 * * *'] }, ROUTE)
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"a@b.co"}' })

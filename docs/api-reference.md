@@ -2776,6 +2776,9 @@ naming each field (a body that isn't JSON stays `400`):
 }
 ```
 
+When AwaitStep checks the inputs itself, they must still fit in 100 KB with the
+defaults added. If they don't, the call answers `422` with no `fields`.
+
 **Sending an event** to a waiting run uses the same endpoint, with the body the
 worker's built-in send-event route reads:
 
@@ -2860,7 +2863,8 @@ which records them as runs with `trigger` `direct`.
 `{ "error": "This endpoint is not available to API keys" }`; run with
 [`POST /run/:workflowId`](#post-runworkflowid) instead.
 
-Trigger an execution of a deployed workflow. Params payload is capped at 100KB.
+Trigger an execution of a deployed workflow. The params can be at most
+100 KB, including the Trigger node's defaults.
 `connectionId` must be a connection this workflow has a successful deployment
 with; any other answers `404`
 `{ "error": "This workflow isn’t deployed to that account" }`, and one taken from the
