@@ -56,6 +56,10 @@ The actions are **Read**, **Write**, **Delete**, **Deploy** and **Run**. Only so
 
 Each endpoint in the [REST API](./rest) names the cell it needs. A key without it gets `403` `API key lacks permission: resource:action`. Starting a run needs `workflows:run`, and reading its status needs `runs:read`.
 
+A workflow can use [Library](../nodes/library.md) items from its own workspace and from the project, never from another workspace. A key that can write and run workflows can therefore read that code without a Library permission. A step it writes can return what a module holds when it runs.
+
+A key that can only read workflows can still check one. The check can name the items the workflow uses, with their versions, imports, packages and bindings. It doesn't send their files, but a finding can quote text from the code that reads like an import. Listing, opening or changing an item always needs a Library permission.
+
 Three presets fill the grid. **Custom** is what you get when you change a cell by hand.
 
 | Preset       | Grants                                                               | Offered at            |
