@@ -59,21 +59,21 @@ A band under the head shows:
 
 When AwaitStep holds the run's payload, **See the payload** opens it. A run started with no payload says so.
 
-Under the facts are three sections: **Steps**, **Canvas** and **Run output**. Steps is open when the page opens. Click a section's heading to open or close it.
+Under the facts are two sections: **Steps** and **Run output**. Steps is open when the page opens. Click a section's heading to open or close it.
 
 ### Steps
 
-**Steps** lists one row per step on a shared time axis. The heading counts the steps as Cloudflare bills them: for example "5 billable steps", then "2 inline" and "1 rollback" when there are any. Retries are not counted, so a step tried three times is one step. Steps still arriving add "so far".
+**Steps** has two tabs, **Timeline** and **Canvas**. **Timeline** lists one row per step on a shared time axis. The heading counts the steps as Cloudflare bills them: for example "5 billable steps", then "2 inline" and "1 rollback" when there are any. Retries are not counted, so a step tried three times is one step. Steps still arriving add "so far".
 
 Loop iterations are grouped into one row. Open it to see each one, from "Iteration 1".
 
-A run with more than 10 steps adds an **All** and **Failed** filter. A failed run opens with **Failed** picked. While a long run is going, **Jump to current** goes to the step it is on.
+A run with more than 10 steps adds a filter: **All steps** or **Failed**, with the number of failed steps. A failed run opens with **Failed** picked. While a long run is going, **Jump to current** goes to the step it is on.
 
 While a run is going, its steps appear as it reports them. The page follows the run until it ends. An empty list reads "No steps yet" for a run that is still going, and "No steps were recorded" for one that ended.
 
 ### Step details
 
-Click a step to open it. One step is open at a time. A failed run opens on the step that failed. An opened step shows:
+Click a step on the timeline to open it. One step is open at a time. A failed run opens on the step that failed. An opened step shows:
 
 - the **Output**, as JSON. An output longer than 64 KB is cut, and a note says so. The output of an inline or block step is not recorded, and the page says so.
 - the **Error** in place of the output, for a failed or timed-out step
@@ -87,7 +87,7 @@ Rollback steps, when a run has them, are listed as steps of their own. The count
 
 ### Canvas
 
-**Canvas** draws the workflow's graph as this run took it, colored by each step's result. Steps the run did not reach stay plain. Click a step to open it in the list above. If the version the run used was deleted, the section says there is no graph to show.
+The **Canvas** tab draws the workflow's graph as this run took it, colored by each step's result. Steps the run did not reach stay plain. If the version the run used was deleted, the tab says there is no graph to show.
 
 ### Run output
 

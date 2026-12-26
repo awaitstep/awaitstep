@@ -1,41 +1,83 @@
+import { useState } from 'react'
 import { LocateFixed } from 'lucide-react'
+import type { ItemNodes } from '@awaitstep/ir'
 import { isTerminalRunStatus } from '../../lib/run-steps'
 import type { RunSteps, StepFilter } from '../../hooks/use-run-steps'
-import { SegmentedFilter } from '../ui/segmented-filter'
+import type { StepStatus } from '../../stores/run-overlay-store'
+import {
+  SegmentedTab,
+  SegmentedTabList,
+  SegmentedTabPanel,
+  SegmentedTabs,
+} from '../ui/segmented-tabs'
 import { Button } from '../ui/button'
+import { Select } from '../ui/select'
 import { RunSection } from './parts/run-section'
-import { GroupLine, StepLine } from './parts/step-line'
+import { RunCanvasPreview } from './run-canvas-preview'
+import { RunTimeline, type RunTimelineProps } from './run-timeline'
 
-const READ_FAILED = 'Couldn’t load this run. Reload to try again.'
-
-interface RunStepsSectionProps {
-  workflowId: string
-  runId: string
-  runStatus: string
-  steps: RunSteps
-  spanMs: number
-  loaded: boolean
-  /** The run couldn't be read: what is shown is what was last saved. */
-  readFailed: boolean
+interface RunStepsSectionProps extends RunTimelineProps {
+  graph: RunGraph
   open: boolean
   onToggle: () => void
 }
 
-/** Every step on one time axis, at the page's full width; a row opens to its output. */
-export function RunStepsSection({
-  workflowId,
-  runId,
-  runStatus,
-  steps,
-  spanMs,
-  loaded,
-  readFailed,
-  open,
-  onToggle,
-}: RunStepsSectionProps) {
-  const live = !isTerminalRunStatus(runStatus)
+interface RunGraph {
+  ir: string | null
+  /** What the graph's marketplace and Library nodes are, read with the page. */
+  nodes: ItemNodes | undefined
+  nodeStatuses: Record<string, StepStatus> | undefined
+}
 
-  const actions = steps.long ? (
+// As a filter draws its pills.
+const TAB =
+  'h-[30px] shrink-0 rounded-lg px-3 data-[state=active]:bg-accent data-[state=active]:shadow-none'
+
+/** The run's steps, at the page's full width: on a timeline, or on the graph as the run took it. */
+export function RunStepsSection({ graph, open, onToggle, ...timeline }: RunStepsSectionProps) {
+  const { workflowId, runStatus, steps, loaded } = timeline
+  const [tab, setTab] = useState('timeline')
+
+  return (
+    <SegmentedTabs value={tab} onValueChange={setTab}>
+      <RunSection
+        title="Steps"
+        meta={loaded ? steps.meta : undefined}
+        actions={
+          <>
+            {tab === 'timeline' && steps.long && (
+              <TimelineControls steps={steps} live={!isTerminalRunStatus(runStatus)} />
+            )}
+            <SegmentedTabList aria-label="Steps as" className="gap-1 rounded bg-card p-1">
+              <SegmentedTab value="timeline" className={TAB}>
+                Timeline
+              </SegmentedTab>
+              <SegmentedTab value="canvas" className={TAB}>
+                Canvas
+              </SegmentedTab>
+            </SegmentedTabList>
+          </>
+        }
+        open={open}
+        onToggle={onToggle}
+      >
+        <SegmentedTabPanel value="timeline">
+          <RunTimeline {...timeline} />
+        </SegmentedTabPanel>
+        <SegmentedTabPanel value="canvas">
+          <RunCanvas workflowId={workflowId} graph={graph} />
+        </SegmentedTabPanel>
+      </RunSection>
+    </SegmentedTabs>
+  )
+}
+
+function TimelineControls({ steps, live }: { steps: RunSteps; live: boolean }) {
+  function handleFilter(value: string) {
+    steps.setFilter(value as StepFilter)
+  }
+
+  return (
     <>
       {live && steps.current && (
         <Button variant="ghost" size="sm" className="relative" onClick={steps.showCurrent}>
@@ -43,70 +85,37 @@ export function RunStepsSection({
           <span className="max-sm:sr-only">Jump to current</span>
         </Button>
       )}
-      <SegmentedFilter<StepFilter>
-        label="Filter steps"
-        options={[
-          { id: 'all', label: 'All' },
-          { id: 'failed', label: 'Failed', count: steps.failedCount, tone: 'danger' },
-        ]}
+      <Select
+        aria-label="Show steps"
+        className="shrink-0 rounded bg-card text-xs font-medium"
         value={steps.filter}
-        onChange={steps.setFilter}
+        onValueChange={handleFilter}
+        options={[
+          { value: 'all', label: 'All steps' },
+          { value: 'failed', label: `Failed (${steps.failedCount})` },
+        ]}
       />
     </>
-  ) : null
+  )
+}
 
-  let empty: string | null = null
-  if (!loaded) empty = 'Loading steps…'
-  else if (steps.count === 0 && readFailed) empty = READ_FAILED
-  else if (steps.count === 0) {
-    empty = live ? 'No steps yet. They appear as the run reports them.' : 'No steps were recorded.'
-  } else if (steps.lines.length === 0) empty = 'No failed steps.'
-
+/** The graph as this run took it: the real canvas, coloured by its steps. */
+function RunCanvas({ workflowId, graph }: { workflowId: string; graph: RunGraph }) {
+  if (!graph.ir) {
+    return (
+      <p className="px-3 py-4 sm:px-4 sm:py-6 text-sm text-muted-foreground">
+        The version this run used was deleted, so there’s no graph to show.
+      </p>
+    )
+  }
   return (
-    <RunSection
-      title="Steps"
-      meta={loaded ? steps.meta : undefined}
-      actions={actions}
-      open={open}
-      onToggle={onToggle}
-    >
-      {empty ? (
-        <p className="px-3 py-4 sm:px-4 sm:py-6 text-sm text-muted-foreground">{empty}</p>
-      ) : (
-        <>
-          {readFailed && (
-            <p className="border-b border-border px-3 py-2 sm:px-4 sm:py-2.5 text-xs text-muted-foreground">
-              {READ_FAILED}
-            </p>
-          )}
-          {/* Positioned, so the rows’ hidden state words scroll with them instead of stretching the page. */}
-          <ul className="relative max-h-[720px] overflow-y-auto">
-            {steps.lines.map((line) =>
-              line.kind === 'group' ? (
-                <GroupLine
-                  key={line.group.id}
-                  group={line.group}
-                  spanMs={spanMs}
-                  open={line.open}
-                  onToggle={steps.toggleGroup}
-                />
-              ) : (
-                <StepLine
-                  key={line.item.id}
-                  workflowId={workflowId}
-                  runId={runId}
-                  item={line.item}
-                  spanMs={spanMs}
-                  open={line.item.id === steps.openStep?.id}
-                  onToggle={steps.toggleStep}
-                  repeat={line.repeat}
-                  nested={line.nested}
-                />
-              ),
-            )}
-          </ul>
-        </>
-      )}
-    </RunSection>
+    <div className="h-[320px] sm:h-[460px]">
+      <RunCanvasPreview
+        workflowId={workflowId}
+        ir={graph.ir}
+        nodes={graph.nodes}
+        nodeStatuses={graph.nodeStatuses}
+      />
+    </div>
   )
 }
