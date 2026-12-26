@@ -506,8 +506,8 @@ export class SummaryAdapter {
         dayCounts,
         runTotal: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id})`,
         byHour: this.fields.runsByHourOfWorkflow(workflowId, now),
-        p50Ms: tookPercentile(this.t, wf, since, 50),
-        p95Ms: tookPercentile(this.t, wf, since, 95),
+        p50Ms: tookPercentile(this.dialect, this.t, wf, since, 50),
+        p95Ms: tookPercentile(this.dialect, this.t, wf, since, 95),
       })
       .from(wf)
       .innerJoin(w, eq(w.id, wf.workspaceId))

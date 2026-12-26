@@ -274,7 +274,8 @@ describe.each([
         callTarget: null,
         dropped: false,
         latest: { version: 2, at: T0 },
-        took: { p50Ms: null, p95Ms: null },
+        // r-3, the day's one run that finished well, ended as it started.
+        took: { p50Ms: 0, p95Ms: 0 },
         libraryUpdates: [],
         ranEver: true,
         headStamp: expect.any(String),

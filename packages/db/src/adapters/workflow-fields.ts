@@ -9,17 +9,33 @@ type AnyTable = any
 // both select.
 
 /**
+ * How long a run took, in milliseconds: a call's own measured time (null where it was not measured), and a
+ * workflow run's last update less its start, as the run lists read it. Nothing measures a workflow run.
+ */
+function tookMs(dialect: Dialect, wf: AnyTable, r: AnyTable): SQL {
+  // On Postgres not an integer, which a run of 25 days would overflow, nor a bigint, which its driver gives as text.
+  const spanMs =
+    dialect === 'pg'
+      ? sql`cast(round(extract(epoch from (${r.updatedAt} - ${r.createdAt})) * 1000) as double precision)`
+      : sql`cast(round((julianday(${r.updatedAt}) - julianday(${r.createdAt})) * 86400000) as integer)`
+  return sql`(case when ${wf.kind} = 'script' then ${r.durationMs} else ${spanMs} end)`
+}
+
+/**
  * A run's time since `since`, by nearest rank over the runs that finished
  * well: a failed run's time says how soon it failed, not how long it takes.
  */
 export function tookPercentile(
+  dialect: Dialect,
   t: { workflowRuns: AnyTable },
   wf: AnyTable,
   since: string,
   q: 50 | 95,
 ): SQL {
   const r = aliasedTable(t.workflowRuns, 'wftr')
-  const timed = sql`(select ${r.durationMs} as ms, row_number() over (order by ${r.durationMs}) as rn, count(*) over () as n from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} = 'complete' and ${r.durationMs} is not null) t`
+  const took = sql`(select ${tookMs(dialect, wf, r)} as ms from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} = 'complete') d`
+  // A negative time is two clocks disagreeing, not a run's length.
+  const timed = sql`(select d.ms as ms, row_number() over (order by d.ms) as rn, count(*) over () as n from ${took} where d.ms >= 0) t`
   return sql`(select t.ms from ${timed} where t.rn = (t.n * ${sql.raw(String(q))} + 99) / 100)`
 }
 
