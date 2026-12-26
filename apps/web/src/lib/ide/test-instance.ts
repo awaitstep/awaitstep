@@ -10,6 +10,8 @@ export interface InstanceView extends InstanceStatusBody {
   steps?: TestRunStep[]
   /** Earlier steps of this instance were not kept. */
   stepsIncomplete?: boolean
+  /** When it was first seen paused: its open steps are measured to then. */
+  pausedAt?: string
 }
 
 /** An instance the Instance pane can pick. */
@@ -39,6 +41,16 @@ export function instanceViewOf(body: unknown): InstanceView | null {
   if (Array.isArray(record['steps'])) view.steps = record['steps'] as TestRunStep[]
   if (record['stepsIncomplete'] === true) view.stepsIncomplete = true
   return view
+}
+
+/** What was just said of an instance, keeping since when it is paused from what was said before. */
+export function withPauseTime(
+  before: InstanceView | undefined,
+  seen: InstanceView,
+  now: Date = new Date(),
+): InstanceView {
+  if (seen.status !== 'paused') return seen
+  return { ...seen, pausedAt: before?.pausedAt ?? now.toISOString() }
 }
 
 const stepId = (step: TestRunStep) => `${step.kind}:${step.name}:${step.index}`
@@ -100,11 +112,8 @@ export function instanceStepList(
     (latest, step) => (step.endedAt && (!latest || step.endedAt > latest) ? step.endedAt : latest),
     null,
   )
-  const timeline = buildRunTimeline(
-    steps,
-    { status, endedAt: isTerminalRunStatus(status) ? lastEnd : null },
-    now,
-  )
+  const endedAt = isTerminalRunStatus(status) ? lastEnd : (view?.pausedAt ?? null)
+  const timeline = buildRunTimeline(steps, { status, endedAt }, now)
   const shape = graph ? graphShapeOf(graph as Parameters<typeof graphShapeOf>[0]) : null
   const entries = buildStepList({
     rows: timeline.rows,

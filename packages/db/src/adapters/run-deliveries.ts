@@ -451,6 +451,9 @@ export class RunDeliveriesAdapter {
       sql`(${samePart} and ${column} is null and ${said(name)} is not null)`
     const filled = (column: AnyTable, name: string) =>
       sql`case when ${newer} or ${fills(column, name)} then ${said(name)} else ${column} end`
+    // A paused run's last update is when it was paused, which its page measures it to: the tracker saying
+    // so again, as it does after the button was pressed, does not move it.
+    const stillPaused = sql`(not ${later} and ${r.status} = 'paused' and excluded.status = 'paused')`
     const changes = sql`(${newer} or ${fills(r.output, 'output')} or ${fills(r.error, 'error')})`
     // Null (a run from before these were kept) stays null. Past `SAID_KNOWN_BELOW` it is no longer added
     // to, and no longer believed: an integer column has an end. The steps statement must never write for
@@ -487,7 +490,7 @@ export class RunDeliveriesAdapter {
           output: filled(r.output, 'output'),
           error: filled(r.error, 'error'),
           heardAt: sql`case when ${current} and (${r.heardAt} is null or ${r.heardAt} < excluded.heard_at) then excluded.heard_at else ${r.heardAt} end`,
-          updatedAt: sql`case when ${changes} then excluded.updated_at else ${r.updatedAt} end`,
+          updatedAt: sql`case when ${changes} and not ${stillPaused} then excluded.updated_at else ${r.updatedAt} end`,
         },
       })
       .returning({ id: r.id, status: r.status, runRev: r.runRev, generation: r.generation })
