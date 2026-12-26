@@ -1378,6 +1378,9 @@ const mockDb: DatabaseAdapter = {
   async reserveConfirmGuess() {
     return null
   },
+  async countOwnedOrganizations() {
+    return 0
+  },
   async soleOwnedOrgNames() {
     return []
   },

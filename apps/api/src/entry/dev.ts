@@ -26,7 +26,7 @@ import { discardOwnerImages } from '../lib/images.js'
 import { clientIpPolicyFromEnv } from '../lib/client-ip.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
 import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
-import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
+import { ACCESS_REASONS, deleteBlockedReason, ownedOrganizationsProblem } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
@@ -175,6 +175,8 @@ async function start() {
     onSessionCreated: (session) => recordSignIn(db, policy, session),
     onOrganizationCreated: (data) => organizationCreated(db, data),
     onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    createOrganizationProblem: async (userId) =>
+      ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
     giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
     onAccountEvent: (event) => recordAccountEvent(db, policy, event),

@@ -161,6 +161,16 @@ export class AccountAdapter {
       : null
   }
 
+  /** How many organizations `userId` owns: what the limit on creating them counts. */
+  async countOwnedOrganizations(userId: string): Promise<number> {
+    const m = this.t.member
+    const rows: { owned: number }[] = await this.db
+      .select({ owned: sql<number>`count(*)`.mapWith(Number) })
+      .from(m)
+      .where(and(eq(m.userId, userId), eq(m.role, 'owner')))
+    return rows[0]?.owned ?? 0
+  }
+
   /** The organizations `userId` is the only owner of, by name: what blocks deleting the account. */
   async soleOwnedOrgNames(userId: string): Promise<string[]> {
     const rows: { name: string }[] = await this.soleOwned(this.db, userId)

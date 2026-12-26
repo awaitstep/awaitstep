@@ -220,3 +220,12 @@ export function describeUserAgent(userAgent: string | null | undefined): {
 export const SECOND_STEP_SETUP_REQUIRED = 'SECOND_STEP_SETUP_REQUIRED'
 export const SECOND_STEP_SETUP_MESSAGE =
   'This instance requires a passkey or an authenticator app. Add one to continue.'
+
+/** How many organizations one person may own before creating another is refused. */
+export const MAX_OWNED_ORGANIZATIONS = 20
+
+/** Why a person who owns `owned` organizations can't create another, or null. */
+export function ownedOrganizationsProblem(owned: number): string | null {
+  if (owned < MAX_OWNED_ORGANIZATIONS) return null
+  return `You can own at most ${MAX_OWNED_ORGANIZATIONS} organizations. Delete one or hand it over first.`
+}
