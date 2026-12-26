@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro'
+import SpaceHead from '../components/site/SpaceHead.astro'
+import '../styles/frame.css'
+import '../styles/guide.css'
+import { GUIDES_PAGE as PAGE, listGuides } from '../content/guides'
+
+const guides = await listGuides()
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    itemListElement: guides.map((g, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: g.data.title,
+      url: new URL(`/guides/${g.id}`, Astro.site).toString(),
+    })),
+  },
+]
+---
+
+<Base title={PAGE.title} description={PAGE.description} crumb="Guides" jsonLd={jsonLd}>
+  <div class="frame">
+    <SpaceHead title={PAGE.heading} line={PAGE.line} />
+    <section class="section section--panel guides" aria-label="Guides">
+      <div class="container">
+        <ol class="guides__list" role="list">
+          {
+            guides.map((g) => (
+              <li class="guides__item">
+                <a class="guides__link" href={`/guides/${g.id}`}>
+                  <h2 class="guides__title">{g.data.title}</h2>
+                  <p class="guides__line">{g.data.description}</p>
+                </a>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </section>
+  </div>
+</Base>

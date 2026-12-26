@@ -91,6 +91,12 @@ export const NAV_MENUS: readonly NavMenu[] = [
             icon: 'bolt',
           },
           {
+            label: 'Guides',
+            href: '/guides',
+            line: 'One task each, start to finish',
+            icon: 'book',
+          },
+          {
             label: 'API reference',
             href: `${DOCS_URL}/api/rest`,
             line: 'Every endpoint and the key it needs',
@@ -152,6 +158,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'Docs', href: DOCS_URL },
       { label: 'Quickstart', href: `${DOCS_URL}/getting-started/quickstart` },
+      { label: 'Guides', href: '/guides' },
       { label: 'API reference', href: `${DOCS_URL}/api/rest` },
       { label: 'Agent skills', href: `${DOCS_URL}/agents/` },
       { label: 'Changelog', href: '/changelog' },
