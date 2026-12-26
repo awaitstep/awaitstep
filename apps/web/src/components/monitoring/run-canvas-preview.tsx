@@ -35,9 +35,6 @@ interface RunCanvasPreviewProps {
   nodes?: ItemNodes
   /** Per-node run status; node chrome reads it through the overlay store. */
   nodeStatuses?: Record<string, StepStatus>
-  /** The node drawn as selected. */
-  selectedId?: string
-  onPickNode: (nodeId: string) => void
 }
 
 export function RunCanvasPreview({
@@ -45,8 +42,6 @@ export function RunCanvasPreview({
   ir,
   nodes: given,
   nodeStatuses,
-  selectedId,
-  onPickNode,
 }: RunCanvasPreviewProps) {
   const setOverlay = useRunOverlayStore((s) => s.setOverlay)
   const clearOverlay = useRunOverlayStore((s) => s.clearOverlay)
@@ -88,11 +83,7 @@ export function RunCanvasPreview({
   }, [ir])
 
   // Only the nodes in view are drawn; the rest carry an assumed size.
-  const { nodes: sizedNodes, recordSizes } = useDrawableNodes(nodes)
-  const drawnNodes = useMemo(
-    () => sizedNodes.map((n) => (n.id === selectedId ? { ...n, selected: true } : n)),
-    [sizedNodes, selectedId],
-  )
+  const { nodes: drawnNodes, recordSizes } = useDrawableNodes(nodes)
 
   // Arrows on every link, and dashes moving into the steps that are running.
   const flowEdges = useMemo(
@@ -104,10 +95,6 @@ export function RunCanvasPreview({
       ),
     [edges, nodeStatuses],
   )
-
-  function handleNodeClick(_: unknown, node: FlowNode) {
-    onPickNode(node.id)
-  }
 
   return (
     <NodeRegistryProvider workflowId={workflowId} given={given}>
@@ -124,10 +111,9 @@ export function RunCanvasPreview({
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
-        // The step list is the way in by keyboard; a focused node would answer no key.
+        // A picture of the run: the steps open on the timeline.
         nodesFocusable={false}
         edgesFocusable={false}
-        onNodeClick={handleNodeClick}
         panOnDrag
         // The page scrolls past the canvas; the pinch and the buttons zoom.
         zoomOnScroll={false}

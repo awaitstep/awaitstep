@@ -35,11 +35,9 @@ export interface RunSteps {
   toggleStep: (item: StepItem) => void
   toggleGroup: (group: StepGroup) => void
   showCurrent: () => void
-  /** Opens a step wherever the list has it folded or filtered away, and brings it into view. */
-  show: (item: StepItem) => void
 }
 
-/** Which of a run's steps the list shows and which one is open, for the list and the canvas both. */
+/** Which of a run's steps the list shows and which one is open. */
 export function useRunSteps(entries: StepListEntry[], runStatus: string): RunSteps {
   const items = flatSteps(entries)
   const current = focusStep(items, runStatus)
@@ -79,6 +77,7 @@ export function useRunSteps(entries: StepListEntry[], runStatus: string): RunSte
     setFilter((was) => was ?? filter)
   }
 
+  /** Opens a step wherever the list has it folded or filtered away, and brings it into view. */
   function show(item: StepItem) {
     const group = entries.find(
       (e): e is StepGroup => e.kind === 'group' && e.items.some((i) => i.id === item.id),
@@ -127,6 +126,5 @@ export function useRunSteps(entries: StepListEntry[], runStatus: string): RunSte
     toggleStep,
     toggleGroup,
     showCurrent,
-    show,
   }
 }
