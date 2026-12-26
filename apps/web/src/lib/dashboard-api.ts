@@ -833,6 +833,34 @@ export const dashboardApi = {
     })
   },
 
+  /** `seen` is the key as it was shown: one changed by someone else since is refused. */
+  editKey(
+    slugs: KeySlugs,
+    id: string,
+    data: {
+      permissions?: KeyPermissions
+      expiresAt?: string | null
+      seen: { permissions: KeyPermissions; expiresAt: string | null }
+    },
+  ): Promise<unknown> {
+    return request(apiPath`/api-keys/${id}` + query(slugs), {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /** The new secret comes back once, as `key`; the old one stops working. */
+  regenerateKey(
+    slugs: KeySlugs,
+    id: string,
+    data: { expiresAt?: string | null; seen: string },
+  ): Promise<ApiCreatedKey> {
+    return request(apiPath`/api-keys/${id}/regenerate` + query(slugs), {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
   /** The whole-key kill-switch, from the key's home level. */
   revokeKey(slugs: KeySlugs, id: string): Promise<unknown> {
     return request(apiPath`/api-keys/${id}` + query(slugs), { method: 'DELETE' })

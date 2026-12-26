@@ -22,6 +22,7 @@ export {
   hasGrant,
   matchPreset,
   presetPermissions,
+  samePermissions,
   toggleGrant,
 } from '@awaitstep/ir'
 

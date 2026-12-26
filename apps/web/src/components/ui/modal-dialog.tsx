@@ -30,6 +30,8 @@ interface ModalDialogProps extends Omit<OverlayProps, 'size'> {
    * its drop targets is ignored, not opened by the browser in place of the app.
    */
   catchFileDrops?: boolean
+  /** Where focus goes once it has closed; call `preventDefault` to take over from the default return to the trigger. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 function ignoreDrop(event: DragEvent) {
@@ -51,6 +53,7 @@ export function ModalDialog({
   actions,
   size = 'lg',
   catchFileDrops = false,
+  onCloseAutoFocus,
   children,
 }: ModalDialogProps) {
   return (
@@ -59,6 +62,7 @@ export function ModalDialog({
       <DialogContent
         layout="sectioned"
         size={size}
+        onCloseAutoFocus={onCloseAutoFocus}
         {...(hasContent(description) ? {} : { 'aria-describedby': undefined })}
         {...(catchFileDrops && { onDragOver: ignoreDrop, onDrop: ignoreDrop })}
       >

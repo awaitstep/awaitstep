@@ -221,6 +221,16 @@ export const AUDIT_EVENTS = {
     action: fixed('created the API key'),
     detail: (f) => f.summary,
   },
+  'api_key.update': {
+    kind: 'key',
+    action: fixed('edited the API key'),
+    detail: (f) => joined(f.change, f.summary),
+  },
+  'api_key.regenerate': {
+    kind: 'key',
+    action: fixed('regenerated the API key'),
+    detail: (f) => joined(f.person && `Was ${possessive(f.person)}`, f.change, f.summary),
+  },
   'api_key.revoke': {
     kind: 'key',
     action: fixed('revoked the API key'),

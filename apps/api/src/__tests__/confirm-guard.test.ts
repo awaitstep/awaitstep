@@ -31,6 +31,8 @@ async function unconfirmed() {
 const SENSITIVE: [string, string, unknown?][] = [
   ['POST', '/api/account/export'],
   ['POST', `/api/api-keys?${ORG}`, { name: 'CI', level: 'organization', permissions: {} }],
+  ['PATCH', `/api/api-keys/key-1?${ORG}`, { expiresAt: null }],
+  ['POST', `/api/api-keys/key-1/regenerate?${ORG}`, { seen: 'ask_abcd…a71d' }],
   ['DELETE', `/api/api-keys/key-1?${ORG}`],
   ['DELETE', `/api/api-keys/key-1/scope?${ORG}`],
   ['PUT', `/api/members/u-fay/access?${ORG}`, { orgRole: 'admin' }],

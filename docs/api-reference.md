@@ -4388,7 +4388,7 @@ address is never stored. `scope` names the place as it is now
 | Kind     | Events                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `danger` | `project.delete`, `project.delete.blocked`, `project.move.out`, `project.move.in` (a move is logged in both organizations), `project.move.blocked`, `workspace.delete`, `workspace.delete.blocked`, `workflow.delete`, `workflow.delete.blocked`, `workflow.takedown`, `workflow.takedown.forgotten`, `workflow.takedown.blocked`, `version.delete`, `account.delete` (in each organization the person was in, just before) |
-| `key`    | `api_key.create`, `api_key.revoke`, `connection.create`, `connection.update`, `connection.delete`, `variable.create`, `variable.update`, `variable.delete`                                                                                                                                                                                                                                                                  |
+| `key`    | `api_key.create`, `api_key.update`, `api_key.regenerate`, `api_key.revoke`, `connection.create`, `connection.update`, `connection.delete`, `variable.create`, `variable.update`, `variable.delete`                                                                                                                                                                                                                          |
 | `access` | `member.join`, `organization.update`, `workflow.move`, `invitation.create`, `invitation.cancel`, `member.access`, `member.remove`, `project_member.add`, `workspace_member.add`, `workspace_member.role`, `workspace_member.remove`, `access_request.approve`, `access_request.decline`, `workflow.share`, `workflow.unshare`, `member.leave`                                                                               |
 | `deploy` | `workflow.deploy`, `workflow.deploy_cancel`, `version.revert`, `node.install`, `node.update`, `node.uninstall`                                                                                                                                                                                                                                                                                                              |
 | `lock`   | `project.lock`, `project.unlock`, `workspace.lock`, `workspace.unlock` (only when the lock actually changes)                                                                                                                                                                                                                                                                                                                |
@@ -4440,6 +4440,34 @@ All-or-nothing: if any scope is outside the organization, or one the caller cann
 Keys never mint keys: this endpoint takes a session. Keys minted before this
 by an organization key keep their `parentKeyId` and still stop working
 (`401`) when that key is revoked or expires.
+
+### `PATCH /api-keys/:id`
+
+Changes what a working key may do and when it expires. The key itself, its name and the places it reaches stay the same. Addressed at the key's home, like `DELETE /api-keys/:id`, by the people who may create keys there. A key not homed at the address, a revoked key and an agent app's access are `404`.
+
+| Field         | Required | Description                                                                               |
+| ------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `permissions` | no       | The whole new grid, checked as for `POST /api-keys`; left out, it stays                   |
+| `expiresAt`   | no       | A time in the future, or `null` for never; left out, it stays                             |
+| `seen`        | yes      | `{ permissions, expiresAt }` as the key was listed: the change is made only on that state |
+
+Send `permissions`, `expiresAt` or both (`422` otherwise). Answers `{ "id": "…" }`, or:
+
+- `409` when the key no longer matches `seen`, or has expired: an expired key is regenerated instead;
+- `403` when the person who created the key can no longer open every place it reaches, or when someone else adds a permission. Only the person who created the key can add permissions.
+
+Both this and regenerating answer `409` when a project the key reaches moved to another organization.
+
+### `POST /api-keys/:id/regenerate`
+
+Gives the key a new secret and answers it once, as `key`, with the key's `id`, `name`, `level` and `permissions`. The old secret stops working at once (`401`), and so do any keys it made before keys lost that right. The name, the permissions and the places it reaches stay the same. Same address and people as `PATCH /api-keys/:id`; works on an expired key too.
+
+The key belongs to the caller from then on: it becomes their `createdBy`, and the key ends when they lose access. A caller who can't open every place the key reaches gets `403`. It counts against the limit for creating keys.
+
+| Field       | Required        | Description                                                                                                    |
+| ----------- | --------------- | -------------------------------------------------------------------------------------------------------------- |
+| `seen`      | yes             | The key as listed, `<keyPrefix>…<keySuffix>`: `409` when its secret was replaced since                         |
+| `expiresAt` | when it expired | A time in the future, or `null` for never. Left out, a working key keeps its expiry (`422` for an expired one) |
 
 ### `DELETE /api-keys/:id`
 
@@ -4812,8 +4840,8 @@ these answer `403`:
 
 (better-auth's own routes answer the same with `message` in place of
 `error`.) Confirm, then send the same request again. API keys are never
-asked. The routes: `POST /account/export`, `POST /api-keys`, `DELETE /api-keys/:id`,
-`DELETE /api-keys/:id/scope`, `PUT /members/:userId/access`,
+asked. The routes: `POST /account/export`, `POST /api-keys`, `PATCH` and
+`DELETE /api-keys/:id`, `POST /api-keys/:id/regenerate`, `DELETE /api-keys/:id/scope`, `PUT /members/:userId/access`,
 `DELETE /members/:userId`, `PATCH` and `DELETE /workspaces/:id/members/:userId`;
 letting someone in (`POST /invitations`, `POST /projects/:id/invitations`,
 `POST /projects/:id/members`, `POST /workspaces/:id/invitations`,

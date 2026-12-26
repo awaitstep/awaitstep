@@ -1141,6 +1141,37 @@ export type ApiKeyRecord = Pick<
 /** A revoke's answer: the record, the hash a cache forgets it by, and whose and what kind it was. */
 export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash' | 'createdBy' | 'source'>
 
+/** A key read before it is changed: the write lands only while the key still reads so. */
+export type HeldApiKey = Pick<
+  ApiKey,
+  | 'id'
+  | 'level'
+  | 'name'
+  | 'keyHash'
+  | 'keyPrefix'
+  | 'keySuffix'
+  | 'permissions'
+  | 'expiresAt'
+  | 'createdBy'
+> & {
+  organizationId: string
+  /** Null once the person is gone. */
+  createdByName: string | null
+  /** Whether the person it acts for opens every place it still reaches. */
+  opens: boolean
+  /** Whether a place it still reaches moved to another organization: such a key can't be changed. */
+  strayed: boolean
+}
+
+/** What editing a key writes: its grid, as `CreateApiKeyData` carries it, and its expiry. */
+export type KeyEdit = Pick<ApiKey, 'permissions' | 'scopes' | 'expiresAt'>
+
+/** What regenerating a key writes: the new secret's marks, its expiry, and who holds it now. */
+export type KeyReplacement = Pick<
+  ApiKey,
+  'keyHash' | 'keyPrefix' | 'keySuffix' | 'expiresAt' | 'createdBy'
+>
+
 /**
  * An API key as request-time auth reads it: what a request is judged by (its
  * organization is always set now; the hash is the caller's own, and is not

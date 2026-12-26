@@ -65,6 +65,9 @@ export class KeyListsAdapter {
         lastUsedAt: k.lastUsedAt,
         createdAt: k.createdAt,
         createdByName: creator.name,
+        mine: sql<boolean>`case when ${k.createdBy} = ${query.viewerId} then 1 else 0 end`.mapWith(
+          Boolean,
+        ),
         reachCount: fieldOf(sql<number>`(select count(*) from (${places}) kln)`.mapWith(Number)),
         reachFirst: fieldOf(
           sql`(select ${jsonArrayOfValues(this.dialect, sql`klf.name`, sql`klf.name`)} from (${places} order by name limit ${sql.raw(String(FIRST_PLACES))}) klf)`,

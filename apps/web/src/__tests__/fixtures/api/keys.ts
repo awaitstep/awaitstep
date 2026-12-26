@@ -1,6 +1,7 @@
 import type { KeyTablePage, KeyTableRow } from '@awaitstep/ir'
 import type { ApiWorkspaceKeyCount } from '../../../lib/dashboard-api'
 import type { KeyRow, KeyScopeRow, SeedDb } from '../seed/rows'
+import { AMA } from '../seed/people'
 
 // The API keys tables as an org admin (Ama) reads them, projected from
 // the seed. A key reaches a set of projects or workspaces; its home (where it
@@ -42,6 +43,7 @@ export function keyRow(seed: SeedDb, key: KeyRow): KeyTableRow {
     ...(keySuffix ? { keySuffix } : {}),
     permissions: key.permissions,
     createdByName: seed.people.find((p) => p.id === key.createdBy)?.name ?? null,
+    mine: key.createdBy === AMA,
     lastUsedAt: key.lastUsedAt,
     expiresAt: key.expiresAt,
     reaches: { count: names.length, first: names.slice(0, 2) },

@@ -16,6 +16,7 @@ import type {
   ApiKeyListItem,
   ApiKeyRecord,
   RevokedApiKey,
+  ApiKeyTarget,
   Deployment,
   DeploymentListItem,
   DeploymentConfig,
@@ -120,6 +121,20 @@ const keyRecordOf = (k: ApiKey): ApiKeyRecord => ({
   revokedAt: k.revokedAt,
   createdAt: k.createdAt,
 })
+const keyLivesAt = (k: ApiKey, target: ApiKeyTarget): boolean =>
+  target.level === 'organization'
+    ? k.organizationId === target.organizationId &&
+      (k.level === 'organization' || (k.level === 'project' && totalKeyProjects(k.id).length > 1))
+    : target.level === 'project'
+      ? (k.level === 'project' &&
+          totalKeyProjects(k.id).length === 1 &&
+          totalKeyProjects(k.id)[0]?.projectId === target.projectId) ||
+        (k.level === 'workspace' &&
+          totalKeyWorkspaces(k.id).length > 1 &&
+          keyWorkspaceProject(k.id) === target.projectId)
+      : k.level === 'workspace' &&
+        totalKeyWorkspaces(k.id).length === 1 &&
+        totalKeyWorkspaces(k.id)[0]?.workspaceId === target.workspaceId
 const revokedKeyOf = (k: ApiKey): RevokedApiKey => ({
   ...keyRecordOf(k),
   keyHash: k.keyHash,
@@ -3225,25 +3240,33 @@ const mockDb: DatabaseAdapter = {
   async revokeApiKey(id, target) {
     const k = store.apiKeys.get(id)
     if (!k || k.revokedAt) return null
-    const at =
-      target.level === 'organization'
-        ? k.organizationId === target.organizationId &&
-          (k.level === 'organization' ||
-            (k.level === 'project' && totalKeyProjects(k.id).length > 1))
-        : target.level === 'project'
-          ? (k.level === 'project' &&
-              totalKeyProjects(k.id).length === 1 &&
-              totalKeyProjects(k.id)[0]?.projectId === target.projectId) ||
-            (k.level === 'workspace' &&
-              totalKeyWorkspaces(k.id).length > 1 &&
-              keyWorkspaceProject(k.id) === target.projectId)
-          : k.level === 'workspace' &&
-            totalKeyWorkspaces(k.id).length === 1 &&
-            totalKeyWorkspaces(k.id)[0]?.workspaceId === target.workspaceId
-    if (!at) return null
+    if (!keyLivesAt(k, target)) return null
     const revoked = { ...k, revokedAt: now() }
     store.apiKeys.set(id, revoked)
     return revokedKeyOf(revoked)
+  },
+  async getHeldApiKey(id, target) {
+    const k = store.apiKeys.get(id)
+    if (!k || k.revokedAt || (k.source ?? 'key') !== 'key' || !keyLivesAt(k, target)) return null
+    return {
+      ...k,
+      organizationId: k.organizationId,
+      createdByName: null,
+      opens: true,
+      strayed: false,
+    }
+  },
+  async editApiKey(held, _target, edit) {
+    const k = store.apiKeys.get(held.id)
+    if (!k || k.revokedAt || k.keyHash !== held.keyHash) return false
+    store.apiKeys.set(k.id, { ...k, ...edit })
+    return true
+  },
+  async replaceApiKeySecret(held, _target, next) {
+    const k = store.apiKeys.get(held.id)
+    if (!k || k.revokedAt || k.keyHash !== held.keyHash) return false
+    store.apiKeys.set(k.id, { ...k, ...next, parentKeyId: null, lastUsedAt: null })
+    return true
   },
   async revokeApiKeyScope(target) {
     const rows = target.level === 'project' ? store.apiKeyProjects : store.apiKeyWorkspaces

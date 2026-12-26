@@ -14,6 +14,8 @@ export interface KeyTableRow {
   expiresAt: string | null
   lastUsedAt: string | null
   createdByName: string | null
+  /** Whether it is the viewer's own: a key acts with its creator's access. */
+  mine: boolean
   /** The live places it reaches: how many, and the first two by name. */
   reaches: { count: number; first: string[] }
 }
