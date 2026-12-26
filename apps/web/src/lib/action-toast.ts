@@ -170,6 +170,34 @@ export function failureLine(error: unknown, general: string): string {
   return Object.getPrototypeOf(error) === Error.prototype ? error.message : general
 }
 
+/** `failureLine` for a field or banner that shows nothing while there is no error. */
+export function failureText(error: unknown, general: string): string | undefined {
+  return error ? failureLine(error, general) : undefined
+}
+
+/**
+ * `failureLine` for an action the API passes on to an outside service (a
+ * provider, the node registry). It answers 502 with a sentence meant for the
+ * person when that service was at fault ("Couldn't reach Cloudflare to check
+ * the token."), so that reason shows. Use it only where the route words its own
+ * 502: others can carry a raw error. A proxy's 502 has no reason and keeps to
+ * the general line.
+ */
+export function upstreamLine(error: unknown, general: string): string {
+  const failure = error as { status?: unknown; hasReason?: unknown } | null
+  const worded =
+    failure?.status === 502 &&
+    failure.hasReason !== false &&
+    error instanceof Error &&
+    error.message.trim()
+  return worded ? error.message : failureLine(error, general)
+}
+
+/** The `error` of a `meta.toast` whose reason may come from an outside service, see `upstreamLine`. */
+export function upstreamToast(general: string) {
+  return (_variables: unknown, error: unknown): string => upstreamLine(error, general)
+}
+
 type AnyMutation = Mutation<unknown, unknown, unknown, unknown>
 
 /**
@@ -196,13 +224,17 @@ export const mutationToastHandlers = {
  */
 export async function runAction<T>(
   work: Promise<T> | (() => Promise<T>),
-  messages: { success: string | ((data: T) => string); error: string },
+  messages: {
+    success: string | ((data: T) => string)
+    error: string | ((error: unknown) => string)
+  },
 ): Promise<T> {
   let data: T
   try {
     data = await (typeof work === 'function' ? work() : work)
   } catch (err) {
-    actionToast.error(failureLine(err, messages.error))
+    const general = typeof messages.error === 'function' ? messages.error(err) : messages.error
+    actionToast.error(failureLine(err, general))
     throw err
   }
   const success = messages.success

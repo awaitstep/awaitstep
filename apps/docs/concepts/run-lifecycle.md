@@ -1,4 +1,4 @@
-# Run Lifecycle
+# Run lifecycle
 
 A run is a single execution of a deployed **workflow**. Each run has its own run ID, instance ID, status, steps and output. All paths on this page are under `/api`. The full request and response shapes are in the [REST API](/api/rest) reference.
 
@@ -23,7 +23,7 @@ A retry is a step status (`retrying`), not a run status.
 
 The run's status comes from AwaitStep's own database. The deployed code carries a run tracker that reports each run's status and steps to AwaitStep as it goes. AwaitStep asks the platform only when you press Pause, Resume or Terminate. Reading a run never waits on Cloudflare.
 
-A run becomes `lost` when its code can no longer find out how it is, when nothing has been heard of it for 7 days while it was still open, or when nothing was ever heard of it and it was started more than an hour ago. In that last case the deploy cannot reach AwaitStep, or was made before deploys reported their runs: deploy the workflow again. A `lost` run moves on if it reports again.
+A run becomes `lost` when its code can no longer find out how it is. It also does when nothing has been heard of an open run for 7 days, or nothing at all within an hour of its start. In that last case the deploy cannot reach AwaitStep, or was made before deploys reported their runs: deploy the workflow again. A `lost` run moves on if it reports again.
 
 ## Status transitions
 
@@ -48,7 +48,7 @@ stateDiagram-v2
 
 There are four ways to start a run.
 
-**1. From the dashboard.** Click **Run** on the workflow. The dashboard calls `POST /workflows/:workflowId/trigger` with the account (`connectionId`) and the run's `params`. This endpoint takes a session only; an API key answers `403`. The params payload is capped at 100 KB.
+**1. From the dashboard.** Click **Run** on the workflow. The dashboard calls `POST /workflows/:workflowId/trigger` with the account (`connectionId`) and the run's `params`. This endpoint takes a session only; an API key answers `403`. The params can be at most 100 KB, including the Trigger node's defaults.
 
 **2. With an API key.** `POST /run/:workflowId` is how other systems start a run. It needs a project or workspace key with `workflows:run`. The body is the run's params. Add `?account=<connectionId>` to pick an account; without it, the account of the newest live deploy is used. See [Run endpoint](../api/run.md).
 
@@ -60,7 +60,7 @@ Content-Type: application/json
 { "userId": "usr_abc123" }
 ```
 
-How the run starts depends on the workflow's deploy. When the deploy has a URL of its own (a custom domain, a route, or `workers.dev` turned on), the request goes to the workflow's `handlers/fetch.ts` there and the answer is the handler's own, with the run's ID in the `X-AwaitStep-Run-Id` header. Without a URL, which is the default for a workflow, AwaitStep starts the run through Cloudflare's API and answers `201`:
+How the run starts depends on the workflow's deploy. When the deploy has a URL of its own (a custom domain, a route, or `workers.dev` turned on), the request goes to the workflow's `handlers/fetch.ts` there. The answer is the handler's own, with the run's ID in the `X-AwaitStep-Run-Id` header. Without a URL, which is the default for a workflow, AwaitStep starts the run through Cloudflare's API and answers `201`:
 
 ```json
 { "runId": "run_7", "instanceId": "01JXXX...", "status": "queued" }
@@ -146,4 +146,4 @@ The run page shows the status, duration, version and the path the run took, and 
 
 ## Limits that affect runs
 
-Cloudflare sets the limits on steps, state size, concurrency and sleep time. AwaitStep adds a few of its own. See [Cloudflare Limits](./cloudflare-limits.md).
+Cloudflare sets the limits on steps, state size, concurrency and sleep time. AwaitStep adds a few of its own. See [Cloudflare limits](./cloudflare-limits.md).

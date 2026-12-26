@@ -195,14 +195,14 @@ export function validateArmsIntoJoins(ir: Pick<ArtifactIR, 'nodes' | 'edges'>): 
     }
     errors.push({
       path: edge.path,
-      message: `${container.name}’s ${armName(edge.label)} leads straight into ${target.name}, which another path also reaches. Add a step to that arm first.`,
+      message: `${container.name}’s ${armName(edge.label)} leads straight into ${target.name}, which another path also reaches. Add a node between them first.`,
       nodeId: container.id,
     })
   }
   if (unlisted > 0) {
     errors.push({
       path: 'edges',
-      message: `${unlisted} more arms lead straight into a step another path also reaches.`,
+      message: `${unlisted} more paths lead straight into a node another path also reaches.`,
     })
   }
   return errors
@@ -704,7 +704,7 @@ function afterStarts(
 }
 
 function armName(label: string | undefined): string {
-  if (!label) return 'arm'
+  if (!label) return 'path'
   const shown = label.length > SHOWN_LABEL_LENGTH ? `${label.slice(0, SHOWN_LABEL_LENGTH)}…` : label
-  return `“${shown}” arm`
+  return `“${shown}” path`
 }

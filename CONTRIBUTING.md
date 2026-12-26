@@ -2,26 +2,26 @@
 
 Thank you for your interest in contributing! This guide will help you get started.
 
-## Development Setup
+## Development setup
 
 ### Prerequisites
 
 - [Node.js](https://nodejs.org/) >= 22.23.4
 - [pnpm](https://pnpm.io/) 12.25.1, through corepack (`corepack enable`)
 
-### Getting Started
+### Getting started
 
 ```bash
 git clone https://github.com/awaitstep/awaitstep.git
 cd awaitstep
 pnpm install
 cp .env.example .env
-# Edit .env — set TOKEN_ENCRYPTION_KEY to the output of: openssl rand -hex 32
+# Edit .env: set TOKEN_ENCRYPTION_KEY to the output of: openssl rand -hex 32
 pnpm build
 pnpm dev
 ```
 
-Open `http://localhost:3000` and sign in with any email: the sign-in link is printed in the `pnpm dev` output. [Local Setup](apps/docs/contributing/local-setup.md) has the details.
+Open `http://localhost:3000` and sign in with any email: the sign-in link is printed in the `pnpm dev` output. [Local setup](apps/docs/contributing/local-setup.md) has the details.
 
 ### Development
 
@@ -33,7 +33,7 @@ pnpm lint           # Lint all packages
 pnpm type-check     # Type-check all packages
 ```
 
-### Custom Nodes
+### Custom nodes
 
 ```bash
 pnpm nodes:generate my_node    # Scaffold a new custom node
@@ -43,21 +43,21 @@ pnpm nodes:build               # Validate and bundle into nodes/registry.json
 
 See [`packages/node-cli/README.md`](packages/node-cli/README.md) for the full authoring guide.
 
-## Pull Request Guidelines
+## Pull request guidelines
 
 1. Fork the repo and create your branch from `dev`. Pull requests target `dev`.
 2. If you've added code that should be tested, add tests.
 3. Ensure `pnpm build`, `pnpm test:affected`, `pnpm lint` and `pnpm type-check` pass.
 4. Write a clear PR description explaining what changed and why.
 
-## Code Style
+## Code style
 
 - TypeScript strict mode
 - ESM modules
 - Prettier for formatting (runs automatically via lint)
 - Follow existing patterns in the codebase
 
-## Commit Messages
+## Commit messages
 
 Use clear, descriptive commit messages. We follow conventional-ish commits:
 
@@ -78,7 +78,7 @@ Maintainers release from GitHub Actions; nothing is published from a pull reques
 - Stable images are never rebuilt. Promotion requires the beta image's signature, and is rejected if retagging changes the image digest.
 - The images carry build provenance and an SBOM and are signed with [cosign](https://docs.sigstore.dev/cosign/). See [Choosing a version](apps/docs/installation/upgrading.md#choosing-a-version) and [Verifying an image](apps/docs/installation/upgrading.md#verifying-an-image) for the user-facing side.
 
-## Reporting Issues
+## Reporting issues
 
 Use GitHub Issues. Include:
 
@@ -86,11 +86,11 @@ Use GitHub Issues. Include:
 - Expected vs actual behavior
 - Environment details (OS, Node version, etc.)
 
-## Security Issues
+## Security issues
 
 If you discover a security vulnerability, do NOT open a public issue. Follow the process in [SECURITY.md](SECURITY.md).
 
-## AI Tools
+## AI tools
 
 This project uses AI-assisted development. See [AI_USE.md](AI_USE.md) for our AI usage policy and safeguards.
 
@@ -100,6 +100,6 @@ AwaitStep is licensed under AGPL-3.0-only, except `packages/sdk`, `packages/temp
 
 By contributing, you agree that:
 
-- your contribution is licensed under the licence of the part of the repository it changes (AGPL-3.0-only or Apache-2.0);
-- you also grant AwaitStep a perpetual, worldwide, non-exclusive, royalty-free, irrevocable licence to use, reproduce, modify, sublicense and distribute your contribution under the Apache License 2.0, including in AwaitStep's commercial and closed-source offerings; and
+- your contribution is licensed under the license of the part of the repository it changes (AGPL-3.0-only or Apache-2.0);
+- you also grant AwaitStep a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license to use, reproduce, modify, sublicense and distribute your contribution under the Apache License 2.0, including in AwaitStep's commercial and closed-source offerings; and
 - you have the right to submit it under these terms.

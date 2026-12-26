@@ -16,6 +16,8 @@ import { callFunction } from './function-call.js'
 import {
   callBody,
   MAX_RUN_PAYLOAD_BYTES,
+  PARAMS_TOO_LARGE,
+  jsonBytes,
   refusalResponse,
   runStartDeps,
   startWorkflowRun,
@@ -64,9 +66,7 @@ const triggerSchema = z.object({
   params: z
     .unknown()
     .optional()
-    .refine((val) => val === undefined || JSON.stringify(val).length <= MAX_RUN_PAYLOAD_BYTES, {
-      message: `Trigger params must be under ${MAX_RUN_PAYLOAD_BYTES / 1024} KB`,
-    }),
+    .refine((val) => jsonBytes(val) <= MAX_RUN_PAYLOAD_BYTES, { message: PARAMS_TOO_LARGE }),
 })
 
 /**
@@ -98,7 +98,7 @@ export function deployStatus(result: DeployResult): 200 | 422 | 429 | 500 {
 }
 
 /** Why a cancel was refused, by what the deployment's row said. */
-export const CANCEL_TOO_LATE = 'Already uploading to Cloudflare — it can’t be stopped now.'
+export const CANCEL_TOO_LATE = 'It’s already uploading to Cloudflare, so it can’t be stopped now.'
 export const CANCEL_FINISHED = 'This deploy has already finished.'
 export const CANCEL_INTERRUPTED =
   'This deploy stopped without finishing; there is nothing to cancel.'
@@ -575,7 +575,7 @@ deploy.post(
     // It also names the version live there and whether that one is locked.
     const target = await db.getTakedownTarget(connectionId, organizationId, workflow.id)
     if (!target) {
-      return c.json({ error: 'This workflow isn’t deployed with that connection' }, 404)
+      return c.json({ error: 'This workflow isn’t deployed to that account' }, 404)
     }
     // The lock protects what is live there, so it is judged before anything at
     // the provider is touched: a destroy cannot be undone.
@@ -612,7 +612,7 @@ deploy.post(
     }
     const answer = forgotten ? { success: true, left: true } : result
 
-    // Only this account's rows, kept as its history: the workflow may still be live
+    // Only this account's rows, through any connection to it, kept as its history: the workflow may still be live
     // on another. The latest saved version (`currentVersionId`) is the editor's.
     // The worker is gone now, so this records it even if a lock was set since
     // the check above: rows saying live with nothing answering would be worse.
@@ -621,6 +621,7 @@ deploy.post(
       connectionId,
       startedAt,
       c.get('userId'),
+      { left: forgotten },
     )
     // Another take down already recorded these rows, and its audit row.
     if (!takenDown) return c.json(answer, 200)

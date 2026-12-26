@@ -148,6 +148,8 @@ async function flushed(request: Request, env: TrackerEnv, workflow: string): Pro
   return state ? Response.json(state) : new Response(null, { status: 404 })
 }
 
+type Started = { id: string }
+
 /**
  * The Worker's `env` with its own workflow's binding telling a run's tracker that the run was created, once
  * the platform has taken it: a run that never runs a line is then still watched.
@@ -155,8 +157,10 @@ async function flushed(request: Request, env: TrackerEnv, workflow: string): Pro
 function startsTracked<Env extends TrackerEnv>(env: Env, workflow: string): Env {
   const binding = env.WORKFLOW as
     | (WorkflowBinding & {
-        create(options?: unknown): Promise<{ id: string }>
-        createBatch(batch: unknown): Promise<{ id: string }[]>
+        create(options?: unknown): Promise<Started>
+        /** A list answers with a list, `{ count }` or `{ instances }` with what was created and what was not. */
+        createBatch(batch: unknown): Promise<Started[] | { created: Started[]; errors: unknown[] }>
+        deleteBatch(ids: string[]): Promise<unknown>
       })
     | undefined
   const ns = env.AWAITSTEP_RUN_TRACKER
@@ -178,10 +182,12 @@ function startsTracked<Env extends TrackerEnv>(env: Env, workflow: string): Env 
       return instance
     },
     async createBatch(batch: unknown) {
-      const instances = await binding.createBatch(batch)
-      await Promise.all(instances.map((instance) => told(instance.id)))
-      return instances
+      const answer = await binding.createBatch(batch)
+      const created = Array.isArray(answer) ? answer : answer.created
+      await Promise.all(created.map((instance) => told(instance.id)))
+      return answer
     },
+    deleteBatch: (ids: string[]) => binding.deleteBatch(ids),
     get: (id: string) => binding.get(id),
   }
   return { ...env, WORKFLOW }

@@ -169,6 +169,7 @@ import type {
   ReserveTestSessionLimits,
   Deployment,
   DeploymentConfig,
+  TestDatabaseWrite,
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
@@ -179,6 +180,9 @@ import type {
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,
+  HeldApiKey,
+  KeyEdit,
+  KeyReplacement,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
@@ -299,6 +303,7 @@ import { OrgHomeAdapter } from './org-home.js'
 import { AccountPagesAdapter } from './account-pages.js'
 import type { AccountPageReads } from '../account-page-types.js'
 import { MemberListsAdapter } from './member-lists.js'
+import { KeyChangesAdapter } from './key-changes.js'
 import { KeyListsAdapter } from './key-lists.js'
 import { ConnectedAppsAdapter } from './connected-apps.js'
 import type { ConnectedAppRevoked, ConnectedAppRow } from '../connected-app-types.js'
@@ -341,6 +346,7 @@ import { ApiKeysAdapter } from './api-keys.js'
 import { EnvVarsAdapter } from './env-vars.js'
 import { ProjectsAdapter } from './projects.js'
 import { InstalledNodesAdapter } from './installed-nodes.js'
+import { TestDatabasesAdapter } from './test-databases.js'
 import { DeploymentConfigsAdapter } from './deployment-configs.js'
 import { AccountAdapter } from './account.js'
 import { ImagesAdapter } from './images.js'
@@ -368,6 +374,7 @@ export interface SchemaRef {
   workflowRunSteps: unknown
   workflowFiles: unknown
   testSessions: unknown
+  workflowTestDatabases: unknown
   deployments: unknown
   deploymentConfigs: unknown
   apiKeys: unknown
@@ -455,6 +462,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _projects: ProjectsAdapter
   private _installedNodes: InstalledNodesAdapter
   private _deploymentConfigs: DeploymentConfigsAdapter
+  private _testDatabases: TestDatabasesAdapter
   private _account?: AccountAdapter
   private _images: ImagesAdapter
   private _libraryItems: LibraryItemsAdapter
@@ -469,6 +477,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _itemPage: ItemPageAdapter
   private _itemDeploy: ItemDeployAdapter
   private _orgHome: OrgHomeAdapter
+  private _keyChanges: KeyChangesAdapter
   private _keyLists: KeyListsAdapter
   private _connectedApps: ConnectedAppsAdapter
   private _accountPages: AccountPagesAdapter
@@ -568,6 +577,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       db,
       {
         ...tables,
+        apiKeys: schema.apiKeys,
+        apiKeyProjects: schema.apiKeyProjects,
+        apiKeyWorkspaces: schema.apiKeyWorkspaces,
         invitation: schema.invitation,
         invitationPlaces: schema.invitationPlaces,
         envVars: schema.envVars,
@@ -752,6 +764,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       workspaceMembers: schema.workspaceMembers,
     }
     this._apiKeys = new ApiKeysAdapter(db, keyTables, this._dialect, roles)
+    this._keyChanges = new KeyChangesAdapter(
+      db,
+      { ...keyTables, notifications: schema.notifications },
+      roles,
+    )
     this._keyLists = new KeyListsAdapter(db, keyTables, this._dialect)
     this._connectedApps = new ConnectedAppsAdapter(
       db,
@@ -789,6 +806,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       db,
       schema.deploymentConfigs,
       this._dialect,
+    )
+    this._testDatabases = new TestDatabasesAdapter(
+      db,
+      schema.workflowTestDatabases,
+      options?.tokenCrypto,
     )
     this._images = new ImagesAdapter(
       db,
@@ -1068,8 +1090,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null> {
     return this._itemDeploy.deploy(workflowId, versionId)
   }
-  listItemRunTargets(workflowId: string): Promise<ItemRunTargetRow[]> {
-    return this._itemDeploy.runTargets(workflowId)
+  listItemRunTargets(
+    workflowId: string,
+    options?: { dropped?: boolean },
+  ): Promise<ItemRunTargetRow[]> {
+    return this._itemDeploy.runTargets(workflowId, options?.dropped)
   }
   getItemDeployAccount(
     workflowId: string,
@@ -1270,8 +1295,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listDefaultAccountOptions(...args: Parameters<AccountPageReads['listDefaultAccountOptions']>) {
     return this._accountPages.defaultOptions(...args)
   }
-  listAccountWorkspaces(...args: Parameters<AccountPageReads['listAccountWorkspaces']>) {
-    return this._accountPages.accountWorkspaces(...args)
+  getAccountRemoval(...args: Parameters<AccountPageReads['getAccountRemoval']>) {
+    return this._accountPages.accountRemoval(...args)
   }
   pageOrgMembers(...args: Parameters<MemberListReads['pageOrgMembers']>) {
     return this._memberLists.orgMembers(...args)
@@ -1751,8 +1776,16 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this.account.hasSecondStep(userId)
   }
 
+  countOwnedOrganizations(userId: string): Promise<number> {
+    return this.account.countOwnedOrganizations(userId)
+  }
+
   soleOwnedOrgNames(userId: string): Promise<string[]> {
     return this.account.soleOwnedOrgNames(userId)
+  }
+
+  stepDownAsOwner(userId: string): Promise<string[]> {
+    return this.account.stepDownAsOwner(userId)
   }
 
   listAccountSessions(
@@ -2285,6 +2318,18 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
   }
+  listTestDatabaseNames(workflowId: string): Promise<string[]> {
+    return this._testDatabases.names(workflowId)
+  }
+  getTestDatabases(workflowId: string): Promise<Record<string, string>> {
+    return this._testDatabases.connections(workflowId)
+  }
+  setTestDatabase(data: TestDatabaseWrite): Promise<void> {
+    return this._testDatabases.set(data)
+  }
+  removeTestDatabase(workflowId: string, binding: string): Promise<boolean> {
+    return this._testDatabases.remove(workflowId, binding)
+  }
   reserveTestSession(
     data: ReserveTestSessionData,
     limits: ReserveTestSessionLimits,
@@ -2505,8 +2550,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     connectionId: string,
     before: string,
     takenDownBy: string | null,
+    options?: { left?: boolean },
   ): Promise<boolean> {
-    return this._deployments.takeDownOnConnection(workflowId, connectionId, before, takenDownBy)
+    return this._deployments.takeDownOnConnection(
+      workflowId,
+      connectionId,
+      before,
+      takenDownBy,
+      options,
+    )
   }
 
   // Deployment Configs
@@ -2598,6 +2650,19 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null> {
     return this._apiKeys.revoke(id, target)
+  }
+  getHeldApiKey(id: string, target: ApiKeyTarget, actsFor?: string): Promise<HeldApiKey | null> {
+    return this._keyChanges.held(id, target, actsFor)
+  }
+  editApiKey(held: HeldApiKey, target: ApiKeyTarget, edit: KeyEdit): Promise<boolean> {
+    return this._keyChanges.edit(held, target, edit)
+  }
+  replaceApiKeySecret(
+    held: HeldApiKey,
+    target: ApiKeyTarget,
+    next: KeyReplacement,
+  ): Promise<boolean> {
+    return this._keyChanges.replaceSecret(held, target, next)
   }
   /** Per-consumer revoke: one project or workspace drops its own slice of a shared key. */
   revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null> {

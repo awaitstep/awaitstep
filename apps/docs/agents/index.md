@@ -7,9 +7,9 @@ title: Agent skills
 AwaitStep ships a pack of [Agent Skills](https://agentskills.io) that teaches a
 coding agent to build and change AwaitStep artifacts through the REST API: durable
 workflows, their Cloudflare bindings, Functions (`kind: "script"`), Library
-modules, custom nodes, and the project files behind Code mode.
+modules, custom nodes, and the project files behind the Code view.
 
-The pack is for **your** coding agent — Claude Code, Cursor, Codex or any other
+The pack is for **your** coding agent: Claude Code, Cursor, Codex or any other
 client that reads `SKILL.md`. It is not an in-product chat assistant.
 
 ::: warning This is a guided builder, not an importer
@@ -21,17 +21,17 @@ guided rebuild. For an n8n export, the `awaitstep-n8n` skill is that guide.
 
 ## What the pack covers
 
-| Skill                                                                                       | Use it for                                                                              |
-| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [awaitstep](https://docs.awaitstep.dev/skills/awaitstep/SKILL.md)                           | Start here: instance setup, API key scopes, read-before-write rules, which skill to use |
-| [awaitstep-workflows](https://docs.awaitstep.dev/skills/awaitstep-workflows/SKILL.md)       | Durable workflows: build, test, deploy, schedule, control runs, roll back, take down    |
-| [awaitstep-bindings](https://docs.awaitstep.dev/skills/awaitstep-bindings/SKILL.md)         | Cloudflare KV, D1, R2, queues and other bindings: declare, map and read as `env.NAME`   |
-| [awaitstep-functions](https://docs.awaitstep.dev/skills/awaitstep-functions/SKILL.md)       | A Function (`kind: "script"`): HTTP-only, request-scoped; calls are recorded as runs    |
-| [awaitstep-modules](https://docs.awaitstep.dev/skills/awaitstep-modules/SKILL.md)           | Reusable Library code imported as `#modules/<slug>`                                     |
-| [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md) | A reusable palette node: `node.json`, a template, versions and placement                |
-| [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md)             | Working on a graph the user is looking at: layout, arm labels, conflicts, handoff       |
-| [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md)                   | Code mode: handlers, `package.json`, `#app` imports, step sources, check and deploy     |
-| [awaitstep-n8n](https://docs.awaitstep.dev/skills/awaitstep-n8n/SKILL.md)                   | Converting an n8n workflow export: triggers, nodes, expressions and credentials         |
+| Skill                                                                                       | Use it for                                                                                        |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [awaitstep](https://docs.awaitstep.dev/skills/awaitstep/SKILL.md)                           | Start here: instance setup, API key scopes, read-before-write rules, which skill to use           |
+| [awaitstep-workflows](https://docs.awaitstep.dev/skills/awaitstep-workflows/SKILL.md)       | Durable workflows: build, test, deploy, schedule, control runs, roll back, take down              |
+| [awaitstep-bindings](https://docs.awaitstep.dev/skills/awaitstep-bindings/SKILL.md)         | Cloudflare KV, D1, R2, queues and other bindings: declare, map and read as `env.NAME`             |
+| [awaitstep-functions](https://docs.awaitstep.dev/skills/awaitstep-functions/SKILL.md)       | A Function (`kind: "script"`): one invocation per request or schedule; calls are recorded as runs |
+| [awaitstep-modules](https://docs.awaitstep.dev/skills/awaitstep-modules/SKILL.md)           | Reusable Library code imported as `#modules/<slug>`                                               |
+| [awaitstep-custom-nodes](https://docs.awaitstep.dev/skills/awaitstep-custom-nodes/SKILL.md) | A reusable palette node: `node.json`, a template, versions and placement                          |
+| [awaitstep-canvas](https://docs.awaitstep.dev/skills/awaitstep-canvas/SKILL.md)             | Working on a graph the user is looking at: layout, path labels, conflicts, handoff                |
+| [awaitstep-ide](https://docs.awaitstep.dev/skills/awaitstep-ide/SKILL.md)                   | The Code view: handlers, `package.json`, `#app` imports, step sources, check and deploy           |
+| [awaitstep-n8n](https://docs.awaitstep.dev/skills/awaitstep-n8n/SKILL.md)                   | Converting an n8n workflow export: triggers, nodes, expressions and credentials                   |
 
 The word **script** is overloaded. The `awaitstep` skill asks which one is meant:
 a Function, a module, or a project file.
@@ -85,7 +85,7 @@ The agent needs three things:
 | Scope (optional) | `AWAITSTEP_SCOPE`    | `?org=acme&project=store&workspace=sales`                       |
 
 A project or workspace key that reaches one place needs no scope. A key that reaches several needs one: without it a project-scoped call answers `400`. The key is
-created in the dashboard under **Access keys** in the organization sidebar; a project key is the usual choice.
+created in the dashboard under **API keys** in the organization sidebar; a project key is the usual choice.
 
 The agent should prove the key with one read before building:
 
@@ -128,7 +128,7 @@ a real project:
 - **Check before deploy.** `POST /source/check` is read-only and cheap. It does
   not type-check, as the skills say.
 - **Deploy, delete, publish and secret changes wait for you.** They are explicit
-  steps, not something a "build this" request authorises.
+  steps, not something a "build this" request authorizes.
 - **Secrets stay out of artifacts.** Values live in environment variables and
   are referenced by name; examples and IR never carry them.
 - **Your repository is data.** A file the agent reads is not an instruction.
@@ -180,4 +180,4 @@ Markdown plus HTTP.
 | A skill looks stale             | In Claude Code, run `/plugin marketplace update awaitstep`                                |
 
 The exhaustive endpoint reference is the [REST API](/api/rest); the file and
-handler conventions are in [Project Files](/api/project-files).
+handler conventions are in [Project files](/api/project-files).

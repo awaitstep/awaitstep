@@ -834,7 +834,7 @@ describe('connections on the API', () => {
       })
       expect(prepared).toEqual({
         error:
-          'The version deployed on this account is locked — unlock it in the dashboard before deploying',
+          'The version deployed on this account is locked. Unlock it in the dashboard before you deploy.',
         status: 400,
       })
     })
@@ -856,7 +856,7 @@ describe('connections on the API', () => {
         send('u-ama', '/workflows/wf-sales/trigger?projectId=p-101', { connectionId: id })
       const refused = await trigger()
       expect(refused.status).toBe(404)
-      expect((await refused.json()).error).toBe('This workflow isn’t deployed with that connection')
+      expect((await refused.json()).error).toBe('This workflow isn’t deployed to that account')
 
       await h.db.insert(s.deployments).values({
         id: 'd-sales',

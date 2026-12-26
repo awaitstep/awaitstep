@@ -27,6 +27,7 @@ import {
   ACCESS_REASONS,
   checkDisabledFeatures,
   deleteBlockedReason,
+  ownedOrganizationsProblem,
   type OssFeature,
 } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
@@ -305,7 +306,10 @@ export async function buildWorkerDeps(
     onSessionCreated: (session) => recordSignIn(db, policy, session),
     onOrganizationCreated: (data) => organizationCreated(db, data),
     onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    createOrganizationProblem: async (userId) =>
+      ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
+    giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
     onAccountEvent: (event) => recordAccountEvent(db, policy, event),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl: dashboardUrl(env, baseURL),

@@ -21,6 +21,8 @@ export interface ItemHeadRow {
   deployCount: number
   live: { versionId: string | null; version: number | null; locked: boolean } | null
   deployBlocked: boolean
+  /** Live, but on no account its project still uses. */
+  dropped: boolean
   /** A function's only. */
   httpOff?: boolean
   /** A function's only. */
@@ -44,7 +46,9 @@ export interface ItemOverviewRow {
     at: string
     redeployable: boolean
   }[]
-  /** A function's newest live deploy, to judge whether it can be called. Never leaves the API. */
+  /** Live, but on no account its project still uses. */
+  dropped: boolean
+  /** A function's newest live deploy on an account its project uses, to judge whether it can be called. Never leaves the API. */
   callTarget: { serviceUrl: string | null; provider: string } | null
   latest: { version: number; at: string } | null
   runs24h: { all: number; failed: number; byHour: RunHour[] }
@@ -230,8 +234,15 @@ export interface ItemPageReads {
   getItemHead(workflowId: string): Promise<ItemHeadRow | null>
   /** `versionId`: the version to deploy, when it isn't the latest save. */
   getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null>
-  /** Where the item is live, newest deploy first: what a run or a call may name. */
-  listItemRunTargets(workflowId: string): Promise<ItemRunTargetRow[]>
+  /**
+   * Where the item is live on its project's accounts, newest deploy first: what a run or a call may
+   * name, once an account however many connections reach it. `dropped`: every connection it is live on
+   * instead, those the project no longer uses too.
+   */
+  listItemRunTargets(
+    workflowId: string,
+    options?: { dropped?: boolean },
+  ): Promise<ItemRunTargetRow[]>
   /**
    * The account a screen starts on and the item's settings there. `asked`:
    * that account while the project has it, else its workspace's (or project's)

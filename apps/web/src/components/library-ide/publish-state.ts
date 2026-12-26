@@ -11,7 +11,7 @@ export function publishState(
   failed = false,
 ): { label: string; disabledReason: string | null } {
   if (!check && failed) {
-    return { label: 'Publish', disabledReason: 'Couldn’t check it. Save to try again' }
+    return { label: 'Publish', disabledReason: 'Couldn’t check it. Save to try again.' }
   }
   if (!check) return { label: 'Publish', disabledReason: 'Checking…' }
   const label = check.version ? `Publish v${check.version}` : 'Publish'

@@ -17,12 +17,12 @@ flowchart TD
 
 ## What each node does
 
-| Node            | Type         | What it does                                                                                                                                       |
-| --------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `collect_usage` | Step         | Returns `{ records }`. Each record has an `id`, a `customerId` and a `quantity`. The template returns one placeholder record.                      |
-| `each_customer` | Loop         | A `forEach` over the records, with `record` as the item. The `body` path runs for each one. The `then` path runs after the loop ends.              |
-| `report_usage`  | HTTP Request | Posts to `https://api.stripe.com/v1/billing/meter_events` with `Authorization: Bearer ${env.STRIPE_SECRET_KEY}`. The event name is `api_requests`. |
-| `post_summary`  | Slack        | Sends "Usage synced for N customers" to `#billing`.                                                                                                |
+| Node            | Type         | What it does                                                                                                                                                         |
+| --------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `collect_usage` | Step         | Returns `{ records }`. Each record has an `id`, a `customerId` and a `quantity`. The template returns one placeholder record.                                        |
+| `each_customer` | Loop         | A `forEach` over the records, with `record` as the item. The `body` path runs for each one. The `then` path runs after the loop ends.                                |
+| `report_usage`  | HTTP Request | Posts to `https://api.stripe.com/v1/billing/meter_events` with <code v-pre>Authorization: Bearer {{env.STRIPE_SECRET_KEY}}</code>. The event name is `api_requests`. |
+| `post_summary`  | Slack        | Sends "Usage synced for N customers" to `#billing`.                                                                                                                  |
 
 ## What to fill in
 
@@ -86,4 +86,4 @@ const post_summary = await flow.step('post_summary (post_summary)', () =>
 )
 ```
 
-See [Loops](../building-workflows/loops.md) and [Node Types](../concepts/node-types.md#loop).
+See [Loops](../building-workflows/loops.md) and [Node types](../concepts/node-types.md#loop).

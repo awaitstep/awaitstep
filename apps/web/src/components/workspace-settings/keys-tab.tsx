@@ -1,3 +1,4 @@
+import { failureText } from '../../lib/action-toast'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import {
@@ -21,6 +22,8 @@ import { TopBarContent } from '../navigation/top-bar-slot'
 import { lastUsedLabel } from '../keys/parts/key-format'
 import { KeySection } from '../keys/key-section'
 import { CreateKeyDialog } from '../keys/create-key-dialog'
+import { KeyChangeDialog } from '../keys/key-change-dialog'
+import type { KeyChange } from '../keys/parts/key-row-actions'
 
 interface KeysTabProps {
   slugs: WorkspaceSlugs
@@ -55,6 +58,7 @@ export function KeysTab({
   const revoke = useRevokeWorkspaceKey(slugs)
   const revokeScope = useRevokeWorkspaceKeyScope(slugs)
   const [revoking, setRevoking] = useState<Revoking | null>(null)
+  const [changing, setChanging] = useState<KeyChange | null>(null)
   const workspace = scope.workspace
   const canManage = scope.viewerCan.manageKeys.allowed
 
@@ -62,6 +66,10 @@ export function KeysTab({
     revoke.reset()
     revokeScope.reset()
     setRevoking({ key, kind })
+  }
+
+  function handleChangeClose() {
+    setChanging(null)
   }
 
   function handleRevokeOpenChange(open: boolean) {
@@ -76,7 +84,9 @@ export function KeysTab({
 
   const onRevoke = canManage ? (key: ApiKey) => startRevoke(key, 'whole') : undefined
   const onRevokeScope = canManage ? (key: ApiKey) => startRevoke(key, 'scope') : undefined
-  const mutError = (revoke.error ?? revokeScope.error)?.message
+  const mutError = revoke.error
+    ? failureText(revoke.error, 'Couldn’t revoke the key.')
+    : failureText(revokeScope.error, 'Couldn’t revoke access.')
   const revokeBody =
     revoking &&
     (mutError ??
@@ -101,6 +111,7 @@ export function KeysTab({
       <KeySection
         query={own}
         caption={`Keys for ${workspace.name} only`}
+        onChange={setChanging}
         onRevoke={onRevoke}
         empty={`No keys for ${workspace.name} alone yet.`}
       >
@@ -165,6 +176,7 @@ export function KeysTab({
           onClose={onCloseCreate}
         />
       )}
+      {changing && <KeyChangeDialog slugs={slugs} change={changing} onClose={handleChangeClose} />}
       {revoking && (
         <ConfirmDialog
           open

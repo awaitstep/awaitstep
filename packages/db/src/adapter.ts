@@ -113,6 +113,7 @@ import type {
   RunListRow,
   Deployment,
   DeploymentConfig,
+  TestDatabaseWrite,
   ApiKey,
   EnvVar,
   Project,
@@ -146,6 +147,9 @@ import type {
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,
+  HeldApiKey,
+  KeyEdit,
+  KeyReplacement,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
@@ -523,9 +527,10 @@ export interface DatabaseAdapter
   ): Promise<void>
   /**
    * Removes them from the organization with every row of theirs and the
-   * invitations they sent, as one unit — unless they are its only owner, or
-   * an owner and the caller is not, when nothing changes. Answers who this
-   * call removed and from where, as the audit names them; on null,
+   * invitations they sent, and revokes the keys and agent apps they made
+   * there for good, as one unit — unless they are its only owner, or an owner
+   * and the caller is not, when nothing changes. Answers who this call removed
+   * and from where, as the audit names them, and the keys it ended; on null,
    * `getOrgRole` says why.
    */
   removeOrgMember(
@@ -802,8 +807,15 @@ export interface DatabaseAdapter
   ): Promise<{ lockedUntil: string | null } | null>
   /** Whether the person has a passkey or an authenticator app. */
   hasSecondStep(userId: string): Promise<boolean>
+  /** How many organizations the person owns, alone or with others. */
+  countOwnedOrganizations(userId: string): Promise<number>
   /** The organizations the person is the only owner of, by name — what blocks deleting the account. */
   soleOwnedOrgNames(userId: string): Promise<string[]>
+  /**
+   * Makes the person an admin wherever they are an owner, right before their account is deleted. Changes
+   * nothing when they are some organization's only owner, and answers those by name.
+   */
+  stepDownAsOwner(userId: string): Promise<string[]>
   /** Unexpired sessions, the current one first. */
   listAccountSessions(
     userId: string,
@@ -994,7 +1006,8 @@ export interface DatabaseAdapter
   ): Promise<DeployConfigLookup | null>
   /**
    * Where the workflow is live on that account (provider, URL), without its credentials; null if
-   * not live there. A null `id` means the account of its newest successful deploy.
+   * not live there. A null `id` means the account of its newest successful deploy on one its project
+   * still uses; a named one the project no longer uses is answered `dropped`.
    */
   getLiveService(
     id: string | null,
@@ -1004,6 +1017,7 @@ export interface DatabaseAdapter
   /**
    * The org's connection, only if the workflow has a successful deployment made with it, with the
    * version live there and its lock. A null `id` is not accepted: a take down names its account.
+   * Answered also for an account the project no longer uses, so what is live there can be taken down.
    */
   getTakedownTarget(
     connectionId: string,
@@ -1012,7 +1026,8 @@ export interface DatabaseAdapter
   ): Promise<TakedownTarget | null>
   /**
    * The org's connection, only if the workflow has a successful deployment made with it. A null
-   * `id` means the account of its newest successful deploy.
+   * `id` means the account of its newest successful deploy on one its project still uses; a named one
+   * the project no longer uses is answered `dropped`, without credentials.
    */
   getConnectionDeployedWith(
     id: string | null,
@@ -1020,8 +1035,8 @@ export interface DatabaseAdapter
     workflowId: string,
   ): Promise<DeployedConnection | null>
   /**
-   * Which account the workflow is live on, by the same rule: its id and
-   * provider only. No credential is read.
+   * Which account the workflow can be run on, by the same rule: its id and
+   * provider only, null for one its project no longer uses. No credential is read.
    */
   getLiveAccount(
     id: string | null,
@@ -1275,7 +1290,7 @@ export interface DatabaseAdapter
     workflowId: string,
     organizationId: string,
   ): Promise<RunTrackerTarget | null>
-  /** A run with its control name and, only when it is the organization's, its account; one read. */
+  /** A run with its control name and, only when it is the organization's and its project still uses it, its account; one read. */
   getRunControl(
     runId: string,
     workflowId: string,
@@ -1350,6 +1365,17 @@ export interface DatabaseAdapter
    * clear anyway, and it is a plain SHA-256.
    */
   fingerprint(input: string): Promise<string>
+  /** The bindings of the workflow that have a test database; never the connection strings. */
+  listTestDatabaseNames(workflowId: string): Promise<string[]>
+  /**
+   * The connection string of each binding's test database, decrypted. They
+   * hold passwords: only the start of a test session reads them.
+   */
+  getTestDatabases(workflowId: string): Promise<Record<string, string>>
+  /** Sets a binding's test database, over the one it had. */
+  setTestDatabase(data: TestDatabaseWrite): Promise<void>
+  /** False when the binding had none. */
+  removeTestDatabase(workflowId: string, binding: string): Promise<boolean>
   /**
    * Records a session as `starting` if both caps have room — the counts are
    * subqueries of the INSERT. Null when a cap was full.
@@ -1507,18 +1533,21 @@ export interface DatabaseAdapter
     workspaceId?: string,
   ): Promise<PaginatedResult<DeploymentListItem>>
   /**
-   * A takedown on one account: that account's successful rows made up to `before`
-   * read `taken_down` (a deploy finishing during the takedown stays live); the rows
+   * A takedown on one account: its successful rows made up to `before`, through any
+   * connection to it, read `taken_down` (a deploy finishing during the takedown stays live); the rows
    * stay as history, and the other accounts' are untouched. With no deploy left there, its
    * report key goes too; its active runs there become due. It records a worker already
    * destroyed, so it never refuses: the lock is checked before the destroy
-   * (`getTakedownTarget`). Answers whether anything was taken down.
+   * (`getTakedownTarget`). `left`: the worker was left running, so only the deploys through this
+   * connection are recorded: another one to the account may still take it down. Answers whether
+   * anything was taken down.
    */
   takeDownDeploymentsOnConnection(
     workflowId: string,
     connectionId: string,
     before: string,
     takenDownBy: string | null,
+    options?: { left?: boolean },
   ): Promise<boolean>
 
   // Deployment Configs
@@ -1613,6 +1642,19 @@ export interface DatabaseAdapter
   updateApiKeyLastUsed(id: string, lastUsedAt: string, unlessSince: string): Promise<void>
   /** The whole-key kill-switch, from the key's home; null when no such live key there. */
   revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null>
+  /**
+   * A live key of its own secret, read at its home before it is changed; null
+   * when none lives there. `opens` is about `actsFor`, or its creator.
+   */
+  getHeldApiKey(id: string, target: ApiKeyTarget, actsFor?: string): Promise<HeldApiKey | null>
+  /** Changes a key's grid and expiry; false when it changed since `held` was read. */
+  editApiKey(held: HeldApiKey, target: ApiKeyTarget, edit: KeyEdit): Promise<boolean>
+  /** Gives a key a new secret and holder, ending the old one; false when it changed since `held` was read. */
+  replaceApiKeySecret(
+    held: HeldApiKey,
+    target: ApiKeyTarget,
+    next: KeyReplacement,
+  ): Promise<boolean>
   /** Per-consumer revoke: one place drops its own slice; the last to go stamps the key dead. Null when no live slice. */
   revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null>
 

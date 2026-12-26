@@ -22,7 +22,7 @@ export const WORKSPACE_ROLE_OPTIONS = WORKSPACE_ROLES.map((role) => ({
 export function inheritedRoleLabel(
   person: Pick<InheritedWorkspacePerson, 'orgRole'> & { role: WorkspaceRole },
 ): string {
-  if (person.orgRole === 'owner') return 'Owner · whole org'
-  if (person.orgRole === 'admin') return 'Admin · whole org'
+  if (person.orgRole === 'owner') return 'Owner · whole organization'
+  if (person.orgRole === 'admin') return 'Admin · whole organization'
   return person.role === 'admin' ? 'Project admin' : 'Project member'
 }

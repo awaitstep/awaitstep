@@ -77,6 +77,6 @@ export function bindingEnvClashes(ir: ArtifactIR, envNames: Iterable<string>): s
     .filter((binding) => names.has(binding.name))
     .map(
       (binding) =>
-        `Binding '${binding.name}' has the same name as a variable or secret — rename one, both are read as env.${binding.name}`,
+        `Binding '${binding.name}' has the same name as a variable or secret: rename one, both are read as env.${binding.name}`,
     )
 }

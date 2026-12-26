@@ -1,17 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import type { RunStepAttempt } from '@awaitstep/codegen'
-import type { RunStep, RunStepExtras } from '../../lib/api-client'
+import type { RunStepExtras } from '../../lib/api-client'
 import type { StepItem, StepRowState } from '../../lib/run-step-list'
 import { attemptsLabel } from '../../lib/run-steps'
 import { formatDurationMs } from '../../lib/time'
 import { cn } from '../../lib/utils'
-import { useApi } from '../../contexts/api-client-context'
 import { Badge, type BadgeProps } from '../ui/badge'
 import { RunCard } from './parts/run-card'
 import { stepErrorLine } from './parts/step-rows'
 
-const STATE_CHIP: Record<StepRowState, { label: string; variant: BadgeProps['variant'] }> = {
+export const STATE_CHIP: Record<StepRowState, { label: string; variant: BadgeProps['variant'] }> = {
   done: { label: 'Succeeded', variant: 'success' },
   failed: { label: 'Failed', variant: 'error' },
   waiting: { label: 'Waiting', variant: 'info' },
@@ -23,72 +21,6 @@ const STATE_CHIP: Record<StepRowState, { label: string; variant: BadgeProps['var
 
 const SECTION = 'text-xs font-medium text-muted-foreground'
 
-interface RunStepPanelProps {
-  workflowId: string
-  runId: string
-  item: StepItem | undefined
-}
-
-/** The selected step (26a/26b): its state, error, output and tries. */
-export function RunStepPanel({ workflowId, runId, item }: RunStepPanelProps) {
-  if (!item) {
-    return (
-      <RunCard title="Step">
-        <p className="px-4 py-6 text-sm text-muted-foreground">Pick a step to see its details.</p>
-      </RunCard>
-    )
-  }
-  return <SelectedStep workflowId={workflowId} runId={runId} item={item} />
-}
-
-/** A step's output can be read a moment older than its row: it is read again, this many times in all. */
-const EXTRAS_READS = 4
-const EXTRAS_RETRY_MS = 3_000
-
-/** The step has ended, but its output and tries are from before it did. */
-export function extrasBehind(
-  step: Pick<RunStep, 'endedAt'>,
-  extras: RunStepExtras | undefined,
-): boolean {
-  const lastTry = extras?.attempts.at(-1)
-  return Boolean(step.endedAt && lastTry && !lastTry.end)
-}
-
-function SelectedStep({
-  workflowId,
-  runId,
-  item,
-}: {
-  workflowId: string
-  runId: string
-  item: StepItem
-}) {
-  const api = useApi()
-  const { step } = item
-  const { data: extras, isError } = useQuery({
-    // A step's output and tries change only as it moves; what moves of it keys them.
-    queryKey: [
-      'run-page-step',
-      workflowId,
-      runId,
-      step.id,
-      step.status,
-      step.attemptCount,
-      step.startedAt,
-      step.endedAt,
-      step.error,
-    ],
-    queryFn: () => api.getRunPageStep(workflowId, runId, step.id),
-    staleTime: Infinity,
-    refetchInterval: ({ state }) =>
-      extrasBehind(step, state.data) && state.dataUpdateCount < EXTRAS_READS
-        ? EXTRAS_RETRY_MS
-        : false,
-  })
-
-  return <StepDetail item={item} extras={extras} failed={isError} cutAt="64 KB" />
-}
-
 interface StepDetailProps {
   item: StepItem
   /** Its output and tries; undefined while they load. */
@@ -99,7 +31,7 @@ interface StepDetailProps {
   cutAt: string
 }
 
-/** A step's state, error, output and tries, however they were read. */
+/** A step's state, error, output and tries, in the editor's test run pane. */
 export function StepDetail({ item, extras, failed = false, cutAt }: StepDetailProps) {
   const { step, row } = item
   const chip = STATE_CHIP[item.state]
@@ -145,6 +77,12 @@ export function StepDetail({ item, extras, failed = false, cutAt }: StepDetailPr
   )
 }
 
+/** A step's output as it is shown, null when it returned nothing. */
+export function outputText(extras: RunStepExtras): string | null {
+  if (extras.outputTruncated) return extras.outputPreview
+  return extras.output === null ? null : JSON.stringify(extras.output, null, 2)
+}
+
 function StepOutput({
   extras,
   failed,
@@ -156,11 +94,7 @@ function StepOutput({
 }) {
   if (failed) return <span className="text-xs text-status-error">Couldn’t load the output.</span>
   if (!extras) return <span className="text-xs text-muted-foreground">Loading…</span>
-  const text = extras.outputTruncated
-    ? extras.outputPreview
-    : extras.output === null
-      ? null
-      : JSON.stringify(extras.output, null, 2)
+  const text = outputText(extras)
   if (text === null)
     return <span className="text-xs text-muted-foreground">Nothing was returned.</span>
   return (
@@ -177,6 +111,8 @@ function StepOutput({
 
 interface AttemptLine {
   label: string
+  /** What this try failed with, when it is one of several. */
+  error?: string
   at: string | undefined
   tone: 'ok' | 'fail' | 'wait' | 'stopped'
 }
@@ -189,12 +125,15 @@ const DOT: Record<AttemptLine['tone'], string> = {
 }
 
 /** Newest first: each try with when it ended, or the step's start and end when none were reported. */
-function AttemptList({
+export function AttemptList({
   item,
   attempts,
+  withErrors = false,
 }: {
   item: StepItem
   attempts: RunStepAttempt[] | undefined
+  /** Each failed try's error on its line. */
+  withErrors?: boolean
 }) {
   const lines = attemptLines(item, attempts ?? [])
   if (lines.length === 0) return null
@@ -206,7 +145,13 @@ function AttemptList({
             aria-hidden="true"
             className={cn('size-1.5 shrink-0 rounded-full', DOT[line.tone])}
           />
-          <span className="flex-1 text-muted-foreground">{line.label}</span>
+          <span className="shrink-0 text-muted-foreground">{line.label}</span>
+          <span
+            className="min-w-0 flex-1 truncate font-mono text-status-error/90"
+            title={withErrors ? line.error : undefined}
+          >
+            {withErrors && line.error}
+          </span>
           {line.at && (
             <span className="font-mono tabular-nums text-muted-foreground/80">
               {format(new Date(line.at), 'HH:mm:ss')}
@@ -231,14 +176,15 @@ export function attemptLines(item: StepItem, attempts: RunStepAttempt[]): Attemp
         const word = failed
           ? 'failed'
           : stopped
-            ? 'interrupted'
+            ? 'was interrupted'
             : paused
-              ? 'paused'
+              ? 'is paused'
               : open
-                ? 'running'
+                ? 'is running'
                 : 'succeeded'
         return {
-          label: `Attempt ${a.number ?? i + 1} · ${word}`,
+          label: `Attempt ${a.number ?? i + 1} ${word}`,
+          ...(a.error && { error: `${a.error.name}: ${a.error.message}` }),
           at: a.end ?? a.start,
           tone: failed ? 'fail' : stopped ? 'stopped' : open ? 'wait' : 'ok',
         }
@@ -271,7 +217,7 @@ export function attemptLines(item: StepItem, attempts: RunStepAttempt[]): Attemp
 
 function errorHint(item: StepItem): string | null {
   if (item.state === 'timedOut') {
-    return 'No event arrived inside the timeout, so the run took the onTimeout branch.'
+    return 'No event arrived inside the timeout, so the run took the onTimeout path.'
   }
   // An inline node runs again whenever the run's code does: those are not tries of it.
   if (item.step.attemptCount > 1 && item.step.kind !== 'inline')

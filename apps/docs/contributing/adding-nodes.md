@@ -1,15 +1,15 @@
 ---
-title: Adding Nodes
+title: Adding nodes
 ---
 
-# Adding Nodes
+# Adding nodes
 
 This walkthrough adds an official integration node to the registry. Official
 nodes live in `registry/nodes/` and are published when the registry index is
 rebuilt on `main`.
 
-If you want a private node for one project, use a local node instead — see
-[Custom Nodes](../nodes/custom-nodes.md).
+If you want a private node for one project, use a local node instead: see
+[Custom nodes](../nodes/custom-nodes.md).
 
 ## 1. Create the node directory
 
@@ -130,6 +130,7 @@ Template rules:
 
 - Export one default async function.
 - Read config from `ctx.config.<field>` and secrets from `ctx.env.<ENV_VAR>`.
+- To tell a field that was never set from an expression that gave nothing, use `'field' in ctx.config`.
 - Use only Web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`).
 - Throw on errors; do not return `{ success: false }`.
 - Do not use `console.`, `process.`, `Buffer`, `require(`, `eval(`, `new Function(` or `import(`. The validator refuses them.

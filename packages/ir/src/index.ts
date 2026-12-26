@@ -227,6 +227,13 @@ export {
 export { contentHash } from './content-hash.js'
 export { stepSourcePath } from './node-source.js'
 export { migrateArtifact } from './migrate.js'
+export {
+  RESERVED_VAR_NAMES,
+  buildVarNameMap,
+  isExportedName,
+  sanitizeIdentifier,
+  stripExportPrefix,
+} from './var-names.js'
 export { loadArtifact } from './load.js'
 export {
   awaitstepCallTargets,
@@ -273,9 +280,15 @@ export {
   BUILTIN_TEXT_FIELDS,
   BUILTIN_VALUE_MAPS,
   isExpressionMap,
+  JsonExpression,
+  jsonFieldsOf,
+  jsonProblemMessage,
+  readJsonText,
+  MAX_JSON_DEPTH,
   isTextMap,
   isValueMap,
   textFieldsOf,
+  typedDollarNotice,
   codeFieldsOf,
   nodeExpressionProblems,
   valueExpressionProblems,
@@ -293,6 +306,8 @@ export {
   type ExpressionSpan,
   type MalformedExpression,
   type FoundExpression,
+  type JsonPath,
+  type JsonTextReading,
   type TextFields,
   type NodeDefinitionLookup,
   type ExpressionValidationError,
@@ -324,6 +339,17 @@ export {
   workflowRuleProblems,
 } from './workflow-rules.js'
 export { maskNonCode } from './code-mask.js'
+export { codeLines, textLineStarts, type CodeLine } from './text-lines.js'
+export { identifierAt, isWordChar, matchingBracket, skipWhitespace } from './code-scan.js'
+export { extractImports } from './extract-imports.js'
+export {
+  inlineStepNames,
+  maskRegexLiterals,
+  reassignableInlineNames,
+  topLevelDeclarations,
+} from './inline-declarations.js'
+export { runNamesOf } from './run-names.js'
+export type { RunNames } from './run-names.js'
 export { durationToMs } from '@awaitstep/sdk'
 export {
   stepDefinition,
@@ -387,6 +413,7 @@ export {
   parseKeyPermissions,
   presetPermissions,
   resourceAtLevel,
+  samePermissions,
   toggleGrant,
   type KeyAction,
   type KeyCatalogEntry,
@@ -530,7 +557,9 @@ export {
   ONLY_WAY_IN,
   SIGN_IN_PROVIDERS,
   canDisconnect,
+  MAX_OWNED_ORGANIZATIONS,
   deleteBlockedReason,
+  ownedOrganizationsProblem,
   describeUserAgent,
   type AccountExport,
   type AccountProviders,
@@ -623,6 +652,7 @@ export {
   offsetIn,
   parseCron,
   sameSchedule,
+  handlerSuppliesParams,
   scheduleOf,
   scheduleProblemIn,
   timetableOf,
@@ -640,6 +670,7 @@ export type {
 } from './schedule/index.js'
 export type {
   ItemBindings,
+  ItemTestStart,
   ItemCallers,
   ItemCallOption,
   ItemCallPicked,
@@ -706,6 +737,7 @@ export type {
 } from './place-pages.js'
 export type {
   AccountOption,
+  AccountRemoval,
   AddableAccount,
   DefaultAccount,
   DefaultAccountOption,

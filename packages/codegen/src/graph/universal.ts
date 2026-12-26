@@ -5,7 +5,7 @@ import { triggerBundleFiles } from '../trigger-module.js'
 import { computeVarNames, createGenerationContext } from '../context.js'
 import { topologicalSort, upstreamVarNames } from '../dag.js'
 import { assertGenerationLimits } from '../generation-limits.js'
-import { indent } from '../format.js'
+import { indentHeld, releaseText } from '../format.js'
 import type { StepManifest, StepManifestEntry } from '../manifest.js'
 import { contentHash } from '../manifest.js'
 import {
@@ -30,7 +30,7 @@ import {
   detectKind,
   endsWithReturn,
   extractImports,
-  generateNodeCode,
+  generateHeldNodeCode,
   resolveGraphExpressions,
   wrapModuleCalls,
 } from './generate-helpers.js'
@@ -146,6 +146,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
   // Before any graph work: past these limits it would run out of stack or memory.
   assertGenerationLimits(ir)
   const { templateResolver, envVarNames, envBindings } = options
+  const configSchemaOf = (type: string) => templateResolver?.getConfigSchema?.(type)
   const generators = options.generators ?? builtinGenerators
   const workflowId = sanitizeIdentifier(ir.metadata.name)
 
@@ -158,7 +159,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
 
   const normalizedIR = normalizeStepModules(ir)
   const resolvedIR: WorkflowIR = useStateTracking
-    ? resolveGraphExpressions(normalizedIR, varNameFor)
+    ? resolveGraphExpressions(normalizedIR, varNameFor, configSchemaOf)
     : normalizedIR
 
   // A value nothing reads gets no `const` (a step still returns it, so the run
@@ -181,7 +182,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
 
   for (const node of topLevel) {
     bodyParts.push(
-      generateNodeCode(
+      generateHeldNodeCode(
         node,
         resolvedIR,
         ctx,
@@ -197,7 +198,9 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
   const strippedParts = bodyParts.map((part, i) => {
     const { imports, body } = extractImports(part)
     const origin = importOrigin(topLevel[i])
-    workflowImports.push(...imports.map((statement) => ({ statement, origin })))
+    workflowImports.push(
+      ...imports.map((statement) => ({ statement: releaseText(statement), origin })),
+    )
     return body
   })
   const bodyLines = wrapModuleCalls(strippedParts.join('\n\n'), 4)
@@ -229,7 +232,7 @@ export default defineWorkflow<Env>({
   async run(flow) {
     const env = flow.env;
     const event = flow.event;
-${indent(bodyLines, 4)}
+${releaseText(indentHeld(bodyLines, 4))}
   },
 });
 `
@@ -374,6 +377,7 @@ function generateFunction(
   // Before any graph work: past these limits it would run out of stack or memory.
   assertGenerationLimits(ir as unknown as WorkflowIR)
   const { templateResolver, envVarNames, envBindings } = options
+  const configSchemaOf = (type: string) => templateResolver?.getConfigSchema?.(type)
   const generators = options.generators ?? builtinGenerators
   // A Call Workflow / Call Function node, or code calling another artifact
   // through `flow`: either way the context needs the platform adapter.
@@ -393,7 +397,7 @@ function generateFunction(
   const useStateTracking = hasTemplateExpressions(ir.nodes)
   const inlineTargets = collectBranchInlineTargets(irAsWorkflow)
   const resolvedIR: ScriptIR = useStateTracking
-    ? resolveGraphExpressions(ir, (id) => ctx.varName(id))
+    ? resolveGraphExpressions(ir, (id) => ctx.varName(id), configSchemaOf)
     : ir
 
   const bodyParts: string[] = []
@@ -405,7 +409,7 @@ function generateFunction(
   for (const node of resolvedSorted) {
     if (inlineTargets.has(node.id)) continue
     bodyParts.push(
-      generateNodeCode(
+      generateHeldNodeCode(
         node,
         resolvedIR as unknown as WorkflowIR,
         ctx,
@@ -422,7 +426,9 @@ function generateFunction(
   const strippedParts = bodyParts.map((part, i) => {
     const { imports, body } = extractImports(part)
     const origin = importOrigin(emittedNodes[i])
-    graphImports.push(...imports.map((statement) => ({ statement, origin })))
+    graphImports.push(
+      ...imports.map((statement) => ({ statement: releaseText(statement), origin })),
+    )
     return body
   })
   let graphBody = strippedParts.join('\n\n')
@@ -433,7 +439,8 @@ function generateFunction(
   const hoistedVarNames = settled.hoisted
 
   const declStatement = hoistedVarNames.length > 0 ? `  let ${hoistedVarNames.join(', ')};\n` : ''
-  graphBody = wrapModuleCalls(graphBody, 2)
+  const heldBody = wrapModuleCalls(graphBody, 2)
+  graphBody = releaseText(heldBody)
   // A platform call anywhere in the graph's code needs the context (and its
   // PlatformHost import), even from a node the graph doesn't reach yet.
   const usesFlow =
@@ -476,7 +483,9 @@ function generateFunction(
       ? `  return { ${[...exportKeys].map(([value, key]) => (key === value ? value : `${key}: ${value}`)).join(', ')} };`
       : '  return {};'
   const runGraphBody =
-    graphBody.trim().length > 0 ? indent(graphBody, 2) + (bodyAlreadyReturns ? '' : '\n') : ''
+    graphBody.trim().length > 0
+      ? releaseText(indentHeld(heldBody, 2)) + (bodyAlreadyReturns ? '' : '\n')
+      : ''
   const runGraphBlock = hasSubCalls
     ? `export async function runGraph(env: Env, event: { payload: any }, platform?: PlatformHost) {
 ${contextLines}${declStatement}${runGraphBody}${returnStatement}

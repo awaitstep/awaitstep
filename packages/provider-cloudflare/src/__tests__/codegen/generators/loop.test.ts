@@ -114,7 +114,7 @@ describe('generateLoop', () => {
     expect(code).toContain('for (let _loop_turns = 1; status !== "done"; _loop_turns++) {')
     expect(code).toContain(
       // Named as the error the engine does not retry: each retry would go round all of them again.
-      'if (_loop_turns > 100000) throw Object.assign(new Error("Loop \\"My Loop\\" stopped after 100000 iterations. Its condition never became false; raise Most Iterations if it needs more."), { name: "NonRetryableError" });',
+      'if (_loop_turns > 100000) throw Object.assign(new Error("Loop \\"My Loop\\" stopped after 100000 iterations. Its condition never became false; raise Most iterations if it needs more."), { name: "NonRetryableError" });',
     )
     expect(code).toContain('flow.step(`Poll Status (poll) ')
 

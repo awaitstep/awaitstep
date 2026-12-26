@@ -475,9 +475,10 @@ and returns `matches`: `[{ id, score, metadata }]`).
   Set `allowedHosts` (`["example.com"]`) on `tavily` Extract, `exa` Get
   Contents and `firecrawl` Scrape, Start Crawl and Map whenever the address is
   not typed.
-- Give `filter`, `vectors` and `ids` a whole value from a step
-  (`{{to_filter.filter}}`), never text with an expression inside it: the value
-  is pasted into the text as it comes, so a caller can rewrite the filter.
+- A value from a run goes in quotes where it belongs in `filter`
+  (`{ "user": { "$eq": "{{event.payload.user}}" } }`) for `pinecone` and
+  `qdrant`. `upstash-vector`'s `filter` is text, where a caller can rewrite the
+  rule: build it in a step that refuses a quote, then `{{to_filter.filter}}`.
 - Keep Upsert and Delete out of a model's tools, and type the `namespace` or
   `collection`.
 
@@ -492,10 +493,14 @@ sends text or an approved template; `neon` and `turso` run one SQL statement
   list) or `:name` (an object) for `turso`. An expression inside the SQL text
   is pasted in as it comes, so a caller can rewrite the statement.
   A list inside `neon`'s `params` goes as a Postgres array (`= any($1)`).
-- Give `params`, and every other JSON setting here (template values, `gitlab`
-  `variables`, `posthog` `properties`, `whatsapp-business` `parameters`), a
-  whole value from a step (`{{to_params.params}}`) when any part comes from a
-  run; never `["{{event.payload.id}}"]`, where a caller can add entries.
+- In `params`, and every other JSON setting here (template values, `gitlab`
+  `variables`, `posthog` `properties`, `whatsapp-business` `parameters`), write
+  a value from a run in quotes where it belongs: `["{{event.payload.id}}", "pro"]`.
+- Save a JSON setting as an object or a list, not as JSON text. In quotes, a
+  number or true/false keeps its type; inside an object, a list or an object
+  goes in as JSON text, and a missing value as `null`. To pass a whole list or
+  object, build the setting in a step and give it that (`{{to_params.params}}`).
+  An expression can't be a key.
 - `to`, `cc` and `bcc` take one address, a comma-separated text or a list; 50
   addresses a send at most. Never take `to` from a caller unchecked.
 - A retry sends again (a second email, pipeline or row). Give a node no

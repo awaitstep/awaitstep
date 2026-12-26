@@ -58,7 +58,7 @@ export function statusLine(
     case 'retrying':
       return `Retrying, attempt ${attempt}`
     case 'done':
-      return attempt > 1 ? `Complete after ${attempt} attempts` : 'Complete'
+      return attempt > 1 ? `Succeeded after ${attempt} attempts` : 'Succeeded'
     case 'skipped':
       return 'Not taken'
     default:

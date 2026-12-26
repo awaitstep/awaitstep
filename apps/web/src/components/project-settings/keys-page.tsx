@@ -1,3 +1,4 @@
+import { failureText } from '../../lib/action-toast'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import {
@@ -28,6 +29,8 @@ import { KeyLevelCards } from '../keys/parts/key-level-cards'
 import { OverviewCard } from '../workspaces/parts/overview-card'
 import { useProjectScope } from './use-project-scope'
 import { CreateKeyDialog } from '../keys/create-key-dialog'
+import { KeyChangeDialog } from '../keys/key-change-dialog'
+import type { KeyChange } from '../keys/parts/key-row-actions'
 
 interface KeysPageProps {
   slugs: ProjectSlugs
@@ -59,6 +62,7 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
   const revoke = useRevokeProjectKey(slugs.org, slugs.project)
   const revokeScope = useRevokeProjectKeyScope(slugs.org, slugs.project)
   const [revoking, setRevoking] = useState<Revoking | null>(null)
+  const [changing, setChanging] = useState<KeyChange | null>(null)
 
   if (!scope) return null
   const project = scope.project.project
@@ -80,17 +84,23 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
     mutation.mutate(revoking.key.id, { onSuccess: () => setRevoking(null) })
   }
 
+  function handleChangeClose() {
+    setChanging(null)
+  }
+
   function handleRevokeOpenChange(open: boolean) {
     if (!open) setRevoking(null)
   }
 
   const onRevoke = canManage ? (key: ApiKey) => startRevoke(key, 'whole') : undefined
   const onRevokeScope = canManage ? (key: ApiKey) => startRevoke(key, 'scope') : undefined
-  const mutError = (revoke.error ?? revokeScope.error)?.message
+  const mutError = revoke.error
+    ? failureText(revoke.error, 'Couldn’t revoke the key.')
+    : failureText(revokeScope.error, 'Couldn’t revoke access.')
   // A failed revoke stays in the dialog, in place of the warning.
   const revokeDescription = revoking && (mutError ?? revokeText(revoking))
   const links = {
-    organization: { href: orgPath(slugs.org, 'api-keys'), label: 'Org keys' },
+    organization: { href: orgPath(slugs.org, 'api-keys'), label: 'Organization keys' },
     ...(lastWorkspace && {
       workspace: {
         href: workspaceSettingsPath({ ...slugs, workspace: lastWorkspace }, 'keys'),
@@ -114,7 +124,7 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
       )}
       <PageBody>
         <PageIntro
-          title="Project access keys"
+          title="Project API keys"
           description="Keys that work across every workspace in this project."
         />
         <KeyLevelCards current="project" links={links} />
@@ -122,6 +132,7 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
         <KeySection
           query={own}
           caption={`Project keys for ${project.name}`}
+          onChange={setChanging}
           onRevoke={onRevoke}
           empty={`No project keys in ${project.name} yet.`}
         >
@@ -179,6 +190,7 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
           onClose={onCloseCreate}
         />
       )}
+      {changing && <KeyChangeDialog slugs={slugs} change={changing} onClose={handleChangeClose} />}
       {revoking && (
         <ConfirmDialog
           open

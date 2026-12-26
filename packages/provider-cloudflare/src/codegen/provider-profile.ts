@@ -178,7 +178,7 @@ function readProfile(
     if (error instanceof ParseError) {
       diagnostics.push({ message: error.message, offset: error.offset })
     } else {
-      diagnostics.push({ message: 'Could not read defineCloudflare()', offset: call.open })
+      diagnostics.push({ message: 'Couldn’t read defineCloudflare()', offset: call.open })
     }
     return null
   }
@@ -232,14 +232,14 @@ function validateProfile(
         }
         if (kind === 'workflow') {
           diagnostics.push({
-            message: `Binding "${name}" is a workflow binding — use a Call Workflow node instead`,
+            message: `Binding "${name}" is a workflow binding. Use a Call Workflow node instead`,
             offset: 0,
           })
           continue
         }
         if ('id' in raw || 'resourceId' in raw) {
           diagnostics.push({
-            message: `Binding "${name}" cannot carry an id — map it per deployment connection`,
+            message: `Binding "${name}" can’t have an id. Map it for each account.`,
             offset: 0,
           })
           continue
@@ -349,7 +349,7 @@ function readUsage(
         if (error instanceof ParseError) {
           diagnostics.push({ message: error.message, offset: error.offset })
         } else {
-          diagnostics.push({ message: `Could not read ${local}()`, offset: call.open })
+          diagnostics.push({ message: `Couldn’t read ${local}()`, offset: call.open })
         }
       }
     }

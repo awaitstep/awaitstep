@@ -54,17 +54,17 @@ export function runIntent(input: RunIntentInput): RunIntent {
   }
   if (status === 'running') {
     if (!input.behind) {
-      return { kind: 'trigger', label: 'Trigger session', needsSave: input.unsavedCount > 0 }
+      return { kind: 'trigger', label: 'Run in session', needsSave: input.unsavedCount > 0 }
     }
     return {
       kind: 'restartAndTrigger',
-      label: 'Restart and trigger',
+      label: 'Restart and run',
       needsSave: input.unsavedCount > 0,
     }
   }
   return {
     kind: 'startAndTrigger',
-    label: 'Start and trigger',
+    label: 'Start and run',
     needsSave: input.unsavedCount > 0,
   }
 }

@@ -105,7 +105,7 @@ export function NodesTab({ org, canManage, reason, asDialog }: NodesTabProps) {
           <>
             {bar.chosenRegistry && (
               <Banner tone="info">
-                Nodes come from {bar.chosenRegistry}, a registry chosen for this install.
+                Nodes come from {bar.chosenRegistry}, a registry chosen for this instance.
               </Banner>
             )}
             {!canManage && reason && (

@@ -20,7 +20,7 @@ export function useFinishYouStep(next: string | undefined) {
         if (res.error) {
           // A refusal of the name belongs under the name; a server failure isn't about it.
           const field = (res.error.status ?? 400) < 500 ? 'name' : undefined
-          throw authError(res.error, 'Could not save your name', field)
+          throw authError(res.error, 'Couldn’t save your name', field)
         }
       }
       await router.navigate({

@@ -55,7 +55,7 @@ It ends by printing the address and the follow-up commands with your prefix. To 
 
 ## Deploy from GitHub Actions
 
-`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release. A promotion — on its Monday schedule or run by hand — deploys only if the variable `CF_DEPLOY_ENABLED` is `true`; running Deploy to Cloudflare Workers directly deploys regardless of the switch. One deploy runs at a time.
+`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release. A promotion, on its Monday schedule or run by hand, deploys only if the variable `CF_DEPLOY_ENABLED` is `true`; running Deploy to Cloudflare Workers directly deploys regardless of the switch. One deploy runs at a time.
 
 The workflow:
 
@@ -139,16 +139,16 @@ Set these under **Variables**:
 
 ### Logs and what they cost
 
-The API and web Workers keep their logs and traces in the Cloudflare dashboard for as long as your plan keeps them, and Cloudflare charges for what it keeps. They do not record one event per request. A kept trace records the URL of each request a Worker answers and each request it makes, so query strings are left out of logs and traces (`redact_query_string`): sign-in links and OAuth codes travel in them. `CF_LOGS_PERSIST`, `CF_TRACES_PERSIST` and `CF_INVOCATION_LOGS` change both Workers' settings; the install script reads the same three from its environment.
+The API and web Workers keep their logs and traces in the Cloudflare dashboard for as long as your plan keeps them, and Cloudflare charges for what it keeps. They do not record one event per request. A kept trace records the URL of each request a Worker answers and each request it makes. Query strings are left out of logs and traces (`redact_query_string`), because sign-in links and OAuth codes travel in them. `CF_LOGS_PERSIST`, `CF_TRACES_PERSIST` and `CF_INVOCATION_LOGS` change both Workers' settings; the install script reads the same three from its environment.
 
-That is the logging of AwaitStep's own Workers. The Workers it deploys for your workflows have their own default, which an instance owner can change under **Instance settings → Platform settings**. See [Instance Settings](./instance-settings#platform-settings).
+That is the logging of AwaitStep's own Workers. The Workers it deploys for your workflows have their own default, which an instance owner can change under **Instance settings → Platform settings**. See [Instance settings](./instance-settings#platform-settings).
 
 ### Settings without a `CF_*` variable
 
-The Worker also reads these. Set them by hand with `wrangler secret put <NAME> --name <api-worker>` (see [Environment Variables](./environment-variables)):
+The Worker also reads these. Set them by hand with `wrangler secret put <NAME> --name <api-worker>` (see [Environment variables](./environment-variables)):
 
 - `LOG_EMAIL_LINKS=1`, to sign in on a new install without Resend or OAuth (below);
-- `CLOUDFLARE_OAUTH_CLIENT_ID` and `CLOUDFLARE_OAUTH_CLIENT_SECRET`, for connecting Cloudflare accounts with OAuth ([Cloudflare Connection](./cloudflare-connection));
+- `CLOUDFLARE_OAUTH_CLIENT_ID` and `CLOUDFLARE_OAUTH_CLIENT_SECRET`, for connecting Cloudflare accounts with OAuth ([Cloudflare connection](./cloudflare-connection));
 - `WEB_URL`, `S3_REGION`;
 - `ENABLE_TEST_SESSIONS` and the `TEST_SESSION_*` limits.
 
@@ -190,7 +190,7 @@ pnpm --dir apps/api exec wrangler tail awaitstep-api
 
 Request a link on the sign-in page and open the `Magic link for` line's link. It works once and expires in 5 minutes. Then delete the secret (`wrangler secret delete LOG_EMAIL_LINKS --name awaitstep-api`): anyone who can read the log can sign in with these links.
 
-Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
 
 ## Check it
 
@@ -218,7 +218,7 @@ The API's rate limits are counted in memory, and every Worker isolate counts on 
 | `SIGN_IN_ADDRESS_LIMIT` | Sign-in links one caller has mailed to one inbox | 2        |
 | `RUN_REPORT_LIMIT`      | Run deliveries from one deployed workflow        | 3000     |
 
-Each isolate also keeps two counts of its own: one caller has at most 3 links mailed to one inbox in 10 minutes, and one inbox is mailed at most 30 an hour whoever asks. Cloudflare's bindings count over 10 or 60 seconds only, so the hourly count is not shared between isolates. For these counts only, `ama+x@acme.com` is the same inbox as `ama@acme.com`; they stay separate accounts.
+Each isolate also keeps two counts of its own. One caller has at most 3 links mailed to one inbox in 10 minutes, and one inbox is mailed at most 30 an hour, whoever asks. Cloudflare's bindings count over 10 or 60 seconds only, so the hourly count is not shared between isolates. For these counts only, `ama+x@acme.com` is the same inbox as `ama@acme.com`; they stay separate accounts.
 
 Change a limit by editing its `simple.limit` and deploying again. Each `namespace_id` must be a number no other rate limit on the account uses. An install whose config has no such binding still runs, with the in-memory limit alone. Cloudflare counts these per location and may let a few requests past a limit.
 
@@ -231,7 +231,7 @@ For every other limit, add [Cloudflare rate limiting rules](https://developers.c
 - **CORS or "origin not allowed" errors:** the API's `CORS_ORIGIN` follows `CF_CORS_ORIGIN`, or `CF_PUBLIC_URL`; fix the variable and redeploy.
 - **`no such table: instance_settings`:** the `INSTANCE_DB` migrations were not applied. Run `pnpm --dir apps/api exec wrangler d1 migrations apply INSTANCE_DB --remote --config wrangler.json`.
 - **Workflow deploys time out:** raise `CF_SANDBOX_DEPLOY_TIMEOUT`, or use a bigger `CF_CONTAINER_INSTANCE_TYPE`.
-- **"No container could be started. The install may be at its container limit: try again in a moment.":** as many Sandbox containers are running as `CF_CONTAINER_MAX_INSTANCES` allows. Wait for a deploy or a test session to end, or raise it.
+- **"No container could be started. The instance may be at its container limit: try again in a moment.":** as many Sandbox containers are running as `CF_CONTAINER_MAX_INSTANCES` allows. Wait for a deploy or a test session to end, or raise it.
 
 ## Known limits
 
@@ -240,4 +240,4 @@ For every other limit, add [Cloudflare rate limiting rules](https://developers.c
 - At most `CF_CONTAINER_MAX_INSTANCES` Sandbox containers run at once, deploys and test sessions together: 2 by default. It was 20 before, so an install that never set it now runs fewer. Test sessions leave one container for a deploy, so with 2 only one test session runs at a time, whatever `TEST_SESSION_MAX_TOTAL` says. A deploy or a test session past the limit is refused with "No container could be started" and works again once another ends. Raise the variable if several people deploy and test at the same time: each container is billed while it runs. With `1`, a running test session blocks every deploy until it ends. Nothing shares the containers out between people: one person's test session, or two deploys of theirs, can hold them while others wait.
 - The first deploy can take several minutes while Cloudflare provisions the Sandbox image.
 
-For running AwaitStep locally while you work on it, see [Local Setup](../contributing/local-setup).
+For running AwaitStep locally while you work on it, see [Local setup](../contributing/local-setup).

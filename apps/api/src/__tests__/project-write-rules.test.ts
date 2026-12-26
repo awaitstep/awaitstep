@@ -76,7 +76,7 @@ describe('projectWriteRuleErrors', () => {
       {
         path: 'handlers/fetch.mjs',
         message:
-          'Invalid handler path "handlers/fetch.mjs": would be a second fetch handler beside "handlers/fetch.ts" — one file per entry',
+          'Invalid handler path "handlers/fetch.mjs": would be a second fetch handler beside "handlers/fetch.ts". Use one file per entry',
       },
     ])
   })
@@ -93,7 +93,7 @@ describe('projectWriteRuleErrors', () => {
       {
         path: 'handlers/queue/orders.ts',
         message:
-          'The workflow still has legacy trigger code — convert it to handler modules first (POST /workflows/wf-1/project/convert-handlers)',
+          'The workflow still has legacy trigger code: convert it to handler modules first (POST /workflows/wf-1/project/convert-handlers)',
       },
     ])
   })
@@ -177,6 +177,6 @@ describe('projectWriteRuleErrors', () => {
       existing: [{ path: 'handlers.ts' }],
       changes: [{ path: 'handlers/fetch.ts', source: handler }],
     })
-    expect(errors[0]?.message).toMatch(/cannot coexist/)
+    expect(errors[0]?.message).toMatch(/can’t both exist/)
   })
 })

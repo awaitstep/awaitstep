@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import { Maximize2, SlidersHorizontal, Trash2, X } from 'lucide-react'
-import { projectHandlerModules } from '@awaitstep/ir'
+import { handlerSuppliesParams, projectHandlerModules } from '@awaitstep/ir'
 import { useSwitchView } from '../../hooks/use-switch-view'
 import { TRIGGER_VISUALS } from '../../lib/node-icon-map'
 import { TRIGGER_NODE_ID } from '../../lib/trigger/trigger-view'
@@ -94,7 +94,15 @@ export function TriggerInspector() {
           ) : (
             <ul className="space-y-0.5 font-mono text-2xs">
               {schedules.map((schedule, index) => (
-                <li key={index}>{typeof schedule === 'string' ? schedule : schedule.cron}</li>
+                <li key={index}>
+                  {typeof schedule === 'string' ? schedule : schedule.cron}
+                  {handlerSuppliesParams(schedule) && (
+                    <span className="font-sans text-muted-foreground">
+                      {' '}
+                      · inputs from the handler
+                    </span>
+                  )}
+                </li>
               ))}
             </ul>
           )}

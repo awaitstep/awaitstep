@@ -262,6 +262,8 @@ export type DeployedConnection = Connection & {
   deploySettings: string | null
   /** The Trigger node of the version live there (JSON); null without one, or once that version is deleted. */
   deployedTrigger: string | null
+  /** The workflow's project no longer uses the account: nothing may run there, so `credentials` is empty. */
+  dropped?: true
 }
 
 /**
@@ -561,8 +563,10 @@ export interface RunControlTarget {
   }
   /** The workflow's report key on that account; null where `live` is. */
   reportKey: string | null
-  /** Credentials decrypted; null when the run has no account, or it isn't the organization's. */
+  /** Credentials decrypted; null when the run has no account, it isn't the organization's, or it is `dropped`. */
   connection: Connection | null
+  /** The workflow's project no longer uses the run's account: nothing may act on it there. */
+  dropped?: true
 }
 
 /**
@@ -591,6 +595,8 @@ export interface LiveService {
   versionNumber: number | null
   /** The Trigger node of the version live there (JSON), the way calls reach it; null without one. */
   liveTrigger: string | null
+  /** The function's project no longer uses the account: nothing may be called there, so `serviceUrl` is null. */
+  dropped?: true
 }
 
 /** An installed node as a registry is built from it: its bundle (JSON text), which names the node. */
@@ -1093,11 +1099,25 @@ export interface ApiKeyWorkspaceScope {
   revokedAt: string | null
 }
 
+/** A key or agent app of someone who left, ended with their membership. */
+export interface EndedKey {
+  id: string
+  name: string
+  /** `oauth` for an agent app's grant. */
+  source: 'key' | 'oauth'
+  keyHash: string
+  /** The key's home place, where its revoke is logged; null above it. */
+  projectId: string | null
+  workspaceId: string | null
+}
+
 /** Someone a removal took out of an organization, as its audit row names them and it. */
 export interface RemovedMember {
   /** Their name, or their email when the name is blank. */
   personName: string | null
   organizationName: string | null
+  /** Their keys and agent apps in the organization, revoked by the same removal. */
+  endedKeys: EndedKey[]
 }
 
 /**
@@ -1120,6 +1140,37 @@ export type ApiKeyRecord = Pick<
 
 /** A revoke's answer: the record, the hash a cache forgets it by, and whose and what kind it was. */
 export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash' | 'createdBy' | 'source'>
+
+/** A key read before it is changed: the write lands only while the key still reads so. */
+export type HeldApiKey = Pick<
+  ApiKey,
+  | 'id'
+  | 'level'
+  | 'name'
+  | 'keyHash'
+  | 'keyPrefix'
+  | 'keySuffix'
+  | 'permissions'
+  | 'expiresAt'
+  | 'createdBy'
+> & {
+  organizationId: string
+  /** Null once the person is gone. */
+  createdByName: string | null
+  /** Whether the person it acts for opens every place it still reaches. */
+  opens: boolean
+  /** Whether a place it still reaches moved to another organization: such a key can't be changed. */
+  strayed: boolean
+}
+
+/** What editing a key writes: its grid, as `CreateApiKeyData` carries it, and its expiry. */
+export type KeyEdit = Pick<ApiKey, 'permissions' | 'scopes' | 'expiresAt'>
+
+/** What regenerating a key writes: the new secret's marks, its expiry, and who holds it now. */
+export type KeyReplacement = Pick<
+  ApiKey,
+  'keyHash' | 'keyPrefix' | 'keySuffix' | 'expiresAt' | 'createdBy'
+>
 
 /**
  * An API key as request-time auth reads it: what a request is judged by (its
@@ -1329,6 +1380,16 @@ export type Workspace = InferSelectModel<typeof workspaces>
 export type InstalledNode = InferSelectModel<typeof installedNodes>
 /** An install as its list and its writes answer it: never the bundle, which the node reads fetch. */
 export type InstalledNodeRow = Omit<InstalledNode, 'bundle' | 'organizationId'>
+/** A test session's database for one binding, as it is saved. */
+export interface TestDatabaseWrite {
+  workflowId: string
+  /** The binding's name in the workflow. */
+  binding: string
+  /** The connection string, in the clear: the adapter encrypts it. */
+  connection: string
+  updatedBy: string | null
+}
+
 export type DeploymentConfig = InferSelectModel<typeof deploymentConfigs>
 
 // Dashboard scope (B1): what `/{org}/{project}/{workspace}` names, with the

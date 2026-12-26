@@ -10,10 +10,11 @@ import {
   type TestSessionStart,
 } from '@awaitstep/codegen'
 import { sessionSchedulesOf } from './test-session-schedules.js'
-import { readSessionManifest, sessionManifest } from './test-session-manifest.js'
+import { callsNotRunIn, readSessionManifest, sessionManifest } from './test-session-manifest.js'
 import { splitEnvVars } from '@awaitstep/codegen'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
+import { testDatabasesFor } from './test-databases.js'
 import { testSessionSourceHash } from './test-session-source.js'
 import {
   expiryMessage,
@@ -262,6 +263,11 @@ export async function startTestSession(
     }
   }
 
+  // Before anything is reserved: a start that can't work is no session, and
+  // must not count toward the project's quota.
+  const databases = await testDatabasesFor(db, runner, workflow.id, prepared.ir)
+  if (!databases.ok) return { ok: false, status: 422, error: databases.error }
+
   // A live session is handed back only when it runs what would be built now:
   // the same version (the session reports which it runs) and the same code.
   // The version id alone is not enough: a save onto an undeployed version
@@ -275,6 +281,7 @@ export async function startTestSession(
       workflowName: workflow.name,
       ...(prepared.envVars && { envVars: prepared.envVars }),
       ...(prepared.dependencies && { dependencies: prepared.dependencies }),
+      ...(databases.connections && { testDatabases: databases.connections }),
     },
     (input) => db.fingerprint(input),
   )
@@ -357,7 +364,11 @@ export async function startTestSession(
       userId,
       runtime: runner.runtime,
       containerId: runner.containerId(id),
-      files: sessionManifest(prepared.projectFileRows, prepared.graphHash),
+      files: sessionManifest(
+        prepared.projectFileRows,
+        prepared.graphHash,
+        runner.runsCalls === false ? callsNotRunIn(prepared.ir) : null,
+      ),
       sourceHash,
       schedules: sessionSchedulesOf(prepared.ir.trigger?.schedules),
     },
@@ -397,6 +408,7 @@ export async function startTestSession(
       ...(prepared.dependencies && { dependencies: prepared.dependencies }),
       ...(Object.keys(vars).length > 0 && { vars }),
       ...(Object.keys(secrets).length > 0 && { secrets }),
+      ...(databases.connections && { testDatabases: databases.connections }),
     })
   } catch (err) {
     // A reservation something ended while the worker was coming up takes its
@@ -404,7 +416,7 @@ export async function startTestSession(
     // answer is what ended it, not what the runner met.
     const ended = await endedWhileStarting(db, id, userId, projectId, limits)
     const message =
-      ended?.error ?? (err instanceof Error ? err.message : 'Could not start the test session')
+      ended?.error ?? (err instanceof Error ? err.message : 'Couldn’t start the test session')
     if (!ended && hadNoRoom(err)) {
       // Nothing started, so nothing is recorded: a failed session would count
       // toward the project's quota for a start that was never the caller's fault.

@@ -10,7 +10,7 @@ AwaitStep tells people when a run fails, and when a key or a Cloudflare token is
 
 A notice is sent when:
 
-- a workflow run ends **Errored**
+- a workflow run ends **Failed**
 - a call to a function fails
 
 A run that you **Terminate** yourself, or that is **Paused**, sends none.
@@ -63,9 +63,9 @@ The Inbox lists your latest 100 notices. Notices are deleted after 30 days.
 | Cloudflare token expiring          | The connection's creator and the organization's owners and admins | 7 days and 1 day before it expires                   |
 | Cloudflare token invalid           | The same people, and a project account's admins                   | When the daily check finds the token no longer works |
 
-The Inbox also holds requests for edit access and their answers, answers to invitations, and deploys of a workflow shared with every workspace. Failures and edit-access requests are also emailed.
+The Inbox also holds requests for edit access and their answers, answers to invites, and deploys of a workflow shared with every workspace. Failures and edit-access requests are also emailed.
 
-The key and token notices appear in the Inbox only. The token notice links to **Replace token**, or **Reconnect** for a connection made by signing in with Cloudflare. A deploy to an account with a dead token fails. See [Token Errors](../troubleshooting/token-errors.md).
+The key and token notices appear in the Inbox only. The token notice links to **Replace token**, or **Reconnect** for a connection made by signing in with Cloudflare. A deploy to an account with a dead token fails. See [Token errors](../troubleshooting/token-errors.md).
 
 ## Self-hosting
 

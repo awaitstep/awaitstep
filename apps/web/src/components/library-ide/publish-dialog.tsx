@@ -68,7 +68,7 @@ export function PublishDialog({
           <span>{consumers}</span>
           {publish.error && (
             <span role="alert" className="text-status-error">
-              {failureLine(publish.error, 'Couldn’t publish it')}
+              {failureLine(publish.error, 'Couldn’t publish it.')}
             </span>
           )}
         </span>

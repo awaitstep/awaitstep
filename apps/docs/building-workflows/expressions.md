@@ -16,23 +16,27 @@ Expressions let you pass data from one node to another without writing glue code
 {{ref.property ?? "fallback"}}
 ```
 
-- `ref` — what the value comes from. It is one of four kinds:
+- `ref`: what the value comes from. It is one of four kinds:
   - a node that runs earlier, by its ID or by its variable name (the node's name with spaces turned into `_`, such as `Get_user`). An ID wins if both match.
   - `event`, the run's trigger data: <code v-pre>{{event.payload.orderId}}</code>
   - `env`, an environment variable: <code v-pre>{{env.REGION}}</code>
   - `inputs`, a value by the name it has where the node runs: <code v-pre>{{inputs.message}}</code>. The name is an earlier node's variable name, a name an earlier inline step declares (`const message = …`), or what a loop or a catch path gives the nodes inside it (the item, `index`, `error`). A step's code reads the same value as `inputs.message`.
-- `property` — a dot-separated path into the value
-- `[0]` — array index access; `["key"]` — quoted keys for properties that are
+- `property`: a dot-separated path into the value
+- `[0]`: array index access; `["key"]`: quoted keys for properties that are
   not valid identifiers (hyphens, spaces)
-- `?? literal` — a default applied when the value is `null`/`undefined`;
+- `?? literal`: a default applied when the value is `null`/`undefined`;
   literals may be a `"string"`, number, `true`/`false`, or `null`
 
 In a node's settings, anything inside <code v-pre>{{ }}</code> that does not
 match this grammar is an error (see [Validation](#validation)). To keep braces
-as text — a template for a service further on — put a space after them:
+as text (a template for a service further on), put a space after them:
 <code v-pre>{{ name }}</code> stays as it is. In code and JSON fields, and in a
-step's code, braces are the language's own: only a well-formed expression
-there is read, and everything else is left as it is.
+step's code, braces are the language's own. Only a well-formed expression there is read, and other braces are left as they are (code kept from an older workflow is the one
+exception, below).
+
+Only <code v-pre>{{ }}</code> inserts a value. A `${price}` typed in a setting is sent as those characters, and saving says so in case you meant a value. Code goes in a step: work the value out there, and insert that step's result.
+
+Until workflow format 4, a `${…}` in an HTTP node's URL, headers and query values, or in a marketplace or custom node's settings, ran as code. A workflow saved before that is converted when it is next opened, saved or deployed: `${env.REGION}` becomes <code v-pre>{{env.REGION}}</code>. Code such as `${btoa(env.KEY)}` becomes <code v-pre>{{${btoa(env.KEY)}}}</code>, which is marked as a problem. Until you move it to a step, the workflow can't be saved in the editor or deployed.
 
 ## Where expressions can be used
 
@@ -40,13 +44,31 @@ Expressions work in config fields of type `string`, `expression` and `textarea`,
 
 A value that is only one expression keeps its type, so an array or an object stays an array or an object. An expression mixed with other text becomes a template string. An HTTP node's URL, header values and query values are always template strings.
 
-| Field type   | Expression support                                                                          |
-| ------------ | ------------------------------------------------------------------------------------------- |
-| `string`     | Yes — embedded in the value, e.g. <code v-pre>Hello {{user_step.name}}</code>               |
-| `expression` | Yes — the entire value is an expression                                                     |
-| `textarea`   | Yes — embedded in multi-line text                                                           |
-| `secret`     | No — it is a fixed environment variable name                                                |
-| `code`       | Yes — in a step's code, <code v-pre>{{Get_user.plan}}</code> becomes `inputs.Get_user.plan` |
+| Field type   | Expression support                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| `string`     | Yes: embedded in the value, e.g. <code v-pre>Hello {{user_step.name}}</code>               |
+| `expression` | Yes: the entire value is an expression                                                     |
+| `textarea`   | Yes: embedded in multi-line text                                                           |
+| `json`       | Yes: in any value, at any depth (see [JSON settings](#json-settings))                      |
+| `secret`     | No: it is a fixed environment variable name                                                |
+| `code`       | Yes: in a step's code, <code v-pre>{{Get_user.plan}}</code> becomes `inputs.Get_user.plan` |
+
+### JSON settings
+
+A setting of type `json`, such as a filter or a list of parameters, takes expressions in its values. Write each one in quotes:
+
+```json
+{ "column": "user_id", "op": "eq", "value": "{{event.payload.user}}" }
+```
+
+A value only fills the place its expression has. Whatever it holds, it can't end the text, add a key or add an entry.
+
+- In a saved list or object, an expression on its own keeps a number or `true`/`false` as it is, and a missing value is `null`.
+- There, a value that is a list or an object goes in as JSON text. To pass a whole one, build the setting in a step and give the setting that value alone: <code v-pre>{{to_filter.filter}}</code>.
+- When the setting itself is a list, its entries, and the values directly in an object in it, are passed as they are, lists and objects included.
+- An expression can't be a key.
+
+A setting sent through the API as JSON text also takes an expression without quotes (<code v-pre>{"limit": {{event.payload.limit}}}</code>), which passes the value itself. The text `10`, `true` or `null` becomes a number, true/false or null. In quotes there, it is always text, and a missing value is the text `undefined`.
 
 ## Examples
 
@@ -114,13 +136,14 @@ The autocomplete tree mirrors the `outputSchema` of each node definition.
 
 ## Validation
 
-AwaitStep checks every expression in a node's settings — on the canvas, in
+AwaitStep checks every expression in a node's settings: on the canvas, in
 Code and before a deploy:
 
 | Error                                                             | Cause                                                                |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
 | <code v-pre>“{{}}” isn’t a valid expression…</code>               | Empty, or not in the grammar above                                   |
 | <code v-pre>“{{x.y” is never closed with }}.</code>               | <code v-pre>{{</code> with no <code v-pre>}}</code> of its own       |
+| <code v-pre>“${btoa(env.KEY)}” is code…</code>                    | A text setting takes a value, not code. Work it out in a step        |
 | `… is too long for an expression (256 characters at most).`       | The text between the braces is too long to read                      |
 | `There’s no step called “x” in this workflow.`                    | No node has that id or name                                          |
 | `“x” runs after this node…`                                       | The node runs later, so its value isn't there yet                    |

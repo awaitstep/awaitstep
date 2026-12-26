@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLeaveOrg } from '../../data/dashboard/account'
 import { dashboardPath, orgSettingsPath } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import type { AccountOrg } from '../../types/dashboard/account'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
@@ -76,8 +77,8 @@ export function AccountOrgsSection({ currentOrg, orgs }: AccountOrgsSectionProps
           onOpenChange={handleOpenChange}
           title={`Leave ${leaving.name}?`}
           description={
-            leave.error?.message ??
-            'You lose access to its projects right away. API keys you created there keep working until an admin revokes them. To come back, someone has to invite you again.'
+            failureText(leave.error, 'Couldn’t leave the organization.') ??
+            'You lose access to its projects right away, and your API keys and agent apps there stop for good. To come back, you need a new invite.'
           }
           cancelLabel="Stay"
           confirmLabel="Leave organization"

@@ -491,7 +491,7 @@ describe('organization-level API keys', () => {
       asOrgKey({ method: 'POST', body: JSON.stringify({ name: 'NOPE', value: 'v' }) }),
     )
     expect(intoProject.status).toBe(403)
-    expect(await errorOf(intoProject)).toMatch(/organization-level API key cannot access project/)
+    expect(await errorOf(intoProject)).toMatch(/organization-level API key can’t access project/)
     const patchProject = await app.request(
       '/api/env-vars/env-proj',
       asOrgKey({ method: 'PATCH', body: JSON.stringify({ value: 'x' }) }),

@@ -174,7 +174,7 @@ const getInitialWorkflowState = () => ({
   workflowId: null,
   kind: 'workflow' as 'workflow' | 'script',
   metadata: {
-    name: 'Untitled Workflow',
+    name: 'Untitled workflow',
     version: 1,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

@@ -221,10 +221,20 @@ export const AUDIT_EVENTS = {
     action: fixed('created the API key'),
     detail: (f) => f.summary,
   },
+  'api_key.update': {
+    kind: 'key',
+    action: fixed('edited the API key'),
+    detail: (f) => joined(f.change, f.summary),
+  },
+  'api_key.regenerate': {
+    kind: 'key',
+    action: fixed('regenerated the API key'),
+    detail: (f) => joined(f.person && `Was ${possessive(f.person)}`, f.change, f.summary),
+  },
   'api_key.revoke': {
     kind: 'key',
     action: fixed('revoked the API key'),
-    detail: (f) => onlyHere(f),
+    detail: (f) => joined(onlyHere(f), f.reason),
   },
   'agent_app.connect': {
     kind: 'key',
@@ -284,18 +294,28 @@ export const AUDIT_EVENTS = {
     action: fixed('changed the variable'),
     detail: (f) => f.change,
   },
+  'test_database.set': {
+    kind: 'key',
+    action: fixed('set a test database for'),
+    detail: (f) => f.change,
+  },
+  'test_database.remove': {
+    kind: 'key',
+    action: fixed('removed a test database from'),
+    detail: (f) => f.change,
+  },
   'variable.delete': { kind: 'key', action: fixed('deleted the variable') },
 
   'invitation.create': { kind: 'access', action: fixed('invited'), detail: roleDetail },
-  'invitation.cancel': { kind: 'access', action: fixed('cancelled the invitation for') },
+  'invitation.cancel': { kind: 'access', action: fixed('cancelled the invite for') },
   'member.access': {
     kind: 'access',
     action: fixed('changed the access of'),
     detail: (f) => {
       const changed = f.fromRole && f.role && f.fromRole !== f.role
       const role = changed
-        ? `Org role: ${roleLabel(f.fromRole!)} → ${roleLabel(f.role!)}`
-        : f.role && `Org role: ${roleLabel(f.role)}`
+        ? `Organization role: ${roleLabel(f.fromRole!)} → ${roleLabel(f.role!)}`
+        : f.role && `Organization role: ${roleLabel(f.role)}`
       return joined(role || undefined, f.summary)
     },
   },

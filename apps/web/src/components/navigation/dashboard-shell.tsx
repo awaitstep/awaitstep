@@ -117,8 +117,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     content = (
       <PageBody>
         <LoadError
-          title="We couldn’t open this page"
-          detail="Something went wrong while looking up where you are. Nothing was changed."
+          title="Couldn’t open this page"
+          detail="Nothing was changed."
           onRetry={handleRetry}
           retrying={scope.isFetching}
         />

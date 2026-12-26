@@ -263,7 +263,7 @@ export function localDevWarnings(ir: ArtifactIR | undefined): string[] {
     if (seen.has(name) || !LOCAL_UNSUPPORTED.has(type)) return
     seen.add(name)
     warnings.push(
-      `${BINDING_KIND_LABELS[type] ?? type} "${name}" is not emulated by local test — calls to it may fail.`,
+      `${BINDING_KIND_LABELS[type] ?? type} "${name}" is not emulated by local test: calls to it may fail.`,
     )
   }
   for (const binding of detectBindings(ir as unknown as WorkflowIR)) add(binding.name, binding.type)
@@ -599,15 +599,15 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       return {
         valid: false,
         error: invalid
-          ? 'The OAuth connection is no longer authorized'
-          : 'Failed to reach Cloudflare to check the OAuth connection',
+          ? 'Cloudflare no longer accepts this sign-in. Reconnect the account.'
+          : 'Couldn’t reach Cloudflare to check the account.',
       }
     }
     return {
       valid: false,
       error: invalid
-        ? 'API token is invalid or expired'
-        : 'Failed to verify API token with Cloudflare',
+        ? 'This API token is wrong or has expired.'
+        : 'Couldn’t check the API token with Cloudflare.',
     }
   }
 
@@ -795,7 +795,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
               continue
             }
             missing.push(
-              `Binding '${b.name}' is not mapped for this deployment connection — map the ${typeLabels[b.type] ?? b.type} in Bindings`,
+              `Binding '${b.name}' isn’t mapped for this account: map the ${typeLabels[b.type] ?? b.type} in Bindings`,
             )
             continue
           }
@@ -805,7 +805,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
             b.resourceId = id
           } else {
             missing.push(
-              `Binding '${b.name}' is not mapped for this deployment connection — map the ${typeLabels[b.type] ?? b.type} in Bindings or set '${envKey}'`,
+              `Binding '${b.name}' isn’t mapped for this account: map the ${typeLabels[b.type] ?? b.type} in Bindings or set '${envKey}'`,
             )
           }
         }
@@ -898,8 +898,12 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     }
 
     if (!this.deployer) {
-      report('FAILED', 'No deployer configured — deploy is not available on this runtime', 0)
-      return { success: false, deploymentId: '', error: 'No deployer configured' }
+      report('FAILED', 'Deploying isn’t available on this server.', 0)
+      return {
+        success: false,
+        deploymentId: '',
+        error: 'Deploying isn’t available on this server.',
+      }
     }
 
     if (run?.signal?.aborted) return cancelled()
@@ -1041,9 +1045,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     options: { instanceId?: string } = {},
   ): Promise<{ instanceId: string }> {
     if (config.options?.['kind'] === 'script') {
-      throw new Error(
-        'Scripts have no instance lifecycle — call the function instead of triggering it',
-      )
+      throw new Error('A function can’t be run as a workflow. Call it instead.')
     }
     const { accountId, apiToken } = extractCredentials(config)
     const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
@@ -1144,7 +1146,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
   async triggerLocalDev(body: unknown): Promise<{ status: number; data: unknown }> {
     if (!(await isPortListening(LOCAL_DEV_PORT))) {
-      return { status: 400, data: { error: 'No active session — start local dev first' } }
+      return { status: 400, data: { error: 'No test is running. Start one first.' } }
     }
     const response = await fetch(`http://localhost:${LOCAL_DEV_PORT}`, {
       method: 'POST',
@@ -1157,7 +1159,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
   async localDevInstance(instanceId: string): Promise<{ status: number; data: unknown }> {
     if (!(await isPortListening(LOCAL_DEV_PORT))) {
-      return { status: 400, data: { error: 'No active session' } }
+      return { status: 400, data: { error: 'No test is running. Start one first.' } }
     }
     const response = await fetch(
       `http://localhost:${LOCAL_DEV_PORT}?instanceId=${encodeURIComponent(instanceId)}`,

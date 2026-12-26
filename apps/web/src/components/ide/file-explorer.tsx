@@ -170,7 +170,7 @@ export function FileExplorer({
       [
         { id: 'project', label: 'Project', nodes: stepsFirst(project) },
         ...(library.length > 0
-          ? [{ id: 'library' as const, label: 'Scripts & nodes', nodes: library }]
+          ? [{ id: 'library' as const, label: 'Library', nodes: library }]
           : []),
         { id: 'generated', label: 'Generated', nodes: generated },
       ],

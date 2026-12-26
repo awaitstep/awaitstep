@@ -59,7 +59,7 @@ export function CompareDialog({
   if (server.isError) {
     body = (
       <p role="alert" className="text-xs text-status-error">
-        {failureLine(server.error, 'Couldn’t load the server’s copy')}
+        {failureLine(server.error, 'Couldn’t load the server’s copy.')}
       </p>
     )
   } else {

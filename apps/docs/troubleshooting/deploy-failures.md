@@ -1,8 +1,8 @@
 ---
-title: Deploy Failures
+title: Deploy failures
 ---
 
-# Deploy Failures
+# Deploy failures
 
 A deploy that is refused answers with `{ "error": "…" }`, and the [Deploy page](../deploying/deploy.md#checks-before-a-deploy) shows the same text. Each section below starts with that text.
 
@@ -16,11 +16,11 @@ A deploy that is refused answers with `{ "error": "…" }`, and the [Deploy page
 2. Give each one a value.
 3. Retry the deploy.
 
-See [Secrets & Environment Variables](../building-workflows/secrets.md).
+See [Secrets and environment variables](../building-workflows/secrets.md).
 
 ---
 
-## `This workflow targets X, but this connection uses Y`
+## `This workflow targets X, but this account uses Y`
 
 **Cause:** The workflow was built for one provider and the account you chose belongs to another.
 
@@ -36,19 +36,19 @@ See [Secrets & Environment Variables](../building-workflows/secrets.md).
 
 ---
 
-## `Cannot deploy to X: this workflow requires …`
+## `Can’t deploy to X: this workflow requires …`
 
-**Cause:** The workflow needs something the target provider cannot supply, for example code that imports a capability only another provider has. The full message is `Cannot deploy to X: this workflow requires <what>. Choose a compatible connection or remove the provider-specific code.` The source check words the same problem as `<requirement> cannot run on cloudflare: <reason>`.
+**Cause:** The workflow needs something the target provider cannot supply, for example code that imports a capability only another provider has. The full message is `Can’t deploy to X: this workflow requires <what>. Choose an account that supports it or remove the provider-specific code.` The source check words the same problem as `<requirement> can’t run on cloudflare: <reason>`.
 
 **Fix:** Choose an account on a compatible provider, or remove the provider-specific code the message names.
 
 ---
 
-## `API token is invalid or expired`
+## `This API token is wrong or has expired.`
 
-**Cause:** Before it deploys, AwaitStep checks the connection with Cloudflare, and Cloudflare refused the token. It was revoked, expired, or replaced. `Failed to verify API token with Cloudflare` means the check could not reach Cloudflare. See [Token Errors](./token-errors.md).
+**Cause:** Before it deploys, AwaitStep checks the account with Cloudflare, and Cloudflare refused the token. It was revoked, expired, or replaced. `Couldn’t check the API token with Cloudflare.` means the check could not reach Cloudflare. See [Token errors](./token-errors.md).
 
-For a connection made by signing in with Cloudflare, the two messages are `The OAuth connection is no longer authorized` and `Failed to reach Cloudflare to check the OAuth connection`. For the first, sign in again from **Connections**.
+For a connection made by signing in with Cloudflare, the two messages are `Cloudflare no longer accepts this sign-in. Reconnect the account.` and `Couldn’t reach Cloudflare to check the account.` For the first, sign in again from **Connections**.
 
 **Fix:**
 
@@ -56,7 +56,7 @@ For a connection made by signing in with Cloudflare, the two messages are `The O
 2. Choose **Replace token** on the failing account.
 3. Paste a new API token and confirm.
 
-See [Token Errors](./token-errors.md) for the full list of required Cloudflare permissions.
+See [Token errors](./token-errors.md) for the full list of required Cloudflare permissions.
 
 ---
 
@@ -70,7 +70,7 @@ See [Token Errors](./token-errors.md) for the full list of required Cloudflare p
 docker compose exec awaitstep curl -sI https://registry.npmjs.org/wrangler
 ```
 
-See [Wrangler Errors](./wrangler-errors.md) for the rest.
+See [Wrangler errors](./wrangler-errors.md) for the rest.
 
 ---
 
@@ -123,7 +123,7 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 **Fix:** Move the file into the project and import it with `#app/` (or a relative path that stays inside), or add the package as a dependency. The source check reads raw text, so an escaping specifier in a comment or string is reported too. Remove it.
 
-## `Could not check that the bundle stays inside the project: …`
+## `Couldn’t check that the bundle stays inside the project: …`
 
 **Cause:** The build itself failed before it could be checked, most often an import of a file that does not exist. The text after the colon is the bundler's own error.
 
@@ -173,7 +173,7 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 **Cause:** Someone pressed **Cancel deploy** on the [Deploy page](../deploying/deploy.md#cancel-a-deploy), or called `POST /workflows/:workflowId/deployments/:deploymentId/cancel`. The stream reports `CANCELLED` and the deployment's status is `cancelled`.
 
-A deploy can be cancelled only before the upload starts. After that the call answers `409`. See [Deploy Pipeline](../concepts/deploy-pipeline.md#cancelling-a-deploy).
+A deploy can be cancelled only before the upload starts. After that the call answers `409`. See [Deploy pipeline](../concepts/deploy-pipeline.md#cancelling-a-deploy).
 
 **Fix:** Deploy again when you are ready.
 

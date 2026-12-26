@@ -1,6 +1,6 @@
 {
   "kind": "script",
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "lookup-order",
     "description": "Look up an order over HTTP and return it",

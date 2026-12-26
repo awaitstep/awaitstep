@@ -3,6 +3,7 @@ import { Code, Upload, Workflow } from 'lucide-react'
 import { useImportItem } from '../../data/dashboard/items'
 import { itemPath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { MAX_IMPORT_BYTES, parseImportFile, TOO_LARGE } from '../../lib/workflows/import-file'
+import { failureText } from '../../lib/action-toast'
 import type { CreatedItem, ItemKind } from '../../types/dashboard/items'
 import { useGoTo } from '../navigation/router-shell-link'
 import { Button } from '../ui/button'
@@ -126,7 +127,7 @@ export function ImportItemDialog({ open, onOpenChange, slugs, kinds }: ImportIte
 
   function errorFor(kind: ItemKind): string | undefined {
     if (refused?.kind === kind) return refused.message
-    if (picked?.kind === kind) return importItem.error?.message
+    if (picked?.kind === kind) return failureText(importItem.error, 'Couldn’t import the file.')
     return undefined
   }
 

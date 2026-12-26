@@ -23,6 +23,7 @@ import { ConnectionCard } from './parts/connection-card'
 import { TextFieldDialog } from './text-field-dialog'
 import { ReplaceTokenDialog, type ReplacedToken } from '../connections/replace-token-dialog'
 import { ApiError } from '../../lib/api-client'
+import { failureText } from '../../lib/action-toast'
 import { useOrgScope } from './use-org-scope'
 
 type Overlay = { kind: 'rename' | 'token' | 'remove'; connection: Connection } | null
@@ -194,8 +195,8 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
   const stillDeployed = remove.error instanceof ApiError && remove.error.field === 'leaveRunning'
   const removeBody =
     overlay?.kind === 'remove' &&
-    (remove.error?.message ??
-      `Projects using ${overlay.connection.name} can’t deploy until they get another account.`)
+    (failureText(remove.error, 'Couldn’t remove the account.') ??
+      `Projects using ${overlay.connection.name} can’t deploy until they get another account. Your Cloudflare account is unchanged.`)
 
   return (
     <>
@@ -208,7 +209,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
         </TopBarContent>
       )}
       <PageBody>
-        <PageIntro title="Connections" description="Providers you deploy to, eg. Cloudflare" />
+        <PageIntro title="Connections" description="Providers you deploy to, such as Cloudflare" />
         {body}
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Lock className="size-3.5 shrink-0" aria-hidden="true" />
@@ -221,7 +222,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
       {overlay?.kind === 'rename' && (
         <TextFieldDialog
           title={`Rename ${overlay.connection.name}`}
-          description="Renames the connection in AwaitStep only. Your Cloudflare account is unchanged."
+          description="Renames it in AwaitStep only. Your Cloudflare account is unchanged."
           leading={
             <Tile tone="info" size="lg">
               <Pencil />
@@ -230,7 +231,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
           label="Name"
           initial={overlay.connection.name}
           submitLabel="Rename"
-          error={update.error?.message}
+          error={failureText(update.error, 'Couldn’t rename the account.')}
           pending={update.isPending}
           onSubmit={handleRename}
           onClose={handleCloseOverlay}
@@ -252,7 +253,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
           onOpenChange={handleRemoveOpenChange}
           title={`Remove ${overlay.connection.name}?`}
           description={removeBody}
-          confirmLabel={stillDeployed ? 'Delete anyway' : 'Remove connection'}
+          confirmLabel={stillDeployed ? 'Delete anyway' : 'Remove account'}
           onConfirm={handleRemove}
           loading={remove.isPending}
         />

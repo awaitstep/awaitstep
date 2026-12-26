@@ -87,7 +87,7 @@ export function OrgMembersPage({ org, overlay, onOverlayChange }: OrgMembersPage
     },
     {
       id: 'role',
-      header: 'Org role',
+      header: 'Role',
       width: '130px',
       cell: (m) => <Badge className="font-normal">{ORG_ROLE_LABEL[m.role]}</Badge>,
     },

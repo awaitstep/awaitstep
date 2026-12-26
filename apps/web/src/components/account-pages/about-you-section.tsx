@@ -12,6 +12,7 @@ import { Input } from '../ui/input'
 import { SectionHeader } from '../ui/section-header'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { PhotoPicker } from './photo-picker'
+import { failureText, failureLine } from '../../lib/action-toast'
 
 const FORM_ID = 'account-profile'
 
@@ -40,9 +41,12 @@ export function AboutYouSection({ account }: { account: Account }) {
     trimmed === ''
       ? 'Your name can’t be empty'
       : errorFieldOf(saveName.error) === 'name'
-        ? saveName.error?.message
+        ? failureText(saveName.error, 'Couldn’t save your profile.')
         : undefined
-  const saveError = saveName.error && !nameError ? saveName.error.message : undefined
+  const saveError =
+    saveName.error && !nameError
+      ? failureLine(saveName.error, 'Couldn’t save your profile.')
+      : undefined
 
   return (
     <section className="settings-width flex flex-col gap-3">

@@ -237,7 +237,7 @@ export function createConnectionRoutes() {
       if (!stored) return c.json({ error: 'Not found' }, 404)
       if (authKindOf(stored.credentials) === 'oauth') {
         return c.json(
-          { error: 'This connection uses OAuth. Reconnect it instead of replacing a token.' },
+          { error: 'This account uses OAuth. Reconnect it instead of replacing a token.' },
           400,
         )
       }

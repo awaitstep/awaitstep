@@ -1,6 +1,7 @@
 import { useId, useState, type SubmitEvent } from 'react'
 import { KeyRound } from 'lucide-react'
 import { ApiError } from '../../lib/api-client'
+import { upstreamLine } from '../../lib/action-toast'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
@@ -36,6 +37,7 @@ export function ReplaceTokenDialog({
   const [token, setToken] = useState('')
   const [accountId, setAccountId] = useState('')
   const field = error instanceof ApiError ? error.field : undefined
+  const replaceError = error ? upstreamLine(error, 'Couldn’t replace the token.') : undefined
   const asksAccount = field === 'accountId' || accountId !== ''
 
   function handleOpenChange(open: boolean) {
@@ -75,7 +77,7 @@ export function ReplaceTokenDialog({
           <FormField
             label="Account ID"
             hint="Your Cloudflare account’s ID, from its dashboard."
-            error={field === 'accountId' ? error?.message : undefined}
+            error={field === 'accountId' ? replaceError : undefined}
           >
             <Input
               value={accountId}
@@ -88,7 +90,7 @@ export function ReplaceTokenDialog({
         <FormField
           label="API token"
           hint="Encrypted when saved. You won’t see it again."
-          error={field === 'accountId' ? undefined : error?.message}
+          error={field === 'accountId' ? undefined : replaceError}
         >
           <Input
             type="password"

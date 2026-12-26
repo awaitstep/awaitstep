@@ -86,9 +86,9 @@ With these tools an app can build a workflow, deploy it, run it, take it down an
 | `take_down_workflow`                                                          | Takes a workflow down from one account                                                                                           | Deploy                    |
 | `delete_workflow`                                                             | Deletes a workflow that's deployed nowhere, and names the workflows that call it                                                 | Delete                    |
 
-`deploy_workflow`, `run_workflow`, `take_down_workflow`, `test_workflow` and `test_schedules` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. A test runs your code with the workspace's variables, so its calls and writes happen too. Deleting, saving over a version, writing or committing a project file and mapping a binding are marked as replacing, so apps ask before them too; creating is marked as a change. A locked version stops a take down or delete, and only you can unlock it, in the dashboard. Tests need a server that runs test sessions, and an Editor or Admin of the workspace.
+`deploy_workflow`, `run_workflow`, `take_down_workflow`, `test_workflow` and `test_schedules` are marked as acting for real, on your account and the services your workflow calls, so apps ask you before each one. A test runs your code with the workspace's variables, so its calls and writes happen too. Deleting, saving over a version, writing or committing a project file and mapping a binding are marked as replacing, so apps ask before them too. Creating is marked as a change. A locked version stops a take down or delete, and only you can unlock it, in the dashboard. Tests need a server that runs test sessions, and an Editor or Admin of the workspace.
 
-An app maps a binding only to the id or name you give it: it can't list or create the resources on your account, and the rest of an account's deploy settings (routes, custom domains, logging) stay yours, in the dashboard. A file it writes or deletes is stored at once, with no save; what is live changes only on a deploy. The app commits the files once its changes are whole, so the version in your history carries them, and a deploy of the newest version commits any that are left first: the version a deploy names always holds the files that went out.
+An app maps a binding only to the id or name you give it. It can't list or create the resources on your account. The other deploy settings (routes, custom domains, logging) stay yours, in the dashboard. A file it writes or deletes is stored at once, with no save; what is live changes only on a deploy. The app commits the files once its changes are whole, so the version in your history carries them. A deploy of the newest version commits any that are left first, so the version a deploy names always holds the files that went out.
 
 An app can set a secret you give it, but never reads one back: lists show variables by name, without values. It hands a shared secret to a workflow only once you agree, since the workflow's code can then read it. Setting variables needs the same role as in the dashboard (an admin where they're set), and an app approved by an editor reads variables only.
 
@@ -98,12 +98,12 @@ Access lasts 30 days, then the app asks you to approve it again. Signing in agai
 
 To see the apps you connected, open **Your account → Connected apps**. Each shows where it works, what it may do and when it was last used. **Disconnect** cuts it off right away: its next call is refused.
 
-Admins also see agent apps in **Access keys** where they work, marked **Agent app** with who connected them, and can revoke them there. When an admin revokes your app, your Inbox tells you.
+Admins also see agent apps in **API keys** where they work, marked **Agent app** with who connected them, and can revoke them there. When an admin revokes your app, your Inbox tells you.
 
 ## Self-hosting
 
-Agent apps need the instance at one fixed HTTPS address, set as `BETTER_AUTH_URL` (see [Environment Variables](../installation/environment-variables.md)). `http://localhost` also works for a local install.
+Agent apps need the instance at one fixed HTTPS address, set as `BETTER_AUTH_URL` (see [Environment variables](../installation/environment-variables.md)). `http://localhost` also works for a local install.
 
 When the address doesn't qualify, the server logs `Agent apps can't sign in:` with the reason at startup, and everything else keeps working.
 
-To turn agent apps off, untick **Agent apps** under [Instance Settings](../installation/instance-settings.md#features). Apps already connected stop working until it is ticked again.
+To turn agent apps off, untick **Agent apps** under [Instance settings](../installation/instance-settings.md#features). Apps already connected stop working until it is ticked again.

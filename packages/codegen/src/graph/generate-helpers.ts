@@ -1,5 +1,5 @@
 import { alwaysLeaves } from '../inline-returns.js'
-import type { ExpressionNameResolver, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
+import type { ConfigSchema, ExpressionNameResolver, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
   RESERVED_EXPRESSION_REFS,
   isBuiltinNodeType,
@@ -13,6 +13,7 @@ import type { GenerateMode, TemplateResolver, StepKind } from './internal.js'
 import type { GenerationContext, GeneratorLookup } from './internal.js'
 import { GenerateInputError, blockBindingsOf, childContext, containerArms } from './internal.js'
 import { declaresBinding } from '../code-text.js'
+import { releaseText } from '../format.js'
 import type { FieldExpression } from './generators/custom.js'
 import {
   compileFieldExpressions,
@@ -21,8 +22,10 @@ import {
   generateCustomNodeModule,
   generateCustomNodeParts,
 } from './generators/custom.js'
+import { resolveTemplateFields } from './generators/template-fields.js'
 import { CONTAINER_TYPES } from './generators/branch.js'
 import { builtinGenerators } from './generator-registry.js'
+import { holdNodeText } from './held-code.js'
 import { inlineMark } from './generators/inline.js'
 import { nodeYieldsValue } from './export-plan.js'
 export { extractImports } from '../imports.js'
@@ -81,7 +84,15 @@ export function endsWithReturn(body: string): boolean {
  * node templates are looked up via `templateResolver` and (when
  * `classDefinitions` is provided) hoisted to module top level.
  */
-export function generateNodeCode(
+export function generateNodeCode(...args: Parameters<typeof generateHeldNodeCode>): string {
+  return releaseText(generateHeldNodeCode(...args))
+}
+
+/**
+ * {@link generateNodeCode} as held code (`holdText`), for what still lays it out: each node's text
+ * is found once, here, and a node's children come held already.
+ */
+export function generateHeldNodeCode(
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
@@ -95,26 +106,24 @@ export function generateNodeCode(
   // marks the block and carries the container's bindings (a loop's item,
   // a catch arm's error) that a generator may add through `override`.
   const childCtx = CONTAINER_TYPES.has(node.type) ? childContext(ctx) : ctx
-  const recurse = (n: WorkflowNode, ir2: WorkflowIR, override?: GenerationContext) =>
-    generateNodeCode(
-      n,
-      ir2,
-      override ?? childCtx,
-      templateResolver,
-      classDefinitions,
-      mode,
-      generators,
-    )
+  const recurseWith =
+    (child: typeof generateNodeCode) =>
+    (n: WorkflowNode, ir2: WorkflowIR, override?: GenerationContext): string =>
+      child(n, ir2, override ?? childCtx, templateResolver, classDefinitions, mode, generators)
 
-  const builtin = generators.get(node.type)
-  const code = withRoundValue(
-    builtin
-      ? builtin.generate({ node, ir, ctx, mode, recurse })
-      : templateNodeCode(node, ctx, templateResolver, classDefinitions, mode),
-    node,
-    ir,
-    ctx,
-  )
+  const generator = generators.get(node.type)
+  let generated: string
+  if (generator?.generate.held) {
+    const recurse = recurseWith(generateHeldNodeCode)
+    generated = generator.generate.held({ node, ir, ctx, mode, recurse })
+  } else {
+    const recurse = recurseWith(generateNodeCode)
+    const plain = generator
+      ? generator.generate({ node, ir, ctx, mode, recurse })
+      : templateNodeCode(node, ctx, templateResolver, classDefinitions, mode)
+    generated = holdNodeText(plain, node, ctx)
+  }
+  const code = withRoundValue(generated, node, ir, ctx)
   ctx.countWritten?.(code)
   return code
 }
@@ -185,11 +194,18 @@ function templateNodeCode(
  */
 export function resolveGraphExpressions<
   T extends Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
->(ir: T, varNameFor: (nodeId: string) => string): T {
+>(
+  ir: T,
+  varNameFor: (nodeId: string) => string,
+  /** A registry or custom node's settings, which say what fields are JSON. */
+  configSchemaOf?: (type: string) => ConfigSchema | undefined,
+): T {
   const bindingsOf = blockBindingsOf(ir, containerArms(ir as unknown as WorkflowIR))
   return {
     ...ir,
-    nodes: ir.nodes.map((node) => resolveNodeExpressions(node, varNameFor, bindingsOf(node.id))),
+    nodes: ir.nodes.map((node) =>
+      resolveNodeExpressions(node, varNameFor, bindingsOf(node.id), configSchemaOf?.(node.type)),
+    ),
   }
 }
 
@@ -203,6 +219,7 @@ export function resolveNodeExpressions(
   varNameFor: (nodeId: string) => string,
   /** What the node's containers bind, as `inputs` key → the name it has in the body (`blockBindingsOf`). */
   bindings: Readonly<Record<string, string>> = {},
+  configSchema?: ConfigSchema,
 ): WorkflowNode {
   // Inside a step module an earlier node's value arrives as `inputs.<var>`
   // (the module reads it, the call site binds it); everywhere else — an
@@ -226,13 +243,13 @@ export function resolveNodeExpressions(
       ? `inputs.${varNameFor(ref)}`
       : varNameFor(ref)
   }
+  if (template) return { ...node, data: resolveTemplateFields(node, refFor, configSchema) }
   // Text fields (an HTTP URL, header and query values; `BUILTIN_TEXT_FIELDS`)
   // become template strings; every other built-in string is code text.
-  const textFields = template ? undefined : textFieldsOf(node.type)
+  const textFields = textFieldsOf(node.type)
   const resolve = (value: string, field?: string): string | FieldExpression => {
-    if (template) return compileFieldExpressions(value, refFor)
     if (field !== undefined && textFields?.fields.has(field)) {
-      return compileInterpolatedField(value, refFor, textFields)
+      return compileInterpolatedField(value, refFor)
     }
     return resolveExpressions(value, refFor)
   }
@@ -258,10 +275,10 @@ export function resolveNodeExpressions(
         }
         return typeof item === 'string' ? resolve(item, key) : item
       })
-    } else if (!template && isTextMap(node.type, key, value)) {
+    } else if (isTextMap(node.type, key, value)) {
       // header/query maps: each string value is text like the URL.
       resolvedData[key] = resolveRecord(value, key)
-    } else if (!template && isValueMap(node.type, key, value)) {
+    } else if (isValueMap(node.type, key, value)) {
       // A call's inputs: a whole `{{…}}` is its value, as a template node's field is.
       const resolved: Record<string, unknown> = {}
       for (const [k, v] of Object.entries(value)) {

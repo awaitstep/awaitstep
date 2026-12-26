@@ -52,7 +52,7 @@ interface StepRowMenuProps {
 
 /**
  * The Steps list's row menu. A step with nothing or one connection after it
- * gets one "New step after…"; a branch or container lists one entry per
+ * gets one "New node after…"; a branch or container lists one entry per
  * connection, named by its label or the node it leads to, and one per empty
  * slot (an empty arm, a new arm, after the block). "Remove…" opens the remove
  * dialog, or says in a toast why Code can't remove the node.
@@ -136,7 +136,7 @@ export function StepRowMenu({
         ) : append ? (
           <DropdownMenuItem onSelect={() => choose({ after: nodeId })} className="text-xs">
             <Plus className="h-3.5 w-3.5" />
-            New step after…
+            New node after…
           </DropdownMenuItem>
         ) : only !== undefined ? (
           <DropdownMenuItem
@@ -152,7 +152,7 @@ export function StepRowMenu({
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="text-xs">
               <Plus className="h-3.5 w-3.5" />
-              New step after…
+              New node after…
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               {outgoing.map((edge, at) => (
@@ -209,14 +209,14 @@ function BranchingItems({ nodeId, outgoing, openArms, onChoose }: BranchingItems
           className="text-xs"
         >
           <Plus className="h-3.5 w-3.5" />
-          New step after…
+          New node after…
         </DropdownMenuItem>
       )}
       {armEdges.length + emptyArms.length > 0 && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger className="text-xs">
             <GitBranch className="h-3.5 w-3.5" />
-            Add to a branch
+            Add to a path
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             {armEdges.map((edge, at) => (

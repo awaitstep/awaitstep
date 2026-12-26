@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Info, Pencil, Plus } from 'lucide-react'
 import {
-  useAccountWorkspaces,
+  useAccountRemoval,
   useProjectAccounts,
   useRemoveProjectConnection,
   useRenameProjectConnection,
@@ -10,6 +10,7 @@ import {
   useSetWorkspaceConnection,
 } from '../../data/dashboard/project-connections'
 import { orgPath, type ProjectSlugs } from '../../lib/dashboard-paths'
+import { failureText, failureLine } from '../../lib/action-toast'
 import { useAccountConnecting } from '../connections/account-connecting'
 import type {
   ProjectAccount,
@@ -35,7 +36,8 @@ import { ChangeWorkspaceDialog } from './change-workspace-dialog'
 import { AccountRow } from './parts/account-row'
 import { ConnectionsEmpty } from './parts/connections-empty'
 import { WorkspaceDeploys } from './workspace-deploys'
-import { accountsCaption, removeText } from './project-connections-copy'
+import { accountsCaption } from './project-connections-copy'
+import { RemoveAccountBody } from './parts/remove-account-body'
 
 type Overlay =
   | { kind: 'remove' | 'token' | 'rename'; connection: ProjectAccount }
@@ -72,7 +74,7 @@ export function ProjectConnectionsPage({
   const startOAuth = useStartCloudflareOAuth()
   const [overlay, setOverlay] = useState<Overlay>(null)
   const removing = overlay?.kind === 'remove' ? overlay.connection.id : null
-  const goingBack = useAccountWorkspaces(slugs.org, slugs.project, removing)
+  const removal = useAccountRemoval(slugs.org, slugs.project, removing)
 
   if (!scope) return null
   const orgName = scope.org.org.name
@@ -199,7 +201,11 @@ export function ProjectConnectionsPage({
     const { rows: connections, totals } = listed.data
     body = (
       <>
-        {setDefault.error && <Banner tone="warn">{setDefault.error.message}</Banner>}
+        {setDefault.error && (
+          <Banner tone="warn">
+            {failureLine(setDefault.error, 'Couldn’t change the default account.')}
+          </Banner>
+        )}
         <OverviewCard title="Connections" caption={totals ? accountsCaption(totals) : undefined}>
           {connections.length === 0 ? (
             <ConnectionsEmpty
@@ -256,7 +262,15 @@ export function ProjectConnectionsPage({
         : `Remove ${overlay.connection.name} from ${project.name}?`
   const removeBody =
     overlay?.kind === 'remove' &&
-    (remove.error?.message ?? removeText(overlay.connection, goingBack.data ?? [], project.name))
+    (failureText(remove.error, 'Couldn’t remove the account.') ?? (
+      <RemoveAccountBody
+        slugs={slugs}
+        connection={overlay.connection}
+        removal={removal.data}
+        unchecked={removal.isError}
+        projectName={project.name}
+      />
+    ))
 
   return (
     <>
@@ -264,7 +278,7 @@ export function ProjectConnectionsPage({
         <TopBarContent>
           <Button type="button" size="sm" onClick={handleAdd}>
             <Plus aria-hidden="true" />
-            Add connection
+            Add account
           </Button>
         </TopBarContent>
       )}
@@ -287,7 +301,7 @@ export function ProjectConnectionsPage({
         <ChangeWorkspaceDialog
           slugs={slugs}
           workspace={overlay.workspace}
-          error={setWorkspace.error?.message}
+          error={failureText(setWorkspace.error, 'Couldn’t change where it deploys.')}
           pending={setWorkspace.isPending}
           onConnectNew={oauthEnabled ? handleConnectWorkspaceAccount : undefined}
           connectPending={startOAuth.starting}
@@ -307,7 +321,7 @@ export function ProjectConnectionsPage({
           label="Name"
           initial={overlay.connection.name}
           submitLabel="Rename"
-          error={rename.error?.message}
+          error={failureText(rename.error, 'Couldn’t rename the account.')}
           pending={rename.isPending}
           onSubmit={handleRename}
           onClose={handleCloseOverlay}
@@ -332,7 +346,7 @@ export function ProjectConnectionsPage({
           confirmLabel={removingOwned ? 'Delete account' : 'Remove'}
           variant="destructive"
           onConfirm={handleRemove}
-          loading={remove.isPending || goingBack.isPending}
+          loading={remove.isPending || removal.isPending}
         />
       )}
     </>

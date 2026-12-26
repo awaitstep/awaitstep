@@ -29,7 +29,7 @@ There are two ways to run AwaitStep on DigitalOcean:
 
    Enter `https://` and your domain as the public URL, and answer `y` to **Manage SSL certificate with Caddy** (the default is No).
 
-   Give your own email as the owner's address, so the install is yours and not the first visitor's.
+   Give your own email as the owner's address, so the instance is yours and not the first visitor's.
 
    **Check:** `docker compose ps` shows `healthy`, and `https://<your-domain>/api/health` answers `{"status":"ok","runtime":"node"}`.
 
@@ -108,11 +108,11 @@ Without Resend or an OAuth app, you can sign in on a new install with links prin
 3. In the app's **Runtime Logs**, find the line starting `Magic link for`, and open its link. It works once and expires in 5 minutes.
 4. Remove `LOG_EMAIL_LINKS` and redeploy. Anyone who can read the logs can sign in with these links.
 
-Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](../instance-settings). By default anyone who can open the address can sign up.
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](../instance-settings). By default anyone who can open the address can sign up.
 
 ### Visitor addresses
 
-App Platform puts its own ingress server's address in `X-Forwarded-For`, not the visitor's, and DigitalOcean doesn't say whether a visitor can forge the header it uses for the visitor's address. So AwaitStep can't tell visitors apart here: all of them share one sign-in rate limit, and the audit log shows DigitalOcean's address. Leave `TRUSTED_PROXY_HOPS` and `TRUSTED_PROXIES` unset; the warning about forwarded addresses in the log is expected. If per-visitor limits matter to you, use a Droplet.
+App Platform puts its own ingress server's address in `X-Forwarded-For`, not the visitor's. DigitalOcean doesn't say whether a visitor can forge the header it uses for the visitor's address. So AwaitStep can't tell visitors apart here: all of them share one sign-in rate limit, and the audit log shows DigitalOcean's address. Leave `TRUSTED_PROXY_HOPS` and `TRUSTED_PROXIES` unset; the warning about forwarded addresses in the log is expected. If per-visitor limits matter to you, use a Droplet.
 
 ### Upgrades and backups
 

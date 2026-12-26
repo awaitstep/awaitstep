@@ -32,11 +32,11 @@ export const API: ProductPageCopy = {
       id: 'rest',
       name: 'REST API',
       claim: 'Start a run with one request.',
-      body: 'POST to the run address on the workflow’s overview with a key that may run it. The body is the run’s input, and the run shows in Runs like any other. The same address sends an event to a run that is waiting. Your install serves it at /api/run/<workflow-id> on its own address.',
+      body: 'POST to the Run URL on the workflow’s overview with a key that may run it. The body is the run’s input, and the run shows in Runs like any other. The same URL sends an event to a run that is waiting.',
       code: {
         label: 'Start a run',
         lang: 'sh',
-        text: `curl -X POST https://run.awaitstep.dev/run/<workflow-id> \\
+        text: `curl -X POST https://awaitstep.example.com/api/run/<workflow-id> \\
   -H "Authorization: Bearer ask_..." \\
   -H "content-type: application/json" \\
   -d '{"instanceId":"order-42","email":"ama@example.com"}'`,
@@ -75,7 +75,7 @@ export const API: ProductPageCopy = {
       id: 'skills',
       name: 'Agent skills',
       claim: 'A skill pack for coding agents.',
-      body: 'Seven skills teach your agent how AwaitStep workflows, functions, modules, custom nodes, the canvas and the Code view work. It saves with preconditions, never edits generated files, and leaves deploys, deletes and secrets to you.',
+      body: 'Nine skills teach your agent how AwaitStep workflows, functions, modules, custom nodes, the canvas and the Code view work. It saves with preconditions, never edits generated files, and leaves deploys, deletes and secrets to you.',
       code: {
         label: 'Install the skills',
         lang: 'sh',
@@ -102,7 +102,7 @@ export const API: ProductPageCopy = {
     },
     {
       q: 'How do I start a workflow from my app?',
-      a: 'POST to the run address on the workflow’s overview, with an API key that may run it. Each call shows in Runs.',
+      a: 'POST to the Run URL on the workflow’s overview, with an API key that may run it. Each call shows in Runs.',
     },
   ],
   closing: 'Describe the job. Let your agent build it.',

@@ -29,6 +29,11 @@ export interface NotificationTables extends OverviewTables {
   connections: AnyTable
 }
 
+/** The groups `notifyExpiringKeys` files a key's warnings under, one a threshold. */
+export function expiringKeyGroups(keyId: string): string[] {
+  return ['7d', '1d'].map((threshold) => `api_key.expiring:${keyId}:${threshold}`)
+}
+
 const PURGE_BATCH = 1000
 /** As many batches as one call deletes: a larger backlog waits for the next tick. */
 const MAX_PURGE_BATCHES = 20

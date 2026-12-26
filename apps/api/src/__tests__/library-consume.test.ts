@@ -388,8 +388,8 @@ describe('the library modules a workflow’s code imports, for the editor', () =
     const body = await json<EditorModules>(await modulesOf('wf-sales', 'nothing-here,ops-only'))
     expect(body.files).toEqual([])
     expect(body.diagnostics.map((d) => d.message)).toEqual([
-      'Cannot resolve "#modules/nothing-here": no module of that name in this workspace or the project',
-      'Cannot resolve "#modules/ops-only": no module of that name in this workspace or the project',
+      'Can’t resolve "#modules/nothing-here": no module of that name in this workspace or the project',
+      'Can’t resolve "#modules/ops-only": no module of that name in this workspace or the project',
     ])
   })
 
@@ -466,7 +466,7 @@ describe('the library modules a workflow’s code imports, for the editor', () =
     expect(narrow.files.map((f) => f.path)).toEqual(['modules/top/index.ts'])
     expect(JSON.stringify(narrow)).not.toContain('projectOnly = 1')
     expect(narrow.diagnostics.map((d) => d.message)).toEqual([
-      'Cannot resolve "#modules/crm": no module of that name in this workspace or the project',
+      'Can’t resolve "#modules/crm": no module of that name in this workspace or the project',
       'top 1.0.0 imports "#modules/crm", which no module it can reach provides',
     ])
     const wide = await read(project)

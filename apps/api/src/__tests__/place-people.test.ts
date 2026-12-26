@@ -67,7 +67,9 @@ describe('adding people from a project or a workspace', () => {
         access: { scope: 'project', role: 'member' },
       })
       expect(admin.status).toBe(409)
-      expect((await admin.json()).error).toMatch(/org owner, so they already reach every project/)
+      expect((await admin.json()).error).toMatch(
+        /organization owner, so they already reach every project/,
+      )
     })
 
     it('grants one role in the workspaces picked, and answers what it wrote', async () => {

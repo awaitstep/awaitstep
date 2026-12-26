@@ -89,6 +89,7 @@ function serialize(session: TestSession, runner: TestSessionRunner) {
     lastUsedAt: session.lastUsedAt,
     files: built.files,
     graphHash: built.graphHash,
+    callsNotRun: built.callsNotRun,
     schedules: scheduleState(session),
     /** What the runner can show and do for one instance, beyond status and send-event. */
     capabilities: {
@@ -158,7 +159,7 @@ workflowTestSessions.post(
       return c.json(
         {
           error:
-            'An API key cannot stop other test sessions; stop one with DELETE /test-sessions/:id',
+            'An API key can’t stop other test sessions; stop one with DELETE /test-sessions/:id',
         },
         403,
       )
@@ -228,7 +229,7 @@ async function runnerFailure(
     }
     return c.json({ error: err.message }, err.status as 429)
   }
-  const message = err instanceof Error ? err.message : 'Could not reach the test session'
+  const message = err instanceof Error ? err.message : 'Couldn’t reach the test session'
   return c.json({ error: message }, 502)
 }
 
@@ -311,7 +312,7 @@ testSessions.get(
 
 // ── One instance as JSON ───────────────────────────────
 
-const NO_SUCH_INSTANCE = 'No such instance in this test session'
+const NO_SUCH_INSTANCE = 'No such run in this test session'
 
 const logsQuerySchema = z.object({
   after: z.string().max(64).optional(),
@@ -483,7 +484,7 @@ testSessions.post(
     const terminate = context.runner.terminate?.bind(context.runner)
     if (!terminate) {
       return c.json(
-        { error: 'This test runner cannot end one instance. Stop ends the whole session.' },
+        { error: 'This test runner can’t end one run. Stop ends the whole session.' },
         501,
       )
     }

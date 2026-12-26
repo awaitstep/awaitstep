@@ -1,5 +1,5 @@
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Staircase order digest",
     "description": "Two groups, load and report, each a row; the second one step down.",

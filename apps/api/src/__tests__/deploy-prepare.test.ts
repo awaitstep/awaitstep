@@ -964,7 +964,7 @@ describe('prepareDeploy', () => {
     })
     expect(isDeployError(prepared) && prepared).toMatchObject({
       status: 400,
-      error: 'Version is locked — unlock it in the dashboard before deploying',
+      error: 'This version is locked. Unlock it in the dashboard before you deploy.',
     })
     expect(generated).toHaveLength(0)
   })
@@ -1245,7 +1245,7 @@ describe('prepareDeploy', () => {
     const refused = await prepare('conn-2')
     expect(isDeployError(refused) && [refused.status, refused.error]).toEqual([
       400,
-      'The version deployed on this account is locked — unlock it in the dashboard before deploying',
+      'The version deployed on this account is locked. Unlock it in the dashboard before you deploy.',
     ])
     // conn-1 runs nothing locked: v-2 goes out there.
     expect(isDeployError(await prepare('conn-1'))).toBe(false)
@@ -1306,7 +1306,7 @@ describe('prepareDeploy', () => {
     expect(isDeployError(prepared)).toBe(true)
     if (!isDeployError(prepared)) return
     expect(prepared.status).toBe(400)
-    expect(prepared.error).toContain('Cannot deploy to cloudflare')
+    expect(prepared.error).toContain('Can’t deploy to cloudflare')
     expect(prepared.error).toContain('#awaitstep/inngest')
     // The artifact was never built: the constraint is known before generation.
     expect(generated).toHaveLength(0)

@@ -12,7 +12,7 @@ export type { TemplateResolver } from '../template-resolver.js'
 export type { GeneratedFile } from '../types.js'
 
 export { childContext, computeVarNames } from '../context.js'
-export { indent } from '../format.js'
+export { holdText, indent, indentHeld, releaseText } from '../format.js'
 export { GenerateInputError } from '../errors.js'
 export { maskNonCode } from '../code-text.js'
 export { moduleInputReads } from '../module-inputs.js'

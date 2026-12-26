@@ -212,7 +212,9 @@ export function WorkspaceLayout({
     status: testSession.session?.status ?? null,
     starting: testSession.starting,
     open: sessionShown,
-    blockedReason: canEdit ? session.blockedReason : (access.reason ?? 'View only'),
+    blockedReason: canEdit
+      ? (session.blockedReason ?? session.startBlock)
+      : (access.reason ?? 'View only'),
     onStart: sessionActions.startSession,
     onToggle: handleToggleTestRun,
   })

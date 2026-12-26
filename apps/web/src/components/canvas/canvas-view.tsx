@@ -135,7 +135,7 @@ export function CanvasView({
   })
 
   useEffect(() => {
-    if (workflowError) actionToast.error('Failed to load workflow')
+    if (workflowError) actionToast.error('Couldn’t load the workflow')
   }, [workflowError])
 
   // Derive state from query data

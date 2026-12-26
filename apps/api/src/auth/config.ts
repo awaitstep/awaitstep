@@ -206,11 +206,19 @@ export interface AuthOptions {
     organization: { id: string; name: string; slug: string }
     user: { id: string; name: string; email: string }
   }) => Promise<void>
+  /** Why this person may not create another organization (they own too many), or null. */
+  createOrganizationProblem?: (userId: string) => Promise<string | null>
   /**
    * Why this person may not delete their account right now (the orgs they
    * own alone), or null. Read by the deletion hook; without it anyone may.
    */
   deleteUserProblem?: (userId: string) => Promise<string | null>
+  /**
+   * Gives up what must never be left without someone (an organization's ownership), once nothing else
+   * stops the deletion: null when done, or why it can't be, with nothing changed. Its check is in its
+   * write, where `deleteUserProblem` can be out of date by the time the account goes.
+   */
+  giveUpOwnership?: (userId: string) => Promise<string | null>
   /**
    * The person's own account changed — a provider connected or disconnected,
    * the account about to be deleted — for the audit log (B10). Deletion is
@@ -253,10 +261,27 @@ export interface AccountEvent {
 
 /** Longest name a person may choose. */
 export const MAX_PERSON_NAME = 255
+/** The longest name an organization may take: a project's and a workspace's. */
+export const MAX_ORGANIZATION_NAME = 255
 
-/** A person's name as stored: no controls or direction overrides, trimmed. */
-function personName(name: string): string {
+/** A name as stored: no controls or direction overrides, trimmed. */
+function cleanName(name: string): string {
   return stripUnsafeText(name).trim()
+}
+
+/** An organization's name as stored, or a refusal: it stands in invitations and other people's lists. */
+function organizationName(value: unknown): string {
+  if (typeof value !== 'string') throw new APIError('BAD_REQUEST', { message: 'A name is text' })
+  const name = cleanName(value)
+  if (name === '') {
+    throw new APIError('BAD_REQUEST', { message: "The organization's name can't be empty" })
+  }
+  if (name.length > MAX_ORGANIZATION_NAME) {
+    throw new APIError('BAD_REQUEST', {
+      message: `Names are at most ${MAX_ORGANIZATION_NAME} characters`,
+    })
+  }
+  return name
 }
 
 function refuseBadOrgSlug(slug: unknown): void {
@@ -503,10 +528,17 @@ export function createAuth(options: AuthOptions) {
         // comes back as better-auth's "slug already taken".
         organizationHooks: {
           beforeCreateOrganization: async ({ organization, user }) => {
-            const problem = await options.accessPolicy?.createOrganizationProblem(user)
+            // Checked before better-auth's own insert, which can't carry a guard: creates sent
+            // at the same moment can end a few over a limit, no more than the rate limit allows.
+            const [policy, own] = await Promise.all([
+              options.accessPolicy?.createOrganizationProblem(user),
+              options.createOrganizationProblem?.(user.id),
+            ])
+            const problem = policy ?? own
             if (problem) throw new APIError('FORBIDDEN', { message: problem })
             refuseBadOrgSlug(organization.slug)
             refuseImageValue(organization.logo, 'logo', LOGO_ROUTE)
+            return { data: { name: organizationName(organization.name) } }
           },
           afterCreateOrganization: async ({ organization, user }) => {
             await options.onOrganizationCreated?.({
@@ -517,6 +549,8 @@ export function createAuth(options: AuthOptions) {
           beforeUpdateOrganization: async ({ organization }) => {
             if (organization.slug !== undefined) refuseBadOrgSlug(organization.slug)
             refuseImageValue(organization.logo, 'logo', LOGO_ROUTE)
+            if (organization.name === undefined) return
+            return { data: { name: organizationName(organization.name) } }
           },
           afterUpdateOrganization: async ({ organization, user }) => {
             if (!organization) return
@@ -763,7 +797,7 @@ export function createAuth(options: AuthOptions) {
             options.deleteUserProblem?.(user.id),
             options.accessPolicy?.deleteUserProblem(user.id),
           ])
-          const problem = own ?? policy
+          const problem = own ?? policy ?? (await options.giveUpOwnership?.(user.id))
           if (problem) throw new APIError('CONFLICT', { message: problem })
           await options.onAccountEvent?.({
             event: 'account.delete',
@@ -793,7 +827,7 @@ export function createAuth(options: AuthOptions) {
             return {
               data: {
                 ...user,
-                name: personName(user.name ?? '').slice(0, MAX_PERSON_NAME),
+                name: cleanName(user.name ?? '').slice(0, MAX_PERSON_NAME),
                 image:
                   typeof user.image === 'string' && isProviderImageUrl(user.image)
                     ? user.image
@@ -814,7 +848,7 @@ export function createAuth(options: AuthOptions) {
             if (typeof user.name !== 'string') {
               throw new APIError('BAD_REQUEST', { message: 'A name is text' })
             }
-            const name = personName(user.name)
+            const name = cleanName(user.name)
             if (name === '')
               throw new APIError('BAD_REQUEST', { message: "Your name can't be empty" })
             if (name.length > MAX_PERSON_NAME) {

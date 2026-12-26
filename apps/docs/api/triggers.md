@@ -1,8 +1,8 @@
 ---
-title: Triggering Runs via API
+title: Triggering runs via API
 ---
 
-# Triggering Runs via API
+# Triggering runs via API
 
 An API key starts a run of a deployed **workflow**, calls a deployed **function**, and sends events to a waiting run, all with one endpoint: `POST /run/:workflowId`, described on [Run endpoint](./run). This page adds polling and run control. The workflow or function must be deployed first.
 
@@ -138,7 +138,7 @@ These endpoints need the `/api` prefix and the workflow in the path. A run that 
 
 `POST /run/:workflowId` sends the body on to the function's deploy. The answer is the function's own status, `Content-Type` and body, with the call's id in `X-AwaitStep-Run-Id`. The headers, the 30 second limit and the errors are on [Call a function](./run#call-a-function).
 
-A function keeps `workers.dev` on by default, so you can also send a request to its own URL. These calls are not recorded.
+A function keeps `workers.dev` on by default, so you can also send a request to its own URL. The function reports these calls to AwaitStep, so they appear in its Runs tab too. This needs AwaitStep to have a [public address](/installation/environment-variables).
 
 ```bash
 curl -X POST https://<function-url> \
@@ -146,6 +146,6 @@ curl -X POST https://<function-url> \
   -d '{ "orderId": "ord_001" }'
 ```
 
-The default handler is `handlers/fetch.ts`. With a Trigger node, which a new function has, it calls the node: a request on the node's method with valid inputs runs the function and answers `Response.json(graph)`, where `graph` holds the values of nodes marked **Return this value**. Another method is `405`, and inputs that break the node's rules are `422`. With HTTP off on the node, the function answers `404` and cannot be called. A function with no Trigger node is seeded with a handler that answers `Response.json(graph)` to a POST and `200` with no body to other methods. Edit `handlers/fetch.ts` in Code to change what a function answers. See [Trigger node and handlers](/building-workflows/handlers). Unhandled errors become `500` with `{ message }`. Each request is a fresh invocation, so there are no retries.
+The default handler is `handlers/fetch.ts`. With a Trigger node, which a new function has, it calls the node. A request on the node's method with valid inputs runs the function and answers `Response.json(graph)`, where `graph` holds the values of nodes marked **Return this value**. Another method is `405`, and inputs that break the node's rules are `422`. With HTTP off on the node, the function answers `404` and cannot be called. A function with no Trigger node is seeded with a handler that answers `Response.json(graph)` to a POST and `200` with no body to other methods. Edit `handlers/fetch.ts` in Code to change what a function answers. See [Trigger node and handlers](/building-workflows/handlers). Unhandled errors become `500` with `{ message }`. Each request is a fresh invocation, so there are no retries.
 
 See the [REST API](./rest#functions) for the function constraints, and [Compilation](/concepts/compilation#script-shape-kind-script) for the emitted Worker code.

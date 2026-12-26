@@ -139,7 +139,7 @@ export function NewItemDialog({ slugs, request, onClose }: NewItemDialogProps) {
           )}
           {create.error && (
             <p role="alert" className="text-xs text-status-error">
-              {failureLine(create.error, `Couldn’t create the ${label.toLowerCase()}`)}
+              {failureLine(create.error, `Couldn’t create the ${label.toLowerCase()}.`)}
             </p>
           )}
         </fieldset>

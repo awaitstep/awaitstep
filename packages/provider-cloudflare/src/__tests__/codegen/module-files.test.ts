@@ -56,7 +56,7 @@ describe('assertStepPathsFree', () => {
     }
     expect(() => assertStepPathsFree(ir)).toThrow(GenerateInputError)
     expect(() => assertStepPathsFree(ir)).toThrow(
-      'Project file "steps/fetch.ts" is where the module of step "Fetch user" goes — rename or delete the file',
+      'Project file "steps/fetch.ts" is where the module of step "Fetch user" goes: rename or delete the file',
     )
     expect(() =>
       assertStepPathsFree({ nodes: ir.nodes, runtime: { files: [{ path: 'steps/other.ts' }] } }),

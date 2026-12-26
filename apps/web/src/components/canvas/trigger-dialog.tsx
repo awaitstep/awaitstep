@@ -11,7 +11,7 @@ import { ModalDialog } from '../ui/modal-dialog'
 import { Select } from '../ui/select'
 import { Textarea } from '../ui/textarea'
 import { Tile } from '../ui/tile'
-import { runAction, failureLine } from '../../lib/action-toast'
+import { runAction, upstreamLine } from '../../lib/action-toast'
 import { isCallRun } from '@awaitstep/ir'
 import { runCurl } from '../../lib/workflows/run-endpoint'
 import { useApi, useQueries } from '../../contexts/api-client-context'
@@ -46,8 +46,8 @@ export function TriggerDialog({
   const [triggering, setTriggering] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // A trigger may only name an account the workflow went out with (the API holds
-  // it to that), whether or not the project still has it: its latest first.
+  // A trigger may only name an account the workflow went out with and its project
+  // still uses (the API holds it to that): its latest first.
   const targets = useQuery(queries.itemPage.runTargets(selectedWorkflowId))
   const connections = targets.data
   const connectionId = picked ?? connections?.[0]?.accountId ?? ''
@@ -88,7 +88,7 @@ export function TriggerDialog({
         api.triggerWorkflow(selectedWorkflowId, { connectionId, params }),
         {
           success: triggeredLine,
-          error: 'Couldn’t trigger the workflow',
+          error: (err) => upstreamLine(err, 'Couldn’t start the run'),
         },
       )
       // An event resumes a run that is already there: nothing new to open.
@@ -102,7 +102,7 @@ export function TriggerDialog({
       // The run just started opens.
       goTo(workflowLinks(scope, selectedWorkflowId).run(run.id))
     } catch (err) {
-      setError(failureLine(err, 'Failed to trigger workflow'))
+      setError(upstreamLine(err, 'Couldn’t start the run.'))
     } finally {
       setTriggering(false)
     }
@@ -135,7 +135,7 @@ export function TriggerDialog({
           <Play />
         </Tile>
       }
-      title="Trigger a run"
+      title="Run the workflow"
       description={description}
       footerStart={
         <span className="text-xs text-muted-foreground">It appears in Runs straight away.</span>
@@ -151,7 +151,7 @@ export function TriggerDialog({
             disabled={!connectionId || !!jsonError}
             loading={triggering}
           >
-            Trigger
+            Run
           </Button>
         </>
       }
@@ -169,9 +169,9 @@ export function TriggerDialog({
         )}
 
         {connections && connections.length > 0 ? (
-          <FormField label="Connection" hint="Where this run executes.">
+          <FormField label="Account" hint="Where this run executes.">
             <Select
-              aria-label="Connection"
+              aria-label="Account"
               value={connectionId}
               onValueChange={setPicked}
               options={connections.map((c) => ({ value: c.accountId, label: c.account }))}
@@ -179,13 +179,13 @@ export function TriggerDialog({
           </FormField>
         ) : (
           <p className="text-sm text-muted-foreground">
-            This workflow isn’t deployed yet. Deploy it first.
+            This workflow isn’t live on any of this project’s accounts. Deploy it first.
           </p>
         )}
 
         <FormField
           label="Payload (JSON)"
-          hint="The workflow reads it as the trigger input."
+          hint="The workflow reads it as its input."
           error={jsonError ?? undefined}
         >
           <Textarea
@@ -217,5 +217,5 @@ export function TriggerDialog({
 /** What a trigger came to: an event sent, a run, or the handler's answer with no run behind it. */
 function triggeredLine(answer: { instanceId: string } | { ok: true }): string {
   if ('ok' in answer) return 'Event sent'
-  return isCallRun(answer) ? 'The handler answered without starting a run' : 'Workflow triggered'
+  return isCallRun(answer) ? 'The handler answered without starting a run' : 'Run started'
 }

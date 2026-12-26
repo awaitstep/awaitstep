@@ -197,7 +197,7 @@ export function PeoplePicker({
         )}
         {poolState?.status === 'error' && (
           <p role="alert" className="mx-1 my-3.5 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-status-error">We couldn’t load the people to pick from.</span>
+            <span className="text-status-error">Couldn’t load the people to pick from.</span>
             <Button type="button" variant="outline" size="sm" onClick={poolState.onRetry}>
               Try again
             </Button>

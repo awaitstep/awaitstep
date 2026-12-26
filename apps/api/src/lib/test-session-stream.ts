@@ -173,6 +173,6 @@ export async function followTestSession(input: FollowTestSessionInput): Promise<
   // Only when the stream ran out of time. Saying "reconnect" after the
   // session died sends the client back for a 410.
   if (isOpen()) {
-    await send('closed', { final: false, reason: 'Stream expired — reconnect to continue' })
+    await send('closed', { final: false, reason: 'The stream expired. Reconnect to continue.' })
   }
 }

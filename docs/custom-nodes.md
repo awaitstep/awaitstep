@@ -1,4 +1,4 @@
-# Custom Nodes
+# Custom nodes
 
 AwaitStep ships built-in nodes (`step`, `sleep`, `branch`, `parallel`, …) and
 supports three kinds of custom nodes:

@@ -23,8 +23,6 @@ interface DeploySummaryCardProps {
   accountName: string | undefined
   /** How the settings differ from those of the deploy live there; null until they load. */
   changes: SettingChange[] | null
-  /** A function publishes; a workflow deploys. */
-  verb: 'Deploy' | 'Publish'
   /** Why it can't go out (the version live there is locked). */
   blockedReason?: string
   /** Nothing to send yet: the settings are still loading. */
@@ -62,14 +60,13 @@ export function DeploySummaryCard({
   liveKnown,
   accountName,
   changes,
-  verb,
   blockedReason,
   pending,
   cancelHref,
   onCancel,
   onDeploy,
 }: DeploySummaryCardProps) {
-  const label = version !== undefined ? `${verb} v${version}` : verb
+  const label = version !== undefined ? `Deploy v${version}` : 'Deploy'
   const runsAt = runEndpoint(workflowId).replace(/^https?:\/\//, '')
   const disabled = pending || blockedReason !== undefined
   let foot: string | null = null

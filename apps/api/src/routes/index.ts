@@ -81,12 +81,14 @@ import { runPage } from './run-page.js'
 import { itemPage } from './item-page.js'
 import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
+import { keyChanges } from './key-changes.js'
 import { envVars } from './env-vars.js'
 import { projects } from './projects.js'
 import { nodeCatalog, nodes } from './nodes.js'
 import { marketplace } from './marketplace.js'
 import { localDevRoutes } from './local-dev.js'
 import { createInProcessLocalDevHost, type LocalDevHost } from '../lib/local-dev-host.js'
+import { testDatabases } from './test-databases.js'
 import { testSessions, workflowTestSessions } from './test-sessions.js'
 import { workspaces } from './workspaces.js'
 import { scope } from './scope.js'
@@ -138,6 +140,7 @@ const WORKFLOW_ITEM_PATHS = [
   '/workflows/:workflowId/deployments',
   '/workflows/:workflowId/deployments/:deploymentId/cancel',
   '/workflows/:workflowId/test-sessions',
+  '/workflows/:workflowId/test-databases/:binding',
 ] as const
 
 export function createRouter(
@@ -339,7 +342,7 @@ export function createRouter(
     router.get(`/projects/:id/page/${dialog}`, requireProjectCan('manageSettings'))
   }
   router.get(
-    '/projects/:id/page/accounts/:connectionId/workspaces',
+    '/projects/:id/page/accounts/:connectionId/removal',
     requireProjectCan('manageSettings'),
   )
   router.get('/projects/:id/page/add-people', requireProjectCan('manageMembers'))
@@ -385,6 +388,7 @@ export function createRouter(
     // A test runs the saved code with the workspace's secrets, and its logs show
     // what that code prints: Editors only, as local dev. A key also needs `run`.
     '/workflows/:workflowId/test-sessions',
+    '/workflows/:workflowId/test-databases/:binding',
   ]) {
     router.use(path, requireWorkspaceCanWrite('edit'))
   }
@@ -635,6 +639,8 @@ export function createRouter(
   router.post('/account/export', requireConfirmedEachTime)
   router.post('/api-keys', requireConfirmed)
   router.post('/api-keys/oauth-grant', requireConfirmed)
+  router.patch('/api-keys/:id', requireConfirmed)
+  router.post('/api-keys/:id/regenerate', requireConfirmed)
   router.delete('/api-keys/:id', requireConfirmed)
   router.delete('/api-keys/:id/scope', requireConfirmed)
   router.put('/members/:userId/access', requireConfirmed)
@@ -758,6 +764,7 @@ export function createRouter(
   router.post('/env-vars', writeLimit)
   router.patch('/env-vars/:id', writeLimit)
   router.delete('/env-vars/:id', writeLimit)
+  router.use('/workflows/:workflowId/test-databases/:binding', writeLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
   router.post('/connections', verifyLimit)
@@ -795,6 +802,8 @@ export function createRouter(
   router.post('/api-keys', apiKeyCreateLimit)
   // Approving an agent app makes a key too.
   router.post('/api-keys/oauth-grant', apiKeyCreateLimit)
+  router.post('/api-keys/:id/regenerate', apiKeyCreateLimit)
+  router.patch('/api-keys/:id', writeLimit)
   router.post('/library/items', writeLimit)
   router.post('/library/items/:id/duplicate', writeLimit)
   router.post('/library/items/:id/move', writeLimit)
@@ -882,9 +891,11 @@ export function createRouter(
   router.route('/run', externalRun)
   router.route('/workflows', runs)
   router.route('/workflows', workflowTestSessions)
+  router.route('/workflows', testDatabases)
   router.route('/', testSessions)
   router.route('/connections', createConnectionRoutes())
   router.route('/api-keys', apiKeys)
+  router.route('/api-keys', keyChanges)
   router.route('/env-vars', envVars)
   router.route('/projects', projects)
   router.route('/org-page', orgPages)

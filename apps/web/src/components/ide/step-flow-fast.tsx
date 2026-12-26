@@ -107,7 +107,7 @@ export function StepFlowFast({
                 onClick={onOpenMap}
                 className="h-auto w-fit p-0 text-xs text-primary-ink"
               >
-                Put it in a branch
+                Put it on a path
               </Button>
             )}
           </>

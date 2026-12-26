@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { useApi, useApiReady } from '../../contexts/api-client-context'
 import { useDebouncedValue } from '../../hooks/use-debounced-value'
 import { cn } from '../../lib/utils'
+import { failureLine } from '../../lib/action-toast'
 import { Button } from '../ui/button'
 import { Bone } from '../ui/skeletons'
 import { useCopyStatus } from '../ui/use-copy-status'
@@ -95,7 +96,7 @@ export function DeployPreviewCard({
             </pre>
           ) : preview.isError ? (
             <p role="alert" className="px-4 py-3.5 text-xs text-muted-foreground">
-              Couldn’t build the preview. {preview.error.message}
+              {failureLine(preview.error, 'Couldn’t build the preview.')}
             </p>
           ) : (
             <div className="flex flex-col gap-2 px-4 py-3.5">

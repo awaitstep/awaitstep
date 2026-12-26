@@ -637,6 +637,7 @@ function awaitstepRequestEnv(request: Request, env: Env): Env {
       return binding.create({ ...options, ...(id !== undefined && { id }) } as Parameters<typeof binding.create>[0]);
     },
     createBatch: (...args: Parameters<typeof binding.createBatch>) => binding.createBatch(...args),
+    deleteBatch: (ids: string[]) => binding.deleteBatch(ids),
     get: (id: string) => binding.get(id),
   };
   return { ...env, WORKFLOW: WORKFLOW as unknown as Env["WORKFLOW"] };

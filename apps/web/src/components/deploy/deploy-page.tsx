@@ -10,6 +10,7 @@ import { useWorkflowLinks } from '../../lib/workflows/detail-links'
 import { useDeployStream } from '../../hooks/use-deploy-stream'
 import { useQueries, useApiReady } from '../../contexts/api-client-context'
 import { cn } from '../../lib/utils'
+import { failureLine } from '../../lib/action-toast'
 import { Button, buttonVariants } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { EmptyState } from '../ui/empty-state'
@@ -186,7 +187,7 @@ export function DeployPage({
       <EmptyState
         icon={XCircle}
         title="Couldn’t load the accounts"
-        description={targets.error.message}
+        description={failureLine(targets.error, 'Try again.')}
         action={
           <Button variant="outline" size="sm" onClick={handleRetryTargets}>
             Try again
@@ -235,7 +236,7 @@ export function DeployPage({
         role="alert"
         className="flex flex-wrap items-center gap-3 rounded border border-border bg-card px-5 py-4 text-sm text-muted-foreground"
       >
-        <span className="flex-1">Couldn’t load the settings. {settings.error.message}</span>
+        <span className="flex-1">{failureLine(settings.error, 'Couldn’t load the settings.')}</span>
         <Button variant="outline" size="sm" onClick={handleRetrySettings}>
           Try again
         </Button>
@@ -260,7 +261,6 @@ export function DeployPage({
   if (stream.state === 'success') outcome = 'success'
   else if (stream.state === 'cancelled') outcome = 'cancelled'
   else if (stream.state === 'error') outcome = stream.failure === 'connection' ? 'lost' : 'error'
-  const verb = kind === 'script' ? 'Publish' : 'Deploy'
   let blockedReason: string | undefined
   if (versionLocked) blockedReason = VERSION_LOCKED
   else if (live?.locked) blockedReason = LOCKED_HERE
@@ -313,7 +313,6 @@ export function DeployPage({
           <DeployRunningCard
             running={view.running}
             version={version}
-            verb={verb}
             deploymentsHref={links.deployments}
           />
         ) : (
@@ -324,7 +323,6 @@ export function DeployPage({
             liveKnown={liveOnAccounts !== undefined}
             accountName={selected?.name}
             changes={changes}
-            verb={verb}
             blockedReason={blockedReason}
             pending={!settings.data || !liveOnAccounts}
             cancelHref={links.overview}

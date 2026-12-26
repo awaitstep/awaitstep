@@ -6,17 +6,17 @@ The canvas is the visual editor in AwaitStep. It is built on [XYFlow](https://xy
 
 ## Adding nodes
 
-**Add step**, at the top right of the canvas, opens the list of nodes. It has a search box and groups the nodes: **Custom nodes** (from your [Library](../nodes/library.md), shown first), **Core**, **Communication**, **Data & Storage**, **Business**, **DevOps**, **AI** and **Projects**. Each group shows how many nodes it holds.
+**Add node**, at the top right of the canvas, opens the list of nodes. It has a search box and groups the nodes: **Custom nodes** (from your [Library](../nodes/library.md), shown first), **Core**, **Communication**, **Data & Storage**, **Business**, **DevOps**, **AI** and **Projects**. Each group shows how many nodes it holds.
 
 Drag a node from the list onto the canvas, or click it to add it. To put a node between two others, press the **+** on the line that joins them. **Browse Marketplace** at the bottom of the list opens the marketplace so you can install more nodes. See [Marketplace](../nodes/marketplace.md).
 
-Right-click a node, or press **More** above it, for **Settings**, **Rename**, **Open in Code** (code steps), **Duplicate**, **Copy** and **Delete**. Right-click an empty area to **Add step** or **Paste** there, or to **Fit to screen**.
+Right-click a node, or press **More** above it, for **Settings**, **Rename**, **Open in Code** (code steps), **Duplicate**, **Copy** and **Delete**. Right-click an empty area to **Add node** or **Paste** there, or to **Fit to screen**.
 
 ## Connecting nodes
 
 Hover over a node to reveal its connection handles. Drag from a source handle to a target handle on another node to create an edge. Edges normally leave a node from the bottom and enter from the top. You can also leave from the right side and enter from the left. When you pick a side by dragging, the canvas keeps it; otherwise it works the sides out from where the nodes sit.
 
-A Branch node's arms and their conditions are set in the node's settings. An edge's label only shows which arm it leads to.
+A Branch node's paths and their conditions are set in the node's settings. An edge's label only shows which path it leads to.
 
 ## Node settings
 
@@ -65,7 +65,7 @@ The check runs in the browser. It looks for:
 
 - an empty workflow name, an empty workflow, or a graph that loops back on itself
 - a node that is **Not connected to the rest of the workflow**
-- a branch arm that leads straight into a node where paths join
+- a branch path that leads straight into a node where paths join
 - a node type that is not installed
 - an empty step name or empty step code
 - a node with more than one outgoing edge where only one is allowed (use a Branch to split)
@@ -86,11 +86,11 @@ The check is the editor's own and is not the same code as the server's. The serv
 | `Mod` + `Enter`       | Save                      |
 | `Mod` + `Z`           | Undo                      |
 | `Mod` + `Shift` + `Z` | Redo                      |
-| `Mod` + `C`           | Copy steps                |
-| `Mod` + `V`           | Paste steps               |
-| `Mod` + `D`           | Duplicate steps           |
-| `Backspace`           | Delete the selected steps |
-| `Mod` + `A`           | Select every step         |
+| `Mod` + `C`           | Copy nodes                |
+| `Mod` + `V`           | Paste nodes               |
+| `Mod` + `D`           | Duplicate nodes           |
+| `Backspace`           | Delete the selected nodes |
+| `Mod` + `A`           | Select every node         |
 | `Escape`              | Clear the selection       |
 | `F`                   | Fit to screen             |
 | `+` / `=`             | Zoom in                   |

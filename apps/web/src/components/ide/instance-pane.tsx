@@ -117,7 +117,7 @@ export function InstancePane({
         ) : (
           <div className="mx-auto flex h-full max-w-64 flex-col justify-center gap-3 text-center">
             <p className="text-xs text-muted-foreground">
-              Press Trigger to run the workflow and watch each step here.
+              Press Run to start the workflow and watch each step here.
             </p>
             <div className="flex">
               <InstancePicker state={state} />
@@ -162,7 +162,7 @@ function InstancePicker({ state }: { state: TestInstanceState }) {
     <div className="flex min-w-0 grow items-center gap-2">
       {options.length > 0 && (
         <Select
-          aria-label="Instance"
+          aria-label="Run"
           value={state.selected?.id ?? ''}
           onValueChange={handlePick}
           options={options}
@@ -173,8 +173,8 @@ function InstancePicker({ state }: { state: TestInstanceState }) {
         value={pasted}
         onChange={handlePasted}
         onKeyDown={handlePasteKey}
-        placeholder="Or paste an instance id"
-        aria-label="Paste an instance id"
+        placeholder="Or paste an instance ID"
+        aria-label="Paste an instance ID"
         aria-invalid={error !== null}
         title={error ?? 'Press Enter to watch it'}
         spellCheck={false}
@@ -273,9 +273,7 @@ function InstanceSteps({
   const [picked, setPicked] = useState<string | undefined>(undefined)
   if (session.capabilities?.steps !== true) {
     return (
-      <p className="text-2xs text-muted-foreground">
-        This runner reports the instance’s status only.
-      </p>
+      <p className="text-2xs text-muted-foreground">This runner reports the run’s status only.</p>
     )
   }
   const runStatus = view?.status ?? 'running'
@@ -289,9 +287,7 @@ function InstanceSteps({
   return (
     <div className="flex flex-col gap-3">
       {view?.stepsIncomplete && (
-        <p className="text-2xs text-muted-foreground">
-          Earlier steps of this instance weren’t kept.
-        </p>
+        <p className="text-2xs text-muted-foreground">Earlier steps of this run weren’t kept.</p>
       )}
       <RunStepsCard
         entries={entries}
@@ -301,7 +297,6 @@ function InstanceSteps({
         selectedId={selected?.id}
         onSelect={setPicked}
         focus={focus}
-        billable={false}
       />
       {selected && step && <StepDetail item={selected} extras={stepExtrasOf(step)} cutAt="8 KB" />}
     </div>

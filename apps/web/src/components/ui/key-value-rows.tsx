@@ -109,7 +109,8 @@ export function KeyValueRows({
       return
     }
     try {
-      onChange(JSON.parse(text))
+      // `null` is no object: it clears the field, as emptying it does.
+      onChange(JSON.parse(text) ?? undefined)
     } catch {
       // Half-typed JSON stays in the editor until it parses.
     }

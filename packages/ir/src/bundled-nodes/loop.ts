@@ -16,7 +16,7 @@ export const loopDefinition: NodeDefinition = {
       fields: {
         loopType: {
           type: 'select',
-          label: 'Loop Type',
+          label: 'Loop type',
           required: true,
           default: 'forEach',
           options: ['forEach', 'while', 'times'],
@@ -30,7 +30,7 @@ export const loopDefinition: NodeDefinition = {
         },
         itemVar: {
           type: 'string',
-          label: 'Item Variable',
+          label: 'Item variable',
           description: 'Variable name for the current item (forEach only).',
           default: 'item',
           placeholder: 'item',
@@ -38,7 +38,7 @@ export const loopDefinition: NodeDefinition = {
         },
         indexVar: {
           type: 'string',
-          label: 'Index Variable',
+          label: 'Index variable',
           description: 'Variable name for the current index (forEach only).',
           default: 'i',
           placeholder: 'i',
@@ -53,7 +53,7 @@ export const loopDefinition: NodeDefinition = {
         },
         maxIterations: {
           type: 'number',
-          label: 'Most Iterations',
+          label: 'Most iterations',
           description: 'The loop fails after this many iterations (while only).',
           default: DEFAULT_MAX_LOOP_ITERATIONS,
           validation: { min: 1, max: MAX_LOOP_ITERATIONS },

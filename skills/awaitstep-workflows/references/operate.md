@@ -32,7 +32,8 @@ Set `trigger.schedules` and save a version like any other change:
 ```
 
 - An entry is a cron expression (UTC) or `{ "cron", "timezone", "params" }`.
-  `params` must pass `trigger.inputs`; save refuses one that doesn't.
+  `params` must pass `trigger.inputs`; save refuses one that doesn't. With
+  `"paramsFrom": "handler"` instead, `handlers/scheduled.ts` supplies them.
 - Removing every schedule: drop `schedules`. A trigger needs `http` or a
   schedule, so with HTTP off remove the whole trigger instead.
 - The schedule takes effect on the **next deploy**. Say so. Every deploy
@@ -42,6 +43,53 @@ Set `trigger.schedules` and save a version like any other change:
   the schedule's `params`.
 - To watch a schedule fire before a deploy, start the test session's schedules
   (`verify.md`). A test trigger does not start a workflow whose HTTP entry is off.
+
+### One schedule, a run per item
+
+One run per shop, customer or saved search needs one schedule, not one each.
+Two entries with the same cron and timezone are refused on save ("is listed
+twice"). `handlers/scheduled.ts` picks the items and starts a run for each:
+
+```ts
+import { runTrigger } from '#awaitstep/trigger'
+import type { ScheduledContext } from '#awaitstep/runtime'
+import type { Env } from '#awaitstep/env'
+import { shops } from '#modules/shops'
+
+export default async function ({ env, scheduledTime }: ScheduledContext<Env>): Promise<unknown> {
+  const hour = new Date(scheduledTime).getUTCHours()
+  const due = shops.filter((shop) => shop.hourUtc === hour)
+  const results = await Promise.allSettled(due.map((shop) => runTrigger(env, { shopId: shop.id })))
+  const failed = results.filter((result) => result.status === 'rejected')
+  if (failed.length > 0) {
+    throw new Error(`${failed.length} of ${due.length} runs did not start: ${failed[0].reason}`)
+  }
+  return results.map((result) => (result.status === 'fulfilled' ? result.value : null))
+}
+```
+
+- **Keep the inputs declared.** Declare what one run needs (`shopId`) in
+  `trigger.inputs`. `runTrigger` checks each item against them before it starts
+  the run, and `Inputs` types the steps.
+- **Leave the schedule's `params` to the handler**:
+  `{ "cron": "0 * * * *", "paramsFrom": "handler" }`. Without it, save asks the
+  schedule for a `shopId`. On the canvas it is the switch "Inputs come from the
+  handler". The first save writes a stock `handlers/scheduled.ts`; the check, a
+  test session and a deploy refuse the schedule until you replace it with yours.
+- **Keep to one schedule with this handler.** It runs for every schedule, so a
+  second one due in the same minute starts each item again. With more than one,
+  check `cron` first.
+- `allSettled` starts the rest when one item is refused. The throw at the end
+  puts the failure in the Worker's logs.
+- Each run is recorded like any other, with its own retries. A plain
+  `env.WORKFLOW.createBatch({ instances: [{ params }, …] })` is recorded too,
+  but it skips the check before the start (the run fails in `Check inputs`
+  instead) and the deploy's retention settings. It takes 100 at a time and
+  doesn't throw for one it could not start: look in the answer's `errors`.
+- Cloudflare limits how fast one workflow starts runs (100 a second at the time
+  of writing). For a longer list, start them in groups.
+- This is for a workflow. In a Function, `runTrigger` runs the whole graph
+  inside the tick, once per item.
 
 ## Runs
 
@@ -79,6 +127,8 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/runs/$RUN/terminate$SCOPE" -H
 - Each needs `workflows:run` and answers `200 { "ok": true }`.
 - `409` means the instance is gone from the provider, so it cannot be paused or
   resumed. A terminate still stands then: the run is recorded as terminated.
+  It also means the run's account was taken from the project: nothing changes
+  the run there, so tell the user what the error says.
 - `501` means the provider has no run control. `400 No connection` means the run
   was never started on an account (a test-session run).
 - Terminate cannot be undone. Name the run and ask first.
@@ -110,8 +160,9 @@ There are two ways, and they differ:
 
   Revert has no precondition and replaces the project files. Read `GET /full`
   first, tell the user what the current version holds, and keep the returned
-  `graphHash` for the next save. Like a save, it may return `warnings` for a
-  call the reverted version cannot reach; the deploy then refuses it.
+  `graphHash` for the next save. Like a save, it may return `warnings`:
+  for a call the reverted version cannot reach, which the deploy then refuses,
+  and for a `${…}` that is sent as typed.
 
 Either way, Library modules and custom nodes are **not** pinned: the deploy
 takes their latest published version. Say this when a user expects a rollback

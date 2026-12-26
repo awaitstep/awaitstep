@@ -29,7 +29,7 @@ export function ApiPlaygroundPanel() {
     <div className="flex h-[calc(100svh-7rem)] flex-col gap-4 px-6 py-4 md:h-[calc(100svh-4rem)] md:px-8 md:pb-16">
       <div className="flex shrink-0 items-center gap-3">
         {/* The top bar names the page on md; below md it's hidden, so the panel says it. */}
-        <h1 className="text-lg font-semibold tracking-tight md:hidden">API Playground</h1>
+        <h1 className="text-lg font-semibold tracking-tight md:hidden">API playground</h1>
         <div className="relative ml-auto">
           <KeyRound
             size={12}

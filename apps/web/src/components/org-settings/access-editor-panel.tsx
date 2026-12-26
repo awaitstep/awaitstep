@@ -15,6 +15,7 @@ import { useOrgPeople } from '../../data/dashboard/pickers'
 import { AccessTree } from '../access/parts/access-tree'
 import { toAccessGrant } from '../access/parts/access-draft'
 import { PersonPicker } from '../project-settings/person-picker'
+import { failureText, failureLine } from '../../lib/action-toast'
 
 interface AccessEditorPanelProps {
   org: { slug: string; name: string }
@@ -94,7 +95,7 @@ export function AccessEditorPanel({
         }
       >
         {access.isError ? (
-          <Banner tone="warn">{access.error.message}</Banner>
+          <Banner tone="warn">{failureLine(access.error, 'Couldn’t load the access.')}</Banner>
         ) : (
           <LoadingRegion label="Loading access">
             <ListCardSkeleton rows={3} trailing={1} />
@@ -178,8 +179,8 @@ function AccessEditor({
 
   const canSave = !locked && !save.isPending
   const removeBody =
-    remove.error?.message ??
-    `${person.name} loses access to every project in ${org.name} right away. Their work stays.`
+    failureText(remove.error, 'Couldn’t remove them from the organization.') ??
+    `${person.name} loses access to every project in ${org.name} right away, and their API keys and agent apps stop for good. Their work stays.`
 
   return (
     <>
@@ -214,7 +215,9 @@ function AccessEditor({
         }
       >
         {locked && <Banner tone="info">Only owners can change an owner’s access.</Banner>}
-        {save.error && <Banner tone="warn">{save.error.message}</Banner>}
+        {save.error && (
+          <Banner tone="warn">{failureLine(save.error, 'Couldn’t save the access.')}</Banner>
+        )}
         <AccessTree
           canMakeOwner={viewerIsOwner}
           personFirstName={firstName}

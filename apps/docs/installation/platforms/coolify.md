@@ -98,16 +98,16 @@ Without Resend or an OAuth app, you can sign in on a new install with links prin
 3. In the resource's **Logs**, find the line starting `Magic link for`, and open its link. It works once and expires in 5 minutes.
 4. Clear `LOG_EMAIL_LINKS` and redeploy. Anyone who can read the logs can sign in with these links.
 
-Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](../instance-settings). By default anyone who can open the address can sign up.
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](../instance-settings). By default anyone who can open the address can sign up.
 
 ## Visitor addresses
 
 With the middleware above, Traefik adds `X-AwaitStep-Proxy` with your `TRUSTED_PROXY_SECRET` to every request, and AwaitStep takes the visitor's address from the `X-Real-IP` header Traefik sets. A request without the secret is never believed about its address.
 
-**Check:** sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address, not a `10.` or `172.` address. Then check that a visitor can't pick their own address, with the six requests in [Visitor Addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused.
+**Check:** sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address, not a `10.` or `172.` address. Then check that a visitor can't pick their own address, with the six requests in [Visitor addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused.
 
 ::: info If the audit log still shows a `172.` address
-The proof did not reach AwaitStep, and the log says which: a line about `X-AwaitStep-Proxy` matching no `TRUSTED_PROXY_SECRET` means the two values differ, while a line about forwarding headers being ignored means no proof arrived: the middleware is not attached, or its label sends an empty value. To see what Traefik attached:
+The proof did not reach AwaitStep, and the log says why. A line about `X-AwaitStep-Proxy` matching no `TRUSTED_PROXY_SECRET` means the two values differ. A line about forwarding headers being ignored means no proof arrived: the middleware is not attached, or its label sends an empty value. To see what Traefik attached:
 
 ```bash
 docker inspect <container> --format '{{json .Config.Labels}}' | grep awaitstep-proxy
@@ -126,12 +126,12 @@ With Cloudflare's proxy in front (the orange cloud), Traefik's peer is a Cloudfl
 
 **1. Only Cloudflare can reach the server.** Either:
 
-- use a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) that points at Coolify's Traefik — the same address the domain used before, so Traefik and its middleware stay in the path — and keep ports 80 and 443 closed to the public in the server's firewall. cloudflared dials out, so nothing has to listen publicly; or
-- keep Cloudflare's proxy (the orange cloud), set its SSL mode to **Full (strict)**, and allow ports 80 and 443 only from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) in the server's firewall. Those ranges are shared by every Cloudflare account, so add [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain, and have Traefik require that client certificate: turning it on in Cloudflare alone checks nothing.
+- use a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) that points at Coolify's Traefik (the same address the domain used before, so Traefik and its middleware stay in the path), and keep ports 80 and 443 closed to the public in the server's firewall. cloudflared dials out, so nothing has to listen publicly; or
+- keep Cloudflare's proxy (the orange cloud), set its SSL mode to **Full (strict)**, and allow ports 80 and 443 only from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) in the server's firewall. Those ranges are shared by every Cloudflare account, so add [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain. Have Traefik require that client certificate, because turning it on in Cloudflare alone checks nothing.
 
-A client that reaches Traefik directly can send `CF-Connecting-IP` itself, and Traefik passes it on — which is why Cloudflare has to be the only way in.
+A client that reaches Traefik directly can send `CF-Connecting-IP` itself, and Traefik passes it on. That is why Cloudflare has to be the only way in.
 
-**2. AwaitStep reads that header.** Keep the middleware and `TRUSTED_PROXY_SECRET` from steps 1 and 3 — the header is only read from a request Traefik proved — and add the header's name to the compose file's `environment:` block:
+**2. AwaitStep reads that header.** Keep the middleware and `TRUSTED_PROXY_SECRET` from steps 1 and 3, because the header is only read from a request Traefik proved. Then add the header's name to the compose file's `environment:` block:
 
 ```yaml
 environment:

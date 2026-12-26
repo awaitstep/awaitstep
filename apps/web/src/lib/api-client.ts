@@ -3,6 +3,7 @@ import type { SaveWarning } from './save-warnings'
 import type {
   ConnectionSummary as ApiConnectionSummary,
   ItemBindings,
+  ItemTestStart,
   ItemCallOption,
   ItemCallPicked,
   ItemCallInputs,
@@ -198,6 +199,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     })
   }
 
+  if (res.status === 204) return undefined as T
   return res.json()
 }
 
@@ -232,7 +234,7 @@ export interface WorkflowSummary {
   description?: string | null
   /**
    * `'workflow'` (default) or `'script'`. Scripts are fetch-only entries —
-   * no durable runtime, no instance lifecycle, no Runs tab.
+   * no durable runtime, no instance lifecycle.
    */
   kind?: 'workflow' | 'script'
   envVars?: string | null
@@ -361,6 +363,11 @@ export interface TestSession {
   files: Record<string, string> | null
   /** The hash of the saved graph the session was built from; null for an older session. */
   graphHash?: string | null
+  /**
+   * The steps that call another workflow or function, when the session runs only its own code: the
+   * first few by name, and how many there are. Null when every call runs.
+   */
+  callsNotRun?: { steps: string[]; count: number } | null
   /** What the session's runner shows and does, beyond a run's status and send-event. */
   capabilities?: { steps: boolean; terminate: boolean; schedules?: boolean }
   /**
@@ -814,6 +821,24 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withProject(`/workflows/${pathSegment(id)}/page/bindings`))
     },
 
+    getItemTestStart(id: string): Promise<ItemTestStart> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/test-start`))
+    },
+
+    setTestDatabase(id: string, binding: string, connectionString: string): Promise<void> {
+      return request(
+        withProject(`/workflows/${pathSegment(id)}/test-databases/${pathSegment(binding)}`),
+        { method: 'PUT', body: JSON.stringify({ connectionString }) },
+      )
+    },
+
+    removeTestDatabase(id: string, binding: string): Promise<void> {
+      return request(
+        withProject(`/workflows/${pathSegment(id)}/test-databases/${pathSegment(binding)}`),
+        { method: 'DELETE' },
+      )
+    },
+
     getItemProfileBindings(id: string): Promise<ItemProfileBinding[]> {
       return request(withProject(`/workflows/${pathSegment(id)}/page/profile-bindings`))
     },
@@ -1027,8 +1052,6 @@ export function createApiClient(scope: () => ApiScope) {
         envVars?: { name: string; value: string; isSecret?: boolean }[]
         /** The `envVars` text as it was read: the write is refused (409) if they have changed since. */
         envVarsBase?: string
-        triggerCode?: string
-        dependencies?: Record<string, string>
         deployConfig?: DeployConfig
       },
     ): Promise<WorkflowSummary> {
@@ -1270,7 +1293,7 @@ export function createApiClient(scope: () => ApiScope) {
       })
     },
 
-    /** Calls a live function (24i); not recorded as a run. */
+    /** Calls a live function (24i); recorded as a run. */
     callFunction(
       workflowId: string,
       data: { connectionId: string; body: string },

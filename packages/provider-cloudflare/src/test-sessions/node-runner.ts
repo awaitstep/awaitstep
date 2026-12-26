@@ -36,6 +36,8 @@ import {
   UNREADABLE_SCHEDULE_REPORT,
 } from './schedule-records.js'
 import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
+import { hyperdriveTestDatabases } from './test-databases.js'
+import { hiddenDatabases, hide, type HiddenText } from './hidden-text.js'
 import { isPortListening } from '../local-dev.js'
 import { SESSIONS_DIR, endLeftoverGroups, workspaceArgs } from '../leftover-groups.js'
 import { logPageFromEntries, type LineTaken } from './log-page.js'
@@ -112,6 +114,9 @@ export interface NodeTestSessionRunnerOptions {
  */
 export class NodeTestSessionRunner implements TestSessionRunner {
   readonly runtime = 'node' as const
+  readonly testDatabases = hyperdriveTestDatabases
+  // `wrangler dev` runs this one Worker; the Workers it is bound to are not there.
+  readonly runsCalls = false
   private readyTimeoutMs: number
   private portRange: { from: number; to: number }
   private processGroups: ProcessGroupWatcher | undefined
@@ -170,7 +175,13 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     const token = stepToken()
     const marker = stepMarker(token)
     try {
-      await writeDevWorkspace(dir, await buildDevWorkspaceFiles(bundle, target, { token }))
+      await writeDevWorkspace(
+        dir,
+        await buildDevWorkspaceFiles(bundle, target, {
+          token,
+          ...(target.testDatabases && { testDatabases: target.testDatabases }),
+        }),
+      )
       await prepareHostWorkspace(dir, target.dependencies, undefined, stopped)
       stopped.throwIfAborted()
     } catch (err) {
@@ -190,6 +201,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         port,
         { steps: marker, schedules: scheduleMarker(token) },
         records,
+        hiddenDatabases(target.testDatabases),
       )
       watchProcessGroup(child, this.processGroups)
       if (child.pid) this.groups.set(target.sessionId, child.pid)
@@ -330,7 +342,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         throw new TestSessionRefusal('Test session has stopped', 410)
       }
       // Host paths stay out of what the client is told.
-      throw new Error('Could not start the schedules', { cause: err })
+      throw new Error('Couldn’t start the schedules', { cause: err })
     }
     // Our own node, with nothing from the host's environment: the loop needs none.
     const child = spawn(
@@ -343,7 +355,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     )
     await new Promise<void>((resolve, reject) => {
       child.once('spawn', () => resolve())
-      child.once('error', () => reject(new Error('Could not start the schedules')))
+      child.once('error', () => reject(new Error('Couldn’t start the schedules')))
     })
     const logPath = join(dir, LOG_FILE)
     child.stdout?.setEncoding('utf8')
@@ -424,6 +436,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     port: number,
     markers: { steps: string; schedules: string },
     records: StepRecords,
+    hidden: readonly HiddenText[],
   ): Promise<ChildProcess> {
     // Our own wrangler, by absolute path, with a withheld environment: the
     // workspace's node_modules is user-controlled, and `npx` would prefer
@@ -439,7 +452,8 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         cwd: dir,
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: true,
-        env: wranglerEnv(),
+        // Its own log file would outlive the session, with everything the session printed.
+        env: wranglerEnv({ WRANGLER_WRITE_LOGS: 'false' }),
       },
     )
 
@@ -447,7 +461,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     // 'error' event, which takes the whole API process down.
     const spawned = new Promise<ChildProcess>((resolve, reject) => {
       child.once('spawn', () => resolve(child))
-      child.once('error', (err) => reject(new Error(`Could not start wrangler: ${err.message}`)))
+      child.once('error', (err) => reject(new Error(`Couldn’t start wrangler: ${err.message}`)))
     })
 
     const logPath = join(dir, LOG_FILE)
@@ -455,8 +469,8 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     // Decoded as a stream, so a character split across chunks stays whole.
     child.stdout?.setEncoding('utf8')
     child.stderr?.setEncoding('utf8')
-    child.stdout?.on('data', lineWriter(logPath, 'stdout', steps))
-    child.stderr?.on('data', lineWriter(logPath, 'stderr', steps))
+    child.stdout?.on('data', lineWriter(logPath, 'stdout', steps, hidden))
+    child.stderr?.on('data', lineWriter(logPath, 'stderr', steps, hidden))
 
     return spawned
   }
@@ -530,6 +544,7 @@ export function lineWriter(
   logPath: string,
   stream: ProcessLogEntry['stream'],
   taken: (line: string) => LineTaken,
+  hidden: readonly HiddenText[] = [],
 ) {
   let pending = ''
   // Each append waits for the one before it: appends run side by side could land out of order.
@@ -547,7 +562,7 @@ export function lineWriter(
       if (text.length === 0) return []
       const given = taken(text)
       if (given === true) return []
-      const entry = given === false ? { stream, text } : given
+      const entry = given === false ? { stream, text: hide(text, hidden) } : given
       return [JSON.stringify({ timestamp: Date.now(), ...entry })]
     })
     if (written.length === 0) return

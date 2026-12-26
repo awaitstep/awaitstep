@@ -2,7 +2,12 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { ProcessLogEntry } from '@awaitstep/codegen'
 import { MAX_TRIGGER_PAYLOAD_BYTES, scheduledInstanceId } from '../lib/ide/session-log'
-import { rememberInstance, type InstanceView, type KnownInstance } from '../lib/ide/test-instance'
+import {
+  rememberInstance,
+  withPauseTime,
+  type InstanceView,
+  type KnownInstance,
+} from '../lib/ide/test-instance'
 import { boundPersistedText } from './bounded-persist'
 import {
   isRememberedStateUsable,
@@ -222,7 +227,9 @@ export const useTestSessionStore = create<TestSessionState>()(
                 instance: { id: instanceId, status, done },
                 instances: seen
                   ? view.instances.map((known) =>
-                      known.id === instanceId ? { ...known, view: seen } : known,
+                      known.id === instanceId
+                        ? { ...known, view: withPauseTime(known.view, seen) }
+                        : known,
                     )
                   : view.instances,
               },

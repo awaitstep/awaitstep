@@ -53,7 +53,7 @@ interface ExplorerRowProps {
   actions?: RowActions
   /** Set when the project can be added to; the Project row opens it on right-click. */
   newMenu?: ProjectNewMenu
-  /** A step file's own node, for "New step after this step". */
+  /** A step file's own node, for "New node after this one". */
   stepNode?: { id: string; name: string; direct: boolean; reason: string | null } | null
   onNewStepAfter?: (nodeId: string) => void
   /** The `steps/` folder's menu opens the placement picker. */
@@ -124,8 +124,8 @@ export function ExplorerRow(props: ExplorerRowProps) {
         .join(' · ')
     : step
       ? row.kind === 'dir'
-        ? 'New step anywhere in this workflow; rename or remove steps on the canvas.'
-        : 'Step code belongs to its node. Edit it here; add a step after it, or rename/remove it on the canvas.'
+        ? 'New node anywhere in this workflow; rename or remove nodes on the canvas.'
+        : 'Step code belongs to its node. Edit it here; add a node after it, or rename/remove it on the canvas.'
       : undefined
 
   return (
@@ -390,7 +390,7 @@ function RowMenu({
 }
 
 /**
- * A step file's menu: one choice, "New step after this step", which opens the
+ * A step file's menu: one choice, "New node after this one", which opens the
  * name row in the Steps view. A step file is never renamed or deleted here.
  */
 function StepFileMenu({
@@ -443,7 +443,7 @@ function StepFileMenu({
           className="text-xs"
         >
           <Plus className="h-3.5 w-3.5" />
-          New step after this step
+          New node after this one
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -451,7 +451,7 @@ function StepFileMenu({
 }
 
 /**
- * The `steps/` folder's menu: one "New step…" that opens the placement picker,
+ * The `steps/` folder's menu: one "New node…" that opens the placement picker,
  * which lists every connection (a step's outgoing edge, a branch's arms). The
  * name row then opens in the Steps view. It is not a file menu — `steps/` is
  * never written as files.
@@ -499,7 +499,7 @@ function StepFolderMenu({
       >
         <DropdownMenuItem onSelect={handleChoose} className="text-xs">
           <Plus className="h-3.5 w-3.5" />
-          New step…
+          New node…
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -17,7 +17,7 @@ function node(
 function graph(nodes: WorkflowNode[], edges: Edge[], entryNodeId = nodes[0]?.id ?? ''): ArtifactIR {
   return {
     kind: 'workflow',
-    irVersion: 3,
+    irVersion: 4,
     metadata: {
       name: 'Test',
       version: 1,
@@ -186,7 +186,7 @@ describe('removeNode — refusals', () => {
     )
     expect(removeNode(ir, 'c')).toEqual({
       ok: false,
-      reason: 'Remove it on the canvas — its arms need placing.',
+      reason: 'Remove it on the canvas: its paths need placing.',
     })
   })
 
@@ -198,7 +198,7 @@ describe('removeNode — refusals', () => {
         { id: 'ac', source: 'a', target: 'c' },
       ],
     )
-    expect(removalBlocker(ir, 'a')).toBe('Remove it on the canvas — its arms need placing.')
+    expect(removalBlocker(ir, 'a')).toBe('Remove it on the canvas: its paths need placing.')
   })
 
   it('refuses the only node and an entry with nothing after it', () => {
@@ -455,7 +455,7 @@ describe('removeNode — arms that would run straight into a join', () => {
       ],
     )
     expect(joinErrors(remove(fan, 'xx').ir)).toContainEqual(
-      expect.stringMatching(/p’s arm leads straight into jj/),
+      expect.stringMatching(/p’s path leads straight into jj/),
     )
   })
 

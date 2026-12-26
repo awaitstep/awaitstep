@@ -1,14 +1,14 @@
 ---
-title: Triggering Workflows
+title: Triggering workflows
 ---
 
-# Triggering Workflows
+# Triggering workflows
 
-A deployed workflow can be started from the dashboard, with an API key, or by a request to its own URL. It can also start from a schedule, from a queue, or from a test run in the editor. The [Trigger node](./handlers.md) sets the inputs a run takes, the HTTP method and the schedules. For how a run moves after it starts, see [Run Lifecycle](../concepts/run-lifecycle.md).
+A deployed workflow can be started from the dashboard, with an API key, or by a request to its own URL. It can also start from a schedule, from a queue, or from a test run in the editor. The [Trigger node](./handlers.md) sets the inputs a run takes, the HTTP method and the schedules. For how a run moves after it starts, see [Run lifecycle](../concepts/run-lifecycle.md).
 
 ## Manual trigger
 
-Click **Run** in the workflow's header (**Call** for a function). The button is disabled until the workflow is deployed. A dialog titled **Trigger a run** has a **Connection** picker, a **Payload (JSON)** box and a **Trigger** button. The payload becomes `event.payload`, after it is checked against the Trigger node's inputs, if it has any. The dialog also shows a ready-made `curl` command you can use from another system.
+Click **Run** in the workflow's header (**Call** for a function). The button is disabled until the workflow is deployed. A dialog titled **Run the workflow** has an **Account** picker, a **Payload (JSON)** box and a **Run** button. The payload becomes `event.payload`, after it is checked against the Trigger node's inputs, if it has any. The dialog also shows a ready-made `curl` command you can use from another system.
 
 Manual triggers are useful for testing and one-off executions.
 
@@ -35,7 +35,7 @@ Without a URL of its own, AwaitStep starts the run through Cloudflare's API and 
 { "runId": "run_7", "instanceId": "01JXXX...", "status": "queued" }
 ```
 
-When the workflow has a URL of its own, the request goes through the workflow's `handlers/fetch.ts` and the answer is the handler's own, with the run's ID in the `X-AwaitStep-Run-Id` header.
+When the workflow has a URL of its own, the request goes through the workflow's `handlers/fetch.ts`. The answer is the handler's own, with the run's ID in the `X-AwaitStep-Run-Id` header.
 
 The dashboard's own trigger, `POST /api/workflows/:id/trigger`, takes a session only. An API key gets `403`.
 
@@ -58,7 +58,7 @@ The Trigger node decides what that handler accepts: the method, the inputs and t
 
 Runs started from AwaitStep (Trigger, Run again and `POST /api/run/:workflowId`) go through that handler when the deploy has such a URL, so your own checks run first. AwaitStep names the run's instance in an `X-AwaitStep-Instance-Id` header, and the first instance the request creates takes it, through `startWorkflow` or `env.WORKFLOW.create`. That is how the run shows up in Runs. Without a URL, AwaitStep starts runs through Cloudflare's API and the handler is skipped. The Trigger node's inputs are still checked first.
 
-Every run also checks its own payload against the Trigger node's inputs and fills in their defaults, in a first step named **Check inputs**, however it was started: a [Call Workflow](../nodes/built-in.md) node in another workflow, `env.WORKFLOW.create` in your own handler, or any of the above. A payload that breaks the inputs fails the run there with `The inputs are not valid (…)`. A run that resumes later, after a sleep or a redeploy, reuses that step's result.
+Every run also checks its own payload against the Trigger node's inputs and fills in their defaults, in a first step named **Check inputs**. That holds however it was started: a [Call Workflow](../nodes/built-in.md) node in another workflow, `env.WORKFLOW.create` in your own handler, or any of the above. A payload that breaks the inputs fails the run there with `The inputs are not valid (…)`. A run that resumes later, after a sleep or a redeploy, reuses that step's result.
 
 ### Default handler
 
@@ -127,7 +127,7 @@ curl "https://<your-worker-url>?instanceId=abc-123-def"
 ```
 
 :::warning
-Anyone who can reach the worker's URL can start instances and read their status. Calls made there are not recorded as runs in AwaitStep.
+Anyone who can reach the worker's URL can start instances and read their status. The runs they start appear in the Runs tab, marked **Outside AwaitStep**. See [Runs started outside AwaitStep](../monitoring/runs.md#runs-started-outside-awaitstep).
 :::
 
 :::tip

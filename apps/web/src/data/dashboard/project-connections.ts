@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { defineToast } from '../../lib/action-toast'
+import { defineToast, upstreamToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type {
   NewProjectConnectionInput,
@@ -50,7 +50,7 @@ export function useProjectAccounts(org: string, project: string) {
   })
 }
 
-/** *Deployment Config*: where each workspace deploys; empty while the project has no account. */
+/** *Where workspaces deploy*: where each workspace deploys; empty while the project has no account. */
 export function useWorkspaceAccounts(org: string, project: string) {
   const projectId = useProjectId(org, project)
   return useInfiniteQuery(
@@ -104,13 +104,13 @@ export function useAddableAccounts(org: string, project: string, enabled: boolea
   )
 }
 
-/** Removing an account: the workspaces that go back to the default. */
-export function useAccountWorkspaces(org: string, project: string, connectionId: string | null) {
+/** Removing an account: the workspaces that go back to the default, and what is live on it. */
+export function useAccountRemoval(org: string, project: string, connectionId: string | null) {
   return useProjectRead(
     org,
     project,
-    `workspaces-of-${connectionId}`,
-    (id) => dashboardApi.listAccountWorkspaces(id, connectionId!).then((res) => res.data),
+    `removal-of-${connectionId}`,
+    (id) => dashboardApi.getAccountRemoval(id, connectionId!),
     connectionId !== null,
   )
 }
@@ -134,7 +134,10 @@ export function useWorkspaceAccount(slugs: WorkspaceSlugs, { enabled = true } = 
 function useProjectMutation<V>(
   org: string,
   project: string,
-  toast: { success: string | ((v: V) => string); error: string },
+  toast: {
+    success: string | ((v: V) => string)
+    error: string | ((v: V, error: unknown) => string)
+  },
   call: (projectId: string, variables: V) => Promise<unknown>,
 ) {
   const client = useQueryClient()
@@ -155,7 +158,7 @@ export function useAddProjectConnections(org: string, project: string) {
     project,
     {
       success: (ids) => (ids.length === 1 ? 'Account added' : `${ids.length} accounts added`),
-      error: 'Couldn’t add the accounts',
+      error: (ids) => (ids.length === 1 ? 'Couldn’t add the account' : 'Couldn’t add the accounts'),
     },
     (projectId, ids) => dashboardApi.addProjectConnections(org, projectId, ids),
   )
@@ -166,7 +169,7 @@ export function useCreateProjectConnection(org: string, project: string) {
   return useProjectMutation<NewProjectConnectionInput>(
     org,
     project,
-    { success: 'Account connected', error: 'Couldn’t connect the account' },
+    { success: 'Account connected', error: upstreamToast('Couldn’t connect the account') },
     (projectId, input) =>
       dashboardApi.createProjectConnection(org, projectId, {
         name: input.name.trim(),
@@ -181,7 +184,7 @@ export function useReplaceProjectConnectionToken(org: string, project: string) {
   return useProjectMutation<{ connectionId: string; token: string; accountId?: string }>(
     org,
     project,
-    { success: 'Token replaced', error: 'Couldn’t replace the token' },
+    { success: 'Token replaced', error: upstreamToast('Couldn’t replace the token') },
     (projectId, v) =>
       dashboardApi.replaceProjectConnectionToken(
         org,

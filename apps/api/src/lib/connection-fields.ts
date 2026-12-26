@@ -66,7 +66,7 @@ export function mayBeSameAccount(stored: string, mine: Record<string, string>): 
 }
 
 /** Why a connection the instance operates can't be changed; the answer to every write on one. */
-export const MANAGED_CONNECTION = 'This connection is managed for you and can’t be changed'
+export const MANAGED_CONNECTION = 'This account is managed for you and can’t be changed'
 
 /** `managed: true` for a connection the instance operates; nothing otherwise. */
 export function managedMark(provider: string): { managed?: true } {

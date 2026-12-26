@@ -277,7 +277,7 @@ describe('runToEnd', () => {
       timeout: 10_000,
       label: 'probe',
     }).catch((err: Error) => err)
-    expect((missing as Error).message).toBe('probe could not start (ENOENT)')
+    expect((missing as Error).message).toBe('probe couldn’t start (ENOENT)')
   })
 
   it.skipIf(process.platform === 'win32')(

@@ -14,36 +14,28 @@ import { SegmentedFilter } from '../ui/segmented-filter'
 /** Past this many rows the list gets its filter, jump and scroll (26c). */
 const LONG_LIST = 10
 
-const READ_FAILED = 'Couldn’t read this run. Reload to try again.'
-
 type Filter = 'all' | 'failed'
 
 interface RunStepsCardProps {
   entries: StepListEntry[]
   spanMs: number
   loaded: boolean
-  /** The run couldn't be read: what is shown is what was last saved. */
-  readFailed?: boolean
   runStatus: string
   selectedId: string | undefined
   onSelect: (id: string) => void
   /** The step to jump to: where it failed, or where it is now. */
   focus: StepItem | undefined
-  /** Count the steps as the provider bills them (the run page); a test run's pane says only how many. */
-  billable?: boolean
 }
 
-/** One row per step on a shared time axis; a loop's iterations fold into one (26a/26c). */
+/** A test run's steps: one row each on a shared time axis; a loop's iterations fold into one (26a/26c). */
 export function RunStepsCard({
   entries,
   spanMs,
   loaded,
-  readFailed = false,
   runStatus,
   selectedId,
   onSelect,
   focus,
-  billable = true,
 }: RunStepsCardProps) {
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -74,7 +66,7 @@ export function RunStepsCard({
     })
   }
 
-  const meta = stepsMeta(all, { runStatus, long, billable })
+  const meta = stepsMeta(all, { runStatus, long, billable: false })
 
   const actions = long ? (
     <>
@@ -112,43 +104,34 @@ export function RunStepsCard({
         <p className="px-4 py-6 text-sm text-muted-foreground">Loading steps…</p>
       ) : all.length === 0 ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">
-          {readFailed
-            ? READ_FAILED
-            : !isTerminalRunStatus(runStatus)
-              ? 'No steps yet. They appear as the run reports them.'
-              : 'No steps were recorded.'}
+          {!isTerminalRunStatus(runStatus)
+            ? 'No steps yet. They appear as the run reports them.'
+            : 'No steps were recorded.'}
         </p>
       ) : (
-        <>
-          {readFailed && (
-            <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
-              {READ_FAILED}
-            </p>
+        <ul className={long ? 'max-h-[360px] overflow-y-auto' : undefined}>
+          {shown.map((entry) =>
+            entry.kind === 'group' ? (
+              <GroupRow
+                key={entry.id}
+                group={entry}
+                spanMs={spanMs}
+                open={open.has(entry.id)}
+                onToggle={handleToggleGroup}
+                selectedId={selectedId}
+                onSelect={onSelect}
+              />
+            ) : (
+              <StepRow
+                key={entry.id}
+                item={entry}
+                spanMs={spanMs}
+                selected={entry.id === selectedId}
+                onSelect={onSelect}
+              />
+            ),
           )}
-          <ul className={long ? 'max-h-[360px] overflow-y-auto' : undefined}>
-            {shown.map((entry) =>
-              entry.kind === 'group' ? (
-                <GroupRow
-                  key={entry.id}
-                  group={entry}
-                  spanMs={spanMs}
-                  open={open.has(entry.id)}
-                  onToggle={handleToggleGroup}
-                  selectedId={selectedId}
-                  onSelect={onSelect}
-                />
-              ) : (
-                <StepRow
-                  key={entry.id}
-                  item={entry}
-                  spanMs={spanMs}
-                  selected={entry.id === selectedId}
-                  onSelect={onSelect}
-                />
-              ),
-            )}
-          </ul>
-        </>
+        </ul>
       )}
     </RunCard>
   )

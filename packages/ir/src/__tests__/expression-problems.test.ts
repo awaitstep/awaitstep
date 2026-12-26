@@ -138,6 +138,66 @@ describe('nodeExpressionProblems', () => {
   })
 })
 
+describe('nodeExpressionProblems in a JSON field', () => {
+  const problemsIn = (filter: unknown) =>
+    nodeExpressionProblems(
+      { filter },
+      scope,
+      new Set(['filter']),
+      'supabase',
+      undefined,
+      new Set(['filter']),
+    ).map(({ message }) => message)
+  const user = '{{event.payload.user}}'
+
+  it.each([
+    ['in quotes', `{"value": "${user}"}`],
+    ['as a value', `{"value": ${user}}`],
+    ['on its own', user],
+    ['in one plain entry', `doc-${user}`],
+    ['in a saved object', { value: user, in: [[user]] }],
+  ])('accepts an expression %s', (_where, filter) => {
+    expect(problemsIn(filter)).toEqual([])
+  })
+
+  it.each([
+    ['a key of JSON text', `{"${user}": 1}`],
+    ['a key of a saved object', { in: [{ [user]: 1 }] }],
+  ])('refuses an expression in %s', (_where, filter) => {
+    expect(problemsIn(filter)).toEqual([
+      `“${user}” is in a key. An expression can only fill in a value.`,
+    ])
+  })
+
+  it('checks an expression whose own quotes the JSON escapes', () => {
+    const text = JSON.stringify({ value: '{{gone.id ?? "none"}}' })
+    const [problem] = nodeExpressionProblems(
+      { filter: text },
+      scope,
+      new Set(['filter']),
+      'supabase',
+      undefined,
+      new Set(['filter']),
+    )
+    expect(problem!.message).toContain('There’s no step called “gone”')
+    expect(text.slice(problem!.start)).toMatch(/^\{\{gone/)
+  })
+
+  it('takes other braces in a nested value as text, without the node’s schema too', () => {
+    const data = { model: { html: 'Hi {{#if x}}' } }
+    expect(nodeExpressionProblems(data, scope, undefined, 'postmark')).toEqual([])
+  })
+
+  it('refuses text that is not JSON, and values nested too deeply', () => {
+    expect(problemsIn(`{"value": 1, ${user}}`)[0]).toContain('isn’t valid JSON')
+    const escapedOnly = `{"value": "{{event.payload.x ?? \\"b\\"}}",}`
+    expect(problemsIn(escapedOnly)[0]).toContain('isn’t valid JSON')
+    const deep = '['.repeat(101) + `"${user}"` + ']'.repeat(101)
+    expect(problemsIn(deep)[0]).toContain('nested too deeply')
+    expect(problemsIn(JSON.parse(deep))[0]).toContain('nested too deeply')
+  })
+})
+
 describe('BUILTIN_CODE_FIELDS', () => {
   it('matches the code and JSON fields of the built-in definitions', async () => {
     const { readFileSync } = await import('node:fs')

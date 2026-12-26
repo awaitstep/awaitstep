@@ -1,8 +1,8 @@
 ---
-title: Environment Variables
+title: Environment variables
 ---
 
-# Environment Variables
+# Environment variables
 
 All configuration is passed to AwaitStep via environment variables in the `.env` file (or directly in `docker-compose.yml`). Restart the containers after changing one: `docker compose up -d`.
 
@@ -21,15 +21,15 @@ Never share or commit `TOKEN_ENCRYPTION_KEY` or `BETTER_AUTH_SECRET`. Keep a cop
 
 ## Address and ports
 
-| Variable          | Default                        | Description                                                                                                                                                                                                                                                   |
-| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_URL` | `http://localhost:<WEB_PORT>`  | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks. On Workers, `CF_PUBLIC_URL` sets it                                                      |
-| `WEB_URL`         | the value of `BETTER_AUTH_URL` | Where the web app is, for invite links. Set it only when the web app is on a different address from `BETTER_AUTH_URL`.                                                                                                                                        |
-| `RUN_REPORT_URL`  | the value of `BETTER_AUTH_URL` | Where deployed workflows and functions tell AwaitStep of their runs. Set it, to an `https` address, when Cloudflare reaches AwaitStep at another address, such as a tunnel. Without a public `https` address, runs started outside AwaitStep aren't recorded. |
-| `PORT`            | `8080`                         | The port the API listens on, unless `API_PORT` is set.                                                                                                                                                                                                        |
-| `API_PORT`        | `PORT`                         | The API's port, ahead of `PORT`. Set it to `8080` on Railway, Render and App Platform: they set `PORT` to the port they route to, which must be the dashboard's. AwaitStep refuses to start if the API and the dashboard get the same port.                   |
-| `WEB_PORT`        | `3000`                         | The port the web UI listens on. It answers `/api` too, so it is enough on its own.                                                                                                                                                                            |
-| `API_URL`         | `http://localhost:<API_PORT>`  | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                                                                                                                     |
+| Variable          | Default                        | Description                                                                                                                                                                                                                                                                   |
+| ----------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_URL` | `http://localhost:<WEB_PORT>`  | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks. On Workers, `CF_PUBLIC_URL` sets it                                                                      |
+| `WEB_URL`         | the value of `BETTER_AUTH_URL` | Where the web app is, for invite links. Set it only when the web app is on a different address from `BETTER_AUTH_URL`.                                                                                                                                                        |
+| `RUN_REPORT_URL`  | the value of `BETTER_AUTH_URL` | Where deployed workflows and functions tell AwaitStep of their runs. Set it when Cloudflare reaches AwaitStep at another address, such as a tunnel. Use `https`, or the reports travel unencrypted. Without a public address, runs started outside AwaitStep aren't recorded. |
+| `PORT`            | `8080`                         | The port the API listens on, unless `API_PORT` is set.                                                                                                                                                                                                                        |
+| `API_PORT`        | `PORT`                         | The API's port, ahead of `PORT`. Set it to `8080` on Railway, Render and App Platform: they set `PORT` to the port they route to, which must be the dashboard's. AwaitStep refuses to start if the API and the dashboard get the same port.                                   |
+| `WEB_PORT`        | `3000`                         | The port the web UI listens on. It answers `/api` too, so it is enough on its own.                                                                                                                                                                                            |
+| `API_URL`         | `http://localhost:<API_PORT>`  | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                                                                                                                                     |
 
 ```mermaid
 flowchart LR
@@ -51,7 +51,7 @@ The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000`
 
 Alongside the request workers, one background worker runs test sessions and the clean-up jobs. A worker that crashes is started again. If the background worker crashes, the test sessions it was running stop, as they would on a restart.
 
-Sign-in limits, sign-in links and invitation emails are counted once for all workers, so more workers don't let more through. Other request limits are counted per worker, so with two workers they allow up to twice as many.
+Sign-in limits, sign-in links and invite emails are counted once for all workers, so more workers don't let more through. Other request limits are counted per worker, so with two workers they allow up to twice as many.
 
 Each request worker takes about 300 MB once it's busy, so the default setup needs about 1 GB of memory. On a smaller machine, set `WORKERS=1`.
 
@@ -72,11 +72,11 @@ AwaitStep has no passwords. Set at least one way to sign in: an email link, GitH
 
 ### Email
 
-| Variable            | Default                             | Description                                                                                                                                                                                     |
-| ------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invitations are sent by email.                                                                                             |
-| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                |
-| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invitation links to the container log, for an install with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
+| Variable            | Default                             | Description                                                                                                                                                                                  |
+| ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invites are sent by email.                                                                                              |
+| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                             |
+| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invite links to the container log, for an instance with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
 
 Resend is the only email service AwaitStep sends through; there is no SMTP setting.
 
@@ -105,18 +105,18 @@ The sign-in page shows a GitHub or Google button when that provider's client ID 
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `INSTANCE_OWNER_EMAIL` | (unset) | Comma-separated addresses that become instance owners when they sign in with that address verified. When unset, the first account to sign in becomes the owner, until the first-run setup is done. Set it before the first sign-in on a public address, or to get back in if you lose the owner. |
 
-Instance owners change the install's rules in the dashboard, under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
+Instance owners change the instance's rules in the dashboard, under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
 
 ## Cloudflare sign-in
 
-These add a **Setup with Cloudflare.com** button to **Connections → Add account**. Without them, people connect an account with an API token. See [Cloudflare Connection](./cloudflare-connection).
+These add a **Setup with Cloudflare.com** button to **Connections → Add account**. Without them, people connect an account with an API token. See [Cloudflare connection](./cloudflare-connection).
 
 | Variable                         | Default                                                                         | Description                                                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `CLOUDFLARE_OAUTH_CLIENT_ID`     | (none)                                                                          | The client ID of an OAuth client you created in Cloudflare.                                                     |
 | `CLOUDFLARE_OAUTH_CLIENT_SECRET` | (none)                                                                          | Its secret. Both are needed, and so is `BETTER_AUTH_URL` (or `WEB_URL`): without an address, the button is off. |
 | `CLOUDFLARE_OAUTH_REDIRECT_URI`  | `<BETTER_AUTH_URL origin>/api/oauth/cloudflare/callback`                        | The callback registered on the client.                                                                          |
-| `CLOUDFLARE_OAUTH_SCOPES`        | the five scopes in [Cloudflare Connection](./cloudflare-connection#permissions) | Space- or comma-separated scopes to request. The client must allow every one.                                   |
+| `CLOUDFLARE_OAUTH_SCOPES`        | the five scopes in [Cloudflare connection](./cloudflare-connection#permissions) | Space- or comma-separated scopes to request. The client must allow every one.                                   |
 
 Create the Cloudflare OAuth client with both the `authorization_code` and `refresh_token` grants. Without the second, Cloudflare returns no refresh token.
 
@@ -147,7 +147,7 @@ With `IMAGE_STORE=s3`, a missing `S3_*` setting stops startup. Images already st
 
 ## Test sessions
 
-A test session is a short-lived Worker started with **Test workflow** on the canvas, with a time limit and a count limit. Defaults apply when a variable is unset or is not a number. For the three time limits, `0` or a negative value also gets the default, and any other value is moved into the allowed range. For the three counts, a negative value gets the default, a positive one is rounded and moved into the range from 1 up, and `0` turns test sessions off for everyone.
+A test session is a short-lived Worker started with **Test workflow** on the canvas, with a time limit and a count limit. Defaults apply when a variable is unset or is not a number. For the three time limits, `0` or a negative value also gets the default, and any other value is moved into the allowed range. For the three counts, a negative value gets the default. A positive one is rounded and moved into the range, to at least 1. `0` turns test sessions off for everyone.
 
 | Variable                             | Default | Allowed   | Description                                                                         |
 | ------------------------------------ | ------- | --------- | ----------------------------------------------------------------------------------- |
@@ -171,10 +171,10 @@ On Cloudflare Workers, test sessions and deploys share the containers `CF_CONTAI
 
 | Variable                   | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRUSTED_PROXY_SECRET`     | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Visitor Addresses](./visitor-addresses).                                                                                                                                                                                               |
+| `TRUSTED_PROXY_SECRET`     | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters. Generate it with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Visitor addresses](./visitor-addresses).                                                                                                                                                                                             |
 | `TRUSTED_PROXIES`          | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                                                                                                                                                                                     |
-| `TRUSTED_PROXY_HOPS`       | (none)  | Platforms that publish no address ranges (Railway, Render): the number of proxies that append to `X-Forwarded-For`, usually `1`. The client is the entry that many places from the right. Set it only when the platform's proxy is the only way to reach the service. A value outside 1–10, or both this and `TRUSTED_PROXIES`, stops startup. See [Visitor Addresses](./visitor-addresses#managed-platforms-trusted-proxy-hops-or-trusted-proxies).                                                                |
-| `TRUSTED_CLIENT_IP_HEADER` | (none)  | A CDN in front of a proxy that cannot resolve the client itself: the header the proxy forwards from the CDN: `CF-Connecting-IP`, for Cloudflare. Read only when the request proved itself with `TRUSTED_PROXY_SECRET` (startup warns if that is unset) and the proxy named no client in `X-AwaitStep-Client`; it comes before `X-Real-IP` and `X-Forwarded-For`. Only set it when the CDN is the only way to the proxy. Any other value stops startup. See [Visitor Addresses](./visitor-addresses#a-cdn-in-front). |
+| `TRUSTED_PROXY_HOPS`       | (none)  | Platforms that publish no address ranges (Railway, Render): the number of proxies that append to `X-Forwarded-For`, usually `1`. The client is the entry that many places from the right. Set it only when the platform's proxy is the only way to reach the service. A value outside 1–10, or both this and `TRUSTED_PROXIES`, stops startup. See [Visitor addresses](./visitor-addresses#managed-platforms-trusted-proxy-hops-or-trusted-proxies).                                                                |
+| `TRUSTED_CLIENT_IP_HEADER` | (none)  | A CDN in front of a proxy that cannot resolve the client itself: the header the proxy forwards from the CDN: `CF-Connecting-IP`, for Cloudflare. Read only when the request proved itself with `TRUSTED_PROXY_SECRET` (startup warns if that is unset) and the proxy named no client in `X-AwaitStep-Client`. It comes before `X-Real-IP` and `X-Forwarded-For`. Only set it when the CDN is the only way to the proxy. Any other value stops startup. See [Visitor addresses](./visitor-addresses#a-cdn-in-front). |
 
 Deploys run `npx` and `npm`, which follow the container's `npm_config_*`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `NODE_EXTRA_CA_CERTS` variables. Set them in `.env` if the container reaches the internet through a proxy or a private npm registry.
 

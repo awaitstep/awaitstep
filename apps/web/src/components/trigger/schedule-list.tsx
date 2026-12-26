@@ -1,16 +1,19 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
-import type { ScheduleEntry } from '@awaitstep/ir'
+import { handlerSuppliesParams, type ScheduleEntry } from '@awaitstep/ir'
 import { Trash2 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { SearchableSelect } from '../ui/searchable-select'
 import { SuggestInput } from '../ui/suggest-input'
+import { SwitchField } from '../ui/switch-field'
 import { Textarea } from '../ui/textarea'
 import {
   SCHEDULE_PRESETS,
   entryWith,
+  leftToHandler,
   paramsFromText,
   readSchedule,
+  takenBack,
   timeZones,
   zonedTriggers,
 } from '../deploy/schedule-model'
@@ -50,7 +53,7 @@ export function ScheduleList({
   const triggers = useMemo(() => zonedTriggers(items, Date.now()), [items])
   if (items.length === 0) return null
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex flex-col divide-y divide-border">
       {items.map((_, index) => (
         <ScheduleRow
           key={index}
@@ -97,7 +100,8 @@ function ScheduleRow({
         : JSON.stringify(details.params, null, 2)
   const [paramsOpen, setParamsOpen] = useState(details.params !== undefined)
   // Params that break the inputs stay open, so the problem sits beside its fix.
-  const showParams = runInputs !== undefined || paramsOpen || problems.length > 0
+  const fromHandler = handlerSuppliesParams(entry)
+  const showParams = !fromHandler && (runInputs !== undefined || paramsOpen || problems.length > 0)
   const paramsValid = paramsFromText(paramsText).ok
   const paramsError = !paramsValid
     ? 'This is not JSON yet.'
@@ -126,6 +130,10 @@ function ScheduleRow({
     if (parsed.ok) replace(entryWith(entry, { params: parsed.params }))
   }
 
+  function handleFromHandler(on: boolean) {
+    replace(on ? leftToHandler(entry) : takenBack(entry, runInputs))
+  }
+
   function handleToggleParams() {
     setParamsOpen(!showParams)
   }
@@ -136,7 +144,7 @@ function ScheduleRow({
   }
 
   return (
-    <li className="flex flex-col gap-1.5">
+    <li className="flex flex-col gap-1.5 py-5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
         <SuggestInput
           label={name}
@@ -154,7 +162,7 @@ function ScheduleRow({
           options={ZONE_OPTIONS}
           searchPlaceholder="Search timezones"
         />
-        {runInputs === undefined && (
+        {runInputs === undefined && !fromHandler && (
           <Button type="button" variant="ghost" size="sm" onClick={handleToggleParams}>
             Params
           </Button>
@@ -183,6 +191,15 @@ function ScheduleRow({
           Cloudflare runs it on UTC triggers{' '}
           <span className="font-mono">{triggers.join(' · ')}</span>
         </p>
+      )}
+      {(runInputs !== undefined || fromHandler) && (
+        <SwitchField
+          label="Inputs come from the handler"
+          hint="handlers/scheduled.ts starts each run with its inputs."
+          error={fromHandler && problems.length > 0 ? problems.join(' · ') : undefined}
+          checked={fromHandler}
+          onCheckedChange={handleFromHandler}
+        />
       )}
       {showParams && (
         <FormField

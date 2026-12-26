@@ -244,7 +244,7 @@ describe('test session routes', () => {
       })
       expect(refused.status).toBe(409)
       expect((await refused.json()) as { error: string }).toMatchObject({
-        error: expect.stringContaining('stop it'),
+        error: expect.stringContaining('Stop it'),
       })
       expect(runner.stopped).toEqual([])
 
@@ -628,6 +628,38 @@ describe('test session routes', () => {
       expect(runner.stopped).toContain(first.session.id)
     })
 
+    it.each([
+      ['runs only its own code', false, { steps: ['Bill it'], count: 1 }],
+      ['runs what it calls', undefined, null],
+    ])(
+      'says which steps’ calls are left out when the runner %s',
+      async (_, runsCalls, expected) => {
+        const calling = structuredClone(validIR)
+        calling.nodes[0] = {
+          ...calling.nodes[0]!,
+          type: 'sub_workflow',
+          name: 'Bill it',
+          data: {
+            target: 'cloudflare',
+            params: {
+              cf: { scriptName: 'billing', workflowName: 'billing', className: 'Billing' },
+            },
+          },
+        } as never
+        const saved = await app.request(url('/api/workflows/wf-1/versions'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ir: calling }),
+        })
+        expect(saved.status).toBeLessThan(300)
+        runner.runsCalls = runsCalls
+        const { session } = (await (await start(app)).json()) as {
+          session: { callsNotRun: unknown }
+        }
+        expect(session.callsNotRun).toEqual(expected)
+      },
+    )
+
     it('refuses a function whose step still calls `step`, naming the step', async () => {
       // Stored before functions lost `step`: a save refuses it now, a stored one is met here.
       const legacy = structuredClone(validIR) as typeof validIR & { kind: string }
@@ -652,7 +684,7 @@ describe('test session routes', () => {
       const res = await app.request(url('/api/workflows/fn-1/test-sessions'), { method: 'POST' })
       expect(res.status).toBe(400)
       expect(((await res.json()) as { error: string }).error).toContain(
-        '`step.do` cannot be called from a step',
+        '`step.do` can’t be called from a step',
       )
     })
 

@@ -25,7 +25,7 @@ function node(
 function graph(nodes: WorkflowNode[], edges: Edge[], entryNodeId = nodes[0]?.id ?? ''): ArtifactIR {
   return {
     kind: 'workflow',
-    irVersion: 3,
+    irVersion: 4,
     metadata: {
       name: 'Test',
       version: 1,
@@ -140,7 +140,7 @@ describe('insertStep — splicing into an edge', () => {
     )
     const result = insertStep(ir, { after: 'gate' }, NEW)
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.reason).toMatch(/Choose which arm of Gate/)
+    if (!result.ok) expect(result.reason).toMatch(/Choose which path of Gate/)
   })
 })
 
@@ -511,7 +511,7 @@ describe('insertStep — a wait’s arms', () => {
     )
     const result = insertStep(ir, { after: 'w' }, NEW)
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.reason).toBe('Choose which arm of Wait the new step goes in.')
+    if (!result.ok) expect(result.reason).toBe('Choose which path of Wait the new step goes in.')
   })
 })
 

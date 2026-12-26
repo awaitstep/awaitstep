@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ChangeEvent } from 'react'
 import { useUpdateProfile } from '../../data/dashboard/account'
 import { readPhoto } from '../../lib/read-file'
+import { failureText, failureLine } from '../../lib/action-toast'
 import type { Person } from '../../types/dashboard/session'
 import { PersonAvatar } from '../ui/avatar-stack'
 import { Button } from '../ui/button'
@@ -36,7 +37,7 @@ export function PhotoPicker({ person, uploadLabel, hint }: PhotoPickerProps) {
     try {
       savePhoto.mutate({ image: await readPhoto(file) })
     } catch (failure) {
-      setPickError(failure instanceof Error ? failure.message : 'We couldn’t read that file')
+      setPickError(failureLine(failure, 'Couldn’t read that file.'))
     } finally {
       setReading(false)
     }
@@ -48,7 +49,14 @@ export function PhotoPicker({ person, uploadLabel, hint }: PhotoPickerProps) {
   }
 
   const busy = reading || savePhoto.isPending
-  const error = pickError ?? savePhoto.error?.message
+  const error =
+    pickError ??
+    failureText(
+      savePhoto.error,
+      savePhoto.variables?.image === null
+        ? 'Couldn’t remove your photo.'
+        : 'Couldn’t save your photo.',
+    )
 
   return (
     <div className="flex flex-wrap items-center gap-4">

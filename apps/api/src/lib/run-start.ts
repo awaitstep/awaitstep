@@ -16,7 +16,10 @@ import { resolveProvider } from './provider-resolver.js'
 import { deployedSettings } from './stored-deploy-config.js'
 import { createLogger } from './logger.js'
 import {
+  MAX_RUN_PAYLOAD_BYTES,
+  PARAMS_TOO_LARGE,
   asParams,
+  jsonBytes,
   recordCall,
   recordRun,
   type CallAnswer,
@@ -33,6 +36,8 @@ import { signCallTicket } from './call-ticket.js'
 
 export {
   MAX_RUN_PAYLOAD_BYTES,
+  PARAMS_TOO_LARGE,
+  jsonBytes,
   callBody,
   refusalResponse,
   runStartDeps,
@@ -57,13 +62,17 @@ export interface RunTarget {
   connectionId: string | null
 }
 
-export const NOT_LIVE = 'This workflow isn’t deployed with that connection'
-export const NOT_LIVE_ANYWHERE = 'This workflow isn’t live on any account'
+export const NOT_LIVE = 'This workflow isn’t deployed to that account'
+export const NOT_LIVE_ANYWHERE = 'This workflow isn’t live on any of its project’s accounts'
+/** An account taken from the project: what is live there keeps running, but nothing is started or changed there. */
+export const ACCOUNT_DROPPED =
+  'This account isn’t one of the project’s any more. Add it to the project again, or deploy to another account.'
 /** A deploy with no recorded workflow name: only a dev database's, from before names were kept. */
 export const UNNAMED_DEPLOY =
   'This deployment has no recorded workflow name: deploy it again to run it'
 export const FUNCTION_NOT_LIVE = 'This function isn’t live on that account'
-export const FUNCTION_NOT_LIVE_ANYWHERE = 'This function isn’t live on any account'
+export const FUNCTION_NOT_LIVE_ANYWHERE =
+  'This function isn’t live on any of its project’s accounts'
 export const RUN_NOT_FOUND = 'Run not found'
 export { NOT_JSON }
 export const INSTANCE_NOT_FOUND = 'Instance not found'
@@ -72,6 +81,8 @@ export const FUNCTION_HTTP_OFF =
   'This function has HTTP off on its Trigger node, so it can’t be called. Turn HTTP on to call it.'
 
 const INVALID_INPUTS = 'The inputs are not valid'
+/** What was sent fitted; with the Trigger node's defaults added it no longer does. */
+const INPUTS_TOO_LARGE = `With the Trigger node’s defaults added, the inputs are over ${MAX_RUN_PAYLOAD_BYTES / 1024} KB. Send less or shorten the defaults.`
 
 /**
  * Starts one run of a workflow, or sends the built-in send-event body to one,
@@ -92,7 +103,7 @@ export async function startWorkflowRun(
     return {
       ok: false,
       status: 400,
-      error: 'A function is called, not triggered: use POST /api/run/:id or Call',
+      error: 'A function is called: use POST /api/run/:id or Call',
     }
   }
 
@@ -110,6 +121,8 @@ export async function startWorkflowRun(
       error: target.connectionId === null ? NOT_LIVE_ANYWHERE : NOT_LIVE,
     }
   }
+
+  if (connection.dropped) return { ok: false, status: 409, error: ACCOUNT_DROPPED }
 
   // Recorded with every successful deploy, so it is missing only from a deploy
   // older than the recorded name: ask for a new deploy rather than guess it.
@@ -209,6 +222,12 @@ async function startDirectly(
   if (!checked.ok) {
     return { ok: false, status: 422, error: INVALID_INPUTS, fields: checked.fields }
   }
+  // The routes limit what is sent; defaults can take it past that limit. Run again on an old run can
+  // send more than the limit by itself: the defaults aren't to blame then.
+  if (trigger && jsonBytes(checked.params) > MAX_RUN_PAYLOAD_BYTES) {
+    const sent = jsonBytes(payload.params) > MAX_RUN_PAYLOAD_BYTES
+    return { ok: false, status: 422, error: sent ? PARAMS_TOO_LARGE : INPUTS_TOO_LARGE }
+  }
   let instanceId: string
   try {
     ;({ instanceId } = await adapter.trigger(workflow.id, checked.params, live.config, {
@@ -307,6 +326,7 @@ export async function callFunctionRun(
       error: target.connectionId === null ? FUNCTION_NOT_LIVE_ANYWHERE : FUNCTION_NOT_LIVE,
     }
   }
+  if (live.dropped) return { ok: false, status: 409, error: ACCOUNT_DROPPED }
   if (!live.serviceUrl) {
     return { ok: false, status: 400, error: 'This deployment has no URL to call' }
   }

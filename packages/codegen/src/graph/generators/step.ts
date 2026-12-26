@@ -132,7 +132,7 @@ export function stepModuleCall(
     // Two ids whose files would coincide (one spelled like the other's
     // rewritten path): the second module would silently never be imported.
     throw new GenerateInputError(
-      `Two steps map to the same file ${path} (${existing.binding} and ${binding}) — rename one of them`,
+      `Two steps map to the same file ${path} (${existing.binding} and ${binding}): rename one of them`,
       'provider',
     )
   }

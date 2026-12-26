@@ -17,7 +17,7 @@ import { StatusPill } from '../ui/status-pill'
 import { FUNCTION_BADGE_TITLE } from '../workflows/function-copy'
 import { FunctionCallDialog } from './function-call-dialog'
 import { GuardedButton } from '../ui/guarded-button'
-import { callOffReason } from './function-call'
+import { callOffReason, DROPPED } from './function-call'
 import { ItemActionsMenu } from './item-actions-menu'
 import { neverDeployed } from './item-head-context'
 import { useLockDeployed } from './use-lock-deployed'
@@ -46,17 +46,15 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
   const [triggerOpen, setTriggerOpen] = useState(false)
   const isFunction = head.kind === 'script'
   const live = head.live
-  const isLive = live !== null
   const locked = live?.locked ?? false
   const draft = neverDeployed(head)
   const editorHref = links.editor('canvas')
-  // A function is called over HTTP at its URL: with HTTP off on its Trigger node, or no URL, the API refuses the call.
-  const callOff = isFunction ? callOffReason(head) : null
-  const canStart = isLive && callOff === null
-  let callTitle = 'Publish it first'
-  if (isLive) callTitle = callOff ?? withShortcutHint('Call this function', 'run', isMac)
-  const triggerTitle = isLive ? withShortcutHint('Trigger a run', 'run', isMac) : 'Deploy it first'
-  const startTitle = isFunction ? callTitle : triggerTitle
+  const offReason = startOffReason(head)
+  const startTitle = withShortcutHint(
+    isFunction ? 'Call this function' : 'Run this workflow',
+    'run',
+    isMac,
+  )
 
   function handleOpenTrigger() {
     setTriggerOpen(true)
@@ -87,7 +85,7 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
     goItemRuns: handleGoRuns,
     goItemDeployments: handleGoDeployments,
     openEditor: handleOpenEditor,
-    run: canStart ? handleOpenTrigger : undefined,
+    run: offReason === null ? handleOpenTrigger : undefined,
   })
 
   function runHrefFor(runId: string) {
@@ -153,8 +151,8 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
             variant="outline"
             size="sm"
             className="gap-1.5"
-            title={canStart ? startTitle : undefined}
-            offReason={canStart ? null : startTitle}
+            title={offReason === null ? startTitle : undefined}
+            offReason={offReason}
             onClick={handleOpenTrigger}
           >
             <Play aria-hidden="true" className="size-3.5" />
@@ -191,6 +189,15 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
         ))}
     </div>
   )
+}
+
+/** Why Run or Call is off, or null when it can start. */
+function startOffReason(head: ItemHead): string | null {
+  const isFunction = head.kind === 'script'
+  if (head.live === null) return 'Deploy it first'
+  if (head.dropped) return DROPPED
+  // A function is called over HTTP at its URL: with HTTP off on its Trigger node, or no URL, the API refuses the call.
+  return isFunction ? callOffReason(head) : null
 }
 
 /**

@@ -33,7 +33,7 @@ export function MoveLibraryItemDialog({
 
   const description = move.error ? (
     <span role="alert" className="text-status-error">
-      {failureLine(move.error, 'Couldn’t move it')}
+      {failureLine(move.error, 'Couldn’t move it.')}
     </span>
   ) : (
     `Every workspace in ${projectName} can use it, and only project members can change it. Workflows that use it keep working.`

@@ -8,7 +8,7 @@ import { ApiError } from '../../lib/api-client'
 import { authClient } from '../../lib/auth-client'
 import { withConfirm } from '../../lib/confirm-gate'
 import { dashboardApi } from '../../lib/dashboard-api'
-import { actionToast } from '../../lib/action-toast'
+import { actionToast, defineToast } from '../../lib/action-toast'
 import { signInPath } from '../../lib/auth-redirect'
 import { useAuthStore } from '../../stores/auth-store'
 import { useOrgStore } from '../../stores/org-store'
@@ -58,7 +58,15 @@ export function useUpdateProfile() {
   const client = useQueryClient()
   return useMutation({
     mutationKey: PROFILE_SAVE_KEY,
-    meta: { toast: { success: 'Profile saved', error: 'Couldn’t save your profile' } },
+    meta: {
+      toast: defineToast<ProfileUpdate>({
+        success: 'Profile saved',
+        error: ({ image }) => {
+          if (image === undefined) return 'Couldn’t save your profile'
+          return image ? 'Couldn’t save your photo' : 'Couldn’t remove your photo'
+        },
+      }),
+    },
     mutationFn: async (update: ProfileUpdate) => {
       try {
         if (update.name !== undefined) {
@@ -66,7 +74,7 @@ export function useUpdateProfile() {
           if (res.error) {
             // A refusal of the name belongs under the name; a server failure isn't about it.
             const field = (res.error.status ?? 400) < 500 ? 'name' : undefined
-            throw authError(res.error, 'Could not save your profile', field)
+            throw authError(res.error, 'Couldn’t save your profile', field)
           }
         }
         if (update.image) await dashboardApi.uploadPhoto(update.image)
@@ -110,7 +118,7 @@ export function useDeleteAccount() {
       const res = await withConfirm(() => authClient.deleteUser({}))
       if (res.error) {
         if (needsFreshSignIn(res.error)) throw signInAgain('delete your account')
-        throw authError(res.error, 'Could not delete your account')
+        throw authError(res.error, 'Couldn’t delete your account')
       }
       suspendDraftWrites()
       await clearAllDrafts(browserDraftStorage).catch(() => undefined)
@@ -164,7 +172,7 @@ export function useConnectProvider() {
         callbackURL: here,
         errorCallbackURL: here,
       })
-      if (res.error) throw authError(res.error, 'Could not connect the account')
+      if (res.error) throw authError(res.error, 'Couldn’t connect the account')
     },
     onSuccess: () => invalidateAll(client, [dashKeys.signInMethods()]),
   })
@@ -180,7 +188,7 @@ export function useDisconnectProvider() {
       const res = await withConfirm(() => authClient.unlinkAccount({ accountId }))
       if (res.error) {
         if (needsFreshSignIn(res.error)) throw signInAgain('disconnect it')
-        throw authError(res.error, 'Could not disconnect the account')
+        throw authError(res.error, 'Couldn’t disconnect the account')
       }
     },
     onSuccess: () => invalidateAll(client, [dashKeys.signInMethods()]),
@@ -230,5 +238,5 @@ export function linkErrorMessage(code: string | undefined, email: string): strin
   if (code === 'account_already_linked_to_different_user') {
     return 'That account already signs in to another AwaitStep account.'
   }
-  return 'We couldn’t connect that account. Try again.'
+  return 'Couldn’t connect that account. Try again.'
 }

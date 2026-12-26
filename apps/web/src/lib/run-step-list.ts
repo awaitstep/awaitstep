@@ -30,8 +30,10 @@ export interface StepGroup {
   id: string
   nodeId: string
   name: string
-  /** "loop · 24 iterations", or "3 runs" outside a loop. */
+  /** "loop · 24 iterations", or "Ran 3 times" outside a loop. */
   meta: string
+  /** Its rows are a loop's iterations. */
+  inLoop: boolean
   state: StepRowState
   startOffsetMs: number
   durationMs: number
@@ -150,7 +152,8 @@ function groupOf(
     id: `group:${nodeId}`,
     nodeId,
     name: nodeNames[nodeId] || items[0]!.label,
-    meta: inLoop ? `loop · ${items.length} iterations` : `${items.length} runs`,
+    inLoop,
+    meta: inLoop ? `loop · ${items.length} iterations` : `Ran ${items.length} times`,
     state,
     startOffsetMs: start,
     durationMs: end - start,
@@ -220,6 +223,14 @@ export function focusStep(items: StepItem[], runStatus: string): StepItem | unde
     )
   }
   return items.at(-1)
+}
+
+const ITERATION = / \[(\d+)\](?:-\d+)?$/
+
+/** "Iteration 1" for a loop's first: a step's label counts them from zero. Null for a label with none. */
+export function iterationName(label: string): string | null {
+  const round = ITERATION.exec(label)
+  return round ? `Iteration ${Number(round[1]) + 1}` : null
 }
 
 /** The line under the run's duration: where it is or where it stopped. */

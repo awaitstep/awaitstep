@@ -1,6 +1,6 @@
 # Workflow IR
 
-The Intermediate Representation (IR) is a provider-agnostic, JSON-serializable description of a workflow. It is the single source of truth: the database stores the IR, and all code generation reads from it. See the [IR Schema](/api/ir-schema) page for the JSON schema.
+The Intermediate Representation (IR) is a provider-agnostic, JSON-serializable description of a workflow. It is the single source of truth: the database stores the IR, and all code generation reads from it. See the [IR schema](/api/ir-schema) page for the JSON schema.
 
 ## Why a separate IR?
 
@@ -16,7 +16,7 @@ The canvas (XYFlow) stores spatial data: positions, selection state, UI metadata
 ```typescript
 interface WorkflowIR {
   kind?: 'workflow' // Optional: defaults to 'workflow' if absent
-  irVersion?: 3 // Absent on older documents; set when they are migrated
+  irVersion?: 4 // Absent on older documents; set when they are migrated
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
@@ -65,11 +65,11 @@ interface Edge {
 
 `sourceSide` and `targetSide` are saved only when you pick a side by dragging an edge. Code generation ignores them.
 
-A node's `version` records the definition version it was added with. Code generation does not read it: the template comes from the node version installed for the organization. See [Node Versioning](../nodes/versioning.md).
+A node's `version` records the definition version it was added with. Code generation does not read it: the template comes from the node version installed for the organization. See [Node versioning](../nodes/versioning.md).
 
 ## Runtime block
 
-How a run starts is the optional `trigger` field: the inputs a run takes, the HTTP method, and the schedules. The canvas draws it as the Trigger node above the first node. It is not a graph node, and it is absent on a document whose node was removed. The code that answers is still handler modules (`handlers/fetch.ts`, `handlers/scheduled.ts`, `handlers/queue/<queue>.ts`), which call the node. Queue consumers stay provider deployment configuration (for Cloudflare, `queueConsumers`). See [Trigger node and handlers](../building-workflows/handlers.md) and the [IR Schema](/api/ir-schema#trigger).
+How a run starts is the optional `trigger` field: the inputs a run takes, the HTTP method, and the schedules. The canvas draws it as the Trigger node above the first node. It is not a graph node, and it is absent on a document whose node was removed. The code that answers is still handler modules (`handlers/fetch.ts`, `handlers/scheduled.ts`, `handlers/queue/<queue>.ts`), which call the node. Queue consumers stay provider deployment configuration (for Cloudflare, `queueConsumers`). See [Trigger node and handlers](../building-workflows/handlers.md) and the [IR schema](/api/ir-schema#trigger).
 
 The optional `runtime` block holds everything beyond the graph:
 
@@ -127,7 +127,7 @@ import { validateArtifact } from '@awaitstep/ir'
 const result = validateArtifact(ir) // dispatches on ir.kind
 ```
 
-`validateArtifact` reads the `kind` field and dispatches to either `validateIR` (workflow) or `validateScript`. A missing `kind` is treated as `'workflow'`. Validation checks the schema, node and edge ids, cycles, unreachable nodes, branch arms, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
+`validateArtifact` reads the `kind` field and dispatches to either `validateIR` (workflow) or `validateScript`. A missing `kind` is treated as `'workflow'`. Validation checks the schema, node and edge ids, cycles, unreachable nodes, branch paths, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
 
 ### Sub-workflow nodes in functions
 
@@ -166,7 +166,7 @@ Expressions are not checked by `validateIR`. They are checked when the workflow 
 
 ```json
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Welcome Email",
     "version": 1,

@@ -103,7 +103,7 @@ describe('workflow routes', () => {
       expect(res.status).toBe(400)
       const body = await res.json()
       // Never the worker's own URL, which pages no longer carry (D-8).
-      expect(body.error).toBe('A function is called, not triggered: use POST /api/run/:id or Call')
+      expect(body.error).toBe('A function is called: use POST /api/run/:id or Call')
     })
   })
 
@@ -204,7 +204,7 @@ describe('workflow routes', () => {
           body: JSON.stringify({ name: 'Renamed', kind }),
         })
         expect(res.status).toBe(422)
-        expect(JSON.stringify(await res.json())).toContain('cannot change')
+        expect(JSON.stringify(await res.json())).toContain('can’t become a function')
         const stored = await mockDb.getWorkflowById('wf-1')
         expect(stored).toMatchObject({ kind: 'script', name: 'Fixed' })
       },
@@ -367,6 +367,20 @@ describe('workflows in projects and workspaces', () => {
       })
     }
     const MASK = '••••••••'
+    it.each([
+      ['triggerCode', 'return new Response("x")', 'handlers/fetch.ts'],
+      ['triggerCode', '', 'handlers/fetch.ts'],
+      ['dependencies', { zod: '^4.0.0' }, 'package.json'],
+    ])('refuses %s (%j), names the file to write and saves nothing', async (field, value, file) => {
+      const id = await create()
+      const set = vi.spyOn(mockDb, 'updateWorkflow')
+      set.mockClear()
+      const res = await patch(id, { name: 'Renamed', [field]: value })
+      expect(res.status).toBe(422)
+      expect(JSON.stringify(await res.json())).toContain(`/files/${file}`)
+      expect(set).not.toHaveBeenCalled()
+    })
+
     const stored = [
       { name: 'API_TOKEN', value: 'hunter2', isSecret: true },
       { name: 'REGION', value: 'eu', isSecret: false },

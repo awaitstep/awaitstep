@@ -149,7 +149,7 @@ export function DashboardPage({ dialog, onCloseDialog }: DashboardPageProps) {
   if (viewer.isError || orgs.isError) {
     body = (
       <LoadError
-        title="We couldn’t load your organizations"
+        title="Couldn’t load your organizations"
         detail="Nothing was changed. Your deployed workflows keep running."
         onRetry={handleRetry}
         retrying={viewer.isFetching || orgs.isFetching}

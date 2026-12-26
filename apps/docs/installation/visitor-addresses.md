@@ -1,10 +1,10 @@
 ---
-title: Visitor Addresses
+title: Visitor addresses
 ---
 
-# Visitor Addresses
+# Visitor addresses
 
-AwaitStep rate-limits by client address and records it on sessions and in the audit log. A proxy in front of it has to tell AwaitStep who the client is, and has to **prove** it is the proxy, because an address cannot: workflow code AwaitStep runs for test sessions reaches the API from the same host, and from the same Docker network, as any proxy would.
+AwaitStep rate-limits by client address and records it on sessions and in the audit log. A proxy in front of it has to tell AwaitStep who the client is, and has to **prove** it is the proxy. An address can't prove that: workflow code run for test sessions reaches the API from the same host and Docker network as a proxy would.
 
 ## How AwaitStep learns the address
 
@@ -36,16 +36,16 @@ sequenceDiagram
 ### Your own proxy: `TRUSTED_PROXY_SECRET`
 
 1. Generate a secret with `openssl rand -hex 32` and put it in AwaitStep's `.env` as `TRUSTED_PROXY_SECRET`.
-2. Give the same value to the proxy. The configurations on [Reverse Proxy](./reverse-proxy) send it as `X-AwaitStep-Proxy` and name the client in `X-AwaitStep-Client`. The [install script](../getting-started/quickstart) does all of this for you.
+2. Give the same value to the proxy. The configurations on [Reverse proxy](./reverse-proxy) send it as `X-AwaitStep-Proxy` and name the client in `X-AwaitStep-Client`. The [install script](../getting-started/quickstart) does all of this for you.
 
 A request without the secret (a client reaching port `8080` directly, workflow code on the host) is keyed on its own connection, whatever headers it sends, unless `TRUSTED_PROXY_HOPS` is set (below).
 
 ::: warning Without the secret, everyone shares one limit
-Without `TRUSTED_PROXY_SECRET`, AwaitStep cannot tell who is behind the proxy, and every user shares the proxy's address and its rate limits. The startup log warns about it, and so does the first request that arrives with an `X-Forwarded-For` it had to ignore.
+Without `TRUSTED_PROXY_SECRET`, AwaitStep cannot tell who is behind the proxy. Every user then shares the proxy's address and its rate limits. The startup log warns about it, and so does the first request that arrives with an `X-Forwarded-For` it had to ignore.
 :::
 
 ::: warning Upgrading from an earlier release
-Earlier releases believed `X-Forwarded-For` from anyone. They no longer do: after upgrading, a deployment behind a proxy keeps working, but every user shares one set of rate limits until the proxy sends the secret. Add `TRUSTED_PROXY_SECRET` to `.env`, add the `X-AwaitStep-Proxy` / `X-AwaitStep-Client` lines from [Reverse Proxy](./reverse-proxy#configure-the-proxy) to your proxy configuration, and restart both. Do not re-run the install script for this. It stops when it finds the existing `.env`, and a fresh install makes a new `TOKEN_ENCRYPTION_KEY` that cannot decrypt stored credentials.
+Earlier releases believed `X-Forwarded-For` from anyone. They no longer do: after upgrading, a deployment behind a proxy keeps working, but every user shares one set of rate limits until the proxy sends the secret. Add `TRUSTED_PROXY_SECRET` to `.env`, add the `X-AwaitStep-Proxy` / `X-AwaitStep-Client` lines from [Reverse proxy](./reverse-proxy#configure-the-proxy) to your proxy configuration, and restart both. Do not re-run the install script for this. It stops when it finds the existing `.env`, and a fresh install makes a new `TOKEN_ENCRYPTION_KEY` that cannot decrypt stored credentials.
 :::
 
 ### Managed platforms: `TRUSTED_PROXY_HOPS` or `TRUSTED_PROXIES`
@@ -71,7 +71,7 @@ DigitalOcean App Platform fits neither: its `X-Forwarded-For` names its own ingr
 
 ### A CDN in front
 
-Some proxies cannot work out the visitor themselves. Coolify's Traefik, for one, sets `X-Real-IP` to whatever connected — Cloudflare's edge, when Cloudflare proxies the domain — and passes `CF-Connecting-IP` on unchanged. Only Cloudflare knows the visitor, and it overwrites that header on every request to your domain.
+Some proxies cannot work out the visitor themselves. Coolify's Traefik, for one, sets `X-Real-IP` to whatever connected (Cloudflare's edge, when Cloudflare proxies the domain) and passes `CF-Connecting-IP` on unchanged. Only Cloudflare knows the visitor, and it overwrites that header on every request to your domain.
 
 Set `TRUSTED_CLIENT_IP_HEADER=CF-Connecting-IP` on AwaitStep, and keep `TRUSTED_PROXY_SECRET` and the proxy's proof as they are. When a request proves itself and the proxy names no client in `X-AwaitStep-Client`, AwaitStep reads that header before `X-Real-IP` and `X-Forwarded-For`. A proxy that names the client itself, such as Caddy, is still believed over the header. Without the proof the header is ignored like any other claim, so a visitor reaching the API directly cannot name an address with it.
 
@@ -115,7 +115,7 @@ Seeing your real address in the audit log proves the address is read; it doesn't
    Behind Cloudflare's proxy, `curl` usually gets Cloudflare's bot challenge (`403` with `cf-mitigated: challenge`), not AwaitStep, so this check can't run from outside. There, check instead that the server can't be reached around Cloudflare (the `curl --resolve` check on the [Coolify](./platforms/coolify#behind-cloudflare) page works for any proxy): Cloudflare replaces a `CF-Connecting-IP` a visitor sends, so the origin being closed is what keeps visitors from picking their address.
 
 ::: info Limits are counted in memory
-The limits are counted in memory, per process. They reset when the container restarts and are not shared between instances: fine for the single-instance deployment this guide sets up; a horizontally scaled deployment would need a shared store.
+The limits are counted in memory, per process. They reset when the container restarts and are not shared between instances. That is fine for the single instance this guide sets up. Several instances would need a shared store.
 :::
 
 ## Docker Desktop
@@ -159,7 +159,8 @@ With a proxy that cannot resolve the client itself, such as Coolify's Traefik, u
 ::: danger Keep the hop from Cloudflare to your server safe
 
 - Set Cloudflare's SSL mode to **Full (strict)**, with Caddy managing the certificate, or use a [Cloudflare Tunnel](#cloudflare-tunnel). Never use **Flexible**: the hop from Cloudflare to your server is then plain HTTP. The install script's no-SSL mode is Flexible, so use it only for a test.
-- Allow ports 80 and 443 only from Cloudflare's ranges in your firewall, or use [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain and Caddy set to require it. Otherwise anyone can reach the server directly, around Cloudflare.
+- Without a tunnel, allow ports 80 and 443 only from Cloudflare's ranges in your firewall. Otherwise anyone can reach the server directly, around Cloudflare.
+- Also make sure that requests come through your own domain. Every Cloudflare account shares those ranges, so someone else's account could still send a made-up visitor address. Use a [Cloudflare Tunnel](#cloudflare-tunnel), or [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain and Caddy set to require it. Cloudflare's shared certificate is not enough, because every account presents it.
 
 :::
 

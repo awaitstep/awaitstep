@@ -16,6 +16,7 @@ import type {
   ApiKeyListItem,
   ApiKeyRecord,
   RevokedApiKey,
+  ApiKeyTarget,
   Deployment,
   DeploymentListItem,
   DeploymentConfig,
@@ -46,6 +47,7 @@ import type {
   TestScheduleFire,
   TestSessionRunner,
   TestSessionTarget,
+  TestDatabaseSupport,
 } from '@awaitstep/codegen'
 import { createApp, type AppDeps } from '../app.js'
 import type { Auth } from '../auth/config.js'
@@ -64,12 +66,16 @@ const store = {
   controlledAt: new Map<string, number>(),
   /** The live report key by `workflow:connection`. */
   reportKeys: new Map<string, string>(),
+  /** Accounts taken from the project: what is live there stays live. */
+  droppedConnections: new Set<string>(),
   runSteps: new Map<string, WorkflowRunStep>(),
   files: new Map<string, WorkflowFile>(),
   testSessions: new Map<string, TestSession>(),
   /** Users who can no longer edit where their sessions' workflows sit (the adapter reads roles in SQL). */
   testSessionNonEditors: new Set<string>(),
   deploymentConfigs: new Map<string, DeploymentConfig>(),
+  /** Connection strings by workflow, then by binding. */
+  testDatabases: new Map<string, Record<string, string>>(),
   apiKeys: new Map<string, ApiKey>(),
   apiKeyProjects: [] as { keyId: string; projectId: string; revokedAt: string | null }[],
   apiKeyWorkspaces: [] as { keyId: string; workspaceId: string; revokedAt: string | null }[],
@@ -115,6 +121,20 @@ const keyRecordOf = (k: ApiKey): ApiKeyRecord => ({
   revokedAt: k.revokedAt,
   createdAt: k.createdAt,
 })
+const keyLivesAt = (k: ApiKey, target: ApiKeyTarget): boolean =>
+  target.level === 'organization'
+    ? k.organizationId === target.organizationId &&
+      (k.level === 'organization' || (k.level === 'project' && totalKeyProjects(k.id).length > 1))
+    : target.level === 'project'
+      ? (k.level === 'project' &&
+          totalKeyProjects(k.id).length === 1 &&
+          totalKeyProjects(k.id)[0]?.projectId === target.projectId) ||
+        (k.level === 'workspace' &&
+          totalKeyWorkspaces(k.id).length > 1 &&
+          keyWorkspaceProject(k.id) === target.projectId)
+      : k.level === 'workspace' &&
+        totalKeyWorkspaces(k.id).length === 1 &&
+        totalKeyWorkspaces(k.id)[0]?.workspaceId === target.workspaceId
 const revokedKeyOf = (k: ApiKey): RevokedApiKey => ({
   ...keyRecordOf(k),
   keyHash: k.keyHash,
@@ -177,11 +197,13 @@ export function resetStore() {
   store.stepsAt.clear()
   store.controlledAt.clear()
   store.reportKeys.clear()
+  store.droppedConnections.clear()
   store.runSteps.clear()
   store.files.clear()
   store.testSessions.clear()
   store.testSessionNonEditors.clear()
   store.deploymentConfigs.clear()
+  store.testDatabases.clear()
   store.apiKeys.clear()
   store.apiKeyProjects.length = 0
   store.apiKeyWorkspaces.length = 0
@@ -310,6 +332,11 @@ function envVarReach(v: EnvVar) {
     places: listed.filter((id) => !own(id)).flatMap((id) => named(id) ?? []),
     blocked: everyPlace.filter((p) => own(p.id)).map((p) => p.id),
   }
+}
+
+/** Takes an account from the test project, as removing it on Connections does. */
+export function dropFromProject(connectionId: string): void {
+  store.droppedConnections.add(connectionId)
 }
 
 /**
@@ -648,6 +675,7 @@ function newestLiveAccount(workflowId: string): string | null {
   return (
     [...store.deployments.values()]
       .filter((d) => d.workflowId === workflowId && d.status === 'success' && d.connectionId)
+      .filter((d) => !store.droppedConnections.has(d.connectionId!))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .at(-1)?.connectionId ?? null
   )
@@ -1058,11 +1086,12 @@ const mockDb: DatabaseAdapter = {
   async getItemDeploy() {
     return null
   },
-  async listItemRunTargets(workflowId) {
+  async listItemRunTargets(workflowId, options) {
     // As the real read: each account's newest successful deploy, newest first.
     return liveByAccount(workflowId).flatMap((d) => {
       const connection = store.connections.get(d.connectionId!)
       if (!connection) return []
+      if (!options?.dropped && store.droppedConnections.has(connection.id)) return []
       return [
         {
           accountId: connection.id,
@@ -1364,7 +1393,13 @@ const mockDb: DatabaseAdapter = {
   async reserveConfirmGuess() {
     return null
   },
+  async countOwnedOrganizations() {
+    return 0
+  },
   async soleOwnedOrgNames() {
+    return []
+  },
+  async stepDownAsOwner() {
     return []
   },
   async hasSecondStep() {
@@ -1792,12 +1827,17 @@ const mockDb: DatabaseAdapter = {
           serviceUrl: newest.serviceUrl ?? null,
           deploySettings: newest.configSnapshot ?? null,
           deployedTrigger: liveTriggerOf(newest.versionId),
+          ...(store.droppedConnections.has(connection.id) && {
+            credentials: '',
+            dropped: true as const,
+          }),
         }
       : null
   },
   async getLiveAccount(named, organizationId, workflowId) {
     const found = deployedWith(named, organizationId, workflowId)
-    return found ? { id: found.connection.id, provider: found.connection.provider } : null
+    if (!found || store.droppedConnections.has(found.id)) return null
+    return { id: found.connection.id, provider: found.connection.provider }
   },
   async getConnectionForDeploy(id, organizationId, _projectId, workflowId) {
     const connection = store.connections.get(id)
@@ -1828,6 +1868,7 @@ const mockDb: DatabaseAdapter = {
           versionId: newest.versionId,
           versionNumber: newest.versionNumber,
           liveTrigger: liveTriggerOf(newest.versionId),
+          ...(store.droppedConnections.has(id) && { serviceUrl: null, dropped: true as const }),
         }
       : null
   },
@@ -2005,8 +2046,8 @@ const mockDb: DatabaseAdapter = {
   async listDefaultAccountOptions() {
     return notMocked('listDefaultAccountOptions')
   },
-  async listAccountWorkspaces() {
-    return notMocked('listAccountWorkspaces')
+  async getAccountRemoval() {
+    return notMocked('getAccountRemoval')
   },
   async pageOrgMembers() {
     return notMocked('pageOrgMembers')
@@ -2381,7 +2422,9 @@ const mockDb: DatabaseAdapter = {
         settings: live?.configSnapshot ?? null,
       },
       reportKey: own ? (store.reportKeys.get(`${workflowId}:${own.id}`) ?? null) : null,
-      connection: own,
+      ...(own && store.droppedConnections.has(own.id)
+        ? { connection: null, dropped: true as const }
+        : { connection: own }),
     }
   },
   async getRunTracker(runId, workflowId, organizationId) {
@@ -2709,6 +2752,27 @@ const mockDb: DatabaseAdapter = {
       })
     }
     return abandoned
+  },
+
+  // Test databases (one per workflow + binding)
+  async listTestDatabaseNames(workflowId) {
+    return Object.keys(store.testDatabases.get(workflowId) ?? {}).sort()
+  },
+  async getTestDatabases(workflowId) {
+    return { ...store.testDatabases.get(workflowId) }
+  },
+  async setTestDatabase({ workflowId, binding, connection }) {
+    store.testDatabases.set(workflowId, {
+      ...store.testDatabases.get(workflowId),
+      [binding]: connection,
+    })
+  },
+  async removeTestDatabase(workflowId, binding) {
+    const own = { ...store.testDatabases.get(workflowId) }
+    const had = binding in own
+    delete own[binding]
+    store.testDatabases.set(workflowId, own)
+    return had
   },
 
   // Deployment configs (one per workflow + connection)
@@ -3176,25 +3240,33 @@ const mockDb: DatabaseAdapter = {
   async revokeApiKey(id, target) {
     const k = store.apiKeys.get(id)
     if (!k || k.revokedAt) return null
-    const at =
-      target.level === 'organization'
-        ? k.organizationId === target.organizationId &&
-          (k.level === 'organization' ||
-            (k.level === 'project' && totalKeyProjects(k.id).length > 1))
-        : target.level === 'project'
-          ? (k.level === 'project' &&
-              totalKeyProjects(k.id).length === 1 &&
-              totalKeyProjects(k.id)[0]?.projectId === target.projectId) ||
-            (k.level === 'workspace' &&
-              totalKeyWorkspaces(k.id).length > 1 &&
-              keyWorkspaceProject(k.id) === target.projectId)
-          : k.level === 'workspace' &&
-            totalKeyWorkspaces(k.id).length === 1 &&
-            totalKeyWorkspaces(k.id)[0]?.workspaceId === target.workspaceId
-    if (!at) return null
+    if (!keyLivesAt(k, target)) return null
     const revoked = { ...k, revokedAt: now() }
     store.apiKeys.set(id, revoked)
     return revokedKeyOf(revoked)
+  },
+  async getHeldApiKey(id, target) {
+    const k = store.apiKeys.get(id)
+    if (!k || k.revokedAt || (k.source ?? 'key') !== 'key' || !keyLivesAt(k, target)) return null
+    return {
+      ...k,
+      organizationId: k.organizationId,
+      createdByName: null,
+      opens: true,
+      strayed: false,
+    }
+  },
+  async editApiKey(held, _target, edit) {
+    const k = store.apiKeys.get(held.id)
+    if (!k || k.revokedAt || k.keyHash !== held.keyHash) return false
+    store.apiKeys.set(k.id, { ...k, ...edit })
+    return true
+  },
+  async replaceApiKeySecret(held, _target, next) {
+    const k = store.apiKeys.get(held.id)
+    if (!k || k.revokedAt || k.keyHash !== held.keyHash) return false
+    store.apiKeys.set(k.id, { ...k, ...next, parentKeyId: null, lastUsedAt: null })
+    return true
   },
   async revokeApiKeyScope(target) {
     const rows = target.level === 'project' ? store.apiKeyProjects : store.apiKeyWorkspaces
@@ -3788,6 +3860,10 @@ export class FakeTestSessionRunner implements TestSessionRunner {
   pooled?: boolean
   /** Set for a runner whose start ends the workflow's earlier session itself. */
   replaces?: boolean
+  /** Set for a runner some of whose bindings need a test database. */
+  testDatabases?: TestDatabaseSupport
+  /** Set false for a runner that runs only the session's own code. */
+  runsCalls?: boolean
   started: string[] = []
   /** What each start was told about whose session it is. */
   targets: TestSessionTarget[] = []

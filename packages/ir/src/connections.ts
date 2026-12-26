@@ -213,7 +213,7 @@ export const PROJECT_CONNECTION_REASONS = {
   notProjects:
     'That account isn’t one of this project’s. Add it on the project’s Connections page.',
   notAvailable:
-    'That account isn’t available to this project. Ask an org admin to make it available.',
+    'That account isn’t available to this project. Ask an organization admin to make it available.',
   ownedOnly:
     'Only an account this project owns can be changed here. Shared accounts are changed in the organization’s Connections.',
   stillDeployed: (workflows: string[], elsewhere = 0) => {

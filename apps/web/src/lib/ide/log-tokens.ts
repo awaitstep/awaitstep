@@ -61,7 +61,7 @@ const SCHEDULE_HEAD =
 
 /**
  * The heading of a line the panel (or the session's runner) wrote itself:
- * `Response 200` over a trigger's answer, `Run complete` (`errored`,
+ * `Response 200` over a trigger's answer, `Run succeeded` (`failed`,
  * `waiting`…) over what the triggered instance did, or `Schedule <name>`
  * over what a scheduled run returned. The label, its tone when the line is
  * not an error, and what follows it.
@@ -75,11 +75,11 @@ export function lineHead(text: string): { label: string; tone: LineHeadTone; res
   if (schedule) {
     return { label: schedule[0], tone: 'success', rest: text.slice(schedule[0].length) }
   }
-  const run = /^Run (complete|errored|terminated|waiting|paused)(?=\n|$)/.exec(text)
+  const run = /^Run (succeeded|failed|terminated|waiting|paused)(?=\n|$)/.exec(text)
   if (run) {
     return {
       label: run[0],
-      tone: run[1] === 'complete' ? 'success' : 'neutral',
+      tone: run[1] === 'succeeded' ? 'success' : 'neutral',
       rest: text.slice(run[0].length),
     }
   }

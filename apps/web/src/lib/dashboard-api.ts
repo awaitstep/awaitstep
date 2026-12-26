@@ -47,6 +47,7 @@ import type {
   WorkspaceItemList,
   WorkspaceWelcome,
   AccountOption,
+  AccountRemoval,
   AddableAccount,
   DefaultAccount,
   DefaultAccountOption,
@@ -832,6 +833,34 @@ export const dashboardApi = {
     })
   },
 
+  /** `seen` is the key as it was shown: one changed by someone else since is refused. */
+  editKey(
+    slugs: KeySlugs,
+    id: string,
+    data: {
+      permissions?: KeyPermissions
+      expiresAt?: string | null
+      seen: { permissions: KeyPermissions; expiresAt: string | null }
+    },
+  ): Promise<unknown> {
+    return request(apiPath`/api-keys/${id}` + query(slugs), {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /** The new secret comes back once, as `key`; the old one stops working. */
+  regenerateKey(
+    slugs: KeySlugs,
+    id: string,
+    data: { expiresAt?: string | null; seen: string },
+  ): Promise<ApiCreatedKey> {
+    return request(apiPath`/api-keys/${id}/regenerate` + query(slugs), {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
   /** The whole-key kill-switch, from the key's home level. */
   revokeKey(slugs: KeySlugs, id: string): Promise<unknown> {
     return request(apiPath`/api-keys/${id}` + query(slugs), { method: 'DELETE' })
@@ -1018,9 +1047,9 @@ export const dashboardApi = {
     return request(apiPath`/projects/${projectId}/page/addable-accounts`)
   },
 
-  /** Removing an account: the workspaces set to it. */
-  listAccountWorkspaces(projectId: string, connectionId: string): Promise<{ data: string[] }> {
-    return request(apiPath`/projects/${projectId}/page/accounts/${connectionId}/workspaces`)
+  /** Removing an account: the workspaces set to it, and the workflows live on it. */
+  getAccountRemoval(projectId: string, connectionId: string): Promise<AccountRemoval> {
+    return request(apiPath`/projects/${projectId}/page/accounts/${connectionId}/removal`)
   },
 
   getDefaultAccount(projectId: string): Promise<DefaultAccount> {

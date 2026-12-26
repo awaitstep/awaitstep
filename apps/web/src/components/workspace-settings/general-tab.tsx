@@ -10,6 +10,7 @@ import {
   type WorkspaceSlugs,
 } from '../../lib/dashboard-paths'
 import { plural } from '../../lib/plural'
+import { failureText } from '../../lib/action-toast'
 import type { ScopeWorkspace, WorkspaceScope } from '../../types/dashboard/scope'
 import type { WorkspaceGeneral } from '../../types/dashboard/setup'
 import { BlockedAction } from '../ui/blocked-action'
@@ -152,14 +153,17 @@ export function GeneralTab({ slugs, scope, general, projectName }: GeneralTabPro
     : can.toggleLock.allowed
       ? undefined
       : can.toggleLock.reason
-  const lockDescription = setLock.error?.message ?? lockText(workspace, locked, projectName)
+  const lockDescription =
+    failureText(setLock.error, `Couldn’t ${locked ? 'unlock' : 'lock'} the workspace.`) ??
+    lockText(workspace, locked, projectName)
   const moveReason = can.manageSettings.allowed ? undefined : can.manageSettings.reason
   const deleteReason = can.delete.allowed ? undefined : can.delete.reason
   const { workflows, functions } = general
   const deleteSummary = `Deletes ${plural(workflows, 'workflow')}, ${plural(functions, 'function')} and their run history.`
   const deleteWarning = `This removes ${plural(workflows, 'workflow')}, ${plural(functions, 'function')} and all their history from ${projectName}. It can’t be undone.`
-  const deleteDescription = remove.error?.message ?? deleteWarning
-  const nameError = update.error?.message
+  const deleteDescription =
+    failureText(remove.error, 'Couldn’t delete the workspace.') ?? deleteWarning
+  const nameError = failureText(update.error, 'Couldn’t save the workspace.')
 
   return (
     <>

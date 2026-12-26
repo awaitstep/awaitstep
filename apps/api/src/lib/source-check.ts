@@ -158,7 +158,7 @@ export async function buildCandidateOverlay(input: {
   if (version.id !== workflow.currentVersionId) {
     return {
       error:
-        'Candidate files can only be checked against the current version — an older version deploys the snapshot it was saved with',
+        'Candidate files can only be checked against the current version: an older version deploys the snapshot it was saved with',
       status: 400,
     }
   }

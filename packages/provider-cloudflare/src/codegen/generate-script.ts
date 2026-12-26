@@ -25,6 +25,8 @@ import {
   createGenerationContext,
   importSpecifiers,
   indent,
+  indentHeld,
+  releaseText,
   upstreamVarNames,
   normalizeStepModules,
   projectBundleFiles,
@@ -50,7 +52,7 @@ import {
   detectKind,
   envFieldName,
   functionRuntimeImport,
-  generateNodeCode,
+  generateHeldNodeCode,
   resolveGraphExpressions,
   wrapModuleCalls,
   importOrigin,
@@ -209,6 +211,7 @@ function generateScriptInternal(
       : templateResolverOrOptions
     : {}
   const { templateResolver, envVarNames, preview, triggerCode, retention, schedules } = opts
+  const configSchemaOf = (type: string) => templateResolver?.getConfigSchema?.(type)
   const reportRuns = opts.reportRuns === true
   const generators = opts.generators ?? builtinGenerators
   // Before any graph work: past these limits it would run out of stack or memory.
@@ -244,7 +247,7 @@ function generateScriptInternal(
   // The modules were normalised above; a `{{ a.ok }}` inside one resolves
   // to `inputs.A.ok`, which the call site then binds.
   const resolvedIR: ScriptIR = useStateTracking
-    ? resolveGraphExpressions(ir, (id) => ctx.varName(id))
+    ? resolveGraphExpressions(ir, (id) => ctx.varName(id), configSchemaOf)
     : ir
 
   const bodyParts: string[] = []
@@ -257,12 +260,12 @@ function generateScriptInternal(
 
   // Script-incompatible node types (sleep, sleep_until, wait_for_event) are
   // rejected upstream by validateScript, so they never reach codegen. Custom
-  // (non-registry) types fall through generateNodeCode's dispatch to the
+  // (non-registry) types fall through the generator's dispatch to the
   // template path — one authority for what counts as builtin.
   for (const node of resolvedSorted) {
     if (inlineTargets.has(node.id)) continue
 
-    const code = generateNodeCode(
+    const code = generateHeldNodeCode(
       node,
       resolvedIR as unknown as WorkflowIR,
       ctx,
@@ -283,7 +286,9 @@ function generateScriptInternal(
   const strippedParts = bodyParts.map((part, i) => {
     const { imports, body } = extractImports(part)
     const origin = importOrigin(emittedNodes[i])
-    graphImports.push(...imports.map((statement) => ({ statement, origin })))
+    graphImports.push(
+      ...imports.map((statement) => ({ statement: releaseText(statement), origin })),
+    )
     return body
   })
 
@@ -437,7 +442,8 @@ function generateScriptInternal(
   // The graph runs on the in-request host: `flow.step` runs each step body
   // here and now, with the node's retries and timeout. There is no `step`
   // object: nothing in a function is durable, so its modules get none.
-  graphBody = wrapModuleCalls(graphBody, 2)
+  const heldBody = wrapModuleCalls(graphBody, 2)
+  graphBody = releaseText(heldBody)
   // The context is needed when a step runs here — a module or a container
   // child's inline `flow.step` — never for a comment.
   // A platform call anywhere in the graph's code needs the context (and its
@@ -484,7 +490,9 @@ function generateScriptInternal(
       ? `  return { ${[...exportKeys].map(([v, key]) => (key === v ? v : `${key}: ${v}`)).join(', ')} };`
       : '  return {};'
   const runGraphBody =
-    graphBody.trim().length > 0 ? indent(graphBody, 2) + (bodyAlreadyReturns ? '' : '\n') : ''
+    graphBody.trim().length > 0
+      ? releaseText(indentHeld(heldBody, 2)) + (bodyAlreadyReturns ? '' : '\n')
+      : ''
   const runGraphBlock = hasSubCalls
     ? `export async function runGraph(env: Env, event: { payload: any }, platform?: PlatformHost) {
 ${contextLines}${declStatement}${runGraphBody}${returnStatement}

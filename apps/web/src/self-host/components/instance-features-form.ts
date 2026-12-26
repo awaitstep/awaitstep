@@ -11,7 +11,7 @@ import {
 // node registry and the node limit, and what changed.
 
 export const SWITCH_COPY: Record<SelfHostSwitch, { label: string; description: string }> = {
-  playground: { label: 'API Playground', description: 'The page and its links.' },
+  playground: { label: 'API playground', description: 'The page and its links.' },
   'connections.apiTokens': {
     label: 'Cloudflare API tokens',
     description: 'Connecting an account with a pasted token. OAuth stays.',

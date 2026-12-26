@@ -14,7 +14,7 @@ export const waitForEventDefinition: NodeDefinition = {
       fields: {
         eventType: {
           type: 'string',
-          label: 'Event Type',
+          label: 'Event type',
           required: true,
           placeholder: 'user-approval',
           description: 'Max 100 chars, a-z 0-9 - _ only.',

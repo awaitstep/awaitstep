@@ -32,7 +32,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 const nodeIdSchema = z
   .string()
   .min(1)
-  .refine((id) => !CONTROL_CHARACTERS.test(id), 'Node ids cannot contain control characters')
+  .refine((id) => !CONTROL_CHARACTERS.test(id), 'Node ids can’t contain control characters')
 
 // ── Per-builtin data schemas ──
 // Deliberately lenient: every field optional, unknown keys allowed, and
@@ -258,6 +258,7 @@ const scheduleEntrySchema = z.union([
     cron: z.string().min(1),
     timezone: z.string().min(1).optional(),
     params: z.unknown().optional(),
+    paramsFrom: z.literal('handler').optional(),
   }),
 ])
 
@@ -275,7 +276,7 @@ export const workflowTriggerSchema = z.object({
 export const workflowIRSchema = z.object({
   kind: z.literal('workflow').optional(),
   // Absent on v1 documents — see migrate.ts.
-  irVersion: z.literal(3).optional(),
+  irVersion: z.literal(4).optional(),
   metadata: workflowMetadataSchema,
   nodes: z.array(workflowNodeSchema).min(1),
   edges: z.array(edgeSchema),

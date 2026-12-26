@@ -1,4 +1,4 @@
-# Deploy Pipeline
+# Deploy pipeline
 
 Clicking **Deploy** in the AwaitStep UI starts a multi-stage pipeline. Each stage is reported in real time over a Server-Sent Events (SSE) stream, which the UI uses to draw the progress indicator.
 
@@ -145,7 +145,7 @@ The deploy produces a single Cloudflare Worker:
 
 - **Worker name:** derived from the workflow ID, `awaitstep-<workflowId>`.
 - **Worker URL:** a workflow has no public URL by default. Until you add a custom route, a custom domain or turn on `workers.dev`, AwaitStep starts its runs through Cloudflare's API. A function keeps `workers.dev` on, because it is called at its own URL. The recorded URL is the first custom domain, else the first route with a single URL, else the `workers.dev` address when it is on.
-- **Custom route:** if configured, the worker is also reachable at your own domain (for example `api.example.com/my-workflow/*`). See [Custom Routes](../building-workflows/custom-routes.md).
+- **Custom route:** if configured, the worker is also reachable at your own domain (for example `api.example.com/my-workflow/*`). See [Custom routes](../building-workflows/custom-routes.md).
 - **Dashboard URL:** a link to the Cloudflare dashboard for the deployed worker.
 
 The Cloudflare entry exports a `WorkflowEntrypoint` class and a `fetch` handler that runs your `handlers/fetch.ts`. <Badge type="warning" text="Cloudflare Only" /> The portable `awaitstep/workflow.ts` module next to it names no provider. The version's schedules are written to the account's cron triggers by the same deploy. See [Schedules](../deploying/schedules.md#deploying).
@@ -165,7 +165,7 @@ When a route is configured, AwaitStep adds a `routes` entry to the generated `wr
 }
 ```
 
-Routes and custom domains are set in the deploy settings on the [Deploy page](../deploying/deploy.md#settings). See [Custom Routes](../building-workflows/custom-routes.md) for the setup, including the DNS record a route needs.
+Routes and custom domains are set in the deploy settings on the [Deploy page](../deploying/deploy.md#settings). See [Custom routes](../building-workflows/custom-routes.md) for the setup, including the DNS record a route needs.
 
 ## Re-deploying
 

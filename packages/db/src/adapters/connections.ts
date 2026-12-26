@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  getTableName,
   gt,
   isNull,
   lt,
@@ -57,7 +58,12 @@ import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
 import { factColumns, factFields, factsMissing } from './connection-facts.js'
 import { liveOnItsAccount, triggerHttpOff } from './live-deployment.js'
-import { lockedLiveIn, lockedLiveVersion, lockedLiveVersionNumber } from './live-lock.js'
+import {
+  deployedToAccountOf,
+  lockedLiveIn,
+  lockedLiveVersion,
+  lockedLiveVersionNumber,
+} from './live-lock.js'
 import {
   mayBeRunning,
   stillDeployed,
@@ -93,16 +99,6 @@ const ORG_ADMINS = sql.raw(`('owner', 'admin')`)
 /** A driver's boolean: pg's own, sqlite's 0/1. */
 function truthy(value: unknown): boolean {
   return value === true || value === 1 || value === '1' || value === 't'
-}
-
-/**
- * The account `id` names, else the one the workflow's newest successful deploy
- * went out on — as a value to compare a connection id with.
- */
-function accountOf(deployments: AnyTable, id: string | null, workflowId: string): SQL {
-  if (id !== null) return sql`${id}`
-  const n = aliasedTable(deployments, 'cna')
-  return sql`(select ${n.connectionId} from ${aliasedFrom(n)} where ${n.workflowId} = ${workflowId} and ${n.status} = 'success' and ${n.connectionId} is not null order by ${n.createdAt} desc, ${n.id} desc limit 1)`
 }
 
 type ListedRow = Omit<
@@ -426,16 +422,50 @@ export class ConnectionsAdapter {
     return row
   }
 
+  /** `ofWorkflowsProject` of the statement's connection, as a field to select. */
+  private usable(workflowId: string) {
+    return sql<unknown>`(case when ${this.ofWorkflowsProject(this.table, workflowId)} then 1 else 0 end)`
+  }
+
+  /** Whether connection row `c` is one of the accounts of the workflow's own project. */
+  private ofWorkflowsProject(c: AnyTable, workflowId: string): SQL {
+    const wf = aliasedTable(this.t.workflows, 'cwp')
+    const projectId = sql`(select ${wf.projectId} from ${aliasedFrom(wf)} where ${wf.id} = ${workflowId})`
+    return isProjectsAccount(this.dialect, this.t, c, projectId)
+  }
+
+  /**
+   * The account `id` names, else the one the workflow's newest successful deploy on an account its
+   * project still uses went out on — as a value to compare a connection id with.
+   */
+  private accountOf(id: string | null, organizationId: string, workflowId: string): SQL {
+    if (id !== null) return sql`${id}`
+    const n = aliasedTable(this.t.deployments, 'cna')
+    const c = aliasedTable(this.table, 'cnc')
+    return sql`(select ${n.connectionId} from ${aliasedFrom(n)} inner join ${aliasedFrom(c)} on ${c.id} = ${n.connectionId} where ${n.workflowId} = ${workflowId} and ${n.status} = 'success' and ${c.organizationId} = ${organizationId} and ${this.ofWorkflowsProject(c, workflowId)} order by ${n.createdAt} desc, ${n.id} desc limit 1)`
+  }
+
+  /**
+   * The statement's own connection row, to compare a deploy's account with inside a selected field: the
+   * id asked for, else the row's, so the account of the newest deploy is worked out once, in the `WHERE`.
+   * Named by table, as an outer column in a select list renders unqualified.
+   */
+  private pickedAccount(id: string | null): SQL {
+    if (id !== null) return sql`${id}`
+    return sql`${sql.identifier(getTableName(this.table))}.${sql.identifier(this.table.id.name)}`
+  }
+
   /**
    * The rule every "deployed with" read shares: the organization's connection
-   * `id` names (null: the account of the workflow's newest successful deploy),
-   * only if the workflow has a successful deployment made with it. Never a
-   * same-named workflow in another project's account (security review M1, L1).
+   * `id` names (null: the account of the workflow's newest successful deploy
+   * on one its project still uses), only if the workflow has a successful
+   * deployment made with it. Never a same-named workflow in another project's
+   * account (security review M1, L1).
    */
   private deployedWith(id: string | null, organizationId: string, workflowId: string): SQL {
     const d = aliasedTable(this.t.deployments, 'cdw')
     return and(
-      sql`${this.table.id} = ${accountOf(this.t.deployments, id, workflowId)}`,
+      sql`${this.table.id} = ${this.accountOf(id, organizationId, workflowId)}`,
       eq(this.table.organizationId, organizationId),
       sql`exists (select 1 from ${aliasedFrom(d)} where ${d.connectionId} = ${this.table.id} and ${d.workflowId} = ${workflowId} and ${d.status} = 'success')`,
     )!
@@ -443,7 +473,8 @@ export class ConnectionsAdapter {
 
   /**
    * Which account the workflow is live on, by `deployedWith`'s rule: its id
-   * and provider, and nothing else. No credential is read, nothing is
+   * and provider, and nothing else, and only while its project still uses that
+   * account: a run is refused elsewhere. No credential is read, nothing is
    * refreshed: what a key's probe of the run endpoint answers.
    */
   async getLiveAccount(
@@ -454,7 +485,12 @@ export class ConnectionsAdapter {
     const rows: { id: string; provider: string }[] = await this.db
       .select({ id: this.table.id, provider: this.table.provider })
       .from(this.table)
-      .where(this.deployedWith(id, organizationId, workflowId))
+      .where(
+        and(
+          this.deployedWith(id, organizationId, workflowId),
+          this.ofWorkflowsProject(this.table, workflowId),
+        ),
+      )
       .limit(1)
     return rows[0] ?? null
   }
@@ -464,7 +500,9 @@ export class ConnectionsAdapter {
    * deployment made with it — one statement, with what a run start reads
    * beside it. What a trigger may start: the workflow it deployed there,
    * never a same-named one in another project's account (security review
-   * M1). A null `id` is the account its newest successful deploy went out on.
+   * M1). A null `id` is the account of its newest successful deploy on one its
+   * project still uses. A named account the project no longer uses comes back
+   * `dropped`, without its credentials.
    */
   async getDeployedWith(
     id: string | null,
@@ -472,9 +510,11 @@ export class ConnectionsAdapter {
     workflowId: string,
   ): Promise<DeployedConnection | null> {
     const live = aliasedTable(this.t.deployments, 'cdv')
-    const account = accountOf(this.t.deployments, id, workflowId)
+    const account = this.pickedAccount(id)
+    // Through this connection or another to the same account: they all deploy to the one Worker there.
+    const there = deployedToAccountOf(this.table, live.connectionId, account)
     const newestDeploy = (column: SQL | AnyTable) =>
-      sql`select ${column} from ${aliasedFrom(live)} where ${live.connectionId} = ${account} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1`
+      sql`select ${column} from ${aliasedFrom(live)} where ${there} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1`
     const v = aliasedTable(this.t.workflowVersions, 'cdwv')
     const triggerOf =
       this.dialect === 'pg'
@@ -498,12 +538,15 @@ export class ConnectionsAdapter {
         deploySettings: sql<string | null>`(${newestDeploy(live.configSnapshot)})`,
         // The Trigger node of the version live there (JSON), which a run's params are checked against.
         deployedTrigger: deployedTrigger,
+        usable: this.usable(workflowId),
       })
       .from(this.table)
       .where(this.deployedWith(id, organizationId, workflowId))
       .limit(1)
-    const row = (rows[0] as DeployedConnection | undefined) ?? null
-    if (!row) return null
+    const found = rows[0] as (DeployedConnection & { usable: unknown }) | undefined
+    if (!found) return null
+    const { usable, ...row } = found
+    if (!truthy(usable)) return { ...row, credentials: '', dropped: true }
     row.credentials = await this.tryDecrypt(row.credentials)
     return this.withFresh(row)
   }
@@ -514,6 +557,8 @@ export class ConnectionsAdapter {
    * locked — one statement. What a take down acts on: the account it named,
    * never another project's same-named one, and the lock the take down must
    * respect. Null when the account is not the workflow's or has no live deploy.
+   * An account the project no longer uses is answered too: a workflow live
+   * there can't be deleted until it is taken down.
    */
   async getTakedownTarget(
     connectionId: string,
@@ -521,7 +566,7 @@ export class ConnectionsAdapter {
     workflowId: string,
   ): Promise<TakedownTarget | null> {
     const live = aliasedTable(this.t.deployments, 'ctl')
-    const account = accountOf(this.t.deployments, connectionId, workflowId)
+    const account = sql`${connectionId}`
     const newestDeploy = (column: SQL | AnyTable) =>
       sql`select ${column} from ${aliasedFrom(live)} where ${live.connectionId} = ${account} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1`
     const rows = await this.db
@@ -566,7 +611,8 @@ export class ConnectionsAdapter {
    * A run of that workflow with what controlling it needs — its status and
    * instance, the name its provider knows the workflow by (the run's own
    * record, else its deploy's), and its account, joined only when the account
-   * is the organization's — one statement. With it, for a run that reports itself, what a call to its
+   * is the organization's — one statement. An account the project no longer
+   * uses is `dropped`: no connection, so nothing acts on it. With it, for a run that reports itself, what a call to its
    * tracker is signed for: what that account runs of the workflow now and the workflow's report key there,
    * both read through the organization's account, so neither is read for another's. Credentials decrypted
    * (and renewed when due) as `getById` does. Null when there is no such run.
@@ -588,6 +634,7 @@ export class ConnectionsAdapter {
         >`coalesce(${r.deployedName}, ${latestDeployedName(this.t.deployments, r)})`,
         ...this.trackerFields(),
         connection: this.table,
+        usable: this.usable(workflowId),
       })
       .from(r)
       .leftJoin(
@@ -598,10 +645,11 @@ export class ConnectionsAdapter {
       .limit(1)
     const row = rows[0] as
       | (Omit<RunControlTarget, 'connection' | 'live'> &
-          LiveRow & { connection: Connection | null })
+          LiveRow & { connection: Connection | null; usable: unknown })
       | undefined
     if (!row) return null
-    const connection = row.connection?.id ? await this.hydrate(row.connection) : null
+    const dropped = Boolean(row.connection?.id) && !truthy(row.usable)
+    const connection = row.connection?.id && !dropped ? await this.hydrate(row.connection) : null
     return {
       runId: row.runId,
       status: row.status,
@@ -611,6 +659,7 @@ export class ConnectionsAdapter {
       live: liveOf(row),
       reportKey: row.reportKey ?? null,
       connection,
+      ...(dropped && { dropped: true as const }),
     }
   }
 
@@ -741,7 +790,8 @@ export class ConnectionsAdapter {
    * Where a workflow is live on one of the organization's accounts — the
    * provider, and the URL and version of its newest successful deploy there —
    * one statement, without reading the credentials. Null when it isn't live there.
-   * A null `id` is the account its newest successful deploy went out on.
+   * A null `id` is the account of its newest successful deploy on one its project still uses; a named
+   * one the project no longer uses comes back `dropped`, without the URL.
    */
   async getLiveService(
     id: string | null,
@@ -749,11 +799,12 @@ export class ConnectionsAdapter {
     workflowId: string,
   ): Promise<LiveService | null> {
     const live = aliasedTable(this.t.deployments, 'cls')
-    const account = accountOf(this.t.deployments, id, workflowId)
+    const account = this.pickedAccount(id)
     const where = sql`${live.connectionId} = ${account} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success'`
     // Matched by the bound id: an outer column in a select list renders unqualified.
+    const there = sql`${deployedToAccountOf(this.table, live.connectionId, account)} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success'`
     const newest = <T>(column: unknown) =>
-      sql<T>`(select ${column} from ${aliasedFrom(live)} where ${where} order by ${live.createdAt} desc, ${live.id} desc limit 1)`
+      sql<T>`(select ${column} from ${aliasedFrom(live)} where ${there} order by ${live.createdAt} desc, ${live.id} desc limit 1)`
     const v = aliasedTable(this.t.workflowVersions, 'lsv')
     const triggerOf =
       this.dialect === 'pg'
@@ -771,9 +822,15 @@ export class ConnectionsAdapter {
           string | null
         >`(select ${triggerOf} from ${aliasedFrom(v)} where ${v.id} = ${newest(live.versionId)})`,
         deployed: sql<unknown>`exists (select 1 from ${aliasedFrom(live)} where ${where})`,
+        usable: this.usable(workflowId),
       })
       .from(this.table)
-      .where(and(sql`${this.table.id} = ${account}`, eq(this.table.organizationId, organizationId)))
+      .where(
+        and(
+          sql`${this.table.id} = ${this.accountOf(id, organizationId, workflowId)}`,
+          eq(this.table.organizationId, organizationId),
+        ),
+      )
       .limit(1)
     const row = rows[0] as
       | {
@@ -785,13 +842,16 @@ export class ConnectionsAdapter {
           versionNumber: number | string | null
           liveTrigger: string | null
           deployed: unknown
+          usable: unknown
         }
       | undefined
     if (!row || !truthy(row.deployed)) return null
+    const dropped = !truthy(row.usable)
     return {
+      ...(dropped && { dropped: true as const }),
       connectionId: row.connectionId,
       provider: row.provider,
-      serviceUrl: row.serviceUrl ?? null,
+      serviceUrl: dropped ? null : (row.serviceUrl ?? null),
       deploySettings: row.deploySettings ?? null,
       versionId: row.versionId ?? null,
       versionNumber: row.versionNumber === null ? null : Number(row.versionNumber),

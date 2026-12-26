@@ -65,6 +65,8 @@ const RECENT_RUNS = 6
 const LIVE_LOCKED = sql`(${LIVE.locked} = 1)`
 /** A locked version is live on the account, through this connection or another to it: refused there. */
 const LIVE_HELD = sql`(${LIVE.held} = 1)`
+/** Live on an account the project still uses: elsewhere it can only be taken down. */
+const FROM_USABLE = sql`${FROM_LIVE} where ${LIVE.offered} = 1`
 /** How many accounts a deploy can still go out to: none holds a locked version live. */
 const UNLOCKED = sql<number>`(select count(*) ${FROM_LIVE} where not ${LIVE_HELD})`
 
@@ -103,11 +105,12 @@ export class ItemPageAdapter extends ItemReads {
         deployCount: this.countOf(this.t.deployments, wf),
         live: sql`(select ${newest} ${FROM_LIVE} order by ${NEWEST_LIVE} limit 1)`,
         unlocked: UNLOCKED.mapWith(Number),
+        usable: sql<number>`(select count(*) ${FROM_USABLE})`.mapWith(Number),
         // A function's only: a workflow is started without its URL, so its head never asks.
         answering:
           sql<number>`case when ${wf.kind} = 'script' then ${this.answering()} end`.mapWith(Number),
         reachable:
-          sql<number>`case when ${wf.kind} = 'script' then (select count(*) ${FROM_LIVE} where ${LIVE.serviceUrl} is not null) end`.mapWith(
+          sql<number>`case when ${wf.kind} = 'script' then (select count(*) ${FROM_USABLE} and ${LIVE.serviceUrl} is not null) end`.mapWith(
             Number,
           ),
         stamp: this.headStamp(wf),
@@ -118,28 +121,29 @@ export class ItemPageAdapter extends ItemReads {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { unlocked, answering, reachable, live: found, ...head } = row
+    const { unlocked, usable, answering, reachable, live: found, ...head } = row
     const live = readJsonObject<ItemHeadRow['live']>(found)
     return {
       ...head,
       live,
       deployBlocked: live !== null && unlocked === 0,
+      dropped: live !== null && usable === 0,
       // A function is called at its URL: an account with no workers.dev address and no route has none.
       ...(head.kind === 'script' && {
-        httpOff: live !== null && answering === 0,
-        noUrl: live !== null && reachable === 0,
+        httpOff: usable > 0 && answering === 0,
+        noUrl: usable > 0 && reachable === 0,
       }),
     }
   }
 
   /**
-   * How many accounts run a version that answers a request: one with no Trigger node, or one whose
+   * How many accounts the project uses run a version that answers a request: one with no Trigger node, or one whose
    * Trigger node has HTTP on. A version that is gone counts, as a call to it is still tried.
    */
   private answering(): SQL<number> {
     const v = aliasedTable(this.t.workflowVersions, 'ihv')
     const off = triggerHttpOff(this.dialect, v)
-    return sql<number>`(select count(*) ${FROM_LIVE} left join ${aliasedFrom(v)} on ${v.id} = ${LIVE.versionId} where (${off}) is not true)`
+    return sql<number>`(select count(*) ${FROM_LIVE} left join ${aliasedFrom(v)} on ${v.id} = ${LIVE.versionId} where ${LIVE.offered} = 1 and (${off}) is not true)`
   }
 
   /** The Overview's band and Recent runs. */
@@ -174,7 +178,8 @@ export class ItemPageAdapter extends ItemReads {
       .with(this.live(workflowId))
       .select({
         live: sql`(select ${live} ${FROM_LIVE})`,
-        callTarget: sql`(select ${target} ${FROM_LIVE} where ${wf.kind} = 'script' order by ${NEWEST_LIVE} limit 1)`,
+        callTarget: sql`(select ${target} ${FROM_USABLE} and ${wf.kind} = 'script' order by ${NEWEST_LIVE} limit 1)`,
+        dropped: sql<unknown>`(exists (select 1 ${FROM_LIVE}) and not exists (select 1 ${FROM_USABLE}))`,
         latest: sql`(select ${latest} from ${aliasedFrom(ver)} where ${ver.workflowId} = ${wf.id} order by ${ver.version} desc, ${ver.id} desc limit 1)`,
         dayAll: sql<number>`(select count(*) ${inDay})`.mapWith(Number),
         dayFailed:
@@ -182,8 +187,8 @@ export class ItemPageAdapter extends ItemReads {
             Number,
           ),
         byHour: this.fields.runsByHourOfWorkflow(workflowId, now),
-        p50Ms: tookPercentile(this.t, wf, since, 50),
-        p95Ms: tookPercentile(this.t, wf, since, 95),
+        p50Ms: tookPercentile(this.dialect, this.t, wf, since, 50),
+        p95Ms: tookPercentile(this.dialect, this.t, wf, since, 95),
         libraryUpdates: libraryUpdatesOf(this.dialect, this.t, wf, p, isLive),
         recent: this.runsOf(recent, r, sql`${r.workflowId} = ${wf.id}`, RECENT_RUNS),
         ranEver: sql<unknown>`(exists (select 1 from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id}))`,
@@ -198,6 +203,7 @@ export class ItemPageAdapter extends ItemReads {
     return {
       live: readJsonArray<ItemOverviewRow['live'][number]>(row.live),
       callTarget: readJsonObject<ItemOverviewRow['callTarget']>(row.callTarget),
+      dropped: truthy(row.dropped),
       latest: readJsonObject<ItemOverviewRow['latest']>(row.latest),
       runs24h: { all: row.dayAll, failed: row.dayFailed, byHour: readJsonArray(row.byHour) },
       took: { p50Ms: msOrNull(row.p50Ms), p95Ms: msOrNull(row.p95Ms) },
@@ -454,8 +460,9 @@ export class ItemPageAdapter extends ItemReads {
       .select({
         versions: this.countOf(this.t.workflowVersions, wf),
         runs: this.countOf(this.t.workflowRuns, wf),
-        // The rows whose own version is the locked one holding the account: the versions to unlock.
-        lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED} and ${LIVE_HELD})`,
+        // The rows whose own version is the locked one holding the account: the versions to unlock,
+        // each once, on the connection it went out through.
+        lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED} and ${LIVE_HELD} and ${LIVE.own} = 1)`,
         deployed: stillDeployed(this.t, { workflowId }),
         calledByCount: fieldOf(calledBy.count),
         calledByFirst: fieldOf(calledBy.first),
@@ -491,6 +498,7 @@ export class ItemPageAdapter extends ItemReads {
   private headStamp(wf: AnyTable): SQL<string> {
     const text = (value: SQL | AnyTable) => sql`coalesce(cast(${value} as text), '')`
     const newest = sql`(select ${text(LIVE.id)} || ':' || ${text(LIVE.versionId)} || ':' || ${text(LIVE.locked)} ${FROM_LIVE} order by ${NEWEST_LIVE} limit 1)`
+    const usable = sql`(select count(*) || ':' || ${text(sql`min(${LIVE.id})`)} || ':' || ${text(sql`max(${LIVE.id})`)} ${FROM_USABLE})`
     const parts = [
       isoText(this.dialect, wf.updatedAt),
       wf.workspaceId,
@@ -499,6 +507,7 @@ export class ItemPageAdapter extends ItemReads {
       this.countOf(this.t.deployments, wf),
       newest,
       UNLOCKED,
+      usable,
     ]
     return sql<string>`(${sql.join(parts.map(text), sql` || '|' || `)})`
   }

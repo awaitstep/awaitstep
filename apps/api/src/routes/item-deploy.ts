@@ -16,7 +16,9 @@ import type {
   ItemPlace,
   ItemProfileBinding,
   ItemRunTarget,
+  ItemTestStart,
 } from '@awaitstep/ir'
+import { savedTestDatabaseNeeds, testStartBlock } from '../lib/test-databases.js'
 import { deployConnections } from '../lib/connection-fields.js'
 import { canCall } from '../lib/live-deployments.js'
 import { resolveProvider, resolveProviderForInstall } from '../lib/provider-resolver.js'
@@ -204,9 +206,12 @@ itemDeploy.get('/:workflowId/page/bindings', async (c) => {
   const workflow = c.get('workflow')!
   const db = c.get('db')
   // The handler modules are read by their file names alone, the folder picked in SQL.
-  const [row, handlerPaths] = await Promise.all([
+  const testDatabases = c.get('testSessionRunner')?.testDatabases
+  const [row, handlerPaths, withTestDatabase, needs] = await Promise.all([
     db.getItemDeployAccount(workflow.id, { any: true }),
     db.listWorkflowFilePathsUnder(workflow.id, PROJECT_HANDLERS_DIR),
+    testDatabases ? db.listTestDatabaseNames(workflow.id) : [],
+    testDatabases ? savedTestDatabaseNeeds(db, testDatabases, workflow) : null,
   ])
   const handlers = projectHandlerModules(handlerPaths)
   const stored = row
@@ -218,8 +223,24 @@ itemDeploy.get('/:workflowId/page/bindings', async (c) => {
     resources: (stored as Record<string, unknown> | undefined) ?? {},
     consumedQueues: handlers.queues.map((queue) => queue.queue),
     handlerModules: hasHandlerModules(handlers),
+    testDatabases: testDatabases
+      ? {
+          kinds: [...testDatabases.kinds],
+          set: withTestDatabase,
+          elsewhere: needs?.elsewhere ?? [],
+        }
+      : null,
   }
   return c.json(bindings)
+})
+
+// Why Test is off, for the canvas and Code: read again whenever something is saved.
+itemDeploy.get('/:workflowId/page/test-start', async (c) => {
+  const runner = c.get('testSessionRunner')
+  const start: ItemTestStart = {
+    blocked: runner ? await testStartBlock(c.get('db'), runner, c.get('workflow')!) : null,
+  }
+  return c.json(start)
 })
 
 // The Bindings panel's list and count: what each provider's own bindings file declares, read and parsed

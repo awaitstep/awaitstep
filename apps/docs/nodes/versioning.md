@@ -1,4 +1,4 @@
-# Node Versioning
+# Node versioning
 
 Registry nodes use semantic versioning (semver). A registry node keeps shared fields in `base.json`, and each version is a directory with an `overrides.json` that declares `version` and `description`.
 

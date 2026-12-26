@@ -48,6 +48,11 @@ const CANCELLED = new Set([
   'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY',
 ])
 
+/** The browser failed or refused, not the server: the words for it are ours, whatever its status says. */
+export function isBrowserFailure(error: { code?: string; status?: number }): boolean {
+  return error.code?.startsWith('ERROR_') === true || error.code === 'UNKNOWN_ERROR'
+}
+
 /**
  * What to say when a passkey prompt didn't finish, or null when the person
  * closed it. The browser's own wording never reaches the page.
@@ -65,7 +70,7 @@ export function passkeyProblem(
     return 'Sign in again to add a passkey: it needs a sign-in from today.'
   }
   // Other browser-side failures carry the browser's text; the server's reasons are ours.
-  if (error.code?.startsWith('ERROR_') || error.code === 'UNKNOWN_ERROR') return fallback
+  if (isBrowserFailure(error)) return fallback
   return error.message?.trim() || fallback
 }
 

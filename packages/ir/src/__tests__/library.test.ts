@@ -279,7 +279,7 @@ describe('library item capabilities', () => {
     })
     expect(libraryItemCapabilities(null).edit).toEqual({
       allowed: false,
-      reason: 'From the project’s scripts & nodes. Only project members change it',
+      reason: 'From the project’s Library. Only project members change it',
     })
   })
 

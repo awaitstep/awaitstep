@@ -119,7 +119,7 @@ describe('the accounts pages', () => {
     'account-options',
     'default-account-options',
     'addable-accounts',
-    'accounts/c-x/workspaces',
+    'accounts/c-x/removal',
   ])('answers %s only to those who change the project’s accounts', async (path) => {
     expect((await get(`/projects/p-101/page/${path}`, 'u-fay')).status).toBe(200)
     expect((await get(`/projects/p-101/page/${path}`, 'u-dan')).status).toBe(403)

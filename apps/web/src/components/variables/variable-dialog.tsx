@@ -3,6 +3,7 @@ import { Braces, Trash2 } from 'lucide-react'
 import { isEnvVarName, reservedEnvVarIssue } from '@awaitstep/ir'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { ApiError } from '../../lib/api-client'
+import { failureText, failureLine } from '../../lib/action-toast'
 import { useDeleteVariable, useSetVariable } from '../../data/dashboard/variables'
 import type {
   VariableLevel,
@@ -184,11 +185,13 @@ export function VariableDialog({ org, mode, target, places, onClose }: VariableD
       ? // The API's 409 says "here"; the dialog knows where "here" is.
         save.error instanceof ApiError && save.error.status === 409
         ? `Already set in ${target?.name ?? 'this level'}. Edit it instead`
-        : save.error?.message
+        : failureText(save.error, 'Couldn’t save the variable.')
       : undefined)
-  const valueError = field === 'value' ? save.error?.message : undefined
+  const valueError =
+    field === 'value' ? failureText(save.error, 'Couldn’t save the variable.') : undefined
   // Errors that belong to no field (no access, gone meanwhile) go above the form.
-  const formError = save.error && !field ? save.error.message : undefined
+  const formError =
+    save.error && !field ? failureLine(save.error, 'Couldn’t save the variable.') : undefined
   const title =
     mode.kind === 'new'
       ? 'New variable'
@@ -207,7 +210,7 @@ export function VariableDialog({ org, mode, target, places, onClose }: VariableD
   const canSubmit = !save.isPending && target !== null && !needsPlaces
   const valueType = isSecret ? 'password' : 'text'
   const deleteBody =
-    remove.error?.message ??
+    failureText(remove.error, 'Couldn’t delete the variable.') ??
     `Workflows reading global.env.${fixedName} get the inherited value, or nothing, from their next run.`
   const deleteButton = mode.kind === 'edit' && (
     <Button
@@ -250,7 +253,7 @@ export function VariableDialog({ org, mode, target, places, onClose }: VariableD
           {formError && <Banner tone="warn">{formError}</Banner>}
           <FormField
             label="Name"
-            hint="Letters, numbers and underscores, eg. STRIPE_API_KEY"
+            hint="Letters, numbers and underscores, such as STRIPE_API_KEY"
             error={nameError}
           >
             <Input

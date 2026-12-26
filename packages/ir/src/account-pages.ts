@@ -74,6 +74,14 @@ export interface DefaultAccountOption {
   attached: boolean
 }
 
+/** What removing an account from a project changes, for its confirm. */
+export interface AccountRemoval {
+  /** The workspaces set to it, which go back to the project's default. */
+  workspaces: string[]
+  /** The project's workflows live on it, the first few named. */
+  live: { count: number; first: { id: string; name: string; workspaceSlug: string }[] }
+}
+
 /** One of the organization's accounts in Add connection. */
 export type AddableAccount = Pick<
   AvailableConnection,

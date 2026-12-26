@@ -4,6 +4,7 @@ import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
 import {
   createTestApp,
+  dropFromProject,
   mockDb,
   recordedRuns,
   resetStore,
@@ -753,6 +754,39 @@ describe('POST /api/run/:workflowId', () => {
       expect(recordedRuns('wf-1')).toEqual([])
     })
 
+    it('refuses inputs that defaults take past 100 KB, starting and recording nothing', async () => {
+      // Three bytes a character: the limit counts bytes, not characters.
+      const note = { name: 'note', type: 'string', required: false, default: '€'.repeat(30_000) }
+      await liveWith({ inputs: [...inputs, note], http: { method: 'POST' } })
+      const send = (body: Record<string, unknown>) =>
+        run(app, 'wf-1', { key: PROJECT_KEY, body: JSON.stringify(body) })
+      const email = 'a@b.co'
+      expect((await send({ email })).status).toBe(201)
+
+      const list = { name: 'list', type: 'array', required: false }
+      await liveWith({ inputs: [...inputs, note, list], http: { method: 'POST' } })
+      const res = await send({ email, list: ['x'.repeat(20_000)] })
+      expect(res.status).toBe(422)
+      expect(await res.json()).toEqual({
+        error:
+          'With the Trigger node’s defaults added, the inputs are over 100 KB. Send less or shorten the defaults.',
+      })
+      expect(provider.triggered).toHaveLength(1)
+      expect(recordedRuns('wf-1')).toHaveLength(1)
+    })
+
+    it('never blames defaults for params that are too large as sent from the dashboard', async () => {
+      await liveWith({ inputs: [{ name: 'note', type: 'string' }], http: { method: 'POST' } })
+      const res = await app.request(`/api/workflows/wf-1/trigger?projectId=${TEST_PROJECT_ID}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ connectionId: 'conn-a', params: { note: '€'.repeat(40_000) } }),
+      })
+      expect(res.status).toBe(422)
+      expect(await res.text()).toContain('Trigger params must be under 100 KB')
+      expect(provider.triggered).toEqual([])
+    })
+
     it('starts directly, not through its URL, with HTTP off', async () => {
       await liveWith({ inputs, schedules: ['0 9 * * *'] }, ROUTE)
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"a@b.co"}' })
@@ -818,17 +852,36 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1?account=conn-b', { key: PROJECT_KEY, body: '{}' })
       expect(res.status).toBe(404)
       expect(((await res.json()) as { error: string }).error).toBe(
-        'This workflow isn’t deployed with that connection',
+        'This workflow isn’t deployed to that account',
       )
       expect(provider.triggered).toEqual([])
       expect(recordedRuns('wf-1')).toEqual([])
+    })
+
+    it('never runs on an account taken from the project, named or not', async () => {
+      await deployed('wf-1', 'conn-a', '2026-11-01T00:00:00.000Z')
+      await deployed('wf-1', 'conn-b', '2026-11-02T00:00:00.000Z')
+      dropFromProject('conn-b')
+      const named = await run(app, 'wf-1?account=conn-b', { key: PROJECT_KEY, body: '{}' })
+      expect(named.status).toBe(409)
+      expect(((await named.json()) as { error: string }).error).toContain(
+        'isn’t one of the project’s any more',
+      )
+      expect(provider.triggered).toEqual([])
+      expect(recordedRuns('wf-1')).toEqual([])
+      // None named: the newest deploy on an account the project still uses, not the newest of all.
+      expect((await run(app, 'wf-1', { key: PROJECT_KEY, body: '{}' })).status).toBe(201)
+      expect(provider.triggered.map((t) => t.account)).toEqual(['acct-a'])
+      dropFromProject('conn-a')
+      expect((await run(app, 'wf-1', { key: PROJECT_KEY, body: '{}' })).status).toBe(404)
+      expect(provider.triggered).toHaveLength(1)
     })
 
     it('answers 404 when the workflow isn’t live anywhere', async () => {
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{}' })
       expect(res.status).toBe(404)
       expect(((await res.json()) as { error: string }).error).toBe(
-        'This workflow isn’t live on any account',
+        'This workflow isn’t live on any of its project’s accounts',
       )
     })
   })
@@ -1073,7 +1126,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1', { key: ORG_KEY, body: '{}' })
       expect(res.status).toBe(403)
       expect(((await res.json()) as { error: string }).error).toBe(
-        'An organization-level API key cannot access project resources',
+        'An organization-level API key can’t access project resources',
       )
     })
 

@@ -32,17 +32,19 @@ describe.each([
     await h.dispose?.()
   })
 
-  function run(id: string, status: string, durationMs: number | null, createdAt: string) {
+  // On the seed's workflow with no runs of its own, as a deployed workflow records
+  // one: nothing measures the run, and its last update says when it ended.
+  function run(id: string, status: string, tookMs: number | null, createdAt: string) {
     return {
       id,
-      workflowId: 'wf-enrich',
+      workflowId: 'wf-draft',
       versionId: null,
       connectionId: null,
       instanceId: id,
       status,
-      durationMs,
+      durationMs: null as number | null,
       createdAt,
-      updatedAt: createdAt,
+      updatedAt: new Date(Date.parse(createdAt) + (tookMs ?? 0)).toISOString(),
     }
   }
 
@@ -52,16 +54,43 @@ describe.each([
       // 10 ms to 190 ms: the 10th of 19 is the median, the 19th the slowest 5%.
       ...Array.from({ length: 19 }, (_, i) => run(`t-${i}`, 'complete', (i + 1) * 10, day)),
       run('t-failed', 'errored', 5000, day),
-      run('t-old', 'complete', 9999, '2026-10-26T10:00:00.000Z'),
+      // Forty days, more milliseconds than a Postgres integer holds.
+      run('t-old', 'complete', 40 * 86_400_000, '2026-09-10T10:00:00.000Z'),
     ]
     // One by one: D1 takes at most 100 bound values a statement.
     for (const row of rows) await h.db.insert(h.schema.workflowRuns).values(row)
-    const summary = await h.adapter.workflowPageSummary('wf-enrich', NOW)
+    const summary = await h.adapter.workflowPageSummary('wf-draft', NOW)
     expect(summary?.runs.took).toEqual({ p50Ms: 100, p95Ms: 190 })
+    const overview = await h.adapter.getItemOverview('wf-draft', NOW)
+    expect(overview?.took).toEqual({ p50Ms: 100, p95Ms: 190 })
+  })
+
+  it('takes a function call’s own measured time, and leaves out one that was not measured', async () => {
+    await h.db.insert(h.schema.workflows).values({
+      id: 'fn-took',
+      name: 'Took',
+      kind: 'script',
+      projectId: 'p-101',
+      workspaceId: 'ws-sales',
+      createdBy: 'u-ama',
+      createdAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(),
+    })
+    const day = '2026-10-28T10:00:00.000Z'
+    const call = (id: string, durationMs: number | null) => ({
+      ...run(id, 'complete', 5000, day),
+      workflowId: 'fn-took',
+      durationMs,
+    })
+    for (const row of [call('f-1', 20), call('f-2', 40), call('f-3', null)]) {
+      await h.db.insert(h.schema.workflowRuns).values(row)
+    }
+    const summary = await h.adapter.workflowPageSummary('fn-took', NOW)
+    expect(summary?.runs.took).toEqual({ p50Ms: 20, p95Ms: 40 })
   })
 
   it('counts the day’s runs by result, and every run ever beside them', async () => {
-    const before = (await h.adapter.workflowPageSummary('wf-enrich', NOW))!.runs
+    const before = (await h.adapter.workflowPageSummary('wf-draft', NOW))!.runs
     const day = '2026-10-28T10:00:00.000Z'
     const rows = [
       run('c-1', 'complete', 10, day),
@@ -73,7 +102,7 @@ describe.each([
       run('c-old', 'errored', 10, '2026-10-26T10:00:00.000Z'),
     ]
     for (const row of rows) await h.db.insert(h.schema.workflowRuns).values(row)
-    const after = (await h.adapter.workflowPageSummary('wf-enrich', NOW))!.runs
+    const after = (await h.adapter.workflowPageSummary('wf-draft', NOW))!.runs
     expect({
       all: after.counts.all - before.counts.all,
       succeeded: after.counts.succeeded - before.counts.succeeded,
@@ -91,7 +120,7 @@ describe.each([
     await h.db
       .insert(h.schema.workflowRuns)
       .values([run('t-failed', 'errored', 5000, '2026-10-28T10:00:00.000Z')])
-    const summary = await h.adapter.workflowPageSummary('wf-enrich', NOW)
+    const summary = await h.adapter.workflowPageSummary('wf-draft', NOW)
     expect(summary?.runs.took).toEqual({ p50Ms: null, p95Ms: null })
   })
 

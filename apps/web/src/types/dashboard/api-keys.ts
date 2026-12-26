@@ -53,6 +53,16 @@ export interface NewKeyInput extends LevelSlugs {
   workspaceIds?: string[]
 }
 
+/** What an edit changes of a key as it was shown; what is left out stays. */
+export interface KeyEditInput {
+  key: ApiKey
+  expires?: KeyExpiry
+  permissions?: KeyPermissions
+}
+
+/** A key as it was shown, to give a new secret; its expiry stays when left out. */
+export type KeyRegenerateInput = Omit<KeyEditInput, 'permissions'>
+
 /** A created key: what it is, and the secret, shown this once and never stored. */
 export interface CreatedKey {
   key: Pick<ApiKey, 'name' | 'level' | 'permissions'>

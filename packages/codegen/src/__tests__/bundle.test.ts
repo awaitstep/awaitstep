@@ -70,24 +70,24 @@ describe('validateBundle reserved filenames', () => {
     'wrangler.jsonc',
     'wrangler.toml',
   ])('rejects a code file named %s that the deploy toolchain would interpret', (path) => {
-    expect(() => validateBundle(bundleWith(path, 'module'))).toThrow('Reserved toolchain filename')
+    expect(() => validateBundle(bundleWith(path, 'module'))).toThrow('is a reserved file name')
   })
 
   it('rejects reserved names at any nesting depth, since Node resolves the nearest package.json', () => {
     expect(() => validateBundle(bundleWith('nodes/package.json', 'module'))).toThrow(
-      'Reserved toolchain filename',
+      'is a reserved file name',
     )
   })
 
   it('rejects reserved names case-insensitively for case-insensitive filesystems', () => {
     expect(() => validateBundle(bundleWith('Package.JSON', 'module'))).toThrow(
-      'Reserved toolchain filename',
+      'is a reserved file name',
     )
   })
 
   it('rejects any code file under a node_modules directory', () => {
     expect(() => validateBundle(bundleWith('node_modules/x/index.ts', 'module'))).toThrow(
-      'Reserved toolchain filename',
+      'is a reserved file name',
     )
   })
 

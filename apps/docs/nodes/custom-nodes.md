@@ -1,4 +1,4 @@
-# Custom Nodes
+# Custom nodes
 
 Custom nodes extend AwaitStep with integrations or business logic. Once a node
 is installed it appears in the node picker, renders a form from its config
@@ -14,7 +14,7 @@ default async function that receives `ctx`.
 - **Remote nodes** live in the registry (`registry/nodes/<node_id>/`) and are
   installed from the marketplace for your whole organization.
 - **Library nodes** are custom nodes you publish as versions from a project or
-  workspace, on the **Scripts & nodes** page. They have the same shape as a
+  workspace, on the **Library** page. They have the same shape as a
   registry node (`<version>/node.json`, `<version>/template.ts`, and an
   `icon.svg` at the root of the node). They appear in the palette's **Custom
   nodes** group, have a Cloudflare template only, and a deploy always uses
@@ -31,16 +31,16 @@ nodes/<node_id>/                    registry/nodes/<node_id>/
 
 Local nodes are always used at their current version. A remote node stays on
 the version your organization installed until someone clicks **Update** on its
-card in **Resources → Nodes**. See [Node Versioning](./versioning.md).
+card in **Resources → Nodes**. See [Node versioning](./versioning.md).
 
 ## Adding a custom node from Code
 
 Custom nodes can be placed from the Code view as well as from the canvas:
 
-1. In the side bar's **Steps** view, click **Add step** (or a step's **New step
+1. In the side bar's **Steps** view, click **Add node** (or a step's **New node
    after…** menu) and choose **Custom node**.
 2. Pick a node. Your Library's nodes come first, with their version, then
-   installed marketplace nodes. Org admins can open **Browse marketplace** to
+   installed marketplace nodes. Organization admins can open **Browse marketplace** to
    install one without leaving the dialog.
 3. Fill in its fields, choose whether it runs **Inline**, and choose where it
    goes: after or before a step, or on a branch from the map. **Add node** waits
@@ -272,6 +272,6 @@ The validator checks merge/semver order, the definition schema, action/config/
 env agreement, template parsing, imports, forbidden APIs, and output shapes. Add
 a version rather than editing a published one; only changed fields belong in
 `overrides.json`. Never run `build-index` locally and never commit
-`<version>/node.json` or `registry/index.json` — CI owns them.
+`<version>/node.json` or `registry/index.json`: CI owns them.
 
-See [Adding Nodes](../contributing/adding-nodes.md) for the full authoring flow.
+See [Adding nodes](../contributing/adding-nodes.md) for the full authoring flow.

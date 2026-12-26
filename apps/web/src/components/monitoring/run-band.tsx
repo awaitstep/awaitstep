@@ -13,7 +13,7 @@ import { useElapsedSeconds } from '../../hooks/use-elapsed-seconds'
 import { RunPayloadDialog } from './run-payload-dialog'
 
 const LABEL = 'text-xs text-muted-foreground'
-const COLUMN = 'flex min-w-0 flex-col gap-1 px-4 py-3.5'
+const COLUMN = 'flex min-w-0 flex-col gap-0.5 px-3 py-2 max-md:shrink-0 md:gap-1 md:px-4 md:py-3.5'
 
 const TRIGGER_NAME: Record<string, string> = {
   dashboard: 'Dashboard',
@@ -46,13 +46,15 @@ export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandP
   return (
     <section
       aria-label="Run facts"
-      className="flex flex-wrap divide-border rounded border border-border bg-card md:flex-nowrap md:divide-x"
+      // On a phone the row scrolls sideways, sized so the next column shows at the edge.
+      // Positioned, so its hidden words scroll with it instead of widening the page.
+      className="relative flex divide-x divide-border overflow-x-auto rounded border border-border bg-card scrollbar-none"
     >
-      <div className={cn(COLUMN, 'basis-[220px] grow-[1.2]')}>
+      <div className={cn(COLUMN, 'basis-[150px] grow-[1.2] md:basis-[220px]')}>
         <span className={LABEL}>{durationLabel(run.status)}</span>
         <span
           className={cn(
-            'font-mono text-lg font-semibold tabular-nums',
+            'font-mono text-sm font-semibold tabular-nums md:text-lg',
             failed ? 'text-status-error' : 'text-foreground',
           )}
         >
@@ -84,7 +86,7 @@ export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandP
       >
         {run.versionNumber != null ? `v${run.versionNumber}` : '—'}
       </Column>
-      <div className={cn(COLUMN, 'basis-[200px] grow')}>
+      <div className={cn(COLUMN, 'basis-[144px] grow md:basis-[200px]')}>
         <span className={LABEL}>Triggered by</span>
         <span className="text-sm text-foreground">
           {(run.trigger && TRIGGER_NAME[run.trigger]) ?? 'Not recorded'}
@@ -113,7 +115,7 @@ export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandP
 
 function Column({ label, sub, children }: { label: string; sub: ReactNode; children: ReactNode }) {
   return (
-    <div className={cn(COLUMN, 'basis-[180px] grow')}>
+    <div className={cn(COLUMN, 'basis-[136px] grow md:basis-[180px]')}>
       <span className={LABEL}>{label}</span>
       <span className="text-sm text-foreground">{children}</span>
       <span className="truncate text-xs text-muted-foreground">{sub}</span>

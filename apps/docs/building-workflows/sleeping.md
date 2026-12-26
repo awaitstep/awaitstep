@@ -4,7 +4,7 @@ title: Sleep, Sleep Until & Wait for Event
 
 # Sleep, Sleep Until & Wait for Event
 
-A workflow can pause for a duration, until a date, or until an event arrives. While it is paused the run is `waiting`. The platform keeps its state and resumes it, as described in [Run Lifecycle](../concepts/run-lifecycle.md#waiting-runs).
+A workflow can pause for a duration, until a date, or until an event arrives. While it is paused the run is `waiting`. The platform keeps its state and resumes it, as described in [Run lifecycle](../concepts/run-lifecycle.md#waiting-runs).
 
 These three nodes are for workflows only. A function has no sleep, Sleep Until or Wait for Event node.
 
@@ -52,7 +52,7 @@ The **Wait for Event** node pauses execution until an event is sent to the run. 
 
 | Field      | Type              | Required | Description                                                                        |
 | ---------- | ----------------- | -------- | ---------------------------------------------------------------------------------- |
-| Event Type | string            | Yes      | The type of event to wait for. Letters, digits, `-` and `_`, up to 100 characters. |
+| Event type | string            | Yes      | The type of event to wait for. Letters, digits, `-` and `_`, up to 100 characters. |
 | Timeout    | string (duration) | Yes      | Maximum time to wait. Defaults to `365 days`, which is also the maximum.           |
 
 Set three paths in the node's panel: **When the event arrives**, **When the wait times out**, and **After the wait**. The canvas requires the first two to be set.
@@ -98,7 +98,7 @@ curl -X POST http://localhost:8080/api/run/wf_abc123 \
   }'
 ```
 
-`instanceId` is the run's `instanceId`, which the call that started the run returned. `type` is the node's Event Type. The call answers `200` `{ "ok": true }`, or `404` if the instance is not found. No run is recorded for the event.
+`instanceId` is the run's `instanceId`, which the call that started the run returned. `type` is the node's Event type. The call answers `200` `{ "ok": true }`, or `404` if the instance is not found. No run is recorded for the event.
 
 From your own code, such as `handlers/fetch.ts`, call `sendEvent` from `#awaitstep/workflow`. The dashboard's trigger endpoint, `POST /api/workflows/:id/trigger`, takes a session only and answers `403` to an API key.
 
@@ -110,7 +110,7 @@ A step connected as **After the wait** runs once either path is done, whichever 
 
 In the Code view's **Steps** side bar, the **⋯** menu of a wait, or of a branch, loop, parallel or try/catch, has two ways to add:
 
-- **New step after…** adds a step that runs after the whole block.
-- **Add to a branch** lists each arm. An arm that has steps gets the new step first. An empty arm, such as an unconnected on-timeout path, starts with it. A parallel also offers a new arm.
+- **New node after…** adds a step that runs after the whole block.
+- **Add to a path** lists each path. A path that has steps gets the new step first. An empty path, such as an unconnected on-timeout path, starts with it. A parallel also offers a new path.
 
 Like every change in Code, it waits for Save.

@@ -10,7 +10,7 @@ AwaitStep does not send outgoing webhooks from the platform itself. There are no
 
 If you need to be notified when a run finishes, you have two options:
 
-- **Poll the run endpoint.** See [Triggering Runs via API](./triggers.md) for a polling example.
+- **Poll the run endpoint.** See [Triggering runs via API](./triggers.md) for a polling example.
 - **Add a final step to your workflow.** Place an HTTP Request node at the end of your workflow that sends a request to your endpoint. This is the recommended approach.
 
 ### Notify your server on completion
@@ -38,15 +38,15 @@ A function is different: it keeps `workers.dev` on by default, so it has a URL a
 2. Deploy.
 3. Register the URL as a webhook endpoint in the sending service (GitHub, Stripe, Shopify, and so on).
 
-With the default `handlers/fetch.ts`, a request on the Trigger node's method (`POST` unless you changed it) is checked against the node's inputs, starts a new workflow instance with that data as params, and is answered with what `startWorkflow` returns for the new instance. A request that breaks the inputs is `422`. See [Trigger node and handlers](/building-workflows/handlers). A GET request with `?instanceId=` reports that instance's status.
+With the default `handlers/fetch.ts`, a request on the Trigger node's method (`POST` unless you changed it) is checked against the node's inputs. It starts a new workflow instance with that data as params, and is answered with what `startWorkflow` returns for the new instance. A request that breaks the inputs is `422`. See [Trigger node and handlers](/building-workflows/handlers). A GET request with `?instanceId=` reports that instance's status.
 
-Runs started this way are not recorded in AwaitStep's Runs. Runs started through `POST /api/run/:workflowId` are, because AwaitStep names the run's instance in a header, and the first instance the handler creates takes it. See [Triggering Workflows](/building-workflows/triggering).
+Runs started this way appear in the Runs tab, marked **Outside AwaitStep**. See [Runs started outside AwaitStep](/monitoring/runs#runs-started-outside-awaitstep).
 
 :::warning The URL is public
 Anyone who can reach a route, a custom domain or `workers.dev` can call the handler. Check what you need to (a signature, a shared secret) in `handlers/fetch.ts` before you start a run.
 :::
 
-### Customising the handler
+### Customizing the handler
 
 The default handler starts an instance for any request that passes the Trigger node's checks, and it does not know who sent it. To change it, open `handlers/fetch.ts` in Code and keep calling `httpTrigger`, or call `readInputs` and answer yourself. You can:
 
@@ -60,4 +60,4 @@ The default handler starts a workflow instance and answers right away. The work 
 
 ## REST API trigger as an alternative
 
-If you want a key to decide when a workflow starts, without giving the workflow a public URL, use `POST /api/run/:workflowId`. See [Triggering Runs via API](./triggers.md).
+If you want a key to decide when a workflow starts, without giving the workflow a public URL, use `POST /api/run/:workflowId`. See [Triggering runs via API](./triggers.md).

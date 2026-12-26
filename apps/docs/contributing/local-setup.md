@@ -1,8 +1,8 @@
 ---
-title: Local Setup
+title: Local setup
 ---
 
-# Local Setup
+# Local setup
 
 This guide sets up the AwaitStep monorepo for development. You need no email service and no OAuth app to sign in.
 

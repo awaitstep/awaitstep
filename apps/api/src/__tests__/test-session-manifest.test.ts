@@ -1,22 +1,55 @@
 import { describe, expect, it } from 'vitest'
-import { readSessionManifest, sessionManifest } from '../lib/test-session-manifest.js'
+import type { WorkflowNode } from '@awaitstep/ir'
+import {
+  callsNotRunIn,
+  readSessionManifest,
+  sessionManifest,
+} from '../lib/test-session-manifest.js'
 
 describe('a session’s stored manifest', () => {
   it('keeps the graph beside the files and gives both back apart', () => {
     const stored = JSON.stringify(sessionManifest([{ path: 'src/a.ts', hash: 'h1' }], 'g1'))
-    expect(readSessionManifest(stored)).toEqual({ files: { 'src/a.ts': 'h1' }, graphHash: 'g1' })
+    expect(readSessionManifest(stored)).toEqual({
+      files: { 'src/a.ts': 'h1' },
+      graphHash: 'g1',
+      callsNotRun: null,
+    })
   })
 
   it.each([
-    ['nothing stored', null, { files: null, graphHash: null }],
-    ['bad JSON', '{', { files: null, graphHash: null }],
-    ['not an object', '[1]', { files: null, graphHash: null }],
+    ['nothing stored', null, { files: null, graphHash: null, callsNotRun: null }],
+    ['bad JSON', '{', { files: null, graphHash: null, callsNotRun: null }],
+    ['not an object', '[1]', { files: null, graphHash: null, callsNotRun: null }],
     [
       'stored before the graph was kept',
       '{"src/a.ts":"h1"}',
-      { files: { 'src/a.ts': 'h1' }, graphHash: null },
+      { files: { 'src/a.ts': 'h1' }, graphHash: null, callsNotRun: null },
     ],
   ])('reads %s', (_name, stored, expected) => {
     expect(readSessionManifest(stored)).toEqual(expected)
+  })
+
+  it.each([
+    ["await flow.startWorkflow('bill', env.BILLING, {})", 1],
+    ["await flow.awaitWorkflow('bill', id, {})", 1],
+    ["await flow.callScript({ script: 'score' })", 1],
+    ["await flow.sendEvent('bill', id, {})", 0],
+    ["// flow.startWorkflow('bill')\nreturn 1", 0],
+  ])('counts a step by the calls in its own code: %s', (code, count) => {
+    const nodes = [
+      { id: 'a', type: 'step', name: 'Bill', data: { code } },
+    ] as unknown as WorkflowNode[]
+    expect(callsNotRunIn({ nodes })?.count ?? 0).toBe(count)
+  })
+
+  it('names the first steps whose calls a session leaves out, and counts them all', () => {
+    const nodes = ['sub_workflow', 'step', 'sub_script', 'sub_workflow', 'sub_workflow'].map(
+      (type, i) => ({ id: `n${i}`, type, name: `Step ${i}`, data: {} }),
+    ) as unknown as WorkflowNode[]
+    const calls = callsNotRunIn({ nodes })
+    expect(calls).toEqual({ steps: ['Step 0', 'Step 2', 'Step 3'], count: 4 })
+    const read = readSessionManifest(JSON.stringify(sessionManifest([], 'g1', calls)))
+    expect(read).toEqual({ files: {}, graphHash: 'g1', callsNotRun: calls })
+    expect(callsNotRunIn({ nodes: nodes.slice(1, 2) })).toBeNull()
   })
 })

@@ -1,12 +1,12 @@
 ---
-title: Workflow IR Schema
+title: Workflow IR schema
 ---
 
-# Workflow IR Schema
+# Workflow IR schema
 
 The Intermediate Representation (IR) is the JSON format that describes a workflow. It is the source of truth: AwaitStep stores the IR, validates it, and generates the executable TypeScript from it on demand. Generated code is never stored. This page is the type reference. For how the IR fits the rest of the product, see [Workflow IR](/concepts/workflow-ir).
 
-The current document version is **IR v3**. The types live in `@awaitstep/ir`.
+The current document version is **IR v4**. The types live in `@awaitstep/ir`.
 
 ## Top-level shape
 
@@ -15,7 +15,7 @@ type ArtifactIR = WorkflowIR | ScriptIR
 
 interface WorkflowIR {
   kind?: 'workflow' // Optional: absent means a workflow
-  irVersion?: 3 // Absent on older documents
+  irVersion?: 4 // Absent on older documents
   metadata: WorkflowMetadata
   nodes: WorkflowNode[] // At least one
   edges: Edge[]
@@ -26,7 +26,7 @@ interface WorkflowIR {
 
 interface ScriptIR {
   kind: 'script' // Required. A function: the kind is its HTTP entry
-  irVersion?: 3
+  irVersion?: 4
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
@@ -38,7 +38,7 @@ interface ScriptIR {
 
 The `kind` field decides what is generated. A workflow produces a `defineWorkflow` module. A function (`kind: "script"`) produces a `runGraph` module. The provider adds the deploy bootstrap: on Cloudflare, a `WorkflowEntrypoint` class or a fetch handler.
 
-A document without `irVersion` is an older one. `migrateArtifact` upgrades it when it is loaded, and `loadArtifact` migrates and then checks the schema. Stored rows are not rewritten in place.
+A document without `irVersion` is an older one. `migrateArtifact` upgrades it when it is loaded, and `loadArtifact` migrates and then checks the schema. Stored rows are not rewritten in place. Send `irVersion: 4` with a document you write, and keep the `irVersion` of one you read. In an older one, a `${…}` typed in a text setting ran as code. It is converted to <code v-pre>{{…}}</code>.
 
 ## Metadata
 
@@ -99,16 +99,16 @@ interface Edge {
 
 ### Edge labels
 
-| Source node      | Label                     | Meaning                                        |
-| ---------------- | ------------------------- | ---------------------------------------------- |
-| `loop`           | `body`                    | The loop body chain                            |
-| `try_catch`      | `try`, `catch`, `finally` | The three blocks                               |
-| `wait_for_event` | `onEvent`, `onTimeout`    | What runs after the event, and after a timeout |
-| `branch`         | any label except `then`   | One arm. The conditions are in `data.branches` |
-| `parallel`       | any label except `then`   | One arm                                        |
-| any container    | `then`                    | Continues after the container is done          |
+| Source node      | Label                     | Meaning                                         |
+| ---------------- | ------------------------- | ----------------------------------------------- |
+| `loop`           | `body`                    | The loop body chain                             |
+| `try_catch`      | `try`, `catch`, `finally` | The three blocks                                |
+| `wait_for_event` | `onEvent`, `onTimeout`    | What runs after the event, and after a timeout  |
+| `branch`         | any label except `then`   | One path. The conditions are in `data.branches` |
+| `parallel`       | any label except `then`   | One path                                        |
+| any container    | `then`                    | Continues after the container is done           |
 
-A `wait_for_event` node also stores its two arms as `data.onEventNode` and `data.onTimeoutNode`.
+A `wait_for_event` node also stores its two paths as `data.onEventNode` and `data.onTimeoutNode`.
 
 ## Built-in node types
 
@@ -118,7 +118,7 @@ A `wait_for_event` node also stores its two arms as `data.onEventNode` and `data
 | `sleep`          | Pause for a duration                    | Yes      | No       |
 | `sleep_until`    | Pause until a fixed date                | Yes      | No       |
 | `branch`         | Conditional routing (if, else if, else) | Yes      | Yes      |
-| `parallel`       | Concurrent arms (`Promise.allSettled`)  | Yes      | Yes      |
+| `parallel`       | Concurrent paths (`Promise.allSettled`) | Yes      | Yes      |
 | `http_request`   | HTTP call                               | Yes      | Yes      |
 | `wait_for_event` | Pause until an external event arrives   | Yes      | No       |
 | `try_catch`      | Error handling                          | Yes      | Yes      |
@@ -136,8 +136,8 @@ A function cannot contain `sleep`, `sleep_until` or `wait_for_event`. Validation
 `data` is lenient: every field is optional and unknown keys are kept. A few shapes matter when you write an IR by hand.
 
 - **`step`:** `code` is a module whose default-exported function is named after the step. A body of statements is accepted when you save and is wrapped into a module. `inline: true` runs the code with no step around it. `export` and `exportAs` mark a value a function returns.
-- **`http_request`:** `method`, `url`, `headers` and `queryParams` (objects), and `body`. `body` is a JavaScript expression: an object literal is sent as JSON, and any other expression is sent as written. The request runs inside a step, which gives it retries, a timeout and durability; `durable: false` runs it in the surrounding code instead, with no retries, and sends it again whenever the run resumes.
-- **`branch`:** `branches` is a list of `{ label, condition }`. Each `label` matches an outgoing edge. An empty `condition` on the last arm is the else arm.
+- **`http_request`:** `method`, `url`, `headers` and `queryParams` (objects), and `body`. `body` is a JavaScript expression: an object literal is sent as JSON, and any other expression is sent as written. The request runs inside a step, which gives it retries, a timeout and durability. `durable: false` runs it in the surrounding code instead: it has no retries and is sent again whenever the run resumes.
+- **`branch`:** `branches` is a list of `{ label, condition }`. Each `label` matches an outgoing edge. An empty `condition` on the last path is the else path.
 - **`loop`:** `loopType` is `forEach` (needs `collection`), `while` (uses `condition`) or `times` (needs `count` of 1 or more). `itemVar` and `indexVar` name the bindings.
 
 Expressions are written as <code v-pre>{{nodeId.path}}</code>, <code v-pre>{{env.NAME}}</code> and similar. See [Expressions](/building-workflows/expressions).
@@ -197,12 +197,13 @@ interface TriggerInput {
   fields?: TriggerInput[] // object
 }
 
-type ScheduleEntry = string | { cron: string; timezone?: string; params?: unknown }
+type ScheduleEntry =
+  string | { cron: string; timezone?: string; params?: unknown; paramsFrom?: 'handler' }
 ```
 
 - A new workflow starts with `{ "inputs": [], "http": { "method": "POST" } }`.
 - Validation refuses a trigger with HTTP off and no schedules.
-- A schedule is a cron expression, read in UTC, or an object with an IANA `timezone` and the `params` each run is given (at most 100 KB). A schedule's params must pass the inputs. The same expression and timezone twice is refused.
+- A schedule is a cron expression, read in UTC, or an object with an IANA `timezone` and the `params` each run is given (at most 100 KB). A schedule's params must pass the inputs. With `paramsFrom: 'handler'` it takes no `params`: `handlers/scheduled.ts` gives each run its inputs. The same expression and timezone twice is refused.
 - `GET` and `DELETE` read their inputs from the query string, so they cannot have `object` or `array` inputs.
 - An input name cannot be `instanceId`, or a name every object has, such as `constructor`.
 - A document without `trigger` starts as before: through its `handlers/fetch.ts`.
@@ -217,7 +218,7 @@ A workflow with two nodes. The first is a step that reads the request payload. T
 
 ```json
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Order Notification",
     "description": "Send an email when an order is placed",
@@ -297,12 +298,12 @@ Expression references, such as <code v-pre>{{parse_order.email}}</code>, are che
 - Every edge's `source` and `target` exist in `nodes`.
 - There are no cycles.
 - Every node is reachable from the start.
-- An arm of a container does not lead straight into a node another path also reaches. Add a step to that arm first.
+- A container’s path does not lead straight into a node another path also reaches. Add a node between them first.
 - A `try_catch` node has a `try` edge and a `catch` edge, and its edge labels are `try`, `catch`, `finally` or `then`.
 - A `loop` node has a `body` edge and a `loopType` of `forEach`, `while` or `times`. A `forEach` loop has a `collection`. A `times` loop has a `count` of 1 or more. `itemVar` is a plain identifier that is not a reserved name. Loops are not nested.
 - A `branch`, `loop` or `break` condition and a loop's `collection` do not call `Date.now()`, `new Date()` with no argument, `Math.random()` or `crypto.randomUUID()`: they change when Cloudflare replays a run. Compute the value in a step first.
 - A step's timeout (`config.timeout`, or `data.timeout` on a `step`, a durable `http_request` or a `sub_script`) is 30 minutes or less and can be read as a duration. Sleeps, a `wait_for_event` timeout and a `sub_workflow` wait are not capped.
-- There is no `race` node. A stored one is refused: put the arms' work in one `step` and use `Promise.race` in its code.
+- There is no `race` node. A stored one is refused: put the paths' work in one `step` and use `Promise.race` in its code.
 - A `sleep_until` node has a fixed date.
 - A `sub_workflow` node has a `workflowId`.
 - `runtime.dependencies` are registry version ranges, within the limit.

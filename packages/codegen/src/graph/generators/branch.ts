@@ -1,12 +1,14 @@
 import type { WorkflowIR, WorkflowNode, BranchCondition } from '@awaitstep/ir'
 import type { GenerationContext } from '../internal.js'
-import { CONTAINER_TYPES, collectChain, computeInDegree } from '../internal.js'
+import { CONTAINER_TYPES, collectChain, computeInDegree, holdText } from '../internal.js'
 import { joinTarget, prepareContainerContext } from './container-utils.js'
 import { armsCode, pathStarts } from './join-function.js'
+import { plainContainer } from '../held-code.js'
 
 export { CONTAINER_TYPES, collectChain, computeInDegree }
 
-export function generateBranch(
+/** Takes and returns held code (`holdText`). */
+export function generateHeldBranch(
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
@@ -30,9 +32,12 @@ export function generateBranch(
   const lines: string[] = written.definition ? [written.definition] : []
   for (let i = 0; i < branches.length; i++) {
     const branch = branches[i]!
+    // A last else with no steps says nothing. An empty `else if` stays: it keeps its case from
+    // reaching the paths after it.
+    if (branch.condition === '' && i > 0 && i === branches.length - 1 && !written.arms[i]) continue
     if (branch.condition === '') lines.push(`} else {`)
-    else if (i === 0) lines.push(`if (${branch.condition}) {`)
-    else lines.push(`} else if (${branch.condition}) {`)
+    else if (i === 0) lines.push(`if (${holdText(branch.condition)}) {`)
+    else lines.push(`} else if (${holdText(branch.condition)}) {`)
     if (written.arms[i]) lines.push(written.arms[i]!)
   }
 
@@ -130,3 +135,5 @@ export function collectBranchInlineTargets(ir: WorkflowIR): Set<string> {
 
   return inlineTargets
 }
+
+export const generateBranch = plainContainer(generateHeldBranch)

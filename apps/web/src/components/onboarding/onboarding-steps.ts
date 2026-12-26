@@ -8,7 +8,7 @@ export const WELCOME_PATH = '/welcome'
 export const ONBOARDING_STEPS = [
   { id: 'you', label: 'You' },
   { id: 'security', label: 'Security' },
-  { id: 'invitations', label: 'Invitations' },
+  { id: 'invitations', label: 'Invites' },
 ] as const
 
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]['id']

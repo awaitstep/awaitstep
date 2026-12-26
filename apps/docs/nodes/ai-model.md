@@ -71,7 +71,7 @@ const next = [
 
 `message` also carries what its provider needs to read its own turn again. Store it whole; do not rebuild it from `text`.
 
-Give **Conversation so far** one expression that is the whole list. Text typed around an expression inside the JSON breaks as soon as a message holds a quote or a new line: put the new text in **Message**, or build the list in a step.
+Give **Conversation so far** one expression that is the whole list. Text typed around an expression inside the JSON breaks as soon as a message holds a quote or a new line. Put the new text in **Message**, or build the list in a step.
 
 ## Tools
 

@@ -5,6 +5,7 @@ import {
   configFields,
   graphHasCycle,
   hiddenFields,
+  jsonFieldsOf,
   isBuiltinNodeType,
   isSleepUntilTimestamp,
   durationFieldProblems,
@@ -352,7 +353,7 @@ export function validateWorkflowForPublish(
         const seen = new Set<string>()
         for (const label of labels) {
           if (seen.has(label)) {
-            add('error', id, name, `Two branches are labeled "${label}". Give each a unique label.`)
+            add('error', id, name, `Two paths are labeled "${label}". Give each a unique label.`)
             break
           }
           seen.add(label)
@@ -365,14 +366,14 @@ export function validateWorkflowForPublish(
               'error',
               id,
               name,
-              `Branch "${branch.label}" has no connection. Connect it or remove the branch.`,
+              `Path "${branch.label}" has no connection. Connect it or remove it.`,
             )
           }
         }
 
         const lastBranch = branches[branches.length - 1]
         if (lastBranch && lastBranch.condition.trim() !== '') {
-          add('warning', id, name, 'Add a last branch with no condition to cover every other case.')
+          add('warning', id, name, 'Add a last path with no condition to cover every other case.')
         }
         break
       }
@@ -459,6 +460,7 @@ export function validateWorkflowForPublish(
       codeFields,
       ir.type,
       hiddenFields(fieldDefinition, ir.data),
+      jsonFieldsOf(fieldDefinition),
     )) {
       add('error', id, name, problem.message)
     }

@@ -116,7 +116,7 @@ export async function buildContainedBundle(
         [...wrangler.args, 'deploy', '--dry-run', '--outdir', outdir, '--metafile', metafilePath],
         {
           cwd: root,
-          env: wranglerEnv(),
+          env: wranglerEnv({ WRANGLER_WRITE_LOGS: 'false' }),
           timeout: DRY_RUN_TIMEOUT_MS,
           signal,
           label: 'The build check',
@@ -127,7 +127,7 @@ export async function buildContainedBundle(
       const { stderr = '', stdout = '' } = err as { stderr?: string; stdout?: string }
       const detail = redactSensitive(wranglerFailureReason(`${stdout}\n${stderr}`))
       throw new Error(
-        `Could not check that the bundle stays inside the project${detail ? `: ${detail}` : ''}`,
+        `Couldn’t check that the bundle stays inside the project${detail ? `: ${detail}` : ''}`,
         { cause: err },
       )
     }
@@ -163,7 +163,7 @@ export async function buildContainedBundle(
       .map(([path]) => resolve(root, path))
     if (entries.length !== 1) {
       throw new Error(
-        `Could not check that the bundle stays inside the project: expected one bundled entry, found ${entries.length}`,
+        `Couldn’t check that the bundle stays inside the project: expected one bundled entry, found ${entries.length}`,
       )
     }
     return entries[0]!

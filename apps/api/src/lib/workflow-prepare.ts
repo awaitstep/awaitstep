@@ -14,6 +14,7 @@ import {
   generatedCodeProblems,
   bundleCodeFiles,
   callsTrigger,
+  handlerScheduleProblem,
   bundleDeployFiles,
   bundlePackageManifest,
   checkRequirements,
@@ -493,7 +494,7 @@ export async function prepareWorkflow(
     providerRunsAs(input.provider, stated)
   if (!agrees) {
     return {
-      error: `This workflow targets ${stated}, but this connection uses ${input.provider}`,
+      error: `This workflow targets ${stated}, but this account uses ${input.provider}`,
       status: 400,
       finding: true,
       checked,
@@ -614,7 +615,7 @@ export async function prepareWorkflow(
     for (const { requirement, reason } of unsupported) {
       diagnostics.push({
         source: 'provider',
-        message: `${requirement.label} cannot run on ${adapter.name}: ${reason}`,
+        message: `${requirement.label} can’t run on ${adapter.name}: ${reason}`,
         ...(requirement.nodeId && { nodeId: requirement.nodeId }),
       })
     }
@@ -836,6 +837,12 @@ export async function prepareWorkflow(
     if (!lenient) return { error: message, status: 422 }
     diagnostics.push({ source: 'import', message, path: orphan.path })
   }
+  // A schedule whose handler is to supply its inputs, and a handler that doesn't: no tick would start a run.
+  const unsupplied = handlerScheduleProblem(ir.trigger, codeFiles)
+  if (unsupplied) {
+    if (!lenient) return { error: unsupplied.message, status: 422 }
+    diagnostics.push({ source: 'import', ...unsupplied })
+  }
   // An entry file that left the node out: it runs, but the node's settings don't.
   if (ir.trigger && lenient) diagnostics.push(...entryBypassWarnings(ir.trigger, codeFiles))
 
@@ -851,7 +858,7 @@ export async function prepareWorkflow(
         message:
           escape.specifier === TOO_COMPLEX
             ? TOO_COMPLEX
-            : `${escapeMessage(escape, 'the project')} — imports must stay inside it`,
+            : `${escapeMessage(escape, 'the project')}: imports must stay inside it`,
         path: escape.path,
       })
     }
@@ -866,7 +873,7 @@ export async function prepareWorkflow(
     )) {
       diagnostics.push({
         source: 'import',
-        message: `Cannot resolve "${unresolved.specifier}" — no project file matches it`,
+        message: `Can’t resolve "${unresolved.specifier}": no project file matches it`,
         path: unresolved.path,
       })
     }

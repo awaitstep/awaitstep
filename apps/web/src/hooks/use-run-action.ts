@@ -136,7 +136,7 @@ export function useRunAction({
   function explainBusy() {
     const messages: Record<string, string> = {
       'Stopping…': 'The test session is stopping.',
-      'Running…': 'The last trigger is still running.',
+      'Running…': 'The last run hasn’t answered yet.',
     }
     actionToast.info(
       messages[intent.label] ?? 'The test session is still starting. Run it again when it’s ready.',
@@ -245,8 +245,8 @@ export function useRunAction({
           stale.version,
           unsaved,
         ),
-        confirmLabel: unsaved > 0 ? 'Save, restart and trigger' : 'Restart and trigger',
-        secondaryLabel: 'Trigger anyway',
+        confirmLabel: unsaved > 0 ? 'Save, restart and run' : 'Restart and run',
+        secondaryLabel: 'Run anyway',
       }
     }
     const running = question.kind === 'trigger'
