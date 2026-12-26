@@ -1660,6 +1660,11 @@ bundle to read a verdict is the wrong trade.
 
 **Permission:** `workflows:read`
 
+The findings can name the Library items the workflow uses, project items included, with their
+versions, imports, packages and bindings. They also say whether a module that a candidate file
+imports exists. A key needs no `library:read` for this. The answer doesn't include an item's files,
+but a finding can quote text from its code that reads like an import.
+
 | Param        | In    | Required | Description                                       |
 | ------------ | ----- | -------- | ------------------------------------------------- |
 | `workflowId` | path  | yes      | Workflow ID                                       |
