@@ -1,4 +1,15 @@
 import type {
+  AlertKind,
+  AlertRule,
+  AlertRuleOptions,
+  ChannelDetails,
+  ChannelFields,
+  ChannelKind,
+  ChannelMessageRow,
+  ChannelRemoval,
+  ChannelRow,
+} from '@awaitstep/ir'
+import type {
   Allowed,
   OrgCapability,
   OrgRole,
@@ -786,6 +797,109 @@ export const dashboardApi = {
 
   cancelInvite(org: string, id: string): Promise<{ ok: true }> {
     return request(apiPath`/invitations/${id}` + query({ org }), { method: 'DELETE' })
+  },
+
+  // ── Notification channels: an organization's owners and admins ──────────
+
+  listNotificationChannels(org: string): Promise<{ data: ChannelRow[] }> {
+    return request('/org-page/notification-channels' + query({ org }))
+  },
+
+  /** The kinds of channel that can be added on this server. */
+  getChannelOptions(org: string): Promise<{ kinds: ChannelKind[] }> {
+    return request('/org-page/notification-channels/options' + query({ org }))
+  },
+
+  getNotificationChannel(org: string, id: string): Promise<ChannelDetails> {
+    return request(apiPath`/org-page/notification-channels/${id}` + query({ org }))
+  },
+
+  listChannelMessages(org: string, id: string): Promise<{ data: ChannelMessageRow[] }> {
+    return request(apiPath`/org-page/notification-channels/${id}/messages` + query({ org }))
+  },
+
+  getChannelRemoval(org: string, id: string): Promise<ChannelRemoval> {
+    return request(apiPath`/org-page/notification-channels/${id}/removal` + query({ org }))
+  },
+
+  /** A webhook's signing secret comes back once. */
+  createNotificationChannel(
+    org: string,
+    data: { kind: ChannelKind; name: string; fields: ChannelFields; failures: boolean },
+  ): Promise<{ id: string; signingSecret?: string }> {
+    return request('/notification-channels' + query({ org }), {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /**
+   * `revision` is the channel's when it was opened, with a new name or fields. Comes back with a signing
+   * secret when the saved details could not be read, and the old one was lost with them.
+   */
+  updateNotificationChannel(
+    org: string,
+    id: string,
+    data: { name?: string; enabled?: boolean; fields?: ChannelFields; revision?: number },
+  ): Promise<{ signingSecret: string } | undefined> {
+    return request(apiPath`/notification-channels/${id}` + query({ org }), {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  deleteNotificationChannel(org: string, id: string): Promise<void> {
+    return request(apiPath`/notification-channels/${id}` + query({ org }), { method: 'DELETE' })
+  },
+
+  /** Sends one message through what is typed; `error` says why it did not arrive. */
+  testNewChannel(
+    org: string,
+    data: { kind: ChannelKind; fields: ChannelFields },
+  ): Promise<{ error: string | null }> {
+    return request('/notification-channels/test' + query({ org }), {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /** The same through a saved channel, with `fields` typed over it when given. */
+  testChannel(
+    org: string,
+    id: string,
+    data: { fields?: ChannelFields },
+  ): Promise<{ error: string | null }> {
+    return request(apiPath`/notification-channels/${id}/test` + query({ org }), {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /** A new signing secret, shown once; the old one stops at once. */
+  newChannelSecret(org: string, id: string): Promise<{ signingSecret: string }> {
+    return request(apiPath`/notification-channels/${id}/secret` + query({ org }), {
+      method: 'POST',
+    })
+  },
+
+  listAlertRules(org: string): Promise<{ data: AlertRule[] }> {
+    return request('/org-page/notification-rules' + query({ org }))
+  },
+
+  getAlertRule(org: string, kind: AlertKind): Promise<AlertRuleOptions> {
+    return request(apiPath`/org-page/notification-rules/${kind}` + query({ org }))
+  },
+
+  /** Channel ids per step; none stops the alert. `version` is the alert's when it was opened. */
+  saveAlertRule(
+    org: string,
+    kind: AlertKind,
+    rule: { version: string | null; steps: string[][] },
+  ): Promise<void> {
+    return request(apiPath`/notification-rules/${kind}` + query({ org }), {
+      method: 'PUT',
+      body: JSON.stringify(rule),
+    })
   },
 
   listOrgKeys(org: string, cursor?: string): Promise<KeyTablePage> {

@@ -40,6 +40,7 @@ import {
   type OwnDeliveryTaken,
   type OwnRunDelivery,
 } from '../lib/run-reports.js'
+import type { FailureAlerting } from '../lib/run-failure.js'
 import {
   settleRuns,
   tellFunctionsFailed,
@@ -55,6 +56,7 @@ import {
 } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { nodeLimitFromEnv } from '../lib/node-limit.js'
+import { createAlerts, createChannelSenders, type Alerts } from '../lib/alerts/index.js'
 import { reapTestSessions } from '../lib/test-sessions.js'
 import {
   containerInactivityMs,
@@ -448,6 +450,23 @@ function backgroundEmails(env: Env) {
   return origin ? workerEmails(env, origin, createLogger('cron')).emails : undefined
 }
 
+/** Alerts for that work: an entry with its own passes them in place of these. */
+function backgroundAlerts(env: Env): Alerts {
+  return createAlerts({
+    senders: createChannelSenders({ emails: backgroundEmails(env) }),
+    webUrl: cronWebOrigin(env),
+  })
+}
+
+/** How that work tells of a failure: the first try goes on after it, where the runtime allows. */
+async function backgroundAlerting(alerts: Alerts): Promise<FailureAlerting> {
+  const runInBackground = await workerWaitUntil()
+  return {
+    links: alerts.links,
+    raise: (db, alert) => alerts.raise(db, alert, runInBackground),
+  }
+}
+
 /**
  * Tells the watchers of recorded function calls that failed, outside a request, for an entry that hears
  * of them itself. A workflow's run is left as its tracker delivered it. Answers each run's status in
@@ -456,11 +475,15 @@ function backgroundEmails(env: Env) {
 export async function settleRecordedRuns(
   env: Env,
   runs: readonly RecordedRun[],
+  alerts = backgroundAlerts(env),
 ): Promise<Array<string | null>> {
   const database = await backgroundDatabase(env)
   const emails = backgroundEmails(env)
+  const alerting = await backgroundAlerting(alerts)
   // A read that fails answers null for every run: each is worth handing over again.
-  return database.run(() => settleRuns(database.db, runs, emails).catch(() => runs.map(() => null)))
+  return database.run(() =>
+    settleRuns(database.db, runs, emails, alerting).catch(() => runs.map(() => null)),
+  )
 }
 
 /**
@@ -472,11 +495,13 @@ export async function settleRecordedRuns(
 export async function takeRunDeliveries(
   env: Env,
   deliveries: readonly OwnRunDelivery[],
+  alerts = backgroundAlerts(env),
 ): Promise<Array<OwnDeliveryTaken | null>> {
   if (deliveries.length === 0) return []
   const database = await backgroundDatabase(env)
   const emails = backgroundEmails(env)
-  return database.run(() => takeOwnDeliveries({ db: database.db, emails }, deliveries))
+  const alerting = await backgroundAlerting(alerts)
+  return database.run(() => takeOwnDeliveries({ db: database.db, emails, alerting }, deliveries))
 }
 
 export type { OwnDeliveryTaken, OwnRunDelivery }
@@ -486,12 +511,17 @@ export type { OwnDeliveryTaken, OwnRunDelivery }
  * counts calls instead of recording them (no run to settle). Never throws:
  * a notice not sent costs the caller nothing.
  */
-export async function tellCallsFailed(env: Env, calls: readonly FailedCall[]): Promise<void> {
+export async function tellCallsFailed(
+  env: Env,
+  calls: readonly FailedCall[],
+  alerts?: Alerts,
+): Promise<void> {
   if (calls.length === 0) return
   try {
     const database = await backgroundDatabase(env)
     const emails = backgroundEmails(env)
-    await database.run(() => tellFunctionsFailed(database.db, calls, emails))
+    const alerting = await backgroundAlerting(alerts ?? backgroundAlerts(env))
+    await database.run(() => tellFunctionsFailed(database.db, calls, emails, alerting))
   } catch (error) {
     // The calls are counted; their notice is the only thing lost.
     createLogger('queue').error('Failed calls could not be told', { error: String(error) })
@@ -555,7 +585,11 @@ export function publicRunUrlFrom(env: Pick<Env, 'PUBLIC_RUN_URL'>): { publicRunU
  */
 export function createWorker(
   options: WorkerOptions = {},
-  more: { withDatabase?: DatabaseExtensions } = {},
+  more: {
+    withDatabase?: DatabaseExtensions
+    /** How alerts reach channels, in requests and on the schedule, in place of the default. */
+    alerts?: (env: Env) => Alerts
+  } = {},
 ) {
   const { extensions, ...appOptions } = workerAppOptions(options)
   let cached: {
@@ -576,7 +610,12 @@ export function createWorker(
         cached = {
           env,
           baseURL,
-          app: createApp({ ...deps, ...appOptions, ...publicRunUrlFrom(env) }),
+          app: createApp({
+            ...deps,
+            ...appOptions,
+            ...publicRunUrlFrom(env),
+            ...(more.alerts && { alerts: more.alerts(env) }),
+          }),
           database,
         }
       }
@@ -596,6 +635,7 @@ export function createWorker(
       // Nothing in a Worker survives between requests, so the cron is where
       // expired sessions get stopped.
       const limits = resolveTestSessionLimits(testSessionLimitsOf(env))
+      const alerts = more.alerts?.(env) ?? backgroundAlerts(env)
       // allSettled, not all: one task rejecting would otherwise end the others'
       // waitUntil partway through, leaving sessions unreaped.
       ctx.waitUntil(
@@ -603,13 +643,15 @@ export function createWorker(
           Promise.allSettled([
             // The cron runs every minute; the purges and the expiry check need an hour.
             isTopOfHour(controller.scheduledTime)
-              ? runMaintenance(
-                  db,
-                  new Date(),
-                  workerImageStore(env, db),
-                  maintenanceOptionsFromEnv(env as unknown as Record<string, string | undefined>),
-                )
+              ? runMaintenance(db, new Date(), workerImageStore(env, db), {
+                  ...maintenanceOptionsFromEnv(
+                    env as unknown as Record<string, string | undefined>,
+                  ),
+                  alerts,
+                })
               : Promise.resolve(),
+            // Second tries, and what a request that was cut off had left.
+            alerts.sendDue(db),
             reapTestSessions({
               db,
               // The entry's own runner when it brings one: it is what started them.

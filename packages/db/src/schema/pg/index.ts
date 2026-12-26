@@ -43,6 +43,13 @@ export { installedNodes } from './installed-nodes.js'
 export { deploymentConfigs } from './deployment-configs.js'
 export { auditEvents } from './audit.js'
 export { notifications, releaseVisits } from './notifications.js'
+export {
+  notificationChannels,
+  notificationRules,
+  notificationRuleVersions,
+  notificationMessages,
+  notificationDeliveries,
+} from './notification-channels.js'
 export { images } from './images.js'
 export {
   libraryItems,

@@ -1322,6 +1322,9 @@ describe.each([
       const check = { status: 'invalid' as const, expiresAt: null, checkedAt: NOW }
       expect(await h.adapter.recordConnectionTokenCheck('c-1', null, check)).toEqual({
         organizationId: 'org-acme',
+        organizationSlug: 'acme',
+        projectSlug: null,
+        projectName: null,
       })
       // Read before that write: stale, so it is skipped.
       expect(

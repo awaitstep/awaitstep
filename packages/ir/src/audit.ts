@@ -284,6 +284,31 @@ export const AUDIT_EVENTS = {
     action: fixed('changed where deploys go for'),
     detail: (f) => f.change,
   },
+  'channel.create': {
+    kind: 'key',
+    action: fixed('added the notification channel'),
+    detail: (f) => f.provider,
+  },
+  'channel.update': {
+    kind: 'key',
+    action: fixed('changed the notification channel'),
+    detail: (f) => f.provider,
+  },
+  'channel.new_secret': {
+    kind: 'key',
+    action: fixed('made a new signing secret for'),
+    detail: (f) => f.provider,
+  },
+  'channel.delete': {
+    kind: 'key',
+    action: fixed('deleted the notification channel'),
+    detail: (f) => f.provider,
+  },
+  'alert.update': {
+    kind: 'key',
+    action: fixed('changed the alert'),
+    detail: (f) => f.change,
+  },
   'variable.create': {
     kind: 'key',
     action: fixed('added the variable'),

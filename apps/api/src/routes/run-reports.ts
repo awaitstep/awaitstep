@@ -7,6 +7,7 @@ import {
   REPORT_KIND_HEADER,
   verifiedKey,
 } from '@awaitstep/sdk'
+import { failureAlerting } from '../lib/run-record.js'
 import type { AppEnv } from '../types.js'
 import { createBudget, tooManyRequests } from '../middleware/rate-limit.js'
 import {
@@ -79,6 +80,7 @@ export function runReportRoutes(reports: RunReports, shared?: SharedLimit) {
           emails: c.get('emails'),
           runInBackground: c.get('runInBackground'),
           secret: reports.secret,
+          alerting: failureAlerting(c),
         },
         claims,
         report,
@@ -94,7 +96,12 @@ export function runReportRoutes(reports: RunReports, shared?: SharedLimit) {
       return c.json({ error: 'The delivery is not one a run tracker sends.' }, 400)
     }
     const taken = await takeDelivery(
-      { db: c.get('db'), emails: c.get('emails'), runInBackground: c.get('runInBackground') },
+      {
+        db: c.get('db'),
+        emails: c.get('emails'),
+        runInBackground: c.get('runInBackground'),
+        alerting: failureAlerting(c),
+      },
       claims,
       delivery,
       now,

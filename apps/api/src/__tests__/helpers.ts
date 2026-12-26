@@ -746,6 +746,29 @@ export function recordedRuns(workflowId: string): WorkflowRun[] {
 }
 
 const mockDb: DatabaseAdapter = {
+  // Alerts: nobody has a channel (alerts.test.ts sends for real).
+  notificationChannels: {
+    list: async () => [],
+    details: async () => null,
+    forWriting: async () => null,
+    create: async () => true,
+    update: async () => true,
+    recordTest: async () => {},
+    delete: async () => null,
+    rules: async () => [],
+    ruleOptions: async () => [],
+    uses: async () => [],
+    saveRule: async () => true,
+  },
+  alerts: {
+    store: async () => false,
+    claim: async () => [],
+    finish: async () => {},
+    messages: async () => [],
+    expiringKeys: async () => [],
+    expiringConnections: async () => [],
+    purge: async () => 0,
+  },
   // Membership
   async getOrganizationIfMember(userId, ref) {
     if (!memberOfTestOrg(userId) || !isTestOrg(ref)) return null

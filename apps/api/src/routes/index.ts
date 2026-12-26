@@ -74,6 +74,11 @@ import { orgKeyPages, projectKeyPages, workspaceKeyPages } from './key-pages.js'
 import { orgAccountPages, projectAccountPages, workspaceAccountPages } from './account-pages.js'
 import { orgMemberPages, projectMemberPages, workspaceMemberPages } from './member-pages.js'
 import { orgPages } from './org-pages.js'
+import {
+  createNotificationChannelRoutes,
+  notificationPages,
+  notificationRules,
+} from './notification-channels.js'
 import { orgMarketplacePages } from './marketplace-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
@@ -223,6 +228,11 @@ export function createRouter(
   // The Inbox and What's new are a person's (B8): no key reads or marks them.
   router.use('/notifications/*', requireSessionAuth)
   router.use('/notifications/*', requireOrganization)
+  // Where an organization's alerts go: credentials that no key reads or changes.
+  router.use('/notification-channels/*', requireSessionAuth)
+  router.use('/notification-channels/*', requireOrganization)
+  router.use('/notification-rules/*', requireSessionAuth)
+  router.use('/notification-rules/*', requireOrganization)
   router.use('/releases/*', requireSessionAuth)
   router.use('/rail', requireSessionAuth)
   router.use('/access-requests/*', requireSessionAuth)
@@ -334,6 +344,11 @@ export function createRouter(
   router.get('/org-page/people-options', requireOrgCan('manageSettings'))
   router.get('/org-page/invite-places', requireOrgCan('manageSettings'))
   router.get('/org-page/keys', requireOrgCan('manageSettings'))
+  // Notification channels are set up, tested and read by owners and admins.
+  router.get('/org-page/notification-channels/*', requireOrgCan('manageSettings'))
+  router.get('/org-page/notification-rules/*', requireOrgCan('manageSettings'))
+  router.use('/notification-channels/*', requireOrgCan('manageSettings'))
+  router.use('/notification-rules/*', requireOrgCan('manageSettings'))
   // An invitation's id is its link: listed to those who may act on it.
   router.get('/org-page/invitations', requireOrgCan('manageSettings'))
   router.get('/org-page/project-slug', requireOrgCan('createProject'))
@@ -665,6 +680,16 @@ export function createRouter(
   router.post('/projects/:id/connections/new', requireConfirmed)
   router.patch('/projects/:id/connections/:connectionId', requireConfirmed)
   router.delete('/projects/:id/connections/:connectionId', requireConfirmed)
+  router.post('/notification-channels', requireConfirmed)
+  router.patch('/notification-channels/:id', requireConfirmed)
+  router.delete('/notification-channels/:id', requireConfirmed)
+  router.post('/notification-channels/:id/secret', requireConfirmed)
+  router.put('/notification-rules/:kind', requireConfirmed)
+  // What is saved, sent with something typed: as a change is, though nothing is kept.
+  router.post('/notification-channels/:id/test', async (c, next) => {
+    const body = (await c.req.json().catch(() => null)) as { fields?: unknown } | null
+    return body?.fields ? requireConfirmed(c, next) : next()
+  })
   router.post('/env-vars', requireConfirmed)
   router.patch('/env-vars/:id', requireConfirmed)
   router.delete('/env-vars/:id', requireConfirmed)
@@ -765,6 +790,19 @@ export function createRouter(
   router.patch('/env-vars/:id', writeLimit)
   router.delete('/env-vars/:id', writeLimit)
   router.use('/workflows/:workflowId/test-databases/:binding', writeLimit)
+  router.use('/notification-channels/*', writeLimit)
+  router.use('/notification-rules/*', writeLimit)
+  // Each test calls an address someone typed: counted for the whole organization.
+  const channelTestLimit = createRateLimiter({
+    windowMs: 60_000,
+    max: 10,
+    keyGenerator: (c) => c.get('organizationId'),
+  })
+  router.on(
+    'POST',
+    ['/notification-channels/test', '/notification-channels/:id/test'],
+    channelTestLimit,
+  )
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
   router.post('/connections', verifyLimit)
@@ -903,6 +941,9 @@ export function createRouter(
   router.route('/org-page', orgMemberPages)
   router.route('/org-page', orgAccountPages)
   router.route('/org-page', orgMarketplacePages)
+  router.route('/org-page', notificationPages)
+  router.route('/notification-channels', createNotificationChannelRoutes())
+  router.route('/notification-rules', notificationRules)
   router.route('/projects', projectAccountPages)
   router.route('/workspaces', workspaceAccountPages)
   router.route('/projects', projectMemberPages)

@@ -1,6 +1,6 @@
 import { lookup, type LookupAddress } from 'node:dns'
 import { BlockList, isIP } from 'node:net'
-import { Agent, fetch as undiciFetch } from 'undici'
+import { Agent, buildConnector, fetch as undiciFetch } from 'undici'
 
 /** Addresses a self-hosted server must not be pointed at by a host a user named. */
 const PRIVATE = new BlockList()
@@ -84,16 +84,43 @@ function publicLookup(
   })
 }
 
-const agent = new Agent({ connect: { lookup: publicLookup } })
+const connectPublic = buildConnector({ lookup: publicLookup })
+
+const agent = new Agent({
+  connect(options, callback) {
+    // An address written out is connected to without a lookup.
+    const host = options.hostname.replace(/^\[|\]$/g, '')
+    if (isIP(host) && isPrivateAddress(host)) {
+      return callback(new PrivateAddressError(host), null)
+    }
+    connectPublic(options, callback)
+  },
+})
+
+const anyAgent = new Agent()
+
+export interface PublicFetchOptions {
+  /** Hosts whose private address may be reached: the install's own list (`privateHostsFromEnv`). */
+  allows?: (url: URL) => boolean
+}
 
 /**
  * The fetch the self-hosted server calls hosts a user named with (a
- * deployment's route or custom domain): it refuses any that resolve to a
- * private address. A Worker has no such network to reach, so its entry
- * leaves this out.
+ * deployment's route or custom domain, a webhook): it refuses any at a
+ * private address, except those the install allows. A Worker has no such
+ * network to reach, so its entry leaves this out.
  */
-export const publicFetch: typeof fetch = (input, init) =>
-  undiciFetch(input as Parameters<typeof undiciFetch>[0], {
-    ...(init as Parameters<typeof undiciFetch>[1]),
-    dispatcher: agent,
-  }) as unknown as Promise<Response>
+export function createPublicFetch({ allows }: PublicFetchOptions = {}): typeof fetch {
+  return (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    const allowed = allows?.(url) ?? false
+    return undiciFetch(input as Parameters<typeof undiciFetch>[0], {
+      ...(init as Parameters<typeof undiciFetch>[1]),
+      dispatcher: allowed ? anyAgent : agent,
+      // An allowed host must not send the request on to one that isn't.
+      ...(allowed && { redirect: 'manual' as const }),
+    }) as unknown as Promise<Response>
+  }
+}
+
+export const publicFetch: typeof fetch = createPublicFetch()

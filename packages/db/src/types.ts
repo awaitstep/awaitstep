@@ -2323,6 +2323,15 @@ export interface NotificationInsert {
   now: string
 }
 
+/** Whose connection a token check was stored on (`recordConnectionTokenCheck`). */
+export interface CheckedConnectionPlace {
+  organizationId: string
+  organizationSlug: string
+  /** Null for the organization's own account. */
+  projectSlug: string | null
+  projectName: string | null
+}
+
 /** A person a write reached; `count` 1 means the row is new in its group. */
 export interface NotifiedRecipient {
   userId: string

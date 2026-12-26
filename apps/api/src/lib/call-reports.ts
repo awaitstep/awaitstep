@@ -6,7 +6,7 @@ import { isOwnCall } from './call-ticket.js'
 import { errorForLog } from './log-error.js'
 import { createLogger } from './logger.js'
 import { asParams, failureMessage } from './run-record.js'
-import { tellRunFailed } from './run-failure.js'
+import { tellRunFailed, type FailureAlerting } from './run-failure.js'
 import type { ReportClaims } from './run-report-token.js'
 
 const log = createLogger('call-reports')
@@ -21,6 +21,8 @@ export interface TakeCallReportDeps {
   db: DatabaseAdapter
   emails: AppEmails | undefined
   runInBackground: RunInBackground
+  /** The organization's channels; absent, only the Inbox and email tell of a failure. */
+  alerting?: FailureAlerting
   /** What the app signs its tickets with. */
   secret: string
 }
@@ -73,7 +75,7 @@ function tellsWatchers(report: CallReport): boolean {
  * is kept no second time; a ticket that is not this app's, or not this function's, counts for nothing.
  */
 export async function takeCallReport(
-  { db, emails, runInBackground, secret }: TakeCallReportDeps,
+  { db, emails, runInBackground, secret, alerting }: TakeCallReportDeps,
   claims: ReportClaims,
   report: CallReport,
   now = Date.now(),
@@ -108,7 +110,7 @@ export async function takeCallReport(
   })
   if (outcome.taken && outcome.added && status === 'errored' && tellsWatchers(report)) {
     runInBackground(
-      tellFailed(db, claims, error, emails).catch((err) =>
+      tellFailed(db, claims, outcome.runId, error, emails, alerting).catch((err) =>
         log.warn('A failed call was not told', { runId: outcome.runId, ...errorForLog(err) }),
       ),
     )
@@ -119,8 +121,10 @@ export async function takeCallReport(
 async function tellFailed(
   db: DatabaseAdapter,
   claims: ReportClaims,
+  runId: string,
   error: string | null,
   emails: AppEmails | undefined,
+  alerting: FailureAlerting | undefined,
 ): Promise<void> {
   const target = await db.getWorkflowFailurePlace(claims.workflowId, claims.organizationId)
   if (!target) return
@@ -130,9 +134,11 @@ async function tellFailed(
       place: target.place,
       workflowId: claims.workflowId,
       workflowName: target.workflowName,
+      runId,
       call: { errorMessage: failureMessage(error) },
     },
     null,
     emails,
+    alerting,
   )
 }

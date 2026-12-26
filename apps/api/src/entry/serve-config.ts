@@ -88,3 +88,39 @@ export const SHARED_LIMITS: SharedLimitNumbers = {
   inviteEmails: { windowMs: 60 * 60_000, max: INVITE_EMAILS_PER_HOUR },
   runReports: { windowMs: 60_000, max: REPORTS_PER_MINUTE },
 }
+
+/**
+ * `NOTIFICATION_PRIVATE_HOSTS`: hosts on this server's own network that a
+ * notification channel's webhook may use, separated by commas. `ntfy.lan` is
+ * that host on any port, `ntfy.lan:8080` only on that one. Without the
+ * setting every private address is refused.
+ */
+export function privateHostsFromEnv(
+  env: Record<string, string | undefined>,
+): (url: URL) => boolean {
+  const entries = (env['NOTIFICATION_PRIVATE_HOSTS'] ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map(privateHost)
+  return (url) =>
+    entries.some(
+      (entry) =>
+        entry.hostname === url.hostname && (entry.port === null || entry.port === portOf(url)),
+    )
+}
+
+function privateHost(entry: string): { hostname: string; port: string | null } {
+  const url = URL.canParse(`http://${entry}`) ? new URL(`http://${entry}`) : null
+  // Anything but a host and a port would be dropped by the URL without a word.
+  if (!url || !/^(\[[^\]]+\]|[^:/?#@\s]+)(:\d+)?$/.test(entry)) {
+    throw new Error(
+      `NOTIFICATION_PRIVATE_HOSTS must list hosts like ntfy.lan or ntfy.lan:8080, separated by commas (got "${entry}")`,
+    )
+  }
+  return { hostname: url.hostname, port: /:\d+$/.test(entry) ? portOf(url) : null }
+}
+
+function portOf(url: URL): string {
+  return url.port || (url.protocol === 'https:' ? '443' : '80')
+}

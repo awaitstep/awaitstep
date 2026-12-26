@@ -56,6 +56,7 @@ function organizationContext(options: { optional: boolean }) {
     }
 
     c.set('organizationId', org.id)
+    c.set('organization', { name: org.name, slug: org.slug })
     c.set('orgRole', parseOrgRole(org.role))
     await next()
   })

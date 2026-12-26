@@ -4,7 +4,7 @@ title: Alerts
 
 # Alerts
 
-AwaitStep tells people when a run fails, and when a key or a Cloudflare token is about to stop working. Notices go to the Inbox. Failed runs are also emailed. This page covers who gets which notice and how repeats are folded.
+AwaitStep tells people when a run fails, and when a key or a Cloudflare token is about to stop working. Notices go to the Inbox. Failed runs are also emailed. This page covers who gets which notice and how repeats are folded. To send alerts to Slack, Discord, Telegram, a webhook or a shared mailbox, see [Notification channels](./notification-channels.md).
 
 ## Failed runs
 

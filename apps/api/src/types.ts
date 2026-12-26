@@ -1,3 +1,4 @@
+import type { Alerts, RaiseAlert } from './lib/alerts/index.js'
 import type { RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
 import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
@@ -147,6 +148,16 @@ export interface AppEmails {
     to: string,
     render: (brand: { appName?: string; appUrl?: string }) => Promise<RenderedEmail>,
   ): Promise<boolean>
+  /**
+   * The same email to each address on its own, as one request: all are taken
+   * or none is. `refused` when trying again can't help. Absent where there is
+   * no mail service.
+   */
+  sendRenderedEach?(
+    to: readonly string[],
+    render: (brand: { appName?: string; appUrl?: string }) => Promise<RenderedEmail>,
+    options: { idempotencyKey: string },
+  ): Promise<'sent' | 'refused' | 'unavailable'>
 }
 
 /** A rendered email: what `@awaitstep/email`'s renderers return. */
@@ -161,6 +172,8 @@ export interface AppEnv {
     db: DatabaseAdapter
     userId: string
     organizationId: string
+    /** Set by requireOrganization, for a session. */
+    organization: { name: string; slug: string } | undefined
     projectId: string
     /** Set by requireProject when the request names a workspace, and by requireWorkspace. */
     workspaceId: string | undefined
@@ -235,6 +248,10 @@ export interface AppEnv {
     emails: AppEmails | undefined
     /** The fetch for a deployment's own URL (the entry's; it refuses private addresses). */
     publicFetch: typeof fetch | undefined
+    /** The organization's alerts: its channels, and how they are sent to. */
+    alerts: Alerts
+    /** Tells an organization's channels of something, its first try after the response. */
+    raiseAlert: RaiseAlert
     /** Where a deploy reports its runs; undefined when deploys of this install report nothing. */
     runReports: RunReports | undefined
     runInBackground: RunInBackground

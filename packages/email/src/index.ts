@@ -5,6 +5,7 @@ import { ACCESS_REQUEST_HTML } from './templates/__generated__/access-request.js
 import { RUN_FAILED_HTML } from './templates/__generated__/run-failed.js'
 import { KEY_EXPIRING_HTML } from './templates/__generated__/key-expiring.js'
 import { NEW_SIGN_IN_HTML } from './templates/__generated__/new-sign-in.js'
+import { ALERT_HTML } from './templates/__generated__/alert.js'
 import { WELCOME_HTML } from './templates/__generated__/welcome.js'
 import {
   errorText,
@@ -439,4 +440,36 @@ export async function renderWelcomeEmail(props: {
     __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, name ? `Welcome to ${appName}, ${name}` : `Welcome to ${appName}`)
+}
+
+/** To an organization's email channel: an alert in the words every channel gets. */
+export async function renderAlertEmail(props: {
+  title: string
+  leadLine: string
+  rows: { label: string; value: string }[]
+  /** The button; without one it opens the app. */
+  link?: { label: string; url: string }
+  /** Whose channel sent it. */
+  organization: string
+  appName?: string
+  appUrl?: string
+}): Promise<RenderedEmail> {
+  const appName = props.appName ?? 'AwaitStep'
+  const html = fill(ALERT_HTML, {
+    __ALERT_URL__: props.link?.url ?? props.appUrl ?? '',
+    __HEADLINE__: props.title,
+    __LEAD_LINE__: props.leadLine,
+    __ROWS_HTML__: detailRows(
+      props.rows.map((row) =>
+        row.label === 'Error' ? { ...row, value: errorText(row.value), mono: true } : row,
+      ),
+      'above',
+    ),
+    __BUTTON_LABEL__: props.link?.label ?? `Open ${appName}`,
+    __PREVIEW_LINE__: props.rows.map((row) => row.value).join(' · ') || props.leadLine,
+    __FOOTER_NOTE__: `Sent because ${short(props.organization, FOOTER_NAME)} sends alerts to this address. An owner or admin can change this under Notifications.`,
+    __APP_NAME__: appName,
+    __APP_URL__: props.appUrl ?? '',
+  })
+  return rendered(html, props.title)
 }
