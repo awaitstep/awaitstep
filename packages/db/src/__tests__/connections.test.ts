@@ -420,7 +420,9 @@ describe.each([
 
     it('names the version and the name of the newest successful deploy on that account', async () => {
       await h.adapter.createConnection(write())
-      await h.adapter.createConnection(write({ id: 'c-2' }))
+      await h.adapter.createConnection(
+        write({ id: 'c-2', facts: { ...FACTS, accountId: 'another-account' } }),
+      )
       // d-1 (v1) and d-2 (v2) on c-1; then v1 again on c-2, and a newer failed v1 on c-1.
       await h.db
         .update(h.schema.deployments)

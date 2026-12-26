@@ -236,7 +236,8 @@ export interface ItemPageReads {
   getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null>
   /**
    * Where the item is live on its project's accounts, newest deploy first: what a run or a call may
-   * name. `dropped`: those on accounts the project no longer uses too.
+   * name, once an account however many connections reach it. `dropped`: every connection it is live on
+   * instead, those the project no longer uses too.
    */
   listItemRunTargets(
     workflowId: string,

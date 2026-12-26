@@ -2536,8 +2536,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     connectionId: string,
     before: string,
     takenDownBy: string | null,
+    options?: { left?: boolean },
   ): Promise<boolean> {
-    return this._deployments.takeDownOnConnection(workflowId, connectionId, before, takenDownBy)
+    return this._deployments.takeDownOnConnection(
+      workflowId,
+      connectionId,
+      before,
+      takenDownBy,
+      options,
+    )
   }
 
   // Deployment Configs

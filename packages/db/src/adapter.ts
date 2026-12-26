@@ -1528,18 +1528,21 @@ export interface DatabaseAdapter
     workspaceId?: string,
   ): Promise<PaginatedResult<DeploymentListItem>>
   /**
-   * A takedown on one account: that account's successful rows made up to `before`
-   * read `taken_down` (a deploy finishing during the takedown stays live); the rows
+   * A takedown on one account: its successful rows made up to `before`, through any
+   * connection to it, read `taken_down` (a deploy finishing during the takedown stays live); the rows
    * stay as history, and the other accounts' are untouched. With no deploy left there, its
    * report key goes too; its active runs there become due. It records a worker already
    * destroyed, so it never refuses: the lock is checked before the destroy
-   * (`getTakedownTarget`). Answers whether anything was taken down.
+   * (`getTakedownTarget`). `left`: the worker was left running, so only the deploys through this
+   * connection are recorded: another one to the account may still take it down. Answers whether
+   * anything was taken down.
    */
   takeDownDeploymentsOnConnection(
     workflowId: string,
     connectionId: string,
     before: string,
     takenDownBy: string | null,
+    options?: { left?: boolean },
   ): Promise<boolean>
 
   // Deployment Configs

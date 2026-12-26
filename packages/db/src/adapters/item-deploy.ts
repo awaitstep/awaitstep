@@ -5,6 +5,7 @@ import type {
   ItemEnvVarsRow,
   ItemRunTargetRow,
 } from '../item-page-types.js'
+import { deployedToAccountOf } from './live-lock.js'
 import { FROM_LIVE, ItemReads, LIVE, NEWEST_LIVE, type ItemPageTables } from './item-reads.js'
 import {
   aliasedFrom,
@@ -19,6 +20,12 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
+
+/**
+ * One of the connections to an account: the one its live deploy went out through, whose Worker reports the
+ * runs started there, or while the project can't use that one any of the others.
+ */
+const ONCE_AN_ACCOUNT = sql`(${LIVE.own} = 1 or not exists (select 1 from item_live went where went.id = ${LIVE.id} and went.own = 1 and went.offered = 1))`
 
 export interface ItemDeployTables extends ItemPageTables {
   workspaceConnections: AnyTable
@@ -105,7 +112,7 @@ export class ItemDeployAdapter extends ItemReads {
     const rows = await this.db
       .with(this.live(workflowId))
       .select({
-        targets: sql`(select ${list} ${FROM_LIVE}${dropped ? sql`` : sql` where ${LIVE.offered} = 1`})`,
+        targets: sql`(select ${list} ${FROM_LIVE}${dropped ? sql`` : sql` where ${LIVE.offered} = 1 and ${ONCE_AN_ACCOUNT}`})`,
       })
       .from(wf)
       .where(eq(wf.id, workflowId))
@@ -130,7 +137,7 @@ export class ItemDeployAdapter extends ItemReads {
     // What the deploy live there went out with: the account's newest successful deploy.
     const liveConfig = sql<
       string | null
-    >`(select ${ld.configSnapshot} from ${aliasedFrom(ld)} where ${ld.workflowId} = ${workflowId} and ${ld.connectionId} = ${account} and ${ld.status} = 'success' order by ${ld.createdAt} desc, ${ld.id} desc limit 1)`
+    >`(select ${ld.configSnapshot} from ${aliasedFrom(ld)} where ${ld.workflowId} = ${workflowId} and ${deployedToAccountOf(this.t.connections, ld.connectionId, account)} and ${ld.status} = 'success' order by ${ld.createdAt} desc, ${ld.id} desc limit 1)`
     const anyAccount = 'any' in pick
     const asked = anyAccount ? null : pick.asked
     const isAsked = asked === null ? sql`1 = 0` : sql`${c.id} = ${asked}`

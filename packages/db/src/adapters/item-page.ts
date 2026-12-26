@@ -460,8 +460,9 @@ export class ItemPageAdapter extends ItemReads {
       .select({
         versions: this.countOf(this.t.workflowVersions, wf),
         runs: this.countOf(this.t.workflowRuns, wf),
-        // The rows whose own version is the locked one holding the account: the versions to unlock.
-        lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED} and ${LIVE_HELD})`,
+        // The rows whose own version is the locked one holding the account: the versions to unlock,
+        // each once, on the connection it went out through.
+        lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED} and ${LIVE_HELD} and ${LIVE.own} = 1)`,
         deployed: stillDeployed(this.t, { workflowId }),
         calledByCount: fieldOf(calledBy.count),
         calledByFirst: fieldOf(calledBy.first),

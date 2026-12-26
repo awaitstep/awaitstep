@@ -58,7 +58,12 @@ import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
 import { factColumns, factFields, factsMissing } from './connection-facts.js'
 import { liveOnItsAccount, triggerHttpOff } from './live-deployment.js'
-import { lockedLiveIn, lockedLiveVersion, lockedLiveVersionNumber } from './live-lock.js'
+import {
+  deployedToAccountOf,
+  lockedLiveIn,
+  lockedLiveVersion,
+  lockedLiveVersionNumber,
+} from './live-lock.js'
 import {
   mayBeRunning,
   stillDeployed,
@@ -506,8 +511,10 @@ export class ConnectionsAdapter {
   ): Promise<DeployedConnection | null> {
     const live = aliasedTable(this.t.deployments, 'cdv')
     const account = this.pickedAccount(id)
+    // Through this connection or another to the same account: they all deploy to the one Worker there.
+    const there = deployedToAccountOf(this.table, live.connectionId, account)
     const newestDeploy = (column: SQL | AnyTable) =>
-      sql`select ${column} from ${aliasedFrom(live)} where ${live.connectionId} = ${account} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1`
+      sql`select ${column} from ${aliasedFrom(live)} where ${there} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1`
     const v = aliasedTable(this.t.workflowVersions, 'cdwv')
     const triggerOf =
       this.dialect === 'pg'
@@ -795,8 +802,9 @@ export class ConnectionsAdapter {
     const account = this.pickedAccount(id)
     const where = sql`${live.connectionId} = ${account} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success'`
     // Matched by the bound id: an outer column in a select list renders unqualified.
+    const there = sql`${deployedToAccountOf(this.table, live.connectionId, account)} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success'`
     const newest = <T>(column: unknown) =>
-      sql<T>`(select ${column} from ${aliasedFrom(live)} where ${where} order by ${live.createdAt} desc, ${live.id} desc limit 1)`
+      sql<T>`(select ${column} from ${aliasedFrom(live)} where ${there} order by ${live.createdAt} desc, ${live.id} desc limit 1)`
     const v = aliasedTable(this.t.workflowVersions, 'lsv')
     const triggerOf =
       this.dialect === 'pg'

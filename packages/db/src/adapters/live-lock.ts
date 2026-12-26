@@ -45,6 +45,26 @@ function sameAccount(a: string, b: string): SQL {
 }
 
 /**
+ * Two connections (aliases `a`, `b`) name the same provider account in one organization. Stricter than
+ * {@link sameAccount}: for what is shown or recorded as running there, a likely match is not enough.
+ */
+export function sameNamedAccount(a: string, b: string): SQL {
+  return sql`(${at(a, 'provider')} = ${at(b, 'provider')}
+    and ${at(a, 'organization_id')} = ${at(b, 'organization_id')}
+    and ${at(a, 'account_id')} <> '' and ${at(a, 'account_id')} = ${at(b, 'account_id')})`
+}
+
+/**
+ * A deploy (its `connectionId` column) went out to the account the connection `id` reaches, through it or
+ * another connection to that account. `id` is a value, or a column of the statement around it.
+ */
+export function deployedToAccountOf(connections: AnyTable, deployed: AnyTable, id: SQL): SQL {
+  const named = aliasedTable(connections, 'dan')
+  const sibling = aliasedTable(connections, 'das')
+  return sql`(${deployed} = ${id} or ${deployed} in (select ${at('das', 'id')} from ${aliasedFrom(sibling)} inner join ${aliasedFrom(named)} on ${at('dan', 'id')} = ${id} where ${sameNamedAccount('das', 'dan')}))`
+}
+
+/**
  * `from … where …` of the deploys whose locked version is live: a `success` row carrying a locked version
  * that no newer `success` row on the same account replaced. An account is a connection together with every
  * other connection to the same provider account ({@link sameAccount}): a deploy or take down through either
