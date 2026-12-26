@@ -56,8 +56,9 @@ export function RunActions({ workflowId, runId, status }: RunActionsProps) {
     actionMutation.mutate('terminate', { onSettled: () => setConfirmingTerminate(false) })
   }
 
+  // On a phone the icons stand alone, so the head stays one line.
   return (
-    <div className="flex items-center gap-1">
+    <div className="relative flex items-center gap-1">
       <Button
         variant="ghost"
         size="sm"
@@ -66,11 +67,13 @@ export function RunActions({ workflowId, runId, status }: RunActionsProps) {
       >
         {isPaused ? (
           <>
-            <Play className="h-3.5 w-3.5" /> Resume
+            <Play className="h-3.5 w-3.5" />
+            <span className="max-sm:sr-only">Resume</span>
           </>
         ) : (
           <>
-            <Pause className="h-3.5 w-3.5" /> Pause
+            <Pause className="h-3.5 w-3.5" />
+            <span className="max-sm:sr-only">Pause</span>
           </>
         )}
       </Button>
@@ -80,7 +83,8 @@ export function RunActions({ workflowId, runId, status }: RunActionsProps) {
         className="gap-1.5 text-status-error/60 hover:text-status-error"
         onClick={handleAskTerminate}
       >
-        <Square className="h-3.5 w-3.5" /> Terminate
+        <Square className="h-3.5 w-3.5" />
+        <span className="max-sm:sr-only">Terminate</span>
       </Button>
       <ConfirmDialog
         open={confirmingTerminate}

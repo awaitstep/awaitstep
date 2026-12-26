@@ -2,17 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
-import { flatSteps, focusStep, runWhereabouts } from '../../lib/run-step-list'
+import { flatSteps, focusStep, runWhereabouts, type StepItem } from '../../lib/run-step-list'
 import type { HeldRunPage } from '../../lib/run-page-cache'
 import { isTerminalRunStatus } from '../../lib/run-steps'
+import { useRunSteps } from '../../hooks/use-run-steps'
 import { useRunRecord } from '../../hooks/use-run-record'
 import { useRunTelemetry } from '../../hooks/use-run-telemetry'
 import { RunBand } from './run-band'
 import { RunHead } from './run-head'
-import { RunPathCard } from './run-path-card'
-import { RunStepPanel } from './run-step-panel'
-import { RunStepsCard } from './run-steps-card'
-import { RunResult } from './run-result'
+import { RunCanvasSection } from './run-canvas-section'
+import { RunErrorBlock } from './run-error-block'
+import { RunOutputSection } from './run-output-section'
+import { RunStepsSection } from './run-steps-section'
+import { RunCard } from './parts/run-card'
 import { CallView } from './call-view'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
@@ -78,43 +80,82 @@ function RunView({
 }) {
   const { run } = page
   const telemetry = useRunTelemetry(workflowId, page)
-  const [picked, setPicked] = useState<string | undefined>(undefined)
+  const steps = useRunSteps(telemetry.entries, run.status)
+  const [open, setOpen] = useState({ steps: true, canvas: false, output: false })
+  // A node with no step of its own to open (a branch, one never reached) is only selected.
+  const [pickedNode, setPickedNode] = useState<string | undefined>(undefined)
 
   const items = flatSteps(telemetry.entries)
-  const focus = focusStep(items, run.status)
-  // Until someone picks one, the panel follows where the run is.
-  const selected = items.find((i) => i.id === picked) ?? focus
   const whereabouts = runWhereabouts(items, run.status)
+  // A failed step already shows why the run stopped.
+  const unexplained = run.error && !items.some((i) => i.state === 'failed') ? run.error : null
+
+  function handleToggleSteps() {
+    setOpen((was) => ({ ...was, steps: !was.steps }))
+  }
+
+  function handleToggleCanvas() {
+    setOpen((was) => ({ ...was, canvas: !was.canvas }))
+  }
+
+  function handleToggleOutput() {
+    setOpen((was) => ({ ...was, output: !was.output }))
+  }
+
+  function handleToggleStep(item: StepItem) {
+    setPickedNode(undefined)
+    steps.toggleStep(item)
+  }
+
+  function handleShowCurrent() {
+    setPickedNode(undefined)
+    steps.showCurrent()
+  }
+
+  function handlePickNode(nodeId: string) {
+    setPickedNode(nodeId)
+    const step = focusStep(
+      items.filter((i) => i.row.nodeId === nodeId),
+      run.status,
+    )
+    if (!step) return
+    setOpen((was) => ({ ...was, steps: true }))
+    steps.show(step)
+  }
 
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-3 sm:gap-[18px]">
       <RunHead slugs={slugs} workflowId={workflowId} run={run} />
       <RunBand workflowId={workflowId} run={run} whereabouts={whereabouts} />
-      <div className="grid items-stretch gap-[18px] lg:grid-cols-[1.15fr_1fr]">
-        <RunPathCard
-          workflowId={workflowId}
-          ir={telemetry.ir}
-          nodes={page.graph?.nodes}
-          nodeStatuses={telemetry.nodeStatuses}
-          whereabouts={whereabouts}
-        />
-        <div className="flex min-w-0 flex-col gap-[18px]">
-          <RunStepsCard
-            entries={telemetry.entries}
-            spanMs={telemetry.spanMs}
-            loaded={telemetry.stepsLoaded}
-            readFailed={readFailed}
-            runStatus={run.status}
-            selectedId={selected?.id}
-            onSelect={setPicked}
-            focus={focus}
-          />
-          {items.length > 0 && (
-            <RunStepPanel workflowId={workflowId} runId={run.id} item={selected} />
-          )}
-          <RunResult run={run} explained={items.some((i) => i.state === 'failed')} />
-        </div>
-      </div>
+      {unexplained && (
+        <RunCard title="Why it stopped">
+          <div className="px-4 py-3.5">
+            <RunErrorBlock error={unexplained} />
+          </div>
+        </RunCard>
+      )}
+      <RunStepsSection
+        workflowId={workflowId}
+        runId={run.id}
+        runStatus={run.status}
+        steps={{ ...steps, toggleStep: handleToggleStep, showCurrent: handleShowCurrent }}
+        spanMs={telemetry.spanMs}
+        loaded={telemetry.stepsLoaded}
+        readFailed={readFailed}
+        open={open.steps}
+        onToggle={handleToggleSteps}
+      />
+      <RunCanvasSection
+        workflowId={workflowId}
+        ir={telemetry.ir}
+        nodes={page.graph?.nodes}
+        nodeStatuses={telemetry.nodeStatuses}
+        selectedId={pickedNode ?? steps.openStep?.row.nodeId ?? undefined}
+        onPickNode={handlePickNode}
+        open={open.canvas}
+        onToggle={handleToggleCanvas}
+      />
+      <RunOutputSection run={run} open={open.output} onToggle={handleToggleOutput} />
     </div>
   )
 }

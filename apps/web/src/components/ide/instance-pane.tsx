@@ -297,7 +297,6 @@ function InstanceSteps({
         selectedId={selected?.id}
         onSelect={setPicked}
         focus={focus}
-        billable={false}
       />
       {selected && step && <StepDetail item={selected} extras={stepExtrasOf(step)} cutAt="8 KB" />}
     </div>
