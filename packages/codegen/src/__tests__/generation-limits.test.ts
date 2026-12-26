@@ -326,9 +326,10 @@ describe('generation limits', () => {
     )
     const began = performance.now()
     const code = generateUniversalFunction(asScript(ir))
-    expect(performance.now() - began).toBeLessThan(3_000)
+    // About 0.3 s on a laptop; a shared CI runner takes several times that.
+    expect(performance.now() - began).toBeLessThan(10_000)
     expect(code).toContain('await flow.step("t249 (t249)"')
-  })
+  }, 15_000)
 
   it('stops generating code that would pass the size it may, however deep it is nested', () => {
     // 300 KB of short lines, which a save takes, inside 40 levels: each level writes them again,
@@ -338,8 +339,9 @@ describe('generation limits', () => {
     ir.nodes[levels] = node('s', 'step', { inline: true, code: 'x;\n'.repeat(100_000) })
     const began = performance.now()
     expect(() => generateUniversalWorkflow(ir)).toThrow(GENERATES_TOO_MUCH)
-    expect(performance.now() - began).toBeLessThan(3_000)
-  })
+    // About 0.3 s on a laptop; a shared CI runner takes several times that.
+    expect(performance.now() - began).toBeLessThan(10_000)
+  }, 15_000)
 
   it('reads whether shared nodes always leave from the graph, not their code at every join', () => {
     // 24 rejoins in a row, then an inline step of a megabyte of brackets that mentions `return`:
