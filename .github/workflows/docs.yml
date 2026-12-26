@@ -1,10 +1,11 @@
 name: Deploy Docs
 
 on:
+  # Run by hand on dev to publish a preview at https://dev.awaitstep-docs.pages.dev.
   workflow_dispatch:
   push:
-    # main is the live site. dev is a preview at https://dev.awaitstep-docs.pages.dev.
-    branches: [main, dev]
+    # main is the live site.
+    branches: [main]
     # The `build-docs` check in ci.yml builds a pull request that touches the same paths: keep
     # its list in step with this one.
     paths:

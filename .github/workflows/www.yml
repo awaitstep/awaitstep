@@ -1,10 +1,11 @@
 name: Deploy WWW
 
 on:
+  # Run by hand on dev to publish a preview at https://dev.awaitstep-www.pages.dev.
   workflow_dispatch:
   push:
-    # main is the live site. dev is a preview at https://dev.awaitstep-www.pages.dev.
-    branches: [main, dev]
+    # main is the live site.
+    branches: [main]
     # The site is built from more than apps/www: its pages read the node registry (integrations
     # and icons), the dashboard's release notes (changelog), the workflow templates (use cases),
     # the IR's built-in nodes and the shared theme. A change to any of them redeploys it. The
