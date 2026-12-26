@@ -81,14 +81,18 @@ export class AlertsAdapter implements AlertStore {
     const c = aliasedTable(this.t.notificationChannels, 'ac')
     const past = aliasedTable(d, 'ad')
     const used = sql`exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${r.organizationId} = ${alert.organizationId} and ${r.kind} = ${alert.kind})`
-    const full = sql`(select count(*) from ${aliasedFrom(past)} where ${past.channelId} = ${c.id} and ${past.createdAt} > ${alert.hourAgo} and ${past.status} not in ${NEVER_SENT}) >= ${alert.hourlyLimit}`
+    const full = (channel: AnyTable) =>
+      sql`(select count(*) from ${aliasedFrom(past)} where ${past.channelId} = ${channel.id} and ${past.createdAt} > ${alert.hourAgo} and ${past.status} not in ${NEVER_SENT}) >= ${alert.hourlyLimit}`
     // Mail goes to addresses nobody asked, so it also counts for the whole organization: what was
-    // sent this hour, and this alert's own up to and with this channel.
+    // sent this hour, then this alert's own channels in turn, each counted only where it still fits.
     const mail = aliasedTable(this.t.notificationChannels, 'mc')
     const beside = aliasedTable(this.t.notificationRules, 'mr')
     const mailed = sql`(select coalesce(sum(${this.addresses(mail)}), 0) from ${aliasedFrom(mail)} inner join ${aliasedFrom(past)} on ${past.channelId} = ${mail.id} where ${mail.organizationId} = ${alert.organizationId} and ${mail.kind} = 'email' and ${past.createdAt} > ${alert.hourAgo} and ${past.messageId} <> ${alert.id} and ${past.status} not in ${NEVER_SENT})`
-    const mailing = sql`(select coalesce(sum(${this.addresses(mail)}), 0) from ${aliasedFrom(mail)} inner join ${aliasedFrom(beside)} on ${beside.channelId} = ${mail.id} and ${beside.kind} = ${alert.kind} where ${mail.organizationId} = ${alert.organizationId} and ${mail.kind} = 'email' and ${mail.enabled} and (${beside.position} < ${r.position} or (${beside.position} = ${r.position} and ${mail.id} <= ${c.id})))`
-    const over = sql`(${c.kind} = 'email' and ${mailed} + ${mailing} > ${alert.hourlyEmailLimit})`
+    const mails = sql`select row_number() over (order by ${beside.position}, ${mail.id}), ${mail.id}, ${this.addresses(mail)} from ${aliasedFrom(mail)} inner join ${aliasedFrom(beside)} on ${beside.channelId} = ${mail.id} where ${beside.organizationId} = ${alert.organizationId} and ${beside.kind} = ${alert.kind} and ${mail.kind} = 'email' and ${mail.enabled} and not ${full(mail)}`
+    // Materialized, or Postgres may read the hour's mail again for each step of the count.
+    const once = this.dialect === 'pg' ? sql`materialized ` : sql``
+    const fitting = sql`with recursive mails(n, id, size) as ${once}(${mails}), counted(n, id, total, fits) as (select cast(0 as bigint), cast('' as text), cast(${mailed} as bigint), 0 union all select mails.n, mails.id, case when counted.total + mails.size <= ${alert.hourlyEmailLimit} then counted.total + mails.size else counted.total end, case when counted.total + mails.size <= ${alert.hourlyEmailLimit} then 1 else 0 end from counted inner join mails on mails.n = counted.n + 1) select id from counted where fits = 1`
+    const over = sql`(${c.kind} = 'email' and ${c.id} not in (${fitting}))`
     const message = {
       id: alert.id,
       organizationId: alert.organizationId,
@@ -128,8 +132,8 @@ export class AlertsAdapter implements AlertStore {
               ...boundFields(d, delivery),
               channelId: c.id,
               position: r.position,
-              status: sql<string>`(case when ${full} then 'held_back' when ${over} then 'over_limit' else 'waiting' end)`,
-              nextAt: sql<string>`(case when ${full} or ${over} then null else ${this.time(alert.now)} end)`,
+              status: sql<string>`(case when ${full(c)} then 'held_back' when ${over} then 'over_limit' else 'waiting' end)`,
+              nextAt: sql<string>`(case when ${full(c)} or ${over} then null else ${this.time(alert.now)} end)`,
             })
             .from(r)
             .innerJoin(c, and(eq(c.id, r.channelId), eq(c.enabled, true)))

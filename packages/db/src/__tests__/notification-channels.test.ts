@@ -388,14 +388,15 @@ describe.each([
     expect(taken(await claim(61, 'm4'))).toEqual(['a'])
   })
 
+  const mail = (id: string, count: number) =>
+    add(id, {
+      kind: 'email',
+      target: JSON.stringify({
+        addresses: Array.from({ length: count }, (_, n) => `${n}@a.test`),
+      }),
+    })
+
   it('holds email back past what the whole organization may send in an hour', async () => {
-    const mail = (id: string, count: number) =>
-      add(id, {
-        kind: 'email',
-        target: JSON.stringify({
-          addresses: Array.from({ length: count }, (_, n) => `${n}@a.test`),
-        }),
-      })
     await mail('mail-1', 3)
     await mail('mail-2', 3)
     await add('slack')
@@ -415,6 +416,33 @@ describe.each([
     expect(await claim(0, 'm3')).toMatchObject([{ channelId: 'slack', settled: false }])
     await store('m4', { kind: 'call.failed', hourlyLimit: 0 })
     expect(await claim(0, 'm4')).toEqual([])
+  })
+
+  it('counts only the email that is sent, so a backup that still fits gets its turn', async () => {
+    await mail('large', 8)
+    await mail('medium', 4)
+    await mail('small', 2)
+    await save([['large'], ['medium'], ['small']])
+    // Large never fits; medium does, and then small no longer.
+    await store('m1', { hourlyEmailLimit: 5 })
+    expect(await claim(0, 'm1')).toMatchObject([{ channelId: 'medium', settled: false }])
+    expect(await statuses('large')).toEqual(['over_limit'])
+    expect(await statuses('small')).toEqual(['over_limit'])
+    // Four are spent: medium no longer fits in seven, and small still does.
+    await store('m2', { hourlyEmailLimit: 7 })
+    expect(await claim(0, 'm2')).toMatchObject([{ channelId: 'small', settled: false }])
+  })
+
+  it('leaves out of the email count a channel held back by its own limit', async () => {
+    await mail('a', 3)
+    await mail('b', 3)
+    await save([['a']], 'call.failed')
+    await save([['a', 'b']])
+    await store('m1', { kind: 'call.failed' })
+    // Three are spent and a is at its own limit, so b's three fit in six.
+    await store('m2', { hourlyLimit: 1, hourlyEmailLimit: 6 })
+    expect(taken(await claim(0, 'm2'))).toEqual(['b'])
+    expect(await statuses('a')).toEqual(expect.arrayContaining(['waiting', 'held_back']))
   })
 
   it('leaves the status of a channel set up anew alone, whatever an older send says', async () => {
