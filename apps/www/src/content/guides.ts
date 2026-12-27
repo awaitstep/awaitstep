@@ -32,3 +32,8 @@ export function guideDate(date: Date): string {
     timeZone: 'UTC',
   })
 }
+
+/** How many numbered steps (`## 1. …` headings) a guide has, for its row on /guides. */
+export function guideStepCount(guide: Guide): number {
+  return (guide.rendered?.html.match(/<h2[^>]*>\s*\d+\.\s/g) ?? []).length
+}

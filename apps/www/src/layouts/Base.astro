@@ -23,6 +23,8 @@ interface Props {
   noindex?: boolean
   /** The page's largest first-screen image (its LCP), fetched ahead of the stylesheet. */
   lcpImage?: string
+  /** The page is at least the screen's height, so a short page keeps the footer at the bottom. */
+  fill?: boolean
 }
 
 const {
@@ -35,6 +37,7 @@ const {
   crumb,
   noindex = false,
   lcpImage,
+  fill = false,
 } = Astro.props
 const path = pagePath(Astro.url.pathname)
 // A staging or preview build (WWW_SITE_URL set to another origin) names itself canonical, so it
@@ -103,7 +106,7 @@ const structured = [...breadcrumbs, ...jsonLd]
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <SiteNav overHero={overHero} />
-    <main id="main">
+    <main id="main" class:list={[fill && 'page-fill']}>
       <slot />
     </main>
     <SiteFooter statement={closing} />
