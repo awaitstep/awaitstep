@@ -195,7 +195,7 @@ Do this in order, at a quiet time:
 1. **Stop the old schedule.** Set `"triggers": { "crons": [] }` in the old Worker's Wrangler config and deploy it. Deleting the `crons` line isn't enough, because [Cloudflare then keeps the live ones](https://developers.cloudflare.com/workers/configuration/cron-triggers/). Check in the Cloudflare dashboard that none are left.
 2. **Wait 15 minutes.** Cloudflare can take that long to apply it.
 3. **Add the schedule to the new workflow** and deploy it. If a scheduled run fell in the gap, start it by hand.
-4. **Point everything else at the new one:** routes, domains and other Workers that start it through a binding.
+4. **Point everything else at the new one:** routes, domains and other Workers that start it through a binding. The new workflow has no public address until you add one on the Deploy page.
 5. **Let the old runs finish.** They don't move. One that sleeps or waits can take days, and its events must still go to the old Worker.
 6. **Remove the old Worker** when none of its runs are left.
 

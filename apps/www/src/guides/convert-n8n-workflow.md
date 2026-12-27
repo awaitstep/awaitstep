@@ -107,20 +107,21 @@ Send a second message that builds on the first, to see that the history goes alo
 
 ## 5. Deploy it
 
-Ask Claude to deploy it, or click **Deploy**. The workflow gets a Worker of its own in your Cloudflare account, with its own address.
+Ask Claude to deploy it, or click **Deploy**. The workflow gets a Worker of its own in your Cloudflare account.
 
-That address is public, just like an n8n webhook without authentication. Before others use it, ask Claude to refuse every request without your secret token. Say that this includes the messages: AwaitStep accepts those before `handlers/fetch.ts` runs, unless that file handles them itself.
+**It's private from the start.** An n8n webhook is open to anyone with its address until you add authentication. A workflow in AwaitStep has no public address until you give it one. Your app starts it through your AwaitStep instance, with an [API key](https://docs.awaitstep.dev/api/keys) that has `workflows:run`.
 
-Start a chat:
+Copy the **Run URL** from the workflow's page and start a chat:
 
 ```bash
-curl -X POST https://your-worker.example.com
+curl -X POST "$RUN_URL" -H "Authorization: Bearer $AWAITSTEP_API_KEY"
 ```
 
 The answer holds an `instanceId`. That is the chat's id, and you send messages with it:
 
 ```bash
-curl -X POST https://your-worker.example.com \
+curl -X POST "$RUN_URL" \
+  -H "Authorization: Bearer $AWAITSTEP_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
     "action": "send-event",
@@ -130,7 +131,15 @@ curl -X POST https://your-worker.example.com \
   }'
 ```
 
-Read the reply at `/messages?chatId=the-chat-id`.
+You can see each reply in the run, under the **Runs** tab.
+
+**To read replies from your app,** the workflow needs an address, because `/messages` is part of its own Worker. Turn on the **workers.dev subdomain** under **Preview & access** on the Deploy page, or add a route. That opens the whole workflow to anyone with the address, so add a check first:
+
+```text
+Before I give this workflow a public address:
+refuse every request without the token in CHAT_TOKEN.
+That includes starting a chat, sending a message and reading one.
+```
 
 ## 6. Switch over
 
@@ -144,9 +153,10 @@ Your data doesn't move by itself. Our chats are gone after a day, so there is no
 
 ## What is different
 
-We tested the n8n version against what the AwaitStep one does. The outcome is the same: the history, the closing after five minutes, the retry when DeepSeek fails. These three things differ:
+We tested the n8n version against what the AwaitStep one does. The outcome is the same: the history, the closing after five minutes, the retry when DeepSeek fails. These things differ:
 
 - **A message sent too early.** While n8n is writing a reply, it refuses the next message with a 409, and the sender must try again. In Cloudflare Workflows the message waits its turn.
+- **Who can reach it.** The n8n webhooks are public until you add authentication. The AwaitStep workflow is private until you open it.
 - **One address.** In n8n every chat gets its own address for messages. Here it's one address plus the chat's id.
 - **Old chats.** Rows in a Data Table don't expire, so n8n needs a schedule that deletes them. KV does it by itself.
 
@@ -154,6 +164,7 @@ One thing is easier in n8n. Its Wait node can answer a message with the reply it
 
 ## If something goes wrong
 
+- **The workflow's own address doesn't answer.** It has none until you turn one on. See step 5.
 - **The check names a node that isn't installed.** Claude used a node from the marketplace. Install it in AwaitStep and check again.
 - **Everything happens twice.** The workflow is still published in n8n.
 - **Claude says a permission is missing.** Connect again from `/mcp` and pick **Full access** on the workspace.
