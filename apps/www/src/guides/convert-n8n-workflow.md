@@ -30,9 +30,9 @@ Our example is a chat with DeepSeek. Each chat is one run:
 2. The run waits for a message, sends it to DeepSeek with the last ten turns, and saves the reply.
 3. It waits again, until someone ends the chat or five minutes pass.
 
-A second address returns the chat so far. In n8n this takes 24 nodes. This is the middle of it:
+A second address returns the chat so far. In n8n this takes 24 nodes:
 
-[![Part of the n8n canvas: a Wait node called Next message, three If nodes, and two lines that lead back to the Wait node](/guides/n8n-chat-canvas.webp)](/guides/n8n-chat-canvas.webp)
+[![The whole chat in n8n: one row starts a chat and loops back to a Wait node, a second row reads a chat, and a third deletes old chats every hour](/guides/n8n-chat-canvas.webp)](/guides/n8n-chat-canvas.webp)
 
 ## 1. Export it from n8n
 
