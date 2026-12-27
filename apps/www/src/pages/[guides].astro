@@ -5,6 +5,14 @@ import '../styles/frame.css'
 import '../styles/guide.css'
 import { GUIDES_PAGE as PAGE, listGuides } from '../content/guides'
 
+/**
+ * Built as guides.html only while a guide is published: with none, getStaticPaths returns no path,
+ * so there is no empty page and no sitemap entry.
+ */
+export async function getStaticPaths() {
+  return (await listGuides()).length > 0 ? [{ params: { guides: 'guides' } }] : []
+}
+
 const guides = await listGuides()
 const jsonLd = [
   {
