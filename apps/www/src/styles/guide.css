@@ -257,8 +257,16 @@
   margin: 0;
   padding: var(--space-md);
   overflow-x: auto;
+  /* commands and payloads wrap, so nothing is out of sight; code (ts) keeps its lines and scrolls */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline-offset: -2px;
   font-size: 0.8125rem;
   line-height: 1.65;
+}
+.gd__code--ts pre {
+  white-space: pre;
+  overflow-wrap: normal;
 }
 .gd__code--prompt {
   border-color: color-mix(in oklab, var(--color-accent) 35%, var(--color-rule));
@@ -271,7 +279,7 @@
   font-size: 0.9375rem;
 }
 
-/* pictures sit on the canvas's dots: 1200px files and wider run across both columns, others keep their own size */
+/* pictures sit on the canvas's dots: landscape files 1200px and wider run across both columns, others show at half their pixel size */
 .gd__shot {
   display: grid;
   justify-items: center;
@@ -285,6 +293,7 @@
 .gd__shot > a {
   display: block;
   width: 100%;
+  margin-inline: auto;
 }
 .gd__shot img {
   display: block;
