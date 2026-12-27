@@ -145,7 +145,7 @@ refuse every request without the token in CHAT_TOKEN.
 That includes starting a chat, sending a message and reading one.
 ```
 
-From then on, your app calls the workflow's own address and sends the token with every request.
+From then on, your app calls the workflow's own address and sends the token with every request. The Run URL no longer works for it, because it doesn't pass the token on.
 
 ## 6. Switch over
 
