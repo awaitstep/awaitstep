@@ -29,7 +29,7 @@ The machine that runs AwaitStep needs outbound HTTPS to:
 - the Cloudflare API, `api.cloudflare.com`, to check connections and deploy;
 - the npm registry, `registry.npmjs.org`. Each deploy runs `npx` to fetch the version of wrangler AwaitStep pins, and installs the dependencies your workflow uses;
 - the node registry, `raw.githubusercontent.com` unless you set `REGISTRY_URL`, to install nodes from the Marketplace;
-- Resend, GitHub and Google, when you set them up for sign-in and email.
+- Resend or your mail server, GitHub and Google, when you set them up for sign-in and email.
 
 ## Cloudflare API token permissions
 

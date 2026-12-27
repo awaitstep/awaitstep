@@ -40,7 +40,7 @@ API_PORT=8080
 TRUSTED_PROXY_HOPS=1
 INSTANCE_OWNER_EMAIL=you@example.com
 
-# Sign-in: Resend, an OAuth app, or LOG_EMAIL_LINKS=1 (see "Sign in" below)
+# Sign-in: Resend or a mail server (SMTP_*), an OAuth app, or LOG_EMAIL_LINKS=1 (see "Sign in" below)
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # GITHUB_CLIENT_ID=
@@ -66,7 +66,9 @@ To use Render PostgreSQL, create the database in the same region and set `DATABA
 
 ## Sign in
 
-Without Resend or an OAuth app, you can sign in on a new install with links printed to the log:
+Render blocks the usual mail ports on free services. Use Resend there.
+
+Without email or an OAuth app, you can sign in on a new install with links printed to the log:
 
 1. Add `LOG_EMAIL_LINKS=1` to the environment and let Render redeploy.
 2. Open your address, enter the `INSTANCE_OWNER_EMAIL` address and click **Email me a sign-in link**.

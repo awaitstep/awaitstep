@@ -32,6 +32,7 @@ import {
   type OssFeature,
 } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
+import { createResendTransport } from '../lib/email-transport.js'
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { checkPublicRunUrl } from '../lib/public-run-url.js'
@@ -191,8 +192,10 @@ function workerEmails(env: Env, baseURL: string, logger: ReturnType<typeof creat
   const webUrl = dashboardUrl(env, baseURL)
   const emailService: EmailService | null = env.RESEND_API_KEY
     ? createEmailService({
-        apiKey: env.RESEND_API_KEY,
-        fromAddress: env.RESEND_FROM_EMAIL,
+        transport: createResendTransport({
+          apiKey: env.RESEND_API_KEY,
+          fromAddress: env.RESEND_FROM_EMAIL,
+        }),
         appName: env.APP_NAME,
         appUrl: webUrl,
       })

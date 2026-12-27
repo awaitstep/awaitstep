@@ -24,7 +24,7 @@ import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
 import { ACCESS_REASONS, deleteBlockedReason, ownedOrganizationsProblem } from '@awaitstep/ir'
 import { DEFAULT_REGISTRY_URL, withDashboardPolicy } from '@awaitstep/storage'
 import { createMagicLinkSender } from '../lib/magic-link-sender.js'
-import { emailFromEnv } from './serve-email.js'
+import { checkEmail, emailFromEnv } from './serve-email.js'
 import { notificationAlerts } from './serve-alerts.js'
 import { runReportsAt } from '../lib/run-report-address.js'
 import { NodeWranglerDeployer } from '@awaitstep/provider-cloudflare'
@@ -234,9 +234,10 @@ export async function logServeNotices(appRoot: string, setup: ServeSetup): Promi
   const logger = createLogger('app')
   logger.info(`Database: ${process.env['DATABASE_URL'] ? 'postgres' : 'sqlite'}`)
   logger.info(`Image store: ${setup.imageStore.kind}`)
-  const { emailService, logLinks } = emailFromEnv(setup.baseURL, logger)
+  const { emailService, logLinks, transport } = emailFromEnv(setup.baseURL, logger)
   const magicLinks = createMagicLinkSender({ service: emailService, logLinks, logLink: () => {} })
   logger[magicLinks.notice.level](magicLinks.notice.message)
+  checkEmail(transport, logger)
   const agentsBlocked = agentSignInBlocked(setup.baseURL)
   if (agentsBlocked) logger.warn(`Agent apps can't sign in: ${agentsBlocked}`)
   try {

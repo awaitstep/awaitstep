@@ -69,4 +69,4 @@ The key and token notices appear in the Inbox only. The token notice links to **
 
 ## Self-hosting
 
-Emails are sent through Resend. Without `RESEND_API_KEY`, a failed run still reaches the Inbox, and AwaitStep writes a line to its log instead of sending the email. See [Email](../installation/environment-variables.md#email) for the variables.
+Emails are sent through Resend or your own mail server. With neither, a failed run still reaches the Inbox, and AwaitStep writes a line to its log instead of sending the email. See [Email](../installation/environment-variables.md#email) for the variables.

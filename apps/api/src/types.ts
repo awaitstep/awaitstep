@@ -1,3 +1,4 @@
+import type { SendOutcome } from './lib/email-transport.js'
 import type { Alerts, RaiseAlert } from './lib/alerts/index.js'
 import type { RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
@@ -159,7 +160,7 @@ export interface AppEmails {
     to: readonly string[],
     render: (brand: { appName?: string; appUrl?: string }) => Promise<RenderedEmail>,
     options: { idempotencyKey: string },
-  ): Promise<'sent' | 'refused' | 'unavailable'>
+  ): Promise<SendOutcome>
 }
 
 /** A rendered email: what `@awaitstep/email`'s renderers return. */

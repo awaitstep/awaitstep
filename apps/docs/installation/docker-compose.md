@@ -24,6 +24,8 @@ It asks for:
 - a Postgres URL, or nothing for SQLite;
 - a Resend API key, and GitHub and Google OAuth credentials, all optional.
 
+To send email through your own mail server instead, add its [settings](./environment-variables#email) to `.env` after the install.
+
 When it finishes, AwaitStep is at the URL you entered.
 
 What the script sets up depends on the URL and the certificate answer:
@@ -149,7 +151,7 @@ BETTER_AUTH_URL=http://localhost:8080
 # Owns the instance (see Instance Settings). Set it before anyone signs in.
 INSTANCE_OWNER_EMAIL=you@example.com
 
-# Sign-in. With no Resend key and no OAuth app, this puts the sign-in
+# Sign-in. With no email service and no OAuth app, this puts the sign-in
 # link in the container log instead of an email (see "Sign in" below).
 # LOG_EMAIL_LINKS=1
 
@@ -162,7 +164,7 @@ INSTANCE_OWNER_EMAIL=you@example.com
 # S3_ACCESS_KEY_ID=the-bucket-key-from-the-console
 # S3_SECRET_ACCESS_KEY=its-secret
 
-# Auth: set Resend or an OAuth app (or the two lines above)
+# Auth: set Resend, a mail server (SMTP_HOST and the rest) or an OAuth app (or the two lines above)
 # GITHUB_CLIENT_ID=
 # GITHUB_CLIENT_SECRET=
 # GOOGLE_CLIENT_ID=
@@ -246,7 +248,7 @@ With no email service and no OAuth app, you can still sign in on a new install. 
 3. Open the link in your browser. It works once and expires in 5 minutes.
 
 ::: warning Logged links are for a private test instance
-Anyone who can read the container log can sign in with these links. Set up Resend or OAuth for anything shared. After your first sign-in, add a passkey under **Your account → Sessions and sign-in**. Then remove `LOG_EMAIL_LINKS` from `.env` and run `docker compose up -d` again.
+Anyone who can read the container log can sign in with these links. Set up email or OAuth for anything shared. After your first sign-in, add a passkey under **Your account → Sessions and sign-in**. Then remove `LOG_EMAIL_LINKS` from `.env` and run `docker compose up -d` again.
 :::
 
 Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).

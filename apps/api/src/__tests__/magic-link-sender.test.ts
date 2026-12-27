@@ -46,11 +46,15 @@ describe('createMagicLinkSender', () => {
     'mails the link, and prints nothing, with a service (logLinks %s)',
     async (logLinks) => {
       const sendMagicLink = vi.fn(async () => undefined)
-      const s = sender({ sendMagicLink } as unknown as EmailService, logLinks)
-      await s.send!(link)
-      expect(sendMagicLink).toHaveBeenCalledWith(link)
+      const s = sender(
+        { sendMagicLink, description: 'Resend' } as unknown as EmailService,
+        logLinks,
+      )
+      const options = { onLate: vi.fn() }
+      await s.send!(link, options)
+      expect(sendMagicLink).toHaveBeenCalledWith(link, options)
       expect(s.logLink).not.toHaveBeenCalled()
-      expect(s.notice).toEqual({ level: 'info', message: 'Email: Resend configured' })
+      expect(s.notice).toEqual({ level: 'info', message: 'Email: Resend' })
     },
   )
 })

@@ -72,15 +72,26 @@ AwaitStep has no passwords. Set at least one way to sign in: an email link, GitH
 
 ### Email
 
-| Variable            | Default                             | Description                                                                                                                                                                                                      |
-| ------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invites are sent by email.                                                                                                                  |
-| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                                 |
-| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invite links to the container log, for an instance with no email service. Anyone who can read the log can use the links. Add a passkey after your first sign-in, then remove it. |
+| Variable                     | Default                             | Description                                                                                                                                                                                                      |
+| ---------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`             | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invites are sent by email.                                                                                                                  |
+| `RESEND_FROM_EMAIL`          | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                                 |
+| `SMTP_HOST`                  | (none)                              | Your own mail server (SMTP), such as `smtp.example.com`. With it, all email goes through that server.                                                                                                            |
+| `SMTP_PORT`                  | `587`                               | Ports 465 and 2465 are encrypted from the start. Other ports switch to encryption if the server offers it.                                                                                                       |
+| `SMTP_USER`, `SMTP_PASSWORD` | (none)                              | The username and password for that server. Leave both out if it needs none.                                                                                                                                      |
+| `SMTP_FROM`                  | required with `SMTP_HOST`           | The sender of those emails, such as `AwaitStep <noreply@example.com>`.                                                                                                                                           |
+| `LOG_EMAIL_LINKS`            | (off)                               | Set to `1` to write sign-in and invite links to the container log, for an instance with no email service. Anyone who can read the log can use the links. Add a passkey after your first sign-in, then remove it. |
 
-Resend is the only email service AwaitStep sends through; there is no SMTP setting.
+Set up Resend or your own mail server. If both are set, AwaitStep uses the mail server. The log says at startup which one it uses, and warns if the mail server doesn't work.
 
-The sign-in page shows the email form when the API can deliver a link: with `RESEND_API_KEY`, or with `LOG_EMAIL_LINKS=1`. A fresh install with no email service and no OAuth app signs in with `LOG_EMAIL_LINKS=1`. See [Sign in](./docker-compose#sign-in).
+- **Other email services.** Most of them, such as Postmark, Mailgun and Amazon SES, give you a mail server address, a username and a password. Use those for the `SMTP_*` variables.
+- **Encryption.** With a password set, AwaitStep only sends over an encrypted connection. If the server's certificate comes from your own authority, mount that authority's certificate in the container and set `NODE_EXTRA_CA_CERTS` to its path.
+- **Blocked ports.** Many hosting companies block the usual mail ports: 25, 465 and 587. Ask your email service for another port, or use Resend, which needs only HTTPS.
+- **Cloudflare Workers.** A mail server works on Docker and from source. [On Workers](./cloudflare-workers), use Resend.
+
+With neither, AwaitStep sends no email. Failures and requests still reach the Inbox, and people you invite see the invite when they sign in with that address. You can't use email as a notification channel.
+
+The sign-in page shows the email form when the API can deliver a link: with Resend, a mail server, or `LOG_EMAIL_LINKS=1`. A fresh install with no email service and no OAuth app signs in with `LOG_EMAIL_LINKS=1`. See [Sign in](./docker-compose#sign-in).
 
 ### OAuth
 
@@ -227,6 +238,12 @@ BETTER_AUTH_URL=https://workflows.example.com
 # GOOGLE_CLIENT_SECRET=
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
+# Or your own mail server:
+# SMTP_HOST=smtp.example.com
+# SMTP_PORT=587
+# SMTP_USER=
+# SMTP_PASSWORD=
+# SMTP_FROM=AwaitStep <noreply@example.com>
 # No email service or OAuth app (private test instance only):
 # LOG_EMAIL_LINKS=1
 
