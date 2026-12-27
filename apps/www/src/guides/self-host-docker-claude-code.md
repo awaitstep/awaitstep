@@ -10,7 +10,7 @@ AwaitStep is an open source workflow builder that deploys to Cloudflare Workflow
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
-<!-- BEFORE THIS SHIPS: run all steps on stable 2.1.0 with a real domain and Cloudflare account, then add `updated` with that date. Outputs and pictures so far come from a build of dev. -->
+<!-- BEFORE THIS SHIPS: run all steps on stable 2.1.0 with a real domain and Cloudflare account, then add `updated` with that date. Pictures so far come from a build of dev. Step 2 describes the shorter first run (sc-873), so that has to be in the release too. -->
 
 ## What you need
 
@@ -49,19 +49,19 @@ Open your address, enter the same email address and click **Email me a sign-in l
 docker compose logs awaitstep | grep "Magic link"
 ```
 
-Copy it without the quote mark at the end, and open it within 5 minutes. On the way in:
+Copy it without the quote mark at the end, and open it within 5 minutes. Then:
 
-1. At **Protect your account**, add a **Passkey**. You sign in with it from now on.
+1. Enter your name and a name for your organization.
 2. At **Set up this instance**, pick **Invited people only** unless anyone may join.
+3. Open **Your account → Sessions and sign-in** and click **Add a passkey**. You sign in with it from now on.
 
 Now delete the `LOG_EMAIL_LINKS=1` line from `.env` and run `docker compose up -d` again. Anyone who can read the log could use those links. If you ever lose the passkey, put the line back to sign in with a link.
 
 ## 3. Connect Cloudflare
 
-1. Click **Create an organization**, then **Create your first project**.
-2. In Cloudflare, [create an API token](https://docs.awaitstep.dev/installation/cloudflare-connection#create-a-custom-api-token) with the five permissions listed there.
-3. Back in your organization, open **Connections**, click **Add account** and choose **Cloudflare.com**.
-4. Enter a name, your Account ID and the token, then click **Check token and connect**.
+1. In Cloudflare, [create an API token](https://docs.awaitstep.dev/installation/cloudflare-connection#create-a-custom-api-token) with the five permissions listed there.
+2. In AwaitStep, open your organization's **Connections** page, click **Add account** and choose **Cloudflare.com**.
+3. Enter a name, your Account ID and the token, then click **Check token and connect**.
 
 ## 4. Connect Claude Code
 
@@ -73,7 +73,7 @@ claude mcp add --transport http awaitstep https://workflows.example.com/api/mcp
 
 Start `claude`, type `/mcp`, choose **awaitstep** and authenticate. On the page that opens in your browser, change both choices:
 
-1. **Where it works:** the **Default** workspace, listed under your project.
+1. **Where it works:** the **Default** workspace, listed under **My project**.
 2. **What it may do:** **Full access**. With **Deploy & run**, Claude can't create workflows.
 
 ![The page Claude Code wants access to AwaitStep, with the Default workspace and Full access picked](/guides/claude-code-access.webp)

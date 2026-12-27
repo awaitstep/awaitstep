@@ -1,20 +1,20 @@
 ---
 title: Move a Cloudflare Workflow to a visual editor
-description: Have Claude Code rebuild your WorkflowEntrypoint class as an AwaitStep workflow on your own Cloudflare account, test it, and switch over safely.
+description: Have Claude Code rebuild your WorkflowEntrypoint class as an AwaitStep workflow on your own Cloudflare account, then switch over without double runs.
 date: 2026-12-27
 order: 1
 draft: true
 ---
 
-This guide is for you if a Worker of yours runs a `WorkflowEntrypoint` today. You ask Claude Code to rebuild it in AwaitStep, test it, run both side by side and then switch over.
+This guide is for you if a Worker of yours runs a `WorkflowEntrypoint` today. You ask Claude Code to rebuild it in AwaitStep, deploy it beside the old one and then switch over.
 
-The workflow still runs on Cloudflare Workflows, in your own account. What changes is how you work on it. Cloudflare's dashboard can [draw your code as a diagram](https://developers.cloudflare.com/workflows/build/visualizer/). In AwaitStep you also edit the workflow on that canvas, or in code, and you test, deploy and roll back from the same place.
+The workflow still runs on Cloudflare Workflows, in your own account. What changes is how you work on it. Cloudflare's dashboard can [draw your code as a diagram](https://developers.cloudflare.com/workflows/build/visualizer/). In AwaitStep you also edit the workflow on that canvas, or in code, and you deploy and roll back from the same place.
 
 There is no import button. Claude reads your code and builds the workflow again, so plan time to check its work.
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
-<!-- BEFORE THIS SHIPS: every step must come from Tech Lead's real run (/mnt/project-files/content/guides/cloudflare-run/). Places marked RUN still need its output. -->
+<!-- BEFORE THIS SHIPS: the example is a simplified version of a real scraper that was moved. The generic version was built and checked on a local instance, not deployed. The prompts still have to be run on 2.1.0. -->
 
 ## What you need
 
@@ -22,113 +22,171 @@ There is no import button. Claude reads your code and builds the workflow again,
 - Your Worker's code and its Wrangler config on your computer.
 - The right to deploy the old Worker, for the switch at the end.
 
-## 1. Open your Worker in Claude Code
+## The example: a listings scraper
 
-Start `claude` in the Worker's folder. This guide uses [Cloudflare's own Workflows starter](https://developers.cloudflare.com/workflows/get-started/guide/). It has two steps, a wait for an approval, a sleep and a step that retries. Shortened, it looks like this:
+Our example is a simplified version of a real Worker we moved. Every hour, a cron starts one run for each listings page that is due. A run then:
+
+1. scrapes the page with Browser Rendering and drops the listings it has seen before, using KV;
+2. fetches the details of the new ones and cleans them up with Workers AI;
+3. saves them to Postgres through Hyperdrive and marks them as seen.
+
+Shortened, the old code looks like this:
 
 ```ts
-export class MyWorkflow extends WorkflowEntrypoint<Env, Params> {
-  async run(event: WorkflowEvent<Params>, step: WorkflowStep) {
-    const files = await step.do('my first step', async () => {
-      /* … */
-    })
+export class ListingsScraper extends WorkflowEntrypoint<Env, Target> {
+  async run(event: WorkflowEvent<Target>, step: WorkflowStep) {
+    const target = event.payload
 
-    await step.waitForEvent('request-approval', {
-      type: 'approval',
-      timeout: '1 minute',
-    })
-
-    const apiResponse = await step.do('some other step', async () => {
-      const resp = await fetch('https://api.cloudflare.com/client/v4/ips')
-      return await resp.json()
-    })
-
-    await step.sleep('wait on something', '1 minute')
-
-    await step.do(
-      'make a call to write that could maybe, just might, fail',
-      { retries: { limit: 5, delay: '5 second', backoff: 'exponential' } },
+    const fresh = await step.do(
+      'scrape listings',
+      { retries: { limit: 2, delay: '30 seconds' }, timeout: '5 minutes' },
       async () => {
-        /* … */
+        const listings = await scrapeListings(this.env.BROWSER, target)
+        return onlyUnseen(this.env.KV_SEEN, target.id, listings)
+      },
+    )
+    if (fresh.length === 0) return
+
+    const details = await step.do(
+      'fetch details',
+      { retries: { limit: 2, delay: '2 minutes' }, timeout: '25 minutes' },
+      () => fetchDetails(this.env.BROWSER, this.env.AI, fresh),
+    )
+
+    // No retries: a second insert would save everything twice.
+    await step.do(
+      'save listings',
+      { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' },
+      async () => {
+        const db = this.env.HYPERDRIVE.connectionString
+        const links = await insertListings(db, details)
+        await markSeen(this.env.KV_SEEN, target.id, links)
       },
     )
   }
 }
+
+export default {
+  async scheduled(_controller, env) {
+    const hour = new Date().getUTCHours()
+    const due = targets.filter((target) => target.hours.includes(hour))
+    await env.SCRAPER.createBatch(due.map((target) => ({ params: target })))
+  },
+} satisfies ExportedHandler<Env>
 ```
 
-## 2. Ask Claude to move it
+## 1. Ask Claude to move it
+
+Start `claude` in your Worker's folder and paste this:
 
 ```text
 Move the Cloudflare Workflow in this folder to AwaitStep.
-First list what you found: steps, schedules, bindings, secrets and callers.
-Keep the step names.
+First list what you found:
+steps, schedules, bindings, variables and callers.
+Keep the step names, retries and timeouts.
 Check it, but don't test or deploy it yet.
 Tell me what doesn't move.
 ```
 
 AwaitStep gives Claude its instructions for this move over the connection, so you don't have to explain how. Each `WorkflowEntrypoint` class becomes a workflow of its own.
 
-<!-- RUN: Claude's list, shortened -->
-
 This is what your code turns into:
 
-| In your Worker                             | In AwaitStep                                           |
-| ------------------------------------------ | ------------------------------------------------------ |
-| `step.do`                                  | A **Step** node, with its retries and timeout          |
-| `step.sleep`, `step.sleepUntil`            | **Sleep**, **Sleep Until**                             |
-| `step.waitForEvent`                        | **Wait for Event**, with a path for the timeout        |
-| `if`, `for`, `Promise.all`, `try`          | **Branch**, **Loop**, **Parallel**, **Try / Catch**    |
-| The payload type                           | The inputs on the **Trigger** node                     |
-| A `fetch` handler that starts the workflow | The Trigger node's HTTP setting, or a code file        |
-| Cron schedules                             | Schedules on the Trigger node                          |
-| KV, D1, R2, queue and Hyperdrive bindings  | Bindings with the same names, using the same resources |
-| Variables and secrets                      | The workflow's variables. You type the secret values   |
+| In your Worker                          | In AwaitStep                                           |
+| --------------------------------------- | ------------------------------------------------------ |
+| `step.do`                               | A **Step** node, with its retries and timeout          |
+| `step.sleep`, `step.sleepUntil`         | **Sleep**, **Sleep Until**                             |
+| `step.waitForEvent`                     | **Wait for Event**, with a path for the timeout        |
+| `if`, `for`, `Promise.all`, `try`       | **Branch**, **Loop**, **Parallel**, **Try / Catch**    |
+| Crons                                   | Schedules on the **Trigger** node                      |
+| `createBatch` in a `scheduled` handler  | `handlers/scheduled.ts`, which starts a run for each   |
+| Your own files, such as `src/scrape.ts` | A module in the **Library**                            |
+| KV, D1, R2, Browser, AI, Hyperdrive     | Bindings with the same names, using the same resources |
+| Variables and secrets                   | The workflow's variables. You type the secret values   |
 
-Code between two steps moves into a step.
+## 2. Read what Claude built
 
-## 3. Read what Claude built
+Open the workflow in AwaitStep and click **Open editor**. This is our scraper:
 
-Open the workflow in AwaitStep and click **Open editor**. Go through it next to your old code:
+![The scraper on the canvas: a trigger, scrape listings, a branch called anything new, fetch details, save listings and mark seen](/guides/listings-scraper-canvas.webp)
 
-- Is every `step.do` there, also the ones inside helper functions and loops?
-- Do the retries and timeouts match?
-- What happens when a wait times out? In your old code the step throws. Here it is a path on the canvas, so decide where it goes.
+Go through yours next to the old code. These are the places to look:
 
-<!-- RUN: picture of the graph on the canvas, and what needed a hand fix -->
+**Early returns became paths.** `if (fresh.length === 0) return` is now the branch **anything new?**. The path for nothing new is empty, so the run ends there.
 
-Add the secret values yourself, in the workflow's variables. Don't paste them into the chat.
+**One step became two.** The old code saved the listings and marked them as seen in one step without retries. Now only **save listings** goes without them. If **mark seen** fails, it's tried again and nothing is saved twice.
 
-## 4. Test it on AwaitStep
+**The helpers are in the Library.** A step imports them, so its own code stays short:
 
-In the editor, click **Test workflow**, then **Start**. Type a payload and click **Run**. Each step shows its attempts and its output.
+```ts
+import { onlyUnseen, scrapeListings } from '#modules/listings'
+import type { Target } from '#modules/listings'
+import type { WorkflowEvent } from '#awaitstep/runtime'
 
-When the run waits for the approval, pick the `approval` event under **Send an event** and click **Send event**. The starter waits only a minute. Leave it once, too, and check that the run takes the timeout path you chose.
+export default async function scrape_listings({
+  env,
+  event,
+}: {
+  env: Env
+  event: WorkflowEvent<Target>
+}) {
+  const target = event.payload
+  const listings = await scrapeListings(env.BROWSER, target)
+  return { fresh: await onlyUnseen(env.KV_SEEN, target.id, listings) }
+}
+```
 
-No events in your workflow? Then you can also ask Claude to test it and show you each step's result.
+**The dispatcher is a file.** `handlers/scheduled.ts` picks the pages that are due and starts a run for each:
 
-A test doesn't deploy anything. KV, D1, R2 and queues are copies that start empty, so the test can't touch your live data there. Calls to other services are real, and so is a Hyperdrive database. Pick a payload that may safely send or write something.
+```ts
+import { runTrigger } from '#awaitstep/trigger'
+import type { ScheduledContext } from '#awaitstep/runtime'
+import type { Env } from '#awaitstep/env'
+import { targets } from '#modules/listings'
 
-Workers AI, Vectorize, Browser Rendering and service bindings don't work in a test. A step that uses one can fail here and still be right.
+export default async function ({ env, scheduledTime }: ScheduledContext<Env>) {
+  const hour = new Date(scheduledTime).getUTCHours()
+  const due = targets.filter((target) => target.hours.includes(hour))
+  const runs = await Promise.allSettled(due.map((target) => runTrigger(env, target)))
 
-<!-- RUN: the test result -->
+  const failed = runs.filter((run) => run.status === 'rejected')
+  if (failed.length > 0) {
+    throw new Error(`${failed.length} of ${due.length} runs did not start`)
+  }
+}
+```
 
-## 5. Deploy it beside the old one
+**Inline steps read results differently.** A normal step gets earlier results through `inputs`, such as `inputs.fetch_details`. An inline step uses the name alone: `fetch_details`. In our move one step got this wrong, and the check didn't catch it. The first full run did.
 
-If your old workflow has a schedule, leave it out of the new one for now. With both live, every item is handled twice.
+If your workflow has secrets, type their values yourself in its variables. Don't paste them into the chat.
 
-If your old Worker reads from a queue, remove it as the consumer before you deploy the new one. A queue has one consumer at a time.
+## 3. Test what can be tested
+
+Click **Test workflow** in the editor, or ask Claude to test it. A test deploys nothing. KV, D1, R2 and queues are copies that start empty, so your live data there is safe. Calls to other services are real.
+
+Some things don't work in a test: Browser Rendering, Workers AI, Vectorize and service bindings. Hyperdrive needs a test database that you choose. Our scraper needs Browser Rendering in its first step, so a test can't get past it. Its first real run is the test.
+
+## 4. Deploy it without its schedule
+
+With two live schedules, every page is scraped twice. So leave the new one off for now:
 
 ```text
-Take the schedules off the new workflow and remember them for later.
-Use the same KV, D1 and other resource IDs as my Wrangler config.
+Take the schedule off the new workflow and remember it for later.
+Use the resource IDs from my Wrangler config for the bindings.
 Then deploy it.
 ```
 
-The new workflow gets a Worker of its own, with a name that starts with `awaitstep-`. The old Worker keeps running untouched.
+The new workflow gets a Worker of its own, with a name that starts with `awaitstep-`. The old Worker keeps running.
 
-Now start one run of each with the same payload. Both use your live resources, so choose one that is safe to handle twice. Compare the two runs by step name: the results, the number of tries and what the run returned.
+If your old Worker reads from a queue, remove it as the consumer before you deploy the new one. A queue has one consumer at a time.
 
-<!-- RUN: the same run in Cloudflare's dashboard and in AwaitStep, side by side -->
+## 5. Start one run by hand
+
+On the workflow's page, click **Run** and give it one real payload. Both versions use your live data, so choose one that is safe.
+
+For our scraper that means a page the old Worker won't scrape within the hour. Both share the list of seen listings, so whichever runs first saves the new ones and the other finds nothing. Compare the run with an earlier one of the old Worker, not with one a minute later.
+
+Open the run from the **Runs** tab. Check each step's output and how often it was tried. Then look at the rows it saved.
 
 ## 6. Switch over
 
@@ -152,11 +210,11 @@ No schedule? Start at point 4.
 - **Durable Objects** stay in the old Worker. Your workflow can call that Worker through a service binding, so don't remove it.
 - **Large results.** A step can return about 1 MiB. Write anything larger to R2 or KV and return its key.
 - **Runs and their history** stay with the old Worker.
-- **Retention per run.** If you set `retention` when you create a run, choose one setting for all runs on the Deploy page instead.
+- **Retention per run.** If you set `retention` in `create` or `createBatch`, choose one setting for all runs under **Instance retention** on the Deploy page.
 
 ## If something goes wrong
 
 - **The deploy says a binding isn't mapped.** Give Claude the resource ID from your Wrangler config, or fill it in under **Bindings** in AwaitStep.
-- **The workflow runs twice.** A schedule or another Worker still starts the old one.
+- **Everything happens twice.** A schedule or another Worker still starts the old one.
 - **Claude says a permission is missing.** Connect again from `/mcp` and pick **Full access** on the workspace.
 - **The deploy fails.** See [Deploy failures](https://docs.awaitstep.dev/troubleshooting/deploy-failures).
