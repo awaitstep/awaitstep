@@ -145,6 +145,8 @@ refuse every request without the token in CHAT_TOKEN.
 That includes starting a chat, sending a message and reading one.
 ```
 
+From then on, your app calls the workflow's own address and sends the token with every request.
+
 ## 6. Switch over
 
 1. **Point your app at the new address.** The requests look different, so change them too.
@@ -161,9 +163,9 @@ We tested both versions with a stand-in for DeepSeek. The outcome is the same: t
 
 - **A message sent too early.** While n8n is writing a reply, it refuses the next message with a 409, and the sender must try again. In Cloudflare Workflows the message waits its turn.
 - **Who can reach it.** The n8n webhooks are public until you add authentication. The AwaitStep workflow is private until you open it.
-- **One address.** In n8n every chat gets its own address for messages. Here it's one address plus the chat's id.
+- **One address.** In n8n every chat gets its own address for messages. Here it's one address plus the chat's id. The id is not a password: once the address is public, anyone with the id can read the chat and write in it, unless you add a check.
 - **An empty reply.** AwaitStep asks DeepSeek once more. The n8n version saves it as an error.
-- **Reading right after a reply.** KV can lag behind, sometimes by a minute, so your app may not see the last turn right away.
+- **Reading right after a reply.** KV can lag behind, sometimes by a minute, so your app may not see the last turn right away. Just after the start it can get a 404. Try again after a moment.
 - **Old chats.** Rows in a Data Table don't expire, so n8n needs a schedule that deletes them. KV does it by itself.
 
 One thing is easier in n8n. Its Wait node can answer a message with the reply itself. A workflow in AwaitStep answers at once, and your app reads the reply a moment later.
