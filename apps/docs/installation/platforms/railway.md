@@ -44,7 +44,7 @@ WEB_PORT=3000
 TRUSTED_PROXY_HOPS=1
 INSTANCE_OWNER_EMAIL=you@example.com
 
-# Sign-in: Resend, an OAuth app, or LOG_EMAIL_LINKS=1 (see "Sign in" below)
+# Sign-in: Resend or a mail server (SMTP_*), an OAuth app, or LOG_EMAIL_LINKS=1 (see "Sign in" below)
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # GITHUB_CLIENT_ID=
@@ -80,7 +80,9 @@ Put the domain into `BETTER_AUTH_URL` if it differs from what you entered, and r
 
 ## Sign in
 
-Without Resend or an OAuth app, you can sign in on a new install with links printed to the log:
+On Railway, a mail server needs the Pro plan or above. Redeploy after an upgrade. On other plans, use Resend.
+
+Without email or an OAuth app, you can sign in on a new install with links printed to the log:
 
 1. Add `LOG_EMAIL_LINKS=1` to the variables and redeploy.
 2. Open your domain, enter the `INSTANCE_OWNER_EMAIL` address and click **Email me a sign-in link**.

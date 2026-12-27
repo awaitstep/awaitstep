@@ -84,7 +84,7 @@ BETTER_AUTH_URL=https://your-app.ondigitalocean.app
 API_PORT=8080
 INSTANCE_OWNER_EMAIL=you@example.com
 
-# Sign-in: Resend, an OAuth app, or LOG_EMAIL_LINKS=1 (see "Sign in" below)
+# Sign-in: Resend or a mail server (SMTP_*), an OAuth app, or LOG_EMAIL_LINKS=1 (see "Sign in" below)
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # GITHUB_CLIENT_ID=
@@ -101,7 +101,7 @@ INSTANCE_OWNER_EMAIL=you@example.com
 
 ### Sign in
 
-Without Resend or an OAuth app, you can sign in on a new install with links printed to the log:
+Without email or an OAuth app, you can sign in on a new install with links printed to the log:
 
 1. Add `LOG_EMAIL_LINKS=1` and redeploy.
 2. Open the app, enter the `INSTANCE_OWNER_EMAIL` address and click **Email me a sign-in link**.

@@ -36,7 +36,7 @@ BETTER_AUTH_URL=https://workflows.example.com
 DATA_DIR=/var/lib/awaitstep
 INSTANCE_OWNER_EMAIL=you@example.com
 
-# Sign-in: Resend, an OAuth app, or LOG_EMAIL_LINKS=1 for the first sign-in
+# Sign-in: Resend or a mail server (SMTP_*), an OAuth app, or LOG_EMAIL_LINKS=1 for the first sign-in
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # LOG_EMAIL_LINKS=1
@@ -148,7 +148,7 @@ AwaitStep listens on 3000 and 8080 on every interface. Put a reverse proxy with 
 
 ## Sign in
 
-Without Resend or an OAuth app, set `LOG_EMAIL_LINKS=1`, restart, and request a sign-in link with the `INSTANCE_OWNER_EMAIL` address. The link is in the log: `journalctl -u awaitstep | grep "Magic link"`. It works once and expires in 5 minutes.
+Without email or an OAuth app, set `LOG_EMAIL_LINKS=1`, restart, and request a sign-in link with the `INSTANCE_OWNER_EMAIL` address. The link is in the log: `journalctl -u awaitstep | grep "Magic link"`. It works once and expires in 5 minutes.
 
 ::: warning Remove LOG_EMAIL_LINKS afterwards
 After your first sign-in, add a passkey under **Your account → Sessions and sign-in**. Then remove the setting and restart. Anyone who can read the log can sign in with these links.

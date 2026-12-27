@@ -21,6 +21,8 @@ The script creates no folder: it writes `.env`, `Caddyfile` and `docker-compose.
 - a Postgres URL, or nothing for SQLite;
 - a Resend API key, and GitHub and Google OAuth credentials, all optional.
 
+To send email through your own mail server instead, add its [settings](../installation/environment-variables.md#email) to `.env` after the install.
+
 It generates the secrets and starts the containers. When it finishes, AwaitStep is available at the URL you entered. [Prerequisites](./prerequisites) lists what the machine needs.
 
 :::warning
@@ -29,7 +31,7 @@ Run the script in a new, empty folder. It stops if `.env`, `docker-compose.yml` 
 
 Open the URL and sign in. A self-hosted install signs people in with:
 
-- **Email link**: enter your email and click the link sent to your inbox (requires `RESEND_API_KEY`)
+- **Email link**: enter your email and click the link sent to your inbox (needs [Resend or a mail server](../installation/environment-variables.md#email))
 - **GitHub**: requires `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`
 - **Google**: requires `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
 

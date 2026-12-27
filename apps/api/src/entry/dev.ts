@@ -29,6 +29,7 @@ import { loadNodeRegistry } from '../lib/node-registry-fs.js'
 import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
 import { ACCESS_REASONS, deleteBlockedReason, ownedOrganizationsProblem } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
+import { checkEmail, emailTransportFromEnv } from './serve-email.js'
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { devAuthSecret } from './dev-auth-secret.js'
@@ -105,7 +106,6 @@ async function start() {
   // trusted-origin checks. Any address but BETTER_AUTH_URL's makes sign-in
   // follow the request's host, which agent apps can't use.
   const corsOrigins = parseAppOrigins(process.env['CORS_ORIGIN'] ?? 'http://localhost:3000')
-  const resendApiKey = process.env['RESEND_API_KEY']
   const appName = process.env['APP_NAME']
   // The web app's origin, for invite links: the first CORS origin is the Vite dev server.
   const webUrl = (process.env['WEB_URL'] || corsOrigins[0]) ?? baseURL
@@ -116,13 +116,9 @@ async function start() {
     process.env['LOG_EMAIL_LINKS'],
     isDev && !(betterStackToken && betterStackEndpoint),
   )
-  const emailService: EmailService | null = resendApiKey
-    ? createEmailService({
-        apiKey: resendApiKey,
-        fromAddress: process.env['RESEND_FROM_EMAIL'],
-        appName,
-        appUrl: webUrl,
-      })
+  const transport = emailTransportFromEnv(process.env, (message) => logger.warn(message))
+  const emailService: EmailService | null = transport
+    ? createEmailService({ transport, appName, appUrl: webUrl })
     : null
   const magicLinks = createMagicLinkSender({
     service: emailService,
@@ -131,6 +127,7 @@ async function start() {
   })
   const sendMagicLink = magicLinks.send
   logger[magicLinks.notice.level](magicLinks.notice.message)
+  checkEmail(transport, logger)
   // A workspace that wraps this repo plugs its features in by linking the
   // extensions package; a plain clone is a self-hosted install, with its own
   // Instance settings — tables, routes and rules a wrapping build never gets.

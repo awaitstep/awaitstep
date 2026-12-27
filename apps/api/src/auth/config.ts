@@ -31,6 +31,7 @@ import {
 import { isProviderImageUrl } from '@awaitstep/storage'
 import { createLogger } from '../lib/logger.js'
 import type { AccessPolicy } from '../lib/access-policy.js'
+import type { SendOptions } from '../lib/email-transport.js'
 import type { MagicLinkMail } from '../types.js'
 import type { SharedLimit } from '../lib/shared-limit.js'
 import { createBudget } from '../middleware/rate-limit.js'
@@ -165,7 +166,7 @@ export interface AuthOptions {
   ) => Promise<{ ways: ConfirmWays | null; signInAgain: boolean }>
   github?: { clientId: string; clientSecret: string }
   google?: { clientId: string; clientSecret: string }
-  sendMagicLink?: (data: MagicLinkMail) => Promise<void>
+  sendMagicLink?: (data: MagicLinkMail, options?: SendOptions) => Promise<void>
   /**
    * Counts the sign-in links one caller has had sent to one email address across every copy of the app;
    * absent, each copy counts on its own (`SIGN_IN_LINKS_PER_ADDRESS`).
@@ -477,16 +478,16 @@ export function createAuth(options: AuthOptions) {
                 const asked = signInAsked(ctx?.request)
                 const caller =
                   (ctx?.request?.headers ?? ctx?.headers)?.get(CLIENT_IP_HEADER) ?? null
+                const failed = (err: unknown) =>
+                  authLog.error('Failed to send a sign-in link', {
+                    error: err instanceof Error ? err.message : String(err),
+                  })
                 ctx!.context.runInBackground(
                   (async () => {
                     if (await options.accessPolicy?.emailLinkWithheld(data.email)) return
                     if (!(await mayMailLink(data.email, caller))) return
-                    await options.sendMagicLink!({ ...data, ...asked })
-                  })().catch((err: unknown) => {
-                    authLog.error('Failed to send a sign-in link', {
-                      error: err instanceof Error ? err.message : String(err),
-                    })
-                  }),
+                    await options.sendMagicLink!({ ...data, ...asked }, { onLate: failed })
+                  })().catch(failed),
                 )
               },
             }),

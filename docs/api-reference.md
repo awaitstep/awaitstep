@@ -192,7 +192,7 @@ What this instance turns on and off, for clients to show or hide features.
 
 `signInMethods` names the ways in the sign-in page offers, as the API's auth
 setup registered them: `github` and `google` when that provider's client ID is
-set, `emailLink` when a sign-in link can reach someone (a Resend key, or links
+set, `emailLink` when a sign-in link can reach someone (a Resend key, a mail server, or links
 written to the log: `LOG_EMAIL_LINKS=1`, and by default under `pnpm dev`).
 
 `features` lists the ids of the extensions the instance was started with; a

@@ -24,6 +24,11 @@ services:
       LOG_EMAIL_LINKS: ${LOG_EMAIL_LINKS:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -78,7 +83,7 @@ BETTER_AUTH_URL=https://workflows.example.com
 INSTANCE_OWNER_EMAIL=you@example.com
 ```
 
-and, for sign-in, Resend (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`), an OAuth app, or `LOG_EMAIL_LINKS=1` (see below).
+and, for sign-in, Resend (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`), [a mail server](../environment-variables#email) (`SMTP_*`), an OAuth app, or `LOG_EMAIL_LINKS=1` (see below).
 
 - `BETTER_AUTH_URL` is the domain from step 2, without the port. Sign-in links and OAuth callbacks use it.
 - `INSTANCE_OWNER_EMAIL` makes you the instance owner when you sign in. Without it, the first account to sign up becomes the owner.
@@ -91,7 +96,7 @@ Then click **Deploy**.
 
 ## Sign in
 
-Without Resend or an OAuth app, you can sign in on a new install with links printed to the log:
+Without email or an OAuth app, you can sign in on a new install with links printed to the log:
 
 1. Set `LOG_EMAIL_LINKS=1` and redeploy.
 2. Open your domain, enter the `INSTANCE_OWNER_EMAIL` address and click **Email me a sign-in link**.
