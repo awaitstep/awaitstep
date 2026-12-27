@@ -1,4 +1,5 @@
 import { renderAlertEmail } from '@awaitstep/email'
+import { INSTANCE_ALERT } from '@awaitstep/ir'
 import type { AppEmails } from '../../types.js'
 import { SEND_TIMEOUT_MS, UNREADABLE } from './post.js'
 import type { ChannelSender, OutgoingAlert, SendResult } from './types.js'
@@ -6,6 +7,7 @@ import type { ChannelSender, OutgoingAlert, SendResult } from './types.js'
 /** A failure or a change says nothing beyond its lines, so the mail says what the button is for. */
 function leadOf({ event, facts, message }: OutgoingAlert): string {
   if (message.text) return message.text
+  if (event === INSTANCE_ALERT) return 'If you didn’t expect this, check the instance owners.'
   if (facts.changes) return 'Open the audit log to see the details.'
   const call = event === 'call.failed'
   const what = facts.list ? 'its runs' : call ? 'the call' : 'the run'
@@ -37,7 +39,9 @@ export function createEmailSender(
             leadLine: leadOf(alert),
             rows: message.lines,
             link: message.link,
-            organization: facts.organization ?? 'your organization',
+            organization:
+              facts.organization ??
+              (alert.event === INSTANCE_ALERT ? 'your instance' : 'your organization'),
           }),
         // The same at every try, so one that was taken but not answered is not sent twice.
         { idempotencyKey: `${alert.id}:${id}` },

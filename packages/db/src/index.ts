@@ -442,6 +442,8 @@ export type { NoticesToClear } from './adapters/notice-clearing.js'
 export type {
   AlertPlace,
   AlertRuleOption,
+  AlertRuleSetup,
+  ChannelUse,
   AlertRuleRow,
   AlertRuleSave,
   AlertStore,

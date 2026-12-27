@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { BellRing, Plus, X } from 'lucide-react'
 import {
+  AUDIT_ALERTS,
   CHANNEL_LABEL,
   MAX_ALERT_STEPS,
   type AlertChannel,
@@ -11,33 +12,48 @@ import { useAlertRule, useSaveAlertRule } from '../../../data/dashboard/notifica
 import { failureLine } from '../../../lib/action-toast'
 import { Badge } from '../../ui/badge'
 import { Banner } from '../../ui/banner'
+import type { ChannelHome } from '../../../lib/channel-home'
 import { Button } from '../../ui/button'
 import { ModalDialog } from '../../ui/modal-dialog'
+import { SegmentedChoice } from '../../ui/segmented-choice'
 import { Bone, LoadingRegion } from '../../ui/skeletons'
 import { Tile } from '../../ui/tile'
 import { ALERT_DIALOG_TITLE, ALERT_REPEATS, STEP_TITLES } from './parts/channel-kinds'
 
 interface AlertRuleDialogProps {
-  org: { slug: string; name: string }
+  home: ChannelHome
   kind: AlertKind
+  /** Leaves for "Add a channel": there is none to choose. */
+  onAddChannel: () => void
   onClose: () => void
 }
 
+type Mode = 'default' | 'own' | 'off'
+
 /** Where one alert goes: its channels, and up to two backups. */
-export function AlertRuleDialog({ org, kind, onClose }: AlertRuleDialogProps) {
-  const rule = useAlertRule(org.slug, kind)
+export function AlertRuleDialog({ home, kind, onAddChannel, onClose }: AlertRuleDialogProps) {
+  const rule = useAlertRule(home, kind)
 
   function handleOpenChange(open: boolean) {
     if (!open) onClose()
   }
 
-  if (rule.data) return <LoadedRuleDialog org={org} loaded={rule.data} onClose={onClose} />
+  if (rule.data) {
+    return (
+      <LoadedRuleDialog
+        home={home}
+        loaded={rule.data}
+        onAddChannel={onAddChannel}
+        onClose={onClose}
+      />
+    )
+  }
   return (
     <ModalDialog
       open
       onOpenChange={handleOpenChange}
       title={ALERT_DIALOG_TITLE[kind]}
-      description={org.name}
+      description={home.name}
       actions={
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
@@ -56,16 +72,20 @@ export function AlertRuleDialog({ org, kind, onClose }: AlertRuleDialogProps) {
 }
 
 function LoadedRuleDialog({
-  org,
+  home,
   loaded,
+  onAddChannel,
   onClose,
 }: Omit<AlertRuleDialogProps, 'kind'> & { loaded: AlertRuleOptions }) {
   // As it was opened: a later read must not make a save look like one of what it says.
   const [rule] = useState(loaded)
-  const save = useSaveAlertRule(org.slug, rule.kind)
+  const save = useSaveAlertRule(home, rule.kind)
   const [steps, setSteps] = useState<string[][]>(() =>
     rule.steps.length > 0 ? rule.steps.map((step) => step.map((c) => c.id)) : [[]],
   )
+  const [mode, setMode] = useState<Mode>(() => startMode(rule))
+  const noChannelsId = useId()
+  const noChannels = rule.channels.length === 0
   const used = new Set(steps.flat())
   const free = rule.channels.filter((channel) => !used.has(channel.id))
   const filled = steps.filter((step) => step.length > 0)
@@ -86,11 +106,18 @@ function LoadedRuleDialog({
   }
 
   function handleSave() {
-    save.mutate({ version: rule.version, steps: filled }, { onSuccess: onClose })
+    save.mutate(
+      { version: rule.version, steps: mode === 'own' ? filled : [], off: mode === 'off' },
+      { onSuccess: onClose },
+    )
   }
 
   function handleStop() {
-    save.mutate({ version: rule.version, steps: [] }, { onSuccess: onClose })
+    save.mutate(
+      // Where a default may come later, it stays stopped.
+      { version: rule.version, steps: [], off: home.followsDefaults },
+      { onSuccess: onClose },
+    )
   }
 
   function handleOpenChange(open: boolean) {
@@ -107,8 +134,9 @@ function LoadedRuleDialog({
         </Tile>
       }
       title={ALERT_DIALOG_TITLE[rule.kind]}
-      description={org.name}
+      description={home.name}
       footerStart={
+        !rule.hasDefault &&
         rule.steps.length > 0 && (
           <Button
             type="button"
@@ -128,7 +156,7 @@ function LoadedRuleDialog({
           </Button>
           <Button
             type="button"
-            disabled={save.isPending || filled.length === 0}
+            disabled={save.isPending || (mode === 'own' && filled.length === 0)}
             onClick={handleSave}
           >
             Save
@@ -137,17 +165,49 @@ function LoadedRuleDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        {steps.map((ids, index) => (
-          <RuleStep
-            key={index}
-            title={STEP_TITLES[index]!}
-            channels={ids.flatMap((id) => rule.channels.find((c) => c.id === id) ?? [])}
-            free={free}
-            onChange={(next) => setStep(index, next)}
-            onRemove={index > 0 ? () => handleRemoveStep(index) : undefined}
+        {rule.hasDefault && (
+          <SegmentedChoice
+            label="Where this alert goes"
+            options={[
+              { value: 'default', label: 'Instance default' },
+              { value: 'own', label: 'Own channels', disabled: noChannels },
+              { value: 'off', label: 'Send nothing' },
+            ]}
+            value={mode}
+            onChange={setMode}
+            describedBy={noChannels ? noChannelsId : undefined}
           />
-        ))}
-        {canAddStep && (
+        )}
+        {rule.hasDefault && noChannels && (
+          <p id={noChannelsId} className="text-xs text-muted-foreground">
+            You have no channels of your own yet.{' '}
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto p-0 text-xs"
+              onClick={onAddChannel}
+            >
+              Add a channel
+            </Button>
+          </p>
+        )}
+        {mode !== 'own' && (
+          <p className="text-sm text-muted-foreground">
+            {mode === 'off' ? offText(rule.kind) : 'Uses the instance default.'}
+          </p>
+        )}
+        {mode === 'own' &&
+          steps.map((ids, index) => (
+            <RuleStep
+              key={index}
+              title={STEP_TITLES[index]!}
+              channels={ids.flatMap((id) => rule.channels.find((c) => c.id === id) ?? [])}
+              free={free}
+              onChange={(next) => setStep(index, next)}
+              onRemove={index > 0 ? () => handleRemoveStep(index) : undefined}
+            />
+          ))}
+        {mode === 'own' && canAddStep && (
           <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={handleAddStep}>
             <Plus aria-hidden="true" />
             Add a backup
@@ -162,6 +222,22 @@ function LoadedRuleDialog({
       </div>
     </ModalDialog>
   )
+}
+
+/** Where it still shows up: the audit log's own alerts never reach the Inbox. */
+function offText(kind: AlertKind): string {
+  const isAudit = (AUDIT_ALERTS as readonly AlertKind[]).includes(kind)
+  return isAudit
+    ? 'No channel. The audit log still has it.'
+    : 'No channel. The Inbox still gets it.'
+}
+
+/** Without a default there is nothing to choose between: its channels, or none. */
+function startMode({ hasDefault, goesTo, channels }: AlertRuleOptions): Mode {
+  if (!hasDefault || goesTo === 'own') return 'own'
+  if (goesTo === 'off') return 'off'
+  // "Set your own" is what opened it.
+  return channels.length > 0 ? 'own' : 'default'
 }
 
 interface RuleStepProps {

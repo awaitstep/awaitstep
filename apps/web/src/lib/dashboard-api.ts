@@ -5,9 +5,9 @@ import type {
   ChannelDetails,
   ChannelFields,
   ChannelKind,
+  ChannelList,
   ChannelMessageRow,
   ChannelRemoval,
-  ChannelRow,
 } from '@awaitstep/ir'
 import type {
   Allowed,
@@ -87,6 +87,7 @@ import {
   type RunSummary,
   type WorkflowSummary,
 } from './api-client'
+import type { ChannelHome } from './channel-home'
 import { apiPath } from './api-path'
 import type { ActivityItem } from '../types/dashboard/activity'
 
@@ -457,6 +458,12 @@ interface WorkspaceSlugs extends ProjectSlugs {
   workspace: string
 }
 
+export interface AlertRuleChange {
+  version: string | null
+  steps: string[][]
+  off: boolean
+}
+
 function query(params: object): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params) as [string, string | number | undefined][]) {
@@ -799,35 +806,35 @@ export const dashboardApi = {
     return request(apiPath`/invitations/${id}` + query({ org }), { method: 'DELETE' })
   },
 
-  // ── Notification channels: an organization's owners and admins ──────────
+  // ── Notification channels: an organization's, or another home's of the same shape ──────────
 
-  listNotificationChannels(org: string): Promise<{ data: ChannelRow[] }> {
-    return request('/org-page/notification-channels' + query({ org }))
+  listNotificationChannels(home: ChannelHome): Promise<ChannelList> {
+    return request(home.reads + '/notification-channels' + home.query)
   },
 
   /** The kinds of channel that can be added on this server. */
-  getChannelOptions(org: string): Promise<{ kinds: ChannelKind[] }> {
-    return request('/org-page/notification-channels/options' + query({ org }))
+  getChannelOptions(home: ChannelHome): Promise<{ kinds: ChannelKind[] }> {
+    return request(home.reads + '/notification-channels/options' + home.query)
   },
 
-  getNotificationChannel(org: string, id: string): Promise<ChannelDetails> {
-    return request(apiPath`/org-page/notification-channels/${id}` + query({ org }))
+  getNotificationChannel(home: ChannelHome, id: string): Promise<ChannelDetails> {
+    return request(home.reads + apiPath`/notification-channels/${id}` + home.query)
   },
 
-  listChannelMessages(org: string, id: string): Promise<{ data: ChannelMessageRow[] }> {
-    return request(apiPath`/org-page/notification-channels/${id}/messages` + query({ org }))
+  listChannelMessages(home: ChannelHome, id: string): Promise<{ data: ChannelMessageRow[] }> {
+    return request(home.reads + apiPath`/notification-channels/${id}/messages` + home.query)
   },
 
-  getChannelRemoval(org: string, id: string): Promise<ChannelRemoval> {
-    return request(apiPath`/org-page/notification-channels/${id}/removal` + query({ org }))
+  getChannelRemoval(home: ChannelHome, id: string): Promise<ChannelRemoval> {
+    return request(home.reads + apiPath`/notification-channels/${id}/removal` + home.query)
   },
 
   /** A webhook's signing secret comes back once. */
   createNotificationChannel(
-    org: string,
+    home: ChannelHome,
     data: { kind: ChannelKind; name: string; fields: ChannelFields; failures: boolean },
   ): Promise<{ id: string; signingSecret?: string }> {
-    return request('/notification-channels' + query({ org }), {
+    return request(home.writes + '/notification-channels' + home.query, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -838,26 +845,28 @@ export const dashboardApi = {
    * secret when the saved details could not be read, and the old one was lost with them.
    */
   updateNotificationChannel(
-    org: string,
+    home: ChannelHome,
     id: string,
     data: { name?: string; enabled?: boolean; fields?: ChannelFields; revision?: number },
   ): Promise<{ signingSecret: string } | undefined> {
-    return request(apiPath`/notification-channels/${id}` + query({ org }), {
+    return request(home.writes + apiPath`/notification-channels/${id}` + home.query, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   },
 
-  deleteNotificationChannel(org: string, id: string): Promise<void> {
-    return request(apiPath`/notification-channels/${id}` + query({ org }), { method: 'DELETE' })
+  deleteNotificationChannel(home: ChannelHome, id: string): Promise<void> {
+    return request(home.writes + apiPath`/notification-channels/${id}` + home.query, {
+      method: 'DELETE',
+    })
   },
 
   /** Sends one message through what is typed; `error` says why it did not arrive. */
   testNewChannel(
-    org: string,
+    home: ChannelHome,
     data: { kind: ChannelKind; fields: ChannelFields },
   ): Promise<{ error: string | null }> {
-    return request('/notification-channels/test' + query({ org }), {
+    return request(home.writes + '/notification-channels/test' + home.query, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -865,38 +874,37 @@ export const dashboardApi = {
 
   /** The same through a saved channel, with `fields` typed over it when given. */
   testChannel(
-    org: string,
+    home: ChannelHome,
     id: string,
     data: { fields?: ChannelFields },
   ): Promise<{ error: string | null }> {
-    return request(apiPath`/notification-channels/${id}/test` + query({ org }), {
+    return request(home.writes + apiPath`/notification-channels/${id}/test` + home.query, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
   /** A new signing secret, shown once; the old one stops at once. */
-  newChannelSecret(org: string, id: string): Promise<{ signingSecret: string }> {
-    return request(apiPath`/notification-channels/${id}/secret` + query({ org }), {
+  newChannelSecret(home: ChannelHome, id: string): Promise<{ signingSecret: string }> {
+    return request(home.writes + apiPath`/notification-channels/${id}/secret` + home.query, {
       method: 'POST',
     })
   },
 
-  listAlertRules(org: string): Promise<{ data: AlertRule[] }> {
-    return request('/org-page/notification-rules' + query({ org }))
+  listAlertRules(home: ChannelHome): Promise<{ data: AlertRule[] }> {
+    return request(home.reads + '/notification-rules' + home.query)
   },
 
-  getAlertRule(org: string, kind: AlertKind): Promise<AlertRuleOptions> {
-    return request(apiPath`/org-page/notification-rules/${kind}` + query({ org }))
+  getAlertRule(home: ChannelHome, kind: AlertKind): Promise<AlertRuleOptions> {
+    return request(home.reads + apiPath`/notification-rules/${kind}` + home.query)
   },
 
-  /** Channel ids per step; none stops the alert. `version` is the alert's when it was opened. */
-  saveAlertRule(
-    org: string,
-    kind: AlertKind,
-    rule: { version: string | null; steps: string[][] },
-  ): Promise<void> {
-    return request(apiPath`/notification-rules/${kind}` + query({ org }), {
+  /**
+   * Channel ids per step. With none the alert goes where the instance sends it,
+   * or nowhere when `off`. `version` is the alert's when it was opened.
+   */
+  saveAlertRule(home: ChannelHome, kind: AlertKind, rule: AlertRuleChange): Promise<void> {
+    return request(home.writes + apiPath`/notification-rules/${kind}` + home.query, {
       method: 'PUT',
       body: JSON.stringify(rule),
     })

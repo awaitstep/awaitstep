@@ -27,7 +27,7 @@ import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import { aliasedFrom, fieldOf, isoText, type Dialect } from './json-array.js'
 import { keyHomePlace } from './key-home.js'
-import { readable, type NotificationChannelTables } from './notification-channels.js'
+import { ownedBy, readable, type NotificationChannelTables } from './notification-channels.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -39,6 +39,16 @@ export interface AlertTables extends NotificationChannelTables {
   apiKeyProjects: AnyTable
   apiKeyWorkspaces: AnyTable
   connections: AnyTable
+}
+
+/** Channels shared by all organizations: their own tables, and when they stand in. */
+export interface SharedChannels {
+  /** The organizations' own choices, which go first, and what they were told. */
+  notificationRules: AnyTable
+  notificationRuleVersions: AnyTable
+  notificationMessages: AnyTable
+  /** The one row a change of the shared channels holds. */
+  settings: AnyTable
 }
 
 const PURGE_BATCH = 1000
@@ -58,6 +68,13 @@ const SETTLES = sql.raw(`('delivered', 'held_back')`)
  * with one delivery per channel of every step, and sent from those rows; a
  * sender claims a delivery for a while, so one that dies loses it to the next.
  * A delivery is open while `next_at` is set.
+ *
+ * With `shared`, the channels are one set for every organization, used for
+ * the alerts one chose nothing for; `organization` stays the organizations'.
+ * What they take is also noted among the organization's own messages, whose
+ * unique group then lets one alert through once, whichever channels it uses.
+ * Their deliveries stay when an organization goes, without its messages, so
+ * that deleting it doesn't give back what it sent.
  */
 export class AlertsAdapter implements AlertStore {
   constructor(
@@ -66,6 +83,9 @@ export class AlertsAdapter implements AlertStore {
     private t: AlertTables,
     private dialect: Dialect,
     private crypto?: TokenCrypto,
+    private shared?: SharedChannels,
+    /** Whether whoever reads `messages` may, checked as it runs. */
+    private allowed: SQL = sql`1 = 1`,
   ) {}
 
   /**
@@ -74,32 +94,53 @@ export class AlertsAdapter implements AlertStore {
    * told.
    */
   async store(alert: NewAlert): Promise<boolean> {
+    const { organizationId } = alert
+    if (organizationId === null && !this.shared) return false
     const m = this.t.notificationMessages
     const d = this.t.notificationDeliveries
     const { organization: o } = this.t
     const r = aliasedTable(this.t.notificationRules, 'ar')
     const c = aliasedTable(this.t.notificationChannels, 'ac')
     const past = aliasedTable(d, 'ad')
-    const used = sql`exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${r.organizationId} = ${alert.organizationId} and ${r.kind} = ${alert.kind})`
+    const used = sql`exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${ownedBy(r, organizationId)} and ${r.kind} = ${alert.kind})`
     const told = aliasedTable(m, 'am')
-    const counted = alert.limitedWith
-      ? sql`inner join ${aliasedFrom(told)} on ${told.id} = ${past.messageId} and ${inArray(told.kind, [...alert.limitedWith])}`
-      : sql``
+    const counts = [
+      alert.limitedWith && inArray(told.kind, [...alert.limitedWith]),
+      // One organization's flood must not hold back another's alert.
+      this.shared && this.sameOrganization(told.organizationId, organizationId),
+    ].filter((condition) => condition !== undefined)
+    const counted =
+      counts.length > 0
+        ? sql`inner join ${aliasedFrom(told)} on ${and(eq(told.id, past.messageId), ...counts)}`
+        : sql``
     const full = (channel: AnyTable) =>
       sql`(select count(*) from ${aliasedFrom(past)} ${counted} where ${past.channelId} = ${channel.id} and ${past.createdAt} > ${alert.hourAgo} and ${past.status} not in ${NEVER_SENT}) >= ${alert.hourlyLimit}`
     // Mail goes to addresses nobody asked, so it also counts for the whole organization: what was
     // sent this hour, then this alert's own channels in turn, each counted only where it still fits.
     const mail = aliasedTable(this.t.notificationChannels, 'mc')
     const beside = aliasedTable(this.t.notificationRules, 'mr')
-    const mailed = sql`(select coalesce(sum(${this.addresses(mail)}), 0) from ${aliasedFrom(mail)} inner join ${aliasedFrom(past)} on ${past.channelId} = ${mail.id} where ${mail.organizationId} = ${alert.organizationId} and ${mail.kind} = 'email' and ${past.createdAt} > ${alert.hourAgo} and ${past.messageId} <> ${alert.id} and ${past.status} not in ${NEVER_SENT})`
-    const mails = sql`select row_number() over (order by ${beside.position}, ${mail.id}), ${mail.id}, ${this.addresses(mail)} from ${aliasedFrom(mail)} inner join ${aliasedFrom(beside)} on ${beside.channelId} = ${mail.id} where ${beside.organizationId} = ${alert.organizationId} and ${beside.kind} = ${alert.kind} and ${mail.kind} = 'email' and ${mail.enabled} and not ${full(mail)}`
+    const mailedBy = (also: SQL) =>
+      sql`(select coalesce(sum(${this.addresses(mail)}), 0) from ${aliasedFrom(mail)} inner join ${aliasedFrom(past)} on ${past.channelId} = ${mail.id} where ${ownedBy(mail, organizationId)} and ${mail.kind} = 'email' and ${past.createdAt} > ${alert.hourAgo} and ${past.messageId} <> ${alert.id} and ${past.status} not in ${NEVER_SENT} ${also})`
+    const { hourlyEmailLimit: limit, hourlyEmailShare: share } = alert
+    const larger = sql.raw(this.dialect === 'pg' ? 'greatest' : 'max')
+    const ofOne = sql`exists (select 1 from ${aliasedFrom(told)} where ${told.id} = ${past.messageId} and ${this.sameOrganization(told.organizationId, organizationId)})`
+    const ofInstance = sql`exists (select 1 from ${aliasedFrom(told)} where ${told.id} = ${past.messageId} and ${told.organizationId} is null)`
+    // With shared channels the instance's own alerts have the hour's mail to themselves, and the
+    // organizations have it together. Past its share one counts as if theirs were used up.
+    const mailed =
+      this.shared === undefined
+        ? mailedBy(sql``)
+        : organizationId === null
+          ? mailedBy(sql`and ${ofInstance}`)
+          : sql`${larger}(${mailedBy(sql`and not ${ofInstance}`)}, ${mailedBy(sql`and ${ofOne}`)} + cast(${limit - (share ?? limit)} as integer))`
+    const mails = sql`select row_number() over (order by ${beside.position}, ${mail.id}), ${mail.id}, ${this.addresses(mail)} from ${aliasedFrom(mail)} inner join ${aliasedFrom(beside)} on ${beside.channelId} = ${mail.id} where ${ownedBy(beside, organizationId)} and ${beside.kind} = ${alert.kind} and ${mail.kind} = 'email' and ${mail.enabled} and not ${full(mail)}`
     // Materialized, or Postgres may read the hour's mail again for each step of the count.
     const once = this.dialect === 'pg' ? sql`materialized ` : sql``
     const fitting = sql`with recursive mails(n, id, size) as ${once}(${mails}), counted(n, id, total, fits) as (select cast(0 as bigint), cast('' as text), cast(${mailed} as bigint), 0 union all select mails.n, mails.id, case when counted.total + mails.size <= ${alert.hourlyEmailLimit} then counted.total + mails.size else counted.total end, case when counted.total + mails.size <= ${alert.hourlyEmailLimit} then 1 else 0 end from counted inner join mails on mails.n = counted.n + 1) select id from counted where fits = 1`
     const over = sql`(${c.kind} = 'email' and ${c.id} not in (${fitting}))`
     const message = {
       id: alert.id,
-      organizationId: alert.organizationId,
+      organizationId,
       kind: alert.kind,
       groupKey: alert.groupKey,
       facts: alert.facts,
@@ -117,17 +158,26 @@ export class AlertsAdapter implements AlertStore {
       createdAt: alert.now,
       updatedAt: alert.now,
     }
-    const [stored] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+    // The organizations' own messages say who was told, for shared channels too.
+    const note = this.shared && organizationId !== null ? this.shared.notificationMessages : null
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const add = (tx: any, to: AnyTable, from: AnyTable, where: SQL | undefined) =>
       tx
-        .insert(m)
-        .select(
-          tx
-            .select(boundFields(m, message))
-            .from(o)
-            .where(and(eq(o.id, alert.organizationId), used)),
-        )
-        .onConflictDoNothing({ target: [m.organizationId, m.groupKey] })
-        .returning({ id: m.id }),
+        .insert(to)
+        .select(tx.select(boundFields(to, message)).from(from).where(where))
+        .onConflictDoNothing({ target: [to.organizationId, to.groupKey] })
+        .returning({ id: to.id })
+    const takes =
+      organizationId === null
+        ? used
+        : and(eq(o.id, organizationId), used, this.follows(o.id, alert.kind))
+    const from = organizationId === null ? sql`(select 1) as one` : o
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      // Its channels can't be chosen anew between these statements.
+      ...this.holdChoice(tx, organizationId),
+      ...(note
+        ? [add(tx, note, o, takes), add(tx, m, note, eq(note.id, alert.id))]
+        : [add(tx, m, from, takes)]),
       tx
         .insert(d)
         .select(
@@ -143,11 +193,11 @@ export class AlertsAdapter implements AlertStore {
             .innerJoin(c, and(eq(c.id, r.channelId), eq(c.enabled, true)))
             // Not there when this group was already told: then nothing is sent.
             .innerJoin(m, eq(m.id, alert.id))
-            .where(and(eq(r.organizationId, alert.organizationId), eq(r.kind, alert.kind))),
+            .where(and(ownedBy(r, organizationId), eq(r.kind, alert.kind))),
         )
         .returning({ id: d.messageId }),
     ])
-    return stored!.length > 0
+    return results.at(-2)!.length > 0
   }
 
   /**
@@ -165,7 +215,11 @@ export class AlertsAdapter implements AlertStore {
     const now = this.time(claim.now)
     const open = sql`exists (select 1 from ${aliasedFrom(before)} where ${before.messageId} = ${due.messageId} and ${before.position} < ${due.position} and ${before.nextAt} is not null)`
     const ofMessage = claim.messageId ? sql`and ${due.messageId} = ${claim.messageId}` : sql``
-    const first = sql`select ${due.messageId}, ${due.channelId} from ${aliasedFrom(due)} where ${due.nextAt} <= ${now} ${ofMessage} and not ${open} order by ${due.nextAt} limit ${claim.limit}`
+    // Its organization is gone, and what it said with it.
+    const there = this.shared
+      ? sql`and exists (select 1 from ${aliasedFrom(m)} where ${m.id} = ${due.messageId})`
+      : sql``
+    const first = sql`select ${due.messageId}, ${due.channelId} from ${aliasedFrom(due)} where ${due.nextAt} <= ${now} ${ofMessage} ${there} and not ${open} order by ${due.nextAt} limit ${claim.limit}`
     // Another sender's rows are passed over, not waited for and then found taken. Materialized, so they
     // are picked once: run again for each row, as Postgres may, it would skip its own and take them all.
     const picked =
@@ -213,6 +267,7 @@ export class AlertsAdapter implements AlertStore {
         leaseUntil: claim.leaseUntil,
         organizationId: row.organizationId,
         organizationName: row.organizationName,
+        shared: this.shared !== undefined,
         alert: row.alert,
         facts: row.facts,
         late: Number(row.late) > 0,
@@ -276,7 +331,7 @@ export class AlertsAdapter implements AlertStore {
     channelId: string,
     limit: number,
   ): Promise<ChannelMessageRecord[]> {
-    const { notificationDeliveries: d, notificationMessages: m } = this.t
+    const { notificationDeliveries: d, notificationMessages: m, notificationChannels: c } = this.t
     return this.db
       .select({
         messageId: d.messageId,
@@ -288,7 +343,8 @@ export class AlertsAdapter implements AlertStore {
         at: d.updatedAt,
       })
       .from(d)
-      .innerJoin(m, and(eq(m.id, d.messageId), eq(m.organizationId, organizationId)))
+      .innerJoin(m, eq(m.id, d.messageId))
+      .innerJoin(c, and(eq(c.id, d.channelId), ownedBy(c, organizationId), this.allowed))
       .where(and(eq(d.channelId, channelId), ne(d.status, 'not_needed')))
       .orderBy(desc(d.createdAt), desc(d.messageId))
       .limit(limit)
@@ -343,6 +399,7 @@ export class AlertsAdapter implements AlertStore {
   /** Deletes messages from before `before`, their deliveries with them. */
   async purge(before: string): Promise<number> {
     const m = this.t.notificationMessages
+    if (this.shared) await this.purgeDeliveries(before)
     let total = 0
     for (let batches = 0; batches < MAX_PURGE_BATCHES; batches++) {
       const ids = this.db
@@ -355,6 +412,64 @@ export class AlertsAdapter implements AlertStore {
       if (rows.length < PURGE_BATCH) break
     }
     return total
+  }
+
+  /** Those of shared channels, which don't go with their messages. */
+  private async purgeDeliveries(before: string): Promise<void> {
+    const { notificationDeliveries: d, notificationChannels: c } = this.t
+    for (let batches = 0; batches < MAX_PURGE_BATCHES; batches++) {
+      const old = this.db
+        .select({ id: d.messageId })
+        .from(d)
+        // By channel, for the index it has.
+        .where(
+          and(inArray(d.channelId, this.db.select({ id: c.id }).from(c)), lt(d.createdAt, before)),
+        )
+        .limit(PURGE_BATCH)
+      const rows = await this.db
+        .delete(d)
+        .where(inArray(d.messageId, old))
+        .returning({ id: d.messageId })
+      if (rows.length < PURGE_BATCH) break
+    }
+  }
+
+  /** The alerts of these shared channels, those switched off left out. */
+  async defaults(): Promise<string[]> {
+    if (!this.shared) return []
+    const { notificationRules: r, notificationChannels: c } = this.t
+    const rows: { kind: string }[] = await this.db
+      .selectDistinct({ kind: r.kind })
+      .from(r)
+      .innerJoin(c, and(eq(c.id, r.channelId), c.enabled))
+    return rows.map((row) => row.kind)
+  }
+
+  /** Shared channels take an alert only of an organization that neither chose channels for it nor stopped it. */
+  private follows(organizationId: AnyTable, kind: string): SQL | undefined {
+    if (!this.shared) return undefined
+    const r = aliasedTable(this.shared.notificationRules, 'fr')
+    const v = aliasedTable(this.shared.notificationRuleVersions, 'fv')
+    return sql`not exists (select 1 from ${aliasedFrom(r)} where ${r.organizationId} = ${organizationId} and ${r.kind} = ${kind}) and not exists (select 1 from ${aliasedFrom(v)} where ${v.organizationId} = ${organizationId} and ${v.kind} = ${kind} and ${v.off})`
+  }
+
+  /** Waits for a change of the organization's or the shared channels under way, and keeps the next one waiting; alerts don't wait for each other. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private holdChoice(tx: any, organizationId: string | null) {
+    // SQLite and D1 run units one at a time.
+    if (this.dialect !== 'pg') return []
+    const o = this.t.organization
+    const s = this.shared?.settings
+    return [
+      ...(organizationId === null
+        ? []
+        : [tx.select({ id: o.id }).from(o).where(eq(o.id, organizationId)).for('share')]),
+      ...(s ? [tx.select({ id: s.id }).from(s).for('share')] : []),
+    ]
+  }
+
+  private sameOrganization(column: AnyTable, organizationId: string | null): SQL {
+    return organizationId === null ? sql`${column} is null` : eq(column, organizationId)
   }
 
   private lastWarning(expiresAt: AnyTable, check: ExpiryAlertCheck): SQL {
@@ -391,12 +506,14 @@ export class AlertsAdapter implements AlertStore {
   ): SQL {
     const r = aliasedTable(this.t.notificationRules, 'er')
     const c = aliasedTable(this.t.notificationChannels, 'ec')
-    const m = aliasedTable(this.t.notificationMessages, 'em')
+    // Told through whichever channels it used then.
+    const m = aliasedTable((this.shared ?? this.t).notificationMessages, 'em')
     return and(
       isNotNull(expiresAt),
       sql`${expiresAt} > ${this.time(check.now)}`,
       sql`${expiresAt} <= ${this.time(check.warnBefore)}`,
-      sql`exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${r.organizationId} = ${organizationId} and ${r.kind} = ${check.alert})`,
+      sql`exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${ownedBy(r, organizationId)} and ${r.kind} = ${check.alert})`,
+      this.follows(organizationId, check.alert),
       sql`not exists (select 1 from ${aliasedFrom(m)} where ${m.organizationId} = ${organizationId} and ${m.groupKey} = ${group})`,
     )!
   }
@@ -418,8 +535,8 @@ interface ClaimedRow {
   messageId: string
   channelId: string
   attempts: number
-  organizationId: string
-  organizationName: string
+  organizationId: string | null
+  organizationName: string | null
   alert: string
   facts: string
   late: number | string

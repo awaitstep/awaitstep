@@ -128,7 +128,7 @@ export async function runMaintenance(
     'image sweep': () => sweepUnreferencedImages(db, imageStore, now),
     'audit purge': () => purgeExpiredAuditEvents(db, now),
     'notification purge': () => purgeExpiredNotifications(db, now),
-    'alert purge': () => purgeExpiredAlerts(db, now),
+    'alert purge': () => purgeExpiredAlerts(db, now, alerts),
     'run purge': () => purgeOldRuns(db, now, options.runRetentionDays),
     // A day past their end: nothing reads one that has run out, and each sign-in link asked for wrote one.
     'sign-in link purge': () =>

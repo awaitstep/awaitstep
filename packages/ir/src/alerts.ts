@@ -10,7 +10,7 @@ import {
 } from './audit-alerts.js'
 import { NOTIFICATION_TEXT_MAX } from './inbox.js'
 
-/** What an organization chooses channels for, one rule each. */
+/** What channels are chosen for, one rule each. */
 export type AlertKind =
   | 'run.failed'
   | 'call.failed'
@@ -18,7 +18,12 @@ export type AlertKind =
   | 'connection.token_expiring'
   | 'connection.token_invalid'
   | AuditAlertKind
+  | typeof INSTANCE_ALERT
 
+/** An owner of the instance or one of its settings changed: no organization's, so only shared channels get it. */
+export const INSTANCE_ALERT = 'instance.changed'
+
+/** The alerts an organization chooses channels for. */
 export const ALERT_KINDS: readonly AlertKind[] = [
   'run.failed',
   'call.failed',
@@ -27,6 +32,9 @@ export const ALERT_KINDS: readonly AlertKind[] = [
   'connection.token_invalid',
   ...AUDIT_ALERTS,
 ]
+
+/** The same for channels shared by every organization on an instance. */
+export const SHARED_ALERT_KINDS: readonly AlertKind[] = [...ALERT_KINDS, INSTANCE_ALERT]
 
 /** The kinds "Send failures here" turns on for an organization's first channel. */
 export const FAILURE_ALERTS: readonly AlertKind[] = ['run.failed', 'call.failed']
@@ -44,19 +52,23 @@ export const ALERT_LABEL: Record<AlertKind, string> = {
   'audit.deploy': 'A workflow or function is deployed',
   'audit.auth': 'Someone signs in or changes how they sign in',
   'audit.lock': 'A deletion lock is turned on or off',
+  'instance.changed': 'An instance owner or an instance setting changes',
 }
 
 export function isAlertKind(kind: string): kind is AlertKind {
-  return (ALERT_KINDS as readonly string[]).includes(kind)
+  return (SHARED_ALERT_KINDS as readonly string[]).includes(kind)
 }
 
 /**
  * The alerts that share a channel's hourly limit with `kind`. Each group of the
- * audit log has its own: routine changes must not hold back a failure or a deletion.
+ * audit log has its own, as changes to the instance do: routine changes must not
+ * hold back a failure or a deletion.
  */
 export function alertsLimitedWith(kind: AlertKind): AlertKind[] {
   const isAudit = (other: AlertKind) => (AUDIT_ALERTS as readonly AlertKind[]).includes(other)
-  return isAudit(kind) ? [kind] : ALERT_KINDS.filter((other) => !isAudit(other))
+  return isAudit(kind) || kind === INSTANCE_ALERT
+    ? [kind]
+    : ALERT_KINDS.filter((other) => !isAudit(other))
 }
 
 /** Send to, then a first and a second backup. */
@@ -67,6 +79,8 @@ export const ALERT_DEADLINE_MS = 30 * 60_000
 /** What an alert is written from. No secrets: an error is redacted before it gets here. */
 export interface AlertFacts extends Partial<AuditAlertFacts> {
   organization?: string
+  /** Its channel gets the alerts of several organizations, so each names its own. */
+  shared?: boolean
   project?: string
   workspace?: string
   /** The workflow, or the function a call was to. */
@@ -142,7 +156,10 @@ function dateTime(date: Date): string {
 }
 
 function placeOf(facts: AlertFacts): string {
-  return [facts.project, facts.workspace].filter(Boolean).join(' · ') || (facts.organization ?? '')
+  const { organization, shared, project, workspace } = facts
+  return (
+    [shared && organization, project, workspace].filter(Boolean).join(' · ') || organization || ''
+  )
 }
 
 function link(facts: AlertFacts, label: string): Pick<AlertMessage, 'link'> {
@@ -228,6 +245,8 @@ export function alertMessage(event: AlertEvent, facts: AlertFacts, now: Date): A
       const { lines, ...words } = auditAlertWords(facts)
       return { ...words, lines: [where(facts), ...lines], ...link(facts, 'Open audit log') }
     }
+    case INSTANCE_ALERT:
+      return auditAlertWords(facts)
     case 'test':
       return {
         title: 'Test message from AwaitStep',

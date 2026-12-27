@@ -7,7 +7,7 @@ export {
 } from './dispatch.js'
 export { startAlertLoop } from './loop.js'
 export { createChannelSenders, type ChannelSenderOptions } from './senders.js'
-export { purgeExpiredAlerts, raiseExpiring } from './expiry.js'
+export { alertStores, purgeExpiredAlerts, raiseExpiring } from './expiry.js'
 export type {
   AlertLinks,
   Alerts,

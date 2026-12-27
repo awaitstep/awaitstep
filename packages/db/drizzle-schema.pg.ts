@@ -1389,6 +1389,8 @@ export const notificationRuleVersions = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
     version: text('version').notNull(),
+    // Send nothing, a shared default neither. No steps and not off follows the default.
+    off: boolean('off').notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.kind] })],
 )

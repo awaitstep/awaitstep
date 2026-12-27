@@ -1,6 +1,5 @@
 import { Hash, Link2, Mail, MessageSquareMore, Send, type LucideIcon } from 'lucide-react'
 import {
-  ALERT_EMAILS_PER_HOUR,
   CHANNEL_LABEL,
   CHANNEL_MESSAGES_PER_HOUR,
   type AlertKind,
@@ -81,7 +80,7 @@ export function channelTrouble(messages: readonly ChannelMessageRow[]): string |
     return `This channel reached its limit of ${CHANNEL_MESSAGES_PER_HOUR} messages an hour for this kind of alert.`
   }
   if (sent[0]?.status === 'over_limit') {
-    return `Your organization sends at most ${ALERT_EMAILS_PER_HOUR} alert emails an hour.`
+    return 'The hourly limit for alert emails was reached.'
   }
   const working = sent.findIndex((m) => m.status !== 'failed')
   const failed = working === -1 ? sent.length : working
@@ -108,6 +107,7 @@ export const ALERT_DIALOG_TITLE: Record<AlertKind, string> = {
   'audit.deploy': 'When a workflow or function is deployed',
   'audit.auth': 'When someone signs in or changes how they sign in',
   'audit.lock': 'When a deletion lock is turned on or off',
+  'instance.changed': 'When an instance owner or an instance setting changes',
 }
 
 /** How often an alert repeats, where it is folded. */

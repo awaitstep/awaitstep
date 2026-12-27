@@ -5,6 +5,7 @@ import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-po
 import type { SignInChallenge } from './lib/sign-in-challenge.js'
 import type { OssFeature, ReleaseNote } from '@awaitstep/ir'
 import type {
+  AlertStore,
   DatabaseAdapter,
   Workflow,
   WorkflowScope,
@@ -328,6 +329,11 @@ export interface AppExtension {
    * without the extension never has them. Ids are never reused or renamed.
    */
   releaseNotes?: readonly ReleaseNote[]
+  /**
+   * Alerts for channels shared by every organization, beside each one's own.
+   * The entry passes them to `createAlerts` as its `stores`.
+   */
+  alertStore?: AlertStore
   /** What the extension changes while the app runs; see {@link ExtensionSettings}. */
   settings?: ExtensionSettings
 }

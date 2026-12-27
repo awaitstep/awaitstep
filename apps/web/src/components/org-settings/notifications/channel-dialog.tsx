@@ -12,6 +12,7 @@ import { failureLine } from '../../../lib/action-toast'
 import { timeAgoOrDay } from '../../../lib/time'
 import { cn } from '../../../lib/utils'
 import { Banner } from '../../ui/banner'
+import type { ChannelHome } from '../../../lib/channel-home'
 import { Button } from '../../ui/button'
 import { FieldGroup } from '../../ui/form-field'
 import { ModalDialog } from '../../ui/modal-dialog'
@@ -28,7 +29,7 @@ import { UncopiedSecretDialog } from './parts/uncopied-secret-dialog'
 import { WebhookSecretDialog, type WebhookSecret } from './parts/webhook-secret-dialog'
 
 interface ChannelDialogProps {
-  org: string
+  home: ChannelHome
   /** As its row shows it, while the rest loads. */
   channel: { id: string; name: string }
   onDelete: () => void
@@ -36,8 +37,8 @@ interface ChannelDialogProps {
 }
 
 /** One channel: how it is doing, its details, and its last messages. */
-export function ChannelDialog({ org, channel, onDelete, onClose }: ChannelDialogProps) {
-  const details = useChannel(org, channel.id)
+export function ChannelDialog({ home, channel, onDelete, onClose }: ChannelDialogProps) {
+  const details = useChannel(home, channel.id)
 
   function handleOpenChange(open: boolean) {
     if (!open) onClose()
@@ -45,7 +46,12 @@ export function ChannelDialog({ org, channel, onDelete, onClose }: ChannelDialog
 
   if (details.data) {
     return (
-      <LoadedChannelDialog org={org} loaded={details.data} onDelete={onDelete} onClose={onClose} />
+      <LoadedChannelDialog
+        home={home}
+        loaded={details.data}
+        onDelete={onDelete}
+        onClose={onClose}
+      />
     )
   }
   return (
@@ -72,7 +78,7 @@ export function ChannelDialog({ org, channel, onDelete, onClose }: ChannelDialog
 }
 
 function LoadedChannelDialog({
-  org,
+  home,
   loaded,
   onDelete,
   onClose,
@@ -81,10 +87,10 @@ function LoadedChannelDialog({
   const [channel] = useState(loaded)
   const [remade, setRemade] = useState<WebhookSecret | null>(null)
   const formId = useId()
-  const messages = useChannelMessages(org, channel.id)
-  const update = useUpdateChannel(org)
-  const test = useTestChannel(org)
-  const renew = useNewChannelSecret(org)
+  const messages = useChannelMessages(home, channel.id)
+  const update = useUpdateChannel(home)
+  const test = useTestChannel(home)
+  const renew = useNewChannelSecret(home)
   const [copied, setCopied] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
   const [draft, setDraft] = useState(() => savedDraft(channel))
@@ -162,7 +168,7 @@ function LoadedChannelDialog({
   if (remade) {
     return (
       <WebhookSecretDialog
-        org={org}
+        home={home}
         webhook={remade}
         title={`${remade.name} is saved`}
         onClose={onClose}

@@ -244,6 +244,8 @@ export interface WebExtensionSlots {
    * of the extension's own (an install with no owner yet, say).
    */
   'app.notice'?: ComponentType
+  /** Above an organization's home page alone. */
+  'home.notice'?: ComponentType
 
   /** Workspace side panel, after the built-in pages: links to `workspace` pages. */
   'workspace.nav'?: ExtensionNavLink[]

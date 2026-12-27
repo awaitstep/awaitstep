@@ -2,7 +2,7 @@ import { accountExtensionPath } from '../../lib/dashboard-paths'
 import { INSTANCE_EXTENSION_ID } from '../extension-id'
 
 /** Instance settings' tabs. */
-export type InstancePage = 'general' | 'features' | 'platform' | 'owners'
+export type InstancePage = 'general' | 'features' | 'platform' | 'notifications' | 'owners'
 
 /** Instance settings: General at `/ext/instance`, the other tabs under it. */
 export function instancePath(page: InstancePage = 'general'): string {
@@ -17,7 +17,7 @@ interface InstanceHeaderProps {
   owners?: number
 }
 
-/** "Instance settings" and its General · Features · Platform settings · Owners tabs, on every tab. */
+/** "Instance settings" and its General · Features · Platform settings · Notifications · Owners tabs, on every tab. */
 export function InstanceHeader({ page, owners }: InstanceHeaderProps) {
   return (
     <>
@@ -36,6 +36,7 @@ export function InstanceHeader({ page, owners }: InstanceHeaderProps) {
             label: 'Platform settings',
             href: instancePath('platform'),
           },
+          { key: 'notifications', label: 'Notifications', href: instancePath('notifications') },
           { key: 'owners', label: 'Owners', href: instancePath('owners'), count: owners },
         ]}
       />

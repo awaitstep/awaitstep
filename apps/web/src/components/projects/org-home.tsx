@@ -13,6 +13,8 @@ import { LoadError } from '../ui/load-error'
 import { ShellLink } from '../ui/shell-link'
 import { Bone } from '../ui/skeletons'
 import { StatTile } from '../ui/tile'
+import { homeNotices } from '../../extensions/account-pages'
+import { useEnabledExtensions } from '../../extensions/registry'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { ProjectCard } from './parts/project-card'
@@ -40,6 +42,7 @@ function CardBones() {
 
 /** The org home: what's here, how it's doing, and what happened lately. */
 export function OrgHome({ org, summary, recent, canCreateProject }: OrgHomeProps) {
+  const extensions = useEnabledExtensions()
   const [query, setQuery] = useState('')
   const search = useDebouncedValue(query.trim(), 250)
   const projects = useHomeProjects(org.slug, search, recent)
@@ -77,6 +80,9 @@ export function OrgHome({ org, summary, recent, canCreateProject }: OrgHomeProps
         {newProjectButton}
       </TopBarContent>
       <PageBody>
+        {homeNotices(extensions).map(({ id, Notice }) => (
+          <Notice key={id} />
+        ))}
         <PageIntro
           title="Projects"
           description="Open a project to work in its workspaces."

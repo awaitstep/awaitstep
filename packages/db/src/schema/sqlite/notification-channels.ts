@@ -66,6 +66,8 @@ export const notificationRuleVersions = sqliteTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
     version: text('version').notNull(),
+    // Send nothing, a shared default neither. No steps and not off follows the default.
+    off: integer('off', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.kind] })],
 )

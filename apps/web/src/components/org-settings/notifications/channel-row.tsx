@@ -2,6 +2,7 @@ import { MoreHorizontal } from 'lucide-react'
 import type { ChannelRow as Channel } from '@awaitstep/ir'
 import { useTestChannel, useUpdateChannel } from '../../../data/dashboard/notification-channels'
 import { cn } from '../../../lib/utils'
+import type { ChannelHome } from '../../../lib/channel-home'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -14,16 +15,16 @@ import { Tile } from '../../ui/tile'
 import { CHANNEL_ICON, channelStatus, channelSubtitle } from './parts/channel-kinds'
 
 interface ChannelRowProps {
-  org: string
+  home: ChannelHome
   channel: Channel
   onEdit: () => void
   onDelete: () => void
 }
 
 /** A channel in the list: how it is doing, a test, and the rest behind its menu. */
-export function ChannelRow({ org, channel, onEdit, onDelete }: ChannelRowProps) {
-  const test = useTestChannel(org)
-  const update = useUpdateChannel(org)
+export function ChannelRow({ home, channel, onEdit, onDelete }: ChannelRowProps) {
+  const test = useTestChannel(home)
+  const update = useUpdateChannel(home)
   const { id, name, kind, enabled } = channel
   const Icon = CHANNEL_ICON[kind]
   const status = test.isPending ? { text: 'Sending a test', failed: false } : channelStatus(channel)

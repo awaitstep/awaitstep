@@ -1,11 +1,18 @@
-import type { ChannelMessageRecord, NotificationChannelRow } from '@awaitstep/db'
+import type {
+  AlertRuleRow,
+  AlertRuleSetup,
+  ChannelMessageRecord,
+  NotificationChannelRow,
+} from '@awaitstep/db'
 import {
-  ALERT_KINDS,
   alertMessage,
   isAlertKind,
   type AlertChannel,
+  type AlertDestination,
   type AlertFacts,
+  type AlertKind,
   type AlertRule,
+  type AlertRuleOptions,
   type ChannelDetails,
   type ChannelKind,
   type ChannelMessageRow,
@@ -77,23 +84,65 @@ export function channelMessage(record: ChannelMessageRecord): ChannelMessageRow 
 
 interface PlacedChannel {
   position: number
-  channel: Omit<AlertChannel, 'kind'> & { kind: string }
+  channel: (Omit<AlertChannel, 'kind'> & { kind: string }) | null
 }
 
 /** Channels as an alert's steps, the first sent first. */
 export function alertSteps(rows: readonly PlacedChannel[]): AlertChannel[][] {
   const steps: AlertChannel[][] = []
   for (const { position, channel } of rows) {
+    if (!channel || position < 1) continue
     ;(steps[position - 1] ??= []).push({ ...channel, kind: channel.kind as ChannelKind })
   }
   // A step whose number has no channel is not one.
   return steps.filter(Boolean)
 }
 
-/** Every alert, those that go nowhere too, in the order the page lists them. */
-export function alertRules(rows: readonly (PlacedChannel & { kind: string })[]): AlertRule[] {
-  return ALERT_KINDS.map((kind) => ({
+/** Each of `kinds`, those that go nowhere too; `defaults` are those the instance sends without a choice. */
+export function alertRules(
+  kinds: readonly AlertKind[],
+  rows: readonly AlertRuleRow[],
+  defaults: readonly string[] = [],
+): AlertRule[] {
+  return kinds.map((kind) => {
+    const mine = rows.filter((row) => row.kind === kind)
+    const steps = alertSteps(mine)
+    const off = mine.some((row) => row.channel === null)
+    const hasDefault = defaults.includes(kind)
+    return {
+      kind,
+      steps,
+      goesTo: destination(steps, off, hasDefault),
+      hasDefault,
+      version: mine[0]?.version ?? null,
+    }
+  })
+}
+
+function destination(
+  steps: readonly unknown[],
+  off: boolean,
+  hasDefault: boolean,
+): AlertDestination {
+  if (steps.length > 0) return 'own'
+  if (off) return 'off'
+  return hasDefault ? 'default' : 'none'
+}
+
+/** One alert, to edit. */
+export function alertRuleOptions(
+  kind: AlertKind,
+  { version, off, channels }: AlertRuleSetup,
+  hasDefault: boolean,
+): AlertRuleOptions {
+  const placed = channels.map(({ position, ...channel }) => ({ position: position ?? 0, channel }))
+  const steps = alertSteps(placed)
+  return {
     kind,
-    steps: alertSteps(rows.filter((row) => row.kind === kind)),
-  }))
+    version,
+    hasDefault,
+    steps,
+    goesTo: destination(steps, off, hasDefault),
+    channels: placed.map(({ channel }) => ({ ...channel, kind: channel.kind as ChannelKind })),
+  }
 }

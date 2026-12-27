@@ -33,6 +33,8 @@ export const MAX_HEADER_VALUE = 2_000
 export const CHANNEL_MESSAGES_PER_HOUR = 60
 /** The same for the addresses all of an organization's alert emails go to: anyone can be named in a channel. */
 export const ALERT_EMAILS_PER_HOUR = 500
+/** Of those, one organization's part in channels shared by the whole instance. */
+export const SHARED_ALERT_EMAILS_PER_ORGANIZATION = 250
 
 /** A webhook header as a form or a request gives it; no value keeps the one saved. */
 export interface ChannelHeaderInput {
@@ -404,16 +406,36 @@ export interface AlertChannel {
 export interface AlertRule {
   kind: AlertKind
   steps: AlertChannel[][]
+  /**
+   * Whose channels it goes to: `own` when it has steps; `default` for those
+   * the instance set for everyone, never named here; `off` when it was told
+   * to send nothing; `none` when nobody chose any.
+   */
+  goesTo: AlertDestination
+  /** Whether the instance has a default for it. */
+  hasDefault: boolean
+  /**
+   * Goes back with a save, which is refused when another was made since; null
+   * before the first, and in a list for an alert with nothing to undo.
+   */
+  version: string | null
+}
+
+export type AlertDestination = 'own' | 'default' | 'off' | 'none'
+
+/** The channels, and whether alerts may go to a default when none is chosen. */
+export interface ChannelList {
+  data: ChannelRow[]
+  sharedDefaults: boolean
 }
 
 /** What an alert still reaches once a channel is deleted. */
 export interface ChannelRemoval {
-  alerts: { kind: AlertKind; stillGoesTo: string[] }[]
+  /** `toDefault`: with no channel left it goes back to the instance's default. */
+  alerts: { kind: AlertKind; stillGoesTo: string[]; toDefault?: boolean }[]
 }
 
 /** An alert's own dialog: its steps, and every channel it could use. */
 export interface AlertRuleOptions extends AlertRule {
-  /** Goes back with a save, which is refused when another was made since; null before the first. */
-  version: string | null
   channels: AlertChannel[]
 }

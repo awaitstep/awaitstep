@@ -4,6 +4,7 @@ import { cn } from '../../lib/utils'
 export interface SegmentedChoiceOption<Value extends string> {
   value: Value
   label: string
+  disabled?: boolean
 }
 
 interface SegmentedChoiceProps<Value extends string> {
@@ -12,6 +13,8 @@ interface SegmentedChoiceProps<Value extends string> {
   options: SegmentedChoiceOption<Value>[]
   value: Value
   onChange: (value: Value) => void
+  /** Id of a line that says why an option is disabled. */
+  describedBy?: string
 }
 
 /**
@@ -23,12 +26,14 @@ export function SegmentedChoice<Value extends string>({
   options,
   value,
   onChange,
+  describedBy,
 }: SegmentedChoiceProps<Value>) {
   const name = useId()
   return (
     <div
       role="radiogroup"
       aria-label={label}
+      aria-describedby={describedBy}
       className="flex w-fit flex-wrap gap-1 rounded-[10px] border border-border bg-background p-1"
     >
       {options.map((option) => {
@@ -37,7 +42,7 @@ export function SegmentedChoice<Value extends string>({
           <label
             key={option.value}
             className={cn(
-              'flex h-7 cursor-pointer items-center rounded-[7px] px-3 text-xs font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+              'flex h-7 cursor-pointer items-center rounded-[7px] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 px-3 text-xs font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
               checked ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -46,6 +51,7 @@ export function SegmentedChoice<Value extends string>({
               name={name}
               value={option.value}
               checked={checked}
+              disabled={option.disabled}
               onChange={() => onChange(option.value)}
               className="sr-only"
             />

@@ -49,8 +49,6 @@ export interface NotificationChannelSecrets {
   target: string
   /** Null when they can't be read: saved under another encryption key. */
   secrets: string | null
-  organizationName: string
-  organizationSlug: string
   /** What the row held when it was read, for `updateNotificationChannel`'s guard. */
   stored: string
 }
@@ -65,10 +63,20 @@ export interface NotificationChannelUpdate {
   now: string
 }
 
+export interface ChannelUse {
+  kind: string
+  /** Another channel of the alert; null when it has none. */
+  other: string | null
+  otherEnabled: boolean
+}
+
 export interface AlertRuleRow {
   kind: string
   position: number
-  channel: { id: string; name: string; kind: string; enabled: boolean }
+  /** The alert's, for a save; null before its first. */
+  version: string | null
+  /** Null on the one row of an alert that is off. */
+  channel: { id: string; name: string; kind: string; enabled: boolean } | null
 }
 
 export interface AlertRuleOption {
@@ -78,8 +86,14 @@ export interface AlertRuleOption {
   enabled: boolean
   /** Its step in the alert; null when the alert does not use it. */
   position: number | null
-  /** Of the alert, the same on every row: what a save is guarded on; null before the first. */
+}
+
+export interface AlertRuleSetup {
+  /** What a save is guarded on; null before the first. */
   version: string | null
+  /** It sends nothing, whatever a shared default would. */
+  off: boolean
+  channels: AlertRuleOption[]
 }
 
 export interface AlertRuleSave {
@@ -87,12 +101,16 @@ export interface AlertRuleSave {
   opened: string | null
   /** The new one: never used before. */
   version: string
+  /** None leaves the alert to a shared default, where there is one. */
   steps: string[][]
+  /** With no steps: send nothing, a shared default neither. */
+  off?: boolean
 }
 
 export interface NewAlert {
   id: string
-  organizationId: string
+  /** Null for one about the instance itself: only channels shared by all organizations take it. */
+  organizationId: string | null
   kind: string
   groupKey: string
   /** JSON, cleaned and without secrets. */
@@ -106,6 +124,8 @@ export interface NewAlert {
   hourAgo: string
   /** The same for the addresses of all its organization's email channels together. */
   hourlyEmailLimit: number
+  /** How much of it one organization may use where channels are shared by all; all of it when left out. */
+  hourlyEmailShare?: number
 }
 
 export interface DeliveryClaim {
@@ -123,9 +143,12 @@ export interface ClaimedDelivery {
   channelId: string
   attempts: number
   leaseUntil: string
-  organizationId: string
+  /** Both null for an alert about the instance itself. */
+  organizationId: string | null
   /** As it is called now. */
-  organizationName: string
+  organizationName: string | null
+  /** The channel gets the alerts of more than one organization. */
+  shared: boolean
   alert: string
   facts: string
   /** Its message is too old to send. */
@@ -206,16 +229,23 @@ export interface NotificationChannelStore {
   /** What was deleted; its alerts' backups move up where it was a step on its own. */
   delete(organizationId: string, id: string): Promise<{ kind: string; name: string } | null>
   rules(organizationId: string): Promise<AlertRuleRow[]>
-  ruleOptions(organizationId: string, kind: string): Promise<AlertRuleOption[]>
-  /** The alerts it is used by, one row for each other channel of theirs that is switched on. */
-  uses(organizationId: string, id: string): Promise<{ kind: string; other: string | null }[]>
+  ruleOptions(organizationId: string, kind: string): Promise<AlertRuleSetup>
+  /** The alerts it is used by, one row for each other channel of theirs. */
+  uses(organizationId: string, id: string): Promise<ChannelUse[]>
   /** False, and nothing changed, when it was saved since `opened`, or a channel named is not the organization's. */
   saveRule(organizationId: string, kind: string, rule: AlertRuleSave): Promise<boolean>
 }
 
-/** Alerts on their way to those channels: stored first, then sent from what is stored. */
+/**
+ * Alerts on their way to those channels: stored first, then sent from what is
+ * stored. One beside the app's own may serve channels shared by all
+ * organizations, for the alerts an organization chose nothing for.
+ */
 export interface AlertStore {
-  /** False when no channel takes it, or its group was already told. */
+  /**
+   * False when no channel takes it, or its group was already told, by this
+   * store or by the organizations' own.
+   */
   store(alert: NewAlert): Promise<boolean>
   /** Takes what is due for one sender, until its lease runs out. */
   claim(claim: DeliveryClaim): Promise<ClaimedDelivery[]>
@@ -229,4 +259,6 @@ export interface AlertStore {
   expiringConnections(check: ExpiryAlertCheck): Promise<DueExpiryAlert[]>
   /** Deletes messages from before `before` (ISO); how many went. */
   purge(before: string): Promise<number>
+  /** The alerts a switched-on channel here gets for organizations that chose nothing; none when left out. */
+  defaults?(): Promise<string[]>
 }

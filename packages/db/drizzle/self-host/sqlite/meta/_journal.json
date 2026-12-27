@@ -22,6 +22,13 @@
       "when": 1796943213049,
       "tag": "0002_node_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798329569006,
+      "tag": "0003_notification_channels",
+      "breakpoints": true
     }
   ]
 }

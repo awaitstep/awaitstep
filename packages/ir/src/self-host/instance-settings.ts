@@ -126,6 +126,14 @@ export interface ApiInstanceOwnerMissing {
   ownerMissing: boolean
 }
 
+/** Answers a tab of Instance settings gives anyone else. */
+export const OWNERS_ONLY = 'Only instance owners can do this'
+
+/** `GET /api/ext/instance/channel-notice`: whether the dashboard home suggests a default channel. */
+export interface ApiInstanceNotice {
+  show: boolean
+}
+
 /** How long an owner invite stays open. */
 export const OWNER_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 

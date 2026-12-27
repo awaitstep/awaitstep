@@ -75,6 +75,7 @@ export async function openServeSetup(options: ServeSetupOptions) {
       dialect: provider,
       ownerEmails: process.env['INSTANCE_OWNER_EMAIL'],
       hasCloudflareOAuth: Boolean(cloudflareOAuth),
+      tokenCrypto,
     }),
   ]
 

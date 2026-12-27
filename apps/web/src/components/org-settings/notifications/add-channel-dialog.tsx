@@ -12,6 +12,7 @@ import {
   useCreateChannel,
   useTestNewChannel,
 } from '../../../data/dashboard/notification-channels'
+import type { ChannelHome } from '../../../lib/channel-home'
 import { Button } from '../../ui/button'
 import { CheckboxCard } from '../../ui/choice-card'
 import { ModalDialog } from '../../ui/modal-dialog'
@@ -25,38 +26,38 @@ import { TestResult } from './parts/test-result'
 import { WebhookSecretDialog, type WebhookSecret } from './parts/webhook-secret-dialog'
 
 interface AddChannelDialogProps {
-  org: { slug: string; name: string }
+  home: ChannelHome
   /** The organization has none yet: it is offered the failures. */
   first: boolean
   onClose: () => void
 }
 
 /** "Add a channel": its kind, its details and a test; a webhook ends in its signing secret, shown once. */
-export function AddChannelDialog({ org, first, onClose }: AddChannelDialogProps) {
+export function AddChannelDialog({ home, first, onClose }: AddChannelDialogProps) {
   const [added, setAdded] = useState<WebhookSecret | null>(null)
   return added ? (
     <WebhookSecretDialog
-      org={org.slug}
+      home={home}
       webhook={added}
       title={`${added.name} is added`}
       onClose={onClose}
     />
   ) : (
-    <NewChannelDialog org={org} first={first} onAdded={setAdded} onClose={onClose} />
+    <NewChannelDialog home={home} first={first} onAdded={setAdded} onClose={onClose} />
   )
 }
 
 function NewChannelDialog({
-  org,
+  home,
   first,
   onAdded,
   onClose,
 }: AddChannelDialogProps & { onAdded: (webhook: WebhookSecret) => void }) {
   const formId = useId()
   const blockedId = useId()
-  const kinds = useChannelKinds(org.slug)
-  const create = useCreateChannel(org.slug)
-  const test = useTestNewChannel(org.slug)
+  const kinds = useChannelKinds(home)
+  const create = useCreateChannel(home)
+  const test = useTestNewChannel(home)
   const [kind, setKind] = useState<ChannelKind>('slack')
   const [draft, setDraft] = useState<ChannelDraft>(NEW_CHANNEL)
   const [failures, setFailures] = useState(true)
@@ -132,7 +133,7 @@ function NewChannelDialog({
         </Tile>
       }
       title="Add a channel"
-      description={org.name}
+      description={home.name}
       footerStart={
         <Button type="button" variant="outline" disabled={test.isPending} onClick={handleTest}>
           {test.isPending ? 'Sending' : 'Send test'}

@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import { ALERT_LABEL, type ChannelRemoval } from '@awaitstep/ir'
 import { useChannelRemoval, useDeleteChannel } from '../../../data/dashboard/notification-channels'
+import type { ChannelHome } from '../../../lib/channel-home'
 import { Button } from '../../ui/button'
 import { DataTable, type DataColumn } from '../../ui/data-table'
 import { ModalDialog } from '../../ui/modal-dialog'
@@ -14,8 +15,8 @@ const COLUMNS: DataColumn<LosingAlert>[] = [
     id: 'left',
     header: 'Still goes to',
     cell: (alert) =>
-      alert.stillGoesTo.length > 0 ? (
-        alert.stillGoesTo.join(', ')
+      alert.stillGoesTo.length > 0 || alert.toDefault ? (
+        alert.stillGoesTo.join(', ') || 'Instance default'
       ) : (
         <span className="text-status-warning">No channel</span>
       ),
@@ -28,15 +29,15 @@ function usedBy(count: number): string {
 }
 
 interface DeleteChannelDialogProps {
-  org: string
+  home: ChannelHome
   channel: { id: string; name: string }
   onClose: () => void
 }
 
 /** Deleting a channel, with the alerts that lose it and where they still go. */
-export function DeleteChannelDialog({ org, channel, onClose }: DeleteChannelDialogProps) {
-  const removal = useChannelRemoval(org, channel.id)
-  const remove = useDeleteChannel(org)
+export function DeleteChannelDialog({ home, channel, onClose }: DeleteChannelDialogProps) {
+  const removal = useChannelRemoval(home, channel.id)
+  const remove = useDeleteChannel(home)
   const alerts = removal.data?.alerts
 
   function handleOpenChange(open: boolean) {

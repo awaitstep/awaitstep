@@ -54,6 +54,8 @@ An alert goes to every channel in **Send to**. If none of them takes the message
 
 People in a channel see alerts from every workspace.
 
+If your instance has [default channels](#default-channels), an alert you haven't set up goes there and shows **Instance default**. Click **Set your own** to pick your own channels or **Send nothing**. Click **Use default** to go back to it.
+
 ## Repeats and limits
 
 - A workflow or function that keeps failing sends one alert for each calendar hour (UTC).
@@ -63,7 +65,7 @@ People in a channel see alerts from every workspace.
 - An organization sends at most 500 alert emails an hour, counting one for each address. The rest are held back too, but those alerts go to the backup if there is one.
 - In rare cases a message arrives twice. A webhook can tell by its `id`.
 
-A channel you switch off keeps its place in your alerts and gets nothing until you switch it on. Deleting a channel takes it out of every alert; the dialog shows where each one still goes.
+A channel you switch off keeps its place in your alerts and gets nothing until you switch it on. Deleting a channel takes it out of every alert; the dialog shows where each one still goes. An alert left without a channel goes back to the instance default, if there is one.
 
 ## Webhook messages
 
@@ -145,7 +147,19 @@ A test you send before the channel is added has no signature, because it has no 
 
 ## Self-hosting
 
+### Default channels
+
+Instance owners can add channels for every organization in **Instance settings → Notifications**. An alert goes there when its organization hasn't set it up.
+
+- These messages name the organization.
+- Organization admins see that a default is used, not which channel it is.
+- An organization that picks its own channels, or **Send nothing**, stops using the default for that alert.
+- **An instance owner or an instance setting changes** is sent only here. Its webhook event is `instance.changed`, with the same fields as an audit log event.
+- The hourly message limits above count separately for each organization. For alerts from organizations, all default channels together send at most 500 emails an hour, and at most 250 for one organization. Alerts about the instance itself have their own limit of 500.
+
+### Settings
+
 - Channels need [`TOKEN_ENCRYPTION_KEY`](../installation/environment-variables.md#required).
 - A webhook can't reach your private network unless you allow the host with [`NOTIFICATION_PRIVATE_HOSTS`](../installation/environment-variables.md#notifications). Plain `http` works only for those hosts.
 - On Cloudflare Workers, private hosts can't be used.
-- With **Record audit events** off, audit log alerts send nothing. Changes to the instance itself, such as a new instance owner, are in the audit log but aren't sent.
+- With **Record audit events** off, audit log alerts send nothing. **An instance owner or an instance setting changes** is still sent.

@@ -112,7 +112,8 @@ export class AuditAdapter {
 
   /**
    * What a written row answers: with `alerts`, also where it happened, null
-   * when no switched-on channel of its organization is chosen for its kind.
+   * when no switched-on channel of its organization is chosen for its kind
+   * (unless `every` row is asked for).
    * Read as it is written, so an organization with none costs no other query.
    */
   private written(alerts: AuditAlertOptions | undefined) {
@@ -123,6 +124,9 @@ export class AuditAdapter {
     const w = aliasedTable(this.t.workspaces, 'aww')
     const r = aliasedTable(this.t.notificationRules, 'awr')
     const c = aliasedTable(this.t.notificationChannels, 'awc')
+    const chosen = alerts.every
+      ? sql``
+      : sql`and exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${r.organizationId} = ${o.id} and ${r.kind} = ${alerts.alertPrefix} || ${e.kind})`
     const place = jsonObjectOf(this.dialect, {
       organizationSlug: o.slug,
       projectName: p.name,
@@ -139,7 +143,7 @@ export class AuditAdapter {
       target: e.target,
       meta: e.meta,
       place: fieldOf(
-        sql`(select ${place} from ${aliasedFrom(o)} left join ${aliasedFrom(p)} on ${p.id} = ${e.projectId} and ${p.organizationId} = ${o.id} left join ${aliasedFrom(w)} on ${w.id} = ${e.workspaceId} and ${w.projectId} = ${p.id} where ${o.id} = ${e.organizationId} and exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${r.organizationId} = ${o.id} and ${r.kind} = ${alerts.alertPrefix} || ${e.kind}))`,
+        sql`(select ${place} from ${aliasedFrom(o)} left join ${aliasedFrom(p)} on ${p.id} = ${e.projectId} and ${p.organizationId} = ${o.id} left join ${aliasedFrom(w)} on ${w.id} = ${e.workspaceId} and ${w.projectId} = ${p.id} where ${o.id} = ${e.organizationId} ${chosen})`,
       ),
     }
   }

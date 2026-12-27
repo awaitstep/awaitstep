@@ -1,4 +1,4 @@
-import type { DatabaseAdapter, DueExpiryAlert } from '@awaitstep/db'
+import type { AlertStore, DatabaseAdapter, DueExpiryAlert } from '@awaitstep/db'
 import {
   KEY_EXPIRY_LAST_WARNING_MS,
   KEY_EXPIRY_WARNING_MS,
@@ -11,6 +11,11 @@ import type { Alerts, PlaceSlugs, RaisedAlert } from './types.js'
 const AT_ONCE = 10
 /** Warnings one pass raises: the rest wait for the next. */
 const PER_PASS = 200
+
+/** Every store `alerts` go through; the app's own for one that names none. */
+export function alertStores(db: DatabaseAdapter, alerts?: Alerts): readonly AlertStore[] {
+  return alerts?.stores?.(db) ?? [db.alerts]
+}
 
 type Expiring = Extract<AlertKind, 'api_key.expiring' | 'connection.token_expiring'>
 
@@ -32,9 +37,12 @@ export async function raiseExpiring(
     lastWarnBefore: new Date(at + KEY_EXPIRY_LAST_WARNING_MS).toISOString(),
     limit: PER_PASS,
   }
-  const due = await (kind === 'api_key.expiring'
-    ? db.alerts.expiringKeys(check)
-    : db.alerts.expiringConnections(check))
+  const found = await Promise.all(
+    alertStores(db, alerts).map((store) =>
+      kind === 'api_key.expiring' ? store.expiringKeys(check) : store.expiringConnections(check),
+    ),
+  )
+  const due = found.flat()
   for (let from = 0; from < due.length; from += AT_ONCE) {
     await Promise.all(
       due.slice(from, from + AT_ONCE).map((item) =>
@@ -70,6 +78,12 @@ function factsOf(alerts: Alerts, kind: Expiring, item: DueExpiryAlert): RaisedAl
 }
 
 /** Deletes alerts past the Inbox's own 30 days. */
-export function purgeExpiredAlerts(db: DatabaseAdapter, now = new Date()): Promise<number> {
-  return db.alerts.purge(new Date(now.getTime() - NOTIFICATION_RETENTION_MS).toISOString())
+export async function purgeExpiredAlerts(
+  db: DatabaseAdapter,
+  now = new Date(),
+  alerts?: Alerts,
+): Promise<number> {
+  const before = new Date(now.getTime() - NOTIFICATION_RETENTION_MS).toISOString()
+  const gone = await Promise.all(alertStores(db, alerts).map((store) => store.purge(before)))
+  return gone.reduce((total, count) => total + count, 0)
 }
