@@ -6,7 +6,7 @@ order: 100
 draft: true
 ---
 
-AwaitStep is an open source workflow builder that deploys to Cloudflare Workflows, in your own account. This page takes you from an empty server to a first workflow, built by Claude Code.
+AwaitStep is an open source workflow builder that deploys to Cloudflare Workflows, in your own account.
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 

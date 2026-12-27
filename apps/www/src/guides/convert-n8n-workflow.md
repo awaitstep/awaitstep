@@ -6,7 +6,7 @@ order: 2
 draft: true
 ---
 
-You export a workflow from n8n, and Claude Code rebuilds it in AwaitStep. You still get a canvas, but every step is TypeScript you can read, and it runs on your own Cloudflare account.
+AwaitStep has a canvas too, but every step on it is TypeScript you can read and change.
 
 Moving pays off when much of your logic sits in Code nodes, or when messages reach a waiting run at any moment. Stay with n8n if you rely on its ready-made app nodes. Its AI agents with tools or memory don't convert.
 
