@@ -38,6 +38,12 @@ describe('the root route, server-rendered under a nonce', () => {
     for (const tag of scripts) expect(tag).toContain(`nonce="${NONCE}"`)
   })
 
+  // A style rule can match any other attribute, and send what it matched out.
+  it('puts the nonce in nothing but nonce attributes, which browsers hide', async () => {
+    const html = await renderRoot(NONCE)
+    expect(html.replaceAll(`nonce="${NONCE}"`, '')).not.toContain(NONCE)
+  })
+
   it('renders the same scripts without a nonce when there is no policy', async () => {
     const html = await renderRoot(undefined)
     expect(html).toContain(ZOD_JITLESS_SCRIPT)
