@@ -1,13 +1,7 @@
-import {
-  createRootRoute,
-  Outlet,
-  HeadContent,
-  Scripts,
-  Link,
-  useMatches,
-} from '@tanstack/react-router'
+import { createRootRoute, Outlet, Scripts, Link, useMatches } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useThemeStore } from '../stores/theme-store'
+import { PageHead } from '../components/page-head'
 import { ThemeScript } from '../components/theme-script'
 import { QueryProvider } from '../lib/query-provider'
 import { showCarriedToast } from '../lib/action-toast'
@@ -81,7 +75,7 @@ function RootComponent() {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
-        <HeadContent />
+        <PageHead />
       </head>
       <body className="min-h-screen" suppressHydrationWarning>
         <ThemeScript />
