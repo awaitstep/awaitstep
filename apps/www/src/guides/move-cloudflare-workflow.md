@@ -158,6 +158,50 @@ export default async function ({ env, scheduledTime }: ScheduledContext<Env>) {
 
 **Inline steps read results differently.** A normal step gets earlier results through `inputs`, such as `inputs.fetch_details`. An inline step uses the name alone: `fetch_details`. When we moved the real Worker, one step got this wrong and the check didn't catch it. The first full run did.
 
+### The code it compiles to
+
+Every save turns the canvas into TypeScript, and that is what gets deployed to your account. This is the workflow above:
+
+```ts
+export default defineWorkflow<Env>({
+  id: 'Listings_scraper',
+  async run(flow) {
+    const env = flow.env
+    const event = flow.event
+    const scrape_listings = await flow.step(
+      'scrape listings (scrape_listings)',
+      { retries: { limit: 2, delay: '30 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
+      (ctx) => $scrape_listings(stepArgs({ env, event, inputs: {}, ctx })),
+    )
+
+    if (scrape_listings.fresh.length > 0) {
+      const fetch_details = await flow.step(
+        'fetch details (fetch_details)',
+        {
+          retries: { limit: 2, delay: '2 minutes', backoff: 'exponential' },
+          timeout: '25 minutes',
+        },
+        (ctx) => $fetch_details(stepArgs({ env, event, inputs: { scrape_listings }, ctx })),
+      )
+      const save_listings = await flow.step(
+        'save listings (save_listings)',
+        { retries: { limit: 0, delay: '5 seconds' }, timeout: '5 minutes' },
+        (ctx) => $save_listings(stepArgs({ env, event, inputs: { fetch_details }, ctx })),
+      )
+      await flow.step(
+        'mark seen (mark_seen)',
+        { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '1 minute' },
+        (ctx) => $mark_seen(stepArgs({ env, event, inputs: { save_listings }, ctx })),
+      )
+    }
+  },
+})
+```
+
+Each node is one `flow.step`, with the retries and timeout you see on the canvas. The branch is a plain `if`. The code of each step is in a file of its own.
+
+To read yours, open the **Code** view and look in the **Generated** folder for `awaitstep/workflow.ts`. The file is read-only, because the canvas writes it again on every save. Review it the way you'd review any other code.
+
 If your workflow has secrets, type their values yourself in its variables. Don't paste them into the chat.
 
 ## 3. Test what can be tested
