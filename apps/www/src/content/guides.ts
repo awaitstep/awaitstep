@@ -1,6 +1,6 @@
 /**
  * The /guides page's copy and the list of guides every page reads: the guides index, each guide's
- * page, /llms.txt and the sitemap's dates. Drafts are listed only on the dev server.
+ * page, /llms.txt and the sitemap's dates. Drafts are listed only on the dev server and in preview builds (WWW_SHOW_DRAFTS).
  */
 import { getCollection, type CollectionEntry } from 'astro:content'
 
@@ -16,7 +16,10 @@ export type Guide = CollectionEntry<'guides'>
 
 /** The guides that ship, in their order on /guides. */
 export async function listGuides(): Promise<Guide[]> {
-  const all = await getCollection('guides', (g) => import.meta.env.DEV || !g.data.draft)
+  const all = await getCollection(
+    'guides',
+    (g) => import.meta.env.DEV || import.meta.env.WWW_SHOW_DRAFTS || !g.data.draft,
+  )
   return all.sort((a, b) => a.data.order - b.data.order)
 }
 

@@ -11,6 +11,9 @@ import { CODE_THEME } from './src/lib/code-theme.ts'
  */
 const site = process.env.WWW_SITE_URL || 'https://awaitstep.dev'
 
+/** A preview build lists draft guides, as the dev server does, so they can be read before they ship. */
+const showDrafts = process.env.WWW_SHOW_DRAFTS === 'true'
+
 /** The newest commit date touching any of the paths, or null outside a git checkout. */
 function commitDate(paths) {
   try {
@@ -76,6 +79,7 @@ export default defineConfig({
   // whitespace rules the page is written for.
   compressHTML: true,
   vite: {
+    define: { 'import.meta.env.WWW_SHOW_DRAFTS': JSON.stringify(showDrafts) },
     build: {
       // Astro builds with target 'esnext' and Vite 8 minifies CSS with Lightning CSS, which
       // then drops prefixes Safari < 18 still needs (-webkit-backdrop-filter). Pin the CSS
