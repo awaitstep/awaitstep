@@ -97,6 +97,26 @@ Claude builds the workflow and tests it on your server. Open it in AwaitStep and
 
 ![The Link check workflow on the canvas: a trigger, a first check, a 30 second sleep, a second check and a step that returns both](/guides/link-check-canvas.webp)
 
+Switch to **Code** and open `awaitstep/workflow.ts` in the **Generated** folder. That is the TypeScript AwaitStep makes from the canvas and deploys. It starts like this:
+
+```ts
+export default defineWorkflow<Env>({
+  id: 'Link_check',
+  async run(flow) {
+    const env = flow.env
+    const event = flow.event
+    const First_check = await flow.step(
+      'First check (first_check)',
+      { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+      (ctx) => $First_check(stepArgs({ env, event, inputs: {}, ctx })),
+    )
+
+    await flow.sleep('Wait 30 seconds (wait_30_seconds)', '30 seconds')
+    // … Second check and Return both
+  },
+})
+```
+
 If both status codes are 200, ask for the real thing:
 
 ```text

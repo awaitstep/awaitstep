@@ -87,7 +87,74 @@ Three parts look different from n8n:
 - **The history stays in the run.** The `history` step keeps the turns, and `save_turns` writes a copy to KV for whoever reads the chat. KV can return an older copy just after a write, so the run doesn't read it back.
 - **A failed call has its own path.** If DeepSeek fails twice, the `catch` path adds the error to the chat, and the chat goes on.
 
-Check these in yours:
+### The code it compiles to
+
+An n8n export is JSON, which is hard to review. In AwaitStep, every save turns the canvas into TypeScript, and that is what gets deployed to your account. This is the loop of our chat. We left out some lines, marked with `…`:
+
+```ts
+export default defineWorkflow<Env>({
+  id: 'Live_chat',
+  async run(flow) {
+    // … open_chat and history
+
+    await flow.block('chat_loop (chat_loop)', async () => {
+      let _loop_i = 0
+      for (let _loop_turns = 1; true; _loop_turns++) {
+        // …
+        const next_message = await waitForEventOrTimeout(
+          flow,
+          `next_message (next_message) [${_loop_i}]`,
+          {
+            type: 'chat-message',
+            timeout: '5 minutes',
+          },
+        )
+        if (typeof next_message === 'symbol') {
+          break
+        } else {
+          if (next_message.payload?.end === true) {
+            break
+          } else if (
+            typeof next_message.payload?.message === 'string' &&
+            next_message.payload.message.trim() !== ''
+          ) {
+            try {
+              const ask_deepseek = await flow.step(
+                `ask_deepseek (ask_deepseek) [${_loop_i}]`,
+                {
+                  retries: { limit: 1, delay: '2 seconds', backoff: 'constant' },
+                  timeout: '25 seconds',
+                },
+                (ctx) =>
+                  $ask_deepseek(stepArgs({ env, event, inputs: { turns, next_message }, ctx })),
+              )
+              turns.push({ round: turns.length, ...ask_deepseek })
+            } catch (err) {
+              // … add_error
+            }
+            await flow.step(
+              `save_turns (save_turns) [${_loop_i}]`,
+              { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+              (ctx) => $save_turns(stepArgs({ env, event, inputs: { open_chat, turns }, ctx })),
+            )
+          }
+        }
+        _loop_i++
+      }
+    })
+
+    // … close_chat
+  },
+})
+```
+
+It follows the canvas: a loop, a wait of five minutes, two ways out, and a `try` around the call to DeepSeek. Most steps keep their code in a file of their own. Short inline ones, such as `turns.push`, appear right here.
+
+To read yours, open the **Code** view and look in the **Generated** folder for `awaitstep/workflow.ts`. The file is read-only, because the canvas writes it again on every save.
+
+### What to check
+
+Look at these in yours:
 
 - **Lists.** n8n runs a node once for every item it gets. AwaitStep runs a step once, so a list needs a **Loop** or a loop in the step's code.
 - **Retries.** An n8n node tries once unless you turn on **Retry On Fail**. A step in AwaitStep retries twice by default. Turn that off for anything that must not happen twice, such as a payment.
