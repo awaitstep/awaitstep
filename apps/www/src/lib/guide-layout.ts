@@ -137,10 +137,10 @@ function figure(src: string, alt: string, size: Size | null): { html: string; wi
   const shown = size && !wide ? { width: size.width / 2, height: size.height / 2 } : size
   // The size caps the picture as a style too: with only the attributes, a lazy picture takes no
   // space until it loads, and the page jumps under a reader who followed a link to a step. A tall
-  // one is capped at 46rem high through its width, so it keeps its shape.
+  // one is capped at 57rem high through its width, so it keeps its shape.
   const ratio = shown ? (shown.width / shown.height).toFixed(4) : ''
   const cap =
-    shown && !wide ? ` style="max-width: min(${Math.round(shown.width)}px, ${ratio} * 46rem)"` : ''
+    shown && !wide ? ` style="max-width: min(${Math.round(shown.width)}px, ${ratio} * 57rem)"` : ''
   const dims = shown
     ? ` width="${Math.round(shown.width)}" height="${Math.round(shown.height)}"${cap}`
     : ''
@@ -153,6 +153,8 @@ function figure(src: string, alt: string, size: Size | null): { html: string; wi
 }
 
 interface Part {
+  /** The heading's id, on the section: the heading is sticky, so a jump to it would land low. */
+  id: string
   side: string
   /** Content in order: runs of main column HTML, with wide pictures between them. */
   pieces: { wide: boolean; html: string }[]
@@ -163,7 +165,7 @@ function partHtml(part: Part): string {
     .map((piece) => (piece.wide ? piece.html : `<div class="gd__main">${piece.html}</div>`))
     .join('')
   return (
-    `<section class="section gd__part"><div class="container"><div class="gd__row">` +
+    `<section class="section gd__part"${part.id ? ` id="${part.id}"` : ''}><div class="container"><div class="gd__row">` +
     `<div class="gd__side">${part.side}</div>${rows}</div></div></section>`
   )
 }
@@ -172,7 +174,7 @@ function partHtml(part: Part): string {
 export function layoutGuide(html: string, sizeOf: (src: string) => Size | null): GuideLayout {
   const steps: GuideStep[] = []
   const parts: Part[] = []
-  let current: Part = { side: '', pieces: [] }
+  let current: Part = { id: '', side: '', pieces: [] }
   let codeName: string | undefined
 
   const addMain = (content: string) => {
@@ -196,9 +198,8 @@ export function layoutGuide(html: string, sizeOf: (src: string) => Size | null):
       const heading = numbered ? numbered[2]! : text
       if (numbered) steps.push({ id, title: stripTags(heading) })
       const side =
-        (numbered ? `<span class="gd__num">Step ${numbered[1]}</span>` : '') +
-        `<h2 id="${id}">${heading}</h2>`
-      current = { side, pieces: [] }
+        (numbered ? `<span class="gd__num">Step ${numbered[1]}</span>` : '') + `<h2>${heading}</h2>`
+      current = { id, side, pieces: [] }
       continue
     }
     if (name === 'pre') addMain(codeBlock(block, codeName))
