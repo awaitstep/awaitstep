@@ -14,7 +14,7 @@ There is no import button. Claude reads your code and builds the workflow again,
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
-<!-- BEFORE THIS SHIPS: the example is a simplified version of a real scraper that was moved. The generic version was built and checked on a local instance, not deployed. The prompts still have to be run on 2.1.0. -->
+<!-- BEFORE THIS SHIPS: the example is a simplified version of a real scraper that was moved. The generic version was built and checked on a local instance. It won't be deployed (Frank, 2026-12-27), so nothing here may say it was. The prompt in step 1 still has to be run on 2.1.0. -->
 
 ## What you need
 
@@ -24,7 +24,7 @@ There is no import button. Claude reads your code and builds the workflow again,
 
 ## The example: a listings scraper
 
-Our example is a simplified version of a real Worker we moved. Every hour, a cron starts one run for each listings page that is due. A run then:
+The example is a simplified version of a real Worker that we moved. We rebuilt and checked the simple version for this guide, but didn't deploy it. Every hour, a cron starts one run for each listings page that is due. A run then:
 
 1. scrapes the page with Browser Rendering and drops the listings it has seen before, using KV;
 2. fetches the details of the new ones and cleans them up with Workers AI;
@@ -106,7 +106,7 @@ This is what your code turns into:
 
 ## 2. Read what Claude built
 
-Open the workflow in AwaitStep and click **Open editor**. This is our scraper:
+Open the workflow in AwaitStep and click **Open editor**. This is the example:
 
 ![The scraper on the canvas: a trigger, scrape listings, a branch called anything new, fetch details, save listings and mark seen](/guides/listings-scraper-canvas.webp)
 
@@ -156,7 +156,7 @@ export default async function ({ env, scheduledTime }: ScheduledContext<Env>) {
 }
 ```
 
-**Inline steps read results differently.** A normal step gets earlier results through `inputs`, such as `inputs.fetch_details`. An inline step uses the name alone: `fetch_details`. In our move one step got this wrong, and the check didn't catch it. The first full run did.
+**Inline steps read results differently.** A normal step gets earlier results through `inputs`, such as `inputs.fetch_details`. An inline step uses the name alone: `fetch_details`. When we moved the real Worker, one step got this wrong and the check didn't catch it. The first full run did.
 
 If your workflow has secrets, type their values yourself in its variables. Don't paste them into the chat.
 
@@ -164,7 +164,7 @@ If your workflow has secrets, type their values yourself in its variables. Don't
 
 Click **Test workflow** in the editor, or ask Claude to test it. A test deploys nothing. KV, D1, R2 and queues are copies that start empty, so your live data there is safe. Calls to other services are real.
 
-Some things don't work in a test: Browser Rendering, Workers AI, Vectorize and service bindings. Hyperdrive needs a test database that you choose. Our scraper needs Browser Rendering in its first step, so a test can't get past it. Its first real run is the test.
+Some things don't work in a test: Browser Rendering, Workers AI, Vectorize and service bindings. Hyperdrive needs a test database that you choose. A scraper like this one needs Browser Rendering in its first step, so a test can't get past it. You'd test it with one real run, in step 5.
 
 ## 4. Deploy it without its schedule
 
@@ -184,7 +184,7 @@ If your old Worker reads from a queue, remove it as the consumer before you depl
 
 On the workflow's page, click **Run** and give it one real payload. Both versions use your live data, so choose one that is safe.
 
-For our scraper that means a page the old Worker won't scrape within the hour. Both share the list of seen listings, so whichever runs first saves the new ones and the other finds nothing. Compare the run with an earlier one of the old Worker, not with one a minute later.
+For a scraper like this one, that means a page the old Worker won't scrape within the hour. Both share the list of seen listings, so whichever runs first saves the new ones and the other finds nothing. Compare the run with an earlier one of the old Worker, not with one a minute later.
 
 Open the run from the **Runs** tab. Check each step's output and how often it was tried. Then look at the rows it saved.
 
