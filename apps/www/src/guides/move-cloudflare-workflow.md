@@ -6,9 +6,7 @@ order: 1
 draft: true
 ---
 
-You have a Worker with a `WorkflowEntrypoint`. Claude Code rebuilds it in AwaitStep, you check it, and then you switch over. It still runs on Cloudflare Workflows, in your own account.
-
-Cloudflare's dashboard can [draw your code as a diagram](https://developers.cloudflare.com/workflows/build/visualizer/). In AwaitStep you also edit it there, or in code.
+Your workflow still runs on Cloudflare Workflows. What changes is how you work on it. Cloudflare's dashboard can [draw your code as a diagram](https://developers.cloudflare.com/workflows/build/visualizer/). In AwaitStep you also edit it there, or in code.
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
