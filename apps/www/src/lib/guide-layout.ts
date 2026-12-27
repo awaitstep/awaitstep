@@ -94,8 +94,9 @@ function codeBlock(pre: string, name: string | undefined): string {
   const language = /data-language="([^"]*)"/.exec(pre)?.[1] ?? ''
   const label = name ?? CODE_LABELS[language] ?? language
   const prompt = language === 'text' && !name ? ' gd__code--prompt' : ''
+  const kind = language ? ` gd__code--${language.replace(/[^\w-]/g, '')}` : ''
   return (
-    `<div class="gd__code${prompt}"><div class="gd__bar"><span>${escapeHtml(label)}</span></div>` +
+    `<div class="gd__code${kind}${prompt}"><div class="gd__bar"><span>${escapeHtml(label)}</span></div>` +
     `${pre}</div>`
   )
 }
@@ -113,10 +114,12 @@ function table(html: string): string {
   )
   const labelled = html.replace(/<tr>([\s\S]*?)<\/tr>/g, (row, cells: string) => {
     let column = 0
-    return row.replace(
-      cells,
-      cells.replace(/<td(?=[\s>])/g, () => `<td data-label="${headers[column++] ?? ''}"`),
+    // A function, so a `$&` or `$$` in a cell is kept as text, not read as a replacement pattern.
+    const withLabels = cells.replace(
+      /<td(?=[\s>])/g,
+      () => `<td data-label="${headers[column++] ?? ''}"`,
     )
+    return row.replace(cells, () => withLabels)
   })
   return `<div class="gd__table">${labelled}</div>`
 }
@@ -135,19 +138,19 @@ function figure(src: string, alt: string, size: Size | null): { html: string; wi
   const wide = !!size && size.width >= WIDE_PICTURE && size.width > size.height
   // A small picture shows at half its pixel size: the screenshots are taken at twice the scale.
   const shown = size && !wide ? { width: size.width / 2, height: size.height / 2 } : size
-  // The size caps the picture as a style too: with only the attributes, a lazy picture takes no
+  // The size caps the picture's link as a style too, so only the picture is a link: with only the attributes, a lazy picture takes no
   // space until it loads, and the page jumps under a reader who followed a link to a step. A tall
   // one is capped at 57rem high through its width, so it keeps its shape.
   const ratio = shown ? (shown.width / shown.height).toFixed(4) : ''
   const cap =
     shown && !wide ? ` style="max-width: min(${Math.round(shown.width)}px, ${ratio} * 57rem)"` : ''
   const dims = shown
-    ? ` width="${Math.round(shown.width)}" height="${Math.round(shown.height)}"${cap}`
+    ? ` width="${Math.round(shown.width)}" height="${Math.round(shown.height)}"`
     : ''
   return {
     wide,
     html:
-      `<figure class="gd__shot${wide ? ' gd__shot--wide' : ''}"><a href="${src}">` +
+      `<figure class="gd__shot${wide ? ' gd__shot--wide' : ''}"><a href="${src}"${cap}>` +
       `<img src="${src}" alt="${alt}"${dims} loading="lazy" decoding="async"></a></figure>`,
   }
 }
@@ -190,6 +193,8 @@ export function layoutGuide(html: string, sizeOf: (src: string) => Size | null):
       codeName = comment[1]
       continue
     }
+    // Other comments (notes to the writers) stay out of the page.
+    if (block.startsWith('<!--')) continue
     if (name === 'h2') {
       if (current.side || current.pieces.length) parts.push(current)
       const id = /id="([^"]*)"/.exec(block)?.[1] ?? ''
@@ -211,6 +216,9 @@ export function layoutGuide(html: string, sizeOf: (src: string) => Size | null):
         const shot = figure(picture.src, picture.alt, sizeOf(picture.src))
         if (shot.wide) current.pieces.push(shot)
         else addMain(shot.html)
+      } else if (name === 'ul' || name === 'ol') {
+        // The lists draw their own markers, so Safari needs the role to still read them as lists.
+        addMain(block.replace(/^<(ul|ol)/, '<$1 role="list"'))
       } else addMain(block)
     }
     codeName = undefined
