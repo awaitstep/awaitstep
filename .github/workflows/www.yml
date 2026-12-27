@@ -86,6 +86,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # A preview names its own address, which keeps it out of search results; empty is the live one.
           WWW_SITE_URL: ${{ github.ref != 'refs/heads/main' && 'https://dev.awaitstep-www.pages.dev' || '' }}
+          # A preview also lists draft guides, so they can be read there before they ship.
+          WWW_SHOW_DRAFTS: ${{ github.ref != 'refs/heads/main' && 'true' || '' }}
 
       # The only step with the Cloudflare token in its environment: the install and build above
       # run third-party package code, and the token can change the whole account. They still
