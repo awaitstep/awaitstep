@@ -1,0 +1,160 @@
+---
+title: Convert an n8n workflow to Cloudflare Workflows
+description: Export your n8n workflow and have Claude Code rebuild it as code on your own Cloudflare account. With a real example, and what changes.
+date: 2026-12-27
+order: 2
+draft: true
+---
+
+This guide is for you if you have a workflow in n8n and want it as code that runs on your own Cloudflare account. You export it from n8n, and Claude Code rebuilds it in AwaitStep. You still get a canvas, and every step is TypeScript you can read and change.
+
+There is no import button. Claude reads the export and builds the workflow again, so plan time to check its work.
+
+<!-- VIDEO: 60 to 90 second clip goes here -->
+
+<!-- BEFORE THIS SHIPS: the n8n version was built and tested in n8n 3.7.6 with a stand-in for DeepSeek. The AwaitStep canvas is the hand-built workflow, not a conversion. Convert the export on 2.1.0, once the n8n skill covers it, and fill in the marked places. -->
+
+## Should you move it?
+
+Moving pays off when messages can reach a waiting run at any moment, or when most of your logic already sits in Code nodes. It also suits you if you already use Cloudflare.
+
+Stay with n8n if you build everything without code, or lean on its many ready-made app nodes and AI agents. An n8n agent with tools or memory doesn't convert. You'd have to write that part again.
+
+## What you need
+
+- An AwaitStep instance with your Cloudflare account and Claude Code connected: [Install AwaitStep](/guides/self-host-docker-claude-code). Give Claude Code **Full access** to one workspace.
+- The right to export and unpublish the workflow in n8n.
+- The keys your n8n credentials hold. An export doesn't contain them.
+
+## The example: a live chat
+
+Our example is a chat with DeepSeek. Each chat is one run:
+
+1. A request starts the chat and gets its id back.
+2. The run waits for a message. After five quiet minutes it closes the chat.
+3. It sends the message to DeepSeek with the last ten turns, saves the reply and waits again.
+4. The message `{ "end": true }` closes the chat right away.
+
+A second address returns the chat so far, for 24 hours.
+
+We built it in both tools, using only n8n's own nodes and no Code node. In n8n it takes 24 nodes. This is the middle of it:
+
+[![Part of the n8n canvas: a Wait node called Next message, three If nodes, and two lines that lead back to the Wait node](/guides/n8n-chat-canvas.webp)](/guides/n8n-chat-canvas.webp)
+
+## 1. Export it from n8n
+
+Open the workflow in n8n, open the menu at the top right and choose **Download**. You get a JSON file.
+
+Look through the file before you share it. n8n leaves the values of credentials out, but not a key someone typed into a node, or saved test data.
+
+## 2. Ask Claude to convert it
+
+Start `claude` in the folder with the file and paste this:
+
+```text
+Convert the n8n workflow in live-chat.json to AwaitStep.
+First list every n8n node and what it becomes.
+Tell me what has no equivalent, and wait for my answer.
+Then build it and check it, but don't test or deploy it yet.
+```
+
+AwaitStep gives Claude its instructions for this over the connection, so you don't have to explain how.
+
+<!-- RUN: paste Claude's real list for this export here, shortened. Waits for the n8n skill to cover Data Tables, Crypto, a loop drawn by hand, and an answer before a Wait. -->
+
+These are the main parts of our chat in both tools:
+
+| In n8n                                    | In AwaitStep                                       |
+| ----------------------------------------- | -------------------------------------------------- |
+| Webhook, Respond to Webhook               | The **Trigger**. It answers with the run's id      |
+| Wait, "On webhook call", and the If after | **Wait for Event**, with a path for the timeout    |
+| A line back to the Wait node              | **Loop**, with an **Exit** for each way out        |
+| If                                        | **Branch**                                         |
+| HTTP Request and the nodes around it      | One **Step** that asks DeepSeek and saves the turn |
+| Data Table and an hourly clean-up         | Cloudflare KV, where a chat expires after 24 hours |
+| A second Webhook for reading the chat     | `handlers/fetch.ts`                                |
+| The DeepSeek credential                   | The secret variable `DEEPSEEK_API_KEY`             |
+
+## 3. Read what Claude built
+
+Open the workflow in AwaitStep and click **Open editor**. Ours has eight nodes besides the trigger:
+
+[![The chat on the AwaitStep canvas: a loop that waits for the next message, then ends the chat or asks DeepSeek](/guides/live-chat-canvas.webp)](/guides/live-chat-canvas.webp)
+
+Fewer nodes doesn't mean less logic. The `ask_deepseek` step does the work of seven n8n nodes, in about 80 lines of code.
+
+Check these in yours:
+
+- **Lists.** n8n runs a node once for every item it gets. AwaitStep runs a step once, so a list needs a **Loop** or a loop in the step's code.
+- **Retries.** An n8n node tries once unless you turn on **Retry On Fail**. A step in AwaitStep retries twice by default. Turn that off for anything that must not happen twice, such as a payment.
+- **Time zones.** Schedules in AwaitStep use UTC unless you pick a time zone.
+
+Then type the values of your secrets yourself, in the workflow's variables. Don't paste them into the chat.
+
+## 4. Test it
+
+Click **Test workflow** in the editor. A test deploys nothing, and KV starts empty. Calls to other services are real, so our chat needs a working DeepSeek key.
+
+When the run waits, use **Send an event** to send a message. The type is `chat-message` and the payload is:
+
+```json
+{ "message": "What is a durable workflow?" }
+```
+
+Send a second message that builds on the first, to see that the history goes along. Then send `{ "end": true }`.
+
+<!-- RUN: check the steps above on 2.1.0, with the exact labels. -->
+
+## 5. Deploy it
+
+Ask Claude to deploy it, or click **Deploy**. The workflow gets a Worker of its own in your Cloudflare account, with its own address.
+
+That address is public, just like an n8n webhook without authentication. Before others use it, ask Claude to refuse every request without your secret token. Say that this includes the messages: AwaitStep accepts those before `handlers/fetch.ts` runs, unless that file handles them itself.
+
+Start a chat:
+
+```bash
+curl -X POST https://your-worker.example.com
+```
+
+The answer holds an `instanceId`. That is the chat's id, and you send messages with it:
+
+```bash
+curl -X POST https://your-worker.example.com \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "action": "send-event",
+    "instanceId": "the-chat-id",
+    "type": "chat-message",
+    "payload": { "message": "Hello" }
+  }'
+```
+
+Read the reply at `/messages?chatId=the-chat-id`.
+
+## 6. Switch over
+
+1. **Point your app at the new address.** The requests look different, so change them too.
+2. **Let the open runs in n8n finish.** They don't move.
+3. **Unpublish the workflow in n8n.** If yours runs on a schedule, do this before the new schedule goes live. Otherwise both run, and every message is sent twice.
+
+Your data doesn't move by itself. Our chats are gone after a day, so there is nothing to move. If you need what is in a Data Table, export it first.
+
+**To go back,** publish the n8n workflow again and point your app at its address.
+
+## What is different
+
+We tested the n8n version against what the AwaitStep one does. The outcome is the same: the history, the closing after five minutes, the retry when DeepSeek fails. These three things differ:
+
+- **A message sent too early.** While n8n is writing a reply, it refuses the next message with a 409, and the sender must try again. In Cloudflare Workflows the message waits its turn.
+- **One address.** In n8n every chat gets its own address for messages. Here it's one address plus the chat's id.
+- **Old chats.** Rows in a Data Table don't expire, so n8n needs a schedule that deletes them. KV does it by itself.
+
+One thing is easier in n8n. Its Wait node can answer a message with the reply itself. A workflow in AwaitStep answers at once, and your app reads the reply a moment later.
+
+## If something goes wrong
+
+- **The check names a node that isn't installed.** Claude used a node from the marketplace. Install it in AwaitStep and check again.
+- **Everything happens twice.** The workflow is still published in n8n.
+- **Claude says a permission is missing.** Connect again from `/mcp` and pick **Full access** on the workspace.
+- **The deploy fails.** See [Deploy failures](https://docs.awaitstep.dev/troubleshooting/deploy-failures).
