@@ -19,7 +19,7 @@ AwaitStep is an open source workflow builder that deploys to Cloudflare Workflow
 - A Cloudflare account. The free plan works.
 - [Claude Code](https://code.claude.com/docs/en/quickstart) on your own computer.
 
-Only trying it out? Install it on your own computer and enter `http://localhost:8080` as the address. Claude Code can connect to that too.
+> **Only trying it out?** Install it on your own computer and enter `http://localhost:8080` as the address. Claude Code can connect to that too.
 
 ## 1. Install
 
@@ -55,7 +55,7 @@ Copy it without the quote mark at the end, and open it within 5 minutes. Then:
 2. At **Set up this instance**, pick **Invited people only** unless anyone may join.
 3. Open **Your account → Sessions and sign-in** and click **Add a passkey**. You sign in with it from now on.
 
-Now delete the `LOG_EMAIL_LINKS=1` line from `.env` and run `docker compose up -d` again. Anyone who can read the log could use those links. If you ever lose the passkey, put the line back to sign in with a link.
+> **Careful: turn the log links off again.** Delete the `LOG_EMAIL_LINKS=1` line from `.env` and run `docker compose up -d`. Anyone who can read the log could use those links. If you lose the passkey, put the line back.
 
 ## 3. Connect Cloudflare
 
@@ -78,7 +78,9 @@ Start `claude`, type `/mcp`, choose **awaitstep** and authenticate. On the page 
 
 ![The page Claude Code wants access to AwaitStep, with the Default workspace and Full access picked](/guides/claude-code-access.webp)
 
-Click **Allow**. Claude can now work in that one workspace, and never above your own role. [Connect an agent app](https://docs.awaitstep.dev/agents/connect) covers Codex, Gemini CLI and VS Code.
+Click **Allow**. Claude can now work in that one workspace, and never above your own role.
+
+> **Another agent app?** [Connect an agent app](https://docs.awaitstep.dev/agents/connect) covers Codex, Gemini CLI and VS Code.
 
 ## 5. Build a first workflow
 
@@ -96,6 +98,8 @@ Don't deploy yet.
 Claude builds the workflow and tests it on your server. Open it in AwaitStep and click **Open editor** to see it on the canvas. Yours may look a little different:
 
 ![The Link check workflow on the canvas: a trigger, a first check, a 30 second sleep, a second check and a step that returns both](/guides/link-check-canvas.webp)
+
+## 6. See the code and deploy
 
 Switch to **Code** and click **Files**. Then open **Generated**, `awaitstep`, `workflow.ts`. That is the TypeScript AwaitStep makes from the canvas and deploys. It starts like this:
 
@@ -117,7 +121,7 @@ export default defineWorkflow<Env>({
 })
 ```
 
-If both status codes are 200, ask for the real thing:
+If both status codes in the test were 200, ask for the real thing:
 
 ```text
 Deploy it to my Cloudflare account.
@@ -128,11 +132,11 @@ The workflow now runs on Cloudflare, not on your server. Its **Runs** tab shows 
 
 <!-- SCREENSHOT: the finished run page -->
 
-## If you get stuck
+> **Before you rely on it,** set up [backups](https://docs.awaitstep.dev/installation/database#backups) and read [how to upgrade](https://docs.awaitstep.dev/installation/upgrading).
+
+## If something goes wrong
 
 - **The address doesn't open.** Check your domain and ports 80 and 443, then run `docker compose logs caddy`.
 - **Claude Code can't sign in.** Run `docker compose logs awaitstep | grep "Agent apps"` to see why.
 - **Claude says a permission is missing.** Connect again from `/mcp` and make both choices from step 4.
 - **The deploy fails.** See [Deploy failures](https://docs.awaitstep.dev/troubleshooting/deploy-failures).
-
-Before you rely on it, set up [backups](https://docs.awaitstep.dev/installation/database#backups) and read [how to upgrade](https://docs.awaitstep.dev/installation/upgrading).
