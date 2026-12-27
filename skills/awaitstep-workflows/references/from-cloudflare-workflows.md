@@ -10,24 +10,24 @@ a new Worker beside the old one.
 
 ## What becomes what
 
-| In the Worker                                               | In AwaitStep                                                                                                    |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `step.do(name, config, fn)`                                 | A step node (or a registry node for a known service). Retries and timeout go in the node's `config`             |
-| `step.sleep`, `step.sleepUntil`                             | `sleep`, `sleep_until`                                                                                          |
-| `step.waitForEvent`                                         | `wait_for_event`, with an arm for the timeout                                                                   |
-| `if`, `for`, `Promise.all`, `try` around steps              | `branch`, `loop`, `parallel`, `try_catch`                                                                       |
-| Code between steps                                          | Inside a step. An inline step only for cheap code that gives the same answer when it is replayed                |
-| What `run()` returns                                        | A top-level inline step that ends with `return { … }`                                                           |
-| The payload type                                            | `trigger.inputs`; steps read `event.payload` as `Inputs`                                                        |
-| A `fetch` handler that calls `create`                       | `trigger.http`, or `handlers/fetch.ts` when it does more                                                        |
-| `triggers.crons`                                            | `trigger.schedules`                                                                                             |
-| A `scheduled` handler that starts many runs (`createBatch`) | "One schedule, a run per item" in `references/operate.md`                                                       |
-| `retention` on each `create`                                | Instance retention in the deploy settings, for all runs (7 days when unset). The user sets it in the dashboard  |
-| `vars` and secrets                                          | The workflow's own variables. The user enters secret values                                                     |
-| KV, D1, R2, queue and Hyperdrive bindings                   | Bindings with the same names, mapped to the **same** resource IDs in the deploy settings (`awaitstep-bindings`) |
-| Shared files and private packages                           | Library modules (`awaitstep-modules`). Public npm packages go in `package.json`                                 |
-| `compatibility_date`, flags, routes                         | The deploy settings                                                                                             |
-| Durable Objects                                             | No binding kind for them. Keep them in the old Worker and call it through a service binding                     |
+| In the Worker                                                | In AwaitStep                                                                                                    |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `step.do(name, config, fn)`                                  | A step node (or a registry node for a known service). Retries and timeout go in the node's `config`             |
+| `step.sleep`, `step.sleepUntil`                              | `sleep`, `sleep_until`                                                                                          |
+| `step.waitForEvent`                                          | `wait_for_event`, with an arm for the timeout                                                                   |
+| `if`, `for`, `Promise.all`, `try` around steps               | `branch`, `loop`, `parallel`, `try_catch`                                                                       |
+| Code between steps                                           | Inside a step. An inline step only for cheap code that gives the same answer when it is replayed                |
+| What `run()` returns                                         | A top-level inline step that ends with `return { … }`                                                           |
+| The payload type                                             | `trigger.inputs`; steps read `event.payload` as `Inputs`                                                        |
+| A `fetch` handler that calls `create`                        | `trigger.http`, or `handlers/fetch.ts` when it does more                                                        |
+| `triggers.crons`, or `schedules` on the workflow's own entry | `trigger.schedules`                                                                                             |
+| A `scheduled` handler that starts many runs (`createBatch`)  | "One schedule, a run per item" in `references/operate.md`                                                       |
+| `retention` on each `create`                                 | Instance retention in the deploy settings, for all runs (7 days when unset). The user sets it in the dashboard  |
+| `vars` and secrets                                           | The workflow's own variables. The user enters secret values                                                     |
+| KV, D1, R2, queue and Hyperdrive bindings                    | Bindings with the same names, mapped to the **same** resource IDs in the deploy settings (`awaitstep-bindings`) |
+| Shared files and private packages                            | Library modules (`awaitstep-modules`). Public npm packages go in `package.json`                                 |
+| `compatibility_date`, flags, routes                          | The deploy settings                                                                                             |
+| Durable Objects                                              | No binding kind for them. Keep them in the old Worker and call it through a service binding                     |
 
 Keep the old step names: they make the runs of both easy to compare.
 
@@ -37,6 +37,10 @@ Keep the old step names: they make the runs of both easy to compare.
   in a `loop` or `parallel`.
 - A step's result must be JSON and under about 1 MiB. Write a larger one to R2
   or KV and return its key.
+- `event.schedule` (`cron`, `scheduledTime`) is there only for a run that
+  Cloudflare's own workflow schedule started. A step that reads it needs the time
+  as an input: set `"paramsFrom": "handler"` on the schedule and pass it from
+  `handlers/scheduled.ts` (`references/operate.md`).
 - Another Worker that starts the workflow through its binding keeps starting the
   **old** one until its config names the new one. List these callers for the user.
 
@@ -62,6 +66,12 @@ each step the user's to approve:
 1. Set `"triggers": { "crons": [] }` in the **old** Worker's wrangler config and
    deploy it. Deleting the key is not enough: wrangler then leaves the crons that
    are live. Check on the Worker's Triggers page that none are left.
+   `crons` does not reach a schedule in the `schedules` of the workflow's own
+   entry (under `workflows` or `exports`), which starts runs without a
+   `scheduled` handler. Wrangler refuses an empty list there, so delete the key
+   and deploy. Cloudflare does not document whether that removes the live
+   schedule: the user checks in the Cloudflare dashboard that the workflow has
+   none left before step 3.
 2. Wait 15 minutes. Cloudflare can take that long to apply a cron change, so the
    old cron may still fire. A tick that falls in the gap is skipped: pick a quiet
    time, or start that run by hand afterwards.
