@@ -97,7 +97,7 @@ Claude builds the workflow and tests it on your server. Open it in AwaitStep and
 
 ![The Link check workflow on the canvas: a trigger, a first check, a 30 second sleep, a second check and a step that returns both](/guides/link-check-canvas.webp)
 
-Switch to **Code** and open `awaitstep/workflow.ts` in the **Generated** folder. That is the TypeScript AwaitStep makes from the canvas and deploys. It starts like this:
+Switch to **Code** and click **Files**. Then open **Generated**, `awaitstep`, `workflow.ts`. That is the TypeScript AwaitStep makes from the canvas and deploys. It starts like this:
 
 ```ts
 export default defineWorkflow<Env>({
