@@ -14,7 +14,7 @@ Moving pays off when much of your logic sits in Code nodes, or when messages rea
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
-<!-- BEFORE THIS SHIPS: the n8n version was tested in n8n 3.7.6 and the conversion in a local test session, both with a stand-in for DeepSeek. The conversion follows the n8n skill of sc-915, so that has to be in the release. Then run the prompt with Claude Code on 2.1.0. -->
+<!-- BEFORE THIS SHIPS: the canvas and code are our own live chat, not the output of the prompt in step 2. The n8n version was tested in n8n 3.7.6 with a stand-in for DeepSeek, and compared with our chat's code and runs. Run the prompt with Claude Code on 2.1.0, which has the n8n skill of sc-915, and check that step 3 still fits. -->
 
 ## What you need
 
@@ -55,28 +55,30 @@ Then build it and check it, but don't test or deploy it yet.
 
 Claude gets its instructions for this from AwaitStep. These are the main parts of our chat in both tools:
 
-| In n8n                                    | In AwaitStep                                            |
-| ----------------------------------------- | ------------------------------------------------------- |
-| Webhook, Respond to Webhook               | The **Trigger**. It answers with the run's id           |
-| Wait, "On webhook call", and the If after | **Wait for Event**, with a path for the timeout         |
-| A line back to the Wait node              | **Loop**, with an **Exit** for each way out             |
-| If                                        | **Branch**                                              |
-| HTTP Request and the nodes around it      | A **Step** that asks DeepSeek, inside a **Try / Catch** |
-| Data Table and an hourly clean-up         | Cloudflare KV, where a chat expires after 24 hours      |
-| A second Webhook for reading the chat     | `handlers/fetch.ts`                                     |
-| The DeepSeek credential                   | The secret variable `DEEPSEEK_API_KEY`                  |
+| In n8n                                    | In AwaitStep                                       |
+| ----------------------------------------- | -------------------------------------------------- |
+| Webhook, Respond to Webhook               | The **Trigger**. It answers with the run's id      |
+| Wait, "On webhook call", and the If after | **Wait for Event**, with a path for the timeout    |
+| A line back to the Wait node              | **Loop**, with an **Exit** for each way out        |
+| If                                        | **Branch**                                         |
+| HTTP Request and the nodes around it      | A **Step** that asks DeepSeek and saves the turn   |
+| Data Table and an hourly clean-up         | Cloudflare KV, where a chat expires after 24 hours |
+| A second Webhook for reading the chat     | `handlers/fetch.ts`                                |
+| The DeepSeek credential                   | The secret variable `DEEPSEEK_API_KEY`             |
 
 ## 3. Compare the canvas with n8n
 
-Open the workflow in AwaitStep and click **Open editor**. Ours has 13 nodes besides the trigger:
+Open the workflow in AwaitStep and click **Open editor**. This is our own chat, with 8 nodes besides the trigger. Claude may split yours into more steps:
 
-[![The chat on the AwaitStep canvas: a loop that waits for the next message, then ends the chat or asks DeepSeek and saves the turn](/guides/live-chat-canvas.webp)](/guides/live-chat-canvas.webp)
+[![The chat on the AwaitStep canvas: open_chat leads to a loop that waits five minutes for a message, then asks DeepSeek or exits. After the loop, close_chat runs](/guides/live-chat-canvas.webp)](/guides/live-chat-canvas.webp)
 
 Three parts look different from n8n:
 
 - **The loop.** In n8n a line leads back to the Wait node. Here the **Loop** holds everything that repeats, and an **Exit** ends it.
-- **The history stays in the run.** `save_turns` only writes a copy to KV, for whoever reads the chat.
-- **A failed call has its own path.** If DeepSeek fails twice, the `catch` path adds the error to the chat. Then the chat goes on.
+- **One step asks DeepSeek.** In n8n that takes seven nodes. Here `ask_deepseek` reads the history, calls DeepSeek and saves the turn.
+- **A failed call doesn't end the chat.** If DeepSeek fails twice, the step saves the error and the chat goes on.
+
+> **Careful: very quick messages.** Our chat reads its history from KV, which can return an older copy just after a write. If every turn must count, ask Claude to keep the history in the run.
 
 Check these in yours:
 
@@ -86,20 +88,35 @@ Check these in yours:
 
 ## 4. Review the generated code
 
-An n8n export is JSON, which is hard to review. AwaitStep turns the canvas into TypeScript on every save, and that is what gets deployed to your account. This is the loop of our chat, with left-out lines marked `…`:
+An n8n export is JSON, which is hard to review. AwaitStep turns the canvas into TypeScript on every save, and that is what gets deployed to your account. This is the whole file for our chat:
 
 ```ts
+import { defineWorkflow, stepArgs, waitForEventOrTimeout } from '#awaitstep/runtime'
+import type { Env } from '#awaitstep/env'
+import $open_chat from '#app/steps/open_chat.js'
+import $ask_deepseek from '#app/steps/ask_deepseek.js'
+
 export default defineWorkflow<Env>({
-  id: 'Live_chat',
+  id: 'DeepSeek_live_chat',
   async run(flow) {
     const env = flow.env
     const event = flow.event
-    // … open_chat and history
+    const open_chat = await flow.step(
+      'open_chat (open_chat)',
+      { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+      (ctx) => $open_chat(stepArgs({ env, event, inputs: {}, ctx })),
+    )
 
     await flow.block('chat_loop (chat_loop)', async () => {
       let _loop_i = 0
       for (let _loop_turns = 1; true; _loop_turns++) {
-        // …
+        if (_loop_turns > 200)
+          throw Object.assign(
+            new Error(
+              'Loop "chat_loop" stopped after 200 iterations. Its condition never became false; raise Most iterations if it needs more.',
+            ),
+            { name: 'NonRetryableError' },
+          )
         const next_message = await waitForEventOrTimeout(
           flow,
           `next_message (next_message) [${_loop_i}]`,
@@ -113,39 +130,43 @@ export default defineWorkflow<Env>({
         } else {
           if (next_message.payload?.end === true) {
             break
-          } else if (
-            typeof next_message.payload?.message === 'string' &&
-            next_message.payload.message.trim() !== ''
-          ) {
-            try {
-              const ask_deepseek = await flow.step(
-                `ask_deepseek (ask_deepseek) [${_loop_i}]`,
-                {
-                  retries: { limit: 1, delay: '2 seconds', backoff: 'constant' },
-                  timeout: '25 seconds',
-                },
-                (ctx) =>
-                  $ask_deepseek(stepArgs({ env, event, inputs: { turns, next_message }, ctx })),
-              )
-              // …
-              turns.push({ round: turns.length, ...ask_deepseek })
-              // …
-            } catch (err) {
-              // … add_error
-            }
-            // … save_turns
+          } else {
+            await flow.step(
+              `ask_deepseek (ask_deepseek) [${_loop_i}]`,
+              { retries: { limit: 2, delay: '2 seconds' }, timeout: '25 seconds' },
+              (ctx) =>
+                $ask_deepseek(
+                  stepArgs({
+                    env,
+                    event,
+                    inputs: { open_chat, next_message, index: _loop_i },
+                    ctx,
+                  }),
+                ),
+            )
           }
         }
         _loop_i++
       }
     })
 
-    // … close_chat
+    flow.mark('close_chat (close_chat)', 'start')
+    // Inline: the run's last code, so it runs once. Keeps the transcript readable for a day.
+    const closeKey = `live-chat:${open_chat.chatId}`
+    const closedChat = ((await env.CHAT_HISTORY.get(closeKey, { type: 'json' })) as {
+      turns: unknown[]
+    } | null) ?? { turns: [] }
+    await env.CHAT_HISTORY.put(
+      closeKey,
+      JSON.stringify({ ...closedChat, status: 'closed', closedAt: new Date().toISOString() }),
+      { expirationTtl: 86400 },
+    )
+    return { chatId: open_chat.chatId, turns: closedChat.turns.length }
   },
 })
 ```
 
-It follows the canvas: a loop, a wait of five minutes, two ways out, and a `try` around the call to DeepSeek.
+It follows the canvas: a loop, a wait of five minutes and two ways out. `open_chat` and `ask_deepseek` keep their code in files of their own. `close_chat` is an inline step, so its code is right here. The limit of 200 rounds is a setting of the **Loop**.
 
 To read yours, open the **Code** view and click **Files**. Then open **Generated**, `awaitstep`, `workflow.ts`. The file is read-only, because the canvas writes it again on every save.
 
@@ -219,7 +240,7 @@ Data doesn't move by itself. If you need what is in a Data Table, export it firs
 
 ## What is different
 
-We tested both versions with a stand-in for DeepSeek, and the outcome is the same. These are the main differences:
+We tested the n8n version with a stand-in for DeepSeek and compared it with our chat's code and runs. The outcome is the same. These are the main differences:
 
 - **Replies.** An n8n Wait node can answer a message with the reply itself. Here your app reads the reply a moment later, and KV can lag up to a minute.
 - **A message sent too early.** n8n refuses it with a 409 while it writes a reply. In Cloudflare Workflows the message waits its turn.
