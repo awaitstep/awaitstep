@@ -200,7 +200,7 @@ export default defineWorkflow<Env>({
 
 Each node is one `flow.step`, with the retries and timeout you see on the canvas. The branch is a plain `if`. The code of each step is in a file of its own.
 
-To read yours, open the **Code** view and look in the **Generated** folder for `awaitstep/workflow.ts`. The file is read-only, because the canvas writes it again on every save. Review it the way you'd review any other code.
+To read yours, open the **Code** view and click **Files**. Then open **Generated**, `awaitstep`, `workflow.ts`. The file is read-only, because the canvas writes it again on every save. Review it the way you'd review any other code.
 
 If your workflow has secrets, type their values yourself in its variables. Don't paste them into the chat.
 

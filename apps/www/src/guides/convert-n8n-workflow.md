@@ -95,6 +95,8 @@ An n8n export is JSON, which is hard to review. In AwaitStep, every save turns t
 export default defineWorkflow<Env>({
   id: 'Live_chat',
   async run(flow) {
+    const env = flow.env
+    const event = flow.event
     // … open_chat and history
 
     await flow.block('chat_loop (chat_loop)', async () => {
@@ -128,7 +130,9 @@ export default defineWorkflow<Env>({
                 (ctx) =>
                   $ask_deepseek(stepArgs({ env, event, inputs: { turns, next_message }, ctx })),
               )
+              // …
               turns.push({ round: turns.length, ...ask_deepseek })
+              // …
             } catch (err) {
               // … add_error
             }
@@ -150,7 +154,7 @@ export default defineWorkflow<Env>({
 
 It follows the canvas: a loop, a wait of five minutes, two ways out, and a `try` around the call to DeepSeek. Most steps keep their code in a file of their own. Short inline ones, such as `turns.push`, appear right here.
 
-To read yours, open the **Code** view and look in the **Generated** folder for `awaitstep/workflow.ts`. The file is read-only, because the canvas writes it again on every save.
+To read yours, open the **Code** view and click **Files**. Then open **Generated**, `awaitstep`, `workflow.ts`. The file is read-only, because the canvas writes it again on every save.
 
 ### What to check
 
