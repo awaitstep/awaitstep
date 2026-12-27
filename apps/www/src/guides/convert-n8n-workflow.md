@@ -12,7 +12,7 @@ There is no import button. Claude reads the export and builds the workflow again
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
-<!-- BEFORE THIS SHIPS: the n8n version was built and tested in n8n 3.7.6 with a stand-in for DeepSeek. The AwaitStep canvas is the hand-built workflow, not a conversion. Convert the export on 2.1.0, once the n8n skill covers it, and fill in the marked places. -->
+<!-- BEFORE THIS SHIPS: the n8n version was tested in n8n 3.7.6 and the conversion in a local test session, both with a stand-in for DeepSeek. The conversion follows the n8n skill of sc-915, so that has to be in the release. Then run the prompt with Claude Code on 2.1.0. -->
 
 ## Should you move it?
 
@@ -60,28 +60,32 @@ Then build it and check it, but don't test or deploy it yet.
 
 AwaitStep gives Claude its instructions for this over the connection, so you don't have to explain how.
 
-<!-- RUN: paste Claude's real list for this export here, shortened. Waits for the n8n skill to cover Data Tables, Crypto, a loop drawn by hand, and an answer before a Wait. -->
+<!-- RUN: check Claude's own list for this export against the table below. -->
 
 These are the main parts of our chat in both tools:
 
-| In n8n                                    | In AwaitStep                                       |
-| ----------------------------------------- | -------------------------------------------------- |
-| Webhook, Respond to Webhook               | The **Trigger**. It answers with the run's id      |
-| Wait, "On webhook call", and the If after | **Wait for Event**, with a path for the timeout    |
-| A line back to the Wait node              | **Loop**, with an **Exit** for each way out        |
-| If                                        | **Branch**                                         |
-| HTTP Request and the nodes around it      | One **Step** that asks DeepSeek and saves the turn |
-| Data Table and an hourly clean-up         | Cloudflare KV, where a chat expires after 24 hours |
-| A second Webhook for reading the chat     | `handlers/fetch.ts`                                |
-| The DeepSeek credential                   | The secret variable `DEEPSEEK_API_KEY`             |
+| In n8n                                    | In AwaitStep                                            |
+| ----------------------------------------- | ------------------------------------------------------- |
+| Webhook, Respond to Webhook               | The **Trigger**. It answers with the run's id           |
+| Wait, "On webhook call", and the If after | **Wait for Event**, with a path for the timeout         |
+| A line back to the Wait node              | **Loop**, with an **Exit** for each way out             |
+| If                                        | **Branch**                                              |
+| HTTP Request and the nodes around it      | A **Step** that asks DeepSeek, inside a **Try / Catch** |
+| Data Table and an hourly clean-up         | Cloudflare KV, where a chat expires after 24 hours      |
+| A second Webhook for reading the chat     | `handlers/fetch.ts`                                     |
+| The DeepSeek credential                   | The secret variable `DEEPSEEK_API_KEY`                  |
 
 ## 3. Read what Claude built
 
-Open the workflow in AwaitStep and click **Open editor**. Ours has eight nodes besides the trigger:
+Open the workflow in AwaitStep and click **Open editor**. Ours has 13 nodes besides the trigger:
 
-[![The chat on the AwaitStep canvas: a loop that waits for the next message, then ends the chat or asks DeepSeek](/guides/live-chat-canvas.webp)](/guides/live-chat-canvas.webp)
+[![The chat on the AwaitStep canvas: a loop that waits for the next message, then ends the chat or asks DeepSeek and saves the turn](/guides/live-chat-canvas.webp)](/guides/live-chat-canvas.webp)
 
-Fewer nodes doesn't mean less logic. The `ask_deepseek` step does the work of seven n8n nodes, in about 80 lines of code.
+Three parts look different from n8n:
+
+- **The loop.** In n8n a line leads back to the Wait node. Here the **Loop** holds everything that repeats, and an **Exit** ends it.
+- **The history stays in the run.** The `history` step keeps the turns, and `save_turns` writes a copy to KV for whoever reads the chat. KV can return an older copy just after a write, so the run doesn't read it back.
+- **A failed call has its own path.** If DeepSeek fails twice, the `catch` path adds the error to the chat, and the chat goes on.
 
 Check these in yours:
 
@@ -153,11 +157,13 @@ Your data doesn't move by itself. Our chats are gone after a day, so there is no
 
 ## What is different
 
-We tested the n8n version against what the AwaitStep one does. The outcome is the same: the history, the closing after five minutes, the retry when DeepSeek fails. These things differ:
+We tested both versions with a stand-in for DeepSeek. The outcome is the same: the history, the closing after five minutes, the retry when DeepSeek fails. These things differ:
 
 - **A message sent too early.** While n8n is writing a reply, it refuses the next message with a 409, and the sender must try again. In Cloudflare Workflows the message waits its turn.
 - **Who can reach it.** The n8n webhooks are public until you add authentication. The AwaitStep workflow is private until you open it.
 - **One address.** In n8n every chat gets its own address for messages. Here it's one address plus the chat's id.
+- **An empty reply.** AwaitStep asks DeepSeek once more. The n8n version saves it as an error.
+- **Reading right after a reply.** KV can lag behind, sometimes by a minute, so your app may not see the last turn right away.
 - **Old chats.** Rows in a Data Table don't expire, so n8n needs a schedule that deletes them. KV does it by itself.
 
 One thing is easier in n8n. Its Wait node can answer a message with the reply itself. A workflow in AwaitStep answers at once, and your app reads the reply a moment later.
