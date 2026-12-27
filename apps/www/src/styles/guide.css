@@ -281,11 +281,15 @@
     radial-gradient(oklch(0.27 0 0) 1px, transparent 1px) 0 0 / 20px 20px,
     var(--app-bg);
 }
+.gd__shot > a {
+  display: block;
+  width: 100%;
+}
 .gd__shot img {
-  width: auto;
-  max-width: 100%;
+  display: block;
+  width: 100%;
   height: auto;
-  max-height: 46rem;
+  margin-inline: auto;
   border-radius: 8px;
 }
 .gd__shot--wide {
@@ -293,7 +297,6 @@
 }
 .gd__shot--wide img {
   width: 100%;
-  max-height: none;
 }
 
 .gd__table {
@@ -391,6 +394,12 @@
   }
   .gd .gd__side h2 {
     max-width: none;
+  }
+}
+@media (min-width: 40rem) {
+  /* short inline code (a name, a payload) stays on one line; on a phone it may wrap */
+  .gd__main :not(pre) > code {
+    white-space: nowrap;
   }
 }
 @media (max-width: 40rem) {

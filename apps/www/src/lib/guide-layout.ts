@@ -135,8 +135,14 @@ function figure(src: string, alt: string, size: Size | null): { html: string; wi
   const wide = !!size && size.width >= WIDE_PICTURE && size.width > size.height
   // A small picture shows at half its pixel size: the screenshots are taken at twice the scale.
   const shown = size && !wide ? { width: size.width / 2, height: size.height / 2 } : size
+  // The size caps the picture as a style too: with only the attributes, a lazy picture takes no
+  // space until it loads, and the page jumps under a reader who followed a link to a step. A tall
+  // one is capped at 46rem high through its width, so it keeps its shape.
+  const ratio = shown ? (shown.width / shown.height).toFixed(4) : ''
+  const cap =
+    shown && !wide ? ` style="max-width: min(${Math.round(shown.width)}px, ${ratio} * 46rem)"` : ''
   const dims = shown
-    ? ` width="${Math.round(shown.width)}" height="${Math.round(shown.height)}"`
+    ? ` width="${Math.round(shown.width)}" height="${Math.round(shown.height)}"${cap}`
     : ''
   return {
     wide,
