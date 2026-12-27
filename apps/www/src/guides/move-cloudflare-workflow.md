@@ -24,7 +24,7 @@ There is no import button. Claude reads your code and builds the workflow again,
 
 ## The example: a listings scraper
 
-The example is a simplified version of a real Worker that we moved. We rebuilt and checked the simple version for this guide, but didn't deploy it. Every hour, a cron starts one run for each listings page that is due. A run then:
+The example is a simplified version of a real Worker that we moved. The real one now runs on Cloudflare from AwaitStep. We rebuilt and checked the simple version for this guide, but didn't deploy it. Every hour, a cron starts one run for each listings page that is due. A run then:
 
 1. scrapes the page with Browser Rendering and drops the listings it has seen before, using KV;
 2. fetches the details of the new ones and cleans them up with Workers AI;
@@ -192,14 +192,12 @@ Open the run from the **Runs** tab. Check each step's output and how often it wa
 
 Do this in order, at a quiet time:
 
-1. **Stop the old schedule.** Set `"triggers": { "crons": [] }` in the old Worker's Wrangler config and deploy it. Deleting the `crons` line isn't enough, because [Cloudflare then keeps the live ones](https://developers.cloudflare.com/workers/configuration/cron-triggers/). Check in the Cloudflare dashboard that none are left.
+1. **Stop the old schedule.** Set `"triggers": { "crons": [] }` in the old Worker's Wrangler config and deploy it. Deleting the `crons` line isn't enough, because [Cloudflare then keeps the live ones](https://developers.cloudflare.com/workers/configuration/cron-triggers/). If your workflow has its own `schedules` in that config, delete that key too. Then check in the Cloudflare dashboard that neither the Worker nor the workflow has a schedule left. If one is still there, don't turn on the new one yet.
 2. **Wait 15 minutes.** Cloudflare can take that long to apply it.
 3. **Add the schedule to the new workflow** and deploy it. If a scheduled run fell in the gap, start it by hand.
 4. **Point everything else at the new one:** routes, domains and other Workers that start it through a binding. The new workflow has no public address until you add one on the Deploy page.
 5. **Let the old runs finish.** They don't move. One that sleeps or waits can take days, and its events must still go to the old Worker.
 6. **Remove the old Worker** when none of its runs are left.
-
-<!-- CHECK: how to stop a schedule set in the `schedules` list of the workflow's own Wrangler entry (new since June 2026). Cloudflare's docs don't say. -->
 
 No schedule? Start at point 4.
 
