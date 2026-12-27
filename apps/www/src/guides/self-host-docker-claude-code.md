@@ -2,7 +2,7 @@
 title: Install AwaitStep with Docker and connect Claude Code
 description: Put AwaitStep on your own server, connect your Cloudflare account and Claude Code, and have Claude build, test and deploy a first durable workflow.
 date: 2026-12-27
-order: 1
+order: 100
 draft: true
 ---
 
