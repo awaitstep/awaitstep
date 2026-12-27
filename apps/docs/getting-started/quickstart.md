@@ -37,12 +37,13 @@ Open the URL and sign in. A self-hosted install signs people in with:
 There is no password sign-in. At least one method must be set up before you can sign in. To try AwaitStep with none of them, see [Sign in](../installation/docker-compose#sign-in). Sign in with the owner's email address you gave the script to own the instance.
 :::
 
-## 2. Create an organization and a project
+## 2. Name your organization
 
-The first time you sign in, AwaitStep asks for your name and offers to set up a second sign-in step. Then:
+The first time you sign in, enter your name and a name for your organization, then click **Continue**. If you own the instance, choose who may sign up, or click **Use the defaults**.
 
-1. Click **Create an organization**, give it a name and click **Create organization**.
-2. Click **New project**, give it a name and click **Create project**. A project starts with one workspace, **Default**.
+You land in **My project**, ready to build in. It has one workspace, **Default**.
+
+If someone invited you, accept the invite instead: you start in their organization.
 
 ## 3. Connect your Cloudflare account
 
@@ -53,7 +54,7 @@ The first time you sign in, AwaitStep asks for your name and offers to set up a 
 
 ## 4. Create a Hello World workflow
 
-1. Open your project's workspace, go to **Workflows** and click **New workflow**.
+1. Open **My project** and click **New workflow**.
 2. Choose **Blank**, name it `Hello World` and click **Create workflow**. The canvas opens.
 3. Click **Add node** and choose **Step**, or drag it onto the canvas.
 4. Double-click the step to open its settings: name it `greet` and give it code, such as `return { message: 'Hello, world' }`.

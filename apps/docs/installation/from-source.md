@@ -151,7 +151,7 @@ AwaitStep listens on 3000 and 8080 on every interface. Put a reverse proxy with 
 Without Resend or an OAuth app, set `LOG_EMAIL_LINKS=1`, restart, and request a sign-in link with the `INSTANCE_OWNER_EMAIL` address. The link is in the log: `journalctl -u awaitstep | grep "Magic link"`. It works once and expires in 5 minutes.
 
 ::: warning Remove LOG_EMAIL_LINKS afterwards
-Remove the setting after your first sign-in and restart. Anyone who can read the log can sign in with these links.
+After your first sign-in, add a passkey under **Your account → Sessions and sign-in**. Then remove the setting and restart. Anyone who can read the log can sign in with these links.
 :::
 
 Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).

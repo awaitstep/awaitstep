@@ -135,7 +135,6 @@ describe.each([
 
   it('says what a new project has set up, and whether anyone else is in it', async () => {
     expect(await h.adapter.getProjectWelcome('p-101', 'u-ama', AT)).toEqual({
-      createdAt: T0,
       cloudflareConnected: false,
       orgVariables: 0,
       projectVariables: 0,

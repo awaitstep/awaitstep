@@ -4792,13 +4792,29 @@ app is on, and their passkeys (never a key or a credential).
 
 #### `POST /account/onboarding/complete`
 
-Marks the dashboard's first-run screens (`/welcome`: name, security,
-invitations) done for the person, as they leave the security step, and
+Marks the dashboard's first-run screens (`/welcome`) done for the person and
 answers `{ "onboardedAt": "2026-11-29T10:00:00.000Z" }`. It is stamped once:
 a repeat answers the first time's stamp. No body. The session's user carries
 the same `onboardedAt` (`null` on a new account, which the dashboard sends
 to `/welcome` first); accounts created before this existed were stamped
 with their creation time. better-auth's `/update-user` cannot set it.
+
+#### `POST /account/onboarding/organization`
+
+Ends the first-run screens for someone who is in no organization: saves their
+name, creates an organization they own with the project "My project" and its
+Default workspace, and marks the screens done. All of it or none of it.
+
+```json
+{ "name": "Ama Mensah", "organizationName": "Acme" }
+```
+
+Answers `201` with where to go: `{ "place": { "organization": "acme", "project": "my-project" } }`.
+The organization's URL comes from its name, with a number when the URL is
+taken (`acme-2`). A repeat creates nothing and answers `200` with the
+organization the person already owns; `place` is `null` when they own none.
+`400` names the `field` a name was refused in; `403` when the instance doesn't
+let the person create organizations, or still asks them for a second step.
 
 #### `POST /account/confirm`
 

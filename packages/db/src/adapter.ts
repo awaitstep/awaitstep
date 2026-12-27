@@ -224,6 +224,8 @@ import type {
   ProjectMoveOutcome,
   PersonAuditInsert,
   AccountProfileRow,
+  FirstPlaceInsert,
+  FirstPlaceResult,
   SecondStepRow,
   SignInLinksRow,
   ConfirmStateRow,
@@ -795,6 +797,15 @@ export interface DatabaseAdapter
    * first time's stamp on a repeat, or null for no such person.
    */
   completeOnboarding(userId: string, now?: Date): Promise<string | null>
+  /**
+   * Ends the first-run screens with the person's name, an organization they
+   * own, a project and its Default workspace, as one unit and once: a repeat
+   * (or someone in an organization by then) makes nothing. A taken
+   * organization slug surfaces as `isUniqueViolation`, with nothing written.
+   */
+  createFirstPlace(data: FirstPlaceInsert, now?: Date): Promise<FirstPlaceResult>
+  /** Every organization's slug that begins with `prefix`, to pick a free one. */
+  listOrganizationSlugs(prefix: string): Promise<string[]>
   /** Whether the session has a second step to confirm with, and when it last confirmed; null for no such session. */
   getConfirmState(sessionId: string, userId: string): Promise<ConfirmStateRow | null>
   /** The session proved a second step; the person's wrong-code count starts over. */

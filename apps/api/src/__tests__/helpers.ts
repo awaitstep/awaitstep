@@ -1410,6 +1410,12 @@ const mockDb: DatabaseAdapter = {
   async completeOnboarding() {
     return notMocked('completeOnboarding')
   },
+  async createFirstPlace() {
+    return notMocked('createFirstPlace')
+  },
+  async listOrganizationSlugs() {
+    return notMocked('listOrganizationSlugs')
+  },
   // Nobody in these tests has a second step unless a test says so.
   async getConfirmState() {
     return { confirmedAt: null, authenticator: false, passkey: false, lockedUntil: null }

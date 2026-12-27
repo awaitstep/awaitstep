@@ -2,7 +2,7 @@ import { SECOND_STEP_SETUP_REQUIRED } from '@awaitstep/ir'
 
 // The instance requires a second step (self-hosted Instance settings) and
 // this person has none: the API refuses their calls with this code until
-// they add one on the welcome flow's Security step.
+// they add one on /welcome's Security screen.
 
 /**
  * Where to send the person when a response carries that refusal: the Security
@@ -17,5 +17,5 @@ export function secondStepSetupHref(
   if ((body as { code?: unknown }).code !== SECOND_STEP_SETUP_REQUIRED) return null
   if (/^\/welcome(?:\/|$)/i.test(location.pathname)) return null
   const next = encodeURIComponent(`${location.pathname}${location.search}`)
-  return `/welcome?step=security&next=${next}`
+  return `/welcome?next=${next}`
 }

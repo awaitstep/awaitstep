@@ -3,6 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setCookie } from '@tanstack/react-start/server'
 import { welcomeGate } from '../components/onboarding/onboarding-steps'
 import { ConfirmItsYou } from '../components/second-step/confirm-its-you'
+import { askedPath } from '../lib/asked-path'
 import { safeRedirectPath } from '../lib/auth-redirect'
 import { apiFetch } from '../lib/cf-context'
 import { sendsToDashboard } from '../lib/shell-routes'
@@ -34,13 +35,15 @@ const saveRedirectPath = createServerFn({ method: 'POST' })
 
 export const Route = createFileRoute('/_authed')({
   loader: async ({ location }) => {
+    // Read before anything is awaited, while the request is this page's.
+    const asked = { pathname: location.pathname, href: askedPath(location) }
     const data = await getAuthData()
     if (!data) {
-      await saveRedirectPath({ data: location.href })
+      await saveRedirectPath({ data: asked.href })
       throw redirect({ to: '/sign-in' })
     }
     // A new account goes through the first-run screens before anything else.
-    const welcome = welcomeGate(data.sessionData.user, location, welcomeNeeds(data))
+    const welcome = welcomeGate(data.sessionData.user, asked, welcomeNeeds(data))
     if (welcome) throw redirect({ to: '/welcome', search: welcome, replace: true })
     return data
   },

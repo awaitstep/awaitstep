@@ -188,7 +188,7 @@ printf 1 | pnpm --dir apps/api exec wrangler secret put LOG_EMAIL_LINKS --name a
 pnpm --dir apps/api exec wrangler tail awaitstep-api
 ```
 
-Request a link on the sign-in page and open the `Magic link for` line's link. It works once and expires in 5 minutes. Then delete the secret (`wrangler secret delete LOG_EMAIL_LINKS --name awaitstep-api`): anyone who can read the log can sign in with these links.
+Request a link on the sign-in page and open the `Magic link for` line's link. It works once and expires in 5 minutes. After you sign in, add a passkey under **Your account → Sessions and sign-in**. Then delete the secret (`wrangler secret delete LOG_EMAIL_LINKS --name awaitstep-api`): anyone who can read the log can sign in with these links.
 
 Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
 

@@ -1,5 +1,8 @@
 import { Hono } from 'hono'
+import { z } from 'zod'
 import {
+  SECOND_STEP_SETUP_MESSAGE,
+  SECOND_STEP_SETUP_REQUIRED,
   SIGN_IN_PROVIDERS,
   deleteBlockedReason,
   describeUserAgent,
@@ -14,6 +17,8 @@ import {
 import type { AccountSessionRow } from '@awaitstep/db'
 import { PHOTO_RULE } from '@awaitstep/storage'
 import type { AppEnv } from '../types.js'
+import { cleanName, organizationNameProblem, personNameProblem } from '../lib/names.js'
+import { zValidator } from '../lib/validation.js'
 import { parseOrgRole } from '../lib/org-role.js'
 import { recordAudit, recordPersonAudit } from '../lib/audit.js'
 import { keysEnded } from '../lib/ended-keys.js'
@@ -114,6 +119,39 @@ account.post('/onboarding/complete', async (c) => {
   const onboardedAt = await c.get('db').completeOnboarding(c.get('userId'))
   if (!onboardedAt) return c.json({ error: 'Not found' }, 404)
   return c.json({ onboardedAt })
+})
+
+const firstPlaceSchema = z.object({ name: z.string(), organizationName: z.string() })
+
+/**
+ * The end of the first-run screens for someone nobody invited: saves their
+ * name, makes what they start in and marks them through, all or nothing. A
+ * repeat makes nothing and answers where the first one led.
+ */
+account.post('/onboarding/organization', zValidator('json', firstPlaceSchema), async (c) => {
+  const body = c.req.valid('json')
+  const userName = cleanName(body.name)
+  const organizationName = cleanName(body.organizationName)
+  const badName = personNameProblem(userName)
+  if (badName) return c.json({ error: badName, field: 'name' }, 400)
+  const badOrganization = organizationNameProblem(organizationName)
+  if (badOrganization) return c.json({ error: badOrganization, field: 'organizationName' }, 400)
+
+  const { access } = c.get('policy')
+  const user = c.get('user')!
+  // The rest of `/account` answers someone still to add a second step; making an organization waits for it.
+  if (await access.secondStepMissing(user)) {
+    return c.json({ error: SECOND_STEP_SETUP_MESSAGE, code: SECOND_STEP_SETUP_REQUIRED }, 403)
+  }
+  const problem = await access.createOrganizationProblem(user)
+  if (problem) return c.json({ error: problem }, 403)
+
+  const { created, place } = await c.get('makeFirstPlace')(c.get('db'), {
+    userId: user.id,
+    userName,
+    organizationName,
+  })
+  return c.json({ place }, created ? 201 : 200)
 })
 
 /** Leave an organization, with every row of theirs in it, as one unit. The only owner can't. */

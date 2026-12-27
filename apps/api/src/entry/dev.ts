@@ -222,7 +222,7 @@ async function start() {
 
   logger.info(`Image store: ${imageStore.kind}`)
 
-  const { disabled, oauthReturnPath } = linked
+  const { disabled, oauthReturnPath, makeFirstPlace } = linked
   if (!selfHosted) {
     logger.info(
       `Extensions from ${EXTENSIONS_PACKAGE}/api: ${extensions.map((e) => e.id).join(', ')}`,
@@ -287,6 +287,7 @@ async function start() {
     extensions,
     disabledFeatures: disabled,
     ...(oauthReturnPath && { oauthReturnPath }),
+    ...(makeFirstPlace && { makeFirstPlace }),
 
     connectionAddress: (c) => getConnInfo(c).remote.address,
     // The Vite dev server is not a trusted hop: in dev, SSR calls are keyed

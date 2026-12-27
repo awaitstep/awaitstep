@@ -50,14 +50,10 @@ async function refreshSession(): Promise<void> {
   if (res.data) useAuthStore.getState().setSession(res.data)
 }
 
-/** Names a profile save in flight, for a screen that must wait for it (`useIsMutating`). */
-export const PROFILE_SAVE_KEY = ['profile-save'] as const
-
 /** Name and photo: they show on every page that lists the person, so every query refetches. */
 export function useUpdateProfile() {
   const client = useQueryClient()
   return useMutation({
-    mutationKey: PROFILE_SAVE_KEY,
     meta: {
       toast: defineToast<ProfileUpdate>({
         success: 'Profile saved',

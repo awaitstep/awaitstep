@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import type { AccountExport, AccountProfile, AccountSignIn, AccountSession } from '@awaitstep/ir'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
+import { OPEN_ACCESS } from '../lib/access-policy.js'
+import { useExtensionHooks } from '../lib/extension-hooks.js'
 import { auditSwitchExtension } from './fixtures/audit-switch.js'
 
 // Your account (B10) through the app on a real database: Ama owns Acme alone
@@ -154,6 +156,69 @@ describe('POST /api/account/onboarding/complete', () => {
 
   it('needs a session', async () => {
     expect((await complete({ method: 'POST' })).status).toBe(401)
+  })
+})
+
+describe('POST /api/account/onboarding/organization', () => {
+  // Hal is in no organization.
+  const start = (body: object, userId = 'u-hal') =>
+    h.app.request(
+      '/api/account/onboarding/organization',
+      h.as(userId, { method: 'POST', body: JSON.stringify(body) }),
+    )
+  const organizations = async () => (await h.db.select().from(h.schema.organization)).length
+
+  it('starts someone in their own organization and project, once, and tells the extensions', async () => {
+    const organizationCreated = vi.fn(async () => {})
+    const projectCreated = vi.fn(async () => {})
+    useExtensionHooks([{ id: 'watch', hooks: { organizationCreated, projectCreated } }])
+    const before = await organizations()
+
+    const first = await start({ name: ' Hal Ito ', organizationName: 'Hal’s organization' })
+    expect(first.status).toBe(201)
+    const place = { organization: 'hal-s-organization', project: 'my-project' }
+    expect(await first.json()).toEqual({ place })
+
+    const again = await start({ name: 'Someone', organizationName: 'Another' })
+    expect(again.status).toBe(200)
+    expect(await again.json()).toEqual({ place })
+    expect(await organizations()).toBe(before + 1)
+    expect(organizationCreated).toHaveBeenCalledTimes(1)
+    expect(projectCreated).toHaveBeenCalledTimes(1)
+    useExtensionHooks([])
+  })
+
+  it('numbers the URL when another organization has it, or a page does', async () => {
+    const res = await start({ name: 'Hal', organizationName: 'Acme' })
+    expect(await res.json()).toMatchObject({ place: { organization: 'acme-2' } })
+    await h.seed.person('u-new', '', 'new@example.test')
+    const reserved = await start({ name: 'New', organizationName: 'Dashboard' }, 'u-new')
+    expect(await reserved.json()).toMatchObject({ place: { organization: 'dashboard-2' } })
+  })
+
+  it.each([
+    ['name', { name: ' \u202e ', organizationName: 'Acme' }],
+    ['organizationName', { name: 'Hal', organizationName: ' ' }],
+    ['organizationName', { name: 'Hal', organizationName: 'a'.repeat(256) }],
+  ])('refuses a bad %s and makes nothing', async (field, body) => {
+    const before = await organizations()
+    const res = await start(body)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ field })
+    expect(await organizations()).toBe(before)
+  })
+
+  it.each([
+    ['may not create organizations', { createOrganizationProblem: async () => 'Owners only' }],
+    ['still has to add a second step', { secondStepMissing: async () => true }],
+  ])('refuses someone who %s', async (_case, rule) => {
+    h = createSqliteApp({
+      withDatabase: () => [{ id: 'rules', access: { ...OPEN_ACCESS, ...rule } }],
+    })
+    await seedAcme(h)
+    const before = await organizations()
+    expect((await start({ name: 'Hal', organizationName: 'Hal' })).status).toBe(403)
+    expect(await organizations()).toBe(before)
   })
 })
 

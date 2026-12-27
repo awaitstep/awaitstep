@@ -10,10 +10,7 @@ import { ApiError } from '../../lib/api-client'
 import { authClient } from '../../lib/auth-client'
 import { withConfirm } from '../../lib/confirm-gate'
 import { dashboardApi } from '../../lib/dashboard-api'
-import { afterAccountSteps, type WelcomeNeeds } from '../../components/onboarding/onboarding-steps'
-import { routerTarget } from '../../components/navigation/router-shell-link'
 import { authError } from './errors'
-import { myInvitesQuery } from './invites'
 import { dashKeys, invalidateAll } from './keys'
 
 // The authenticator app and passkeys: better-auth's client holds the
@@ -132,43 +129,14 @@ export function useRemovePasskey() {
   })
 }
 
-/** Names leaving the Security step, for the screen that must stay up until the next page is ready. */
-export const LEAVE_SECURITY_KEY = ['leave-security'] as const
-
 /**
- * Leaving the Security step marks the account through the first-run screens,
- * then goes to the invitations waiting, or straight on when there are none:
- * the owner's instance setup if it is still to do, else where they were heading.
- * The step stays on screen, its button loading, until that page is ready.
+ * Leaving the Security step reads the signed-in layout's session again, which
+ * then no longer asks for a second step. The step stays up until it has.
  */
-export function useLeaveSecurityStep(next: string | undefined, needs: WelcomeNeeds) {
+export function useLeaveSecurityStep() {
   const router = useRouter()
-  const client = useQueryClient()
   return useMutation({
-    mutationKey: LEAVE_SECURITY_KEY,
     meta: { toast: { success: null, error: 'Couldn’t continue' } },
-    mutationFn: async () => {
-      await dashboardApi.completeOnboarding()
-      // Read now, so nobody is shown an empty invitations step on the way out.
-      const invites = await client.fetchQuery(myInvitesQuery()).catch(() => [])
-      const onward = routerTarget(afterAccountSteps(next, needs))
-      if (invites.length > 0) {
-        await router.navigate({
-          to: '/welcome',
-          search: { step: 'invitations', next },
-          replace: true,
-        })
-      } else if (onward.kind === 'router') {
-        await router.navigate({
-          to: onward.to,
-          search: onward.search,
-          hash: onward.hash,
-          replace: true,
-        })
-      } else {
-        await router.navigate({ to: '/dashboard', replace: true })
-      }
-      await router.invalidate()
-    },
+    mutationFn: () => router.invalidate(),
   })
 }

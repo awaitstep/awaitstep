@@ -20,6 +20,7 @@ import { requestId } from 'hono/request-id'
 import type { AppEmails, AppEnv, AppExtension, RunInBackground } from './types.js'
 import { checkExtensions, extensionAlertStores } from './lib/extensions.js'
 import { strictCallTargets, useExtensionProviders } from './lib/provider-registry.js'
+import { makeFirstPlace, type MakeFirstPlace } from './lib/first-place.js'
 import { useExtensionHooks } from './lib/extension-hooks.js'
 import type { Auth } from './auth/config.js'
 import type { Logger } from './lib/logger.js'
@@ -149,6 +150,11 @@ export interface AppDeps {
   alerts?: Alerts
   /** Which ways in the instance turns on (`accountProvidersOf` the auth options). */
   accountProviders?: AccountProviders
+  /**
+   * Makes what a new person nobody invited starts in, at the end of the
+   * first-run screens. Absent, an organization with a project in it.
+   */
+  makeFirstPlace?: MakeFirstPlace
   /**
    * Where uploaded photos' and logos' bytes live. Absent, the database
    * holds them, in the image rows themselves.
@@ -431,6 +437,7 @@ export function createApp(deps: AppDeps) {
     if (deps.remoteNodeRegistry) c.set('remoteNodeRegistry', deps.remoteNodeRegistry)
     if (deps.appName) c.set('appName', deps.appName)
     c.set('accountProviders', deps.accountProviders)
+    c.set('makeFirstPlace', deps.makeFirstPlace ?? makeFirstPlace)
     c.set('cloudflareOAuth', deps.cloudflareOAuth)
     if (deps.deployer) c.set('deployer', deps.deployer)
     if (deps.testSessionRunner) c.set('testSessionRunner', deps.testSessionRunner)

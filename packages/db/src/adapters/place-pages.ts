@@ -112,7 +112,6 @@ export class PlacePagesAdapter {
     const p = aliasedTable(this.t.projects, 'pwp')
     const rows = await this.db
       .select({
-        createdAt: p.createdAt,
         cloudflareConnected: this.flag(this.setup.cloudflareConnected(p, now)),
         orgVariables: fieldOf(this.setup.orgVariables(p)),
         projectVariables: fieldOf(this.setup.projectVariables(p)),
