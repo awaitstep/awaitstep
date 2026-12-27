@@ -397,8 +397,11 @@ describe('a failed run', () => {
     }
     const failed = failRun(a, 'run-1')
     const toSlack = () => a.sent.filter(({ url }) => url === SLACK)
-    await vi.waitFor(() => expect(toSlack()).toHaveLength(3))
-    expect(release).toHaveLength(3)
+    // The last one to hang may start only after a Slack message made room for it.
+    await vi.waitFor(() => {
+      expect(toSlack()).toHaveLength(3)
+      expect(release).toHaveLength(3)
+    })
     release.forEach((go) => go())
     await failed
     expect(most).toBeLessThanOrEqual(4)
