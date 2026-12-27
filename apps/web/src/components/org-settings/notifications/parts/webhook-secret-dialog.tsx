@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { useTestChannel } from '../../../../data/dashboard/notification-channels'
+import type { ChannelHome } from '../../../../lib/channel-home'
 import { Button } from '../../../ui/button'
 import { ModalDialog } from '../../../ui/modal-dialog'
 import { SecretReveal } from '../../../ui/secret-reveal'
@@ -17,17 +18,17 @@ export interface WebhookSecret {
 
 /** A webhook is added, or saved anew: its signing secret, shown once. Closing it uncopied asks first. */
 export function WebhookSecretDialog({
-  org,
+  home,
   webhook,
   title,
   onClose,
 }: {
-  org: string
+  home: ChannelHome
   webhook: WebhookSecret
   title: string
   onClose: () => void
 }) {
-  const test = useTestChannel(org)
+  const test = useTestChannel(home)
   const [copied, setCopied] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
 

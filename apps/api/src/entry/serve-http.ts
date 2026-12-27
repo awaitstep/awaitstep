@@ -73,7 +73,7 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
   const oauthProvider = agentsBlocked
     ? undefined
     : agentOAuthProvider(db, baseURL, fetchClientMetadataResource)
-  const alerts = notificationAlerts(process.env, { emails, webUrl })
+  const alerts = notificationAlerts(process.env, { emails, webUrl, extensions })
   const auditing = auditAlerting(alerts)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),

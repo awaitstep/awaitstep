@@ -70,8 +70,11 @@ async function runAtomically(
     return results
   }
   if (db.resultKind === 'sync') {
-    return db.transaction((tx: AnyDb) =>
-      kept(build(tx).map((query) => (returning ? query.all() : (query.run(), [])))),
+    // Takes the write lock up front, waiting for another process's. A unit that starts with a read
+    // would ask for it halfway, and SQLite refuses that at once when someone else wrote meanwhile.
+    return db.transaction(
+      (tx: AnyDb) => kept(build(tx).map((query) => (returning ? query.all() : (query.run(), [])))),
+      { behavior: 'immediate' },
     )
   }
   const queries = build(db)

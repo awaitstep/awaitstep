@@ -18,7 +18,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { logger as honoLogger } from 'hono/logger'
 import { requestId } from 'hono/request-id'
 import type { AppEmails, AppEnv, AppExtension, RunInBackground } from './types.js'
-import { checkExtensions } from './lib/extensions.js'
+import { checkExtensions, extensionAlertStores } from './lib/extensions.js'
 import { strictCallTargets, useExtensionProviders } from './lib/provider-registry.js'
 import { useExtensionHooks } from './lib/extension-hooks.js'
 import type { Auth } from './auth/config.js'
@@ -211,6 +211,7 @@ export function createApp(deps: AppDeps) {
     createAlerts({
       senders: createChannelSenders({ fetch: deps.publicFetch, emails: deps.emails }),
       webUrl: deps.webUrl,
+      stores: extensionAlertStores(deps.extensions ?? []),
     })
   const log = deps.logger ?? createLogger('app')
   // Resolved once: the overrides come from the environment, and clamping

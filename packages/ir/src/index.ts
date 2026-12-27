@@ -842,7 +842,9 @@ export {
   ALERT_KINDS,
   ALERT_LABEL,
   FAILURE_ALERTS,
+  INSTANCE_ALERT,
   MAX_ALERT_STEPS,
+  SHARED_ALERT_KINDS,
   alertErrorLine,
   alertFailureGroup,
   alertMessage,
@@ -856,6 +858,7 @@ export {
   CHANNEL_LABEL,
   CHANNEL_MESSAGES_PER_HOUR,
   ALERT_EMAILS_PER_HOUR,
+  SHARED_ALERT_EMAILS_PER_ORGANIZATION,
   MAX_CHANNELS,
   MAX_CHANNEL_ADDRESSES,
   MAX_CHANNEL_HEADERS,
@@ -873,6 +876,7 @@ export {
   changesAddress,
 } from './notification-channels.js'
 export type {
+  AlertDestination,
   AlertChannel,
   AlertRule,
   AlertRuleOptions,
@@ -882,6 +886,7 @@ export type {
   ChannelHeaderInput,
   ChannelInput,
   ChannelKind,
+  ChannelList,
   ChannelMessageRow,
   ChannelProblem,
   ChannelRemoval,

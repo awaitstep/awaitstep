@@ -4,7 +4,7 @@ import { secondStepCheck } from '../lib/confirm-state.js'
 import { appPolicyOf } from '../lib/access-policy.js'
 import { maintenanceOptionsFromEnv, runMaintenance } from '../lib/maintenance.js'
 import type { SharedLimit } from '../lib/shared-limit.js'
-import type { DrizzleDatabaseAdapter } from '@awaitstep/db'
+import type { DrizzleDatabaseAdapter, TokenCrypto } from '@awaitstep/db'
 import {
   workerDatabase,
   type WorkerDatabase,
@@ -13,7 +13,7 @@ import {
 import { organizationCreated, useExtensionHooks } from '../lib/extension-hooks.js'
 import { createApp, createAuth, type AppDeps } from '../index.js'
 import type { AppExtension, ExtensionsPackage } from '../types.js'
-import { checkExtensions } from '../lib/extensions.js'
+import { checkExtensions, extensionAlertStores } from '../lib/extensions.js'
 import { useExtensionProviders } from '../lib/provider-registry.js'
 import { checkOAuthReturnPath } from '../lib/oauth-return-path.js'
 import { accountProvidersOf, type AuthOptions } from '../auth/config.js'
@@ -244,6 +244,8 @@ export type DatabaseExtensions = (context: {
   env: Env
   database: WorkerDatabase
   hasCloudflareOAuth: boolean
+  /** What the database's secrets are encrypted with. */
+  tokenCrypto: TokenCrypto
 }) => readonly AppExtension[]
 
 export async function buildWorkerDeps(
@@ -285,8 +287,12 @@ export async function buildWorkerDeps(
 
   const extensions = [
     ...(plugged.extensions ?? []),
-    ...(plugged.withDatabase?.({ env, database, hasCloudflareOAuth: Boolean(cloudflareOAuth) }) ??
-      []),
+    ...(plugged.withDatabase?.({
+      env,
+      database,
+      hasCloudflareOAuth: Boolean(cloudflareOAuth),
+      tokenCrypto,
+    }) ?? []),
   ]
   const policy = appPolicyOf(extensions)
   const runInBackground = await workerWaitUntil()
@@ -303,7 +309,12 @@ export async function buildWorkerDeps(
     : agentOAuthProvider(db, baseURL, fetchClientMetadataByName)
   const webUrl = dashboardUrl(env, baseURL)
   const alerts =
-    plugged.alerts ?? createAlerts({ senders: createChannelSenders({ emails }), webUrl })
+    plugged.alerts ??
+    createAlerts({
+      senders: createChannelSenders({ emails }),
+      webUrl,
+      stores: extensionAlertStores(extensions),
+    })
   const auditing = auditAlerting(alerts, runInBackground)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),
@@ -441,6 +452,10 @@ function testSessionRunnerFor(env: Env, limits: TestSessionLimits): SandboxTestS
 
 /** The database for work no request started (the cron, a queue). */
 async function backgroundDatabase(env: Env): Promise<WorkerDatabase> {
+  return (await backgroundSetup(env)).database
+}
+
+async function backgroundSetup(env: Env) {
   const tokenCrypto = await createTokenCrypto(env.TOKEN_ENCRYPTION_KEY)
   const cloudflareOAuth = cloudflareOAuthFromEnv(
     env as unknown as Record<string, string | undefined>,
@@ -450,10 +465,11 @@ async function backgroundDatabase(env: Env): Promise<WorkerDatabase> {
       originConfigured: Boolean(env.BETTER_AUTH_URL || env.WEB_URL || env.CORS_ORIGIN),
     },
   )
-  return workerDatabase(env, {
+  const database = workerDatabase(env, {
     tokenCrypto,
     refreshConnection: createConnectionRefresh(cloudflareOAuth),
   })
+  return { env, database, tokenCrypto, hasCloudflareOAuth: Boolean(cloudflareOAuth) }
 }
 
 /** Mail for that work: none without a configured web origin, when links would be relative. */
@@ -463,10 +479,11 @@ function backgroundEmails(env: Env) {
 }
 
 /** Alerts for that work: an entry with its own passes them in place of these. */
-function backgroundAlerts(env: Env): Alerts {
+function backgroundAlerts(env: Env, extensions: readonly AppExtension[] = []): Alerts {
   return createAlerts({
     senders: createChannelSenders({ emails: backgroundEmails(env) }),
     webUrl: cronWebOrigin(env),
+    stores: extensionAlertStores(extensions),
   })
 }
 
@@ -642,12 +659,15 @@ export function createWorker(
       env: Env,
       ctx: ExecutionContext,
     ): Promise<void> {
-      const database = await backgroundDatabase(env)
+      const setup = await backgroundSetup(env)
+      const { database } = setup
       const db = database.db
       // Nothing in a Worker survives between requests, so the cron is where
       // expired sessions get stopped.
       const limits = resolveTestSessionLimits(testSessionLimitsOf(env))
-      const alerts = more.alerts?.(env) ?? backgroundAlerts(env)
+      const alerts =
+        more.alerts?.(env) ??
+        backgroundAlerts(env, [...(extensions ?? []), ...(more.withDatabase?.(setup) ?? [])])
       // allSettled, not all: one task rejecting would otherwise end the others'
       // waitUntil partway through, leaving sessions unreaped.
       ctx.waitUntil(

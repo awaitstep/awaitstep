@@ -1,4 +1,4 @@
-import type { DatabaseAdapter } from '@awaitstep/db'
+import type { AlertStore, DatabaseAdapter } from '@awaitstep/db'
 import type {
   AlertEvent,
   AlertFacts,
@@ -46,7 +46,8 @@ export type ChannelSenders = Partial<Record<ChannelKind, ChannelSender>>
 /** Something an organization may have a channel for. */
 export interface RaisedAlert {
   kind: AlertKind
-  organizationId: string
+  /** Null for the instance itself. */
+  organizationId: string | null
   /** What makes a repeat the same alert, told once: a workflow and an hour, a key and its warning. */
   groupKey: string
   /** The organization is named when it is sent. */
@@ -71,10 +72,18 @@ export interface Alerts {
   store(db: DatabaseAdapter, alert: RaisedAlert): Promise<void>
   /** Sends whatever is due: what a first try left, and what a sender that died had taken. */
   sendDue(db: DatabaseAdapter): Promise<void>
+  /**
+   * Every store alerts go through: the app's own, and those beside it whose
+   * channels are shared by all organizations. The app's own when left out.
+   */
+  stores?(db: DatabaseAdapter): readonly AlertStore[]
+  /** Whether there are such shared channels here. */
+  shared?: boolean
   /** One test message, tried once and stored nowhere. */
   test(
     channel: ChannelSetup & { kind: ChannelKind },
-    organization: { name: string; slug: string },
+    /** Who can send alerts there; without a slug there is no page to link to. */
+    organization: { name: string; slug?: string },
   ): Promise<SendResult>
   /** Pages an alert links to; empty when the app's address is not known. */
   links: AlertLinks

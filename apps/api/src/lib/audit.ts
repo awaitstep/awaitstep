@@ -13,7 +13,7 @@ import {
 import type { AuditEventInsert, DatabaseAdapter } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import type { AccountEvent } from '../auth/config.js'
-import { AUDIT_ALERT_OPTIONS, tellAudit, type AuditAlerting } from './audit-alerts.js'
+import { auditAlertOptions, tellAudit, type AuditAlerting } from './audit-alerts.js'
 import { createLogger } from './logger.js'
 
 const log = createLogger('audit')
@@ -31,7 +31,8 @@ const KEY_LEVEL_LABEL: Record<KeyLevel, string> = {
 
 /** This request's way to the organization's channels. */
 export function auditAlertingOf(c: Context<AppEnv>): AuditAlerting {
-  return { raise: c.get('raiseAlert'), links: c.get('alerts').links }
+  const { links, shared = false } = c.get('alerts')
+  return { raise: c.get('raiseAlert'), links, shared }
 }
 
 /** One event to record. The scope defaults to the request's organization, at organization level. */
@@ -121,7 +122,8 @@ export async function writeAuditRows(c: Context<AppEnv>, rows: AuditEventInsert[
   try {
     if (rows.length === 0 || !(await c.get('policy').auditOn())) return
     const db = c.get('db')
-    await tellAudit(db, auditAlertingOf(c), await db.insertAuditEvents(rows, AUDIT_ALERT_OPTIONS))
+    const alerting = auditAlertingOf(c)
+    await tellAudit(db, alerting, await db.insertAuditEvents(rows, auditAlertOptions(alerting)))
   } catch (err) {
     log.error('Failed to record audit events', {
       events: rows.map((r) => r.event),
@@ -155,7 +157,7 @@ export async function recordSignIn(
         ip,
         createdAt: new Date().toISOString(),
       },
-      AUDIT_ALERT_OPTIONS,
+      auditAlertOptions(alerting),
     )
     if (alerting) await tellAudit(db, alerting, rows)
   } catch (err) {
@@ -212,7 +214,7 @@ export async function recordOrganizationUpdate(
           createdAt: new Date().toISOString(),
         },
       ],
-      AUDIT_ALERT_OPTIONS,
+      auditAlertOptions(alerting),
     )
     if (alerting) await tellAudit(db, alerting, rows)
   } catch (err) {
@@ -251,7 +253,7 @@ export async function recordAccountEvent(
         ip,
         createdAt: new Date().toISOString(),
       },
-      AUDIT_ALERT_OPTIONS,
+      auditAlertOptions(alerting),
     )
     if (alerting) await tellAudit(db, alerting, rows)
   } catch (err) {
@@ -286,7 +288,7 @@ export async function recordPersonAudit(
         ip,
         createdAt: new Date().toISOString(),
       },
-      AUDIT_ALERT_OPTIONS,
+      auditAlertOptions(auditAlertingOf(c)),
     )
     await tellAudit(db, auditAlertingOf(c), rows)
   } catch (err) {

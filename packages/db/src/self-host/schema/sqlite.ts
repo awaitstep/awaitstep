@@ -1,5 +1,6 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
-import { user } from '../../schema/sqlite/auth.js'
+import { sql } from 'drizzle-orm'
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { organization, user } from '../../schema/sqlite/auth.js'
 
 // A self-hosted install's own tables (Instance settings), on their own
 // migration track: a hosted service never creates them.
@@ -52,3 +53,111 @@ export const instanceOwnerInvites = sqliteTable('instance_owner_invites', {
   createdAt: text('created_at').notNull(),
   expiresAt: text('expires_at').notNull(),
 })
+
+// Where alerts of organizations that chose nothing themselves go, set up by an
+// instance owner: shaped as the core notification tables, for all of them at once.
+export const instanceNotificationChannels = sqliteTable('instance_notification_channels', {
+  id: text('id').primaryKey(),
+  kind: text('kind', {
+    enum: ['slack', 'discord', 'telegram', 'email', 'webhook'],
+  }).notNull(),
+  name: text('name').notNull(),
+  target: text('target').notNull(),
+  config: text('config').notNull(),
+  // Raised with every change to the name or the setup, so an edit of an older one is refused.
+  revision: integer('revision').notNull().default(1),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  lastStatus: text('last_status', { enum: ['delivered', 'failed'] }),
+  lastError: text('last_error'),
+  lastSentAt: text('last_sent_at'),
+  createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})
+
+// Which channels an alert goes to. Position 1 is sent first, and channels at
+// one position together; the next position is a backup.
+export const instanceNotificationRules = sqliteTable(
+  'instance_notification_rules',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    position: integer('position').notNull(),
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => instanceNotificationChannels.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    uniqueIndex('uq_instance_notification_rules_channel').on(table.kind, table.channelId),
+    index('idx_instance_notification_rules_channel').on(table.channelId),
+  ],
+)
+
+// Which save an alert's steps are from: a new `version` each time.
+export const instanceNotificationRuleVersions = sqliteTable('instance_notification_rule_versions', {
+  kind: text('kind').primaryKey(),
+  version: text('version').notNull(),
+})
+
+// An alert as it was raised. The unique group is what folds repeats: a second
+// failure of a workflow within the hour finds its row and writes nothing.
+export const instanceNotificationMessages = sqliteTable(
+  'instance_notification_messages',
+  {
+    id: text('id').primaryKey(),
+    // Whose alert it is; null for one about the instance itself.
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
+    kind: text('kind').notNull(),
+    groupKey: text('group_key').notNull(),
+    // The facts it is worded from, as JSON: cleaned, and no secrets.
+    facts: text('facts').notNull(),
+    createdAt: text('created_at').notNull(),
+    deadline: text('deadline').notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_instance_notification_messages_group').on(table.organizationId, table.groupKey),
+    index('idx_instance_notification_messages_created').on(table.createdAt),
+  ],
+)
+
+// One message to one channel. `next_at` is when it is to be tried (again), or
+// when a sender that died with it loses it; null once it is settled, so the
+// one index the senders read holds only what is still to do.
+export const instanceNotificationDeliveries = sqliteTable(
+  'instance_notification_deliveries',
+  {
+    // No foreign key: one whose organization was deleted keeps counting towards the hour's limits.
+    messageId: text('message_id').notNull(),
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => instanceNotificationChannels.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    status: text('status', {
+      enum: [
+        'waiting',
+        'sending',
+        'delivered',
+        'failed',
+        'not_needed',
+        'held_back',
+        'over_limit',
+        'skipped',
+        'expired',
+      ],
+    }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAt: text('next_at'),
+    error: text('error'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.messageId, table.channelId] }),
+    index('idx_instance_notification_deliveries_due')
+      .on(table.nextAt)
+      .where(sql`next_at is not null`),
+    index('idx_instance_notification_deliveries_channel').on(table.channelId, table.createdAt),
+  ],
+)

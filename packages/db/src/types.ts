@@ -1587,9 +1587,11 @@ export interface PersonAuditInsert {
 export interface AuditAlertOptions {
   /** Before a row's kind, the alert it is chosen by: `audit.` for `audit.key`. */
   alertPrefix: string
+  /** Also rows no channel of its organization's is chosen for: channels shared by all may take them. */
+  every?: boolean
 }
 
-/** A row just written that its organization has a switched-on channel for. */
+/** A row just written that its organization has a switched-on channel for, or any with `every`. */
 export interface AuditAlertRow {
   id: string
   organizationId: string

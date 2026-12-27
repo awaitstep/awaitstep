@@ -756,7 +756,7 @@ const mockDb: DatabaseAdapter = {
     recordTest: async () => {},
     delete: async () => null,
     rules: async () => [],
-    ruleOptions: async () => [],
+    ruleOptions: async () => ({ version: null, off: false, channels: [] }),
     uses: async () => [],
     saveRule: async () => true,
   },

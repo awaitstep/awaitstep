@@ -1,4 +1,4 @@
-import type { AuditAlertRow, DatabaseAdapter } from '@awaitstep/db'
+import type { AuditAlertOptions, AuditAlertRow, DatabaseAdapter } from '@awaitstep/db'
 import { AUDIT_ALERT_PREFIX, auditAlertFacts, hideAddresses, isAlertKind } from '@awaitstep/ir'
 import type { RunInBackground } from '../types.js'
 import type { AlertLinks, Alerts, RaiseAlert } from './alerts/index.js'
@@ -11,17 +11,26 @@ const log = createLogger('audit')
 export interface AuditAlerting {
   raise: RaiseAlert
   links: Pick<AlertLinks, 'auditLog'>
+  /** Channels shared by all organizations may take a row its own don't. */
+  shared: boolean
 }
 
 /** Alerts for what is recorded outside a request (a sign-in), their sending never waited for. */
 export function auditAlerting(alerts: Alerts, runInBackground?: RunInBackground): AuditAlerting {
   // Nothing cuts Node off, and a send writes its own failures.
   const later = runInBackground ?? ((work: Promise<unknown>) => void work.catch(() => {}))
-  return { links: alerts.links, raise: (db, alert) => alerts.raise(db, alert, later) }
+  return {
+    links: alerts.links,
+    shared: alerts.shared ?? false,
+    raise: (db, alert) => alerts.raise(db, alert, later),
+  }
 }
 
 /** What the audit writes are asked for, so they answer which rows a channel takes. */
-export const AUDIT_ALERT_OPTIONS = { alertPrefix: AUDIT_ALERT_PREFIX }
+export const auditAlertOptions = (alerting?: Pick<AuditAlerting, 'shared'>): AuditAlertOptions => ({
+  alertPrefix: AUDIT_ALERT_PREFIX,
+  every: alerting?.shared,
+})
 
 /** Rows that go in one message: one action's, of one organization and one group. */
 function together(rows: readonly AuditAlertRow[]): AuditAlertRow[][] {

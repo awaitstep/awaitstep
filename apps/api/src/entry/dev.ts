@@ -148,6 +148,7 @@ async function start() {
           dialect: 'sqlite',
           ownerEmails: process.env['INSTANCE_OWNER_EMAIL'],
           hasCloudflareOAuth: Boolean(cloudflareOAuth),
+          tokenCrypto,
         }),
       ]
     : linked.extensions
@@ -172,7 +173,7 @@ async function start() {
     // A link the flag asks to see is the point of its line: it is logged as is.
     logLink: (message) => logger.warnAsIs(message),
   })
-  const alerts = notificationAlerts(process.env, { emails, webUrl })
+  const alerts = notificationAlerts(process.env, { emails, webUrl, extensions })
   const auditing = auditAlerting(alerts)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),

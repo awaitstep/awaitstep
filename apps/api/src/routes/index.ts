@@ -76,8 +76,11 @@ import { orgMemberPages, projectMemberPages, workspaceMemberPages } from './memb
 import { orgPages } from './org-pages.js'
 import {
   createNotificationChannelRoutes,
-  notificationPages,
-  notificationRules,
+  CHANNEL_TESTS,
+  CONFIRMED_CHANNEL_WRITES,
+  confirmTypedTest,
+  createNotificationPages,
+  createNotificationRuleRoutes,
 } from './notification-channels.js'
 import { orgMarketplacePages } from './marketplace-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
@@ -680,16 +683,8 @@ export function createRouter(
   router.post('/projects/:id/connections/new', requireConfirmed)
   router.patch('/projects/:id/connections/:connectionId', requireConfirmed)
   router.delete('/projects/:id/connections/:connectionId', requireConfirmed)
-  router.post('/notification-channels', requireConfirmed)
-  router.patch('/notification-channels/:id', requireConfirmed)
-  router.delete('/notification-channels/:id', requireConfirmed)
-  router.post('/notification-channels/:id/secret', requireConfirmed)
-  router.put('/notification-rules/:kind', requireConfirmed)
-  // What is saved, sent with something typed: as a change is, though nothing is kept.
-  router.post('/notification-channels/:id/test', async (c, next) => {
-    const body = (await c.req.json().catch(() => null)) as { fields?: unknown } | null
-    return body?.fields ? requireConfirmed(c, next) : next()
-  })
+  for (const [method, path] of CONFIRMED_CHANNEL_WRITES) router.on(method, path, requireConfirmed)
+  router.post('/notification-channels/:id/test', confirmTypedTest)
   router.post('/env-vars', requireConfirmed)
   router.patch('/env-vars/:id', requireConfirmed)
   router.delete('/env-vars/:id', requireConfirmed)
@@ -798,11 +793,7 @@ export function createRouter(
     max: 10,
     keyGenerator: (c) => c.get('organizationId'),
   })
-  router.on(
-    'POST',
-    ['/notification-channels/test', '/notification-channels/:id/test'],
-    channelTestLimit,
-  )
+  router.on('POST', CHANNEL_TESTS, channelTestLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
   router.post('/connections', verifyLimit)
@@ -941,9 +932,9 @@ export function createRouter(
   router.route('/org-page', orgMemberPages)
   router.route('/org-page', orgAccountPages)
   router.route('/org-page', orgMarketplacePages)
-  router.route('/org-page', notificationPages)
+  router.route('/org-page', createNotificationPages())
   router.route('/notification-channels', createNotificationChannelRoutes())
-  router.route('/notification-rules', notificationRules)
+  router.route('/notification-rules', createNotificationRuleRoutes())
   router.route('/projects', projectAccountPages)
   router.route('/workspaces', workspaceAccountPages)
   router.route('/projects', projectMemberPages)

@@ -100,6 +100,16 @@ export function appNotices(
   })
 }
 
+/** The enabled extensions' notices above an organization's home page. */
+export function homeNotices(
+  enabled: readonly WebExtension[],
+): { id: string; Notice: NonNullable<WebExtensionSlots['home.notice']> }[] {
+  return enabled.flatMap((extension) => {
+    const Notice = extension.slots?.['home.notice']
+    return Notice ? [{ id: extension.id, Notice }] : []
+  })
+}
+
 /** Whether any enabled extension's sign-in hook says new accounts come by invitation only. */
 export function inviteOnly(
   enabled: readonly WebExtension[],

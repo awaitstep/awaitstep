@@ -69,12 +69,12 @@ describe.each([
       (r) => r.kind === kind,
     )
     const out: string[][] = []
-    for (const row of rows) (out[row.position - 1] ??= []).push(row.channel.id)
+    for (const row of rows) if (row.channel) (out[row.position - 1] ??= []).push(row.channel.id)
     return out
   }
 
   const versionOf = async (kind = 'run.failed', organizationId = ACME) =>
-    (await db.notificationChannels.ruleOptions(organizationId, kind))[0]?.version ?? null
+    (await db.notificationChannels.ruleOptions(organizationId, kind)).version
 
   /** As the dialog does: from the version it was opened at, the one there now unless told. */
   async function save(
@@ -245,8 +245,8 @@ describe.each([
     await save([['b'], ['a']], 'connection.token_invalid')
     expect(await db.notificationChannels.uses(ACME, 'a')).toEqual(
       expect.arrayContaining([
-        { kind: 'connection.token_invalid', other: 'b' },
-        { kind: 'run.failed', other: 'd' },
+        { kind: 'connection.token_invalid', other: 'b', otherEnabled: true },
+        { kind: 'run.failed', other: 'd', otherEnabled: true },
       ]),
     )
     expect(await db.notificationChannels.delete(ACME, 'a')).toEqual({ kind: 'slack', name: 'a' })
@@ -265,6 +265,25 @@ describe.each([
     expect(await steps('run.failed')).toEqual([])
     expect(await store('m')).toBe(false)
     expect(await h.count('notification_messages')).toBe(0)
+  })
+
+  it('keeps an alert that sends nothing apart from one left to a default, without a channel too', async () => {
+    const off = (opened: string | null, stopped: boolean) =>
+      db.notificationChannels.saveRule(ACME, 'run.failed', {
+        opened,
+        version: `v${++salt}`,
+        steps: [],
+        off: stopped,
+      })
+    expect(await off(null, true)).toBe(true)
+    expect(await db.notificationChannels.rules(ACME)).toEqual([
+      { kind: 'run.failed', position: 0, version: expect.any(String), channel: null },
+    ])
+    expect(await db.notificationChannels.rules(GLOBEX)).toEqual([])
+    const setup = await db.notificationChannels.ruleOptions(ACME, 'run.failed')
+    expect(setup).toMatchObject({ off: true, channels: [] })
+    expect(await off(setup.version, false)).toBe(true)
+    expect(await db.notificationChannels.rules(ACME)).toEqual([])
   })
 
   it('refuses steps edited from an alert that was saved meanwhile, even back to none', async () => {

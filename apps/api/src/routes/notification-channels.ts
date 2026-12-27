@@ -1,8 +1,14 @@
-import { Hono, type Context } from 'hono'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
-import { NoEncryptionKeyError, type NotificationChannelSecrets } from '@awaitstep/db'
+import {
+  NoEncryptionKeyError,
+  type AlertRuleSave,
+  type AlertStore,
+  type NotificationChannelSecrets,
+  type NotificationChannelStore,
+} from '@awaitstep/db'
 import {
   ALERT_KINDS,
   ALERT_LABEL,
@@ -18,8 +24,6 @@ import {
   isAlertKind,
   stripUnsafeText,
   type AlertKind,
-  type AlertRuleOptions,
-  type AuditEventCode,
   type ChannelFields,
   type ChannelKind,
   type ChannelProblem,
@@ -29,8 +33,8 @@ import {
 } from '@awaitstep/ir'
 import { recordAudit } from '../lib/audit.js'
 import {
+  alertRuleOptions,
   alertRules,
-  alertSteps,
   channelDetails,
   channelMessage,
   channelRow,
@@ -38,11 +42,13 @@ import {
   channelTarget,
 } from '../lib/channel-records.js'
 import { zValidator } from '../lib/validation.js'
+import { requireConfirmed } from '../middleware/confirm.js'
 import { createBudget } from '../middleware/rate-limit.js'
 import type { AppEnv } from '../types.js'
 
-// An organization's notification channels, for its owners and admins in the
-// dashboard: no API key is mapped here. A secret is written, never answered,
+// Notification channels, in the dashboard: an organization's, for its owners
+// and admins, or another set for whoever mounts these with a home of its own.
+// No API key is mapped here. A secret is written, never answered,
 // but for a webhook's signing secret in the one answer that makes it.
 
 const LAST_MESSAGES = 10
@@ -107,80 +113,137 @@ const changeSchema = z
   )
 const testNewSchema = z.object({ kind: kindSchema, fields: fieldsSchema })
 const testSchema = z.object({ fields: fieldsSchema.optional() })
-const ruleSchema = z.object({
-  /** The alert's when it was opened; null when it had none. */
-  version: z.string().max(64).nullable(),
-  steps: z
-    .array(z.array(z.string().max(64)).min(1).max(MAX_CHANNELS))
-    .max(MAX_ALERT_STEPS)
-    .refine((steps) => new Set(steps.flat()).size === steps.flat().length, 'Use a channel once'),
-})
-const alertParam = z.object({ kind: z.string().refine(isAlertKind, 'Not an alert') })
-
-/** What the page reads, under `/org-page`. */
-export const notificationPages = new Hono<AppEnv>()
-
-notificationPages.get('/notification-channels', async (c) => {
-  const rows = await c.get('db').notificationChannels.list(c.get('organizationId'))
-  return c.json({ data: rows.map(channelRow) })
+const ruleSchema = z
+  .object({
+    /** The alert's when it was opened; null when it had none. */
+    version: z.string().max(64).nullable(),
+    steps: z
+      .array(z.array(z.string().max(64)).min(1).max(MAX_CHANNELS))
+      .max(MAX_ALERT_STEPS)
+      .refine((steps) => new Set(steps.flat()).size === steps.flat().length, 'Use a channel once'),
+    /** Send nothing, not what the instance would by default either. */
+    off: z.boolean().default(false),
+  })
+  .refine(({ steps, off }) => !off || steps.length === 0, 'Send nothing, or say where to')
+const alertParam = z.object({
+  kind: z.custom<AlertKind>((kind) => isAlertKind(String(kind)), 'Not an alert'),
 })
 
-/** The kinds that can be added here. */
-notificationPages.get('/notification-channels/options', (c) =>
-  c.json({ kinds: c.get('alerts').kinds }),
-)
+/** Whose channels a set of these routes serves; who may use them is checked before. */
+export interface ChannelHome {
+  channels(c: Context<AppEnv>): NotificationChannelStore
+  alerts(c: Context<AppEnv>): AlertStore
+  /** What `channels` and `alerts` know them by. */
+  owner(c: Context<AppEnv>): string
+  /** The alerts channels can be chosen for. */
+  kinds: readonly AlertKind[]
+  /** Who a test message says can send alerts. */
+  sender(c: Context<AppEnv>): { name: string; slug?: string }
+  /** The alerts that go somewhere without a choice of its own. */
+  defaults(c: Context<AppEnv>): Promise<readonly string[]>
+  /** Whether there may be any, without looking. */
+  sharedDefaults(c: Context<AppEnv>): boolean
+  recordChannel(
+    c: Context<AppEnv>,
+    event: 'channel.create' | 'channel.update' | 'channel.new_secret' | 'channel.delete',
+    channel: { name: string; kind: string },
+  ): Promise<void>
+  recordRule(c: Context<AppEnv>, kind: AlertKind, rule: AlertRuleChoice): Promise<void>
+}
 
-notificationPages.get('/notification-channels/:id', async (c) => {
-  const row = await c
-    .get('db')
-    .notificationChannels.details(c.get('organizationId'), c.req.param('id'))
-  return row ? c.json(channelDetails(row)) : c.json(NOT_FOUND, 404)
-})
+type AlertRuleChoice = Pick<AlertRuleSave, 'steps' | 'off'>
 
-notificationPages.get('/notification-channels/:id/messages', async (c) => {
-  const rows = await c
-    .get('db')
-    .alerts.messages(c.get('organizationId'), c.req.param('id'), LAST_MESSAGES)
-  return c.json({ data: rows.map(channelMessage) })
-})
+/** An organization's own: the one the request is in. */
+const organizationHome: ChannelHome = {
+  channels: (c) => c.get('db').notificationChannels,
+  alerts: (c) => c.get('db').alerts,
+  owner: (c) => c.get('organizationId'),
+  kinds: ALERT_KINDS,
+  sender: (c) => c.get('organization')!,
+  async defaults(c) {
+    const { stores } = c.get('alerts')
+    const shared = (stores?.(c.get('db')) ?? []).map((store) => store.defaults?.() ?? [])
+    return (await Promise.all(shared)).flat()
+  },
+  sharedDefaults: (c) => c.get('alerts').shared ?? false,
+  /** By name and kind only: an address or a chat is as good as a secret. */
+  recordChannel(c, event, channel) {
+    const provider = CHANNEL_LABEL[channel.kind as ChannelKind]
+    return recordAudit(c, { event, facts: { name: channel.name, provider } })
+  },
+  async recordRule(c, kind, { steps, off }) {
+    const change =
+      steps.length > 0 ? undefined : off ? 'Sends nothing' : 'Uses the instance default'
+    await recordAudit(c, {
+      event: 'alert.update',
+      facts: { name: ALERT_LABEL[kind], ...(change && { change }) },
+    })
+  },
+}
 
-/** What deleting it changes. */
-notificationPages.get('/notification-channels/:id/removal', async (c) => {
-  const uses = await c
-    .get('db')
-    .notificationChannels.uses(c.get('organizationId'), c.req.param('id'))
-  const alerts = ALERT_KINDS.filter((kind) => uses.some((use) => use.kind === kind))
-  const removal: ChannelRemoval = {
-    alerts: alerts.map((kind) => ({
-      kind,
-      stillGoesTo: uses.flatMap((use) => (use.kind === kind && use.other ? [use.other] : [])),
-    })),
-  }
-  return c.json(removal)
-})
+/** What the page reads, under `/org-page` for an organization's. */
+export function createNotificationPages(home: ChannelHome = organizationHome) {
+  const pages = new Hono<AppEnv>()
 
-notificationPages.get('/notification-rules', async (c) => {
-  const rows = await c.get('db').notificationChannels.rules(c.get('organizationId'))
-  return c.json({ data: alertRules(rows) })
-})
+  pages.get('/notification-channels', async (c) => {
+    const rows = await home.channels(c).list(home.owner(c))
+    return c.json({ data: rows.map(channelRow), sharedDefaults: home.sharedDefaults(c) })
+  })
 
-notificationPages.get('/notification-rules/:kind', zValidator('param', alertParam), async (c) => {
-  const { kind } = c.req.valid('param')
-  const rows = await c.get('db').notificationChannels.ruleOptions(c.get('organizationId'), kind)
-  const all = rows.map(({ id, name, kind, enabled, position }) => ({
-    position,
-    channel: { id, name, kind: kind as ChannelKind, enabled },
-  }))
-  const options: AlertRuleOptions = {
-    kind: kind as AlertKind,
-    version: rows[0]?.version ?? null,
-    steps: alertSteps(
-      all.flatMap(({ position, channel }) => (position === null ? [] : [{ position, channel }])),
-    ),
-    channels: all.map(({ channel }) => channel),
-  }
-  return c.json(options)
-})
+  /** The kinds that can be added here. */
+  pages.get('/notification-channels/options', (c) => c.json({ kinds: c.get('alerts').kinds }))
+
+  pages.get('/notification-channels/:id', async (c) => {
+    const row = await home.channels(c).details(home.owner(c), c.req.param('id'))
+    return row ? c.json(channelDetails(row)) : c.json(NOT_FOUND, 404)
+  })
+
+  pages.get('/notification-channels/:id/messages', async (c) => {
+    const rows = await home.alerts(c).messages(home.owner(c), c.req.param('id'), LAST_MESSAGES)
+    return c.json({ data: rows.map(channelMessage) })
+  })
+
+  /** What deleting it changes. */
+  pages.get('/notification-channels/:id/removal', async (c) => {
+    const [uses, defaults] = await Promise.all([
+      home.channels(c).uses(home.owner(c), c.req.param('id')),
+      home.defaults(c),
+    ])
+    const alerts = home.kinds.filter((kind) => uses.some((use) => use.kind === kind))
+    const removal: ChannelRemoval = {
+      alerts: alerts.map((kind) => ({
+        kind,
+        stillGoesTo: uses.flatMap((use) =>
+          use.kind === kind && use.other && use.otherEnabled ? [use.other] : [],
+        ),
+        // One switched off is still its own choice.
+        ...(defaults.includes(kind) &&
+          !uses.some((use) => use.kind === kind && use.other) && { toDefault: true }),
+      })),
+    }
+    return c.json(removal)
+  })
+
+  pages.get('/notification-rules', async (c) => {
+    const [rows, defaults] = await Promise.all([
+      home.channels(c).rules(home.owner(c)),
+      home.defaults(c),
+    ])
+    return c.json({ data: alertRules(home.kinds, rows, defaults) })
+  })
+
+  pages.get('/notification-rules/:kind', zValidator('param', alertParam), async (c) => {
+    const { kind } = c.req.valid('param')
+    if (!home.kinds.includes(kind)) return c.json(NOT_FOUND, 404)
+    const [setup, defaults] = await Promise.all([
+      home.channels(c).ruleOptions(home.owner(c), kind),
+      home.defaults(c),
+    ])
+    return c.json(alertRuleOptions(kind, setup, defaults.includes(kind)))
+  })
+
+  return pages
+}
 
 function refused(c: Context<AppEnv>, problems: ChannelProblem[], prefix = '') {
   const details = problems.map(({ field, message }) => ({
@@ -237,16 +300,6 @@ const withNewSecret = ({ target, secrets }: Setup, signingSecret: string): Setup
   secrets: { ...secrets, signingSecret },
 })
 
-/** By name and kind only: an address or a chat is as good as a secret. */
-function auditChannel(
-  c: Context<AppEnv>,
-  event: AuditEventCode,
-  channel: { name: string; kind: string },
-) {
-  const provider = CHANNEL_LABEL[channel.kind as ChannelKind]
-  return recordAudit(c, { event, facts: { name: channel.name, provider } })
-}
-
 /**
  * Addresses test emails may go to, an hour, from one organization: anyone can
  * be named in a channel, and a test needs no alert to happen.
@@ -254,12 +307,12 @@ function auditChannel(
 const TEST_EMAILS_PER_HOUR = 100
 
 /** What the page changes, under `/notification-channels`. */
-export function createNotificationChannelRoutes() {
+export function createNotificationChannelRoutes(home: ChannelHome = organizationHome) {
   const routes = new Hono<AppEnv>()
   const testEmails = createBudget({ windowMs: 60 * 60_000, max: TEST_EMAILS_PER_HOUR })
 
   const mayMail = (c: Context<AppEnv>, setup: Setup) =>
-    testEmails.take(c.get('organizationId'), setup.target.addresses?.length ?? 0)
+    testEmails.take(home.owner(c), setup.target.addresses?.length ?? 0)
   const TOO_MANY_TESTS = { error: 'That’s a lot of test emails. Try again in an hour.' }
 
   routes.post('/', zValidator('json', newSchema), async (c) => {
@@ -277,10 +330,10 @@ export function createNotificationChannelRoutes() {
     const plain = channelStored(kind, fields, now)
     const id = `chn_${nanoid()}`
     const created = await encrypting(
-      c.get('db').notificationChannels.create({
+      home.channels(c).create({
         ...written(signingSecret ? withNewSecret(plain, signingSecret) : plain),
         id,
-        organizationId: c.get('organizationId'),
+        organizationId: home.owner(c),
         kind,
         name,
         createdBy: c.get('userId'),
@@ -290,12 +343,9 @@ export function createNotificationChannelRoutes() {
       }),
     )
     if (!created) {
-      return c.json(
-        { error: `An organization can have ${MAX_CHANNELS} channels. Delete one first.` },
-        409,
-      )
+      return c.json({ error: `You can have ${MAX_CHANNELS} channels. Delete one first.` }, 409)
     }
-    await auditChannel(c, 'channel.create', { name, kind })
+    await home.recordChannel(c, 'channel.create', { name, kind })
     return c.json({ id, ...(signingSecret && { signingSecret }) }, 201)
   })
 
@@ -306,17 +356,18 @@ export function createNotificationChannelRoutes() {
     if (blocked) return c.json({ error: blocked }, 409)
     const made = setupOf(c, kind, fields)
     if ('problems' in made) return refused(c, made.problems, 'fields.')
-    const organization = c.get('organization')!
     if (!mayMail(c, made.setup)) return c.json(TOO_MANY_TESTS, 429)
-    const result = await c.get('alerts').test({ id: 'unsaved', kind, ...made.setup }, organization)
+    const result = await c
+      .get('alerts')
+      .test({ id: 'unsaved', kind, ...made.setup }, home.sender(c))
     return c.json({ error: result.ok ? null : result.reason })
   })
 
   /** A test of a saved channel, with `fields` typed over it when given; those are not saved. */
   routes.post('/:id/test', zValidator('json', testSchema), async (c) => {
-    const channels = c.get('db').notificationChannels
-    const organizationId = c.get('organizationId')
-    const row = await channels.forWriting(organizationId, c.req.param('id'))
+    const channels = home.channels(c)
+    const owner = home.owner(c)
+    const row = await channels.forWriting(owner, c.req.param('id'))
     if (!row) return c.json(NOT_FOUND, 404)
     const { fields } = c.req.valid('json')
     const kind = row.kind as ChannelKind
@@ -326,29 +377,24 @@ export function createNotificationChannelRoutes() {
       : { setup: saved ?? { target: {}, secrets: {} } }
     if ('problems' in made) return refused(c, made.problems, 'fields.')
     if (!mayMail(c, made.setup)) return c.json(TOO_MANY_TESTS, 429)
-    const result = await c
-      .get('alerts')
-      .test(
-        { id: row.id, kind, ...made.setup },
-        { name: row.organizationName, slug: row.organizationSlug },
-      )
+    const result = await c.get('alerts').test({ id: row.id, kind, ...made.setup }, home.sender(c))
     const error = result.ok ? null : result.reason
     if (!fields) {
       const at = new Date().toISOString()
-      await channels.recordTest(organizationId, row.id, { error, at, stored: row.stored })
+      await channels.recordTest(owner, row.id, { error, at, stored: row.stored })
     }
     return c.json({ error })
   })
 
   /** Answers nothing, or the signing secret it had to make. */
   routes.patch('/:id', zValidator('json', changeSchema), async (c) => {
-    const channels = c.get('db').notificationChannels
-    const organizationId = c.get('organizationId')
+    const channels = home.channels(c)
+    const owner = home.owner(c)
     const { fields, enabled, revision, ...body } = c.req.valid('json')
     const name = body.name === undefined ? undefined : channelName(body.name)
     const badName = name === undefined ? null : channelNameProblem(name)
     if (badName) return refused(c, [{ field: 'name', message: badName }])
-    const row = await channels.forWriting(organizationId, c.req.param('id'))
+    const row = await channels.forWriting(owner, c.req.param('id'))
     if (!row) return c.json(NOT_FOUND, 404)
     const saved = savedSetup(row)
     const made = fields && setupOf(c, row.kind as ChannelKind, fields, saved)
@@ -357,7 +403,7 @@ export function createNotificationChannelRoutes() {
     const signingSecret = made && !saved && row.kind === 'webhook' ? newSigningSecret() : undefined
     const setup = made && (signingSecret ? withNewSecret(made.setup, signingSecret) : made.setup)
     const updated = await encrypting(
-      channels.update(organizationId, row.id, {
+      channels.update(owner, row.id, {
         name,
         enabled,
         ...((name !== undefined || fields) && { opened: revision }),
@@ -366,17 +412,17 @@ export function createNotificationChannelRoutes() {
       }),
     )
     if (!updated) return c.json(CHANGED, 409)
-    await auditChannel(c, 'channel.update', { name: name ?? row.name, kind: row.kind })
+    await home.recordChannel(c, 'channel.update', { name: name ?? row.name, kind: row.kind })
     if (!signingSecret) return c.body(null, 204)
-    await auditChannel(c, 'channel.new_secret', { name: name ?? row.name, kind: row.kind })
+    await home.recordChannel(c, 'channel.new_secret', { name: name ?? row.name, kind: row.kind })
     return c.json({ signingSecret })
   })
 
   /** A new signing secret in place of the old one, which stops at once. */
   routes.post('/:id/secret', async (c) => {
-    const channels = c.get('db').notificationChannels
-    const organizationId = c.get('organizationId')
-    const row = await channels.forWriting(organizationId, c.req.param('id'))
+    const channels = home.channels(c)
+    const owner = home.owner(c)
+    const row = await channels.forWriting(owner, c.req.param('id'))
     if (!row || row.kind !== 'webhook') return c.json(NOT_FOUND, 404)
     const saved = savedSetup(row)
     if (!saved) {
@@ -384,7 +430,7 @@ export function createNotificationChannelRoutes() {
     }
     const signingSecret = newSigningSecret()
     const updated = await encrypting(
-      channels.update(organizationId, row.id, {
+      channels.update(owner, row.id, {
         setup: {
           ...written(withNewSecret(saved, signingSecret)),
           stored: row.stored,
@@ -394,45 +440,59 @@ export function createNotificationChannelRoutes() {
       }),
     )
     if (!updated) return c.json(CHANGED, 409)
-    await auditChannel(c, 'channel.new_secret', row)
+    await home.recordChannel(c, 'channel.new_secret', row)
     return c.json({ signingSecret })
   })
 
   routes.delete('/:id', async (c) => {
-    const gone = await c
-      .get('db')
-      .notificationChannels.delete(c.get('organizationId'), c.req.param('id'))
+    const gone = await home.channels(c).delete(home.owner(c), c.req.param('id'))
     if (!gone) return c.json(NOT_FOUND, 404)
-    await auditChannel(c, 'channel.delete', gone)
+    await home.recordChannel(c, 'channel.delete', gone)
     return c.body(null, 204)
   })
 
   return routes
 }
 
-export const notificationRules = new Hono<AppEnv>()
+/** Where each alert goes, under `/notification-rules`. */
+export function createNotificationRuleRoutes(home: ChannelHome = organizationHome) {
+  const routes = new Hono<AppEnv>()
 
-/** Where an alert goes; no steps stops it. */
-notificationRules.put(
-  '/:kind',
-  zValidator('param', alertParam),
-  zValidator('json', ruleSchema),
-  async (c) => {
-    const { kind } = c.req.valid('param')
-    const { version: opened, steps } = c.req.valid('json')
-    const saved = await c.get('db').notificationChannels.saveRule(c.get('organizationId'), kind, {
-      opened,
-      version: nanoid(),
-      steps,
-    })
-    if (!saved) return c.json(RULE_CHANGED, 409)
-    await recordAudit(c, {
-      event: 'alert.update',
-      facts: {
-        name: ALERT_LABEL[kind as AlertKind],
-        ...(steps.length === 0 && { change: 'Stopped' }),
-      },
-    })
-    return c.body(null, 204)
-  },
-)
+  /** No steps leaves an alert to the instance's default, or stops it when `off`. */
+  routes.put(
+    '/:kind',
+    zValidator('param', alertParam),
+    zValidator('json', ruleSchema),
+    async (c) => {
+      const { kind } = c.req.valid('param')
+      if (!home.kinds.includes(kind)) return c.json(NOT_FOUND, 404)
+      const { version: opened, ...choice } = c.req.valid('json')
+      const saved = await home
+        .channels(c)
+        .saveRule(home.owner(c), kind, { opened, version: nanoid(), ...choice })
+      if (!saved) return c.json(RULE_CHANGED, 409)
+      await home.recordRule(c, kind, choice)
+      return c.body(null, 204)
+    },
+  )
+
+  return routes
+}
+
+/** What asks the person to confirm it is them, wherever these are mounted. */
+export const CONFIRMED_CHANNEL_WRITES = [
+  ['POST', '/notification-channels'],
+  ['PATCH', '/notification-channels/:id'],
+  ['DELETE', '/notification-channels/:id'],
+  ['POST', '/notification-channels/:id/secret'],
+  ['PUT', '/notification-rules/:kind'],
+] as const
+
+/** Each calls an address someone typed, so their limit is a stricter one. */
+export const CHANNEL_TESTS = ['/notification-channels/test', '/notification-channels/:id/test']
+
+/** What is saved, sent with something typed: confirmed as a change is, though nothing is kept. */
+export const confirmTypedTest: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const body = (await c.req.json().catch(() => null)) as { fields?: unknown } | null
+  return body?.fields ? requireConfirmed(c, next) : next()
+}

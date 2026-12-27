@@ -1,8 +1,9 @@
 import { nanoid } from 'nanoid'
-import type { ClaimedDelivery, DatabaseAdapter, DeliveryResult } from '@awaitstep/db'
+import type { AlertStore, ClaimedDelivery, DatabaseAdapter, DeliveryResult } from '@awaitstep/db'
 import {
   ALERT_DEADLINE_MS,
   ALERT_EMAILS_PER_HOUR,
+  SHARED_ALERT_EMAILS_PER_ORGANIZATION,
   CHANNEL_KINDS,
   CHANNEL_MESSAGES_PER_HOUR,
   alertMessage,
@@ -42,13 +43,16 @@ const MAX_CLAIMS = 4
 export interface AlertLimits {
   /** To one channel, for the alerts that are limited together. */
   messagesPerHour: number
-  /** To all of an organization's email channels, one for each address. */
+  /** To all of an organization's email channels, one for each address; to all shared ones together. */
   emailsPerHour: number
+  /** One organization's part of `emailsPerHour` where channels are shared, so the others keep some. */
+  sharedEmailsPerOrganization: number
 }
 
 const DEFAULT_LIMITS: AlertLimits = {
   messagesPerHour: CHANNEL_MESSAGES_PER_HOUR,
   emailsPerHour: ALERT_EMAILS_PER_HOUR,
+  sharedEmailsPerOrganization: SHARED_ALERT_EMAILS_PER_ORGANIZATION,
 }
 
 /**
@@ -57,14 +61,14 @@ const DEFAULT_LIMITS: AlertLimits = {
  * channel takes it, or it was told already.
  */
 export async function storeAlert(
-  db: DatabaseAdapter,
+  store: AlertStore,
   alert: RaisedAlert,
   now = new Date(),
   limits: AlertLimits = DEFAULT_LIMITS,
 ): Promise<string | null> {
   const id = `msg_${nanoid()}`
   const at = now.getTime()
-  const stored = await db.alerts.store({
+  const stored = await store.store({
     id,
     organizationId: alert.organizationId,
     kind: alert.kind,
@@ -75,6 +79,7 @@ export async function storeAlert(
     hourlyLimit: limits.messagesPerHour,
     limitedWith: alertsLimitedWith(alert.kind),
     hourlyEmailLimit: limits.emailsPerHour,
+    hourlyEmailShare: Math.min(limits.sharedEmailsPerOrganization, limits.emailsPerHour),
     hourAgo: new Date(at - 60 * 60_000).toISOString(),
   })
   return stored ? id : null
@@ -90,7 +95,7 @@ export async function storeAlert(
  * own place; none is claimed before it can be sent.
  */
 export async function sendDueAlerts(
-  db: DatabaseAdapter,
+  store: AlertStore,
   senders: ChannelSenders,
   options: { messageId?: string; passMs?: number; atOnce?: number } = {},
 ): Promise<void> {
@@ -99,7 +104,7 @@ export async function sendDueAlerts(
   const running = new Set<Promise<void>>()
   const start = (delivery: ClaimedDelivery) => {
     // One that can't be written keeps its lease and is taken again after it: the rest go on.
-    const sending = deliver(db, senders, delivery)
+    const sending = deliver(store, senders, delivery)
       .catch((error: unknown) =>
         log.error('An alert’s result could not be stored', {
           messageId: delivery.messageId,
@@ -112,7 +117,7 @@ export async function sendDueAlerts(
   try {
     while (until - Date.now() >= SEND_TIMEOUT_MS) {
       const now = new Date()
-      const due = await db.alerts.claim({
+      const due = await store.claim({
         now: now.toISOString(),
         leaseUntil: new Date(now.getTime() + LEASE_MS).toISOString(),
         limit: atOnce - running.size,
@@ -131,7 +136,7 @@ export async function sendDueAlerts(
 type Outcome = Pick<DeliveryResult, 'status' | 'error' | 'nextAt'>
 
 async function deliver(
-  db: DatabaseAdapter,
+  store: AlertStore,
   senders: ChannelSenders,
   delivery: ClaimedDelivery,
 ): Promise<void> {
@@ -143,7 +148,7 @@ async function deliver(
       reason: outcome.error,
     })
   }
-  await db.alerts.finish({
+  await store.finish({
     messageId: delivery.messageId,
     channelId: delivery.channelId,
     leaseUntil: delivery.leaseUntil,
@@ -179,7 +184,13 @@ async function sendOne(senders: ChannelSenders, delivery: ClaimedDelivery): Prom
   const secrets = channel.kind === 'email' ? {} : parsed<ChannelSecrets>(channel.secrets)
   if (!isAlertKind(alert) || !stored || !target || !secrets) return UNREADABLE
   const at = new Date()
-  const facts = { ...stored, ...cleanAlertFacts({ organization: delivery.organizationName }) }
+  const facts = {
+    ...stored,
+    ...cleanAlertFacts({
+      organization: delivery.organizationName ?? undefined,
+      ...(delivery.shared && { shared: true }),
+    }),
+  }
   return send(
     senders,
     channel.kind as ChannelKind,
@@ -234,6 +245,8 @@ export interface AlertsOptions {
   atOnce?: number
   /** In place of the usual hourly limits. */
   limits?: Partial<AlertLimits>
+  /** Beside the app's own store: channels shared by all organizations. */
+  stores?: readonly AlertStore[]
 }
 
 /** Alerts stored in the app's database and sent from it. */
@@ -241,32 +254,56 @@ export function createAlerts(options: AlertsOptions): Alerts {
   const { senders, webUrl, allowsHttp, atOnce } = options
   const limits = { ...DEFAULT_LIMITS, ...options.limits }
   const links = alertLinks(webUrl)
+  const stores = (db: DatabaseAdapter) => [db.alerts, ...(options.stores ?? [])]
+  /** The first store to take it, and its message there; null when none does. */
+  async function place(db: DatabaseAdapter, alert: RaisedAlert) {
+    const [own, ...shared] = stores(db)
+    // The app's own once more: an organization may have chosen channels after it was first
+    // asked, and shared ones leave the alert to those.
+    for (const store of shared.length > 0 ? [own!, ...shared, own!] : [own!]) {
+      try {
+        const messageId = await storeAlert(store, alert, new Date(), limits)
+        if (messageId) return { store, messageId }
+      } catch (error) {
+        failed(alert.kind)(error)
+      }
+    }
+    return null
+  }
   const failed = (kind: string) => (error: unknown) =>
     log.error('An alert was not sent', { kind, ...errorForLog(error) })
   return {
     kinds: CHANNEL_KINDS.filter((kind) => senders[kind]),
     allowsHttp: allowsHttp ?? (() => false),
     links,
+    stores,
+    shared: (options.stores ?? []).length > 0,
     async raise(db, alert, runInBackground) {
-      try {
-        const messageId = await storeAlert(db, alert, new Date(), limits)
-        if (!messageId) return
-        const first = sendDueAlerts(db, senders, { messageId, atOnce }).catch(failed(alert.kind))
-        if (runInBackground) runInBackground(first)
-        else await first
-      } catch (error) {
-        failed(alert.kind)(error)
-      }
+      const placed = await place(db, alert)
+      if (!placed) return
+      const { store, messageId } = placed
+      const first = sendDueAlerts(store, senders, { messageId, atOnce }).catch(failed(alert.kind))
+      if (runInBackground) runInBackground(first)
+      else await first
     },
     async store(db, alert) {
-      await storeAlert(db, alert, new Date(), limits).catch(failed(alert.kind))
+      await place(db, alert)
     },
-    sendDue: (db) => sendDueAlerts(db, senders, { atOnce }),
+    async sendDue(db) {
+      // One after the other: `atOnce` is what the runtime can take. One that fails leaves the rest.
+      let failure: { error: unknown } | undefined
+      for (const store of stores(db)) {
+        await sendDueAlerts(store, senders, { atOnce }).catch((error: unknown) => {
+          failure ??= { error }
+        })
+      }
+      if (failure) throw failure.error
+    },
     test(channel, organization) {
       const at = new Date()
       const facts = cleanAlertFacts({
         organization: organization.name,
-        url: links.notifications(organization.slug),
+        url: organization.slug && links.notifications(organization.slug),
       })
       return send(senders, channel.kind, channel, {
         id: `test_${nanoid()}`,

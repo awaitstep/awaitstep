@@ -1,4 +1,4 @@
-import type { DatabaseAdapter } from '@awaitstep/db'
+import type { AlertStore, DatabaseAdapter } from '@awaitstep/db'
 import type { InstanceRulesRow, InstanceStore } from '@awaitstep/db/self-host'
 import {
   DOMAIN_NOT_ALLOWED,
@@ -51,6 +51,8 @@ export interface InstanceRulesOptions {
   /** Whether the instance has Cloudflare OAuth: pasted tokens can't be switched off without it. */
   hasCloudflareOAuth?: boolean
   now?: () => number
+  /** Told of a new owner. */
+  alerts?: AlertStore
 }
 
 export interface InstanceRules {
@@ -130,11 +132,15 @@ export function createInstanceRules(
 
   /** A new owner, in every organization's log (none yet for an install's first account). */
   const joined = (userId: string, how: string) =>
-    recordInstanceAudit(store, {
-      userId,
-      event: 'instance.owner_join',
-      facts: { name: '', reason: how },
-    })
+    recordInstanceAudit(
+      store,
+      {
+        userId,
+        event: 'instance.owner_join',
+        facts: { name: '', reason: how },
+      },
+      options.alerts,
+    )
 
   async function secondStepMissing(user: {
     id: string

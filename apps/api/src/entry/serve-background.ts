@@ -61,7 +61,10 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
     localDevHost,
     ...(setup.refreshConnection && { refreshConnection: setup.refreshConnection }),
   })
-  const alerts = notificationAlerts(process.env, emailFromEnv(setup.baseURL, logger))
+  const alerts = notificationAlerts(process.env, {
+    ...emailFromEnv(setup.baseURL, logger),
+    extensions: setup.extensions,
+  })
   const stopMaintenance = startMaintenanceLoop(db, imageStore, {
     ...maintenanceOptionsFromEnv(process.env),
     alerts,

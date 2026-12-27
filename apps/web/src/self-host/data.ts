@@ -4,6 +4,7 @@ import type { DeployLogging } from '@awaitstep/ir'
 import type {
   ApiAddInstanceOwner,
   ApiInstanceFeatures,
+  ApiInstanceNotice,
   ApiInstanceOwnerMissing,
   ApiInstanceOwners,
   ApiInstancePlatform,
@@ -12,6 +13,7 @@ import type {
 } from '@awaitstep/ir/self-host'
 import { request } from '../lib/api-client'
 import { apiPath } from '../lib/api-path'
+import type { ChannelHome } from '../lib/channel-home'
 import { INSTANCE_EXTENSION_ID } from './extension-id'
 
 // Instance settings of a self-hosted install, on the extension's own API
@@ -26,6 +28,7 @@ const keys = {
   features: () => ['ext', INSTANCE_EXTENSION_ID, 'features'] as const,
   owners: () => ['ext', INSTANCE_EXTENSION_ID, 'owners'] as const,
   platform: () => ['ext', INSTANCE_EXTENSION_ID, 'platform'] as const,
+  channelNotice: () => ['ext', INSTANCE_EXTENSION_ID, 'channel-notice'] as const,
   ownerMissing: () => ['ext', INSTANCE_EXTENSION_ID, 'owner-missing'] as const,
 }
 
@@ -56,6 +59,28 @@ export function useInstanceOwnerMissing() {
   return useQuery({
     queryKey: keys.ownerMissing(),
     queryFn: () => request<ApiInstanceOwnerMissing>(`${base}/owner-missing`),
+  })
+}
+
+/** The instance's own channels, for the shared Notifications page. */
+export const INSTANCE_CHANNELS: ChannelHome = {
+  // A colon is in no organization's slug, which its own channels are kept under.
+  key: `ext:${INSTANCE_EXTENSION_ID}`,
+  name: 'This instance',
+  reads: `${base}/page`,
+  writes: base,
+  query: '',
+  followsDefaults: false,
+}
+
+/** The dashboard home's hint to add a default channel; asked by instance owners alone. */
+export function useChannelNotice({ enabled }: { enabled: boolean }) {
+  return useQuery({
+    queryKey: keys.channelNotice(),
+    queryFn: () => request<ApiInstanceNotice>(`${base}/channel-notice`),
+    enabled,
+    // Adding a channel is the way out of it.
+    staleTime: 0,
   })
 }
 

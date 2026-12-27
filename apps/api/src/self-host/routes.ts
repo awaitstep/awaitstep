@@ -20,10 +20,12 @@ import {
   type InstanceOwnerInvite,
   type ApiInstanceOwners,
   type ApiAddInstanceOwner,
+  OWNERS_ONLY,
   OWNER_INVITE_TTL_MS,
   type SelfHostSwitch,
 } from '@awaitstep/ir/self-host'
 import type {
+  InstanceNotifications,
   InstanceOwnerInviteRow,
   InstanceOwnerRow,
   InstanceSettingsRow,
@@ -44,7 +46,8 @@ import { requireConfirmed } from '../middleware/confirm.js'
 import { createRateLimiter } from '../middleware/rate-limit.js'
 import { createLogger } from '../lib/logger.js'
 import { appliedSwitches, type InstanceRules } from './rules.js'
-import { recordInstanceAudit } from './audit.js'
+import { recordInstanceAudit, type InstanceAuditEntry } from './audit.js'
+import { mountInstanceNotifications } from './notifications.js'
 
 const log = createLogger('instance-settings')
 
@@ -52,7 +55,6 @@ const log = createLogger('instance-settings')
 // only, instance owners only. Each statement checks the requester is an owner
 // in its own WHERE; a null answer is the refusal.
 
-export const OWNERS_ONLY = 'Only instance owners can do this'
 const NO_INVITE = 'No invite is open for that address'
 const NOT_AN_OWNER = 'That person isn’t an instance owner'
 const NEEDS_OAUTH =
@@ -181,7 +183,13 @@ async function mailOwnerInvite(c: Context<AppEnv>, invite: InstanceOwnerInvite):
 }
 
 /** The Instance settings routes, on the extension's router (`/api/ext/instance`). */
-export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
+export function instanceRoutes(
+  store: InstanceStore,
+  rules: InstanceRules,
+  notifications: InstanceNotifications,
+) {
+  const record = (entry: InstanceAuditEntry) =>
+    recordInstanceAudit(store, entry, notifications.alerts)
   return (router: Hono<AppEnv>): void => {
     const userKey = (c: { get: (key: 'userId') => string }): string => c.get('userId')
     const writeLimit = createRateLimiter({ windowMs: 60_000, max: 30, keyGenerator: userKey })
@@ -211,6 +219,8 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       const body: ApiInstanceOwnerMissing = { ownerMissing: await rules.ownerMissing() }
       return c.json(body)
     })
+
+    mountInstanceNotifications(router, store, notifications)
 
     router.get('/settings', async (c) => {
       const row = await store.getSettings(c.get('userId'))
@@ -245,7 +255,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       })
       if (!row) return c.json({ error: OWNERS_ONLY }, 403)
       rules.clear()
-      await recordInstanceAudit(store, {
+      await record({
         userId,
         event: 'instance.update',
         facts: { name: '', change: `Deploy logging: ${describeDeployLogging(logging)}` },
@@ -297,7 +307,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
           : c.json({ error: OWNERS_ONLY }, 403)
       }
       rules.clear()
-      await recordInstanceAudit(store, {
+      await record({
         userId,
         event: 'instance.update',
         facts: {
@@ -331,7 +341,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       const added = await store.addOwner(userId, c.req.valid('json').email, OWNER_INVITE_TTL_MS)
       if (!added) return c.json({ error: OWNERS_ONLY }, 403)
       if ('owner' in added) {
-        await recordInstanceAudit(store, {
+        await record({
           userId,
           event: 'instance.owner_add',
           facts: { name: added.owner.name || someoneAt(added.owner.email) },
@@ -341,7 +351,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
         return c.json(body, 201)
       }
       const invite = inviteOf(added.invite)
-      await recordInstanceAudit(store, {
+      await record({
         userId,
         event: 'instance.owner_invite',
         facts: { name: someoneAt(invite.email) },
@@ -359,7 +369,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
           ? c.json({ error: NO_INVITE }, 404)
           : c.json({ error: OWNERS_ONLY }, 403)
       }
-      await recordInstanceAudit(store, {
+      await record({
         userId,
         event: 'instance.owner_invite_withdraw',
         facts: { name: someoneAt(email.toLowerCase()) },
@@ -373,7 +383,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       const targetId = c.req.param('userId')
       const removed = await store.removeOwner(userId, targetId)
       if (removed) {
-        await recordInstanceAudit(store, {
+        await record({
           userId,
           event: 'instance.owner_remove',
           facts: { name: removed.name || 'someone' },
