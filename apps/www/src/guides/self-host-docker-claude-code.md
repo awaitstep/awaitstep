@@ -86,7 +86,7 @@ Click **Allow**. Claude can now work in that one workspace, and never above your
 
 ## 5. Build a first workflow
 
-Paste this into Claude Code:
+Ask Claude for a small workflow:
 
 ```text
 Use AwaitStep to create a workflow called "Link check".
