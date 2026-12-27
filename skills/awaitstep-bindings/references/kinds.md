@@ -90,6 +90,7 @@ variables has that name it is the variable, and no binding is made for it.
 The generated `#awaitstep/env` module lists each declared binding with its
 Worker type (`DB: D1Database;`, `KV_USERS: KVNamespace;`), plus `WORKFLOW` and
 each Call Workflow or Call Function binding, so handler code
-typed with `Env` from it can call `d1(context.env, 'DB')`. A name only the
+typed with `Env` from it can take `env` from its context and call `d1(env, 'DB')`
+(the first argument must be written `env`). A name only the
 legacy `env.` prefix scan finds stays a `string` there. A binding added but
 not yet saved appears there after Save.

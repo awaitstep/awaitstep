@@ -1,0 +1,305 @@
+{
+  "irVersion": 4,
+  "metadata": {
+    "name": "Live chat",
+    "description": "A chat that waits for the next message and closes after five quiet minutes",
+    "version": 1,
+    "createdAt": "2026-12-27T00:00:00.000Z",
+    "updatedAt": "2026-12-27T00:00:00.000Z"
+  },
+  "entryNodeId": "open_chat",
+  "trigger": {
+    "inputs": [],
+    "http": {
+      "method": "POST"
+    }
+  },
+  "nodes": [
+    {
+      "id": "open_chat",
+      "type": "step",
+      "name": "open_chat",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { WorkflowEvent } from '#awaitstep/runtime'\nimport type { Env } from '#awaitstep/env'\n\n// \"New chat id\" and \"Open the chat\": the run's own id is the chat's id.\nexport default async function open_chat({ env, event }: { env: Env; event: WorkflowEvent<unknown> }) {\n  const chat = { chatId: event.instanceId, status: 'open', turns: [] }\n  // Gone a day after the last write: n8n needed an hourly clean-up for that.\n  await kv(env, 'CHATS').put(chat.chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n  return { chatId: chat.chatId }\n}\n"
+      }
+    },
+    {
+      "id": "history",
+      "type": "step",
+      "name": "history",
+      "position": {
+        "x": 0,
+        "y": 180
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "// The history lives in the run: KV may answer with an older copy just after a write.\nconst turns: { round: number; user: string; assistant: string; error?: string }[] = []\n",
+        "inline": true
+      }
+    },
+    {
+      "id": "chat_loop",
+      "type": "loop",
+      "name": "chat_loop",
+      "position": {
+        "x": 0,
+        "y": 360
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "loopType": "while"
+      }
+    },
+    {
+      "id": "next_message",
+      "type": "wait_for_event",
+      "name": "next_message",
+      "position": {
+        "x": 0,
+        "y": 540
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "eventType": "chat-message",
+        "timeout": "5 minutes",
+        "onEventNode": "end_or_reply",
+        "onTimeoutNode": "quiet_exit"
+      }
+    },
+    {
+      "id": "end_or_reply",
+      "type": "branch",
+      "name": "end_or_reply",
+      "position": {
+        "x": -160,
+        "y": 720
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "branches": [
+          {
+            "label": "end",
+            "condition": "next_message.payload?.end === true"
+          },
+          {
+            "label": "reply",
+            "condition": "typeof next_message.payload?.message === 'string' && next_message.payload.message.trim() !== ''"
+          },
+          {
+            "label": "nothing_said",
+            "condition": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "quiet_exit",
+      "type": "break",
+      "name": "quiet_exit",
+      "position": {
+        "x": 220,
+        "y": 720
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {}
+    },
+    {
+      "id": "end_exit",
+      "type": "break",
+      "name": "end_exit",
+      "position": {
+        "x": -320,
+        "y": 900
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {}
+    },
+    {
+      "id": "answer",
+      "type": "try_catch",
+      "name": "answer",
+      "position": {
+        "x": 0,
+        "y": 900
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {}
+    },
+    {
+      "id": "ask_deepseek",
+      "type": "step",
+      "name": "ask_deepseek",
+      "position": {
+        "x": -160,
+        "y": 1080
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "import type { Env } from '#awaitstep/env'\n\ntype Turn = { user: string; assistant: string }\n\n// \"Message\", \"Get the history\", \"Ask DeepSeek\" and \"Reply\".\nexport default async function ask_deepseek({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { next_message: { payload: { message: string } }; turns: Turn[] }\n}) {\n  const user = inputs.next_message.payload.message.trim().slice(0, 4000)\n  const answered = inputs.turns.filter((turn) => turn.assistant).slice(-10)\n  const response = await fetch('https://api.deepseek.com/chat/completions', {\n    method: 'POST',\n    headers: { authorization: `Bearer ${env.DEEPSEEK_API_KEY}`, 'content-type': 'application/json' },\n    body: JSON.stringify({\n      model: 'deepseek-flash',\n      // The export's older model answered without thinking first.\n      thinking: { type: 'disabled' },\n      max_tokens: 600,\n      messages: [\n        { role: 'system', content: 'You are a friendly assistant. Answer in a few short sentences.' },\n        ...answered.flatMap((turn) => [\n          { role: 'user', content: turn.user },\n          { role: 'assistant', content: turn.assistant },\n        ]),\n        { role: 'user', content: user },\n      ],\n    }),\n  })\n  if (!response.ok) throw new Error(`DeepSeek answered ${response.status}`)\n  const body = (await response.json()) as { choices?: { message?: { content?: string } }[] }\n  const assistant = body.choices?.[0]?.message?.content?.trim()\n  if (!assistant) throw new Error('DeepSeek returned no reply')\n  return { user, assistant }\n}\n",
+        "retryLimit": 1,
+        "retryDelay": "2 seconds",
+        "backoff": "constant",
+        "timeout": "25 seconds"
+      }
+    },
+    {
+      "id": "add_reply",
+      "type": "step",
+      "name": "add_reply",
+      "position": {
+        "x": -160,
+        "y": 1260
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "turns.push({ round: turns.length, ...ask_deepseek })\n",
+        "inline": true
+      }
+    },
+    {
+      "id": "add_error",
+      "type": "step",
+      "name": "add_error",
+      "position": {
+        "x": 160,
+        "y": 1080
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "turns.push({\n  round: turns.length,\n  user: next_message.payload.message.trim().slice(0, 4000),\n  assistant: '',\n  error: err instanceof Error ? err.message : 'DeepSeek did not answer',\n})\n",
+        "inline": true
+      }
+    },
+    {
+      "id": "save_turns",
+      "type": "step",
+      "name": "save_turns",
+      "position": {
+        "x": 420,
+        "y": 900
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { Env } from '#awaitstep/env'\n\nexport default async function save_turns({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { open_chat: { chatId: string }; turns: unknown[] }\n}) {\n  const { chatId } = inputs.open_chat\n  const chat = { chatId, status: 'open', turns: inputs.turns.slice(-50) }\n  await kv(env, 'CHATS').put(chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n}\n"
+      }
+    },
+    {
+      "id": "close_chat",
+      "type": "step",
+      "name": "close_chat",
+      "position": {
+        "x": 420,
+        "y": 360
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { Env } from '#awaitstep/env'\n\nexport default async function close_chat({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { open_chat: { chatId: string }; turns: unknown[] }\n}) {\n  const { chatId } = inputs.open_chat\n  const chat = {\n    chatId,\n    status: 'closed',\n    turns: inputs.turns.slice(-50),\n    closedAt: new Date().toISOString(),\n  }\n  await kv(env, 'CHATS').put(chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n}\n"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "open_chat",
+      "target": "history"
+    },
+    {
+      "id": "e2",
+      "source": "history",
+      "target": "chat_loop"
+    },
+    {
+      "id": "e3",
+      "source": "chat_loop",
+      "target": "next_message",
+      "label": "body"
+    },
+    {
+      "id": "e4",
+      "source": "chat_loop",
+      "target": "close_chat",
+      "label": "then"
+    },
+    {
+      "id": "e5",
+      "source": "next_message",
+      "target": "end_or_reply",
+      "label": "onEvent"
+    },
+    {
+      "id": "e6",
+      "source": "next_message",
+      "target": "quiet_exit",
+      "label": "onTimeout"
+    },
+    {
+      "id": "e7",
+      "source": "end_or_reply",
+      "target": "end_exit",
+      "label": "end"
+    },
+    {
+      "id": "e8",
+      "source": "end_or_reply",
+      "target": "answer",
+      "label": "reply"
+    },
+    {
+      "id": "e9",
+      "source": "answer",
+      "target": "ask_deepseek",
+      "label": "try"
+    },
+    {
+      "id": "e10",
+      "source": "answer",
+      "target": "add_error",
+      "label": "catch"
+    },
+    {
+      "id": "e11",
+      "source": "answer",
+      "target": "save_turns",
+      "label": "then"
+    },
+    {
+      "id": "e12",
+      "source": "ask_deepseek",
+      "target": "add_reply"
+    }
+  ],
+  "runtime": {
+    "provider": "cloudflare",
+    "env": [
+      {
+        "name": "DEEPSEEK_API_KEY",
+        "secret": true
+      }
+    ],
+    "resources": [
+      {
+        "name": "CHATS",
+        "kind": "kv",
+        "provider": "cloudflare"
+      }
+    ]
+  }
+}
