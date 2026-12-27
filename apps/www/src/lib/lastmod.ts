@@ -8,7 +8,7 @@
 const EXTRA_SOURCES: Record<string, readonly string[]> = {
   '/': ['src/components/home', 'src/assets/product', 'public/video'],
   '/changelog': ['../web/release-notes', '../web/public/whats-new'],
-  '/guides': ['src/guides', 'src/styles/guide.css'],
+  '/guides': ['src/pages/[guides].astro', 'src/guides', 'src/styles/guide.css'],
 }
 
 /** Product pages share a template and keep their copy and screenshots under `product/`. */
