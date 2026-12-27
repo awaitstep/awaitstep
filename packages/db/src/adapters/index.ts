@@ -211,6 +211,8 @@ import type {
   SharingRow,
   SharedWorkflowRow,
   SharedWorkflowFilter,
+  AuditAlertOptions,
+  AuditAlertRow,
   AuditEventInsert,
   NamedWorkspaceMember,
   NamedProjectMember,
@@ -631,6 +633,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         user: schema.user,
         projects: schema.projects,
         workspaces: schema.workspaces,
+        notificationRules: schema.notificationRules,
+        notificationChannels: schema.notificationChannels,
       },
       this._dialect,
     )
@@ -1773,8 +1777,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
 
   // Audit log
-  insertAuditEvents(rows: AuditEventInsert[]): Promise<void> {
-    return this._audit.insert(rows)
+  insertAuditEvents(
+    rows: AuditEventInsert[],
+    alerts?: AuditAlertOptions,
+  ): Promise<AuditAlertRow[]> {
+    return this._audit.insert(rows, alerts)
   }
   private get account(): AccountAdapter {
     if (!this._account) throw new Error('The account reads need the access tables')
@@ -1856,8 +1863,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this.account.exportAccount(userId, currentSessionId, now)
   }
 
-  insertPersonAuditEvents(entry: PersonAuditInsert): Promise<void> {
-    return this._audit.insertForPerson(entry)
+  insertPersonAuditEvents(
+    entry: PersonAuditInsert,
+    alerts?: AuditAlertOptions,
+  ): Promise<AuditAlertRow[]> {
+    return this._audit.insertForPerson(entry, alerts)
   }
   listAuditEvents(filter: AuditListFilter, pagination?: PaginationParams): Promise<AuditEventPage> {
     return this._audit.list(filter, pagination)

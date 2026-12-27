@@ -214,6 +214,8 @@ import type {
   AcceptInvitationData,
   AccessRequestRow,
   AccessRequestDecision,
+  AuditAlertOptions,
+  AuditAlertRow,
   AuditEventInsert,
   NamedWorkspaceMember,
   NamedProjectMember,
@@ -840,9 +842,13 @@ export interface DatabaseAdapter
   ): Promise<AccountExportRow | null>
 
   // Audit log (B7)
-  insertAuditEvents(rows: AuditEventInsert[]): Promise<void>
+  /** Answers, with `alerts`, the rows some switched-on channel of their organization takes. */
+  insertAuditEvents(rows: AuditEventInsert[], alerts?: AuditAlertOptions): Promise<AuditAlertRow[]>
   /** An event about the person (a sign-in, B10 account events), one row per organization they are in, in one statement. */
-  insertPersonAuditEvents(entry: PersonAuditInsert): Promise<void>
+  insertPersonAuditEvents(
+    entry: PersonAuditInsert,
+    alerts?: AuditAlertOptions,
+  ): Promise<AuditAlertRow[]>
   /** A page of an organization's log, newest first, with the matching total — one statement. */
   listAuditEvents(filter: AuditListFilter, pagination?: PaginationParams): Promise<AuditEventPage>
   /**

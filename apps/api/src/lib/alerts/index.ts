@@ -1,4 +1,10 @@
-export { createAlerts, sendDueAlerts, storeAlert, type AlertsOptions } from './dispatch.js'
+export {
+  createAlerts,
+  sendDueAlerts,
+  storeAlert,
+  type AlertLimits,
+  type AlertsOptions,
+} from './dispatch.js'
 export { startAlertLoop } from './loop.js'
 export { createChannelSenders, type ChannelSenderOptions } from './senders.js'
 export { purgeExpiredAlerts, raiseExpiring } from './expiry.js'

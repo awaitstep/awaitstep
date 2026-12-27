@@ -37,6 +37,19 @@ Under **What gets sent**, each alert has its own channels:
 - A Cloudflare token is about to expire (7 days and 1 day before)
 - A Cloudflare connection stops working
 
+The **Audit log** tab sends what your organization's audit log records:
+
+| Alert                                                     | Also covers                                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| A project, workspace or workflow is deleted or taken down | Moved projects, deleted versions, blocked attempts, people who delete their own account |
+| An API key, connection or variable changes                | Agent apps, notification channels and alerts, test databases                            |
+| Someone’s access or an organization setting changes       | Invites, members, access requests, shared and moved workflows                           |
+| A workflow or function is deployed                        | Cancelled deploys, deploy settings, reverts, installed, updated and removed nodes       |
+| Someone signs in or changes how they sign in              | Signed-out sessions, data downloads, failed Cloudflare token checks                     |
+| A deletion lock is turned on or off                       |                                                                                         |
+
+One action sends one message per alert, however many things it changes. Messages leave out email and IP addresses. The audit log has both. A failed deploy isn't in the audit log, so it sends nothing.
+
 An alert goes to every channel in **Send to**. If none of them takes the message, it goes to the channels in **If that fails**, then **If both fail**.
 
 People in a channel see alerts from every workspace.
@@ -46,7 +59,7 @@ People in a channel see alerts from every workspace.
 - A workflow or function that keeps failing sends one alert for each calendar hour (UTC).
 - A message that fails for a temporary reason is tried once more.
 - An alert that can't be delivered within 30 minutes is dropped.
-- A channel gets at most 60 messages an hour. The rest are held back and don't go to a backup. **Last messages** shows them.
+- A channel gets at most 60 messages an hour about failures, keys and connections. Each of the six **Audit log** alerts has its own limit of 60. The rest are held back and don't go to a backup. **Last messages** shows them.
 - An organization sends at most 500 alert emails an hour, counting one for each address. The rest are held back too, but those alerts go to the backup if there is one.
 - In rare cases a message arrives twice. A webhook can tell by its `id`.
 
@@ -75,7 +88,27 @@ AwaitStep sends a `POST` with a JSON body. Answer with any `2xx` status within 1
 }
 ```
 
-`event` is `run.failed`, `call.failed`, `api_key.expiring`, `connection.token_expiring`, `connection.token_invalid` or `test`. A field that doesn't apply is left out. `call.failed` has `function` instead of `workflow`. The key event has `apiKey`, the connection events have `account`, and the two expiry events have `expiresAt`. New fields may be added; `version` changes when an existing one does.
+`event` is `run.failed`, `call.failed`, `api_key.expiring`, `connection.token_expiring`, `connection.token_invalid`, one of the audit log events below, or `test`. A field that doesn't apply is left out. `call.failed` has `function` instead of `workflow`. The key event has `apiKey`, the connection events have `account`, and the two expiry events have `expiresAt`. New fields may be added; `version` changes when an existing one does.
+
+An audit log event is `audit.danger`, `audit.key`, `audit.access`, `audit.deploy`, `audit.auth` or `audit.lock`. It has four more fields: `actor`, `actorType` (`user` or `key`), `changes` with up to 11 entries, and `changeCount` with how many there were.
+
+```json
+{
+  "event": "audit.key",
+  "title": "Ama added the variable STRIPE_KEY",
+  "actor": "Ama",
+  "actorType": "user",
+  "changes": [
+    {
+      "event": "variable.create",
+      "action": "added the variable",
+      "target": "STRIPE_KEY",
+      "detail": "Secret"
+    }
+  ],
+  "changeCount": 1
+}
+```
 
 ### Check the signature
 
@@ -115,3 +148,4 @@ A test you send before the channel is added has no signature, because it has no 
 - Channels need [`TOKEN_ENCRYPTION_KEY`](../installation/environment-variables.md#required).
 - A webhook can't reach your private network unless you allow the host with [`NOTIFICATION_PRIVATE_HOSTS`](../installation/environment-variables.md#notifications). Plain `http` works only for those hosts.
 - On Cloudflare Workers, private hosts can't be used.
+- With **Record audit events** off, audit log alerts send nothing. Changes to the instance itself, such as a new instance owner, are in the audit log but aren't sent.

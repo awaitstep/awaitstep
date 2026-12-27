@@ -88,6 +88,7 @@ export interface AlertLinks {
   /** Where a Cloudflare account is managed: its project or the organization. */
   connections(place: PlaceSlugs): string | undefined
   notifications(orgSlug: string): string | undefined
+  auditLog(orgSlug: string): string | undefined
 }
 
 export interface WorkflowSlugs {

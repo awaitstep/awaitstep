@@ -1390,9 +1390,11 @@ const mockDb: DatabaseAdapter = {
   // keeps what was written so a route test can look.
   async insertAuditEvents(rows) {
     store.auditEvents.push(...rows)
+    return []
   },
   async insertPersonAuditEvents(entry) {
     store.personAuditEvents.push(entry)
+    return []
   },
   // Your account (B10) runs through the real database in packages/db; a
   // route test spies on the read it needs.

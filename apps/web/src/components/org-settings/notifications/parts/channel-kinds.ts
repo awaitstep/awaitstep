@@ -78,7 +78,7 @@ export function channelTrouble(messages: readonly ChannelMessageRow[]): string |
     ['delivered', 'failed', 'held_back', 'over_limit'].includes(m.status),
   )
   if (sent[0]?.status === 'held_back') {
-    return `This channel gets at most ${CHANNEL_MESSAGES_PER_HOUR} messages an hour.`
+    return `This channel reached its limit of ${CHANNEL_MESSAGES_PER_HOUR} messages an hour for this kind of alert.`
   }
   if (sent[0]?.status === 'over_limit') {
     return `Your organization sends at most ${ALERT_EMAILS_PER_HOUR} alert emails an hour.`
@@ -102,6 +102,12 @@ export const ALERT_DIALOG_TITLE: Record<AlertKind, string> = {
   'api_key.expiring': 'When an API key is about to expire',
   'connection.token_expiring': 'When a Cloudflare token is about to expire',
   'connection.token_invalid': 'When a Cloudflare connection stops working',
+  'audit.danger': 'When a project, workspace or workflow is deleted or taken down',
+  'audit.key': 'When an API key, connection or variable changes',
+  'audit.access': 'When someone’s access or an organization setting changes',
+  'audit.deploy': 'When a workflow or function is deployed',
+  'audit.auth': 'When someone signs in or changes how they sign in',
+  'audit.lock': 'When a deletion lock is turned on or off',
 }
 
 /** How often an alert repeats, where it is folded. */

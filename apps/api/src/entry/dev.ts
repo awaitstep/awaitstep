@@ -1,4 +1,5 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { auditAlerting } from '../lib/audit-alerts.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
 import { createSelfHostExtension } from '../self-host/index.js'
 import { migrateInstanceTables } from '../self-host/migrate-fs.js'
@@ -163,6 +164,16 @@ async function start() {
   const oauthProvider = agentsBlocked
     ? undefined
     : agentOAuthProvider(db, baseURL, fetchClientMetadataResource)
+  const emails = createAppEmails({
+    webUrl,
+    service: emailService,
+    logLinks,
+    log: (message) => logger.warn(message),
+    // A link the flag asks to see is the point of its line: it is logged as is.
+    logLink: (message) => logger.warnAsIs(message),
+  })
+  const alerts = notificationAlerts(process.env, { emails, webUrl })
+  const auditing = auditAlerting(alerts)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
@@ -174,14 +185,14 @@ async function start() {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: (session) => recordSignIn(db, policy, session),
+    onSessionCreated: (session) => recordSignIn(db, policy, session, auditing),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data, auditing),
     createOrganizationProblem: async (userId) =>
       ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
     giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
-    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event, auditing),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -239,16 +250,6 @@ async function start() {
 
   const testSessionLimits = testSessionLimitsFromEnv(process.env)
   const testSessionRunner = new NodeTestSessionRunner()
-  const emails = createAppEmails({
-    webUrl,
-    service: emailService,
-    logLinks,
-    log: (message) => logger.warn(message),
-    // A link the flag asks to see is the point of its line: it is logged as is.
-    logLink: (message) => logger.warnAsIs(message),
-  })
-
-  const alerts = notificationAlerts(process.env, { emails, webUrl })
 
   const localDevHost = createInProcessLocalDevHost()
   const app = createApp({

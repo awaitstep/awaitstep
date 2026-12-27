@@ -13,6 +13,8 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import type {
+  AuditAlertOptions,
+  AuditAlertRow,
   AuditEventInsert,
   AuditEventPage,
   AuditEventRow,
@@ -22,8 +24,8 @@ import type {
 } from '../types.js'
 import type { PaginationParams } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
-import { atomically } from './atomic.js'
-import { aliasedFrom, type Dialect } from './json-array.js'
+import { atomicallyReturning } from './atomic.js'
+import { aliasedFrom, fieldOf, jsonObjectOf, readJsonObject, type Dialect } from './json-array.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -36,6 +38,8 @@ export interface AuditTables {
   user: AnyTable
   projects: AnyTable
   workspaces: AnyTable
+  notificationRules: AnyTable
+  notificationChannels: AnyTable
 }
 
 const LIKE_ESCAPE = '!'
@@ -66,6 +70,21 @@ function containsPattern(text: string): string {
   return `%${escaped}%`
 }
 
+/** A row as its insert returns it; no `place` when nobody is told of it. */
+type WrittenRow = Omit<AuditAlertRow, 'organizationSlug' | 'projectName' | 'workspaceName'> & {
+  place?: unknown
+}
+
+function alertRows(written: WrittenRow[]): AuditAlertRow[] {
+  return written.flatMap(({ place, ...row }) => {
+    const at =
+      readJsonObject<Pick<AuditAlertRow, 'organizationSlug' | 'projectName' | 'workspaceName'>>(
+        place,
+      )
+    return at ? [{ ...row, ...at }] : []
+  })
+}
+
 /**
  * The organization audit log (B7): rows the API writes after each sensitive
  * operation, the page that lists them, the token-check failure count the
@@ -80,51 +99,95 @@ export class AuditAdapter {
   ) {}
 
   /** Writes the rows as one unit, a few per statement: each binds every column (D1's cap). */
-  async insert(rows: AuditEventInsert[]): Promise<void> {
-    if (rows.length === 0) return
+  async insert(rows: AuditEventInsert[], alerts?: AuditAlertOptions): Promise<AuditAlertRow[]> {
+    if (rows.length === 0) return []
     const perStatement = rowsPerInsert(this.t.auditEvents)
-    await atomically(this.db, (tx) =>
-      chunked(rows, perStatement).map((some) => tx.insert(this.t.auditEvents).values(some)),
+    const written = await atomicallyReturning<WrittenRow>(this.db, (tx) =>
+      chunked(rows, perStatement).map((some) =>
+        tx.insert(this.t.auditEvents).values(some).returning(this.written(alerts)),
+      ),
     )
+    return alertRows(written.flat())
+  }
+
+  /**
+   * What a written row answers: with `alerts`, also where it happened, null
+   * when no switched-on channel of its organization is chosen for its kind.
+   * Read as it is written, so an organization with none costs no other query.
+   */
+  private written(alerts: AuditAlertOptions | undefined) {
+    const e = this.t.auditEvents
+    if (!alerts) return { id: e.id }
+    const o = aliasedTable(this.t.organization, 'awo')
+    const p = aliasedTable(this.t.projects, 'awp')
+    const w = aliasedTable(this.t.workspaces, 'aww')
+    const r = aliasedTable(this.t.notificationRules, 'awr')
+    const c = aliasedTable(this.t.notificationChannels, 'awc')
+    const place = jsonObjectOf(this.dialect, {
+      organizationSlug: o.slug,
+      projectName: p.name,
+      workspaceName: w.name,
+    })
+    return {
+      id: e.id,
+      organizationId: e.organizationId,
+      kind: e.kind,
+      event: e.event,
+      actorType: e.actorType,
+      actorName: e.actorName,
+      action: e.action,
+      target: e.target,
+      meta: e.meta,
+      place: fieldOf(
+        sql`(select ${place} from ${aliasedFrom(o)} left join ${aliasedFrom(p)} on ${p.id} = ${e.projectId} and ${p.organizationId} = ${o.id} left join ${aliasedFrom(w)} on ${w.id} = ${e.workspaceId} and ${w.projectId} = ${p.id} where ${o.id} = ${e.organizationId} and exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${r.organizationId} = ${o.id} and ${r.kind} = ${alerts.alertPrefix} || ${e.kind}))`,
+      ),
+    }
   }
 
   /**
    * One row per organization the person belongs to, in one statement; the
    * target is each org's name, the actor the person's name.
    */
-  async insertForPerson(entry: PersonAuditInsert): Promise<void> {
+  async insertForPerson(
+    entry: PersonAuditInsert,
+    alerts?: AuditAlertOptions,
+  ): Promise<AuditAlertRow[]> {
     const m = this.t.member
     const o = this.t.organization
     const u = this.t.user
-    await this.db.insert(this.t.auditEvents).select(
-      this.db
-        .select({
-          id: sql<string>`${entry.idPrefix} || '_' || ${o.id}`.as('id'),
-          organizationId: o.id,
-          projectId: sql<null>`null`.as('project_id'),
-          workspaceId: sql<null>`null`.as('workspace_id'),
-          level: sql<string>`'organization'`.as('level'),
-          kind: sql<string>`${entry.kind ?? 'auth'}`.as('kind'),
-          event: sql<string>`${entry.event}`.as('event'),
-          actorType: sql<string>`'user'`.as('actor_type'),
-          actorId: sql<string>`${entry.userId}`.as('actor_id'),
-          // As every row's: names are theirs to choose, so a bounded copy.
-          actorName: sql<string>`substr(${u.name}, 1, ${sql.raw(String(ACTOR_NAME_MAX))})`.as(
-            'actor_name',
-          ),
-          actorEmail: u.email,
-          action: sql<string>`${entry.action}`.as('action'),
-          target: entry.target === undefined ? o.name : sql<string>`${entry.target}`.as('target'),
-          detail: sql<string>`${entry.detail}`.as('detail'),
-          meta: sql<string>`${entry.meta ?? '{}'}`.as('meta'),
-          ip: sql<string | null>`${entry.ip}`.as('ip'),
-          createdAt: sql<string>`${entry.createdAt}`.as('created_at'),
-        })
-        .from(m)
-        .innerJoin(o, eq(o.id, m.organizationId))
-        .innerJoin(u, eq(u.id, m.userId))
-        .where(eq(m.userId, entry.userId)),
-    )
+    const written = await this.db
+      .insert(this.t.auditEvents)
+      .select(
+        this.db
+          .select({
+            id: sql<string>`${entry.idPrefix} || '_' || ${o.id}`.as('id'),
+            organizationId: o.id,
+            projectId: sql<null>`null`.as('project_id'),
+            workspaceId: sql<null>`null`.as('workspace_id'),
+            level: sql<string>`'organization'`.as('level'),
+            kind: sql<string>`${entry.kind ?? 'auth'}`.as('kind'),
+            event: sql<string>`${entry.event}`.as('event'),
+            actorType: sql<string>`'user'`.as('actor_type'),
+            actorId: sql<string>`${entry.userId}`.as('actor_id'),
+            // As every row's: names are theirs to choose, so a bounded copy.
+            actorName: sql<string>`substr(${u.name}, 1, ${sql.raw(String(ACTOR_NAME_MAX))})`.as(
+              'actor_name',
+            ),
+            actorEmail: u.email,
+            action: sql<string>`${entry.action}`.as('action'),
+            target: entry.target === undefined ? o.name : sql<string>`${entry.target}`.as('target'),
+            detail: sql<string>`${entry.detail}`.as('detail'),
+            meta: sql<string>`${entry.meta ?? '{}'}`.as('meta'),
+            ip: sql<string | null>`${entry.ip}`.as('ip'),
+            createdAt: sql<string>`${entry.createdAt}`.as('created_at'),
+          })
+          .from(m)
+          .innerJoin(o, eq(o.id, m.organizationId))
+          .innerJoin(u, eq(u.id, m.userId))
+          .where(eq(m.userId, entry.userId)),
+      )
+      .returning(this.written(alerts))
+    return alertRows(written)
   }
 
   /**

@@ -146,6 +146,8 @@ export type {
   SharingRow,
   SharedWorkflowRow,
   SharedWorkflowFilter,
+  AuditAlertOptions,
+  AuditAlertRow,
   AuditEventInsert,
   NamedWorkspaceMember,
   NamedProjectMember,

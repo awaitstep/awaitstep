@@ -846,6 +846,7 @@ export {
   alertErrorLine,
   alertFailureGroup,
   alertMessage,
+  alertsLimitedWith,
   cleanAlertFacts,
   isAlertKind,
 } from './alerts.js'
@@ -889,3 +890,15 @@ export type {
   ChannelTarget,
   DeliveryStatus,
 } from './notification-channels.js'
+export {
+  AUDIT_ALERTS,
+  AUDIT_ALERT_PREFIX,
+  MAX_ALERT_CHANGES,
+  auditAlertFacts,
+  auditAlertWords,
+  hideAddresses,
+  type AuditAlertEntry,
+  type AuditAlertFacts,
+  type AuditAlertKind,
+  type AuditChange,
+} from './audit-alerts.js'

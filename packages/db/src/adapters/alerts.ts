@@ -81,8 +81,12 @@ export class AlertsAdapter implements AlertStore {
     const c = aliasedTable(this.t.notificationChannels, 'ac')
     const past = aliasedTable(d, 'ad')
     const used = sql`exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${r.organizationId} = ${alert.organizationId} and ${r.kind} = ${alert.kind})`
+    const told = aliasedTable(m, 'am')
+    const counted = alert.limitedWith
+      ? sql`inner join ${aliasedFrom(told)} on ${told.id} = ${past.messageId} and ${inArray(told.kind, [...alert.limitedWith])}`
+      : sql``
     const full = (channel: AnyTable) =>
-      sql`(select count(*) from ${aliasedFrom(past)} where ${past.channelId} = ${channel.id} and ${past.createdAt} > ${alert.hourAgo} and ${past.status} not in ${NEVER_SENT}) >= ${alert.hourlyLimit}`
+      sql`(select count(*) from ${aliasedFrom(past)} ${counted} where ${past.channelId} = ${channel.id} and ${past.createdAt} > ${alert.hourAgo} and ${past.status} not in ${NEVER_SENT}) >= ${alert.hourlyLimit}`
     // Mail goes to addresses nobody asked, so it also counts for the whole organization: what was
     // sent this hour, then this alert's own channels in turn, each counted only where it still fits.
     const mail = aliasedTable(this.t.notificationChannels, 'mc')

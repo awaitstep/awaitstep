@@ -101,6 +101,8 @@ export interface NewAlert {
   deadline: string
   /** A channel past this many messages since `hourAgo` holds the next one back. */
   hourlyLimit: number
+  /** The kinds of alert that count toward it; all when left out. */
+  limitedWith?: readonly string[]
   hourAgo: string
   /** The same for the addresses of all its organization's email channels together. */
   hourlyEmailLimit: number

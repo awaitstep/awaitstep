@@ -2,6 +2,12 @@
 // channel it goes to, and the facts it is written from.
 
 import { stripUnsafeText } from './audit.js'
+import {
+  AUDIT_ALERTS,
+  auditAlertWords,
+  type AuditAlertFacts,
+  type AuditAlertKind,
+} from './audit-alerts.js'
 import { NOTIFICATION_TEXT_MAX } from './inbox.js'
 
 /** What an organization chooses channels for, one rule each. */
@@ -11,6 +17,7 @@ export type AlertKind =
   | 'api_key.expiring'
   | 'connection.token_expiring'
   | 'connection.token_invalid'
+  | AuditAlertKind
 
 export const ALERT_KINDS: readonly AlertKind[] = [
   'run.failed',
@@ -18,6 +25,7 @@ export const ALERT_KINDS: readonly AlertKind[] = [
   'api_key.expiring',
   'connection.token_expiring',
   'connection.token_invalid',
+  ...AUDIT_ALERTS,
 ]
 
 /** The kinds "Send failures here" turns on for an organization's first channel. */
@@ -30,10 +38,25 @@ export const ALERT_LABEL: Record<AlertKind, string> = {
   'api_key.expiring': 'An API key is about to expire',
   'connection.token_expiring': 'A Cloudflare token is about to expire',
   'connection.token_invalid': 'A Cloudflare connection stops working',
+  'audit.danger': 'A project, workspace or workflow is deleted or taken down',
+  'audit.key': 'An API key, connection or variable changes',
+  'audit.access': 'Someone’s access or an organization setting changes',
+  'audit.deploy': 'A workflow or function is deployed',
+  'audit.auth': 'Someone signs in or changes how they sign in',
+  'audit.lock': 'A deletion lock is turned on or off',
 }
 
 export function isAlertKind(kind: string): kind is AlertKind {
   return (ALERT_KINDS as readonly string[]).includes(kind)
+}
+
+/**
+ * The alerts that share a channel's hourly limit with `kind`. Each group of the
+ * audit log has its own: routine changes must not hold back a failure or a deletion.
+ */
+export function alertsLimitedWith(kind: AlertKind): AlertKind[] {
+  const isAudit = (other: AlertKind) => (AUDIT_ALERTS as readonly AlertKind[]).includes(other)
+  return isAudit(kind) ? [kind] : ALERT_KINDS.filter((other) => !isAudit(other))
 }
 
 /** Send to, then a first and a second backup. */
@@ -42,7 +65,7 @@ export const MAX_ALERT_STEPS = 3
 export const ALERT_DEADLINE_MS = 30 * 60_000
 
 /** What an alert is written from. No secrets: an error is redacted before it gets here. */
-export interface AlertFacts {
+export interface AlertFacts extends Partial<AuditAlertFacts> {
   organization?: string
   project?: string
   workspace?: string
@@ -196,6 +219,15 @@ export function alertMessage(event: AlertEvent, facts: AlertFacts, now: Date): A
         lines: [where(facts)],
         ...link(facts, oauth ? 'Reconnect' : 'Replace token'),
       }
+    case 'audit.danger':
+    case 'audit.key':
+    case 'audit.access':
+    case 'audit.deploy':
+    case 'audit.auth':
+    case 'audit.lock': {
+      const { lines, ...words } = auditAlertWords(facts)
+      return { ...words, lines: [where(facts), ...lines], ...link(facts, 'Open audit log') }
+    }
     case 'test':
       return {
         title: 'Test message from AwaitStep',
