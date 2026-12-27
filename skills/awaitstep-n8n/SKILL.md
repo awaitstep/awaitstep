@@ -54,8 +54,8 @@ jq -r '.connections | to_entries[] | .key as $from | .value | to_entries[]
 - `pinData` is saved test data and may hold personal data. Read it to learn
   what a node returns; never copy it into the document.
 
-Write an **inventory**: one row for every n8n node, with its name, type and
-what it becomes. Steps 2 to 7 fill the last column.
+Write an **inventory**: one row per n8n node, with its name, type and what it
+becomes (steps 2 to 7).
 
 **Done when** every node in the file has a row and every connection is listed.
 
@@ -71,17 +71,19 @@ workflow" in the `awaitstep` skill.
 
 - Several triggers that lead into the same chain: one artifact with `http`
   and `schedules`.
-- Several triggers with a chain each, or chains that never meet: one artifact
-  per chain, each with its own kind.
+- Chains that never meet: one artifact each, with its own kind. When they share
+  a table or a store, read `references/waits-and-shared-data.md` first: some
+  fold into the main one.
 - Started by another workflow (Execute Workflow Trigger): convert it first;
   its callers call it (`references/node-map.md`, Triggers).
 
 A Function answers with the result when its graph ends; a workflow answers
 `202 { "instanceId" }` at once. A Webhook whose caller reads the result must
-be a Function, so it cannot keep a Wait: tell the user before building. A
-Webhook that answered at once (`onReceived`) and sends, charges or writes
-stays a workflow, unless the chain is short and each side effect is keyed on
-the sender's event id: a sender that times out sends again.
+be a Function, so it cannot keep a Wait: tell the user before building. One that
+answers first and then waits is a workflow: same reference. A Webhook that
+answered at once (`onReceived`) and sends, charges or writes stays a workflow,
+unless the chain is short and each side effect is keyed on the sender's event
+id: a sender that times out sends again.
 
 **Done when** each chain has a kind and a one-line reason, and the user knows
 of any reply that changes.
@@ -136,6 +138,7 @@ Walk the connection list and write one edge per connection, by this table.
 | From Loop Over Items: the other output                     | `label: "then"`                                             |
 | From a Wait that resumes on a webhook                      | `label: "onEvent"`; add a node for its `onTimeout` arm      |
 | Back into a Loop Over Items node                           | None: a loop's body ends where its chain ends               |
+| Back into any other earlier node                           | None: a `while` loop. See the waits reference               |
 | From an error output (`onError: "continueErrorOutput"`)    | `label: "catch"` on the `try_catch` that wraps the node     |
 | One output with several targets                            | A `parallel` with an arm each, or a chain when order counts |
 | Into a Merge node                                          | None: see Joins in `references/node-map.md`                 |
@@ -179,16 +182,14 @@ variable names the user must set.
 
 ## 8. Build, save and check
 
-Follow the skill for the kind (create, build the document, save a version, run
-`source/check`). Two results are expected here:
+Follow the skill for the kind. Two results are expected here:
 
 - A registry node that is not installed makes the check answer `ok: false`
   with `Codegen not yet implemented for node type: <id>`. Keep the node and
   report it.
-- A check that passes is not a run. A conversion sends real messages and
-  calls real services: ask before any test trigger. An artifact with
-  schedules and no HTTP entry is tested by starting the test session's
-  schedules, not by a trigger.
+- A check that passes is not a run. A test trigger sends real messages and
+  calls real services: ask first. An artifact with schedules and no HTTP entry
+  is tested by starting the test session's schedules, not by a trigger.
 
 **Done when** the version is saved and the check's result is known.
 
@@ -204,10 +205,10 @@ Follow the skill for the kind (create, build the document, save a version, run
 4. What is left for the user: registry nodes to install (id and version),
    variables to set, the deploy. **The n8n workflow is still active**: until
    they deactivate it, both will run and every message is sent twice.
-5. What you checked and what you did not. Nothing ran unless a test run did.
+5. What you checked and what you did not.
 
 ## Worked example
 
-`references/examples/price-alert.n8n.json` is a five-node n8n export and
-`references/examples/price-alert.json` the document it becomes. The inventory
-that links them closes `references/node-map.md`.
+`references/examples/price-alert.n8n.json` becomes
+`references/examples/price-alert.json`: see the end of
+`references/node-map.md`. The waits reference has a longer one, a chat.

@@ -16,7 +16,7 @@ editor's Publish Check then blocks (a wait with empty `onEventNode` /
 `onTimeoutNode`, a dotted event type).
 
 Read `references/anti-patterns.md` before designing. It lists the shapes that
-pass `source/check` and still fail at run time, such as a sleep inside a loop,
+pass `source/check` and still fail at run time, such as state kept outside a step,
 each with a fix.
 
 ## Setup
