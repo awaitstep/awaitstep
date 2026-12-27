@@ -396,6 +396,20 @@ describe.each([
       }),
     })
 
+  it('counts only the kinds an alert shares its hourly limit with', async () => {
+    await add('a')
+    for (const kind of ['run.failed', 'audit.key', 'audit.danger']) await save([['a']], kind)
+    const alone = (id: string, kind: string) =>
+      store(id, { kind, hourlyLimit: 1, limitedWith: [kind] })
+    for (const id of ['k1', 'k2', 'k3']) await alone(id, 'audit.key')
+    await alone('d1', 'audit.danger')
+    await store('r1', { hourlyLimit: 1, limitedWith: ['run.failed', 'call.failed'] })
+    expect((await claim(0)).map((row) => row.messageId).sort()).toEqual(['d1', 'k1', 'r1'])
+    // Left out, every message counts.
+    await store('r2', { hourlyLimit: 3 })
+    expect(await claim(0, 'r2')).toEqual([])
+  })
+
   it('holds email back past what the whole organization may send in an hour', async () => {
     await mail('mail-1', 3)
     await mail('mail-2', 3)
@@ -557,6 +571,90 @@ describe.each([
         lastWarning: false,
         place: { organizationName: 'Acme', projectSlug: null, workspaceSlug: null },
       },
+    ])
+  })
+
+  it('answers which audit rows a switched-on channel takes, and where they happened', async () => {
+    const audited = (id: string, over = {}) => ({
+      id,
+      organizationId: ACME,
+      projectId: 'p-101',
+      workspaceId: 'ws-sales',
+      level: 'workspace' as const,
+      kind: 'key' as const,
+      event: 'api_key.create',
+      actorType: 'user' as const,
+      actorId: 'u-ama',
+      actorName: 'Ama',
+      actorEmail: 'ama@acme.test',
+      action: 'created the API key',
+      target: id,
+      detail: '',
+      meta: '{}',
+      ip: null,
+      createdAt: at(0),
+      ...over,
+    })
+    // More than fit in one statement, over two groups and two organizations.
+    const rows = (round: string) => [
+      ...Array.from({ length: 12 }, (_, n) => audited(`${round}-${n}`)),
+      audited(`${round}-gone`, { projectId: 'p-gone', workspaceId: 'ws-gone' }),
+      audited(`${round}-lock`, { kind: 'lock' }),
+      audited(`${round}-globex`, { organizationId: GLOBEX }),
+    ]
+    const alerts = { alertPrefix: 'audit.' }
+    const { insertAuditEvents } = db
+    const insert = insertAuditEvents.bind(db)
+    expect(await insert(rows('none'), alerts)).toEqual([])
+    await add('ops')
+    await save([['ops']], 'audit.key')
+    expect(await insert(rows('unasked'))).toEqual([])
+    const told = await insert(rows('told'), alerts)
+    expect(told.map((row) => row.id)).toEqual(
+      rows('told')
+        .slice(0, 13)
+        .map((row) => row.id),
+    )
+    expect(told[0]).toMatchObject({
+      organizationId: ACME,
+      organizationSlug: 'acme',
+      kind: 'key',
+      projectName: 'Project 101',
+      workspaceName: 'Sales',
+    })
+    expect(told[12]).toMatchObject({ projectName: null, workspaceName: null })
+    await db.notificationChannels.update(ACME, 'ops', { enabled: false, now: at(0) })
+    expect(await insert(rows('off'), alerts)).toEqual([])
+  })
+
+  it('answers a sign-in only for the organizations that chose sign-ins', async () => {
+    await add('ops')
+    await save([['ops']], 'audit.auth')
+    const signIn = (idPrefix: string, userId: string) =>
+      db.insertPersonAuditEvents(
+        {
+          idPrefix,
+          userId,
+          event: 'signin',
+          action: 'signed in to',
+          detail: '',
+          ip: null,
+          createdAt: at(0),
+        },
+        { alertPrefix: 'audit.' },
+      )
+    const everyone = await h.db.select().from(h.schema.member)
+    const inBoth = everyone.find(
+      (m: { userId: string; organizationId: string }) =>
+        m.organizationId === GLOBEX &&
+        everyone.some(
+          (o: { userId: string; organizationId: string }) =>
+            o.userId === m.userId && o.organizationId === ACME,
+        ),
+    )
+    expect(inBoth).toBeDefined()
+    expect(await signIn('s1', inBoth.userId)).toMatchObject([
+      { id: `s1_${ACME}`, organizationId: ACME, target: 'Acme', kind: 'auth' },
     ])
   })
 

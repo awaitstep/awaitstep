@@ -28,6 +28,10 @@ export function webhookBody({ id, event, facts, message, at }: OutgoingAlert): s
     apiKey: facts.key,
     account: facts.account,
     expiresAt: facts.expiresAt,
+    actor: facts.actor,
+    actorType: facts.actorType,
+    changes: facts.changes,
+    changeCount: facts.changeCount,
   })
 }
 

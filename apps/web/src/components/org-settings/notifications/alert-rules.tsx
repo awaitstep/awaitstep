@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   ALERT_LABEL,
+  AUDIT_ALERTS,
   FAILURE_ALERTS,
   type AlertChannel,
   type AlertKind,
@@ -22,9 +23,16 @@ import { WorkspaceLoadError } from '../../workspaces/workspace-load-error'
 import { AlertRuleDialog } from './alert-rule-dialog'
 import { STEP_TITLES } from './parts/channel-kinds'
 
+const isAuditAlert = (kind: AlertKind) => (AUDIT_ALERTS as readonly AlertKind[]).includes(kind)
+
 const GROUPS: { id: string; label: string; has: (kind: AlertKind) => boolean }[] = [
   { id: 'failures', label: 'Failures', has: (kind) => FAILURE_ALERTS.includes(kind) },
-  { id: 'access', label: 'Keys and connections', has: (kind) => !FAILURE_ALERTS.includes(kind) },
+  {
+    id: 'access',
+    label: 'Keys and connections',
+    has: (kind) => !FAILURE_ALERTS.includes(kind) && !isAuditAlert(kind),
+  },
+  { id: 'audit', label: 'Audit log', has: isAuditAlert },
 ]
 
 function ChannelTags({ channels }: { channels: AlertChannel[] }) {

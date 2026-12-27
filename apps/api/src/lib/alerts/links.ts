@@ -6,6 +6,7 @@ const NOWHERE: AlertLinks = {
   keys: () => undefined,
   connections: () => undefined,
   notifications: () => undefined,
+  auditLog: () => undefined,
 }
 
 /** Links on the web app's origin; none without one, as they would lead nowhere. */
@@ -27,5 +28,6 @@ export function alertLinks(webUrl: string | undefined): AlertLinks {
     connections: ({ orgSlug, projectSlug }) =>
       to(...place({ orgSlug, projectSlug }), 'connections'),
     notifications: (orgSlug) => to(orgSlug, 'settings', 'notifications'),
+    auditLog: (orgSlug) => to(orgSlug, 'audit'),
   }
 }

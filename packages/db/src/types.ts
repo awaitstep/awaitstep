@@ -1583,6 +1583,29 @@ export interface PersonAuditInsert {
   createdAt: string
 }
 
+/** Which of the rows written an organization may want to be told of. */
+export interface AuditAlertOptions {
+  /** Before a row's kind, the alert it is chosen by: `audit.` for `audit.key`. */
+  alertPrefix: string
+}
+
+/** A row just written that its organization has a switched-on channel for. */
+export interface AuditAlertRow {
+  id: string
+  organizationId: string
+  kind: string
+  event: string
+  actorType: 'user' | 'key'
+  actorName: string
+  action: string
+  target: string
+  meta: string
+  organizationSlug: string
+  /** Where it happened, while that is still there. */
+  projectName: string | null
+  workspaceName: string | null
+}
+
 /** An audit-log row as the log lists it, its scope named from what exists now. */
 export interface AuditEventRow {
   id: string

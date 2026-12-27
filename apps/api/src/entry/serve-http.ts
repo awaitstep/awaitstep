@@ -1,4 +1,5 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { auditAlerting } from '../lib/audit-alerts.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
@@ -72,6 +73,8 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
   const oauthProvider = agentsBlocked
     ? undefined
     : agentOAuthProvider(db, baseURL, fetchClientMetadataResource)
+  const alerts = notificationAlerts(process.env, { emails, webUrl })
+  const auditing = auditAlerting(alerts)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
@@ -82,14 +85,14 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: (session) => recordSignIn(db, policy, session),
+    onSessionCreated: (session) => recordSignIn(db, policy, session, auditing),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data, auditing),
     createOrganizationProblem: async (userId) =>
       ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
     giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
-    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event, auditing),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -175,7 +178,7 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
     testSessionLimits: testSessionLimitsFromEnv(process.env),
     nodeLimit: nodeLimitFromEnv(process.env),
     emails,
-    alerts: notificationAlerts(process.env, { emails, webUrl }),
+    alerts,
     runReports: runReportsAt(
       { override: process.env['RUN_REPORT_URL'], publicUrl: baseURL },
       setup.tokenEncryptionKey,

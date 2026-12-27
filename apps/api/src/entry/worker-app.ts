@@ -1,4 +1,5 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { auditAlerting } from '../lib/audit-alerts.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
 import { appPolicyOf } from '../lib/access-policy.js'
 import { maintenanceOptionsFromEnv, runMaintenance } from '../lib/maintenance.js'
@@ -248,7 +249,12 @@ export type DatabaseExtensions = (context: {
 export async function buildWorkerDeps(
   env: Env,
   baseURL: string,
-  plugged: { extensions?: readonly AppExtension[]; withDatabase?: DatabaseExtensions } = {},
+  plugged: {
+    extensions?: readonly AppExtension[]
+    withDatabase?: DatabaseExtensions
+    /** How alerts reach channels, in place of the default. */
+    alerts?: Alerts
+  } = {},
 ): Promise<{ deps: AppDeps; database: WorkerDatabase }> {
   const logger = createLogger('app')
 
@@ -295,6 +301,10 @@ export async function buildWorkerDeps(
   const oauthProvider = agentsBlocked
     ? undefined
     : agentOAuthProvider(db, baseURL, fetchClientMetadataByName)
+  const webUrl = dashboardUrl(env, baseURL)
+  const alerts =
+    plugged.alerts ?? createAlerts({ senders: createChannelSenders({ emails }), webUrl })
+  const auditing = auditAlerting(alerts, runInBackground)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
@@ -305,16 +315,16 @@ export async function buildWorkerDeps(
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: (session) => recordSignIn(db, policy, session),
+    onSessionCreated: (session) => recordSignIn(db, policy, session, auditing),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data, auditing),
     createOrganizationProblem: async (userId) =>
       ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
     giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
-    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event, auditing),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
-    webUrl: dashboardUrl(env, baseURL),
+    webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
     database: database.authDatabase,
     trustedOrigins: [...new Set([baseURL, ...parseAppOrigins(env.CORS_ORIGIN)])],
@@ -365,7 +375,7 @@ export async function buildWorkerDeps(
     // A Worker has no stub: only a real client in the environment turns the
     // OAuth routes on.
     cloudflareOAuth,
-    webUrl: env.WEB_URL || appOrigins[0] || baseURL,
+    webUrl,
     // Cloudflare's edge writes cf-connecting-ip on every request; the web
     // Worker forwards it across the service binding.
     clientIpPolicy: { mode: 'edge', header: 'cf-connecting-ip' },
@@ -377,6 +387,8 @@ export async function buildWorkerDeps(
     testSessionLimits,
     nodeLimit: nodeLimitFromEnv(env as unknown as Record<string, string | undefined>),
     emails,
+    // Left to the app when not brought, so it sends with the emails these deps end up with.
+    ...(plugged.alerts && { alerts }),
     // The public URL as configured, never the request's own: a token must not follow a Host header.
     runReports: runReportsAt(
       { override: env.RUN_REPORT_URL, publicUrl: env.BETTER_AUTH_URL },
@@ -606,6 +618,7 @@ export function createWorker(
         const { deps, database } = await buildWorkerDeps(env, baseURL, {
           extensions,
           withDatabase: more.withDatabase,
+          ...(more.alerts && { alerts: more.alerts(env) }),
         })
         cached = {
           env,
@@ -614,7 +627,6 @@ export function createWorker(
             ...deps,
             ...appOptions,
             ...publicRunUrlFrom(env),
-            ...(more.alerts && { alerts: more.alerts(env) }),
           }),
           database,
         }

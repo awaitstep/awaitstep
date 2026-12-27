@@ -3,9 +3,10 @@ import type { AppEmails } from '../../types.js'
 import { SEND_TIMEOUT_MS, UNREADABLE } from './post.js'
 import type { ChannelSender, OutgoingAlert, SendResult } from './types.js'
 
-/** A failure says nothing beyond its lines, so the mail says what the button is for. */
+/** A failure or a change says nothing beyond its lines, so the mail says what the button is for. */
 function leadOf({ event, facts, message }: OutgoingAlert): string {
   if (message.text) return message.text
+  if (facts.changes) return 'Open the audit log to see the details.'
   const call = event === 'call.failed'
   const what = facts.list ? 'its runs' : call ? 'the call' : 'the run'
   return `Open ${what} to see ${call ? 'what it answered' : 'what went wrong'}.`

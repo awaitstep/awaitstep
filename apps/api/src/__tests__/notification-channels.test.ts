@@ -2,6 +2,9 @@ import { createHmac } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { alertFailureGroup } from '@awaitstep/ir'
 import { createAlerts, createChannelSenders, raiseExpiring } from '../lib/alerts/index.js'
+import { slackText } from '../lib/alerts/slack.js'
+import { recordSignIn } from '../lib/audit.js'
+import { auditAlerting } from '../lib/audit-alerts.js'
 import { createTokenCrypto } from '../lib/token-crypto.js'
 import { tellRunFailed } from '../lib/run-failure.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
@@ -430,4 +433,104 @@ it('warns of an expiring key once', async () => {
   await raiseExpiring(a.h.adapter, a.alerts, 'api_key.expiring')
   expect(a.sent).toHaveLength(1)
   expect(a.sent[0]!.body).toContain('https://app.test/acme/api-keys')
+})
+
+describe('the audit log', () => {
+  const choose = ({ call }: Acme, kind: string, steps: string[][]) =>
+    call('PUT', `/notification-rules/${kind}`, { version: null, steps })
+  const texts = (sent: Sent[]) => sent.map((message) => message.body)
+
+  it('tells a group’s channels of what happened, and no other’s', async () => {
+    const h = await acme()
+    const keys = await h.add('webhook', 'Keys', { url: HOOK })
+    const locks = await h.add('slack', 'Locks', { url: SLACK })
+    expect((await choose(h, 'audit.lock', [[locks.id]])).status).toBe(204)
+    expect(h.sent).toHaveLength(0)
+    expect((await choose(h, 'audit.key', [[keys.id]])).status).toBe(204)
+    // Its own change is the group's first.
+    await vi.waitFor(() => expect(h.sent).toHaveLength(1))
+    const made = await h.call('POST', '/env-vars', {
+      name: 'STRIPE_KEY',
+      value: 'secret-value-of-this-test',
+      isSecret: true,
+    })
+    expect(made.status, made.text).toBe(201)
+    await vi.waitFor(() => expect(h.sent).toHaveLength(2))
+    const [, said] = h.sent
+    expect(said!.url).toBe(HOOK)
+    expect(JSON.parse(said!.body)).toMatchObject({
+      event: 'audit.key',
+      title: expect.stringMatching(/ added the variable STRIPE_KEY$/),
+      url: 'https://app.test/acme/audit',
+      changeCount: 1,
+      actorType: 'user',
+      changes: [{ event: 'variable.create', action: 'added the variable', target: 'STRIPE_KEY' }],
+    })
+    expect(texts(h.sent).join()).not.toMatch(/secret-value|@acme|Dashboard/)
+  })
+
+  it('sends one message for one action, however many it covers', async () => {
+    const h = await acme()
+    const { id } = await h.add('slack', 'People', { url: SLACK })
+    await choose(h, 'audit.access', [[id]])
+    const emails = Array.from({ length: 5 }, (_, n) => `new${n}@acme.test`)
+    const res = await h.call('POST', '/invitations', { emails, role: 'member' })
+    expect(res.status, res.text).toBe(201)
+    await vi.waitFor(() => expect(h.sent).toHaveLength(1))
+    expect(h.sent[0]!.body).toMatch(/invited 5 people/)
+    expect(h.sent[0]!.body).not.toMatch(/@acme/)
+  })
+
+  it('sends nothing while the audit log is off', async () => {
+    const h = await acme()
+    const { id } = await h.add('slack', 'Keys', { url: SLACK })
+    await choose(h, 'audit.key', [[id]])
+    await vi.waitFor(() => expect(h.sent).toHaveLength(1))
+    const raise = vi.spyOn(h.h.adapter, 'insertPersonAuditEvents')
+    await recordSignIn(
+      h.h.adapter,
+      { auditOn: async () => false },
+      { id: 's', userId: 'u-ama' },
+      auditAlerting(h.alerts),
+    )
+    expect(raise).not.toHaveBeenCalled()
+  })
+
+  it('tells of a sign-in, and never fails or holds one up', async () => {
+    const h = await acme()
+    const { id } = await h.add('slack', 'Sign-ins', { url: SLACK })
+    await choose(h, 'audit.auth', [[id]])
+    const signIn = (session: string) =>
+      recordSignIn(
+        h.h.adapter,
+        { auditOn: async () => true },
+        { id: session, userId: 'u-ama', ipAddress: '81.2.69.160' },
+        auditAlerting(h.alerts),
+      )
+    let answer: (() => void) | undefined
+    h.net.answer = () =>
+      new Promise((resolve) => (answer = () => resolve(new Response('no', { status: 500 }))))
+    await signIn('s1')
+    await vi.waitFor(() => expect(h.sent).toHaveLength(1))
+    expect(h.sent[0]!.body).toMatch(/signed in to Acme/)
+    expect(h.sent[0]!.body).not.toMatch(/81\.2/)
+    answer!()
+    vi.spyOn(h.h.adapter.alerts, 'store').mockRejectedValue(new Error('disk full'))
+    await expect(signIn('s2')).resolves.toBeUndefined()
+  })
+})
+
+describe('Slack', () => {
+  it('takes a message of the longest names, however they are escaped', () => {
+    const name = '&'.repeat(200)
+    const text = slackText({
+      title: name + name,
+      text: name,
+      lines: Array.from({ length: 11 }, () => ({ label: 'Also', value: name })),
+      link: { label: 'Open audit log', url: 'https://app.test/acme/audit' },
+    })
+    expect(text.length).toBeLessThanOrEqual(3_000)
+    expect(text).toMatch(/^\*(?:&amp;)+…\*\n(?:&amp;)+\n/)
+    expect(text).toMatch(/&amp;…\n<https:\/\/app\.test\/acme\/audit\|Open audit log>$/)
+  })
 })

@@ -5,7 +5,7 @@ import { APIError } from 'better-auth/api'
 import type { AppEnv } from '../types.js'
 import type { Auth } from '../auth/config.js'
 import { headersForAuth } from '../lib/client-ip.js'
-import { recordAccountEvent } from '../lib/audit.js'
+import { auditAlertingOf, recordAccountEvent } from '../lib/audit.js'
 
 /** Wrong codes in a row before codes are refused for a while. */
 export const MAX_WRONG_CODES = 5
@@ -98,11 +98,12 @@ export function createAccountConfirm(auth: Auth) {
       c.header('Set-Cookie', cookie, { append: true })
     }
     if (!state.authenticator) {
-      await recordAccountEvent(db, c.get('policy'), {
-        event: 'account.authenticator_on',
-        userId,
-        ip: c.get('clientIp'),
-      })
+      await recordAccountEvent(
+        db,
+        c.get('policy'),
+        { event: 'account.authenticator_on', userId, ip: c.get('clientIp') },
+        auditAlertingOf(c),
+      )
     }
     return c.json({ ok: true })
   })

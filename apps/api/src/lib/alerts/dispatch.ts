@@ -6,6 +6,7 @@ import {
   CHANNEL_KINDS,
   CHANNEL_MESSAGES_PER_HOUR,
   alertMessage,
+  alertsLimitedWith,
   cleanAlertFacts,
   isAlertKind,
   type AlertFacts,
@@ -37,6 +38,19 @@ const TRIES = 2
 /** Taken this often without an answer, a delivery keeps ending its sender: it is given up. */
 const MAX_CLAIMS = 4
 
+/** How much is sent in an hour; past it a message is held back. */
+export interface AlertLimits {
+  /** To one channel, for the alerts that are limited together. */
+  messagesPerHour: number
+  /** To all of an organization's email channels, one for each address. */
+  emailsPerHour: number
+}
+
+const DEFAULT_LIMITS: AlertLimits = {
+  messagesPerHour: CHANNEL_MESSAGES_PER_HOUR,
+  emailsPerHour: ALERT_EMAILS_PER_HOUR,
+}
+
 /**
  * Stores an alert for every channel of its organization's rule, all steps at
  * once. The message's id when there is something to send; null when no
@@ -46,6 +60,7 @@ export async function storeAlert(
   db: DatabaseAdapter,
   alert: RaisedAlert,
   now = new Date(),
+  limits: AlertLimits = DEFAULT_LIMITS,
 ): Promise<string | null> {
   const id = `msg_${nanoid()}`
   const at = now.getTime()
@@ -57,8 +72,9 @@ export async function storeAlert(
     facts: JSON.stringify(cleanAlertFacts(alert.facts)),
     now: now.toISOString(),
     deadline: new Date(at + ALERT_DEADLINE_MS).toISOString(),
-    hourlyLimit: CHANNEL_MESSAGES_PER_HOUR,
-    hourlyEmailLimit: ALERT_EMAILS_PER_HOUR,
+    hourlyLimit: limits.messagesPerHour,
+    limitedWith: alertsLimitedWith(alert.kind),
+    hourlyEmailLimit: limits.emailsPerHour,
     hourAgo: new Date(at - 60 * 60_000).toISOString(),
   })
   return stored ? id : null
@@ -216,10 +232,14 @@ export interface AlertsOptions {
   allowsHttp?: (host: string) => boolean
   /** How many messages are sent at the same time: few by default, for a runtime that limits connections. */
   atOnce?: number
+  /** In place of the usual hourly limits. */
+  limits?: Partial<AlertLimits>
 }
 
 /** Alerts stored in the app's database and sent from it. */
-export function createAlerts({ senders, webUrl, allowsHttp, atOnce }: AlertsOptions): Alerts {
+export function createAlerts(options: AlertsOptions): Alerts {
+  const { senders, webUrl, allowsHttp, atOnce } = options
+  const limits = { ...DEFAULT_LIMITS, ...options.limits }
   const links = alertLinks(webUrl)
   const failed = (kind: string) => (error: unknown) =>
     log.error('An alert was not sent', { kind, ...errorForLog(error) })
@@ -229,7 +249,7 @@ export function createAlerts({ senders, webUrl, allowsHttp, atOnce }: AlertsOpti
     links,
     async raise(db, alert, runInBackground) {
       try {
-        const messageId = await storeAlert(db, alert)
+        const messageId = await storeAlert(db, alert, new Date(), limits)
         if (!messageId) return
         const first = sendDueAlerts(db, senders, { messageId, atOnce }).catch(failed(alert.kind))
         if (runInBackground) runInBackground(first)
@@ -239,7 +259,7 @@ export function createAlerts({ senders, webUrl, allowsHttp, atOnce }: AlertsOpti
       }
     },
     async store(db, alert) {
-      await storeAlert(db, alert).catch(failed(alert.kind))
+      await storeAlert(db, alert, new Date(), limits).catch(failed(alert.kind))
     },
     sendDue: (db) => sendDueAlerts(db, senders, { atOnce }),
     test(channel, organization) {
