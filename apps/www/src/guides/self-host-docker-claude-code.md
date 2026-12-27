@@ -13,6 +13,8 @@ AwaitStep is an open source workflow engine with a visual canvas. Its workflows 
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
+<!-- BEFORE THIS SHIPS: run steps 1 to 6 on stable 2.1.0 with a real domain and Cloudflare account. Outputs and pictures so far come from a build of dev. -->
+
 ## What you need
 
 - A Linux server with 2 GB of memory, and ports 80 and 443 open.
@@ -48,9 +50,13 @@ The script writes `docker-compose.yml`, a `Caddyfile` and an `.env` with new sec
 docker compose ps
 ```
 
-<!-- QA OUTPUT 1: `docker compose ps`, with awaitstep healthy -->
+Wait until `awaitstep` shows `healthy`. That takes up to a minute. Some columns are left out here:
 
-Wait until `awaitstep` shows `healthy`. That takes up to a minute.
+```text
+NAME              STATUS
+awaitstep         Up 5 seconds (healthy)
+awaitstep-caddy   Up 6 seconds
+```
 
 Prefer to write the compose file yourself? Follow the [manual setup](https://docs.awaitstep.dev/installation/docker-compose#manual-setup).
 
@@ -69,17 +75,23 @@ Open your address, enter the owner's email and click **Email me a sign-in link**
 docker compose logs awaitstep | grep "Magic link"
 ```
 
-<!-- QA OUTPUT 2: the log line, with the email and token replaced -->
+The line looks like this, shortened:
 
-Open the link within 5 minutes. AwaitStep asks for your name, then offers a second sign-in step. Add a **Passkey** there, because it also signs you in later without a link. Next, choose who may sign up on this instance.
+```text
+awaitstep  |   message: 'Magic link for you@example.com: https://workflows.example.com/api/auth/magic-link/verify?token=…'
+```
 
-Now stop writing links to the log, because anyone who can read it could use them. Delete the `LOG_EMAIL_LINKS=1` line from `.env` and run `docker compose up -d` again.
+Copy the link without the quote mark at the end, and open it within 5 minutes. AwaitStep asks for your name, then shows **Protect your account**. Add a **Passkey** there, because it also signs you in later without a link.
+
+Next comes **Set up this instance**. Under **New sign-ups**, pick **Invited people only** unless anyone may join.
+
+Now stop writing links to the log, because anyone who can read it could use them. Delete the `LOG_EMAIL_LINKS=1` line from `.env` and run `docker compose up -d` again. From now on, use **Sign in with a passkey**. The sign-in page may also say that no sign-in methods are enabled, but your passkey still works.
 
 To let other people sign in, [set up email, GitHub or Google](https://docs.awaitstep.dev/installation/environment-variables) later.
 
 ## 3. Connect your Cloudflare account
 
-Click **Create an organization**, then **New project**. A project starts with one workspace, **Default**.
+Click **Create an organization**, then **Create your first project**. A project starts with one workspace, **Default**.
 
 Next, make a Cloudflare API token:
 
@@ -88,7 +100,7 @@ Next, make a Cloudflare API token:
 3. Add the [five permissions AwaitStep needs](https://docs.awaitstep.dev/installation/cloudflare-connection#permissions).
 4. Limit the token to one account, create it and copy it.
 
-In AwaitStep, open **Connections** and click **Add account**. Choose **Cloudflare.com**, then enter a name, your Account ID and the token. Click **Check token and connect**.
+In AwaitStep, go back to the organization, open **Connections** and click **Add account**. Choose **Cloudflare.com**, then enter a name, your Account ID and the token. Click **Check token and connect**.
 
 ## 4. Connect Claude Code over MCP
 
@@ -100,9 +112,11 @@ claude mcp add --transport http awaitstep https://workflows.example.com/api/mcp
 
 Start `claude`, type `/mcp`, choose **awaitstep** and authenticate. Your browser opens a page titled **… wants access to AwaitStep**:
 
-1. Under **Where it works**, pick the **Default** workspace.
-2. Under **What it may do**, pick **Full access**. **Deploy & run** isn't enough here: it can't create or change workflows.
+1. Under **Where it works**, the whole project is picked. Change it to the **Default** workspace, listed under the project.
+2. Under **What it may do**, change **Read only** to **Full access**. **Deploy & run** isn't enough here: it can't create or change workflows.
 3. Click **Allow**.
+
+![The page Claude Code wants access to AwaitStep, with the Default workspace and Full access picked](/guides/claude-code-access.webp)
 
 Claude can now work in that one workspace, and never above your own role. There is no API key to copy. Access ends after 30 days, or when you click **Disconnect** in **Your account → Connected apps**.
 
@@ -112,7 +126,9 @@ Check the connection:
 claude mcp list
 ```
 
-<!-- QA OUTPUT 3: the awaitstep line, connected -->
+```text
+awaitstep: https://workflows.example.com/api/mcp (HTTP) - √ Connected
+```
 
 ## 5. Ask Claude for a durable workflow
 
@@ -120,25 +136,37 @@ Start with something small that needs no other account. Paste this into Claude C
 
 ```text
 Use AwaitStep to create a workflow called "Link check".
-It takes a url as input, requests it, sleeps for 30 seconds and requests it again.
+It takes a url as input and requests it.
+Then it sleeps for 30 seconds and requests it again.
 It returns both status codes.
-Test it with https://example.com and show me the result. Don't deploy yet.
+Test it with https://example.com and show me the result.
+Don't deploy yet.
 ```
 
 Claude reads AwaitStep's own instructions first. Then it creates the workflow, saves it, checks it and runs a test on your server. Claude Code asks you before it runs a tool that acts for real, and a test does make the two requests.
 
-<!-- QA OUTPUT 4: Claude's answer with the test result -->
+Claude words its answer in its own way. The test result behind it looks like this:
 
-Open the workflow in AwaitStep. The canvas shows what Claude built: a request, a sleep and another request. You can change it there, or ask Claude to.
+```text
+status: complete
+output: { "first": 200, "second": 200 }
+First check      complete   { "status": 200 }
+Wait 30 seconds  complete   30 seconds
+Second check     complete   { "status": 200 }
+Return both      complete
+```
 
-<!-- SCREENSHOT: the Link check workflow on the canvas -->
+Open the workflow in AwaitStep and click **Open editor**. The canvas shows what Claude built: a first check, a sleep, a second check and a last step that returns both codes. Yours may have other names. You can change it there, or ask Claude to.
+
+![The Link check workflow on the canvas: a trigger, a first check, a 30 second sleep, a second check and a step that returns both](/guides/link-check-canvas.webp)
 
 ## 6. Deploy it and watch the run
 
 When the test looks right, ask for the real thing:
 
 ```text
-Deploy it to my Cloudflare account, then run it with https://example.com.
+Deploy it to my Cloudflare account.
+Then run it with https://example.com.
 ```
 
 AwaitStep turns the graph into TypeScript, bundles it and uploads it to your account as a Worker. The first deploy takes longest.
@@ -154,6 +182,7 @@ The workflow now runs on Cloudflare, not on your server.
 ## If something goes wrong
 
 - **The address doesn't open.** Check that the domain points to the server and that ports 80 and 443 are open. Caddy can't get a certificate without them. `docker compose logs caddy` shows the reason.
+- **You can't sign in.** Without a passkey, or if you lose it, put `LOG_EMAIL_LINKS=1` back in `.env` and run `docker compose up -d`. Then sign in with a link, as in step 2.
 - **Claude Code can't sign in.** Run `docker compose logs awaitstep | grep "Agent apps"`. AwaitStep logs why when its address isn't HTTPS or localhost.
 - **Claude says a permission is missing.** Connect again from `/mcp` and pick **Full access** on a workspace. An app approved for the whole organization can't work on workflows.
 - **The deploy fails.** See [Deploy failures](https://docs.awaitstep.dev/troubleshooting/deploy-failures).
