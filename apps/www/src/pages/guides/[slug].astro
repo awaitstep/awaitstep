@@ -19,7 +19,7 @@ interface Props {
 
 const { guide, next } = Astro.props
 const { title, description, date, updated } = guide.data
-const { html, steps } = layoutGuide(guide.rendered?.html ?? '', webpSize)
+const { html } = layoutGuide(guide.rendered?.html ?? '', webpSize)
 const url = new URL(`/guides/${guide.id}`, Astro.site).toString()
 const jsonLd = [
   {
@@ -39,24 +39,12 @@ const jsonLd = [
   <article class="frame gd">
     <SpaceHead>
       <div class="gd__head" slot="text">
-          <div>
-            <p class="gd__crumb"><a href="/guides">Guides</a></p>
-            <h1 id="page-title">{title}</h1>
-            <p class="lead">{description}</p>
-            <p class="gd__dates">
-              {updated ? `Steps checked ${guideDate(updated)}` : `Published ${guideDate(date)}`}
-            </p>
-          </div>
-          {
-            steps.length > 0 && (
-              <nav class="gd__toc" aria-label="Steps">
-                <p>Steps</p>
-                {steps.map((step) => (
-                  <a href={`#${step.id}`}>{step.title}</a>
-                ))}
-              </nav>
-            )
-          }
+        <p class="gd__crumb"><a href="/guides">Guides</a></p>
+        <h1 id="page-title">{title}</h1>
+        <p class="lead">{description}</p>
+        <p class="gd__dates">
+          {updated ? `Steps checked ${guideDate(updated)}` : `Published ${guideDate(date)}`}
+        </p>
       </div>
     </SpaceHead>
     <Fragment set:html={html} />
