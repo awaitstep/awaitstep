@@ -119,7 +119,9 @@
 
 .frame .gd__part {
   padding-block: var(--space-2xl);
-  scroll-margin-top: 68px;
+  scroll-margin-top: calc(
+    -1 * var(--space-lg)
+  ); /* the page already pads jumps by the nav and a gap */
 }
 .gd__row {
   display: grid;
@@ -143,7 +145,6 @@
 }
 .gd .gd__side h2 {
   margin: 0;
-  scroll-margin-top: calc(68px + var(--space-lg));
   font-size: var(--text-panel);
   line-height: 1.12;
   max-width: 16ch;
