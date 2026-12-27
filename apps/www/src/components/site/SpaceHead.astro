@@ -4,16 +4,19 @@
  * here only its square pixel stars on the lime-tinted dark, a few of them twinkling. The stars are
  * placed at build time from a fixed seed, so every build draws the same sky.
  * The title is two short lines, split by a newline. `tall` fills most of the screen, for a page that is only its opening (the 404).
+ * A page with its own opening (a guide: title, line, dates and its steps) fills the `text` slot in
+ * place of the title and line, and gives its h1 the id `page-title`.
  */
 import '../../styles/space.css'
 
 interface Props {
-  title: string
-  line: string
+  title?: string
+  line?: string
   tall?: boolean
 }
 
-const { title, line, tall = false } = Astro.props
+const { title = '', line = '', tall = false } = Astro.props
+const custom = Astro.slots.has('text')
 
 /** A small seeded generator, so the sky is the same on every build and every page. */
 function seeded(seed: number) {
@@ -48,7 +51,8 @@ const stars = Array.from({ length: 110 }, () => {
     }
   </div>
   <div class="container space-head__text">
-    <h1 id="page-title">
+    {custom && <slot name="text" />}
+    {!custom && <h1 id="page-title">
       {
         title.split('\n').map((part, i) => (
           <>
@@ -57,8 +61,8 @@ const stars = Array.from({ length: 110 }, () => {
           </>
         ))
       }
-    </h1>
-    <p class="lead">{line}</p>
+    </h1>}
+    {!custom && <p class="lead">{line}</p>}
     <slot />
   </div>
 </section>

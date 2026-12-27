@@ -3,6 +3,8 @@ title: Move a Cloudflare Workflow to a visual editor
 description: Have Claude Code rebuild your WorkflowEntrypoint class as an AwaitStep workflow on your own Cloudflare account, then switch over without double runs.
 date: 2026-12-27
 order: 1
+topic: Cloudflare Workflows
+thumb: /guides/listings-scraper-canvas.webp
 draft: true
 ---
 
@@ -27,6 +29,8 @@ We moved a real scraper and made a simple version of it for this guide. We built
 3. saves them to Postgres and marks them as seen.
 
 This is the old code, shortened:
+
+<!-- code: Old Worker -->
 
 ```ts
 export class ListingsScraper extends WorkflowEntrypoint<Env, Target> {

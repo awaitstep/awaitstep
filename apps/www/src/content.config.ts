@@ -18,6 +18,10 @@ const guides = defineCollection({
     updated: z.coerce.date().optional(),
     /** Its place on /guides, lowest first. */
     order: z.number().int(),
+    /** The tool or task it is about, shown above its title on /guides ("n8n"). */
+    topic: z.string().max(30),
+    /** Its picture on /guides: a screenshot in `public/`, by site path. */
+    thumb: z.string().startsWith('/'),
     draft: z.boolean().default(false),
   }),
 })

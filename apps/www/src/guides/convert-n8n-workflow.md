@@ -3,6 +3,8 @@ title: Convert an n8n workflow to Cloudflare Workflows
 description: Export your n8n workflow and have Claude Code rebuild it as code on your own Cloudflare account. With a real example, and what changes.
 date: 2026-12-27
 order: 2
+topic: n8n
+thumb: /guides/live-chat-thumb.webp
 draft: true
 ---
 

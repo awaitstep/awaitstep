@@ -1,9 +1,11 @@
 ---
-import { render } from 'astro:content'
 import Base from '../../layouts/Base.astro'
+import SpaceHead from '../../components/site/SpaceHead.astro'
 import '../../styles/frame.css'
 import '../../styles/guide.css'
 import { guideDate, listGuides, type Guide } from '../../content/guides'
+import { layoutGuide } from '../../lib/guide-layout'
+import { webpSize } from '../../lib/webp-size'
 
 export async function getStaticPaths() {
   const guides = await listGuides()
@@ -17,7 +19,7 @@ interface Props {
 
 const { guide, next } = Astro.props
 const { title, description, date, updated } = guide.data
-const { Content } = await render(guide)
+const { html, steps } = layoutGuide(guide.rendered?.html ?? '', webpSize)
 const url = new URL(`/guides/${guide.id}`, Astro.site).toString()
 const jsonLd = [
   {
@@ -33,28 +35,42 @@ const jsonLd = [
 ]
 ---
 
-<Base title={`${title} · AwaitStep`} description={description} crumb="Guides" jsonLd={jsonLd} overHero={false}>
-  <div class="frame">
-    <article class="section guide">
-      <div class="container guide__container">
-        <p class="guide__crumb"><a href="/guides">Guides</a></p>
-        <h1 class="guide__title">{title}</h1>
-        <p class="guide__dates">
-          {updated ? `Steps checked ${guideDate(updated)}` : `Published ${guideDate(date)}`}
-        </p>
-        <div class="guide__body">
-          <Content />
-        </div>
-        {
-          next && (
-            <p class="guide__next">
-              Next: <a href={`/guides/${next.id}`}>{next.data.title}</a>
+<Base title={`${title} · AwaitStep`} description={description} crumb="Guides" jsonLd={jsonLd} fill>
+  <article class="frame gd">
+    <SpaceHead>
+      <div class="gd__head" slot="text">
+          <div>
+            <p class="gd__crumb"><a href="/guides">Guides</a></p>
+            <h1 id="page-title">{title}</h1>
+            <p class="lead">{description}</p>
+            <p class="gd__dates">
+              {updated ? `Steps checked ${guideDate(updated)}` : `Published ${guideDate(date)}`}
             </p>
-          )
-        }
+          </div>
+          {
+            steps.length > 0 && (
+              <nav class="gd__toc" aria-label="Steps">
+                <p>Steps</p>
+                {steps.map((step) => (
+                  <a href={`#${step.id}`}>{step.title}</a>
+                ))}
+              </nav>
+            )
+          }
       </div>
-    </article>
-  </div>
+    </SpaceHead>
+    <Fragment set:html={html} />
+    {
+      next && (
+        <section class="section gd__nextrow">
+          <div class="container gd__next">
+            <span>Next guide</span>
+            <a href={`/guides/${next.id}`}>{next.data.title}</a>
+          </div>
+        </section>
+      )
+    }
+  </article>
   <script>
     import { initGuideCopy } from '../../scripts/guide-copy'
     initGuideCopy()

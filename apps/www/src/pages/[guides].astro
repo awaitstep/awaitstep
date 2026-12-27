@@ -2,8 +2,9 @@
 import Base from '../layouts/Base.astro'
 import SpaceHead from '../components/site/SpaceHead.astro'
 import '../styles/frame.css'
+import '../styles/pages.css'
 import '../styles/guide.css'
-import { GUIDES_PAGE as PAGE, listGuides } from '../content/guides'
+import { GUIDES_PAGE as PAGE, guideStepCount, listGuides } from '../content/guides'
 
 /**
  * Built as guides.html only while a guide is published: with none, getStaticPaths returns no path,
@@ -28,19 +29,25 @@ const jsonLd = [
 ]
 ---
 
-<Base title={PAGE.title} description={PAGE.description} crumb="Guides" jsonLd={jsonLd}>
+<Base title={PAGE.title} description={PAGE.description} crumb="Guides" jsonLd={jsonLd} fill>
   <div class="frame">
     <SpaceHead title={PAGE.heading} line={PAGE.line} />
-    <section class="section section--panel guides" aria-label="Guides">
+    <section class="section section--panel log guides-log" aria-label="Guides">
       <div class="container">
-        <ol class="guides__list" role="list">
+        <ol class="log__list" role="list">
           {
             guides.map((g) => (
-              <li class="guides__item">
-                <a class="guides__link" href={`/guides/${g.id}`}>
-                  <h2 class="guides__title">{g.data.title}</h2>
-                  <p class="guides__line">{g.data.description}</p>
-                </a>
+              <li class="log__item">
+                <p class="log__steps">{guideStepCount(g)} steps</p>
+                <span class="log__mark" aria-hidden="true" />
+                <div class="log__entry">
+                  <span class="log__tag">{g.data.topic}</span>
+                  <h2 class="log__title">
+                    <a href={`/guides/${g.id}`}>{g.data.title}</a>
+                  </h2>
+                  <p class="log__body">{g.data.description}</p>
+                </div>
+                <img class="log__thumb" src={g.data.thumb} alt="" loading="lazy" decoding="async" />
               </li>
             ))
           }
