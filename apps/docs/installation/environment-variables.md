@@ -72,11 +72,11 @@ AwaitStep has no passwords. Set at least one way to sign in: an email link, GitH
 
 ### Email
 
-| Variable            | Default                             | Description                                                                                                                                                                                  |
-| ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invites are sent by email.                                                                                              |
-| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                             |
-| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invite links to the container log, for an instance with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
+| Variable            | Default                             | Description                                                                                                                                                                                                      |
+| ------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invites are sent by email.                                                                                                                  |
+| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                                 |
+| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invite links to the container log, for an instance with no email service. Anyone who can read the log can use the links. Add a passkey after your first sign-in, then remove it. |
 
 Resend is the only email service AwaitStep sends through; there is no SMTP setting.
 

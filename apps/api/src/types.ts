@@ -2,6 +2,7 @@ import type { Alerts, RaiseAlert } from './lib/alerts/index.js'
 import type { RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
 import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
+import type { MakeFirstPlace } from './lib/first-place.js'
 import type { SignInChallenge } from './lib/sign-in-challenge.js'
 import type { OssFeature, ReleaseNote } from '@awaitstep/ir'
 import type {
@@ -241,6 +242,8 @@ export interface AppEnv {
     appName: string | undefined
     /** Which ways in the instance turns on, for Your account (B10). */
     accountProviders: AccountProviders | undefined
+    /** Makes what a new person nobody invited starts in. */
+    makeFirstPlace: MakeFirstPlace
     deployer: WranglerDeployer | undefined
     testSessionRunner: TestSessionRunner | undefined
     testSessionLimits: TestSessionLimits
@@ -395,6 +398,8 @@ export interface ExtensionsPackage {
    * `wrangler dev` on the host whatever is set here.
    */
   testSessionRunner?: TestSessionRunner
+  /** Makes what a new person nobody invited starts in, in place of an organization with a project. */
+  makeFirstPlace?: MakeFirstPlace
 }
 
 /** Keeps work going past the response it began in (a Worker's `waitUntil`); on Node nothing cuts it off. */

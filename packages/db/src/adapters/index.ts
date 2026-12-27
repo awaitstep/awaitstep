@@ -221,6 +221,8 @@ import type {
   ProjectMoveOutcome,
   PersonAuditInsert,
   AccountProfileRow,
+  FirstPlaceInsert,
+  FirstPlaceResult,
   SecondStepRow,
   SignInLinksRow,
   ConfirmStateRow,
@@ -354,6 +356,7 @@ import { InstalledNodesAdapter } from './installed-nodes.js'
 import { TestDatabasesAdapter } from './test-databases.js'
 import { DeploymentConfigsAdapter } from './deployment-configs.js'
 import { AccountAdapter } from './account.js'
+import { FirstRunAdapter } from './first-run.js'
 import { ImagesAdapter } from './images.js'
 import { LibraryFields, type LibraryTables } from './library-fields.js'
 import { LibraryFilesAdapter } from './library-files.js'
@@ -476,6 +479,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _deploymentConfigs: DeploymentConfigsAdapter
   private _testDatabases: TestDatabasesAdapter
   private _account?: AccountAdapter
+  private _firstRun: FirstRunAdapter
   private _images: ImagesAdapter
   private _libraryItems: LibraryItemsAdapter
   private _libraryFiles: LibraryFilesAdapter
@@ -927,6 +931,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._dialect,
       libraryFields,
     )
+    this._firstRun = new FirstRunAdapter(db, tables)
     if (roles) {
       this._account = new AccountAdapter(
         db,
@@ -1800,6 +1805,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
 
   completeOnboarding(userId: string, now: Date = new Date()): Promise<string | null> {
     return this.account.completeOnboarding(userId, now)
+  }
+
+  createFirstPlace(data: FirstPlaceInsert, now: Date = new Date()): Promise<FirstPlaceResult> {
+    return this._firstRun.createFirstPlace(data, now)
+  }
+
+  listOrganizationSlugs(prefix: string): Promise<string[]> {
+    return this._firstRun.organizationSlugs(prefix)
   }
 
   getConfirmState(sessionId: string, userId: string): Promise<ConfirmStateRow | null> {

@@ -288,7 +288,8 @@ export function SignInPage({
         )}
         {!hasOAuth && !authMethods.magicLink && (
           <p className="text-sm text-muted-foreground">
-            No sign-in methods are enabled. Check your instance’s environment variables.
+            No other way to sign in is set up. You can add one in the instance’s environment
+            variables.
           </p>
         )}
       </AuthCard>

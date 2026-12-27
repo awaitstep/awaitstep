@@ -64,6 +64,8 @@ export interface LoadedExtensions {
   oauthReturnPath?: string
   /** The package runs on Postgres only (`database: 'postgres'`). */
   postgresOnly?: boolean
+  /** What a new person nobody invited starts in; absent, an organization with a project. */
+  makeFirstPlace?: ExtensionsPackage['makeFirstPlace']
 }
 
 const NONE: LoadedExtensions = { linked: false, extensions: [], disabled: [] }
@@ -105,10 +107,11 @@ function packageExports(packageName: string, exported: unknown): LoadedExtension
     !Array.isArray(shape.extensions) ||
     (shape.disabled !== undefined && !Array.isArray(shape.disabled)) ||
     (shape.oauthReturnPath !== undefined && typeof shape.oauthReturnPath !== 'string') ||
-    (shape.database !== undefined && shape.database !== 'postgres')
+    (shape.database !== undefined && shape.database !== 'postgres') ||
+    (shape.makeFirstPlace !== undefined && typeof shape.makeFirstPlace !== 'function')
   ) {
     throw new Error(
-      `${packageName}/api must export { extensions: [...], disabled?: [...], oauthReturnPath?: '/…', database?: 'postgres' } as its default.`,
+      `${packageName}/api must export { extensions: [...], disabled?: [...], oauthReturnPath?: '/…', database?: 'postgres', makeFirstPlace?: function } as its default.`,
     )
   }
   return {
@@ -119,6 +122,9 @@ function packageExports(packageName: string, exported: unknown): LoadedExtension
       oauthReturnPath: checkOAuthReturnPath(shape.oauthReturnPath),
     }),
     ...(shape.database === 'postgres' && { postgresOnly: true }),
+    ...(shape.makeFirstPlace !== undefined && {
+      makeFirstPlace: shape.makeFirstPlace as ExtensionsPackage['makeFirstPlace'],
+    }),
   }
 }
 

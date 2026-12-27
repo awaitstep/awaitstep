@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
 import type { ActionToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
 import { failureLine } from '../../lib/action-toast'
@@ -18,16 +19,11 @@ export function useInvite(token: string) {
 
 /** Invites waiting for the viewer, on /dashboard's "Waiting for you". */
 export function useMyInvites() {
-  return useQuery(myInvitesQuery())
-}
-
-/** The same read, for code that needs the answer before choosing a page. */
-export function myInvitesQuery() {
-  return {
+  return useQuery({
     queryKey: dashKeys.myInvites(),
     queryFn: (): Promise<PendingInvite[]> =>
       dashboardApi.listMyInvites().then((res) => res.data.map(toPendingInvite)),
-  }
+  })
 }
 
 /** What answering an invite changes: the invite, the inviter's Inbox and Members list. */
@@ -42,6 +38,7 @@ function inviteKeys(token: string) {
 
 /** Accept: they join the org; its lists and the org switcher change too. */
 export function useAcceptInvite(token: string) {
+  const router = useRouter()
   const client = useQueryClient()
   return useMutation({
     meta: { toast: { success: 'Invite accepted', error: 'Couldn’t accept the invite' } },
@@ -49,6 +46,8 @@ export function useAcceptInvite(token: string) {
       dashboardApi.acceptInvite(token).then(toAcceptedInvite),
     onSuccess: () =>
       Promise.all([
+        // The signed-in layout may still hold its list from before they joined.
+        router.invalidate(),
         // The page is about to leave: refetching would flash "no longer open" first.
         client.invalidateQueries({ queryKey: dashKeys.invite(token), refetchType: 'none' }),
         invalidateAll(client, [
@@ -68,37 +67,25 @@ export function useAcceptInvite(token: string) {
   })
 }
 
-/** One invite's answer when several are accepted in a row. */
+/** What the API said to one Accept. */
 export interface AcceptOutcome {
   token: string
-  /** Where it opens; missing when this one was refused. */
+  /** Where it opens; missing when it was refused. */
   landing?: AcceptedInvite
   error?: string
 }
 
-/**
- * Accept one or more invites, one request each, in order (the first-run
- * invitations step). One refusal doesn't stop the rest: each answers for itself.
- */
-export function useAcceptInvites() {
+/** Accept from the first-run list of invites: a refusal is an answer, shown on its row. */
+export function useAcceptPendingInvite() {
   const client = useQueryClient()
   return useMutation({
-    // Each row shows its own answer.
     meta: { toast: 'silent' },
-    mutationFn: async (tokens: string[]): Promise<AcceptOutcome[]> => {
-      const outcomes: AcceptOutcome[] = []
-      for (const token of tokens) {
-        try {
-          outcomes.push({
-            token,
-            landing: toAcceptedInvite(await dashboardApi.acceptInvite(token)),
-          })
-        } catch (failure) {
-          const error = failureLine(failure, 'Couldn’t accept the invite.')
-          outcomes.push({ token, error })
-        }
+    mutationFn: async (token: string): Promise<AcceptOutcome> => {
+      try {
+        return { token, landing: toAcceptedInvite(await dashboardApi.acceptInvite(token)) }
+      } catch (failure) {
+        return { token, error: failureLine(failure, 'Couldn’t accept the invite.') }
       }
-      return outcomes
     },
     onSettled: () =>
       invalidateAll(client, [

@@ -143,7 +143,8 @@ export function unsavedDialogCopy(args: {
 
 /** Everything an editor URL's search may carry, on either the old or the workspace route. */
 export interface EditorRouteSearch extends EditorSearch {
-  template?: boolean
+  /** `true` opens the template picker; an id starts on that template. */
+  template?: boolean | string
   kind?: 'workflow' | 'script'
   /**
    * `?open=marketplace`: the marketplace dialog over the canvas. The canvas
@@ -152,16 +153,18 @@ export interface EditorRouteSearch extends EditorSearch {
   open?: 'marketplace'
 }
 
+function parseTemplate(value: unknown): boolean | string | undefined {
+  if (value === true || value === 1 || value === '1' || value === 'true') return true
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
 export function parseEditorSearch(search: Record<string, unknown>): EditorRouteSearch {
   return {
     view: parseSurface(search.view),
     version: typeof search.version === 'string' ? search.version : undefined,
     file: typeof search.file === 'string' ? search.file : undefined,
     node: typeof search.node === 'string' && search.node !== '' ? search.node : undefined,
-    template:
-      search.template === true || search.template === '1' || search.template === 'true'
-        ? true
-        : undefined,
+    template: parseTemplate(search.template),
     kind: search.kind === 'script' || search.kind === 'workflow' ? search.kind : undefined,
     open: search.open === 'marketplace' ? 'marketplace' : undefined,
   }

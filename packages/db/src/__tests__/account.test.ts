@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 import { eq } from 'drizzle-orm'
+import { isUniqueViolation } from '../db-errors.js'
 import {
   type Harness,
   NOW,
@@ -98,6 +99,88 @@ describe.each([
 
     it('answers null for no such person', async () => {
       expect(await h.adapter.completeOnboarding('u-nobody')).toBeNull()
+    })
+  })
+
+  describe('createFirstPlace', () => {
+    const LATER = new Date('2026-11-29T10:00:00.000Z')
+    const place = (userId: string, n: number, slug = `hal-${n}`) => ({
+      userId,
+      userName: `Name ${n}`,
+      memberId: `m-new-${n}`,
+      organization: { id: `org-new-${n}`, name: 'Hal’s organization', slug },
+      project: {
+        id: `p-new-${n}`,
+        name: 'My project',
+        slug: 'my-project',
+        defaultWorkspaceId: `ws-new-${n}`,
+      },
+    })
+    const count = async (table: 'organization' | 'member' | 'projects' | 'workspaces') =>
+      (await h.db.select().from(h.schema[table])).length as number
+
+    async function newPerson(id: string) {
+      await h.db.insert(h.schema.user).values({
+        id,
+        name: '',
+        email: `${id}@example.test`,
+        emailVerified: true,
+        createdAt: T0,
+        updatedAt: T0,
+      })
+    }
+
+    it('names the person and gives them an organization, a project and its Default workspace', async () => {
+      await newPerson('u-new')
+      expect(await h.adapter.createFirstPlace(place('u-new', 1), LATER)).toEqual({
+        created: true,
+        place: { organization: 'hal-1', project: 'my-project' },
+      })
+
+      const [person] = await h.db.select().from(h.schema.user).where(eq(h.schema.user.id, 'u-new'))
+      expect(person).toMatchObject({ name: 'Name 1', onboardedAt: LATER.toISOString() })
+      expect(await h.adapter.getOrgRole('org-new-1', 'u-new')).toBe('owner')
+      const [workspace] = await h.db
+        .select()
+        .from(h.schema.workspaces)
+        .where(eq(h.schema.workspaces.projectId, 'p-new-1'))
+      expect(workspace).toMatchObject({ slug: 'default', createdBy: 'u-new' })
+    })
+
+    it('makes one place for requests sent at the same moment, and answers it to each', async () => {
+      await newPerson('u-new')
+      const before = await count('organization')
+      const results = await Promise.all(
+        [1, 2, 3].map((n) => h.adapter.createFirstPlace(place('u-new', n), LATER)),
+      )
+      expect(results.filter((r) => r.created)).toHaveLength(1)
+      expect(new Set(results.map((r) => r.place?.organization)).size).toBe(1)
+      expect(await count('organization')).toBe(before + 1)
+    })
+
+    it('makes nothing for someone already in an organization, but ends their screens', async () => {
+      const before = [await count('organization'), await count('projects')]
+      await h.db
+        .update(h.schema.user)
+        .set({ onboardedAt: null })
+        .where(eq(h.schema.user.id, 'u-ben'))
+      expect(await h.adapter.createFirstPlace(place('u-ben', 1), LATER)).toEqual({
+        created: false,
+        place: null,
+      })
+      expect([await count('organization'), await count('projects')]).toEqual(before)
+      expect(await h.adapter.completeOnboarding('u-ben')).toBe(LATER.toISOString())
+    })
+
+    it('writes nothing at all when the organization’s slug is taken', async () => {
+      await newPerson('u-new')
+      const failure = await h.adapter
+        .createFirstPlace(place('u-new', 1, 'acme'), LATER)
+        .catch((error: unknown) => error)
+      expect(isUniqueViolation(failure)).toBe(true)
+      const [person] = await h.db.select().from(h.schema.user).where(eq(h.schema.user.id, 'u-new'))
+      expect(person).toMatchObject({ name: '', onboardedAt: null })
+      expect(await h.adapter.listOrganizationSlugs('acm')).toEqual(['acme'])
     })
   })
 

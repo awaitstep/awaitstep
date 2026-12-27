@@ -8,10 +8,12 @@ import { Tile } from '../ui/tile'
 interface TemplateCardProps {
   template: WorkflowTemplate
   onSelect: (template: WorkflowTemplate) => void
+  /** While a workflow is being made from one of them. */
+  disabled?: boolean
 }
 
 /** One template in the picker: icon, name, node count, what it's for and the nodes to install. */
-export function TemplateCard({ template, onSelect }: TemplateCardProps) {
+export function TemplateCard({ template, onSelect, disabled }: TemplateCardProps) {
   const Icon = TEMPLATE_ICONS[template.icon]
   const uses = templateRegistryNodes(template)
 
@@ -23,7 +25,8 @@ export function TemplateCard({ template, onSelect }: TemplateCardProps) {
     <button
       type="button"
       onClick={handleClick}
-      className="group flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-4 text-left transition-colors hover:border-primary-ink/30 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      disabled={disabled}
+      className="group flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-4 text-left transition-colors hover:border-primary-ink/30 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-70"
     >
       <span className="flex items-center gap-2.5">
         <Tile

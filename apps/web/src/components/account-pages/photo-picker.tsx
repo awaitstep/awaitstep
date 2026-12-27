@@ -9,7 +9,6 @@ import { ClearableMark } from '../ui/clearable-mark'
 
 interface PhotoPickerProps {
   person: Person & { initials: string }
-  /** "Upload photo" on your account, "Add a photo" on the first-run screen. */
   uploadLabel: string
   hint: string
 }

@@ -310,16 +310,17 @@ export function runPath(slugs: WorkspaceSlugs, item: { id: string }, runId: stri
 
 /**
  * Where a just-created item opens: its editor, on the template picker for a
- * workflow, unless it starts `blank`. Templates are workflow-shaped, so a
- * function opens straight on its canvas.
+ * workflow, unless it starts `blank` or on the template `template` names.
+ * Templates are workflow-shaped, so a function opens straight on its canvas.
  */
 export function newItemPath(
   slugs: WorkspaceSlugs,
   item: { id: string; kind: 'workflow' | 'script' },
-  options: { blank?: boolean } = {},
+  options: { blank?: boolean; template?: string } = {},
 ): string {
   const path = itemPath(slugs, item)
-  return item.kind === 'workflow' && !options.blank ? `${path}?template=1` : path
+  if (item.kind !== 'workflow' || options.blank) return path
+  return `${path}?template=${options.template ? encodeURIComponent(options.template) : '1'}`
 }
 
 /** `/dashboard`: every organization you're in, invites waiting for you, Create an organization. */

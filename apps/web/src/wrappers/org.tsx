@@ -18,14 +18,15 @@ function hydrateOrgStore(organizations: Organization[]) {
 }
 
 /**
- * Hands the layout's organizations to the store the old client reads. The
- * dialogs it used to host are the dashboard's own now.
+ * Hands the layout's organizations to the store the old client reads, again
+ * each time the layout reads them. In between, one created on /dashboard is
+ * added to the store itself.
  */
 export default function OrgWrapper({ organizations }: OrgWrapperProps) {
-  const hydrated = useRef(false)
-  if (!hydrated.current) {
+  const hydrated = useRef<Organization[] | null>(null)
+  if (hydrated.current !== organizations) {
     hydrateOrgStore(organizations)
-    hydrated.current = true
+    hydrated.current = organizations
   }
   return null
 }

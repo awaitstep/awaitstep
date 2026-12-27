@@ -2425,6 +2425,31 @@ export interface ReleaseVisitRow {
   seenIds: string[]
 }
 
+/** What ends the first-run screens for someone in no organization: their name, and a place to start in. */
+export interface FirstPlaceInsert {
+  userId: string
+  /** The person's name, saved with the rest. */
+  userName: string
+  /** Their row as the organization's owner. */
+  memberId: string
+  organization: { id: string; name: string; slug: string }
+  project: { id: string; name: string; slug: string; defaultWorkspaceId: string }
+}
+
+/** Where someone's own organization opens. */
+export interface FirstPlaceSlugs {
+  organization: string
+  /** Null when it has no project (any more). */
+  project: string | null
+}
+
+export interface FirstPlaceResult {
+  /** False when the person had been through already, or was in an organization. */
+  created: boolean
+  /** The place made, or the first one they own; null when they own none. */
+  place: FirstPlaceSlugs | null
+}
+
 /** Your account › Profile (B10): the person and their organizations. */
 export interface AccountProfileRow {
   person: { id: string; name: string; email: string; image: string | null; emailVerified: boolean }

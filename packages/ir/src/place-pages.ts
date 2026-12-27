@@ -17,7 +17,6 @@ export interface ProjectRemoval {
 
 /** A project with nothing built in it yet. */
 export interface ProjectWelcome {
-  createdAt: string
   /** One of its Cloudflare accounts has a token that works and hasn't expired. */
   cloudflareConnected: boolean
   /** Org variables it inherits: those it doesn't set itself. */

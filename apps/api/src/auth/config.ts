@@ -8,6 +8,12 @@ import { cimd } from '@better-auth/cimd'
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider'
 import { CLIENT_IP_HEADER } from '../lib/client-ip.js'
 import { AGENT_ACCESS_TOKEN_SECONDS, AGENT_GRANT_LIFETIME_MS } from '../lib/agent-grants.js'
+import {
+  MAX_PERSON_NAME,
+  cleanName,
+  organizationNameProblem,
+  personNameProblem,
+} from '../lib/names.js'
 import { orgSlugProblem } from '../lib/slugs.js'
 import {
   describeUserAgent,
@@ -19,7 +25,6 @@ import {
   SIGN_IN_CHALLENGE_HEADER,
   SECOND_STEP_SETUP_MESSAGE,
   SECOND_STEP_SETUP_REQUIRED,
-  stripUnsafeText,
   type AccountProviders,
   type ChallengedSignIn,
 } from '@awaitstep/ir'
@@ -206,7 +211,10 @@ export interface AuthOptions {
     organization: { id: string; name: string; slug: string }
     user: { id: string; name: string; email: string }
   }) => Promise<void>
-  /** Why this person may not create another organization (they own too many), or null. */
+  /**
+   * Why this person may not create another organization (they own too many), or null. The first run
+   * makes one only for someone in none and doesn't ask this: a rule for it belongs on `accessPolicy`.
+   */
   createOrganizationProblem?: (userId: string) => Promise<string | null>
   /**
    * Why this person may not delete their account right now (the orgs they
@@ -259,28 +267,12 @@ export interface AccountEvent {
   ip?: string | null
 }
 
-/** Longest name a person may choose. */
-export const MAX_PERSON_NAME = 255
-/** The longest name an organization may take: a project's and a workspace's. */
-export const MAX_ORGANIZATION_NAME = 255
-
-/** A name as stored: no controls or direction overrides, trimmed. */
-function cleanName(name: string): string {
-  return stripUnsafeText(name).trim()
-}
-
 /** An organization's name as stored, or a refusal: it stands in invitations and other people's lists. */
 function organizationName(value: unknown): string {
   if (typeof value !== 'string') throw new APIError('BAD_REQUEST', { message: 'A name is text' })
   const name = cleanName(value)
-  if (name === '') {
-    throw new APIError('BAD_REQUEST', { message: "The organization's name can't be empty" })
-  }
-  if (name.length > MAX_ORGANIZATION_NAME) {
-    throw new APIError('BAD_REQUEST', {
-      message: `Names are at most ${MAX_ORGANIZATION_NAME} characters`,
-    })
-  }
+  const problem = organizationNameProblem(name)
+  if (problem) throw new APIError('BAD_REQUEST', { message: problem })
   return name
 }
 
@@ -849,13 +841,8 @@ export function createAuth(options: AuthOptions) {
               throw new APIError('BAD_REQUEST', { message: 'A name is text' })
             }
             const name = cleanName(user.name)
-            if (name === '')
-              throw new APIError('BAD_REQUEST', { message: "Your name can't be empty" })
-            if (name.length > MAX_PERSON_NAME) {
-              throw new APIError('BAD_REQUEST', {
-                message: `Names are at most ${MAX_PERSON_NAME} characters`,
-              })
-            }
+            const problem = personNameProblem(name)
+            if (problem) throw new APIError('BAD_REQUEST', { message: problem })
             return { data: { ...user, name } }
           },
         },

@@ -577,6 +577,7 @@ export function workerAppOptions(options: WorkerOptions): {
   acceptedAuth?: ExtensionsPackage['acceptedAuth']
   publicRunUrl?: string
   testSessionRunner?: TestSessionRunner
+  makeFirstPlace?: ExtensionsPackage['makeFirstPlace']
 } {
   const extensions = options.extensions ?? []
   checkExtensions(extensions)
@@ -595,6 +596,7 @@ export function workerAppOptions(options: WorkerOptions): {
     ...(options.testSessionRunner !== undefined && {
       testSessionRunner: options.testSessionRunner,
     }),
+    ...(options.makeFirstPlace !== undefined && { makeFirstPlace: options.makeFirstPlace }),
   }
 }
 

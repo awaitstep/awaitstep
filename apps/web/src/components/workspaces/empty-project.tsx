@@ -1,4 +1,4 @@
-import { Check, Code, Plus, Upload, Workflow } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { useProjectWelcome } from '../../data/dashboard/setup'
 import {
   projectMembersAddPath,
@@ -9,18 +9,16 @@ import {
   type WorkspaceSlugs,
 } from '../../lib/dashboard-paths'
 import { useFeatureOn } from '../../lib/feature-switches'
-import { isNew } from '../../lib/time'
 import { cn } from '../../lib/utils'
 import type { ScopeProject, ScopeWorkspace } from '../../types/dashboard/scope'
 import { NewItemDialog } from '../items/new-item-dialog'
 import { useNewItem } from '../items/use-new-item'
-import { ActionCard } from '../ui/action-card'
-import { Badge } from '../ui/badge'
-import { buttonVariants } from '../ui/button'
+import { Button, buttonVariants } from '../ui/button'
 import { ProgressMeter } from '../ui/progress-meter'
 import { ShellLink } from '../ui/shell-link'
 import { Tile } from '../ui/tile'
 import { WORKSPACE_TILE_CLASS } from '../ui/workspace-colour'
+import { SuggestedTemplates } from './suggested-templates'
 
 interface SetupStep {
   label: string
@@ -80,7 +78,6 @@ export function EmptyProject({
 }: EmptyProjectProps) {
   const setup = useProjectWelcome(slugs.org, slugs.project)
   const newItem = useNewItem()
-  const newProject = setup.data !== undefined && isNew(setup.data.createdAt)
 
   function handleNewWorkflow() {
     newItem.start('workflow')
@@ -103,6 +100,7 @@ export function EmptyProject({
                 done: setup.data.cloudflareConnected,
                 // The project's own Connections page: its admins add or connect an account there (23c).
                 href: withNewDialog(projectPagePath(slugs, 'connections'), 'connection'),
+                caption: 'Required to deploy',
               },
             ]
           : []),
@@ -134,45 +132,30 @@ export function EmptyProject({
             {project.initial}
           </Tile>
           <span className="flex min-w-[260px] flex-1 flex-col gap-1.5">
-            <span className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-tight">{project.name} is ready</h1>
-              {newProject && <Badge variant="success">New project</Badge>}
-            </span>
-            <span className="text-sm text-muted-foreground">
-              Build your first workflow or function to get going. It goes in {workspace.name}, the
-              project’s only workspace so far.
-            </span>
+            <h1 className="text-2xl font-semibold tracking-tight">{project.name} is ready</h1>
+            {!readOnly && (
+              <span className="text-sm text-muted-foreground">
+                Start from a template, or from scratch.
+              </span>
+            )}
           </span>
+          {!readOnly && (
+            <span className="flex flex-wrap gap-2">
+              <Button type="button" onClick={handleNewWorkflow}>
+                New workflow
+              </Button>
+              <Button type="button" variant="outline" onClick={handleNewFunction}>
+                New function
+              </Button>
+              <Button asChild variant="outline">
+                <ShellLink href={withNewDialog(workspacePath(slugs, 'overview'), 'import')}>
+                  Import
+                </ShellLink>
+              </Button>
+            </span>
+          )}
         </div>
-        {!readOnly && (
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-            <ActionCard
-              onSelect={handleNewWorkflow}
-              icon={Workflow}
-              tone="ok"
-              title="New workflow"
-              description="Durable steps that retry, wait and resume"
-              cta="Start building"
-              highlighted
-            />
-            <ActionCard
-              onSelect={handleNewFunction}
-              icon={Code}
-              tone="info"
-              title="New function"
-              description="A request handler without steps"
-              cta="Create function"
-            />
-            <ActionCard
-              href={withNewDialog(workspacePath(slugs, 'overview'), 'import')}
-              icon={Upload}
-              tone="warn"
-              title="Import"
-              description="Bring in a workflow or function you exported"
-              cta="Choose a file"
-            />
-          </div>
-        )}
+        {!readOnly && <SuggestedTemplates slugs={slugs} />}
         {newItem.dialog && <NewItemDialog slugs={slugs} {...newItem.dialog} />}
       </section>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

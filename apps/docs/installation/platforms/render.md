@@ -71,7 +71,7 @@ Without Resend or an OAuth app, you can sign in on a new install with links prin
 1. Add `LOG_EMAIL_LINKS=1` to the environment and let Render redeploy.
 2. Open your address, enter the `INSTANCE_OWNER_EMAIL` address and click **Email me a sign-in link**.
 3. In the service's **Logs**, find the line starting `Magic link for`, and open its link. It works once and expires in 5 minutes.
-4. Remove `LOG_EMAIL_LINKS`. Anyone who can read the logs can sign in with these links.
+4. Add a passkey under **Your account → Sessions and sign-in**. Remove `LOG_EMAIL_LINKS`. Anyone who can read the logs can sign in with these links.
 
 Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](../instance-settings). By default anyone who can open the address can sign up.
 

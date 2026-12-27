@@ -739,6 +739,7 @@ export function createRouter(
   // Each try is one guess at a code; wrong ones also lock in the database.
   router.post('/account/confirm', confirmLimit)
   router.post('/account/onboarding/complete', writeLimit)
+  router.post('/account/onboarding/organization', writeLimit)
   router.post('/account/orgs/:orgId/leave', writeLimit)
   router.delete('/account/sessions', writeLimit)
   router.delete('/account/sessions/:id', writeLimit)

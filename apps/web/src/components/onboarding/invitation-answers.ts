@@ -1,8 +1,9 @@
 import type { AcceptOutcome } from '../../data/dashboard/invites'
 import type { AcceptedInvite, PendingInvite } from '../../types/dashboard/invites'
+import { invitePath } from '../../lib/dashboard-paths'
 import { inviteRole, landingPath } from '../invites/invite-format'
 import type { KeptInvite } from '../invites/kept-invites'
-import { afterWelcome } from './onboarding-steps'
+import { afterWelcome, safeNext } from './onboarding-steps'
 
 // What the invitations step (41a) says and where it leads, from the invites
 // and the answers given on this page.
@@ -34,15 +35,10 @@ export function markAnswered(
   ]
 }
 
-/** What the API said to each Accept: joined with where it opens, or refused with why. */
-export function settleAccepts(
-  current: AnsweredInvite[],
-  outcomes: AcceptOutcome[],
-): AnsweredInvite[] {
-  const byToken = new Map(outcomes.map((outcome) => [outcome.token, outcome]))
+/** What the API said to an Accept: joined with where it opens, or refused with why. */
+export function settleAccept(current: AnsweredInvite[], outcome: AcceptOutcome): AnsweredInvite[] {
   return current.map((entry): AnsweredInvite => {
-    const outcome = byToken.get(entry.invite.token)
-    if (!outcome) return entry
+    if (entry.invite.token !== outcome.token) return entry
     const { invite, index } = entry
     return outcome.landing
       ? { invite, index, answer: 'accepted', landing: outcome.landing }
@@ -60,12 +56,12 @@ export function allJoined(rows: PendingInvite[], answered: AnsweredInvite[]): bo
   )
 }
 
-/** "Ben Carter · Editor in Sales": who invited you, as what, and where. */
+/** "Ben Carter, as Editor in Sales": who invited you, as what, and where. */
 export function inviteLine(invite: PendingInvite): string {
   const role = inviteRole(invite).label
   return invite.place
-    ? `${invite.invitedBy} · ${role} in ${invite.place.name}`
-    : `${invite.invitedBy} · ${role}`
+    ? `${invite.invitedBy}, as ${role} in ${invite.place.name}`
+    : `${invite.invitedBy}, as ${role}`
 }
 
 export function invitationsTitle(count: number): string {
@@ -76,13 +72,29 @@ export function invitationsLead(count: number, email: string): string {
   return count === 1 ? `The invite was sent to ${email}.` : `The invites were sent to ${email}.`
 }
 
-/**
- * Where the step ends: the one place joined here, else where the person was
- * heading, else /dashboard (which lists everything joined).
- */
-export function leavePath(answered: AnsweredInvite[], next: string | undefined): string {
-  const landings = answered.flatMap((a) =>
-    a.answer === 'accepted' && a.landing ? [a.landing] : [],
+/** An organization joined here, and where it opens. */
+export interface JoinedInvite {
+  token: string
+  organization: string
+  landing: AcceptedInvite
+}
+
+export function joinedInvites(answered: AnsweredInvite[]): JoinedInvite[] {
+  return answered.flatMap((a) =>
+    a.answer === 'accepted' && a.landing
+      ? [{ token: a.invite.token, organization: a.invite.org.name, landing: a.landing }]
+      : [],
   )
-  return landings.length === 1 ? landingPath(landings[0]!) : afterWelcome(next)
+}
+
+/**
+ * Where the first run ends: where the person was heading, unless that was an
+ * invite they have accepted here; else the one place joined, else /dashboard
+ * (which lists everything joined).
+ */
+export function leavePath(joined: JoinedInvite[], next: string | undefined): string {
+  const asked = safeNext(next)
+  const accepted = joined.some((j) => asked?.split(/[?#]/)[0] === invitePath(j.token))
+  if (asked && !accepted) return asked
+  return joined.length === 1 ? landingPath(joined[0]!.landing) : afterWelcome(undefined)
 }
