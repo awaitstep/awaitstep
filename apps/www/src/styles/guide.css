@@ -63,12 +63,6 @@
   --gd-side: 17rem;
   --gd-gap: var(--space-2xl);
 }
-.gd .gd__head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 20rem;
-  gap: var(--space-2xl);
-  align-items: end;
-}
 .gd__head h1 {
   max-width: 17ch;
   font-size: clamp(2.25rem, 3vw + 1rem, 3.75rem);
@@ -88,33 +82,6 @@
   margin-top: var(--space-md);
   color: var(--color-muted);
   font-size: var(--text-sm);
-}
-.gd__toc {
-  font-size: var(--text-sm);
-  counter-reset: t;
-}
-.gd__toc p {
-  margin-bottom: var(--space-xs);
-  color: var(--color-muted);
-}
-.gd__toc a {
-  display: flex;
-  gap: var(--space-sm);
-  padding: 7px 0;
-  border-top: 1px solid var(--color-rule);
-  color: var(--color-ink-2);
-  text-decoration: none;
-}
-.gd__toc a::before {
-  counter-increment: t;
-  content: counter(t);
-  width: 1.25em;
-  color: var(--color-accent-text);
-  font-variant-numeric: tabular-nums;
-}
-.gd__toc a:hover {
-  color: var(--color-ink);
-  text-decoration: underline;
 }
 
 .frame .gd__part {
@@ -386,12 +353,8 @@
     grid-row: 2;
     max-width: 28rem;
   }
-  .gd .gd__head,
   .gd__row {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .gd__toc {
-    display: none;
   }
   .gd__side {
     position: static;

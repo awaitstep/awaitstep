@@ -10,15 +10,8 @@
  */
 import type { Size } from './webp-size'
 
-export interface GuideStep {
-  id: string
-  title: string
-}
-
 export interface GuideLayout {
   html: string
-  /** The numbered parts, in order, for the Steps list and the step count. */
-  steps: GuideStep[]
 }
 
 /** The name bar's label per code block language. */
@@ -175,7 +168,6 @@ function partHtml(part: Part): string {
 
 /** Lays out a guide's rendered HTML; `sizeOf` gives a picture's pixel size by its src. */
 export function layoutGuide(html: string, sizeOf: (src: string) => Size | null): GuideLayout {
-  const steps: GuideStep[] = []
   const parts: Part[] = []
   let current: Part = { id: '', side: '', pieces: [] }
   let codeName: string | undefined
@@ -201,7 +193,6 @@ export function layoutGuide(html: string, sizeOf: (src: string) => Size | null):
       const text = block.replace(/^<h2[^>]*>/, '').replace(/<\/h2>$/, '')
       const numbered = /^(\d+)\.\s+([\s\S]*)$/.exec(text)
       const heading = numbered ? numbered[2]! : text
-      if (numbered) steps.push({ id, title: stripTags(heading) })
       const side =
         (numbered ? `<span class="gd__num">Step ${numbered[1]}</span>` : '') + `<h2>${heading}</h2>`
       current = { id, side, pieces: [] }
@@ -225,5 +216,5 @@ export function layoutGuide(html: string, sizeOf: (src: string) => Size | null):
   }
   if (current.side || current.pieces.length) parts.push(current)
 
-  return { html: parts.map(partHtml).join(''), steps }
+  return { html: parts.map(partHtml).join('') }
 }
