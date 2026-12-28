@@ -60,7 +60,7 @@ Use one workflow, also for reading a chat.
 Pick a DeepSeek model that is available now.
 ```
 
-> **KV or D1?** Claude may advise D1, because KV can show a reply up to a minute late. We chose KV because it deletes old chats by itself.
+> **KV or D1?** Claude may advise D1, because KV can show a reply a minute or more late. We chose KV because it deletes old chats by itself.
 
 These are the main parts of our chat in both tools:
 
@@ -246,7 +246,7 @@ Data doesn't move by itself. If you need what is in a Data Table, export it firs
 
 We tested the n8n version with a stand-in for DeepSeek and compared it with our chat's code and runs. The outcome is the same. These are the main differences:
 
-- **Replies.** An n8n Wait node can answer a message with the reply itself. Here your app reads the reply a moment later, and KV can lag up to a minute.
+- **Replies.** An n8n Wait node can answer a message with the reply itself. Here your app reads the reply a moment later, and KV can lag a minute or more.
 - **A message sent too early.** n8n refuses it with a 409 while it writes a reply. In Cloudflare Workflows the message waits its turn.
 - **One address.** In n8n every chat has its own address. Here it's one address plus the chat's id. The id is not a password, so keep the check from step 7.
 - **Old chats.** n8n needs a schedule that deletes them. In KV they expire after 24 hours.
