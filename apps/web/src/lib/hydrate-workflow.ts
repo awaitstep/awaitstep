@@ -55,6 +55,32 @@ function storeEdges(irEdges: readonly unknown[]) {
   })
 }
 
+/** What of the store is drawn on the canvas, or counts from the version it was drawn on. */
+const DRAWN = new Set([
+  'nodes',
+  'edges',
+  'selectedNodeId',
+  'selectedEdgeId',
+  'trigger',
+  'savedTrigger',
+  'deployConfig',
+  'runtimeResources',
+  'runtimeProvider',
+  'graphHash',
+  'validationResult',
+  'simulationResult',
+  'isDirty',
+])
+
+/**
+ * The part of a fresh read a canvas with unsaved edits takes: all but the
+ * graph. It keeps the version it was drawn on, so a save over a newer one is
+ * refused and asks for a Reload.
+ */
+export function besideUnsavedEdits(state: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(state).filter(([key]) => !DRAWN.has(key)))
+}
+
 export function buildWorkflowStoreState(
   serverWorkflow: WorkflowSummary,
   versionData: WorkflowVersion | null | undefined,
