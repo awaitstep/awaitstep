@@ -12,7 +12,7 @@ It answers with a model you connect: your organization's own, or one for the who
 
 Organization owners and admins do this once:
 
-1. Open **Assistant** in the organization's side menu and click **Connect a model** in the message box. It is also under **Settings → Assistant**.
+1. Open **Assistant** in the organization's sidebar and click **Connect a model** in the message box. You can also do this under **Settings → Assistant**.
 2. Pick the provider, such as Anthropic, OpenAI or Google Gemini, and paste an API key from it.
 3. Click **Test and save**. AwaitStep makes a short test call before it saves the key.
 
@@ -28,13 +28,13 @@ The key is stored encrypted and never shown again, to anyone.
 
 ## Build your first workflow
 
-Open **Assistant** in the organization's side menu. It asks one question: **What are you building today?** Describe the workflow in your own words:
+Open **Assistant** in the organization's sidebar. It asks one question: **What are you building today?** Describe the workflow in your own words:
 
 ```text
 When a payment fails, wait 3 days, then send a reminder.
 ```
 
-Under the message, pick the project to build in. If you have no project yet, sending makes one. A new project opens with the same question.
+If you have more than one project or workspace, choose where to build under the message. If you have no project yet, sending the message creates one.
 
 The Assistant opens the workflow and builds it while you watch. You can't edit the canvas until it is done, but you can press **Stop** at any time. What it finished stays in your draft.
 
