@@ -5,7 +5,7 @@ date: 2026-12-27
 order: 2
 topic: n8n
 thumb: /guides/live-chat-thumb.webp
-draft: true
+draft: false
 ---
 
 AwaitStep has a canvas too, but every step on it is TypeScript you can read and change.
@@ -14,7 +14,7 @@ Moving pays off when much of your logic sits in Code nodes, or when messages rea
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
-<!-- BEFORE THIS SHIPS: the canvas and code are our own live chat, not the output of the prompt in step 2. The n8n version was tested in n8n 3.7.6 with a stand-in for DeepSeek, and compared with our chat's code and runs. Run the prompt with Claude Code on 2.1.0, which has the n8n skill of sc-915, and check that step 3 still fits. -->
+<!-- The canvas and code are our own live chat, not the output of the prompt in step 2. QA, 2026-12-28, on 2.1.0 built from its tag: works up to the deploy, with a stand-in for DeepSeek. The token check of step 7 was tried in a test. Not checked: the deploy, the Run URL, the public address, the switch and the real Claude Code program. Add `updated` once those are done. -->
 
 ## What you need
 
@@ -51,9 +51,18 @@ Tell me what has no equivalent, and wait for my answer.
 Then build it and check it, but don't test or deploy it yet.
 ```
 
-<!-- RUN: check Claude's own list for this export against the table below. -->
+Claude gets its instructions for this from AwaitStep. After its list it asks a few questions. For a chat like ours, answer:
 
-Claude gets its instructions for this from AwaitStep. These are the main parts of our chat in both tools:
+```text
+Use AwaitStep's own replies, not n8n's.
+Keep the chats in KV.
+Use one workflow, also for reading a chat.
+Pick a DeepSeek model that is available now.
+```
+
+> **KV or D1?** Claude may advise D1, because KV can show a reply a minute or more late. We chose KV because it deletes old chats by itself.
+
+These are the main parts of our chat in both tools:
 
 | In n8n                                    | In AwaitStep                                       |
 | ----------------------------------------- | -------------------------------------------------- |
@@ -64,11 +73,11 @@ Claude gets its instructions for this from AwaitStep. These are the main parts o
 | HTTP Request and the nodes around it      | A **Step** that asks DeepSeek and saves the turn   |
 | Data Table and an hourly clean-up         | Cloudflare KV, where a chat expires after 24 hours |
 | A second Webhook for reading the chat     | `handlers/fetch.ts`                                |
-| The DeepSeek credential                   | The secret variable `DEEPSEEK_API_KEY`             |
+| The DeepSeek credential                   | A secret variable                                  |
 
 ## 3. Compare the canvas with n8n
 
-Open the workflow in AwaitStep and click **Open editor**. This is our own chat, with 8 nodes besides the trigger. Claude may split yours into more steps:
+Open the workflow in AwaitStep and click **Open editor**. Claude may split the chat into more steps than we did: in our test it made 14 nodes. This is our own version, with 8 nodes besides the trigger:
 
 [![The chat on the AwaitStep canvas: open_chat leads to a loop that waits five minutes for a message, then asks DeepSeek or exits. After the loop, close_chat runs](/guides/live-chat-canvas.webp)](/guides/live-chat-canvas.webp)
 
@@ -78,7 +87,7 @@ Three parts look different from n8n:
 - **One step asks DeepSeek.** In n8n that takes seven nodes. Here `ask_deepseek` reads the history, calls DeepSeek and saves the turn.
 - **A failed call doesn't end the chat.** If DeepSeek fails twice, the step saves the error and the chat goes on.
 
-> **Careful: very quick messages.** Our chat reads its history from KV, which can return an older copy just after a write. If every turn must count, ask Claude to keep the history in the run.
+> **Careful: very quick messages.** Our chat reads its history from KV, which can return an older copy just after a write. In our test, Claude kept the history in the run instead, which avoids this.
 
 Check these in yours:
 
@@ -165,21 +174,19 @@ It follows the canvas: a loop, a wait of five minutes and two ways out. `open_ch
 
 To read yours, open the **Code** view and click **Files**. Then open **Generated**, `awaitstep`, `workflow.ts`. The file is read-only, because the canvas writes it again on every save.
 
-> **Careful: secrets.** Type their values yourself, in the workflow's variables. Don't paste them into the chat.
+> **Careful: secrets.** Type their values yourself, under **Variables** on the canvas. Claude has listed the DeepSeek key there, with **Needs a value**. Don't paste it into the chat.
 
 ## 5. Test it
 
-Click **Test workflow** in the editor. A test deploys nothing, and KV starts empty. Calls to other services are real, so our chat needs a working DeepSeek key.
+Click **Test workflow** in the editor, then **Run** in the panel that opens. A test deploys nothing, and KV starts empty. Calls to other services are real, so our chat needs a working DeepSeek key.
 
-When the run waits, use **Send an event** with the type `chat-message` and this payload:
+When the run waits, go to **Send an event** under its steps. Enter the type `chat-message` and this payload, and click **Send event**:
 
 ```json
 { "message": "What is a durable workflow?" }
 ```
 
 Send a second message that builds on the first, to see that the history goes along. Then send `{ "end": true }`.
-
-<!-- RUN: check the steps above on 2.1.0, with the exact labels. -->
 
 ## 6. Deploy it and start a chat
 
@@ -211,7 +218,7 @@ Each reply shows in the run, under the **Runs** tab.
 
 ## 7. Let your app read the replies
 
-Your app reads them at `/messages`, which is part of the workflow's own Worker. So the workflow needs a public address. Anyone with that address can use it, so add a check first:
+Your app reads them at the path Claude gives you, such as `/live-chat/messages`. It is part of the workflow's own Worker. So the workflow needs a public address. Anyone with that address can use it, so add a check first:
 
 ```text
 Before I give this workflow a public address:
@@ -219,9 +226,11 @@ refuse every request without the token in CHAT_TOKEN.
 That includes starting a chat, sending a message and reading one.
 ```
 
+Then open **Variables** on the canvas and add the token yourself, as a secret. Use the name Claude gives you, such as `SECRET_CHAT_TOKEN`. Without it, every request is refused.
+
 Deploy that. Then turn on the **workers.dev subdomain** under **Preview & access** on the Deploy page, or add a route. From then on, your app calls that address and sends the token with every request.
 
-> **The Run URL stops working for this workflow.** It doesn't pass the token on.
+> **The Run URL stops working for this workflow.** It doesn't pass the token on. A test in the editor is refused too.
 
 ## 8. Switch over
 
@@ -237,7 +246,7 @@ Data doesn't move by itself. If you need what is in a Data Table, export it firs
 
 We tested the n8n version with a stand-in for DeepSeek and compared it with our chat's code and runs. The outcome is the same. These are the main differences:
 
-- **Replies.** An n8n Wait node can answer a message with the reply itself. Here your app reads the reply a moment later, and KV can lag up to a minute.
+- **Replies.** An n8n Wait node can answer a message with the reply itself. Here your app reads the reply a moment later, and KV can lag a minute or more.
 - **A message sent too early.** n8n refuses it with a 409 while it writes a reply. In Cloudflare Workflows the message waits its turn.
 - **One address.** In n8n every chat has its own address. Here it's one address plus the chat's id. The id is not a password, so keep the check from step 7.
 - **Old chats.** n8n needs a schedule that deletes them. In KV they expire after 24 hours.
