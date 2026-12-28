@@ -339,6 +339,23 @@ describe('what needs a yes', () => {
   })
 })
 
+describe('the person’s chats', () => {
+  it('are listed with where their workflow is, and found by it, for them alone', async () => {
+    script = [says('It sends an email.')]
+    const { chatId } = await send('u-dan', { text: 'What is it?', workflowId: 'wf-sales' })
+    const get = async (user: string, path: string) =>
+      (await h.app.request(`/api/assistant${path}?org=acme`, h.as(user))).json()
+    expect(await get('u-dan', '/chats')).toMatchObject({
+      data: [
+        { id: chatId, workflow: { id: 'wf-sales', project: 'project-101', workspace: 'sales' } },
+      ],
+    })
+    expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ chatId })
+    expect(await get('u-ama', '/chats')).toEqual({ data: [] })
+    expect(await get('u-ama', '/workflows/wf-sales/chat')).toEqual({ chatId: null })
+  })
+})
+
 describe('undo', () => {
   const build = async (name: string, hash?: string | null) => {
     script = [

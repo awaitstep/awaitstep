@@ -129,19 +129,40 @@ export function createAssistantRoutes(
     const provider = runtime.providers.find((p) => p.id === id)?.name ?? null
     const role = c.get('orgRole')
     const canManage = role !== null && isOrgAdmin(role)
-    const asks = !canManage && (off || !provider)
     const body: AssistantStatus = {
       off,
       provider,
       canManage,
-      askName: asks ? await store.assistantSettings.ownerName(organizationId) : null,
+      askName: canManage ? null : await store.assistantSettings.ownerName(organizationId),
     }
     return c.json(body)
   })
 
   assistant.get('/chats', async (c) => {
-    const chats: AssistantChatItem[] = await store.assistantChats.list(personOf(c), limits.chats)
-    return c.json({ data: chats })
+    const rows = await store.assistantChats.list(personOf(c), limits.chats)
+    const data = rows.map(
+      ({ id, title, updatedAt, workflowId, workflowName, projectSlug, workspaceSlug }) => ({
+        id,
+        title,
+        updatedAt,
+        workflow:
+          workflowId && workflowName && projectSlug && workspaceSlug
+            ? {
+                id: workflowId,
+                name: workflowName,
+                project: projectSlug,
+                workspace: workspaceSlug,
+              }
+            : null,
+      }),
+    ) satisfies AssistantChatItem[]
+    return c.json({ data })
+  })
+
+  // The canvas asks it to know whether it has a chat to open.
+  assistant.get('/workflows/:id/chat', async (c) => {
+    const chatId = await store.assistantChats.latestAbout(personOf(c), c.req.param('id'))
+    return c.json({ chatId })
   })
 
   assistant.get('/chats/:id', async (c) => {
@@ -347,7 +368,7 @@ export function createAssistantRoutes(
     }
     const by = read.changedByName
     const changed = {
-      error: `${by && by !== c.get('user')?.name ? by : 'Someone'} changed this workflow after your message.`,
+      error: `${by ? (by === c.get('user')?.name ? 'You' : by) : 'Someone'} changed this workflow after your message.`,
     }
     if (!read.current || read.state === 'mixed') return c.json(changed, 409)
     if (read.deployed) {

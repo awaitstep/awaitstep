@@ -145,6 +145,8 @@ export interface AssistantTurn {
   undo: AssistantUndo[]
   actions: AssistantAction[]
   secrets: AssistantSecretAsk[]
+  /** A deploy needs an account, and there is none. */
+  needsAccount: boolean
 }
 
 export interface AssistantChat {
@@ -158,8 +160,8 @@ export interface AssistantChat {
 export interface AssistantChatItem {
   id: string
   title: string
-  workflowId: string | null
-  workflowName: string | null
+  /** What it is about, and where that is; null when it is about none, or that is gone. */
+  workflow: { id: string; name: string; project: string; workspace: string } | null
   updatedAt: string
 }
 

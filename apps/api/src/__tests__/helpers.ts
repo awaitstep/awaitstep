@@ -764,6 +764,7 @@ const mockDb: DatabaseAdapter = {
     heard: async () => false,
     end: async () => {},
     stop: async () => false,
+    latestAbout: async () => null,
     about: async () => {},
   },
   assistantActions: {

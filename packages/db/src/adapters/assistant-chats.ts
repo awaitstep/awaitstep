@@ -1,7 +1,7 @@
 import { aliasedTable, and, desc, eq, lt, sql, type SQL } from 'drizzle-orm'
 import type {
   AssistantChatContent,
-  AssistantChatRow,
+  AssistantChatListRow,
   AssistantChatStore,
   AssistantPerson,
   AssistantRound,
@@ -32,6 +32,8 @@ export interface AssistantChatTables extends DraftTables {
   assistantUndo: AnyTable
   assistantActions: AnyTable
   workflows: AnyTable
+  workspaces: AnyTable
+  projects: AnyTable
   user: AnyTable
 }
 
@@ -43,15 +45,28 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     private dialect: Dialect,
   ) {}
 
-  async list(person: AssistantPerson, limit: number): Promise<AssistantChatRow[]> {
-    const { assistantChats: c, workflows: w } = this.t
+  async list(person: AssistantPerson, limit: number): Promise<AssistantChatListRow[]> {
+    const { assistantChats: c, workflows: w, workspaces: s, projects: p } = this.t
     return this.db
-      .select(this.chatFields())
+      .select({ ...this.chatFields(), projectSlug: p.slug, workspaceSlug: s.slug })
       .from(c)
       .leftJoin(w, eq(w.id, c.workflowId))
+      .leftJoin(s, eq(s.id, w.workspaceId))
+      .leftJoin(p, eq(p.id, w.projectId))
       .where(this.owned(person))
       .orderBy(desc(c.updatedAt), desc(c.id))
       .limit(limit)
+  }
+
+  async latestAbout(person: AssistantPerson, workflowId: string): Promise<string | null> {
+    const c = this.t.assistantChats
+    const rows = await this.db
+      .select({ id: c.id })
+      .from(c)
+      .where(and(eq(c.workflowId, workflowId), this.owned(person)))
+      .orderBy(desc(c.updatedAt), desc(c.id))
+      .limit(1)
+    return rows[0]?.id ?? null
   }
 
   async get(

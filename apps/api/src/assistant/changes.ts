@@ -59,17 +59,22 @@ export async function turnChanges(
       const after = stepsOf(graph?.ir)
       const filesBefore = new Map(undo.content.files.map((file) => [file.path, file.hash]))
       const filesNow = new Map(files.map((file) => [file.path, file.hash]))
+      const added = [...after.values()].filter((step) => !before.has(step.id)).map(named)
+      // A new workflow's first save makes its project's files too: not news beside its steps.
+      const isNew = !undo.content.version && added.length > 0
       return {
         workflowId,
         workflowName,
-        added: [...after.values()].filter((step) => !before.has(step.id)).map(named),
+        added,
         changed: [...after.values()]
           .filter((step) => before.has(step.id) && before.get(step.id)!.hash !== step.hash)
           .map(named),
         removed: [...before.values()].filter((s) => !after.has(s.id)).map((s) => s.name),
-        files: [...new Set([...filesBefore.keys(), ...filesNow.keys()])]
-          .filter((path) => filesBefore.get(path) !== filesNow.get(path))
-          .sort(),
+        files: isNew
+          ? []
+          : [...new Set([...filesBefore.keys(), ...filesNow.keys()])]
+              .filter((path) => filesBefore.get(path) !== filesNow.get(path))
+              .sort(),
       }
     }),
   )
