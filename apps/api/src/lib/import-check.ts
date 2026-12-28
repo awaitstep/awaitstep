@@ -389,6 +389,6 @@ function claimedByManifest(specifier: string, declared: readonly string[]): bool
   })
 }
 
-function resolves(target: string, present: ReadonlySet<string>): boolean {
+export function resolves(target: string, present: ReadonlySet<string>): boolean {
   return projectImportCandidates(target).some((candidate) => present.has(candidate))
 }
