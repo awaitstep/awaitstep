@@ -24,10 +24,10 @@ interface CanvasLayoutState {
   /** Variables were typed and not saved: kept while their card is closed, asked about on leaving. */
   variablesEdited: boolean
   setVariablesEdited: (edited: boolean) => void
-  /** Names to add to the card's list, for the person to give a value. */
-  variablesAsked: AskedVariables | null
+  /** Names to add to the card's list in that workflow, for the person to give a value. */
+  variablesAsked: (AskedVariables & { workflowId: string }) | null
   /** Opens the card with them. */
-  askForVariables: (asked: AskedVariables | null) => void
+  askForVariables: (asked: (AskedVariables & { workflowId: string }) | null) => void
   /** The selected step's settings show. Only ever asked for: picking another step closes them. */
   inspectorOpen: boolean
   /** The test run panel under the graph. */

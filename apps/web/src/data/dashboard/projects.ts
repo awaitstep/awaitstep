@@ -125,31 +125,39 @@ const MADE = 'A project was made meanwhile. Send your message again.'
 export function useCreateFirstProject(org: string) {
   const client = useQueryClient()
   return {
-    create: async (message: string): Promise<WorkspaceSlugs> => {
-      const pick = useModelPickStore.getState().picks[org]
-      const named = await assistantApi.placeNames(org, message, pick).catch(() => null)
-      // Made meanwhile, in another tab: that one is used.
-      if ((await dashboardApi.getLandingProject(org, [])).slug !== null) throw new Error(MADE)
-      const name = named?.project ?? FIRST_PROJECT_NAME
-      const base = slugify(name, 'project')
-      const taken = new Set<string>()
-      for (let attempt = 1; ; attempt++) {
-        const slug = availableSlug('project', base, (tried) => taken.has(tried))
-        try {
-          const made = await dashboardApi.createProject(org, { name, slug })
-          const place = { org, project: made.slug, workspace: made.defaultWorkspace.slug }
-          return named?.workspace ? await withWorkspace(place, named.workspace) : place
-        } catch (error) {
-          const held = error instanceof ApiError && error.status === 409
-          if (!held || attempt === FIRST_PROJECT_TRIES) throw error
-          if ((await dashboardApi.getLandingProject(org, [])).slug !== null) throw error
-          taken.add(slug)
+    // One tab at a time: the next one finds the project this one makes.
+    create: (message: string): Promise<WorkspaceSlugs> =>
+      oneTabAtATime(`first-project:${org}`, async () => {
+        const pick = useModelPickStore.getState().picks[org]
+        const named = await assistantApi.placeNames(org, message, pick).catch(() => null)
+        // Made meanwhile, in another tab: that one is used.
+        if ((await dashboardApi.getLandingProject(org, [])).slug !== null) throw new Error(MADE)
+        const name = named?.project ?? FIRST_PROJECT_NAME
+        const base = slugify(name, 'project')
+        const taken = new Set<string>()
+        for (let attempt = 1; ; attempt++) {
+          const slug = availableSlug('project', base, (tried) => taken.has(tried))
+          try {
+            const made = await dashboardApi.createProject(org, { name, slug })
+            const place = { org, project: made.slug, workspace: made.defaultWorkspace.slug }
+            return named?.workspace ? await withWorkspace(place, named.workspace) : place
+          } catch (error) {
+            const held = error instanceof ApiError && error.status === 409
+            if (!held || attempt === FIRST_PROJECT_TRIES) throw error
+            if ((await dashboardApi.getLandingProject(org, [])).slug !== null) throw error
+            taken.add(slug)
+          }
         }
-      }
-    },
+      }),
     /** Reads the projects again: once the page that asked is left, as it goes with that. */
     settle: () => invalidateAll(client, projectKeys(org)),
   }
+}
+
+/** Browsers only have locks on https and localhost. */
+function oneTabAtATime<T>(name: string, work: () => Promise<T>): Promise<T> {
+  if (typeof navigator === 'undefined' || !navigator.locks) return work()
+  return navigator.locks.request(`awaitstep-${name}`, work) as Promise<T>
 }
 
 /** The workspace of that name in a project just made: its Default one, or one beside it. */

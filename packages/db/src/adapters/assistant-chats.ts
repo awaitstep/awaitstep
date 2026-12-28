@@ -52,6 +52,7 @@ export interface AssistantChatTables extends ShippedTables {
   assistantSettings: AnyTable
   assistantModels: AnyTable
   member: AnyTable
+  session: AnyTable
   workspaces: AnyTable
   projects: AnyTable
   user: AnyTable
@@ -552,6 +553,7 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     turnId: string,
     now: string | null,
     model: string | null,
+    session: string | null,
   ): Promise<AssistantTurnStanding> {
     const { assistantTurns: n } = this.t
     const c = aliasedTable(this.t.assistantChats, 'hch')
@@ -568,9 +570,14 @@ export class AssistantChatsAdapter implements AssistantChatStore {
         ? sql`1 = 0`
         : sql`exists (${ofIt} and ${own.revision} = ${model} and ${own.off})`
     const isOff = sql`coalesce(${s.off}, ${this.dialect === 'pg' ? sql`false` : sql`0`})`
+    const l = aliasedTable(this.t.session, 'hse')
+    const ended =
+      session === null
+        ? sql`1 = 0`
+        : sql`not exists (select 1 from ${aliasedFrom(l)} where ${l.id} = ${session})`
     const fields = {
       standing: fieldOf(
-        sql`(select case when ${m.id} is null then 'closed' when ${isOff} then 'off' when ${turnedOff} then 'provider-off' when ${same} then 'running' else 'no-model' end from ${aliasedFrom(c)} left join ${aliasedFrom(m)} on ${m.organizationId} = ${c.organizationId} and ${m.userId} = ${c.userId} left join ${aliasedFrom(s)} on ${s.organizationId} = ${c.organizationId} where ${c.id} = ${n}.chat_id)`,
+        sql`(select case when ${m.id} is null or ${ended} then 'closed' when ${isOff} then 'off' when ${turnedOff} then 'provider-off' when ${same} then 'running' else 'no-model' end from ${aliasedFrom(c)} left join ${aliasedFrom(m)} on ${m.organizationId} = ${c.organizationId} and ${m.userId} = ${c.userId} left join ${aliasedFrom(s)} on ${s.organizationId} = ${c.organizationId} where ${c.id} = ${n}.chat_id)`,
       ),
     }
     const running = and(eq(n.id, turnId), eq(n.status, 'running'))

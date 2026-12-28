@@ -101,7 +101,7 @@ export function actionWords({ kind, facts, result }: AssistantAction): ActionWor
     case 'test':
       return {
         title: `Test ${name}?`,
-        line: 'Calls to other services are real.',
+        line: testLine(facts.secrets ?? []),
         button: `Test ${noun}`,
         working: 'Testing',
         done: 'The test passed',
@@ -140,9 +140,7 @@ export function actionWords({ kind, facts, result }: AssistantAction): ActionWor
       const what = `${name} ${facts.publishes ?? ''}`.trim()
       return {
         title: `Publish ${what}?`,
-        line: facts.usedBy
-          ? `${plural(facts.usedBy, 'workflow or Library item', 'workflows and Library items')} ${facts.usedBy === 1 ? 'uses' : 'use'} it.`
-          : 'Nothing uses it yet.',
+        line: publishLine(facts),
         button: 'Publish',
         working: `Publishing ${what}`,
         done: `Published ${what}`,
@@ -151,6 +149,22 @@ export function actionWords({ kind, facts, result }: AssistantAction): ActionWor
       }
     }
   }
+}
+
+/** What a test reaches for real: other services, and the secrets its code can read. */
+function testLine(secrets: readonly string[]): string {
+  const calls = 'Calls to other services are real.'
+  return secrets.length > 0 ? `${calls} Its code can read ${AND.format(secrets)}.` : calls
+}
+
+/** What is different in it, and who takes that up. */
+function publishLine({ usedBy, changed, since }: AssistantAction['facts']): string {
+  const users = usedBy
+    ? `${plural(usedBy, 'workflow or Library item', 'workflows and Library items')} ${usedBy === 1 ? 'uses' : 'use'} it.`
+    : 'Nothing uses it yet.'
+  if (!since || !changed) return users
+  const files = changed.length > 0 ? AND.format(changed) : 'Nothing'
+  return `${files} changed since ${since}. ${users}`
 }
 
 const AND = new Intl.ListFormat('en', { type: 'conjunction' })

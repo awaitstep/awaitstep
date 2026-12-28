@@ -139,7 +139,7 @@ export function withoutWaitArmTo<T extends { type: string; data: Record<string, 
 }
 
 /** A branch's condition labels, in order, each once. */
-function branchLabels(data: Record<string, unknown>): string[] {
+export function branchLabels(data: Record<string, unknown>): string[] {
   const branches = Array.isArray(data.branches) ? data.branches : []
   const labels: string[] = []
   for (const branch of branches) {

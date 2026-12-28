@@ -1,6 +1,7 @@
 import { hasWaiting } from './assistant-proposals.js'
 import { aliasedTable, and, eq, gt, sql, type SQL } from 'drizzle-orm'
 import type {
+  AssistantActionKind,
   AssistantActionRow,
   AssistantActionStore,
   AssistantPerson,
@@ -149,6 +150,21 @@ export class AssistantActionsAdapter implements AssistantActionStore {
       .where(this.waiting(person, id))
       .returning({ id: a.id })
     return rows.length > 0
+  }
+
+  async withdraw(turnId: string, targetId: string, kind: AssistantActionKind): Promise<void> {
+    const a = this.t.assistantActions
+    await this.db
+      .update(a)
+      .set({ status: 'cancelled' })
+      .where(
+        and(
+          eq(a.turnId, turnId),
+          eq(a.targetId, targetId),
+          eq(a.kind, kind),
+          eq(a.status, 'waiting'),
+        ),
+      )
   }
 
   async settle(id: string, status: 'done' | 'failed', result: string): Promise<void> {

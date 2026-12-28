@@ -402,7 +402,12 @@ export interface AssistantChatStore {
    * `model` is the revision of the organization's own model that answers, or
    * null for the instance's.
    */
-  heard(turnId: string, now: string | null, model: string | null): Promise<AssistantTurnStanding>
+  heard(
+    turnId: string,
+    now: string | null,
+    model: string | null,
+    session: string | null,
+  ): Promise<AssistantTurnStanding>
   /**
    * Ends a running turn; one that already ended stays as it was. `last` is
    * kept either way, unless the conversation went on without it.
@@ -440,6 +445,8 @@ export interface AssistantActionStore {
    */
   press(person: AssistantPerson, id: string, now: string): Promise<PressedAction | null>
   cancel(person: AssistantPerson, id: string, now: string): Promise<boolean>
+  /** Takes back what a message asked for, before it is pressed. */
+  withdraw(turnId: string, targetId: string, kind: AssistantActionKind): Promise<void>
   settle(id: string, status: 'done' | 'failed', result: string): Promise<void>
   get(person: AssistantPerson, id: string, now: string): Promise<AssistantActionRow | null>
 }

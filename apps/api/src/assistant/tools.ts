@@ -32,6 +32,8 @@ export const WAITING_TOOLS: Readonly<Record<string, AssistantActionKind>> = {
 /** Left out: what a person sets with their own hands, deletes for good, or connects an agent app with. */
 const LEFT_OUT = new Set([
   'whoami',
+  // It changes what the next deploy reaches, and the dashboard shows the account's own resources to pick from.
+  'map_binding',
   // The person saves a value, in the variables ask_for_secret or ask_for_variable opens.
   'set_variable',
   'delete_variable',
@@ -80,6 +82,10 @@ export const askForVariable = defineTool({
     value: z
       .string()
       .max(1000)
+      .refine(
+        (value) => !value.includes('{{'),
+        'A value, not a reference: for a shared variable, use use_shared_variables',
+      )
       .optional()
       .describe('Only when the person gave it: it is filled in for them to check'),
   },

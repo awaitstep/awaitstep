@@ -9,7 +9,7 @@ import type {
   WorkflowVersion,
 } from '@awaitstep/db'
 import type { AssistantCaller } from '../../lib/assistant-call.js'
-import { docOf, graphDelta, withDelta, type Delta } from './delta.js'
+import { byId, docOf, graphDelta, withDelta, type Delta } from './delta.js'
 import { changesOf, deltaOf, listed, storeProposal } from './stored.js'
 import { named, unitsOf } from './units.js'
 
@@ -82,7 +82,7 @@ function draftOver(
     if (!turnId) throw new HTTPException(403, { message: 'Nothing can be changed from here' })
     const { proposal } = await read(workflowId)
     const doc = docOf(saved)
-    const units = doc ? named(unitsOf(delta), doc) : unitsOf(delta)
+    const units = doc ? named(unitsOf(delta), doc, delta) : unitsOf(delta)
     // What was decided on stays in the message it was in.
     const before = proposal?.turnId === turnId ? changesOf(proposal) : waitingOnly(proposal)
     const next = { turnId, delta, changes: listed(before, units) }
@@ -126,7 +126,7 @@ function draftOver(
     const stored = new Map(
       (await db.listWorkflowFileSummaries(workflowId)).map((file) => [file.path, file.hash]),
     )
-    const next = { ...delta.files }
+    const next = byId(Object.entries(delta.files))
     for (const [path, file] of set) {
       const base = delta.files[path] ? delta.files[path].base : (stored.get(path) ?? null)
       if ((file?.hash ?? null) === (stored.get(path) ?? null)) delete next[path]

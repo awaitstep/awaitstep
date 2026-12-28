@@ -15,6 +15,7 @@ export type Doc = Json & {
   entryNodeId: string
   trigger?: Json
   runtime?: Json
+  nameStyle?: unknown
 }
 
 /**
@@ -44,12 +45,12 @@ export interface Delta {
 }
 
 export const NO_DELTA: Delta = {
-  nodes: {},
-  edges: {},
-  moves: {},
+  nodes: byId(),
+  edges: byId(),
+  moves: byId(),
   entry: null,
   settings: null,
-  files: {},
+  files: byId(),
 }
 
 export function isEmpty(delta: Delta): boolean {
@@ -97,7 +98,17 @@ export function edgeEnds(key: string): { source: string; target: string } {
   return { source, target }
 }
 
-/** The document's settings of its own: its files and what they stand for are the project's. */
+/** A map by ids or paths, which may be any word: "constructor" is no property of it until it is set. */
+export function byId<T>(entries: Iterable<readonly [string, T]> = []): Record<string, T> {
+  const map = Object.create(null) as Record<string, T>
+  for (const [id, value] of entries) map[id] = value
+  return map
+}
+
+/**
+ * The document's settings of its own, with how its code writes names: its files
+ * and what they stand for are the project's.
+ */
 export function settingsOf(doc: Doc): Json {
   const {
     files: _files,
@@ -105,7 +116,7 @@ export function settingsOf(doc: Doc): Json {
     dependencies: _dependencies,
     ...own
   } = doc.runtime ?? {}
-  return own
+  return { ...own, nameStyle: doc.nameStyle === 'lowercase' ? 'lowercase' : 'typed' }
 }
 
 const nameOf = (id: string, node: Json) =>
@@ -119,8 +130,8 @@ const same = (a: unknown, b: unknown) => canonicalJson(a ?? null) === canonicalJ
  */
 export function graphDelta(saved: Doc, next: Doc, before: Delta): Omit<Delta, 'files'> {
   const [was, now] = [nodesOf(saved), nodesOf(next)]
-  const nodes: Delta['nodes'] = {}
-  const moves: Delta['moves'] = {}
+  const nodes: Delta['nodes'] = byId()
+  const moves: Delta['moves'] = byId()
   for (const id of new Set([...was.keys(), ...now.keys()])) {
     const [old, node] = [was.get(id), now.get(id)]
     const base = nodeHash(old)
@@ -139,7 +150,7 @@ export function graphDelta(saved: Doc, next: Doc, before: Delta): Omit<Delta, 'f
   const [edgesWere, edgesAre] = [saved, next].map(
     (doc) => new Map(doc.edges.map((edge) => [edgeKey(edge), edge])),
   ) as [Map<string, Json>, Map<string, Json>]
-  const edges: Delta['edges'] = {}
+  const edges: Delta['edges'] = byId()
   for (const key of edgesWere.keys()) if (!edgesAre.has(key)) edges[key] = null
   for (const [key, edge] of edgesAre) if (!edgesWere.has(key)) edges[key] = edge
   // An edge that was to go and is gone by now still says what the change was made on.
@@ -193,8 +204,11 @@ export function withDelta(saved: Doc, delta: Delta): Doc {
   doc.edges = edgesWith(saved, delta, ids)
   if (delta.settings) {
     const { files, triggerCode, dependencies } = saved.runtime ?? {}
+    const { nameStyle, ...runtime } = delta.settings.runtime
+    // Said outright: a save of a document that doesn't say keeps what the version before it did.
+    if (nameStyle !== settingsOf(saved)['nameStyle']) doc.nameStyle = nameStyle
     doc.runtime = {
-      ...delta.settings.runtime,
+      ...runtime,
       ...(files !== undefined && { files }),
       ...(triggerCode !== undefined && { triggerCode }),
       ...(dependencies !== undefined && { dependencies }),

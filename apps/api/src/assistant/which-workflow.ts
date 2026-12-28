@@ -8,7 +8,6 @@ const CHANGES_ONE = new Set([
   'write_project_file',
   'delete_project_file',
   'commit_project_files',
-  'map_binding',
 ])
 
 /** What is asked of a Library item or the organization, not of a workflow. */
@@ -72,7 +71,7 @@ const wordsOf = (text: string) =>
     .trim()} `
 
 /** `text` has `name` in it as words of its own. */
-function names(text: string, name: string): boolean {
+export function names(text: string, name: string): boolean {
   const wanted = wordsOf(name)
   return wanted.trim() !== '' && wordsOf(text).includes(wanted)
 }

@@ -20,8 +20,8 @@ const decisionSchema = z.object({
   changes: z.array(z.string().min(1).max(1024)).min(1).max(1000),
   /** The proposal they were shown in. */
   revision: z.string().min(1).max(64),
-  /** “Use Steppy’s”: over what the person changed there since. */
-  over: z.boolean().default(false),
+  /** “Use Steppy’s”: those kept over what the person changed there since. */
+  over: z.array(z.string().max(1024)).max(1000).default([]),
 })
 
 function personOf(c: Context<AppEnv>): AssistantPerson {

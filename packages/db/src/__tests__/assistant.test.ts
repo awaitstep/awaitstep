@@ -238,7 +238,7 @@ describe.each([
       await started()
       expect(await h.adapter.assistantChats.addRound('t1', 0, round, NOW)).toBe(true)
       expect(await h.adapter.assistantChats.stop(ama, 'c1', NOW)).toBe(true)
-      expect(await h.adapter.assistantChats.heard('t1', NOW, null)).toBe('stopped')
+      expect(await h.adapter.assistantChats.heard('t1', NOW, null, null)).toBe('stopped')
       expect(await h.adapter.assistantChats.addRound('t1', 1, round, NOW)).toBe(false)
       await h.adapter.assistantChats.end('t1', 'done', null, NOW, { ...round, seq: 2 })
       await begin('t2', 'c1')
@@ -363,7 +363,7 @@ describe.each([
     ])('may not go on once %s', async (_why, standing, happens) => {
       await settings().addModel('org-acme', 'm1', model())
       await started()
-      const heard = () => h.adapter.assistantChats.heard('t1', NOW, 'r1')
+      const heard = () => h.adapter.assistantChats.heard('t1', NOW, 'r1', null)
       expect(await heard()).toBe('running')
       await happens()
       expect(await heard()).toBe(standing)
@@ -371,9 +371,9 @@ describe.each([
 
     it('answers from the instance’s model until the organization has its own', async () => {
       await started()
-      expect(await h.adapter.assistantChats.heard('t1', NOW, null)).toBe('running')
+      expect(await h.adapter.assistantChats.heard('t1', NOW, null, null)).toBe('running')
       await settings().addModel('org-acme', 'm1', model())
-      expect(await h.adapter.assistantChats.heard('t1', NOW, null)).toBe('no-model')
+      expect(await h.adapter.assistantChats.heard('t1', NOW, null, null)).toBe('no-model')
     })
 
     it('do not name a workflow their person can no longer open', async () => {

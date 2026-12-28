@@ -1,4 +1,5 @@
 import { Code2, Download, ListChecks } from 'lucide-react'
+import { DECIDE_FIRST } from '../../lib/assistant/lay-proposal'
 import { isToolPanelOpen, useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { TooltipProvider } from '../ui/tooltip'
@@ -11,12 +12,20 @@ interface CanvasActionsProps {
   /** False where the workflow can't be edited. */
   canCheck: boolean
   onExport: () => void
+  /** Steppy's changes show over the workflow: what is on the canvas isn't saved. */
+  reviewing?: boolean
   /** No steps: nothing to view, check or export. */
   empty: boolean
 }
 
 /** What can be done with the whole workflow, at the canvas's bottom right: see its last run and its code, check it, export it. */
-export function CanvasActions({ workflowId, canCheck, onExport, empty }: CanvasActionsProps) {
+export function CanvasActions({
+  workflowId,
+  canCheck,
+  onExport,
+  reviewing = false,
+  empty,
+}: CanvasActionsProps) {
   const codeOpen = useCanvasLayoutStore((s) => s.openTool === 'code')
   const toggleTool = useCanvasLayoutStore((s) => s.toggleTool)
   const closeToolLists = useCanvasLayoutStore((s) => s.closeToolLists)
@@ -76,8 +85,8 @@ export function CanvasActions({ workflowId, canCheck, onExport, empty }: CanvasA
           )}
           <ControlButton
             label="Export"
-            tip={empty ? 'Export: add a node first' : undefined}
-            off={empty}
+            tip={empty ? 'Export: add a node first' : reviewing ? DECIDE_FIRST : undefined}
+            off={empty || reviewing}
             onClick={handleExport}
           >
             <Download />

@@ -62,6 +62,8 @@ interface ChatTurnProps {
   turn: AssistantTurn
   /** The newest message: only it has buttons for what comes next. */
   latest: boolean
+  /** What waits is decided on here: also when a later message wasn't taken. */
+  decides: boolean
   /** The values it asked for that no later message says are saved. */
   asks: AssistantVariableAsk[]
   /** What it would change, and what the person decided about that. */
@@ -71,7 +73,7 @@ interface ChatTurnProps {
 }
 
 /** One message and what came of it. */
-export function ChatTurn({ turn, latest, asks, proposals, justWritten }: ChatTurnProps) {
+export function ChatTurn({ turn, latest, decides, asks, proposals, justWritten }: ChatTurnProps) {
   const chat = useThisChat()
   const { place, workflowId, send, whereIs } = chat
   const chatId = chat.chatId!
@@ -87,7 +89,7 @@ export function ChatTurn({ turn, latest, asks, proposals, justWritten }: ChatTur
   const decisions = useDecisions(place.org, chatId, chat.saveFirst)
   const proposed = new Set(proposals.map((proposal) => proposal.workflowId))
   const undecided = proposals.some((proposal) => waitingOf(proposal).length > 0)
-  const open = undecided && latest
+  const open = undecided && decides
   const pressFailed = Boolean(press.error ?? setUndone.error)
 
   function handleToggle() {

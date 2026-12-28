@@ -1,20 +1,9 @@
 import { useState } from 'react'
 import type { AssistantCodePiece, AssistantMention } from '@awaitstep/ir'
+import { keepMessage, readMessage, type KeptMessage } from '../../lib/assistant/kept-message'
 import { mentionsIn, mentionText } from '../../lib/assistant/mentions'
-import type { Sent } from '../../stores/assistant-store'
+import { useAssistantStore, type Sent } from '../../stores/assistant-store'
 import type { ChatState } from './use-chat'
-
-function kept(name: string | undefined): string {
-  if (!name || typeof sessionStorage === 'undefined') return ''
-  return sessionStorage.getItem(name) ?? ''
-}
-
-const pickedKey = (keep: string) => `${keep}:picked`
-
-/** Where a new chat's first message is kept while it is typed. */
-export function firstMessageKey(org: string): string {
-  return `awaitstep-first-message:${org}`
-}
 
 export interface Draft {
   text: string
@@ -26,40 +15,40 @@ export interface Draft {
   send: (chat: ChatState, code?: AssistantCodePiece[]) => Promise<Sent>
 }
 
-/** The message being typed. With a `keep` name it survives a reload, until it was taken. */
-export function useDraft(keep?: string): Draft {
-  const [text, setText] = useState(() => kept(keep))
-  const [picked, setPicked] = useState<AssistantMention[]>(
-    () => JSON.parse(kept(keep && pickedKey(keep)) || '[]') as AssistantMention[],
-  )
+/** What was typed there before, unless the chat already shows it as not sent. */
+function begun(key: string): KeptMessage {
+  const kept = readMessage(key)
+  const refused = Object.values(useAssistantStore.getState().refused)
+  const shown = refused.some(({ input }) => input.text === kept.text.trim())
+  return shown ? { text: '', picked: [] } : kept
+}
+
+/** The message being typed, kept under `key` (`messageKey`) until it was taken: see `useChat`. */
+export function useDraft(key: string): Draft {
+  const [{ text, picked }, setMessage] = useState(() => begun(key))
 
   function change(next: string) {
-    setText(next)
-    if (keep) sessionStorage.setItem(keep, next)
+    // A name may have been picked just before.
+    setMessage((now) => ({ ...now, text: next }))
+    keepMessage(key, { ...readMessage(key), text: next })
   }
 
   function pick(mention: AssistantMention) {
     // The words can't tell two of one name apart: the one picked last counts.
     const others = picked.filter((other) => mentionText(other) !== mentionText(mention))
-    const next = [...others, mention]
-    setPicked(next)
-    if (keep) sessionStorage.setItem(pickedKey(keep), JSON.stringify(next))
+    setMessage((now) => ({ ...now, picked: [...others, mention] }))
+    keepMessage(key, { ...readMessage(key), picked: [...others, mention] })
   }
 
   async function send(chat: ChatState, code: AssistantCodePiece[] = []): Promise<Sent> {
     const message = text.trim()
     if (!message || chat.working) return 'held'
-    setText('')
-    const mentions = mentionsIn(message, picked)
-    const sent = await chat.send(message, { mentions, code }, () => {
-      // Not what was typed since.
-      if (keep && kept(keep).trim() === message) {
-        sessionStorage.removeItem(keep)
-        sessionStorage.removeItem(pickedKey(keep))
-      }
-    })
+    setMessage((now) => ({ ...now, text: '' }))
+    const sent = await chat.send(message, { mentions: mentionsIn(message, picked), code })
     // Typed on meanwhile: both stay.
-    if (sent === 'held') setText((typed) => (typed ? `${message}\n\n${typed}` : message))
+    if (sent === 'held') {
+      setMessage((now) => ({ ...now, text: now.text ? `${message}\n\n${now.text}` : message }))
+    }
     return sent
   }
 

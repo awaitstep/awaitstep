@@ -130,6 +130,7 @@ export { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until
 export { MAX_PAUSE_MS, pauseDurationProblem, readDuration } from './pause-duration.js'
 export {
   CONTINUE_LABEL,
+  branchLabels,
   WAIT_ARM_FIELDS,
   armJoins,
   type ArmJoin,

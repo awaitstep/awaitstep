@@ -109,10 +109,30 @@ function ChangeRow({ proposal, change, open, refused, decisions }: ChangeRowProp
           </span>
         )}
       </div>
+      {change.settings && <SettingsChanged settings={change.settings} />}
       {state === 'waiting' && refused && (
         <RowQuestion proposal={proposal} id={id} refused={refused} decisions={decisions} />
       )}
     </li>
+  )
+}
+
+/** Every setting that would change, as it is and as it would be: there is no other place to read them. */
+function SettingsChanged({
+  settings,
+}: {
+  settings: NonNullable<AssistantProposedChange['settings']>
+}) {
+  return (
+    <dl className="flex max-h-60 flex-col gap-2 overflow-y-auto px-3 pb-2.5 text-xs [overflow-wrap:anywhere] md:px-2.5">
+      {settings.map(({ name, before, after }) => (
+        <div key={name}>
+          <dt className="font-medium">{name}</dt>
+          <dd className="text-muted-foreground">Before: {before ?? 'none'}</dd>
+          <dd>After: {after ?? 'none'}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -183,7 +203,7 @@ function RowQuestion({
   }
 
   function handleOver() {
-    void decisions.decide(proposal, 'keep', [id], true)
+    void decisions.decide(proposal, 'keep', [id], [id])
   }
 
   function handleMine() {
@@ -255,7 +275,12 @@ export function DecideAll({
 
   return (
     <div className="flex flex-col gap-2">
-      {decisions.error && <ProblemCard title="Couldn’t keep this" line={decisions.error} />}
+      {decisions.error && (
+        <ProblemCard
+          title={decisions.error.how === 'keep' ? 'Couldn’t keep this' : 'Couldn’t discard this'}
+          line={decisions.error.line}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         <Button type="button" size="xs" onClick={handleKeep} disabled={off}>
           {alone ? 'Keep' : 'Keep all'}

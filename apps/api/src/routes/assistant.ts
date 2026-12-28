@@ -34,7 +34,7 @@ import { namePlace } from '../assistant/name-place.js'
 import { GONE, pressResult, type StoredResult } from '../assistant/press.js'
 import { runToolCall } from '../assistant/run-tool.js'
 import { chooseModel, providerName, type AssistantRuntime } from '../assistant/runtime.js'
-import { askedFor } from '../assistant/shown.js'
+import { askedFor, wroteFiles } from '../assistant/shown.js'
 import { askedWhich, workedOn } from '../assistant/which-workflow.js'
 import { DEAD_AFTER_MS, runTurn } from '../assistant/turn.js'
 import { WAITING_TOOLS } from '../assistant/tools.js'
@@ -64,6 +64,7 @@ const MANY = 'Steppy is still answering in your other chats. Wait for one to fin
 /** How often an open answer says so, for proxies that close a quiet one. */
 const BEAT_MS = 15_000
 const TITLE_MAX = 80
+const INSTANCE_MODEL = 'The instance’s model'
 /** As many workflows to go on with as fit above the message box. */
 const RECENT_SHOWN = 4
 
@@ -232,7 +233,9 @@ export function createAssistantRoutes(
     const models = answering.flatMap(({ id, name: called, provider, models: names, address }) => {
       const offered = runtime.providers.find((p) => p.id === provider)
       if (!offered) return []
-      const name = called ?? providerName(offered, address)
+      // The instance's own address is for who runs it to know.
+      const hidden = id === null && offered.address === null
+      const name = called ?? (hidden ? INSTANCE_MODEL : providerName(offered, address))
       return names.map((model) => ({ id, name, model: showsModel ? model : null }))
     })
     const body: AssistantStatus = {
@@ -431,6 +434,14 @@ export function createAssistantRoutes(
       context: contextFor(c, caller),
       callSaved: contextFor(c, { ...caller, turnId: null }).callApi,
       workspaceId: workspaceId ?? null,
+      reach: {
+        home: about?.workflow.workspaceId ?? workspaceId ?? null,
+        said: [...(before?.turns ?? []).map(({ text }) => text), body.text].join('\n'),
+        project: c.get('projectName') ?? '',
+        places: new Map(),
+      },
+      wrote: new Set(wroteFiles(before?.turns ?? [])),
+      tested: new Set<string>(),
       said: body.note ? '' : body.text,
       known: new Set(
         [
@@ -450,6 +461,7 @@ export function createAssistantRoutes(
           turnId,
           heard ? new Date().toISOString() : null,
           own ? target.revision : null,
+          c.get('session')?.id ?? null,
         ),
         policy.disabledFeatures(),
         own ? null : policy.assistantModel(),
@@ -486,6 +498,9 @@ export function createAssistantRoutes(
             using: { connection: chosen.connection, model: target.model },
             rounds: limits.rounds,
             answersMax: limits.roundAnswers,
+            writesMax: limits.roundWrites,
+            writesInAll: limits.turnWrites,
+            callsMax: limits.roundCalls,
             store: store.assistantChats,
             standing,
             ask: (messages, signal, onText) =>
