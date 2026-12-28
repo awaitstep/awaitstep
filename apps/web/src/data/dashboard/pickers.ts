@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { queryOptions, keepPreviousData, useQuery } from '@tanstack/react-query'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
 import { coloured, toGiver, withInitial } from './api/pickers'
@@ -38,13 +38,15 @@ export function useProjectOptions(org: string, { enabled = true }: Asked = {}) {
   })
 }
 
-/** Where the Assistant can build for the viewer. */
-export function useBuildPlaces(org: string, { enabled = true }: Asked = {}) {
-  return useQuery({
+export const buildPlacesQuery = (org: string) =>
+  queryOptions({
     queryKey: dashKeys.buildPlaces(org),
     queryFn: () => dashboardApi.listBuildPlaces(org),
-    enabled,
   })
+
+/** Where the Assistant can build for the viewer. */
+export function useBuildPlaces(org: string, { enabled = true }: Asked = {}) {
+  return useQuery({ ...buildPlacesQuery(org), enabled })
 }
 
 /** Where an invitation can place someone. */

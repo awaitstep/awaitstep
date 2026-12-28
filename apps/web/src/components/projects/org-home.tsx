@@ -5,6 +5,7 @@ import { timeAgoOrDay } from '../../lib/time'
 import { useHomeProjects, type OrgHomeSummary } from '../../data/dashboard/org-home'
 import { useDebouncedValue } from '../../hooks/use-debounced-value'
 import type { FailingItem } from '../../types/dashboard/runs'
+import { AskBar } from '../assistant/ask-bar'
 import { ActionCard } from '../ui/action-card'
 import { buttonVariants } from '../ui/button'
 import { SearchField } from '../ui/search-field'
@@ -99,6 +100,7 @@ export function OrgHome({ org, summary, recent, canCreateProject }: OrgHomeProps
             </span>
           }
         />
+        <AskBar org={org.slug} />
         <div className="flex flex-col gap-3 md:hidden">
           {firstFailing && (
             <ShellLink

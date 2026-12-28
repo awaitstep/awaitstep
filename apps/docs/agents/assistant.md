@@ -28,7 +28,7 @@ The key is stored encrypted and never shown again, to anyone.
 
 ## Build your first workflow
 
-Open **Assistant** in the organization's sidebar. It asks one question: **What are you building today?** Describe the workflow in your own words:
+Open **Assistant** in the organization's sidebar, or type in the box on the **Projects** page. It asks one question: **What are you building today?** Describe the workflow in your own words:
 
 ```text
 When a payment fails, wait 3 days, then send a reminder.
