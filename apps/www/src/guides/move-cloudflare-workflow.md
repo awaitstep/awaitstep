@@ -5,7 +5,7 @@ date: 2026-12-27
 order: 1
 topic: Cloudflare Workflows
 thumb: /guides/listings-scraper-canvas.webp
-draft: true
+draft: false
 ---
 
 Your workflow still runs on Cloudflare Workflows. What changes is how you work on it. Cloudflare's dashboard can [draw your code as a diagram](https://developers.cloudflare.com/workflows/build/visualizer/). In AwaitStep you also edit it there, or in code.
