@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-24T11:01:10.348Z",
+  "generatedAt": "2026-12-28T00:29:20.641Z",
   "nodes": [
     {
       "id": "activecampaign",
@@ -800,8 +800,8 @@
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:8461a8004b7d90f04b64f90408d5a454e11e03acf1614f7d50a7f47509e09379",
-          "stableChecksum": "sha256:1b95b7971de3d5503c2b339cbb97f054873b61e218516b821a7d904ddee096c8",
+          "checksum": "sha256:29506ab5a8ac15583abe79dc85aa2db08d2356352cc3e0837522b007daacd445",
+          "stableChecksum": "sha256:755ac2231532061bee1d281186dd8c51f20e20d4ac9c99d38cceae0640244157",
           "publishedAt": "2026-12-24T11:01:10.240Z"
         }
       ]
@@ -1325,14 +1325,14 @@
     {
       "id": "supabase",
       "name": "Supabase",
-      "description": "Read and write Supabase rows, call RPC functions, and count results",
+      "description": "Read and write Supabase rows with checked filters, call RPC functions, and count results",
       "category": "Database",
       "tags": ["supabase", "database", "postgres", "rows", "rpc"],
       "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/supabase/icon.svg",
       "author": "awaitstep",
       "license": "Apache-2.0",
       "providers": ["cloudflare"],
-      "latest": "1.1.0",
+      "latest": "1.1.1",
       "versions": [
         {
           "version": "1.0.0",
@@ -1345,6 +1345,12 @@
           "checksum": "sha256:a168a819a841289051381b09fcc503cbe7413f73f14bc993bad15201c7e85a54",
           "stableChecksum": "sha256:762245134df189ae9535f3caa90ef551c1ccf91d6854f1e53b50ec5827ec9920",
           "publishedAt": "2026-12-13T12:40:43.811Z"
+        },
+        {
+          "version": "1.1.1",
+          "checksum": "sha256:634544441240380af471b04c0fb3268c9626a8ee7cb50710c1fdd61f84b06725",
+          "stableChecksum": "sha256:76e8817336b36f53dfb6493851488119bbb17ea3be259d9d40228de4312df3f0",
+          "publishedAt": "2026-12-28T00:29:20.616Z"
         }
       ]
     },
@@ -1434,8 +1440,8 @@
       "versions": [
         {
           "version": "1.0.0",
-          "checksum": "sha256:e4ae81584c0098f27c54190e9b1226c067d009709b523a4bf9d9ac5bb73008e1",
-          "stableChecksum": "sha256:8a7139792ccda98b1598edf77ad7c2945c060e5572adfaee964ea1c75c1960c4",
+          "checksum": "sha256:e510ea4aa695a67f1a1eb2d913ce8b1580e4c10cb41a1899daff37d16b4f7b12",
+          "stableChecksum": "sha256:e35b20ad9736c64ce2d9248f3804628ffe83008c56e6278e4c4c6608b94af857",
           "publishedAt": "2026-12-24T11:01:10.330Z"
         }
       ]
