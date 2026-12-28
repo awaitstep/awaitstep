@@ -3,7 +3,7 @@ import type { AssistantProposalRow, AssistantProposalStore, DatabaseAdapter } fr
 import { apiPath, type ToolContext } from '../../mcp/tools/tool.js'
 import { canonicalJson, graphHash } from '../../lib/graph-hash.js'
 import { byId, docOf, nodeHash, nodesOf, withDelta, type Delta, type Doc } from './delta.js'
-import { needsOf } from './needs.js'
+import { needsOf, pathTaken } from './needs.js'
 import { changesOf, deltaOf, storeProposal, type ProposalPlace } from './stored.js'
 import { editedSince, named, partOf, restOf, unitsOf, type Unit } from './units.js'
 
@@ -84,9 +84,15 @@ export async function decide(
       const error = `“${gone.name}” was deleted from the workflow. Discard Steppy’s change to it.`
       return { ok: false, status: 422, error }
     }
+    const part = partOf(delta, picked)
+    const taken = pathTaken(saved, withDelta(saved, part))
+    if (taken) {
+      const error = `Steppy’s change to “${taken.of}” removes the path “${taken.path}”, which now leads to “${taken.to}”. Discard the change, or connect “${taken.to}” elsewhere first.`
+      return { ok: false, status: 422, error }
+    }
     const { done, refused } = await save(db, callApi, workflowId, {
       saved,
-      part: partOf(delta, picked),
+      part,
       baseGraphHash: graphHash(latest!.ir),
       hashes,
     })
@@ -230,6 +236,9 @@ function onKept(delta: Delta, kept: Delta, again: readonly Unit[]): Delta {
     files: byId(Object.entries(delta.files)),
   }
   for (const { kind, ref } of again) {
+    if (kind === 'settings' && next.settings && kept.settings) {
+      next.settings = { ...next.settings, was: kept.settings.runtime }
+    }
     const [node, file] = [next.nodes[ref], next.files[ref]]
     const [keptNode, keptFile] = [kept.nodes[ref], kept.files[ref]]
     if (kind === 'node' && node && keptNode) {

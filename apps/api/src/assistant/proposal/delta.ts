@@ -2,6 +2,7 @@ import { contentHash, normalizeStepModules } from '@awaitstep/codegen'
 import type { ArtifactIR } from '@awaitstep/ir'
 import { canonicalJson } from '../../lib/graph-hash.js'
 import { storedDocument } from '../../lib/version-save.js'
+import { withSettings } from './settings.js'
 
 /** The Trigger node's id on the canvas: a document holds it beside its nodes. */
 export const TRIGGER_ID = '__trigger__'
@@ -32,7 +33,8 @@ export interface Delta {
   /** Where a node that stays would move, and from where. */
   moves: Record<string, { from: unknown; to: unknown }>
   entry: { base: string; id: string } | null
-  settings: { base: string; runtime: Json } | null
+  /** All of them as they were and as they would be: only what differs is laid over the workflow's own. */
+  settings: { was: Json; runtime: Json } | null
   files: Record<
     string,
     {
@@ -119,6 +121,11 @@ export function settingsOf(doc: Doc): Json {
   return { ...own, nameStyle: doc.nameStyle === 'lowercase' ? 'lowercase' : 'typed' }
 }
 
+/** The document's settings with the proposed ones among them. */
+export function settingsWith(doc: Doc, { was, runtime }: NonNullable<Delta['settings']>): Json {
+  return withSettings(was, runtime, settingsOf(doc))
+}
+
 const nameOf = (id: string, node: Json) =>
   id === TRIGGER_ID ? 'Trigger' : String(node['name'] ?? id)
 
@@ -157,7 +164,10 @@ export function graphDelta(saved: Doc, next: Doc, before: Delta): Omit<Delta, 'f
   for (const [key, edge] of Object.entries(before.edges)) {
     if (edge === null && !edgesWere.has(key) && !edgesAre.has(key)) edges[key] = null
   }
-  const [settingsWere, settings] = [settingsOf(saved), settingsOf(next)]
+  const [settingsAre, settings] = [settingsOf(saved), settingsOf(next)]
+  const earlier = before.settings
+  // What `before` already changed stays a change of what it was then.
+  const made = earlier ? withSettings(earlier.runtime, earlier.was, settingsAre) : settingsAre
   return {
     nodes,
     edges,
@@ -166,9 +176,9 @@ export function graphDelta(saved: Doc, next: Doc, before: Delta): Omit<Delta, 'f
       saved.entryNodeId === next.entryNodeId
         ? null
         : { base: before.entry?.base ?? saved.entryNodeId, id: next.entryNodeId },
-    settings: same(settingsWere, settings)
+    settings: same(withSettings(made, settings, settingsAre), settingsAre)
       ? null
-      : { base: before.settings?.base ?? hashOf(settingsWere), runtime: settings },
+      : { was: made, runtime: settings },
   }
 }
 
@@ -204,7 +214,7 @@ export function withDelta(saved: Doc, delta: Delta): Doc {
   doc.edges = edgesWith(saved, delta, ids)
   if (delta.settings) {
     const { files, triggerCode, dependencies } = saved.runtime ?? {}
-    const { nameStyle, ...runtime } = delta.settings.runtime
+    const { nameStyle, ...runtime } = settingsWith(saved, delta.settings)
     // Said outright: a save of a document that doesn't say keeps what the version before it did.
     if (nameStyle !== settingsOf(saved)['nameStyle']) doc.nameStyle = nameStyle
     doc.runtime = {

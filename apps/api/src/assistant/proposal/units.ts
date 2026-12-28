@@ -1,14 +1,14 @@
 import type { AssistantProposedChange } from '@awaitstep/ir'
-import { settingsChanged } from './settings.js'
+import { settingsChanged, settingsEdited } from './settings.js'
 import {
   NO_DELTA,
   byId,
   edgeEnds,
   edgeKey,
-  hashOf,
   nodeHash,
   nodesOf,
   settingsOf,
+  settingsWith,
   type Delta,
   type Doc,
 } from './delta.js'
@@ -127,7 +127,10 @@ export function named(units: readonly Unit[], doc: Doc, delta: Delta): Unit[] {
   const nodes = nodesOf(doc)
   return units.map((unit) => {
     if (unit.kind === 'settings' && delta.settings) {
-      return { ...unit, settings: settingsChanged(settingsOf(doc), delta.settings.runtime) }
+      return {
+        ...unit,
+        settings: settingsChanged(settingsOf(doc), settingsWith(doc, delta.settings)),
+      }
     }
     return unit.kind === 'node' && unit.name === unit.ref
       ? { ...unit, name: String(nodes.get(unit.ref)?.['name'] ?? unit.ref) }
@@ -185,7 +188,10 @@ export function editedSince(
     case 'layout':
       return false
     case 'settings':
-      return delta.settings?.base !== hashOf(settingsOf(saved))
+      return (
+        delta.settings !== null &&
+        settingsEdited(delta.settings.was, delta.settings.runtime, settingsOf(saved))
+      )
     case 'file':
       return delta.files[unit.ref]?.base !== (fileHashes.get(unit.ref) ?? null)
     case 'node': {

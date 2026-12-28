@@ -1,4 +1,5 @@
 import type { AssistantProposedChange } from '@awaitstep/ir'
+import { canonicalJson } from '../../lib/graph-hash.js'
 import { withoutUnseen } from '../../lib/unseen.js'
 import type { Json } from './delta.js'
 
@@ -42,3 +43,51 @@ export function settingsChanged(before: Json, after: Json): Shown[] {
 }
 
 const shown = (value: string | undefined) => (value === undefined ? null : withoutUnseen(value))
+
+const same = (a: unknown, b: unknown) => canonicalJson(a ?? null) === canonicalJson(b ?? null)
+
+/** `onto` with only what differs between `was` and `now`: a variable or binding someone else added stays. */
+export function withSettings(was: Json, now: Json, onto: Json): Json {
+  const next = { ...onto }
+  for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    const value = Object.hasOwn(LISTS, key)
+      ? withItems(was[key], now[key], onto[key])
+      : same(was[key], now[key])
+        ? onto[key]
+        : now[key]
+    if (value === undefined) delete next[key]
+    else next[key] = value
+  }
+  return next
+}
+
+function withItems(was: unknown, now: unknown, onto: unknown): Json[] | undefined {
+  const [before, after, there] = [was, now, onto].map(itemsByName) as [Items, Items, Items]
+  for (const name of new Set([...before.keys(), ...after.keys()])) {
+    const item = after.get(name)
+    if (same(before.get(name), item)) continue
+    if (item) there.set(name, item)
+    else there.delete(name)
+  }
+  return there.size > 0 || onto !== undefined ? [...there.values()] : undefined
+}
+
+type Items = Map<string, Json>
+
+const itemsByName = (list: unknown): Items =>
+  new Map((Array.isArray(list) ? (list as Json[]) : []).map((item) => [String(item['name']), item]))
+
+/** Whether a setting that differs between `was` and `now` is by now neither: someone else changed it. */
+export function settingsEdited(was: Json, now: Json, current: Json): boolean {
+  const [before, after, is] = [was, now, current].map(settingsByName) as [
+    Map<string, string>,
+    Map<string, string>,
+    Map<string, string>,
+  ]
+  return [...new Set([...before.keys(), ...after.keys()])].some(
+    (name) =>
+      before.get(name) !== after.get(name) &&
+      is.get(name) !== before.get(name) &&
+      is.get(name) !== after.get(name),
+  )
+}

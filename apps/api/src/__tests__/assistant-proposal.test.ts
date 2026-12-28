@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { graphDelta, nodesOf, NO_DELTA, withDelta, type Doc } from '../assistant/proposal/delta.js'
-import { needsOf } from '../assistant/proposal/needs.js'
-import { partOf, unitsOf } from '../assistant/proposal/units.js'
+import { needsOf, pathTaken } from '../assistant/proposal/needs.js'
+import { editedSince, partOf, unitsOf } from '../assistant/proposal/units.js'
 import { BUILD_IR } from './fixtures/mcp-build-ir.js'
 
 // What Steppy proposes, taken apart into the changes a person keeps or discards.
@@ -60,6 +60,50 @@ describe('one change of several', () => {
     const [unit] = unitsOf(delta)
     const kept = withDelta(saved, partOf(delta, [unit!]))
     expect([...nodesOf(kept).keys()]).toEqual(['one', 'constructor'])
+  })
+
+  it('takes no path away that by now leads to a step', () => {
+    const saved = doc([branch('low', 'high'), step('one')], [['b', 'one', 'low']])
+    const next = doc([branch('low'), step('one')], [['b', 'one', 'low']])
+    const delta = between(saved, next)
+    expect(pathTaken(saved, withDelta(saved, delta))).toBeNull()
+    const since = doc(
+      [branch('low', 'high'), step('one'), step('theirs', 'Theirs')],
+      [
+        ['b', 'one', 'low'],
+        ['b', 'theirs', 'high'],
+      ],
+    )
+    expect(pathTaken(since, withDelta(since, delta))).toEqual({
+      of: 'Which one',
+      path: 'high',
+      to: 'Theirs',
+    })
+  })
+
+  it('leaves the settings someone else changed meanwhile as they are', () => {
+    const bound = (...of: [string, string][]) =>
+      doc([step('one')], [], {
+        runtime: { resources: of.map(([name, resourceId]) => ({ name, kind: 'kv', resourceId })) },
+      })
+    const saved = bound(['DB', 'a'], ['CACHE', 'a'])
+    const delta = between(saved, bound(['DB', 'steppys'], ['CACHE', 'a']))
+    const [unit] = unitsOf(delta)
+    const edited = (now: Doc) => editedSince(unit!, delta, now, new Map())
+
+    const added = bound(['DB', 'a'], ['CACHE', 'theirs'], ['MORE', 'b'])
+    expect(edited(added)).toBe(false)
+    expect(withDelta(added, delta).runtime).toEqual(
+      bound(['DB', 'steppys'], ['CACHE', 'theirs'], ['MORE', 'b']).runtime,
+    )
+    // Written again over what they did: still only its own change.
+    const again = { ...graphDelta(added, withDelta(added, delta), delta), files: {} }
+    expect(edited(bound(['DB', 'theirs']))).toBe(true)
+    expect(editedSince(unit!, again, bound(['DB', 'theirs']), new Map())).toBe(true)
+    expect(editedSince(unit!, again, added, new Map())).toBe(false)
+
+    const reordered = bound(['CACHE', 'a'], ['DB', 'a'])
+    expect(unitsOf(between(saved, reordered))).toEqual([])
   })
 
   it('holds a change of how code writes names', () => {

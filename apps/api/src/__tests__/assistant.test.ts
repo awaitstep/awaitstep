@@ -1113,6 +1113,11 @@ describe('what a person would not see', () => {
     script = [reading(), says('May I use the one in Sales?')]
     const { chatId } = await send('u-ama', { text: 'Make one like it' }, OPS)
     expect(lastAnswers()).toMatchObject([{ isError: true }])
+    // A call that would change it is refused too, and opens nothing for the one after it.
+    const run = () => calls(call('run_workflow', { id: 'wf-sales' }))
+    script = [run(), reading(), says('It is in Sales')]
+    await send('u-ama', { text: 'Make one like it' }, OPS)
+    expect(lastAnswers()).toMatchObject([{ isError: true }])
     expect(JSON.stringify(asked)).not.toContain('Secret recipe')
     script = [reading(), says('Read it')]
     await send('u-ama', { text: 'Yes, use Sales', chatId }, OPS)
@@ -1121,10 +1126,24 @@ describe('what a person would not see', () => {
     ])
   })
 
+  it('opens none of several of one name by that name alone', async () => {
+    expect((await saveAs('u-ama', 'wf-sales', ir('Secret recipe'))).ok).toBe(true)
+    const { workflows } = h.schema
+    const [sales] = await h.db.select().from(workflows).where(eq(workflows.id, 'wf-sales'))
+    await h.db.update(workflows).set({ name: sales!.name }).where(eq(workflows.id, 'wf-ops'))
+    const reading = () => calls(call('get_workflow_graph', { id: 'wf-sales' }))
+    script = [calls(call('delete_workflow', { id: 'wf-sales' })), says('Which one?')]
+    const { chatId } = await send('u-ama', { text: `Delete ${sales!.name}` }, OPS)
+    script = [reading(), says('That one is elsewhere')]
+    await send('u-ama', { text: 'The one here in Ops', chatId }, OPS)
+    expect(lastAnswers()).toMatchObject([{ isError: true }])
+    expect(JSON.stringify(asked)).not.toContain('Secret recipe')
+  })
+
   it('makes a Library item for everyone in the project only when asked to', async () => {
     const make = (name: string) => calls(call('create_library_item', { kind: 'module', name }))
     script = [make('Lead scoring'), says('Made')]
-    await send('u-ama', { text: 'Make a module' })
+    await send('u-ama', { text: 'This is for a client project. Make a module' })
     script = [make('Tax rates'), says('Made')]
     await send('u-ama', { text: 'Make a module for the whole project' })
     const items = await h.db.select().from(h.schema.libraryItems)

@@ -118,6 +118,11 @@ export function createAssistantRuntime(
   }
 }
 
+/** What the instance's own model is called: an address of its own is for who runs it to know. */
+export function instanceName(provider: AssistantProvider, address: string | null): string {
+  return provider.address === null ? 'The instance’s model' : providerName(provider, address)
+}
+
 /** How people know it: a service without an address of its own goes by the host it is on. */
 export function providerName(provider: AssistantProvider, address: string | null): string {
   return assistantProviderName(provider.name, provider.address === null ? address : null)
@@ -174,7 +179,7 @@ export async function chooseModel(
   const wanted = own.model?.id === picked.modelId ? picked.model : undefined
   const target = modelTarget(runtime.providers, model, wanted)
   if (!target) return { problem: 'no-model' }
-  const name = own.model?.name ?? providerName(target.provider, model.address)
+  const name = own.model?.name ?? instanceName(target.provider, model.address)
   if (!model.readable) return { problem: 'key', providerName: name }
   const connection = { id: own.model?.id ?? null, name, provider: target.provider.id }
   return own.model
