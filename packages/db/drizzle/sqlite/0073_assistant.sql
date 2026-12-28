@@ -37,6 +37,7 @@ CREATE TABLE `assistant_rounds` (
 	`content` text NOT NULL,
 	`native_for` text,
 	`native` text,
+	`shown` text NOT NULL,
 	PRIMARY KEY(`turn_id`, `seq`),
 	FOREIGN KEY (`turn_id`) REFERENCES `assistant_turns`(`id`) ON UPDATE no action ON DELETE cascade
 );

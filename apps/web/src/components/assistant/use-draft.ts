@@ -20,7 +20,8 @@ export function useDraft(keep?: string) {
     if (!message || chat.working) return
     setText('')
     const sent = await chat.send(message)
-    if (sent === 'held') setText((typed) => typed || message)
+    // Typed on meanwhile: both stay.
+    if (sent === 'held') setText((typed) => (typed ? `${message}\n\n${typed}` : message))
     if (sent === 'taken' && keep) sessionStorage.removeItem(keep)
   }
 

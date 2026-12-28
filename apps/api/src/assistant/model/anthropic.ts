@@ -30,7 +30,13 @@ function toMessages(messages: readonly ModelMessage[]): Anthropic.MessageParam[]
         return {
           role: 'assistant',
           content: message.native
-            ? (message.native as Anthropic.ContentBlockParam[])
+            ? (message.native as Anthropic.ContentBlockParam[]).filter(
+                (block) =>
+                  // Text of only white space is refused, and so is a thought about a conversation
+                  // that is no longer as it was.
+                  !(block.type === 'text' && block.text.trim() === '') &&
+                  !(message.edited && block.type.endsWith('thinking')),
+              )
             : message.parts.map((part) =>
                 part.type === 'text'
                   ? { type: 'text', text: part.text }

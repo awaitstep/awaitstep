@@ -900,6 +900,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "shown": {
+          "name": "shown",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
         }
       },
       "indexes": {},

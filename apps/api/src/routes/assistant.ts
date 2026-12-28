@@ -34,6 +34,7 @@ import { workflowLibraryUses } from '../lib/library-fold.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
 import { storedDocument } from '../lib/version-save.js'
+import { paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
@@ -67,6 +68,8 @@ const messageSchema = z
     workflowId: z.string().min(1).max(64).optional(),
   })
   .refine((body) => body.text !== '' || body.note, { message: 'Write a message', path: ['text'] })
+
+const undoSchema = z.object({ undone: z.boolean(), workflowId: z.string().min(1).max(64) })
 
 function personOf(c: Context<AppEnv>): AssistantPerson {
   return { organizationId: c.get('organizationId'), userId: c.get('userId') }
@@ -124,23 +127,27 @@ export function createAssistantRoutes(
 
   assistant.get('/status', async (c) => {
     const { organizationId } = personOf(c)
-    const { off, model } = await store.assistantSettings.get(organizationId)
-    const id = model?.provider ?? (await c.get('policy').assistantModel())?.provider
-    const provider = runtime.providers.find((p) => p.id === id)?.name ?? null
     const role = c.get('orgRole')
     const canManage = role !== null && isOrgAdmin(role)
+    const [{ off, model }, instanceModel, askName] = await Promise.all([
+      store.assistantSettings.get(organizationId),
+      c.get('policy').assistantModel(),
+      canManage ? null : store.assistantSettings.ownerName(organizationId),
+    ])
+    const id = (model ?? instanceModel)?.provider
+    const provider = runtime.providers.find((p) => p.id === id)?.name ?? null
     const body: AssistantStatus = {
       off,
       provider,
       canManage,
-      askName: canManage ? null : await store.assistantSettings.ownerName(organizationId),
+      askName,
     }
     return c.json(body)
   })
 
-  assistant.get('/chats', async (c) => {
-    const rows = await store.assistantChats.list(personOf(c), limits.chats)
-    const data = rows.map(
+  assistant.get('/chats', zValidator('query', paginationQuerySchema), async (c) => {
+    const page = await store.assistantChats.list(personOf(c), c.req.valid('query'))
+    const data = page.data.map(
       ({ id, title, updatedAt, workflowId, workflowName, projectSlug, workspaceSlug }) => ({
         id,
         title,
@@ -156,7 +163,7 @@ export function createAssistantRoutes(
             : null,
       }),
     ) satisfies AssistantChatItem[]
-    return c.json({ data })
+    return c.json({ data, nextCursor: page.nextCursor })
   })
 
   // The canvas asks it to know whether it has a chat to open.
@@ -190,12 +197,13 @@ export function createAssistantRoutes(
     const person = personOf(c)
     const body = c.req.valid('json')
     const now = new Date()
-    const [chosen, before, about] = await Promise.all([
+    const [chosen, before, rounds, about] = await Promise.all([
       chooseModel(runtime, person.organizationId, {
         instanceModel: () => c.get('policy').assistantModel(),
         publicFetch: c.get('publicFetch') ?? ((input, init) => fetch(input, init)),
       }),
       body.chatId ? store.assistantChats.get(person, body.chatId, now.toISOString()) : null,
+      body.chatId ? store.assistantChats.rounds(person, body.chatId) : [],
       body.workflowId ? db.getWorkflowForUser(person.userId, body.workflowId) : null,
     ])
     if ('problem' in chosen) {
@@ -262,11 +270,12 @@ export function createAssistantRoutes(
           runTurn({
             turnId,
             messages: [
-              ...(before ? modelMessages(before, nativeFor) : []),
+              ...modelMessages(before?.turns ?? [], rounds, nativeFor, limits.history),
               { role: 'user', text: userMessage(body.text, place) },
             ],
             nativeFor,
             rounds: limits.rounds,
+            answersMax: limits.roundAnswers,
             store: store.assistantChats,
             ask: (messages, signal, onText) =>
               runtime.client(
@@ -309,25 +318,23 @@ export function createAssistantRoutes(
   // out: claimed once in the database, then done as the person by the same
   // routes and checks as everything else.
   assistant.post('/actions/:id/confirm', async (c) => {
-    const db = c.get('db')
     const person = personOf(c)
     const id = c.req.param('id')
-    if ((await store.assistantSettings.get(person.organizationId)).off) {
-      return c.json({ error: 'The Assistant was turned off' }, 409)
-    }
     const pressed = await store.assistantActions.press(person, id, new Date().toISOString())
-    if (!pressed) return c.json({ error: OUT_OF_DATE }, 409)
+    if (!pressed) {
+      const { off } = await store.assistantSettings.get(person.organizationId)
+      return c.json({ error: off ? 'The Assistant was turned off' : OUT_OF_DATE }, 409)
+    }
 
     const carryOut = async () => {
       let done: { ok: boolean; stored: StoredResult }
       try {
-        const found = await db.getWorkflowForUser(person.userId, pressed.workflowId)
         const name = Object.keys(WAITING_TOOLS).find((t) => WAITING_TOOLS[t] === pressed.kind)
         const tool = runtime.tools.find((t) => t.name === name)
-        if (found?.organizationId !== person.organizationId || !tool) {
+        if (!pressed.projectId || !tool) {
           done = { ok: false, stored: { error: GONE } }
         } else {
-          const context = contextFor(c, callerOf(c, found.workflow.projectId, null))
+          const context = contextFor(c, callerOf(c, pressed.projectId, null))
           const input = JSON.parse(pressed.input) as never
           done = pressResult(pressed.kind, await tool.run(input, context))
         }
@@ -354,13 +361,15 @@ export function createAssistantRoutes(
     return cancelled ? c.body(null, 204) : c.json({ error: OUT_OF_DATE }, 409)
   })
 
-  assistant.put('/undo/:id', zValidator('json', z.object({ undone: z.boolean() })), async (c) => {
+  assistant.put('/undo/:id', zValidator('json', undoSchema), async (c) => {
     const person = personOf(c)
     const id = c.req.param('id')
-    const { undone } = c.req.valid('json')
-    const read = await store.assistantUndo.read(person, id)
-    if (!read) return c.json(NOT_FOUND, 404)
-    const found = await workflowFor(c.get('db'), person, read.workflowId, 'edit')
+    const { undone, workflowId } = c.req.valid('json')
+    const [read, found] = await Promise.all([
+      store.assistantUndo.read(person, id),
+      workflowFor(c.get('db'), person, workflowId, 'edit'),
+    ])
+    if (read?.workflowId !== workflowId) return c.json(NOT_FOUND, 404)
     if ('refused' in found) return c.json({ error: found.refused }, 403)
     // Pressed twice: the first press did it.
     if ((read.state === 'undone') === undone && read.state !== 'mixed') {
@@ -371,8 +380,8 @@ export function createAssistantRoutes(
       error: `${by ? (by === c.get('user')?.name ? 'You' : by) : 'Someone'} changed this workflow after your message.`,
     }
     if (!read.current || read.state === 'mixed') return c.json(changed, 409)
-    if (read.deployed) {
-      return c.json({ error: 'This workflow was deployed after your message.' }, 409)
+    if (read.held) {
+      return c.json({ error: 'This workflow was deployed or locked after your message.' }, 409)
     }
     const document = read.content.version && storedDocument(read.content.version.ir)
     const swapped = await store.assistantUndo.swap(

@@ -7,6 +7,7 @@ import {
   useAssistantStore,
   type LiveAnswer,
   type RefusedMessage,
+  type Sent,
 } from '../../stores/assistant-store'
 
 interface ChatOptions {
@@ -23,9 +24,6 @@ interface ChatOptions {
   onStarted: (chatId: string) => void
   onNewChat?: () => void
 }
-
-/** `held`: it never left, so the box keeps it. `refused`: the thread shows it, and why. */
-export type Sent = 'taken' | 'refused' | 'held'
 
 export interface ChatState {
   place: WorkspaceSlugs
@@ -57,7 +55,7 @@ export function useChat({
   onStarted,
   onNewChat,
 }: ChatOptions): ChatState {
-  const key = chatKey(chatId, place)
+  const key = chatKey(chatId, place, workflowId)
   const live = useAssistantStore((s) => s.answers[key] ?? null)
   const refused = useAssistantStore((s) => s.refused[key] ?? null)
   const read = useAssistantChat(place.org, chatId, live !== null)
@@ -75,10 +73,9 @@ export function useChat({
 
   async function send(text: string, note?: AssistantNote): Promise<Sent> {
     if (beforeSend && !(await beforeSend())) return 'held'
-    const taken = await useAssistantStore
+    return useAssistantStore
       .getState()
       .send({ place, chatId, text, ...(note && { note }), workflowId }, handleTaken)
-    return taken ? 'taken' : 'refused'
   }
 
   function stop() {

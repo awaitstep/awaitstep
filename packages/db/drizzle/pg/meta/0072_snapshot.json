@@ -1000,6 +1000,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "shown": {
+          "name": "shown",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {},

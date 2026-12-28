@@ -90,7 +90,8 @@ describe.each([
       limits: LIMITS,
       ...extra,
     })
-  const change = async (chatId = 'c1') => (await chat(chatId))!.changes
+  const change = async (chatId = 'c1') =>
+    (await chat(chatId))!.turns.flatMap((turn) => turn.changes)
   const swap = async (id: string, claim: string, person = ama) => {
     const read = await h.adapter.assistantUndo.read(person, id)
     return read && h.adapter.assistantUndo.swap(person, id, read, NO_FOLLOWS, claim, LATER)
@@ -99,13 +100,13 @@ describe.each([
   describe('conversations', () => {
     it('are read, listed, stopped and deleted by the person who holds them only', async () => {
       expect(await started()).toBe('begun')
-      expect(await h.adapter.assistantChats.list(ben, 10)).toEqual([])
+      expect((await h.adapter.assistantChats.list(ben, {})).data).toEqual([])
       expect(await chat('c1', ben)).toBeNull()
       expect(await chat('c1', { organizationId: 'org-globex', userId: 'u-ama' })).toBeNull()
       expect(await h.adapter.assistantChats.stop(ben, 'c1', NOW)).toBe(false)
       expect(await h.adapter.assistantChats.delete(ben, 'c1')).toBe(false)
       expect(await begin('t2', 'c1', {}, ben)).toBe('missing')
-      expect(await h.adapter.assistantChats.list(ama, 10)).toMatchObject([
+      expect((await h.adapter.assistantChats.list(ama, {})).data).toMatchObject([
         { id: 'c1', title: 'First' },
       ])
       expect(await h.adapter.assistantChats.delete(ama, 'c1')).toBe(true)
@@ -124,29 +125,48 @@ describe.each([
       ])
     })
 
-    it('take nothing more of a message once it was stopped', async () => {
+    const round = { content: '{"a":1}', nativeFor: null, native: null, shown: '{"s":1}' }
+    const stored = async (person = ama) =>
+      (await h.adapter.assistantChats.rounds(person, 'c1')).map(({ turnId, seq }) => [turnId, seq])
+
+    it('keep what a stopped message had done, until the conversation goes on without it', async () => {
       await started()
-      const round = { content: '{"a":1}', nativeFor: null, native: null }
-      expect(await h.adapter.assistantChats.addRound('t1', 1, round, NOW)).toBe(true)
+      expect(await h.adapter.assistantChats.addRound('t1', 0, round, NOW)).toBe(true)
       expect(await h.adapter.assistantChats.stop(ama, 'c1', NOW)).toBe(true)
-      expect(await h.adapter.assistantChats.addRound('t1', 2, round, NOW)).toBe(false)
       expect(await h.adapter.assistantChats.heard('t1', NOW)).toBe(false)
-      await h.adapter.assistantChats.end('t1', 'done', null, NOW)
-      const read = await chat('c1')
-      expect(read!.rounds).toEqual([{ turnId: 't1', seq: 1, ...round }])
-      expect(read!.turns[0]).toMatchObject({ status: 'stopped' })
+      expect(await h.adapter.assistantChats.addRound('t1', 1, round, NOW)).toBe(false)
+      await h.adapter.assistantChats.end('t1', 'done', null, NOW, { ...round, seq: 2 })
+      await begin('t2', 'c1')
+      expect(await h.adapter.assistantChats.addRound('t1', 3, round, NOW)).toBe(false)
+      await h.adapter.assistantChats.end('t1', 'done', null, NOW, { ...round, seq: 4 })
+      expect(await stored()).toEqual([
+        ['t1', 0],
+        ['t1', 1],
+        ['t1', 2],
+      ])
+      expect(await stored(ben)).toEqual([])
+      expect((await chat('c1'))!.turns).toMatchObject([
+        { status: 'stopped', shown: ['{"s":1}', '{"s":1}', '{"s":1}'] },
+        { status: 'running', shown: [] },
+      ])
     })
 
-    it('keep how a stopped answer ended, until the conversation goes on without it', async () => {
+    it('are read however long they are', async () => {
       await started()
-      const last = { seq: 3, content: '{"b":2}', nativeFor: null, native: null }
-      await h.adapter.assistantChats.stop(ama, 'c1', NOW)
-      await h.adapter.assistantChats.end('t1', 'done', null, NOW, last)
-      await begin('t2', 'c1')
-      await h.adapter.assistantChats.end('t1', 'done', null, NOW, { ...last, seq: 4 })
-      const read = await chat('c1')
-      expect(read!.rounds).toEqual([{ turnId: 't1', ...last }])
-      expect(read!.turns[0]).toMatchObject({ status: 'stopped' })
+      const long = { ...round, content: JSON.stringify('x'.repeat(300_000)) }
+      for (let seq = 0; seq < 10; seq++) {
+        await h.adapter.assistantChats.addRound('t1', seq, long, NOW)
+      }
+      expect((await chat('c1'))!.turns[0]!.shown).toHaveLength(10)
+      expect(await stored()).toHaveLength(10)
+    })
+
+    it('are listed a page at a time, each once', async () => {
+      for (const id of ['c1', 'c2', 'c3']) await begin(`t-${id}`, id, { newChat: { title: id } })
+      const first = await h.adapter.assistantChats.list(ama, { limit: 2 })
+      const rest = await h.adapter.assistantChats.list(ama, { limit: 2, cursor: first.nextCursor })
+      expect([...first.data, ...rest.data].map((row) => row.id)).toEqual(['c3', 'c2', 'c1'])
+      expect(rest.nextCursor).toBeNull()
     })
   })
 
@@ -226,6 +246,37 @@ describe.each([
       expect((await draft()).version!.ir).toBe('{"n":1}')
     })
 
+    it('is refused once the draft was locked, or when the message made two versions', async () => {
+      await started()
+      await save('{"n":1}', { keptFor: 't1' })
+      const [kept] = await change()
+      const { id } = (await draft()).version!
+      await h.adapter.setVersionLocked(id, 'wf-sync', true)
+      expect(await change()).toMatchObject([{ state: 'kept', current: false }])
+      expect(await swap(kept!.id, 'p1')).toBe(false)
+      await h.adapter.setVersionLocked(id, 'wf-sync', false)
+      expect(await change()).toMatchObject([{ current: true }])
+      for (const next of ['v-one', 'v-two']) {
+        await h.adapter.saveVersion({
+          workflowId: 'wf-sync',
+          write: { as: 'new', id: next, ir: '{"n":2}', createdBy: 'u-ama' },
+          keptFor: 't1',
+        })
+      }
+      expect(await change()).toMatchObject([{ state: 'kept', current: false }])
+      expect(await swap(kept!.id, 'p1')).toBe(false)
+      expect((await draft()).version!.id).toBe('v-two')
+    })
+
+    it('writes nothing more for a message that was stopped', async () => {
+      await started()
+      await h.adapter.assistantChats.stop(ama, 'c1', NOW)
+      const before = await draft()
+      await expect(save('{"n":1}', { keptFor: 't1' })).rejects.toThrow()
+      await expect(write('a.ts', 'one', { keptFor: 't1' })).rejects.toThrow()
+      expect(await draft()).toEqual(before)
+    })
+
     it('is not offered when someone else saved between two changes of the message', async () => {
       await started()
       await save('{"n":1}', { keptFor: 't1' })
@@ -278,14 +329,13 @@ describe.each([
       expect(presses.filter(Boolean)).toEqual([
         {
           kind: 'deploy',
-          workflowId: 'wf-sync',
+          projectId: 'p-101',
           input: '{"account":"x"}',
-          facts: '{"name":"CRM sync"}',
         },
       ])
       await h.adapter.assistantActions.settle('a1', 'done', '{}')
       expect(await press()).toBeNull()
-      expect((await chat('c1'))!.actions).toMatchObject([
+      expect((await chat('c1'))!.turns[0]!.actions).toMatchObject([
         { id: 'a1', status: 'done', stale: false },
       ])
     })
@@ -303,6 +353,25 @@ describe.each([
         status: 'waiting',
         stale: true,
       })
+    })
+
+    it.each([
+      [
+        'the conversation went on',
+        async () => {
+          await h.adapter.assistantChats.end('t1', 'done', null, NOW)
+          await begin('t2', 'c1')
+        },
+      ],
+      [
+        'the Assistant was turned off',
+        async () => h.adapter.assistantSettings.setOff('org-acme', true),
+      ],
+    ])('are refused once %s', async (_why, happens) => {
+      await started()
+      await propose()
+      await happens()
+      expect(await press()).toBeNull()
     })
 
     it('are refused once cancelled, or asked again', async () => {

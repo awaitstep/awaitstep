@@ -1,14 +1,25 @@
-import { aliasedTable, and, desc, eq, lt, sql, type SQL } from 'drizzle-orm'
+import { aliasedTable, and, desc, eq, lt, or, sql, type SQL } from 'drizzle-orm'
 import type {
+  AssistantChangeRow,
   AssistantChatContent,
   AssistantChatListRow,
+  AssistantChatRow,
   AssistantChatStore,
   AssistantPerson,
   AssistantRound,
+  AssistantRoundRow,
+  AssistantTurnRow,
   AssistantTurnStatus,
   NewAssistantTurn,
 } from '../assistant-types.js'
 import { isUniqueViolation } from '../db-errors.js'
+import {
+  clampLimit,
+  decodeCursor,
+  paginateResults,
+  type PaginatedResult,
+  type PaginationParams,
+} from '../pagination.js'
 import { actionFields, readActionRow } from './assistant-actions.js'
 import { atomicallyReturning } from './atomic.js'
 import { draftHeld, draftStamp, type DraftTables } from './draft-stamp.js'
@@ -16,8 +27,8 @@ import { boundFields } from './insert-where.js'
 import {
   aliasedFrom,
   fieldOf,
-  isoText,
   jsonArrayOf,
+  jsonArrayOfValues,
   readJsonArray,
   type Dialect,
 } from './json-array.js'
@@ -45,17 +56,33 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     private dialect: Dialect,
   ) {}
 
-  async list(person: AssistantPerson, limit: number): Promise<AssistantChatListRow[]> {
+  async list(
+    person: AssistantPerson,
+    page: PaginationParams,
+  ): Promise<PaginatedResult<AssistantChatListRow>> {
+    const limit = clampLimit(page.limit)
+    const after = page.cursor ? decodeCursor(page.cursor) : null
     const { assistantChats: c, workflows: w, workspaces: s, projects: p } = this.t
-    return this.db
+    const rows: AssistantChatListRow[] = await this.db
       .select({ ...this.chatFields(), projectSlug: p.slug, workspaceSlug: s.slug })
       .from(c)
       .leftJoin(w, eq(w.id, c.workflowId))
       .leftJoin(s, eq(s.id, w.workspaceId))
       .leftJoin(p, eq(p.id, w.projectId))
-      .where(this.owned(person))
+      .where(
+        and(
+          this.owned(person),
+          after === null
+            ? undefined
+            : or(
+                lt(c.updatedAt, after.timestamp),
+                and(eq(c.updatedAt, after.timestamp), lt(c.id, after.id)),
+              ),
+        ),
+      )
       .orderBy(desc(c.updatedAt), desc(c.id))
-      .limit(limit)
+      .limit(limit + 1)
+    return paginateResults(rows, limit, (row) => row.updatedAt)
   }
 
   async latestAbout(person: AssistantPerson, workflowId: string): Promise<string | null> {
@@ -88,39 +115,21 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     const kept = aliasedTable(assistantUndo, 'aun')
     const action = aliasedTable(assistantActions, 'aac')
     const about = aliasedTable(w, 'aaw')
-    const ofChat = sql`${turn.chatId} = ${chatId}`
-    const joined = (table: AnyTable, turnId: AnyTable) =>
-      sql`${aliasedFrom(table)} inner join ${aliasedFrom(turn)} on ${turn.id} = ${turnId}`
-    const rows = await this.db
+    // A row per message: a whole conversation as one value would pass D1's 2 MB for a long one.
+    const rows: Record<string, unknown>[] = await this.db
       .select({
-        ...this.chatFields(),
-        turns: fieldOf(
-          sql`(select ${jsonArrayOf(
-            dialect,
-            {
-              id: turn.id,
-              text: turn.text,
-              status: turn.status,
-              reason: turn.reason,
-              place: turn.place,
-              heardAt: isoText(dialect, turn.heardAt),
-              createdAt: isoText(dialect, turn.createdAt),
-            },
-            sql`${turn.seq}`,
-          )} from ${aliasedFrom(turn)} where ${ofChat})`,
-        ),
-        rounds: fieldOf(
-          sql`(select ${jsonArrayOf(
-            dialect,
-            {
-              turnId: round.turnId,
-              seq: round.seq,
-              content: round.content,
-              nativeFor: round.nativeFor,
-              native: round.native,
-            },
-            sql`${turn.seq}, ${round.seq}`,
-          )} from ${joined(round, round.turnId)} where ${ofChat})`,
+        chat: this.chatFields(),
+        turn: {
+          id: turn.id,
+          text: turn.text,
+          status: turn.status,
+          reason: turn.reason,
+          place: turn.place,
+          heardAt: turn.heardAt,
+          createdAt: turn.createdAt,
+        },
+        shown: fieldOf(
+          sql`(select ${jsonArrayOfValues(dialect, sql`${round.shown}`, sql`${round.seq}`)} from ${aliasedFrom(round)} where ${round.turnId} = ${turn.id})`,
         ),
         changes: fieldOf(
           sql`(select ${jsonArrayOf(dialect, {
@@ -130,33 +139,51 @@ export class AssistantChatsAdapter implements AssistantChatStore {
             workflowName: about.name,
             state: kept.state,
             current: sql`case when ${kept.stamp} = ${draftStamp(dialect, this.t, kept.workflowId)} and not ${draftHeld(dialect, this.t, kept.workflowId, kept.content)} then 1 else 0 end`,
-          })} from ${joined(kept, kept.turnId)} inner join ${aliasedFrom(about)} on ${about.id} = ${kept.workflowId} where ${ofChat})`,
+          })} from ${aliasedFrom(kept)} inner join ${aliasedFrom(about)} on ${about.id} = ${kept.workflowId} where ${kept.turnId} = ${turn.id})`,
         ),
         actions: fieldOf(
           sql`(select ${jsonArrayOf(
             dialect,
             actionFields(dialect, this.t, action, now),
-            sql`${turn.seq}, ${action.createdAt}, ${action.id}`,
-          )} from ${joined(action, action.turnId)} where ${ofChat})`,
+            sql`${action.createdAt}, ${action.id}`,
+          )} from ${aliasedFrom(action)} where ${action.turnId} = ${turn.id})`,
         ),
       })
       .from(c)
+      .innerJoin(turn, eq(turn.chatId, c.id))
       .leftJoin(w, eq(w.id, c.workflowId))
       .where(and(eq(c.id, chatId), this.owned(person)))
-      .limit(1)
-    const row = rows[0]
-    if (!row) return null
-    const { turns, rounds, changes, actions, ...chat } = row
+      .orderBy(turn.seq)
+    if (rows.length === 0) return null
     return {
-      chat,
-      turns: readJsonArray(turns),
-      rounds: readJsonArray(rounds),
-      changes: readJsonArray<AssistantChatContent['changes'][number]>(changes).map((change) => ({
-        ...change,
-        current: Number(change.current) === 1,
+      chat: rows[0]!['chat'] as AssistantChatRow,
+      turns: rows.map((row) => ({
+        ...(row['turn'] as AssistantTurnRow),
+        shown: readJsonArray<string>(row['shown']),
+        changes: readJsonArray<AssistantChangeRow>(row['changes']).map((change) => ({
+          ...change,
+          current: Number(change.current) === 1,
+        })),
+        actions: readJsonArray<Record<string, unknown>>(row['actions']).map(readActionRow),
       })),
-      actions: readJsonArray<Record<string, unknown>>(actions).map(readActionRow),
     }
+  }
+
+  async rounds(person: AssistantPerson, chatId: string): Promise<AssistantRoundRow[]> {
+    const { assistantChats: c, assistantTurns: n, assistantRounds: r } = this.t
+    return this.db
+      .select({
+        turnId: r.turnId,
+        seq: r.seq,
+        content: r.content,
+        nativeFor: r.nativeFor,
+        native: r.native,
+      })
+      .from(r)
+      .innerJoin(n, eq(n.id, r.turnId))
+      .innerJoin(c, eq(c.id, n.chatId))
+      .where(and(eq(c.id, chatId), this.owned(person)))
+      .orderBy(n.seq, r.seq)
   }
 
   async delete(person: AssistantPerson, chatId: string): Promise<boolean> {
@@ -257,20 +284,23 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     now: string,
   ): Promise<boolean> {
     const { assistantTurns: n, assistantRounds: r } = this.t
-    const running = and(eq(n.id, turnId), eq(n.status, 'running'))!
     const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
-      tx.update(n).set({ heardAt: now }).where(running).returning({ id: n.id }),
+      tx
+        .update(n)
+        .set({ heardAt: now })
+        .where(and(eq(n.id, turnId), eq(n.status, 'running')))
+        .returning({ id: n.id }),
       tx
         .insert(r)
         .select(
           tx
             .select(boundFields(r, { turnId, seq, ...round }))
             .from(n)
-            .where(running),
+            .where(and(eq(n.id, turnId), this.isLast())),
         )
         .returning({ id: r.turnId }),
     ])
-    return results[1]!.length > 0
+    return results[0]!.length > 0
   }
 
   async heard(turnId: string, now: string): Promise<boolean> {
@@ -291,7 +321,6 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     last?: AssistantRound & { seq: number },
   ): Promise<void> {
     const { assistantTurns: n, assistantRounds: r } = this.t
-    const later = aliasedTable(n, 'etn')
     await atomicallyReturning<{ id: string }>(this.db, (tx) => [
       tx
         .update(n)
@@ -306,12 +335,7 @@ export class AssistantChatsAdapter implements AssistantChatStore {
                 tx
                   .select(boundFields(r, { turnId, ...last }))
                   .from(n)
-                  .where(
-                    and(
-                      eq(n.id, turnId),
-                      sql`not exists (select 1 from ${aliasedFrom(later)} where ${later.chatId} = ${n.chatId} and ${later.seq} > ${n}.seq)`,
-                    ),
-                  ),
+                  .where(and(eq(n.id, turnId), this.isLast())),
               )
               .onConflictDoNothing({ target: [r.turnId, r.seq] })
               .returning({ id: r.turnId }),
@@ -347,6 +371,13 @@ export class AssistantChatsAdapter implements AssistantChatStore {
           sql`exists (select 1 from ${w} where ${w.id} = ${workflowId})`,
         ),
       )
+  }
+
+  /** The conversation has not gone on after this turn. */
+  private isLast(): SQL {
+    const n = this.t.assistantTurns
+    const later = aliasedTable(n, 'etn')
+    return sql`not exists (select 1 from ${aliasedFrom(later)} where ${later.chatId} = ${n.chatId} and ${later.seq} > ${n}.seq)`
   }
 
   private chatFields() {

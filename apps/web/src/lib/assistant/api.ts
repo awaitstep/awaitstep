@@ -7,6 +7,7 @@ import type {
   AssistantSettings,
   AssistantStatus,
 } from '@awaitstep/ir'
+import type { ListPage } from '../../data/dashboard/paged-list'
 import { request } from '../api-client'
 import { apiPath } from '../api-path'
 import type { ModelHome } from './model-home'
@@ -30,7 +31,10 @@ export const assistantApi = {
   setOff: (org: string, off: boolean) =>
     request<void>(inOrg('/settings/off', org), { method: 'PUT', body: JSON.stringify({ off }) }),
 
-  chats: (org: string) => request<{ data: AssistantChatItem[] }>(inOrg('/chats', org)),
+  chats: (org: string, cursor?: string) =>
+    request<ListPage<AssistantChatItem>>(
+      `${inOrg('/chats', org)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    ),
   chat: (org: string, id: string) => request<AssistantChat>(inOrg(apiPath`/chats/${id}`, org)),
   deleteChat: (org: string, id: string) =>
     request<void>(inOrg(apiPath`/chats/${id}`, org), { method: 'DELETE' }),
@@ -44,10 +48,10 @@ export const assistantApi = {
     }),
   cancel: (org: string, actionId: string) =>
     request<void>(inOrg(apiPath`/actions/${actionId}/cancel`, org), { method: 'POST' }),
-  setUndone: (org: string, undoId: string, undone: boolean) =>
-    request<void>(inOrg(apiPath`/undo/${undoId}`, org), {
+  setUndone: (org: string, undo: { id: string; workflowId: string }, undone: boolean) =>
+    request<void>(inOrg(apiPath`/undo/${undo.id}`, org), {
       method: 'PUT',
-      body: JSON.stringify({ undone }),
+      body: JSON.stringify({ undone, workflowId: undo.workflowId }),
     }),
 
   /** An extension's own model; an organization's comes with its settings. */

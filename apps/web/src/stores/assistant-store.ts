@@ -38,19 +38,28 @@ export interface RefusedMessage extends Refusal {
   input: MessageInput
 }
 
+/**
+ * `held`: it never left, so the box keeps it. `refused`: the thread shows it,
+ * and why, to send again.
+ */
+export type Sent = 'taken' | 'refused' | 'held'
+
 interface AssistantState {
   /** By `chatKey`: they go on while the person is on another page. */
   answers: Record<string, LiveAnswer>
   refused: Record<string, RefusedMessage>
-  /** Resolves true once taken, false when it was refused. */
-  send: (input: MessageInput, onTaken?: (chatId: string) => void) => Promise<boolean>
+  send: (input: MessageInput, onTaken?: (chatId: string) => void) => Promise<Sent>
   stop: (key: string) => void
   dismiss: (key: string) => void
 }
 
-/** A chat, or the one a place is about to start. */
-export function chatKey(chatId: string | null, { org, project }: WorkspaceSlugs): string {
-  return chatId ?? `new:${org}/${project}`
+/** A chat, or the one about to start: in a project, or beside one of its workflows. */
+export function chatKey(
+  chatId: string | null,
+  { org, project }: WorkspaceSlugs,
+  workflowId?: string,
+): string {
+  return chatId ?? `new:${org}/${project}/${workflowId ?? ''}`
 }
 
 const aborts = new Map<string, AbortController>()
@@ -86,10 +95,10 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
       return answer ? { answers: { ...s.answers, [key]: { ...answer, ...change(answer) } } } : s
     })
 
-  async function send(input: MessageInput, onTaken?: (chatId: string) => void) {
+  async function send(input: MessageInput, onTaken?: (chatId: string) => void): Promise<Sent> {
     const { place, workflowId } = input
-    let key = chatKey(input.chatId, place)
-    if (get().answers[key]) return false
+    let key = chatKey(input.chatId, place, workflowId)
+    if (get().answers[key]) return 'held'
     const abort = new AbortController()
     let taken = false
     aborts.set(key, abort)
@@ -144,7 +153,8 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
         abort.signal,
       )
     } catch (error) {
-      if (!taken && !abort.signal.aborted) {
+      // Stopped before it was taken counts too: what was typed is not lost.
+      if (!taken) {
         const refusal: Refusal =
           error instanceof MessageRefused ? error.refusal : { problem: 'other' }
         set((s) => ({ refused: { ...s.refused, [key]: { ...refusal, input } } }))
@@ -157,7 +167,7 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
     if (Object.keys(get().answers).length === 0) {
       window.removeEventListener('beforeunload', warnOnLeave)
     }
-    return taken
+    return taken ? 'taken' : 'refused'
   }
 
   function stop(key: string) {

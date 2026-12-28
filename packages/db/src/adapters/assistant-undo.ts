@@ -79,6 +79,25 @@ export class AssistantUndoAdapter implements AssistantUndoStore {
     const row = boundFields(k, { id: keptId, turnId, workflowId, state: 'kept' })
     return {
       before: [
+        // Stopped meanwhile: a null id fails the unit, so nothing is written for it any more. A batch
+        // (D1) can't be called off by what a statement finds.
+        tx
+          .insert(k)
+          .select(
+            tx
+              .select({
+                ...boundFields(k, { turnId, workflowId, state: 'kept', content: '', stamp: '' }),
+                id: sql`null`.as('id'),
+              })
+              .from(w)
+              .where(
+                and(
+                  eq(w.id, workflowId),
+                  sql`not exists (select 1 from ${aliasedFrom(turn)} where ${turn.id} = ${turnId} and ${turn.status} = 'running')`,
+                ),
+              ),
+          )
+          .returning({ id: k.id }),
         // Someone else's change since the turn's last one: undoing would take theirs back too.
         tx
           .update(k)
@@ -163,7 +182,7 @@ export class AssistantUndoAdapter implements AssistantUndoStore {
         current: fieldOf(
           sql`case when ${k}.stamp = ${draftStamp(this.dialect, this.t, workflowId)} then 1 else 0 end`,
         ),
-        deployed: fieldOf(
+        held: fieldOf(
           sql`case when ${draftHeld(this.dialect, this.t, workflowId, sql`${k}.content`)} then 1 else 0 end`,
         ),
       })
@@ -184,7 +203,7 @@ export class AssistantUndoAdapter implements AssistantUndoStore {
       newest: readJsonObject<{ id: string; version: number }>(row.newest),
       changedByName: row.changedByName ?? null,
       current: Number(row.current) === 1,
-      deployed: Number(row.deployed) === 1,
+      held: Number(row.held) === 1,
     }
   }
 

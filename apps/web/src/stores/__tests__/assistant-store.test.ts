@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatKey, useAssistantStore } from '../assistant-store'
 
 const PLACE = { org: 'acme', project: 'core', workspace: 'sales' }
-const NEW = chatKey(null, PLACE)
+const NEW = chatKey(null, PLACE, 'wf-1')
 
 /** The server's side of a message: events written one at a time, then the end. */
 function answerStream() {
@@ -64,7 +64,7 @@ describe('an answer being written', () => {
     expect(live(NEW)).toBeUndefined()
     expect(live('c1')?.workflowIds).toEqual(['wf-1', 'wf-2'])
     stream.close()
-    expect(await sent).toBe(true)
+    expect(await sent).toBe('taken')
     expect(live('c1')).toBeUndefined()
   })
 
@@ -77,7 +77,7 @@ describe('an answer being written', () => {
       stream.event('begun', { chatId: 'c1', turnId: 't1' })
       await vi.waitFor(() => expect(live('c1')).toBeDefined())
       stream[end]()
-      expect(await sent).toBe(true)
+      expect(await sent).toBe('taken')
       expect(requests.some((url) => url.includes('/assistant/chats/c1'))).toBe(true)
       expect(useAssistantStore.getState().refused).toEqual({})
     },
@@ -87,7 +87,7 @@ describe('an answer being written', () => {
     const stream = answerStream()
     messages = async () => stream.response
     const first = send()
-    expect(await send({ text: 'Another' })).toBe(false)
+    expect(await send({ text: 'Another' })).toBe('held')
     expect(requests).toHaveLength(1)
     stream.close()
     await first
@@ -104,11 +104,32 @@ describe('a message that is not taken', () => {
     ['no connection', () => Promise.reject(new TypeError('Failed to fetch')), 'other'],
   ])('is kept, word for word, after %s', async (_name, answer, problem) => {
     messages = answer
-    expect(await send()).toBe(false)
+    expect(await send()).toBe('refused')
     expect(useAssistantStore.getState().refused[NEW]).toMatchObject({
       problem,
       input: { text: 'Remind me', workflowId: 'wf-1' },
     })
     expect(live(NEW)).toBeUndefined()
+    // Beside another workflow it is not there to be sent for that one.
+    expect(useAssistantStore.getState().refused[chatKey(null, PLACE, 'wf-2')]).toBeUndefined()
+  })
+
+  it('is kept when it is stopped before the server took it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal!.addEventListener('abort', () => reject(new Error('aborted')))
+          }),
+      ),
+    )
+    const sent = send()
+    useAssistantStore.getState().stop(NEW)
+    expect(await sent).toBe('refused')
+    expect(useAssistantStore.getState().refused[NEW]).toMatchObject({
+      problem: 'other',
+      input: { text: 'Remind me' },
+    })
   })
 })

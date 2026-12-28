@@ -139,6 +139,24 @@ async function ask(id: string, answer: () => Response, messages?: ModelMessage[]
   return { ...result, heard, url: String(url), init: init!, body: JSON.parse(String(init!.body)) }
 }
 
+it('sends Claude no thought about a conversation that changed, and never blank text', async () => {
+  const native = [
+    { type: 'thinking', thinking: '', signature: 'sig' },
+    { type: 'text', text: ' ' },
+    { type: 'text', text: 'Hello' },
+  ]
+  const kept = async (edited: boolean) => {
+    const { body } = await ask('anthropic', () => inPieces(CALLED.anthropic), [
+      { role: 'user', text: 'Hi' },
+      { role: 'assistant', parts: [], native, edited },
+      { role: 'user', text: 'And?' },
+    ])
+    return body.messages[1].content.map((block: { type: string }) => block.type)
+  }
+  expect(await kept(false)).toEqual(['thinking', 'text'])
+  expect(await kept(true)).toEqual(['text'])
+})
+
 describe.each(['anthropic', 'openai', 'gemini'] as const)('%s', (id) => {
   it('reads text and tool calls as they stream, and sends them back as they came', async () => {
     const first = await ask(id, () => inPieces(CALLED[id]))
@@ -186,6 +204,56 @@ describe.each(['anthropic', 'openai', 'gemini'] as const)('%s', (id) => {
     const half = CALLED[id].slice(0, CALLED[id].indexOf('moment') + 20)
     await expect(ask(id, () => inPieces(half))).rejects.toMatchObject({ problem: 'cut' })
   })
+})
+
+it.each<[string, object[]]>([
+  [
+    'without ids or numbers',
+    [
+      { function: { name: 'list', arguments: '{"n":' } },
+      { function: { arguments: '"a"}' } },
+      { function: { name: 'list', arguments: '{"n":"b"}' } },
+    ],
+  ],
+  [
+    'with ids and no numbers, in pieces',
+    [
+      { id: 'a', function: { name: 'list', arguments: '{"n":' } },
+      { function: { arguments: '"a"}' } },
+      { id: 'b', function: { name: 'list', arguments: '{"n"' } },
+      { function: { arguments: ':"b"}' } },
+    ],
+  ],
+  [
+    'under one number',
+    [
+      { index: 0, id: 'a', function: { name: 'list', arguments: '{"n":"a"}' } },
+      { index: 0, id: 'b', function: { name: 'list', arguments: '{"n":"b"}' } },
+    ],
+  ],
+  [
+    'numbered, taking turns, with the name repeated',
+    [
+      { index: 0, id: 'a', function: { name: 'list', arguments: '{"n":' } },
+      { index: 1, id: 'b', function: { name: 'list', arguments: '{"n":' } },
+      { index: 0, id: 'a', function: { name: 'list', arguments: '"a"}' } },
+      { index: 1, function: { arguments: '"b"}' } },
+    ],
+  ],
+])('tells two calls apart %s', async (_how, pieces) => {
+  const answer = await ask('groq', () =>
+    inPieces(
+      events([
+        ...pieces.map((piece) => ({ choices: [{ delta: { tool_calls: [piece] } }] })),
+        { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+      ]),
+    ),
+  )
+  expect(answer.parts).toMatchObject([
+    { name: 'list', input: { n: 'a' } },
+    { name: 'list', input: { n: 'b' } },
+  ])
+  expect(new Set(answer.parts.map((part) => part.type === 'call' && part.id)).size).toBe(2)
 })
 
 it('reads several calls from a service that numbers none', async () => {

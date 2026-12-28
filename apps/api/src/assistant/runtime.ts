@@ -14,8 +14,10 @@ export interface AssistantLimits {
   messagesPerMinute: number
   /** The most characters of one tool's answer the model is sent. */
   toolAnswer: number
-  /** The most chats Your chats lists. */
-  chats: number
+  /** The same, of all answers to one round of calls. */
+  roundAnswers: number
+  /** The same, of a conversation's earlier messages: the oldest are left out. */
+  history: number
   /** How long a button waits for its press, in ms. */
   actionWaits: number
 }
@@ -24,7 +26,8 @@ const LIMITS: AssistantLimits = {
   rounds: 25,
   messagesPerMinute: 20,
   toolAnswer: 120_000,
-  chats: 50,
+  roundAnswers: 300_000,
+  history: 400_000,
   actionWaits: 10 * 60_000,
 }
 
