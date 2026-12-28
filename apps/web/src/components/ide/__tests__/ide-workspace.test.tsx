@@ -200,15 +200,13 @@ describe('IdeWorkspace', () => {
     seedWorkspaceQueries(client, { ir: WITH_UNREACHABLE_NODE })
     client.removeQueries({ queryKey: ['workflow-source', WORKFLOW_ID, undefined] })
     mount(client)
-    await waitFor(() =>
-      expect(routing.navigate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          search: expect.objectContaining({ node: 'say_hello' }),
-          replace: true,
-        }),
-      ),
-    )
-    expect(routing.navigate).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(routing.navigate).toHaveBeenCalledTimes(1))
+    const { search, replace } = routing.navigate.mock.calls[0]![0]
+    expect(replace).toBe(true)
+    expect(search({ view: 'code', chat: 'chat_1' })).toMatchObject({
+      node: 'say_hello',
+      chat: 'chat_1',
+    })
     expect(screen.queryByTestId('load-failure')).toBeNull()
   })
 

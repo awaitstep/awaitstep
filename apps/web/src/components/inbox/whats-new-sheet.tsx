@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { format } from 'date-fns'
-import { Sparkles } from 'lucide-react'
+import { Gift } from 'lucide-react'
 import { releaseMonthLabel, releaseMonths } from '@awaitstep/ir'
 import { useRecordReleasesVisit, useReleases } from '../../data/dashboard/inbox'
 import { plural } from '../../lib/plural'
@@ -61,7 +61,7 @@ export function WhatsNewSheet({ org, onClose }: WhatsNewSheetProps) {
       onOpenChange={handleOpenChange}
       leading={
         <Tile tone="ok" size="lg">
-          <Sparkles />
+          <Gift />
         </Tile>
       }
       title="What’s new"

@@ -25,7 +25,9 @@ import { CanvasNodeSettings } from './canvas-node-settings'
 import { CodePreviewPanel } from './code-preview-panel'
 import { VariablesPanel } from './variables-panel'
 import { CanvasEmptyState } from './canvas-empty-state'
+import { AssistantMarks } from './assistant-marks'
 import { CanvasActions } from './canvas-actions'
+import { CanvasAssistantPanel, FitWhileBuilding, useCanvasAssistant } from './canvas-assistant'
 import { CanvasTestBar } from './canvas-test-bar'
 import { CanvasToolBar } from './canvas-tool-bar'
 import { CanvasTestRun, unsavedTestRun, type CanvasTestRunParts } from './canvas-test-run'
@@ -67,6 +69,8 @@ interface CanvasViewProps {
   nodeParam?: string
   /** The editor URL's `?open=marketplace`: the marketplace over the graph. */
   marketplaceOpen: boolean
+  /** The editor URL's `?chat=`: the Assistant beside the graph. */
+  chatParam?: string
 }
 
 export function CanvasView({
@@ -76,6 +80,7 @@ export function CanvasView({
   kindParam,
   nodeParam,
   marketplaceOpen,
+  chatParam,
 }: CanvasViewProps) {
   const api = useApi()
   // Functions never show the template picker — templates are workflow-shaped.
@@ -154,7 +159,9 @@ export function CanvasView({
   const slugs = useItemSlugs()
   const location = useLocation()
   const navigate = useNavigate()
-  const isReadOnly = isOlderVersion || !access.canEdit
+  const assistant = useCanvasAssistant({ workflowId, isNew, chatParam })
+  const { building } = assistant
+  const isReadOnly = isOlderVersion || !access.canEdit || building
   const { hasActiveDeployment, currentVersion, deployedVersion, hasUndeployedChanges } =
     deriveDeploymentState(fullData)
   const canPickTemplate = offersTemplates({ isNew, kindParam, fullData })
@@ -197,6 +204,7 @@ export function CanvasView({
           selectNodeId,
           keepSelectedNodeId: useWorkflowStore.getState().selectedNodeId,
           graphHash: fullData.graphHash,
+          heldGraphHash: useWorkflowStore.getState().graphHash,
         }),
       )
       clearWorkflowHistory()
@@ -229,6 +237,13 @@ export function CanvasView({
     isOlderVersion,
     currentVersion,
   ])
+
+  // While the Assistant builds, the canvas shows its work and takes no edits:
+  // this person's own screen only, never a lock for others.
+  useEffect(() => {
+    useWorkflowStore.setState({ readOnly: isReadOnly })
+    if (building) useCanvasLayoutStore.getState().closeToolPanels()
+  }, [building])
 
   // Persistence (save + deploy)
   const {
@@ -393,59 +408,82 @@ export function CanvasView({
                   olderVersion={isOlderVersion}
                   readOnlyVersion={readOnlyVersion}
                   viewOnlyReason={access.reason ?? undefined}
+                  building={building}
                   versionParam={versionParam}
                 />
-                <div className="relative flex-1 overflow-hidden">
-                  <LazyCanvas
-                    focusNodeId={nodeParam}
-                    workflowId={isNew ? null : workflowId}
-                    versionParam={versionParam}
-                  />
-                  {!isReadOnly && nodeCount === 0 && !showTemplatePicker && (
-                    <CanvasEmptyState
-                      onSeeTemplates={canPickTemplate ? handleOpenTemplatePicker : undefined}
-                    />
-                  )}
-                  {canPickTemplate && !isReadOnly && showTemplatePicker && (
-                    <TemplatePicker onDismiss={() => setShowTemplatePicker(false)} />
-                  )}
-                  {!isReadOnly && (
-                    <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center px-4 [&>*]:pointer-events-auto">
-                      <CanvasTriggerChangesBanner />
-                    </div>
-                  )}
-                  {/* The tools at the right edge, and beside them the steps to add or the variables. */}
-                  <div className="pointer-events-none absolute bottom-24 right-4 top-4 z-10 flex items-start gap-3 [&>*]:pointer-events-auto">
-                    {!isReadOnly && <NodePalette onBrowseMarketplace={handleBrowseMarketplace} />}
-                    {!isNew && <VariablesPanel key={workflowId} workflowId={workflowId} />}
-                    <CanvasToolBar
-                      isNew={isNew}
-                      readOnly={isReadOnly}
-                      onOpenTemplatePicker={canPickTemplate ? handleOpenTemplatePicker : undefined}
-                    />
-                  </div>
-                  {/* Test workflow floats at the bottom centre. */}
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center pb-4 max-[900px]:pb-16 [&>*]:pointer-events-auto">
-                    {/* The open panel has the same button, and the graph needs the room. */}
-                    {!testRun.dock && (
-                      <CanvasTestBar testRun={testRun.toggle} empty={nodeCount === 0} />
+                <div className="relative flex min-h-0 flex-1">
+                  <div className="relative min-w-0 flex-1 overflow-hidden">
+                    <AssistantMarks
+                      org={slugs.org}
+                      chatId={building ? null : assistant.chatId}
+                      workflowId={workflowId}
+                    >
+                      <LazyCanvas
+                        focusNodeId={nodeParam}
+                        workflowId={isNew ? null : workflowId}
+                        versionParam={versionParam}
+                      />
+                    </AssistantMarks>
+                    <FitWhileBuilding building={building} nodeCount={nodeCount} />
+                    {!isReadOnly && nodeCount === 0 && !showTemplatePicker && !assistant.open && (
+                      <CanvasEmptyState
+                        onSeeTemplates={canPickTemplate ? handleOpenTemplatePicker : undefined}
+                      />
                     )}
+                    {canPickTemplate && !isReadOnly && showTemplatePicker && (
+                      <TemplatePicker onDismiss={() => setShowTemplatePicker(false)} />
+                    )}
+                    {!isReadOnly && (
+                      <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center px-4 [&>*]:pointer-events-auto">
+                        <CanvasTriggerChangesBanner />
+                      </div>
+                    )}
+                    {/* The tools at the right edge, and beside them the steps to add or the variables. */}
+                    <div className="pointer-events-none absolute bottom-24 right-4 top-4 z-10 flex items-start gap-3 [&>*]:pointer-events-auto">
+                      {!isReadOnly && <NodePalette onBrowseMarketplace={handleBrowseMarketplace} />}
+                      {!isNew && <VariablesPanel key={workflowId} workflowId={workflowId} />}
+                      <CanvasToolBar
+                        isNew={isNew}
+                        readOnly={isOlderVersion || !access.canEdit}
+                        building={building}
+                        assistantOpen={assistant.open}
+                        onToggleAssistant={assistant.toggle ?? undefined}
+                        onOpenTemplatePicker={
+                          canPickTemplate ? handleOpenTemplatePicker : undefined
+                        }
+                      />
+                    </div>
+                    {/* Test workflow floats at the bottom centre. */}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center pb-4 max-[900px]:pb-16 [&>*]:pointer-events-auto">
+                      {/* The open panel has the same button, and the graph needs the room. */}
+                      {!testRun.dock && !assistant.open && (
+                        <CanvasTestBar testRun={testRun.toggle} empty={nodeCount === 0} />
+                      )}
+                    </div>
+                    <div className="absolute bottom-4 right-4 z-10 max-[460px]:bottom-[108px]">
+                      <CanvasActions
+                        workflowId={isNew ? null : workflowId}
+                        canCheck={!isReadOnly && !assistant.open}
+                        onExport={exportWorkflowFile}
+                        empty={nodeCount === 0}
+                      />
+                    </div>
+                    {/* The generated code and what a check found open above their buttons, clear of Test workflow. */}
+                    <div className="pointer-events-none absolute bottom-[60px] right-4 top-4 z-10 flex flex-col items-end justify-end gap-3 max-[900px]:bottom-[108px] max-[460px]:bottom-[152px] [&>*]:pointer-events-auto">
+                      <SimulationPanel />
+                      <ValidationPanel />
+                      <CodePreviewPanel />
+                    </div>
+                    <CanvasNodeSettings />
                   </div>
-                  <div className="absolute bottom-4 right-4 z-10 max-[460px]:bottom-[108px]">
-                    <CanvasActions
-                      workflowId={isNew ? null : workflowId}
-                      canCheck={!isReadOnly}
-                      onExport={exportWorkflowFile}
-                      empty={nodeCount === 0}
+                  {assistant.open && (
+                    <CanvasAssistantPanel
+                      assistant={assistant}
+                      workflowId={workflowId}
+                      isDirty={isDirty}
+                      onSave={saveNow}
                     />
-                  </div>
-                  {/* The generated code and what a check found open above their buttons, clear of Test workflow. */}
-                  <div className="pointer-events-none absolute bottom-[60px] right-4 top-4 z-10 flex flex-col items-end justify-end gap-3 max-[900px]:bottom-[108px] max-[460px]:bottom-[152px] [&>*]:pointer-events-auto">
-                    <SimulationPanel />
-                    <ValidationPanel />
-                    <CodePreviewPanel />
-                  </div>
-                  <CanvasNodeSettings />
+                  )}
                 </div>
                 {testRun.dock}
               </div>

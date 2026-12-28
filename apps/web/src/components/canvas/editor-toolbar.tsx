@@ -10,6 +10,8 @@ import { readOnlyReason } from '../../lib/workflows/read-only-reason'
 import { canSaveCanvas } from '../../lib/canvas/save-gate'
 import { BLANK_DEPLOY_REASON, canvasTopBarVersion } from './canvas-top-bar-version'
 
+const BUILDING_REASON = 'The Assistant is building'
+
 export interface EditorToolbarProps {
   workflowId: string
   isNew: boolean
@@ -38,6 +40,8 @@ export interface EditorToolbarProps {
   readOnlyVersion?: number
   /** The viewer's role can't edit (a Viewer); the reason is theirs to read. */
   viewOnlyReason?: string
+  /** The Assistant is changing the workflow: nothing here can be saved or deployed meanwhile. */
+  building?: boolean
   /** The `?version=` being viewed, carried over to the code workspace link. */
   versionParam?: string
 }
@@ -65,13 +69,14 @@ export function EditorToolbar({
   olderVersion,
   readOnlyVersion,
   viewOnlyReason,
+  building = false,
   versionParam,
 }: EditorToolbarProps) {
   const switchView = useSwitchView(workflowId)
   const links = useWorkflowLinks(workflowId)
   const isMac = isMacPlatform()
   const saveHint = isMac ? '⌘S' : 'Ctrl+S'
-  const viewOnly = !!readOnly && !!viewOnlyReason
+  const viewOnly = !!readOnly && !building && !!viewOnlyReason
   // ?version= is carried only while actually viewing an older version. On
   // an editable canvas it names the version that is current *right now*,
   // which a save immediately supersedes — carrying it would land
@@ -89,7 +94,7 @@ export function EditorToolbar({
   }
 
   const blank = nodeCount === 0 && (isNew || currentVersion === 0)
-  const reason = readOnlyReason({ viewOnlyReason, olderVersion })
+  const reason = building ? BUILDING_REASON : readOnlyReason({ viewOnlyReason, olderVersion })
 
   function saveTitle() {
     if (readOnly) return reason

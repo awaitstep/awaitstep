@@ -86,6 +86,12 @@ export function buildWorkflowStoreState(
      * graph the canvas shows, never one whose IR could not be read.
      */
     graphHash?: string | null
+    /**
+     * The graph hash the canvas holds now. With one held and no version read,
+     * the only version was undone: its graph goes too. With none, what is
+     * drawn was never saved, and stays.
+     */
+    heldGraphHash?: string | null
   } = {},
 ) {
   const state: Record<string, unknown> = {
@@ -158,6 +164,13 @@ export function buildWorkflowStoreState(
     } catch {
       /* ignore malformed */
     }
+  }
+
+  if (!versionData && options.heldGraphHash) {
+    state.nodes = []
+    state.edges = []
+    state.selectedNodeId = null
+    state.selectedEdgeId = null
   }
 
   if (versionData?.ir) {

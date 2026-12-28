@@ -16,7 +16,7 @@ interface WorkflowEditorProps {
 
 /** The workflow editor, on its Canvas or Code view, whichever route opened it. */
 export function WorkflowEditor({ workflowId, search }: WorkflowEditorProps) {
-  const { view, version, file, node, template, kind, open } = search
+  const { view, version, file, node, template, kind, open, chat } = search
   return (
     <NodeRegistryProvider workflowId={workflowId} versionParam={version} placedOnly>
       {view === 'ide' ? (
@@ -33,6 +33,7 @@ export function WorkflowEditor({ workflowId, search }: WorkflowEditorProps) {
           kindParam={kind}
           nodeParam={node}
           marketplaceOpen={open === 'marketplace'}
+          chatParam={chat}
         />
       )}
     </NodeRegistryProvider>

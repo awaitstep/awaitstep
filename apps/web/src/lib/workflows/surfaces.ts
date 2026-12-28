@@ -22,6 +22,8 @@ export interface EditorSearch {
   node?: string
   /** An overlay to open over the canvas: the marketplace, to install a node. */
   open?: 'marketplace'
+  /** The Assistant's panel, on this chat or on a `new` one. */
+  chat?: string
 }
 
 /**
@@ -31,7 +33,7 @@ export interface EditorSearch {
  */
 export function editorSearch(
   view: WorkspaceSurface,
-  extra: { version?: string; file?: string; node?: string; open?: 'marketplace' } = {},
+  extra: Omit<EditorSearch, 'view'> = {},
 ): EditorSearch {
   return {
     view,
@@ -39,6 +41,7 @@ export function editorSearch(
     ...(extra.file !== undefined && { file: extra.file }),
     ...(extra.node !== undefined && { node: extra.node }),
     ...(extra.open !== undefined && { open: extra.open }),
+    ...(extra.chat !== undefined && { chat: extra.chat }),
   }
 }
 
@@ -167,5 +170,6 @@ export function parseEditorSearch(search: Record<string, unknown>): EditorRouteS
     template: parseTemplate(search.template),
     kind: search.kind === 'script' || search.kind === 'workflow' ? search.kind : undefined,
     open: search.open === 'marketplace' ? 'marketplace' : undefined,
+    chat: typeof search.chat === 'string' && search.chat !== '' ? search.chat : undefined,
   }
 }
