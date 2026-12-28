@@ -18,7 +18,7 @@ export const OTHER_PROVIDER = 'other'
 
 /**
  * The providers offered, in the order the list shows them. Each builds a
- * workflow with the Assistant's tools (`scripts/check-assistant-models.ts`):
+ * workflow with the Assistant's tools (`src/scripts/check-assistant-models.ts`):
  * run it before adding one, or changing a model here.
  */
 export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [

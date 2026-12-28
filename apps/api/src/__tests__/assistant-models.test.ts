@@ -172,6 +172,7 @@ describe.each(['anthropic', 'openai', 'gemini'] as const)('%s', (id) => {
     [529, 'overloaded_error', 'no', 'busy'],
     [400, 'invalid_request_error', 'prompt is too long: 9 tokens', 'too-long'],
     [400, 'invalid_request_error', 'Your credit balance is too low', 'credit'],
+    [400, 'invalid_request_error', 'Please pass a valid API key', 'key'],
   ])('says why it was refused: %i %s "%s" is %s', async (status, type, message, problem) => {
     const refusal = () =>
       Response.json(
