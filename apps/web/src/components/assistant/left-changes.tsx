@@ -29,7 +29,9 @@ export function LeftChanges({ draft, workflowId, workflowName }: LeftChangesProp
       aria-label="Changes to review"
       className="flex max-h-[40vh] flex-col gap-3 overflow-y-auto pb-2"
     >
-      <p className="text-xs text-muted-foreground">Changes from an earlier chat still wait.</p>
+      <p className="text-xs text-muted-foreground">
+        Changes from an earlier chat are waiting for you.
+      </p>
       <ProposedChanges proposal={proposal} named={false} open decisions={decisions} />
       <DecideAll proposals={[proposal]} decisions={decisions} libraryChanged={false} />
     </section>

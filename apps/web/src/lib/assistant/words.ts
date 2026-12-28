@@ -154,7 +154,7 @@ export function actionWords({ kind, facts, result }: AssistantAction): ActionWor
 /** What a test reaches for real: other services, and the secrets its code can read. */
 function testLine(secrets: readonly string[]): string {
   const calls = 'Calls to other services are real.'
-  return secrets.length > 0 ? `${calls} Its code can read ${AND.format(secrets)}.` : calls
+  return secrets.length > 0 ? `${calls} The test can read ${AND.format(secrets)}.` : calls
 }
 
 /** What is different in it, and who takes that up. */
@@ -163,8 +163,14 @@ function publishLine({ usedBy, changed, since }: AssistantAction['facts']): stri
     ? `${plural(usedBy, 'workflow or Library item', 'workflows and Library items')} ${usedBy === 1 ? 'uses' : 'use'} it.`
     : 'Nothing uses it yet.'
   if (!since || !changed) return users
-  const files = changed.length > 0 ? AND.format(changed) : 'Nothing'
-  return `${files} changed since ${since}. ${users}`
+  return `${changedWords(changed)} changed since ${since}. ${users}`
+}
+
+const FILES_NAMED = 3
+
+function changedWords(files: readonly string[]): string {
+  if (files.length === 0) return 'Nothing'
+  return files.length > FILES_NAMED ? `${files.length} files` : AND.format(files)
 }
 
 const AND = new Intl.ListFormat('en', { type: 'conjunction' })

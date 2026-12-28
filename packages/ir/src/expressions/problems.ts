@@ -110,7 +110,7 @@ export function valueExpressionProblems(
       problems.push({
         expression: raw,
         start,
-        message: `“${name}” can mean two steps here. Use {{inputs.${name}}} for the step with that name, or rename it.`,
+        message: `“${name}” can mean two nodes here. Use {{inputs.${name}}} for the node named ${name}, or rename that node.`,
       })
     }
   }
