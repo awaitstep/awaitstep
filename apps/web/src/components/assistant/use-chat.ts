@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
 import type { AssistantChat, AssistantNote } from '@awaitstep/ir'
 import { useAssistantChat } from '../../data/dashboard/assistant-chats'
+import { useOnPage } from '../../hooks/use-on-page'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import {
   chatKey,
@@ -73,13 +74,7 @@ export function useChat({
   const preparing = useRef(false)
   const [isPreparing, setIsPreparing] = useState(false)
   const [notSaved, setNotSaved] = useState(false)
-  const onPage = useRef(true)
-  useEffect(() => {
-    onPage.current = true
-    return () => {
-      onPage.current = false
-    }
-  }, [])
+  const onPage = useOnPage()
 
   function setPreparing(on: boolean) {
     preparing.current = on

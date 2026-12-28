@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { AssistantStatus } from '@awaitstep/ir'
 import { useCreateFirstProject } from '../../data/dashboard/projects'
+import { useOnPage } from '../../hooks/use-on-page'
 import { failureLine } from '../../lib/action-toast'
 import { ApiError } from '../../lib/api-client'
 import {
@@ -28,13 +29,7 @@ export function OrgFirstScreen({ org, status }: { org: string; status: Assistant
   const draft = useDraft(draftKey)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const onPage = useRef(true)
-  useEffect(() => {
-    onPage.current = true
-    return () => {
-      onPage.current = false
-    }
-  }, [])
+  const onPage = useOnPage()
 
   function open(slugs: { org: string; project: string }, chat?: string) {
     const path = projectWorkspacesPath(slugs)

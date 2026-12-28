@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import type { AssistantAction, AssistantChat, AssistantSecretAsk } from '@awaitstep/ir'
 import { assistantApi } from '../../lib/assistant/api'
 import { ApiError } from '../../lib/api-client'
@@ -18,13 +24,15 @@ const JUST_READ_MS = 5_000
 
 const chatKeyOf = (org: string, id: string) => dashKeys.assistantPart(org, 'chat', id)
 
-/** Whether a message can be answered, and who can see to it that it is. */
-export function useAssistantStatus(org: string, { enabled = true } = {}) {
-  return useQuery({
+export const assistantStatusQuery = (org: string) =>
+  queryOptions({
     queryKey: dashKeys.assistantPart(org, 'status'),
     queryFn: () => assistantApi.status(org),
-    enabled,
   })
+
+/** Whether a message can be answered, and who can see to it that it is. */
+export function useAssistantStatus(org: string, { enabled = true } = {}) {
+  return useQuery({ ...assistantStatusQuery(org), enabled })
 }
 
 /** One chat; `live` while this tab streams its answer, which is read once it has ended. */
