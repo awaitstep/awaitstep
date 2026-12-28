@@ -7,4 +7,4 @@ link: projects
 linkLabel: Open your projects
 ---
 
-Once you redeploy, each step runs as its own durable step, HTTP Requests included, so a failure in one never reruns the steps before it. Steps retry twice by default, the first after five seconds.
+Once you redeploy, each step runs as its own durable step, HTTP Requests included. A failure in one never reruns the steps before it. Steps retry twice by default, the first time after five seconds.
