@@ -5,7 +5,8 @@ import { WelcomePage } from '../../components/onboarding/welcome-page'
 import { welcomeNeeds } from '../../lib/auth-data'
 
 // The first-run screens: a second step where the install requires one, any
-// invites waiting, the names, then the install's own setup for whoever owns it.
+// invites waiting, the names, the install's own setup for whoever owns it, then
+// Steppy for someone who started a project.
 // The signed-in layout sends new accounts here. Client-only, like the dashboard.
 export const Route = createFileRoute('/_authed/welcome')({
   ssr: false,
@@ -23,6 +24,7 @@ function WelcomeRoute() {
     <DashboardProviders>
       <WelcomePage
         next={search.next}
+        project={search.project}
         inOrganization={data.organizations.length > 0}
         needs={welcomeNeeds(data)}
       />

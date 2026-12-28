@@ -2449,6 +2449,8 @@ export interface FirstPlaceSlugs {
   organization: string
   /** Null when it has no project (any more). */
   project: string | null
+  /** The project's id. Without it the first run can't offer to name the project. */
+  projectId?: string | null
 }
 
 export interface FirstPlaceResult {

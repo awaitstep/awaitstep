@@ -4847,7 +4847,7 @@ Default workspace, and marks the screens done. All of it or none of it.
 { "name": "Ama Mensah", "organizationName": "Acme" }
 ```
 
-Answers `201` with where to go: `{ "place": { "organization": "acme", "project": "my-project" } }`.
+Answers `201` with where to go: `{ "place": { "organization": "acme", "project": "my-project", "projectId": "…" } }`.
 The organization's URL comes from its name, with a number when the URL is
 taken (`acme-2`). A repeat creates nothing and answers `200` with the
 organization the person already owns; `place` is `null` when they own none.
