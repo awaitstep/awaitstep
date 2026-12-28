@@ -55,7 +55,7 @@ Type **@** to point to a workflow, function or module, and **#** to point to a n
 
 ## Change a workflow you have
 
-In a workflow that already has nodes, Steppy's changes wait for you. New and changed nodes are marked, and changed code is highlighted. Nothing is saved until you click **Keep**, for one change or for all of them. **Discard** goes back to how it was. They wait for you if you close the page.
+In a workflow that already has nodes, Steppy's changes wait for you. New and changed nodes are marked, and changed code is highlighted. Nothing is saved until you click **Keep**, for one change or for all of them. **Discard** goes back to how it was. Changes you haven't decided on wait for you if you close the page.
 
 Click **Test it** to test with Steppy's changes before you keep them. You can edit and deploy again once you've decided on all of them.
 
@@ -84,13 +84,13 @@ Steppy fills in an ordinary value, such as a web address, when you gave it in th
 
 ## Your chats
 
-You have one chat per workflow. Open it with the round Steppy button on the canvas or in the Code view.
+You have one chat per workflow. Open it with the round **Ask Steppy** button on the canvas or in the Code view.
 
 When a chat gets too long, Steppy offers **New chat**. When you use the round button outside a workflow's pages, **New chat** is at the top once you've sent a message. The first message in a new chat deletes the old one, but what it built stays.
 
-Other members can't read your chats. A chat is kept until you replace it, or until your account or the organization is deleted. When its workflow is deleted, the chat goes a week later.
+Other members can't read your chats. A chat is kept until you replace it, or until your account or the organization is deleted. If you delete its workflow, the chat is deleted a week later.
 
-After a week without messages, your messages and the answers stay, but Steppy no longer remembers what it looked up. It looks again when you go on.
+After a week without messages, the chat stays, but Steppy forgets what it looked up. It looks again when you continue.
 
 Keep the tab open while it works: closing it stops the answer. What it finished is saved.
 
@@ -115,6 +115,6 @@ One message can take up to 25 rounds of work. Then Steppy pauses, and you can te
 
 It answers in up to 3 of your chats at once and takes up to 20 messages a minute from you. There is no daily limit, so set a spending limit with your provider, especially when one key serves every organization.
 
-Undo doesn't cover modules and custom nodes in the Library. The chat says so when it changed one. A variable you let a workflow use stays too. You can remove it under **Variables** on its canvas.
+Changes to modules and custom nodes in the Library are saved right away. **Undo these changes** and **Discard** don't cover them. A variable you let a workflow use stays too. You can remove it under **Variables** on its canvas.
 
 To let your own agent app build in AwaitStep instead, [connect it over MCP](/agents/connect).
