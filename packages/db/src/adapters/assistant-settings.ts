@@ -5,9 +5,11 @@ import type {
   AssistantModelSecrets,
   AssistantModelWrite,
   AssistantOrgSettings,
+  AssistantOwnModelWrite,
   AssistantSettingsStore,
 } from '../assistant-types.js'
 import type { TokenCrypto } from '../crypto.js'
+import { isUniqueViolation } from '../db-errors.js'
 import { aliasedFrom } from './json-array.js'
 import { NoEncryptionKeyError } from './notification-channels.js'
 
@@ -86,7 +88,7 @@ export async function modelColumns(
 }
 
 /** A model with its stored key, for `openModel`. */
-function secretFields(m: AnyTable) {
+export function secretFields(m: AnyTable) {
   return {
     provider: m.provider,
     models: m.models,
@@ -117,9 +119,10 @@ export class AssistantSettingsAdapter implements AssistantSettingsStore {
     const rows: (ModelFieldsRow & {
       off: boolean | null
       id: string | null
+      name: string | null
       modelOff: boolean | null
     })[] = await this.db
-      .select({ off: s.off, id: m.id, modelOff: m.off, ...modelFields(m) })
+      .select({ off: s.off, id: m.id, name: m.name, modelOff: m.off, ...modelFields(m) })
       .from(o)
       .leftJoin(s, eq(s.organizationId, o.id))
       .leftJoin(m, eq(m.organizationId, o.id))
@@ -130,7 +133,7 @@ export class AssistantSettingsAdapter implements AssistantSettingsStore {
       models: rows.flatMap((row) => {
         const model = toModelRow(row)
         return model && row.id !== null
-          ? [{ id: row.id, off: row.modelOff ?? false, ...model }]
+          ? [{ id: row.id, name: row.name ?? '', off: row.modelOff ?? false, ...model }]
           : []
       }),
     }
@@ -143,6 +146,7 @@ export class AssistantSettingsAdapter implements AssistantSettingsStore {
       .select({
         off: s.off,
         id: m.id,
+        name: m.name,
         connected: sql<unknown>`exists (select 1 from ${aliasedFrom(any)} where ${any.organizationId} = ${organizationId})`,
         ...secretFields(m),
       })
@@ -160,7 +164,7 @@ export class AssistantSettingsAdapter implements AssistantSettingsStore {
     const connected = rows[0]?.connected === true || rows[0]?.connected === 1
     return {
       off: rows[0]?.off ?? false,
-      model: model && { id: rows[0].id, ...model },
+      model: model && { id: rows[0].id, name: rows[0].name, ...model },
       providersOff: connected && model === null,
     }
   }
@@ -177,60 +181,52 @@ export class AssistantSettingsAdapter implements AssistantSettingsStore {
   async addModel(
     organizationId: string,
     id: string,
-    write: AssistantModelWrite,
-  ): Promise<'added' | 'connected' | 'off'> {
+    write: AssistantOwnModelWrite,
+  ): Promise<boolean> {
     const { assistantModels: m } = this.t
     const columns = await modelColumns(this.crypto, write)
     const rows = await this.db
       .insert(m)
-      .values({ id, organizationId, createdAt: write.now, ...columns })
+      .values({ id, organizationId, name: write.name, createdAt: write.now, ...columns })
       .onConflictDoNothing()
       .returning({ id: m.id })
-    if (rows.length > 0) return 'added'
-    const there = await this.db
-      .select({ off: m.off })
-      .from(m)
-      .where(
-        and(
-          eq(m.organizationId, organizationId),
-          eq(m.provider, write.provider),
-          sql`coalesce(${m.address}, '') = ${write.address ?? ''}`,
-        ),
-      )
-    return there[0]?.off ? 'off' : 'connected'
+    return rows.length > 0
   }
 
   async editModel(
     organizationId: string,
     id: string,
-    write: AssistantModelWrite,
-  ): Promise<boolean> {
+    write: AssistantOwnModelWrite,
+  ): Promise<'saved' | 'changed' | 'named'> {
     const { assistantModels: m } = this.t
-    const other = aliasedTable(m, 'aom')
     const columns = await modelColumns(this.crypto, write)
-    const rows = await this.db
-      .update(m)
-      .set(columns)
-      .where(
-        and(
-          eq(m.id, id),
-          eq(m.organizationId, organizationId),
-          eq(m.provider, write.provider),
-          eq(m.revision, write.opened ?? ''),
-          sql`not exists (select 1 from ${aliasedFrom(other)} where ${other.organizationId} = ${organizationId} and ${other.provider} = ${write.provider} and coalesce(${other.address}, '') = ${write.address ?? ''} and ${other.id} <> ${id})`,
-        ),
-      )
-      .returning({ id: m.id })
-    return rows.length > 0
+    try {
+      const rows = await this.db
+        .update(m)
+        .set({ name: write.name, ...columns })
+        .where(
+          and(
+            eq(m.id, id),
+            eq(m.organizationId, organizationId),
+            eq(m.provider, write.provider),
+            eq(m.revision, write.opened ?? ''),
+          ),
+        )
+        .returning({ id: m.id })
+      return rows.length > 0 ? 'saved' : 'changed'
+    } catch (error) {
+      if (isUniqueViolation(error)) return 'named'
+      throw error
+    }
   }
 
-  async removeModel(organizationId: string, id: string, opened: string): Promise<boolean> {
+  async removeModel(organizationId: string, id: string, opened: string): Promise<string | null> {
     const { assistantModels: m } = this.t
     const rows = await this.db
       .delete(m)
       .where(and(eq(m.id, id), eq(m.organizationId, organizationId), eq(m.revision, opened)))
-      .returning({ id: m.id })
-    return rows.length > 0
+      .returning({ name: m.name })
+    return rows[0]?.name ?? null
   }
 
   async setOff(organizationId: string, off: boolean): Promise<void> {
@@ -241,18 +237,14 @@ export class AssistantSettingsAdapter implements AssistantSettingsStore {
       .onConflictDoUpdate({ target: s.organizationId, set: { off } })
   }
 
-  async setModelOff(
-    organizationId: string,
-    id: string,
-    off: boolean,
-  ): Promise<{ provider: string; address: string | null } | null> {
+  async setModelOff(organizationId: string, id: string, off: boolean): Promise<string | null> {
     const { assistantModels: m } = this.t
     const rows = await this.db
       .update(m)
       .set({ off })
       .where(and(eq(m.id, id), eq(m.organizationId, organizationId)))
-      .returning({ provider: m.provider, address: m.address })
-    return rows[0] ?? null
+      .returning({ name: m.name })
+    return rows[0]?.name ?? null
   }
 
   async ownerName(organizationId: string): Promise<string | null> {

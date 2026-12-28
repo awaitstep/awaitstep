@@ -4,9 +4,9 @@ import type { AssistantModelChoice, AssistantStatus } from '@awaitstep/ir'
 import { browserStorage } from './ssr-safe-storage'
 
 export interface ModelPick {
-  /** The provider's id; null for the instance's. */
+  /** The connection's id; null for the instance's. */
   id: string | null
-  /** Left out for the provider's first. */
+  /** Left out for the connection's first. */
   model?: string
 }
 

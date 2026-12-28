@@ -23,6 +23,37 @@ export type EnvGroup = 'attention' | 'secrets' | 'variables'
 export interface DraftEnvRow extends EnvRow {
   from: string | null
   group: EnvGroup
+  /** Listed for the person to give a value, now or another time: empty, it is left out of a save. */
+  later?: boolean
+}
+
+/** Variables someone else wants a value for. */
+export interface AskedVariables {
+  /** Named as the editor does, with the value to start with. */
+  rows: EnvRow[]
+  /** The names, without `SECRET_`, of all that had a value when it was saved. */
+  onSaved: (names: string[]) => void
+}
+
+const bareName = (row: EnvRow) => splitSecretName(row.name.trim()).name
+
+/** The list with the asked names in it; one that has a value already stays as it is. */
+export function withAsked(rows: readonly DraftEnvRow[], asked: readonly EnvRow[]): DraftEnvRow[] {
+  const listed = rows.map((row): DraftEnvRow => {
+    if (row.from !== null || !needsValue(row)) return row
+    const same = asked.find((ask) => bareName(ask) === bareName(row))
+    return { ...row, ...same, later: true }
+  })
+  const have = new Set(listed.map(bareName))
+  const added = asked
+    .filter((ask) => !have.has(bareName(ask)))
+    .map((ask): DraftEnvRow => ({ ...ask, from: null, group: 'attention', later: true }))
+  return [...listed, ...added]
+}
+
+/** Whether a row waits for another time: nothing of it is saved. */
+export function isLeftForLater(row: DraftEnvRow): boolean {
+  return row.later === true && needsValue(row)
 }
 
 const GLOBAL_REFERENCE = /^\{\{global\.env\.([A-Z][A-Z0-9_]*)\}\}$/

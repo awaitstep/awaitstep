@@ -71,6 +71,10 @@ interface WorkspaceLayoutProps {
   linkVersion: string | undefined
   /** Panel sizes as saved when the workspace mounted; the groups read them once. */
   initialLayouts: ReturnType<typeof useIdeLayoutStore.getState>['layouts']
+  /** Changes of Steppy wait; opens the chat they wait in. */
+  toReview?: { onOpen: (() => void) | null }
+  /** The Assistant's button and chat, in the row of the panes. */
+  assistant: ReactNode
   /** The dialogs, rendered inside the workspace so they share its stacking and keys. */
   dialogs: ReactNode
 }
@@ -92,6 +96,8 @@ export function WorkspaceLayout({
   activeFile,
   linkVersion,
   initialLayouts,
+  toReview,
+  assistant,
   dialogs,
 }: WorkspaceLayoutProps) {
   const access = useEditorAccess()
@@ -212,7 +218,7 @@ export function WorkspaceLayout({
     status: testSession.session?.status ?? null,
     starting: testSession.starting,
     open: sessionShown,
-    blockedReason: canEdit
+    blockedReason: data.mayEdit
       ? (session.blockedReason ?? session.startBlock)
       : (access.reason ?? 'View only'),
     onStart: sessionActions.startSession,
@@ -251,6 +257,8 @@ export function WorkspaceLayout({
         deployState={deployState}
         dirtyCount={unsavedCount}
         canEdit={canEdit}
+        reviewing={data.proposed !== null}
+        toReview={toReview}
         {...(access.reason && { viewOnlyReason: access.reason })}
         saving={projectFiles.busy}
         test={testRun}
@@ -258,7 +266,7 @@ export function WorkspaceLayout({
         onDeploy={handleDeploy}
         onReview={handleReview}
       />
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {!explorerOpen && <SideBarStrip tools={tools} canEdit={canEdit} />}
         <Group
           orientation="horizontal"
@@ -277,6 +285,7 @@ export function WorkspaceLayout({
                     <StepsView
                       onEscape={handleFocusEditor}
                       canEdit={canEdit}
+                      proposed={data.proposed?.changes ?? null}
                       readOnlyMessage={data.workspace?.message ?? null}
                       onCreateStep={projectFiles.createStep}
                       onUndoGraphEdit={projectFiles.undoGraphOp}
@@ -288,6 +297,7 @@ export function WorkspaceLayout({
                       library={trees.library}
                       generated={trees.generated}
                       dirty={shownDirty}
+                      changedFiles={data.changedFiles}
                       unsavedPaths={reviewOrder(shownDirty)}
                       onReview={handleReview}
                       virtual={virtualPaths}
@@ -320,6 +330,7 @@ export function WorkspaceLayout({
                   files={files}
                   dirty={shownDirty}
                   editabilityOf={editabilityOf}
+                  changedFiles={data.changedFiles}
                   libraryFiles={data.libraryFiles}
                   onChange={handleEditorChange}
                   onRevertFile={handleRevertFile}
@@ -375,6 +386,7 @@ export function WorkspaceLayout({
             </>
           )}
         </Group>
+        {assistant}
       </div>
       <StatusBar
         session={testSession.session || testSession.starting ? status : null}

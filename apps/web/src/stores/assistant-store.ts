@@ -1,5 +1,11 @@
 import { create } from 'zustand'
-import type { AssistantEvents, AssistantNote, AssistantStep } from '@awaitstep/ir'
+import type {
+  AssistantCodePiece,
+  AssistantEvents,
+  AssistantMention,
+  AssistantNote,
+  AssistantStep,
+} from '@awaitstep/ir'
 import { dashKeys } from '../data/dashboard/keys'
 import { assistantApi } from '../lib/assistant/api'
 import {
@@ -25,6 +31,8 @@ export interface LiveAnswer {
   /** The person's message. */
   text: string
   note: AssistantNote | null
+  mentions: AssistantMention[]
+  code: AssistantCodePiece[]
   /** The workflows it was asked about or has changed: nobody edits them here meanwhile. */
   workflowIds: string[]
   /** The workflow it last made or changed, and where that is. */
@@ -68,12 +76,21 @@ export function chatKey(
   return chatId ?? `new:${org}/${project}/${workflowId ?? ''}`
 }
 
+/** The chat that is answering about a workflow, once it has an id. */
+export function chatAbout(answers: Record<string, LiveAnswer>, workflowId: string): string | null {
+  const live = Object.values(answers).find((answer) => answer.workflowIds.includes(workflowId))
+  return live?.chatId ?? null
+}
+
 const aborts = new Map<string, AbortController>()
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const { [key]: _gone, ...rest } = record
   return rest
 }
+
+/** The query of what Steppy proposes in a workflow, laid over it. */
+export const PROPOSED_DRAFT_KEY = 'assistant-proposed-draft'
 
 /** What of a workflow the Assistant may have changed is read again. */
 export function refreshWorkflow(workflowId: string): Promise<unknown> {
@@ -82,6 +99,7 @@ export function refreshWorkflow(workflowId: string): Promise<unknown> {
     client.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
     client.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
     client.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
+    client.invalidateQueries({ queryKey: [PROPOSED_DRAFT_KEY, workflowId] }),
   ])
 }
 
@@ -118,6 +136,8 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
           turnId: null,
           text: input.text,
           note: input.note ?? null,
+          mentions: input.mentions ?? [],
+          code: input.code ?? [],
           workflowIds: workflowId ? [workflowId] : [],
           built: null,
           written: '',
@@ -235,6 +255,10 @@ async function readAgain({ org, project }: WorkspaceSlugs, chatId: string, workf
   void client.invalidateQueries({ queryKey: dashKeys.items(org, project) })
   void client.invalidateQueries({ queryKey: dashKeys.workspaces(org, project) })
   await Promise.all([
+    // Each may have its first chat now, or another one, or changes that wait.
+    ...workflowIds.map((id) =>
+      client.invalidateQueries({ queryKey: dashKeys.assistantPart(org, 'about', id) }),
+    ),
     ...workflowIds.map(refreshWorkflow),
     client
       .fetchQuery({

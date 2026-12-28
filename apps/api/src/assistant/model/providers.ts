@@ -11,6 +11,15 @@ export interface AssistantProvider {
   models: readonly string[]
   /** The page a key is made on. */
   keysUrl?: string
+  /** Says what an answer used without being asked, over Chat Completions. */
+  countsUnasked?: boolean
+  /**
+   * The field that names a conversation, so its requests reach the server that
+   * still holds its start; left out where the provider finds it by itself.
+   */
+  cacheKeyField?: 'prompt_cache_key' | 'session_id'
+  /** Its models, by the start of their name, that only keep a request's start when asked to. */
+  cacheAskedBy?: readonly string[]
 }
 
 /** A service of the person's own choosing, such as a model on their own server. */
@@ -37,6 +46,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     address: 'https://api.openai.com/v1',
     models: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
     keysUrl: 'https://platform.openai.com/api-keys',
+    cacheKeyField: 'prompt_cache_key',
   },
   {
     id: 'gemini',
@@ -61,6 +71,8 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     address: 'https://api.mistral.ai/v1',
     models: ['mistral-large-latest', 'mistral-small-latest'],
     keysUrl: 'https://console.mistral.ai/api-keys',
+    countsUnasked: true,
+    cacheKeyField: 'prompt_cache_key',
   },
   {
     id: 'groq',
@@ -77,6 +89,8 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     address: 'https://openrouter.ai/api/v1',
     models: ['anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6', 'openai/gpt-6.2-sol'],
     keysUrl: 'https://openrouter.ai/settings/keys',
+    cacheKeyField: 'session_id',
+    cacheAskedBy: ['anthropic/', '~anthropic/'],
   },
   {
     id: OTHER_PROVIDER,

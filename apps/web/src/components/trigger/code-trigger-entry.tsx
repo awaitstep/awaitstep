@@ -5,6 +5,7 @@ import { TRIGGER_VISUALS } from '../../lib/node-icon-map'
 import { isTriggerNodeId, triggerIssue, triggerSummary } from '../../lib/trigger/trigger-view'
 import { useIdeStore } from '../../stores/ide-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { AssistantMarkChip, type AssistantMark } from '../canvas/assistant-marks'
 import { useNodeEdit, type NodeEditValue } from '../ide/node-edit-context'
 import { SettingsCard } from '../ide/settings-card'
 import { Button } from '../ui/button'
@@ -30,7 +31,7 @@ export function recordTrigger(edit: NodeEditValue | null, next: WorkflowTrigger 
  * The Trigger node in Code's Steps view: a row that opens its settings,
  * or adds the node when there is none.
  */
-export function CodeTriggerEntry() {
+export function CodeTriggerEntry({ mark }: { mark?: AssistantMark }) {
   const trigger = useWorkflowStore((s) => s.trigger)
   const edit = useNodeEdit()
   const canEdit = !!edit?.canEdit && !!edit.saveTrigger
@@ -87,6 +88,7 @@ export function CodeTriggerEntry() {
         <span className="ml-auto font-mono text-2xs text-muted-foreground">
           {triggerSummary(trigger)}
         </span>
+        {mark && <AssistantMarkChip mark={mark} />}
       </Button>
     </div>
   )

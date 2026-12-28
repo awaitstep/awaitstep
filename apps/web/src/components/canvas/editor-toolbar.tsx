@@ -5,12 +5,14 @@ import { useWorkflowLinks } from '../../lib/workflows/detail-links'
 import { deployBadge } from '../../lib/workflows/deploy-badge'
 import { isMacPlatform } from '../../lib/platform'
 import { SaveStatusIndicator } from './save-status-indicator'
+import { DECIDE_FIRST, DECIDE_TO_EDIT } from '../../lib/assistant/lay-proposal'
+import { ReviewLink } from '../assistant/review-link'
 import { EditorExtensions } from '../../extensions/editor-extensions'
 import { readOnlyReason } from '../../lib/workflows/read-only-reason'
 import { canSaveCanvas } from '../../lib/canvas/save-gate'
 import { BLANK_DEPLOY_REASON, canvasTopBarVersion } from './canvas-top-bar-version'
 
-const BUILDING_REASON = 'The Assistant is building'
+const BUILDING_REASON = 'Steppy is building'
 
 export interface EditorToolbarProps {
   workflowId: string
@@ -42,6 +44,10 @@ export interface EditorToolbarProps {
   viewOnlyReason?: string
   /** The Assistant is changing the workflow: nothing here can be saved or deployed meanwhile. */
   building?: boolean
+  /** Steppy's changes show over the workflow: they are decided before anything is edited. */
+  reviewing?: boolean
+  /** Changes of Steppy wait; opens the chat they wait in. */
+  toReview?: { onOpen: (() => void) | null }
   /** The `?version=` being viewed, carried over to the code workspace link. */
   versionParam?: string
 }
@@ -70,13 +76,15 @@ export function EditorToolbar({
   readOnlyVersion,
   viewOnlyReason,
   building = false,
+  reviewing = false,
+  toReview,
   versionParam,
 }: EditorToolbarProps) {
   const switchView = useSwitchView(workflowId)
   const links = useWorkflowLinks(workflowId)
   const isMac = isMacPlatform()
   const saveHint = isMac ? '⌘S' : 'Ctrl+S'
-  const viewOnly = !!readOnly && !building && !!viewOnlyReason
+  const viewOnly = !!readOnly && !building && !reviewing && !!viewOnlyReason
   // ?version= is carried only while actually viewing an older version. On
   // an editable canvas it names the version that is current *right now*,
   // which a save immediately supersedes — carrying it would land
@@ -94,9 +102,14 @@ export function EditorToolbar({
   }
 
   const blank = nodeCount === 0 && (isNew || currentVersion === 0)
-  const reason = building ? BUILDING_REASON : readOnlyReason({ viewOnlyReason, olderVersion })
+  const reason = building
+    ? BUILDING_REASON
+    : reviewing
+      ? DECIDE_FIRST
+      : readOnlyReason({ viewOnlyReason, olderVersion })
 
   function saveTitle() {
+    if (reviewing && !building) return DECIDE_TO_EDIT
     if (readOnly) return reason
     if (saveConflict) return 'Reload to continue'
     if (isSaving) return 'Saving…'
@@ -141,17 +154,20 @@ export function EditorToolbar({
         <EditorExtensions slot="canvas.toolbar" workflowId={workflowId} canEdit={!readOnly} />
       }
       saveStatus={
-        readOnly ? undefined : (
-          <SaveStatusIndicator
-            isDirty={isDirty}
-            isSaving={isSaving}
-            lastSavedAt={lastSavedAt ?? null}
-            saveError={saveError ?? null}
-            conflict={saveConflict}
-            onReload={onReload}
-            reloading={reloading}
-          />
-        )
+        <>
+          {toReview && !olderVersion && <ReviewLink onOpen={toReview.onOpen} />}
+          {!readOnly && (isDirty || !toReview) && (
+            <SaveStatusIndicator
+              isDirty={isDirty}
+              isSaving={isSaving}
+              lastSavedAt={lastSavedAt ?? null}
+              saveError={saveError ?? null}
+              conflict={saveConflict}
+              onReload={onReload}
+              reloading={reloading}
+            />
+          )}
+        </>
       }
       save={{
         label: 'Save',

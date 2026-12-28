@@ -21,18 +21,18 @@ folded into the version on save.
     {
       "id": "fetch_order",
       "type": "step",
-      "name": "fetch_order",
+      "name": "Fetch order",
       "position": { "x": 0, "y": 0 },
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function fetch_order({ event }) {\n  const id = event.payload?.orderId\n  if (!id) throw new Error('orderId is required')\n  const response = await fetch(`https://api.example.com/orders/${id}`)\n  if (!response.ok) throw new Error(`Order API ${response.status}`)\n  return await response.json()\n}\n"
+        "code": "export default async function Fetch_order({ event }) {\n  const id = event.payload?.orderId\n  if (!id) throw new Error('orderId is required')\n  const response = await fetch(`https://api.example.com/orders/${id}`)\n  if (!response.ok) throw new Error(`Order API ${response.status}`)\n  return await response.json()\n}\n"
       }
     },
     {
       "id": "notify",
       "type": "http_request",
-      "name": "Notify",
+      "name": "Notify customer",
       "position": { "x": 0, "y": 180 },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -97,7 +97,7 @@ graph; the wrapper and the allowed nodes differ (see `awaitstep-functions`).
 interface WorkflowNode {
   id: string // unique, stable, snake_case is easiest to read
   type: string // builtin id, a registry node id, or "custom:<itemId>"
-  name: string // human label; the generated variable name comes from this
+  name: string // plain words for people, e.g. "Get Slack messages"; the generated variable name comes from this
   position?: { x: number; y: number }
   version: string // node definition version, e.g. "1.0.0"
   provider?: string // "cloudflare"
@@ -337,7 +337,7 @@ dropped on save. Use the files API in `awaitstep-ide`.
 ## Programmatic builds
 
 1. `GET /nodes` and `GET /workflows/:id/custom-nodes` for the catalog.
-2. Build nodes with ids and names you can predict, and positions that read.
+2. Build nodes with ids you can predict, names for people, and positions that read.
 3. Build edges, then `entryNodeId`.
 4. Save, then `POST /source/check`.
 5. On `400`, read every `details[].path` and fix it; on `409`, re-read.

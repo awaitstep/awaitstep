@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { browserStorage } from './ssr-safe-storage'
+import type { AskedVariables } from '../lib/workflows/env-vars'
 import { useWorkflowStore } from './workflow-store'
 
 /** How much of each step the canvas draws: its card, or only its icon and name. */
@@ -23,6 +24,10 @@ interface CanvasLayoutState {
   /** Variables were typed and not saved: kept while their card is closed, asked about on leaving. */
   variablesEdited: boolean
   setVariablesEdited: (edited: boolean) => void
+  /** Names to add to the card's list, for the person to give a value. */
+  variablesAsked: AskedVariables | null
+  /** Opens the card with them. */
+  askForVariables: (asked: AskedVariables | null) => void
   /** The selected step's settings show. Only ever asked for: picking another step closes them. */
   inspectorOpen: boolean
   /** The test run panel under the graph. */
@@ -62,6 +67,9 @@ export const useCanvasLayoutStore = create<CanvasLayoutState>()((set, get) => ({
   openTool: null,
   variablesEdited: false,
   setVariablesEdited: (variablesEdited) => set({ variablesEdited }),
+  variablesAsked: null,
+  askForVariables: (variablesAsked) =>
+    set({ variablesAsked, ...(variablesAsked && { openTool: 'variables' }) }),
   inspectorOpen: false,
   testRunOpen: false,
   density: storedDensity(),

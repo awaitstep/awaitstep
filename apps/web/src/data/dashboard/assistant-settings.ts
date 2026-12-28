@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { AssistantUsageDays } from '@awaitstep/ir'
 import { defineToast } from '../../lib/action-toast'
 import { assistantApi, type ModelInput } from '../../lib/assistant/api'
 import type { ModelHome } from '../../lib/assistant/model-home'
@@ -10,6 +11,21 @@ export function useAssistantSettings(org: string, { enabled = true } = {}) {
     queryKey: dashKeys.assistantPart(org, 'settings'),
     queryFn: () => assistantApi.settings(org),
     enabled,
+  })
+}
+
+/** What was used, by connection and model. */
+export function useModelUsage(org: string, days: AssistantUsageDays) {
+  return useQuery({
+    queryKey: dashKeys.assistantPart(org, 'usage', 'models', String(days)),
+    queryFn: () => assistantApi.modelUsage(org, days),
+  })
+}
+
+export function useWorkflowUsage(org: string, days: AssistantUsageDays) {
+  return useQuery({
+    queryKey: dashKeys.assistantPart(org, 'usage', 'workflows', String(days)),
+    queryFn: () => assistantApi.workflowUsage(org, days),
   })
 }
 
@@ -63,6 +79,20 @@ export function useSetModelOff(org: string) {
     },
     mutationFn: ({ id, off }: ProviderSwitch) => assistantApi.setModelOff(org, id, off),
     onSuccess: useRefreshAssistant(org),
+  })
+}
+
+/** The same for a home with one provider. */
+export function useSetOnlyModelOff(home: ModelHome) {
+  return useMutation({
+    meta: {
+      toast: defineToast<Omit<ProviderSwitch, 'id'>>({
+        success: null,
+        error: ({ off, name }) => `Couldn’t turn ${off ? 'off' : 'on'} ${name}`,
+      }),
+    },
+    mutationFn: ({ off }: Omit<ProviderSwitch, 'id'>) => assistantApi.setOnlyModelOff(home, off),
+    onSuccess: useRefreshAssistant(home.key),
   })
 }
 

@@ -1,7 +1,11 @@
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import type { AssistantModelRow, AssistantModelSecrets, AssistantModelWrite } from '@awaitstep/db'
-import type { AssistantModel, AssistantProviderOption } from '@awaitstep/ir'
+import {
+  ASSISTANT_NAME_MAX,
+  type AssistantModel,
+  type AssistantProviderOption,
+} from '@awaitstep/ir'
 import { checkModel } from './model/client.js'
 import type { AssistantProvider } from './model/providers.js'
 import { ModelError, type ModelClient, type ModelTarget } from './model/types.js'
@@ -18,6 +22,11 @@ export const modelSchema = z.object({
   key: z.string().trim().max(2_000).optional(),
   /** The revision the edit was opened on; null when there was no model. */
   opened: z.string().max(64).nullable(),
+})
+
+/** One of an organization's own. Without a name, a new one goes by its provider's, and another keeps its own. */
+export const ownModelSchema = modelSchema.extend({
+  name: z.string().trim().min(1).max(ASSISTANT_NAME_MAX).optional(),
 })
 
 export type ModelInput = z.infer<typeof modelSchema>
@@ -70,9 +79,9 @@ function isPrivateRefusal(error: unknown): boolean {
   return false
 }
 
-function problemWords(error: ModelError, target: ModelTarget): string {
+function problemWords(error: ModelError, target: ModelTarget, name?: string): string {
   const { model } = target
-  const provider = target.provider.name
+  const provider = name ?? providerName(target.provider, target.address)
   if (isPrivateRefusal(error)) return 'Use a public address.'
   switch (error.problem) {
     case 'key':
@@ -86,7 +95,7 @@ function problemWords(error: ModelError, target: ModelTarget): string {
     case 'busy':
     case 'cut':
       return target.provider.address === null
-        ? `${model} isn’t answering at ${providerName(target.provider, target.address)}. Check the address, or try again in a moment.`
+        ? `${model} isn’t answering at ${provider}. Check the address, or try again in a moment.`
         : `${model} isn’t answering at ${provider}. Try again in a moment.`
     case 'too-long':
     case 'request':
@@ -95,6 +104,8 @@ function problemWords(error: ModelError, target: ModelTarget): string {
 }
 
 export interface ModelCheck {
+  /** What the connection is called, for what goes wrong; the provider's own name when left out. */
+  name?: string
   providers: readonly AssistantProvider[]
   client: ModelClient
   fetch: typeof fetch
@@ -108,14 +119,14 @@ export interface ModelCheck {
 /** Why a model can't be used, as the words for it; null when it answers. */
 async function problemWith(
   target: ModelTarget,
-  { client, fetch }: Pick<ModelCheck, 'client' | 'fetch'>,
+  { client, fetch, name }: Pick<ModelCheck, 'client' | 'fetch' | 'name'>,
 ): Promise<string | null> {
   try {
     await checkModel(client, target, fetch)
     return null
   } catch (error) {
     if (!(error instanceof ModelError)) throw error
-    return problemWords(error, target)
+    return problemWords(error, target, name)
   }
 }
 
@@ -128,7 +139,7 @@ async function problemWith(
  */
 export async function checkedModel(
   input: ModelInput,
-  { providers, client, fetch, privateAllowed, stored, setBy }: ModelCheck,
+  { providers, client, fetch, privateAllowed, stored, setBy, name: called }: ModelCheck,
 ): Promise<{ write: AssistantModelWrite } | { error: string }> {
   const provider = providers.find((p) => p.id === input.provider)
   if (!provider) return { error: 'Pick a model provider.' }
@@ -156,7 +167,9 @@ export async function checkedModel(
   const revision = nanoid()
   const connection = { provider: provider.id, models: names, address, key, revision }
   const problems = await Promise.all(
-    names.map((name) => problemWith(modelTarget(providers, connection, name)!, { client, fetch })),
+    names.map((name) =>
+      problemWith(modelTarget(providers, connection, name)!, { client, fetch, name: called }),
+    ),
   )
   const models = names.filter((_, i) => problems[i] === null)
   const problem = problems.find((words) => words !== null)

@@ -4,7 +4,12 @@ import type {
   AssistantReason,
   AssistantTurnState,
 } from '@awaitstep/ir'
-import type { AssistantChatStore, AssistantTurnStanding } from '@awaitstep/db'
+import type {
+  AssistantChatStore,
+  AssistantSlugs,
+  AssistantTurnStanding,
+  AssistantUse,
+} from '@awaitstep/db'
 import type { RoundContent } from './conversation.js'
 import {
   ModelError,
@@ -16,8 +21,10 @@ import {
 import { cut, type ToolCall, type ToolRun } from './run-tool.js'
 import { shownOfCalls, shownOfLast } from './shown.js'
 
-/** How often a working turn says it is still there; also how soon a Stop ends an answer being written. */
-const HEARD_EVERY_MS = 5_000
+/** How soon a Stop ends an answer being written. */
+const ASK_EVERY_MS = 5_000
+/** How often a working turn says it is still there. Less often than it asks: a write costs far more than a read. */
+const HEARD_EVERY_MS = 20_000
 /** A turn not heard for this long is dead: its server stopped. */
 export const DEAD_AFTER_MS = 60_000
 
@@ -27,12 +34,14 @@ export interface TurnWork {
   messages: ModelMessage[]
   /** What an answer is stored under, to send it back as written. */
   nativeFor: string
+  /** What its answers are counted under. */
+  using: Pick<AssistantUse, 'connection' | 'model'>
   rounds: number
   /** The most characters one round's answers of tools may hold together: a round is one row. */
   answersMax: number
   store: Pick<AssistantChatStore, 'addRound' | 'end' | 'about'>
-  /** Says the work goes on, and asks whether it may. */
-  standing(): Promise<AssistantTurnStanding>
+  /** Asks whether the work may go on; `heard` also says that it does. */
+  standing(heard: boolean): Promise<AssistantTurnStanding>
   ask(
     messages: readonly ModelMessage[],
     signal: AbortSignal,
@@ -80,15 +89,23 @@ export async function runTurn(work: TurnWork): Promise<void> {
   let withdrawn: AssistantReason | null = null
   const heart = setInterval(() => {
     mayGoOn().catch((error: unknown) => work.onError(error))
-  }, HEARD_EVERY_MS)
+  }, ASK_EVERY_MS)
   const messages = [...work.messages]
   let seq = 0
   let written = ''
+  /** What the last answer used, until it is stored. */
+  let used: AssistantUse | undefined
+  /** Storing the message, and each round, says it too. */
+  let heardAt = Date.now()
+  /** The workflow the chat was last said to be about. */
+  let about: { id: string; where: AssistantSlugs } | null = null
 
   /** A Stop, a switch or a new model come in on other requests: asked before each step, not first at the next beat. */
   async function mayGoOn(): Promise<void> {
     if (signal.aborted) return
-    const standing = await work.standing()
+    const heard = Date.now() - heardAt >= HEARD_EVERY_MS
+    if (heard) heardAt = Date.now()
+    const standing = await work.standing(heard)
     if (standing === 'running') return
     if (standing !== 'stopped') withdrawn = standing
     stop.abort()
@@ -101,6 +118,7 @@ export async function runTurn(work: TurnWork): Promise<void> {
         written += text
         work.emit('text', { text })
       })
+      used = { ...work.using, tokens: reply.usage ?? null }
       if (reply.stop === 'refused')
         return { state: 'failed', reason: 'refused', last: noCalls(reply) }
       if (reply.stop === 'length') return { state: 'failed', reason: 'cut', last: noCalls(reply) }
@@ -117,9 +135,12 @@ export async function runTurn(work: TurnWork): Promise<void> {
           shown: JSON.stringify(shownOfCalls(reply.parts, answers, which)),
           nativeFor: work.nativeFor,
           native: JSON.stringify(reply.native),
+          used,
         },
         now(),
       )
+      used = undefined
+      heardAt = Date.now()
       written = ''
       if (!kept) return { state: 'stopped', reason: 'stopped', last: { parts: [] } }
       await mayGoOn()
@@ -150,10 +171,12 @@ export async function runTurn(work: TurnWork): Promise<void> {
       which.push(...(choices ?? []))
       answers.push({ ...answer, text: cut(answer.text, room) })
       room = Math.max(0, room - answer.text.length)
-      if (workflowId) {
+      if (!workflowId) continue
+      if (about?.id !== workflowId) {
         const where = await store.about(turnId, workflowId)
-        if (where) work.emit('workflow', { id: workflowId, ...where })
+        about = where && { id: workflowId, where }
       }
+      if (about) work.emit('workflow', { id: workflowId, ...about.where })
     }
     return { answers, which }
   }
@@ -186,6 +209,7 @@ export async function runTurn(work: TurnWork): Promise<void> {
       shown: JSON.stringify(shownOfLast(parts, changes)),
       nativeFor: native ? work.nativeFor : null,
       native: native ? JSON.stringify(native) : null,
+      used,
     })
     work.emit('ended', { state: outcome.state, reason: outcome.reason })
   } catch (error) {

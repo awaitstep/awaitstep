@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import type { AssistantProposedDraft } from '@awaitstep/ir'
+import { DECIDE_TO_EDIT, layFiles, layGraph, textsBefore } from '../lib/assistant/lay-proposal'
 import { dirtyPaths } from '../lib/ide/drafts'
 import { countBySeverity, diagnosticProblems, groupProblems } from '../lib/ide/problems'
 import { VIEW_ONLY_MESSAGE, fileEditability, workspaceEditability } from '../lib/ide/editability'
@@ -43,6 +45,7 @@ const NO_MODULES: readonly BundledLibraryModule[] = []
 const NO_FILE_OPS: readonly PendingFileOp[] = []
 const PENDING_GENERATED_MESSAGE =
   'Generated from the graph, with your unsaved changes. Save to keep them.'
+const BUILDING_MESSAGE = 'Steppy is building.'
 const NO_STEPS: StepSources = {
   files: [],
   byNode: new Map(),
@@ -56,7 +59,14 @@ const NO_STEPS: StepSources = {
  * drafts: which files exist, which are project-owned, dirty, virtual or
  * deleted outside, how they are laid out, and the problem lists.
  */
-export function useWorkspaceData(workflowId: string, versionParam: string | undefined) {
+export function useWorkspaceData(
+  workflowId: string,
+  versionParam: string | undefined,
+  /** The Assistant is changing the workflow: its files wait. */
+  building = false,
+  /** Steppy's changes, shown over the workflow until they are decided. */
+  proposal: AssistantProposedDraft | null = null,
+) {
   const queries = useQueries()
   const ready = useApiReady()
   const fullQuery = useQuery({
@@ -67,24 +77,35 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
     ...queries.workflows.source(workflowId, versionParam),
     enabled: ready,
   })
-  const fullData = fullQuery.data
-  const source = sourceQuery.data
+  const mainFull = fullQuery.data
+  const mainSource = sourceQuery.data
   // The files come from the source, the step sources from the version: the
   // baseline waits for both, so nothing downstream (draft restore, tab
   // pruning) ever judges a step file against a baseline that lacks it.
-  const loaded = source !== undefined && fullData !== undefined
+  const loaded = mainSource !== undefined && mainFull !== undefined
   const drafts = useIdeStore((s) => s.drafts)
   const graphOps = useIdeStore((s) => s.graphOps)
   const fileOps = useIdeStore((s) => s.fileOps)
   const { isReadOnly: isHistorical, readOnlyVersion } = deriveReadOnlyState(
     versionParam,
-    fullData?.workflow.currentVersionId,
-    fullData?.versions,
+    mainFull?.workflow.currentVersionId,
+    mainFull?.versions,
+  )
+  // The person's own unsaved edits stay on screen: then nothing is laid over.
+  const ownEdits = graphOps.length > 0 || fileOps.length > 0 || Object.keys(drafts).length > 0
+  const proposed = ownEdits || isHistorical ? null : proposal
+  const fullData = useMemo(
+    () => (mainFull && proposed ? layGraph(mainFull, proposed) : mainFull),
+    [mainFull, proposed],
+  )
+  const source = useMemo(
+    () => (mainSource && proposed ? layFiles(mainSource, proposed) : mainSource),
+    [mainSource, proposed],
   )
   // The stored project files only: what the file routes know, hashed.
   const storedFiles = useMemo(
-    () => (source ? storedOf(source.files) : new Map<string, SourceFile>()),
-    [source],
+    () => (mainSource ? storedOf(mainSource.files) : new Map<string, SourceFile>()),
+    [mainSource],
   )
   const storedHashes = useMemo(
     () => Object.fromEntries([...storedFiles.values()].map((f) => [f.path, f.hash!])),
@@ -102,14 +123,20 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
         : null,
     [source, isHistorical, access.canEdit, access.reason],
   )
-  const canEdit = workspace !== null && !workspace.readOnly
+  /** The person may edit it, once nothing of Steppy's shows over it. */
+  const mayEdit = workspace !== null && !workspace.readOnly
+  const canEdit = mayEdit && proposed === null
 
   // Ownership comes from the two responses: a file with a hash is
   // project-owned (the hash is its write precondition), a step node's code
   // is a step source (saved through the version), the rest is generated.
   // Legacy settings surface as virtual files to adopt.
-  const storedPaths = useMemo(() => new Set(storedFiles.keys()), [storedFiles])
-  const savedVersion = useMemo(() => loadVersionDocument(fullData), [fullData])
+  const storedPaths = useMemo(() => new Set(source ? storedOf(source.files).keys() : []), [source])
+  const mainVersion = useMemo(() => loadVersionDocument(mainFull), [mainFull])
+  const savedVersion = useMemo(
+    () => (fullData === mainFull ? mainVersion : loadVersionDocument(fullData)),
+    [fullData, mainFull, mainVersion],
+  )
   // The loaded version with Code's pending graph edits replayed: what the
   // step files, Steps list, inspector and map show. An older version never
   // holds any (edits are refused there).
@@ -121,7 +148,7 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
   // The generated code as the pending edits would make it, so workflow.ts
   // shows them before Save. An older version never holds any.
   const pendingCode = usePendingGenerated({
-    saved: isHistorical ? null : (savedVersion?.doc ?? null),
+    saved: isHistorical ? null : (mainVersion?.doc ?? null),
     edited: isHistorical ? null : (version?.doc ?? null),
     kind: fullData?.workflow.kind === 'script' ? 'script' : 'workflow',
     sourceLagging:
@@ -133,6 +160,11 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
   const steps = useMemo(
     () => (version ? stepSources(version.doc, storedPaths) : NO_STEPS),
     [version, storedPaths],
+  )
+  // Each file Steppy would change, with the saved text its changes show against.
+  const changedFiles = useMemo(
+    () => (proposed ? textsBefore(proposed, steps, mainVersion?.doc ?? null, storedFiles) : null),
+    [proposed, steps, mainVersion, storedFiles],
   )
   const stepPaths = useMemo(() => new Set(steps.files.map((f) => f.path)), [steps])
   // Node → its editable source, for the nodes that have one here: a step
@@ -294,13 +326,21 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
 
   function editabilityOf(path: string) {
     const owner = ownerOf(path)
-    if (owner === 'generated' && pendingCode?.changed.has(path)) {
+    if (owner === 'generated' && !proposed && pendingCode?.changed.has(path)) {
       return { readOnly: true, message: PENDING_GENERATED_MESSAGE }
+    }
+    if (proposed && mayEdit && owner !== 'generated' && owner !== 'library') {
+      return { readOnly: true, message: DECIDE_TO_EDIT }
+    }
+    if (building && canEdit && owner !== 'generated' && owner !== 'library') {
+      return { readOnly: true, message: BUILDING_MESSAGE }
     }
     return fileEditability(owner, workspace ?? { readOnly: true, message: null })
   }
 
   return {
+    /** Step file → its node. */
+    nodeByStepSource: steps.byPath,
     fullQuery,
     sourceQuery,
     fullData,
@@ -319,8 +359,12 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
     readOnlyVersion,
     storedFiles,
     storedHashes,
-    workspace,
+    workspace: proposed && mayEdit ? { readOnly: true, message: DECIDE_TO_EDIT } : workspace,
     canEdit,
+    mayEdit,
+    /** Steppy's changes, while the workspace shows them. */
+    proposed,
+    changedFiles,
     storedPaths: shownStoredPaths,
     virtualPaths,
     stepPaths,

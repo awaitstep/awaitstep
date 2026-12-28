@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { problemOf } from './http.js'
+import { messagesTokens } from './usage.js'
 import {
   ModelError,
   type AnswerPart,
@@ -98,6 +99,7 @@ export const anthropicClient: ModelClient = async (request, fetch) => {
       }),
       native: message.content,
       stop: STOPS[message.stop_reason ?? 'end_turn'] ?? 'end',
+      usage: messagesTokens(message.usage),
     }
   } catch (error) {
     if (error instanceof ModelError || request.signal.aborted) throw error

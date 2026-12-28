@@ -16,6 +16,8 @@ export function VariablesPanel({ workflowId }: { workflowId: string }) {
   const open = useCanvasLayoutStore((s) => s.openTool === 'variables')
   const edited = useCanvasLayoutStore((s) => s.variablesEdited)
   const setEdited = useCanvasLayoutStore((s) => s.setVariablesEdited)
+  const asked = useCanvasLayoutStore((s) => s.variablesAsked)
+  const askForVariables = useCanvasLayoutStore((s) => s.askForVariables)
   const closeTool = useCanvasLayoutStore((s) => s.closeTool)
   // A new form starts again from what is stored.
   const [formKey, setFormKey] = useState(0)
@@ -29,6 +31,7 @@ export function VariablesPanel({ workflowId }: { workflowId: string }) {
 
   function handleDone() {
     setEdited(false)
+    askForVariables(null)
     setFormKey((key) => key + 1)
     handleClose()
   }
@@ -74,6 +77,7 @@ export function VariablesPanel({ workflowId }: { workflowId: string }) {
         card
         shown={open}
         workflowId={workflowId}
+        asked={asked ?? undefined}
         onDone={handleDone}
         onEditedChange={setEdited}
       />

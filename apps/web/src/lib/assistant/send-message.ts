@@ -1,4 +1,9 @@
-import type { AssistantEvents, AssistantNote } from '@awaitstep/ir'
+import type {
+  AssistantCodePiece,
+  AssistantEvents,
+  AssistantMention,
+  AssistantNote,
+} from '@awaitstep/ir'
 import type { ModelPick } from '../../stores/model-pick-store'
 import { API_BASE } from '../api-path'
 import { readSseStream } from '../sse-stream'
@@ -13,8 +18,14 @@ export interface MessageInput {
   replaces?: string
   text: string
   note?: AssistantNote
+  /** What its "@" and "#" names point to. */
+  mentions?: AssistantMention[]
+  /** The code it is about. */
+  code?: AssistantCodePiece[]
   /** The workflow the person has open. */
   workflowId?: string
+  /** The run of it whose page is open. */
+  runId?: string
 }
 
 /** Why a message was not taken. */
@@ -53,7 +64,7 @@ async function refusalOf(response: Response): Promise<Refusal> {
  * ended. A connection lost on the way just returns: the chat says how it ended.
  */
 export async function sendMessage(
-  { place, chatId, replaces, text, note, workflowId }: MessageInput,
+  { place, chatId, replaces, text, note, mentions, code, workflowId, runId }: MessageInput,
   pick: ModelPick | undefined,
   on: Listener,
   signal: AbortSignal,
@@ -69,7 +80,10 @@ export async function sendMessage(
       ...(pick?.id && { modelId: pick.id }),
       ...(pick?.model && { model: pick.model }),
       ...(note && { note }),
+      ...(mentions?.length && { mentions }),
+      ...(code?.length && { code }),
       ...(workflowId && { workflowId }),
+      ...(runId && { runId }),
     }),
     signal,
   })

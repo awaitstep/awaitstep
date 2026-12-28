@@ -67,18 +67,18 @@ The same IR as a workflow, with `kind: "script"`:
     {
       "id": "parse",
       "type": "step",
-      "name": "parse",
+      "name": "Read input",
       "position": { "x": 0, "y": 0 },
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function parse({ event }) {\n  const orderId = event.payload?.orderId\n  if (!orderId) throw new Error('orderId is required')\n  return { orderId }\n}\n"
+        "code": "export default async function Read_input({ event }) {\n  const orderId = event.payload?.orderId\n  if (!orderId) throw new Error('No orderId')\n  return { orderId }\n}\n"
       }
     },
     {
       "id": "lookup",
       "type": "http_request",
-      "name": "lookup",
+      "name": "Get order",
       "position": { "x": 0, "y": 180 },
       "version": "1.0.0",
       "provider": "cloudflare",

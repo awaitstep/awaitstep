@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Redo2, Undo2 } from 'lucide-react'
 import type { AssistantTurn } from '@awaitstep/ir'
-import { useSetUndone } from '../../data/dashboard/assistant-chats'
+import type { useSetUndone } from '../../data/dashboard/assistant-chats'
 import { failureLine } from '../../lib/action-toast'
 import { itemPagePath } from '../../lib/dashboard-paths'
 import { cn } from '../../lib/utils'
@@ -10,19 +10,22 @@ import { ShellLink } from '../ui/shell-link'
 import { ProblemCard } from './problem-card'
 import { useThisChat } from './use-chat'
 
+export type SetUndone = ReturnType<typeof useSetUndone>
+
 /** The one thing to do next, and beside it the way back. */
 export function NextStep({
   turn,
+  setUndone,
   note,
   children,
 }: {
   turn: AssistantTurn
+  setUndone: SetUndone
   /** Under the button: what pressing it means. */
   note?: string
   children?: ReactNode
 }) {
-  const { place, chatId, working, unsaved, whereIs } = useThisChat()
-  const setUndone = useSetUndone(place.org, chatId!)
+  const { working, unsaved, whereIs } = useThisChat()
   const { undo } = turn
   const undone = undo.length > 0 && undo.every((u) => u.undone)
   // Not once something else changed: that would go with it.
@@ -46,7 +49,7 @@ export function NextStep({
       action={
         undo[0] &&
         at && (
-          <Button asChild size="sm" variant="outline">
+          <Button asChild size="xs" variant="outline">
             <ShellLink href={itemPagePath(at, { id: undo[0].workflowId }, 'overview')}>
               See versions
             </ShellLink>
@@ -65,7 +68,7 @@ export function NextStep({
           {offered && (
             <Button
               type="button"
-              size="sm"
+              size="xs"
               variant="outline"
               onClick={handleRedo}
               loading={setUndone.isPending}
@@ -85,13 +88,14 @@ export function NextStep({
     <div className="flex flex-col gap-2">
       {problem}
       {(children || offered) && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {children}
           {offered && (
             <Button
               type="button"
+              size="xs"
               variant="ghost"
-              className={cn('text-muted-foreground', !children && '-ml-4')}
+              className={cn('text-muted-foreground', !children && '-ml-4 md:-ml-2.5')}
               onClick={handleUndo}
               loading={setUndone.isPending}
               disabled={working}

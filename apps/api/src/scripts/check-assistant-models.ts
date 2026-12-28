@@ -30,6 +30,7 @@ async function check(provider: AssistantProvider, model: string, key: string): P
   })
   await seedAcme(h)
   await h.adapter.assistantSettings.addModel('org-acme', 'check', {
+    name: 'Check',
     provider: provider.id,
     models: [model],
     address: null,

@@ -6,17 +6,28 @@ import { Button } from '../../components/ui/button'
 import { SectionHeader } from '../../components/ui/section-header'
 import { ListCardSkeleton, LoadingRegion } from '../../components/ui/skeletons'
 import { WorkspaceLoadError } from '../../components/workspaces/workspace-load-error'
-import { useAssistantModel } from '../../data/dashboard/assistant-settings'
+import { Switch } from '../../components/ui/switch'
+import { useAssistantModel, useSetOnlyModelOff } from '../../data/dashboard/assistant-settings'
 import { INSTANCE_MODEL } from '../data'
 import { InstanceHeader } from './instance-header'
 
 /** `/instance/assistant`: the model for every organization that connects none of its own. */
 export function InstanceAssistantPage() {
   const model = useAssistantModel(INSTANCE_MODEL)
+  const setOff = useSetOnlyModelOff(INSTANCE_MODEL)
   const [editing, setEditing] = useState(false)
+  const off = setOff.isPending ? setOff.variables.off : (model.data?.off ?? false)
 
   function handleRetry() {
     void model.refetch()
+  }
+
+  function handleEdit() {
+    setEditing(true)
+  }
+
+  function handleSwitch(on: boolean) {
+    if (model.data) setOff.mutate({ name: model.data.providerName, off: !on })
   }
 
   return (
@@ -42,19 +53,29 @@ export function InstanceAssistantPage() {
           />
           <ModelRow
             model={model.data}
+            off={off}
             empty={{
               title: 'No model connected',
               description: 'Each organization connects its own.',
             }}
             action={
-              <Button
-                type="button"
-                size="sm"
-                variant={model.data ? 'outline' : 'default'}
-                onClick={() => setEditing(true)}
-              >
-                {model.data ? 'Edit' : 'Connect a model'}
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={model.data ? 'outline' : 'default'}
+                  onClick={handleEdit}
+                >
+                  {model.data ? 'Edit' : 'Connect a model'}
+                </Button>
+                {model.data && (
+                  <Switch
+                    checked={!off}
+                    onCheckedChange={handleSwitch}
+                    label={`Use ${model.data.providerName}`}
+                  />
+                )}
+              </>
             }
           />
           {editing && (

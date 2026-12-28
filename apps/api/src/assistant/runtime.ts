@@ -1,7 +1,9 @@
 import { contentHash } from '@awaitstep/codegen'
-import type { AssistantModelSecrets, DatabaseAdapter } from '@awaitstep/db'
+import { assistantProviderName } from '@awaitstep/ir'
+import type { AssistantModelSecrets, AssistantUse, DatabaseAdapter } from '@awaitstep/db'
 import type { McpTool } from '../mcp/tools/tool.js'
 import { assistantInstructions } from './instructions.js'
+import { proposalView, type DraftView } from './proposal/draft-view.js'
 import { modelClient } from './model/client.js'
 import { ASSISTANT_PROVIDERS, type AssistantProvider } from './model/providers.js'
 import type { ModelClient, ModelTarget } from './model/types.js'
@@ -22,6 +24,8 @@ export interface AssistantLimits {
   history: number
   /** How long a button waits for its press, in ms. */
   actionWaits: number
+  /** The same for a test, which people press after they looked at the changes. */
+  testWaits: number
 }
 
 const LIMITS: AssistantLimits = {
@@ -32,7 +36,16 @@ const LIMITS: AssistantLimits = {
   roundAnswers: 300_000,
   history: 400_000,
   actionWaits: 10 * 60_000,
+  testWaits: 24 * 60 * 60_000,
 }
+
+type StoreName =
+  | 'assistantSettings'
+  | 'assistantChats'
+  | 'assistantActions'
+  | 'assistantUndo'
+  | 'assistantProposals'
+  | 'assistantUsage'
 
 /** What the Assistant is made of; an entry point replaces any part. */
 export interface AssistantOptions {
@@ -44,13 +57,10 @@ export interface AssistantOptions {
   tools?: readonly McpTool[]
   instructions?: string
   limits?: Partial<AssistantLimits>
-  /** Where settings, chats, pending actions and undo copies are kept; the app's database when absent. */
-  store?: Partial<
-    Pick<
-      DatabaseAdapter,
-      'assistantSettings' | 'assistantChats' | 'assistantActions' | 'assistantUndo'
-    >
-  >
+  /** Where settings, chats, pending actions, undo copies, proposals and what was used are kept; the app's database when absent. */
+  store?: Partial<Pick<DatabaseAdapter, StoreName>>
+  /** The database its calls work on: what it changes there is proposed, not saved. */
+  draftView?: DraftView
   /** The fetch for the instance's own model, which may be on a private address; the runtime's when absent. */
   instanceFetch?: typeof fetch
 }
@@ -64,10 +74,8 @@ export interface AssistantRuntime {
   /** Names the instructions and tools: an answer is only sent back as written to the same ones. */
   setup: string
   limits: AssistantLimits
-  store: Pick<
-    DatabaseAdapter,
-    'assistantSettings' | 'assistantChats' | 'assistantActions' | 'assistantUndo'
-  >
+  store: Pick<DatabaseAdapter, StoreName>
+  draftView: DraftView
   instanceFetch: typeof fetch
 }
 
@@ -78,6 +86,7 @@ export function createAssistantRuntime(
   const tools = assistantTools(options.tools)
   const modelTools = tools.map(modelTool)
   const instructions = options.instructions ?? assistantInstructions()
+  const assistantProposals = options.store?.assistantProposals ?? db.assistantProposals
   return {
     providers: options.providers ?? ASSISTANT_PROVIDERS,
     client: options.client ?? modelClient,
@@ -91,19 +100,17 @@ export function createAssistantRuntime(
       assistantChats: options.store?.assistantChats ?? db.assistantChats,
       assistantActions: options.store?.assistantActions ?? db.assistantActions,
       assistantUndo: options.store?.assistantUndo ?? db.assistantUndo,
+      assistantProposals,
+      assistantUsage: options.store?.assistantUsage ?? db.assistantUsage,
     },
+    draftView: options.draftView ?? proposalView(assistantProposals),
     instanceFetch: options.instanceFetch ?? ((input, init) => fetch(input, init)),
   }
 }
 
 /** How people know it: a service without an address of its own goes by the host it is on. */
 export function providerName(provider: AssistantProvider, address: string | null): string {
-  if (provider.address !== null || address === null) return provider.name
-  try {
-    return new URL(address).host
-  } catch {
-    return provider.name
-  }
+  return assistantProviderName(provider.name, provider.address === null ? address : null)
 }
 
 /**
@@ -128,6 +135,8 @@ export type ChosenModel =
       fetch: typeof fetch
       /** The organization's own, not the instance's. */
       own: boolean
+      /** What its use is counted under. */
+      connection: AssistantUse['connection']
     }
   | { problem: 'off' | 'provider-off' | 'no-model' | 'key'; providerName?: string }
 
@@ -155,9 +164,10 @@ export async function chooseModel(
   const wanted = own.model?.id === picked.modelId ? picked.model : undefined
   const target = modelTarget(runtime.providers, model, wanted)
   if (!target) return { problem: 'no-model' }
-  if (!model.readable)
-    return { problem: 'key', providerName: providerName(target.provider, model.address) }
+  const name = own.model?.name ?? providerName(target.provider, model.address)
+  if (!model.readable) return { problem: 'key', providerName: name }
+  const connection = { id: own.model?.id ?? null, name, provider: target.provider.id }
   return own.model
-    ? { target, fetch: sources.publicFetch, own: true }
-    : { target, fetch: runtime.instanceFetch, own: false }
+    ? { target, fetch: sources.publicFetch, own: true, connection }
+    : { target, fetch: runtime.instanceFetch, own: false, connection }
 }

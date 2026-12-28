@@ -1,48 +1,64 @@
 import { useState, type ReactNode } from 'react'
-import type { AssistantStatus } from '@awaitstep/ir'
+import type { AssistantChatTokens, AssistantCodePiece, AssistantStatus } from '@awaitstep/ir'
+import type { MentionSource } from '../../data/dashboard/assistant-mentions'
 import { organizationModel } from '../../lib/assistant/model-home'
-import { problemWords } from '../../lib/assistant/words'
-import { orgSettingsPath } from '../../lib/dashboard-paths'
+import { cannotSend } from '../../lib/assistant/words'
 import { useModelPickStore } from '../../stores/model-pick-store'
-import { Button } from '../ui/button'
-import { ShellLink } from '../ui/shell-link'
+import { CantSendCard } from './cant-send'
+import { ChatTokens } from './chat-tokens'
+import { CodeTags } from './code-tags'
 import { MessageBox } from './message-box'
 import { ModelDialog } from './model-dialog'
 import { ModelMenu, showsModelMenu } from './model-menu'
-import { ProblemCard } from './problem-card'
+import type { Draft } from './use-draft'
 
 export interface QuestionBoxProps {
   org: string
   status: AssistantStatus
-  draft: { text: string; change: (text: string) => void }
+  draft: Pick<Draft, 'text' | 'change' | 'picked' | 'pick'>
+  /** What the message can point to; absent where there is nothing yet. */
+  mentions?: MentionSource
+  /** The code it goes with. */
+  code?: { pieces: readonly AssistantCodePiece[]; onRemove: (piece: AssistantCodePiece) => void }
+  /** Changes when the box should take the keyboard. */
+  focusOn?: number
   busy: boolean
   /** Sends the draft; asked only once there is a model to answer it. */
   onSend: () => void
   onStop?: () => void
   stopping?: boolean
+  placeholder?: string
+  autoFocus?: boolean
   /** In the box, before the model: where to build. */
   where?: ReactNode
+  /** What the chat used so far. */
+  tokens?: AssistantChatTokens | null
 }
 
-/** The box outside the editor, with the model in it. Without one, sending connects it first. */
+/** The message box, with the model in it. Without one, sending connects it first; who can't send sees why in its place. */
 export function QuestionBox({
   org,
   status,
   draft,
+  mentions,
+  code,
+  focusOn,
   busy,
   onSend,
   onStop,
   stopping,
+  placeholder = 'Wait 3 days for a payment, then send a reminder',
+  autoFocus = true,
   where,
+  tokens,
 }: QuestionBoxProps) {
   const [connecting, setConnecting] = useState(false)
   const connected = status.models.length > 0
-  const { providersOff } = status
-  const askFirst = !connected && !status.canManage && !providersOff
+  const reason = cannotSend(status)
 
   function handleSend() {
     if (connected) onSend()
-    else if (status.canManage) setConnecting(true)
+    else setConnecting(true)
   }
 
   function handleConnected(id?: string) {
@@ -54,16 +70,23 @@ export function QuestionBox({
     setConnecting(false)
   }
 
+  // An answer still being written can be stopped.
+  if (reason && !onStop) return <CantSendCard org={org} status={status} reason={reason} />
   return (
     <>
       <MessageBox
-        autoFocus
+        autoFocus={autoFocus}
         value={draft.text}
         onChange={draft.change}
+        picked={draft.picked}
+        onPick={draft.pick}
+        mentions={mentions ?? null}
+        about={code && <CodeTags pieces={code.pieces} onRemove={code.onRemove} />}
+        focusOn={focusOn}
         onSend={handleSend}
         onStop={onStop}
         stopping={stopping}
-        busy={busy || askFirst || providersOff}
+        busy={busy}
         choices={
           (where || showsModelMenu(status)) && (
             <>
@@ -72,14 +95,9 @@ export function QuestionBox({
             </>
           )
         }
-        placeholder="Wait 3 days for a payment, then send a reminder"
+        aside={tokens && <ChatTokens tokens={tokens} />}
+        placeholder={placeholder}
       />
-      {providersOff && <ProvidersOff org={org} status={status} />}
-      {askFirst && (
-        <p className="text-center text-sm text-muted-foreground">
-          {status.askName ?? 'An organization owner'} needs to connect a model first.
-        </p>
-      )}
       {connecting && (
         <ModelDialog
           home={organizationModel(org)}
@@ -91,23 +109,5 @@ export function QuestionBox({
         />
       )}
     </>
-  )
-}
-
-/** Nothing can answer until a provider is on again. */
-function ProvidersOff({ org, status }: { org: string; status: AssistantStatus }) {
-  const { title, line, button } = problemWords('provider-off', { status, changed: false })
-  return (
-    <ProblemCard
-      title={title}
-      line={line}
-      action={
-        button && (
-          <Button asChild size="sm" variant="outline">
-            <ShellLink href={orgSettingsPath(org, 'assistant')}>{button}</ShellLink>
-          </Button>
-        )
-      }
-    />
   )
 }

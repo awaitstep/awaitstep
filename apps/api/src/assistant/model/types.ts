@@ -1,3 +1,4 @@
+import type { AssistantTokens } from '@awaitstep/db'
 import type { AssistantProvider } from './providers.js'
 
 /** What a request goes to: the provider, its address, the model and the key. */
@@ -47,6 +48,8 @@ export interface ModelRequest {
   system: string
   tools: readonly ModelTool[]
   messages: readonly ModelMessage[]
+  /** Names the conversation, the same for each of its requests: a provider keeps its start ready under it. */
+  conversation?: string
   signal: AbortSignal
   /** The answer's text as it is written. */
   onText(text: string): void
@@ -57,6 +60,8 @@ export interface ModelAnswer {
   native: unknown
   /** `calls`: it waits for its tool calls' answers. */
   stop: 'end' | 'calls' | 'length' | 'refused'
+  /** What it used; left out or null when the provider doesn't say. */
+  usage?: AssistantTokens | null
 }
 
 /** Sends one request to a model and reads its answer as it is written. */

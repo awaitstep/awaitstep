@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { AssistantStatus, BuildPlace } from '@awaitstep/ir'
-import { useAssistantChat } from '../../data/dashboard/assistant-chats'
+import { useAssistantChat, useRecentChats } from '../../data/dashboard/assistant-chats'
 import { ApiError } from '../../lib/api-client'
+import { cannotSend } from '../../lib/assistant/words'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { chatKey, useAssistantStore } from '../../stores/assistant-store'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
@@ -9,9 +10,11 @@ import { recentProjects, recentWorkspaces } from '../navigation/scope-memory'
 import { Select } from '../ui/select'
 import { ChatThread } from './chat-thread'
 import { startWhere, whereOptions } from './build-where'
+import { CantSendNotice } from './cant-send'
 import { FirstQuestion } from './first-question'
 import { PanelScroll } from './panel-frame'
 import { QuestionBox } from './question-box'
+import { RecentChats } from './recent-chats'
 import { ChatProvider, useChat } from './use-chat'
 import { firstMessageKey, useDraft } from './use-draft'
 import { useOpenBuilt } from './use-open-built'
@@ -64,6 +67,10 @@ export function DockChat({
   useOpenBuilt(chat, onOpened)
   const started = chatId !== null || chat.live !== null || chat.refused !== null
 
+  const reason = cannotSend(status)
+  const recent = useRecentChats(org, slugs.project, !started && !reason)
+  const goesOn = !started && recent.data !== undefined && recent.data.length > 0
+
   function handlePick(value: string) {
     const next = options.find((option) => option.value === value)!
     useAssistantStore.getState().rehome(place, next.place)
@@ -74,12 +81,17 @@ export function DockChat({
     void draft.send(chat)
   }
 
+  if (reason && !started) return <CantSendNotice org={org} status={status} reason={reason} />
   return (
     <ChatProvider value={chat}>
       {started ? (
         <PanelScroll>
           <ChatThread />
         </PanelScroll>
+      ) : goesOn ? (
+        <RecentChats org={org} recent={recent.data} onOpened={onOpened} />
+      ) : recent.isPending ? (
+        <div className="flex-1" />
       ) : (
         <FirstQuestion />
       )}
@@ -91,12 +103,15 @@ export function DockChat({
         )}
         <QuestionBox
           org={org}
+          tokens={chat.chat?.tokens}
           status={status}
           draft={draft}
+          mentions={{ place }}
           busy={chat.working || chat.loading}
           onSend={handleSend}
           onStop={chat.live ? chat.stop : undefined}
           stopping={chat.live?.stopping}
+          placeholder={goesOn ? 'Or build something new' : undefined}
           where={
             !held &&
             !chat.loading &&

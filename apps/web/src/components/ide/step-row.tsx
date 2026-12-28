@@ -4,6 +4,7 @@ import type { StepPlacement } from '@awaitstep/codegen'
 import type { StepRow } from '../../lib/ide/step-order'
 import type { RailRow } from '../../lib/ide/step-rail-layout'
 import { cn } from '../../lib/utils'
+import { AssistantMarkChip, type AssistantMark } from '../canvas/assistant-marks'
 import { StepRail } from './step-rail'
 import { StepRowMenu, type StepOpenArm, type StepOutgoingEdge } from './step-row-menu'
 
@@ -28,6 +29,8 @@ interface StepRowItemProps {
   selected: boolean
   /** A pending graph edit adds or changes this node: it shows the unsaved dot. */
   unsaved?: boolean
+  /** What Steppy would do to it. */
+  mark?: AssistantMark
   /** The connections out of this node; the menu offers one entry per connection. */
   outgoing: readonly StepOutgoingEdge[]
   /** A branching node: its slots are named, so it never takes a plain "after". */
@@ -61,6 +64,7 @@ export function StepRowItem({
   active,
   selected,
   unsaved = false,
+  mark,
   outgoing,
   branching = false,
   openArms = [],
@@ -144,6 +148,7 @@ export function StepRowItem({
           row.arm !== null ? 'mt-[18px]' : 'mt-1',
         )}
       >
+        {mark && <AssistantMarkChip mark={mark} />}
         {unsaved && (
           <span
             aria-label="Unsaved changes"

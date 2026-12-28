@@ -4332,11 +4332,19 @@ Only the organization's owners and admins read and switch them (a key acts as it
 
 ```json
 {
-  "data": [{ "id": "k3J…", "name": "Anthropic", "models": ["claude-opus-5-6"], "off": false }]
+  "data": [
+    {
+      "id": "k3J…",
+      "name": "Anthropic 2",
+      "provider": "Anthropic",
+      "models": ["claude-opus-5-6"],
+      "off": false
+    }
+  ]
 }
 ```
 
-The first connected first. Nothing about the provider's key is part of the answer.
+The first connected first. The same provider can be there more than once, each under its own `name`. Nothing about the provider's key is part of the answer.
 
 ### `PATCH /assistant-providers/:id`
 

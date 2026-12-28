@@ -24,6 +24,8 @@ interface TestAnswer {
 export function pressResult(
   kind: AssistantActionKind,
   result: CallToolResult,
+  /** It ran with changes that were not kept yet. */
+  proposed = false,
 ): { ok: boolean; stored: StoredResult } {
   const text = result.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n')
   const detail = text.slice(0, DETAIL_MAX)
@@ -43,6 +45,7 @@ export function pressResult(
           instanceId: instanceId ?? null,
           done: response !== undefined || done === true,
           passed,
+          ...(proposed && { proposed }),
         },
         detail,
       },

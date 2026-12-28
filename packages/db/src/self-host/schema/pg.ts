@@ -183,4 +183,6 @@ export const instanceAssistant = pgTable('instance_assistant', {
   keySetBy: text('key_set_by').references(() => user.id, { onDelete: 'set null' }),
   keySetAt: isoTimestamp('key_set_at').notNull(),
   revision: text('revision').notNull(),
+  // Connected, but not to be used: its key and models are kept.
+  off: boolean('off').notNull().default(false),
 })

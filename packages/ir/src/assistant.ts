@@ -4,7 +4,7 @@
 export interface AssistantStatus {
   /** Switched off for the organization. */
   off: boolean
-  /** What can answer, by provider, the first connected first; none while no model is connected. */
+  /** What can answer, by connection, the first connected first; none while no model is connected. */
   models: AssistantModelChoice[]
   /** The organization has providers of its own, and all of them are off. */
   providersOff: boolean
@@ -18,8 +18,8 @@ export interface AssistantStatus {
 export interface AssistantModelChoice {
   /** The connected provider's id. Null for the instance's, which answers while the organization has none of its own. */
   id: string | null
-  /** The provider's name. */
-  provider: string
+  /** What that connection is called, or the instance's provider. */
+  name: string
   /** The model itself, for a viewer who may change it or has more than one to pick from. */
   model: string | null
 }
@@ -47,19 +47,62 @@ export interface AssistantModel {
   revision: string
 }
 
-/** One of an organization's own providers. */
-export interface AssistantOwnModel extends AssistantModel {
-  id: string
+/** A connected provider, for those who may turn it off. */
+export interface AssistantSwitchedModel extends AssistantModel {
   /** Not to be used; its key and models are kept. */
   off: boolean
+}
+
+/** One of an organization's own providers, which can be there more than once. */
+export interface AssistantOwnModel extends AssistantSwitchedModel {
+  id: string
+  /** Unique in the organization, whatever its case. */
+  name: string
 }
 
 /** Settings, the Assistant tab: the organization's own, and what it falls back on. */
 export interface AssistantSettings {
   off: boolean
   models: AssistantOwnModel[]
-  /** The install has a model for organizations without their own. */
+  /** The install has a model for organizations without their own, and it is on. */
   instanceModel: boolean
+}
+
+/** The periods Settings can show the tokens used of, in days. */
+export const ASSISTANT_USAGE_DAYS = [7, 30, 90] as const
+export type AssistantUsageDays = (typeof ASSISTANT_USAGE_DAYS)[number]
+
+interface AssistantUsedTokens {
+  /** Cached tokens included. Null when nothing was counted: the provider sent no counts. */
+  input: number | null
+  cached: number | null
+  output: number | null
+}
+
+export interface AssistantModelUsage extends AssistantUsedTokens {
+  /** Null for the instance's model. */
+  connectionId: string | null
+  /** What the connection is called, or was. */
+  name: string
+  provider: string
+  model: string
+  /** The connection is gone. */
+  removed: boolean
+}
+
+export interface AssistantWorkflowUsage extends AssistantUsedTokens {
+  /** Null for chats about no workflow. */
+  workflowId: string | null
+  /** Null when there is none, or it is gone. */
+  name: string | null
+  project: string | null
+}
+
+/** The most used first. */
+export interface AssistantUsage<Row> {
+  data: Row[]
+  /** There are more than it answers. */
+  more: boolean
 }
 
 /** Why an answer did not finish. */
@@ -161,20 +204,72 @@ export interface AssistantActionResult {
   failedNodes?: string[]
   runId?: string
   /** A test's: where its run is followed. */
-  test?: { sessionId: string; instanceId: string | null; passed: boolean; done: boolean }
+  test?: {
+    sessionId: string
+    instanceId: string | null
+    passed: boolean
+    done: boolean
+    /** It ran Steppy’s version, with changes that were not kept yet. */
+    proposed?: boolean
+  }
 }
 
-/** A secret the Assistant needs: typed into a field of its own, never into the chat. */
-export interface AssistantSecretAsk {
+/** A secret or variable a workflow needs: the person adds it in its Variables, never the model. */
+export interface AssistantVariableAsk {
   name: string
   workflowId: string
   workflowName: string
-  /** Where that workflow is, and so where the secret is saved. */
+  /** An ordinary value, readable as it is typed, starting as this; absent for a secret. */
+  plain?: { value: string }
+}
+
+/** Which values a workflow has, and what it takes to add one (`GET /assistant/workflows/:id/values`). */
+export interface AssistantWorkflowValues {
+  /** The names of its variables that hold something. */
+  names: string[]
+  organizationId: string
+  projectId: string
   workspaceId: string
+  /** Whether the viewer may add one. */
+  canEdit: boolean
 }
 
 /** What the page sent in place of typed words. */
-export type AssistantNote = { kind: 'continue' } | { kind: 'secret-saved'; name: string }
+export type AssistantNote =
+  | { kind: 'continue' }
+  /** Every value an answer asked for is saved with its workflow: the names of the secrets, and of the ordinary variables. */
+  | { kind: 'saved'; secrets: string[]; plain: string[] }
+
+/** Something the person points to in a message: `@` a workflow, Function or Library module, `#` a node of the open workflow or its trigger. */
+export interface AssistantMention {
+  kind: 'workflow' | 'function' | 'module' | 'node' | 'trigger'
+  /** The node's own id for a node; for the trigger, `trigger`. */
+  id: string
+  name: string
+}
+
+/** What a message box offers to point to (`GET /assistant/mentions`, `GET /assistant/workflows/:id/nodes`). */
+export interface AssistantMentionOption extends AssistantMention {
+  /** A node's type. */
+  type?: string
+}
+
+/** A file, or lines of it, that a message is about. */
+export interface AssistantCodeLines {
+  path: string
+  /** What the file is called on screen. */
+  name: string
+  /** Left out for the whole file. */
+  lines?: { from: number; to: number }
+}
+
+/** The same as it is sent. */
+export interface AssistantCodePiece extends AssistantCodeLines {
+  /** The node whose code the file is. */
+  nodeId?: string
+  /** The lines as they were on screen; left out for the whole file, or when too long. */
+  text?: string
+}
 
 /** One thing done on the way to an answer: a tool used, or what was written before the next. */
 export type AssistantStep = { tool: string } | { text: string }
@@ -184,6 +279,10 @@ export interface AssistantTurn {
   id: string
   text: string
   note: AssistantNote | null
+  /** What its `@` and `#` names point to. */
+  mentions: Pick<AssistantMention, 'kind' | 'name'>[]
+  /** The code it was sent with. */
+  code: AssistantCodeLines[]
   state: AssistantTurnState
   reason: AssistantReason | null
   answer: string
@@ -194,10 +293,58 @@ export interface AssistantTurn {
   libraryChanged: boolean
   undo: AssistantUndo[]
   actions: AssistantAction[]
-  secrets: AssistantSecretAsk[]
+  asks: AssistantVariableAsk[]
   /** A deploy needs an account, and there is none. */
   needsAccount: boolean
 }
+
+/** One change Steppy proposes: a node with its connections, or a file. It is kept or discarded whole. */
+export interface AssistantProposedChange {
+  id: string
+  /** `layout`: only where the nodes sit. `settings`: what the whole workflow declares. */
+  kind: 'node' | 'file' | 'layout' | 'settings'
+  /** The node's id or the file's path; empty for the others. */
+  ref: string
+  name: string
+  change: 'new' | 'changed' | 'removed'
+  state: 'waiting' | 'kept' | 'discarded'
+}
+
+/** What Steppy would change in a workflow, for the person it works for: nothing of it is saved until they keep it. */
+export interface AssistantProposal {
+  workflowId: string
+  workflowName: string
+  /** Slugs. */
+  project: string
+  workspace: string
+  /** The message that last changed it; null once that chat is gone. */
+  turnId: string | null
+  /** Sent back with a press, which is refused when the proposal changed since. */
+  revision: string
+  changes: AssistantProposedChange[]
+}
+
+/** The same workflow as an editor shows it, with everything that waits laid over it. */
+export interface AssistantProposedDraft {
+  revision: string
+  /** The saved graph it was laid over. */
+  graphHash: string
+  /** The document as JSON text, without its files. */
+  ir: string
+  /** The files that would change; a null source is a file that would go. */
+  files: { path: string; source: string | null }[]
+  /** Only those that wait. */
+  changes: AssistantProposedChange[]
+}
+
+/** Why a press on some of the changes did nothing. */
+export type AssistantProposalRefusal =
+  /** They only work, or can only go, together with these. */
+  | { problem: 'needs'; needs: { id: string; name: string }[] }
+  /** The person changed these too since. */
+  | { problem: 'edited'; edited: string[] }
+  /** The proposal, or the workflow, is no longer what the press was about. */
+  | { problem: 'changed' }
 
 /** What a chat is about, and where that is. */
 export interface AssistantChatWorkflow {
@@ -208,15 +355,46 @@ export interface AssistantChatWorkflow {
   workspace: string
 }
 
+export interface AssistantChatTokens {
+  /** Cached tokens included. */
+  input: number
+  /** Null when no provider said. */
+  cached: number | null
+  output: number
+}
+
 export interface AssistantChat {
   id: string
   title: string
   workflow: AssistantChatWorkflow | null
+  /** What its answers used; null while nothing was counted. */
+  tokens: AssistantChatTokens | null
   /** Where its last message was sent for, by slugs; null when they can't build there any more. */
   place: { project: string; workspace: string } | null
   /** Where the workflows it changed or asked about are, by id; without those gone or out of the viewer's sight. */
   workflows: Record<string, { project: string; workspace: string }>
   turns: AssistantTurn[]
+  /** The changes its person has to decide on, or just did. */
+  proposals: AssistantProposal[]
+}
+
+/** A workflow the viewer has a chat about, to go on with (`GET /assistant/recent`). */
+export interface AssistantRecent {
+  id: string
+  name: string
+  chatId: string
+  /** Slugs. */
+  project: string
+  workspace: string
+  projectName: string
+  /** When the chat last went on. */
+  at: string
+}
+
+/** What to call the first project, by its first message; null for the default (`POST /assistant/place-names`). */
+export interface AssistantPlaceNames {
+  project: string | null
+  workspace: string | null
 }
 
 /** What `POST /assistant/messages` streams, by event name. */
@@ -235,3 +413,37 @@ export interface AssistantEvents {
 
 /** The most a message may hold. */
 export const ASSISTANT_MESSAGE_MAX = 20_000
+
+/** The most things a message points to, and the most pieces of code it goes with. */
+export const ASSISTANT_MENTIONS_MAX = 20
+export const ASSISTANT_PIECES_MAX = 10
+/** The most characters of code a message carries: every later message sends them again. */
+export const ASSISTANT_CODE_MAX = 10_000
+/** As many as a list of things to point to holds; fewer means that is all of them. */
+export const ASSISTANT_MENTIONS_SHOWN = 20
+
+/** The most the name of a connected provider may hold. */
+export const ASSISTANT_NAME_MAX = 60
+
+/** How people know a provider: a service without an address of its own goes by the host it is on. */
+export function assistantProviderName(name: string, typedAddress: string | null): string {
+  if (typedAddress === null) return name
+  try {
+    return new URL(typedAddress).host || name
+  } catch {
+    return name
+  }
+}
+
+/** Whether two connected providers would go by one name. */
+export function isAssistantName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+/** The name a provider is connected under unless someone types one: its own, or "Anthropic 2" when that is taken. */
+export function freeAssistantName(own: string, taken: readonly string[]): string {
+  const base = own.slice(0, ASSISTANT_NAME_MAX - 4)
+  let name = base
+  for (let n = 2; taken.some((each) => isAssistantName(each, name)); n++) name = `${base} ${n}`
+  return name
+}

@@ -21,6 +21,23 @@ interface FollowedTest {
   sending: boolean
 }
 
+/** Of a followed test, only how it stands: as `useFollowedTest`, which reads it, has it. */
+export function useTestStatus(
+  test: { workflowId: string; sessionId: string; instanceId: string } | null,
+): string | null {
+  const { data: session } = useQuery<{ id: string; status: string } | null>({
+    queryKey: testSessionKey(test?.workflowId ?? ''),
+    enabled: false,
+  })
+  const known = useTestSessionStore((s) =>
+    test
+      ? sessionView(s.views, test.sessionId).instances.find(({ id }) => id === test.instanceId)
+      : undefined,
+  )
+  const running = test !== null && session?.id === test.sessionId && session.status === 'running'
+  return known?.view?.status ?? (running ? 'running' : null)
+}
+
 /**
  * One test run, followed on the canvas it belongs to: the session's own
  * stream (`useTestSession`, which the canvas keeps) says how it goes, and the

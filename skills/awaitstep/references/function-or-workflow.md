@@ -46,6 +46,7 @@ Tell the user which kind you chose and why, in one line.
 | The job                                                             | Kind     | Why                                     |
 | ------------------------------------------------------------------- | -------- | --------------------------------------- |
 | Every 15 minutes, read a price and post to a chat when it moves     | Function | Post is last, retries off               |
+| Format a form's answers and post them to Slack and Telegram         | Function | The posts are last, retries off         |
 | A webhook that looks an order up and answers with its status        | Function | The caller reads the result             |
 | Charge a card, then email a receipt through a service that can fail | Workflow | A retry from the top would charge twice |
 | Send a reminder, wait 3 days, send another                          | Workflow | It sleeps                               |

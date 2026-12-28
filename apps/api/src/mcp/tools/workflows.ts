@@ -46,10 +46,15 @@ export const getWorkflowGraph = defineTool({
   },
 })
 
+/** How to choose a kind, in short; the `awaitstep` skill's references/function-or-workflow.md is the long form. */
+export const KIND_RULE =
+  'Make a Function (kind "script"), also when the person says “workflow”: people use that word for both. Make a workflow (kind "workflow") only when something sleeps or waits, the work may outlast one invocation or goes through a list without a fixed end, a step has to be retried without repeating the steps before it (a charge, then a receipt), or the person asks to pause runs or see each step.'
+
 export const createWorkflow = defineTool({
   name: 'create_workflow',
   description:
-    'Create an empty workflow (or a function, kind "script"; the kind cannot change later). It has no version until save_workflow. Without a workspaceId it goes in the project’s oldest workspace.',
+    'Create an empty workflow (or a function, kind "script"; the kind cannot change later). It has no version until save_workflow. Without a workspaceId it goes in the project’s oldest workspace. ' +
+    KIND_RULE,
   input: {
     ...placeInput,
     name: z.string().min(1).max(255),

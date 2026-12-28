@@ -45,8 +45,10 @@ export const Route = createRootRoute({
 function ClientToaster() {
   const [mounted, setMounted] = useState(false)
   const theme = useThemeStore((s) => s.theme)
-  const onCanvas = isCanvasRoute(useMatches())
-  const chatOpen = useAssistantDockStore((s) => s.open)
+  const matches = useMatches()
+  const onCanvas = isCanvasRoute(matches)
+  const dockOpen = useAssistantDockStore((s) => s.open)
+  const chatOpen = dockOpen || matches.some((m) => 'chat' in m.search && m.search.chat)
   useEffect(() => setMounted(true), [])
   // After the Toaster has mounted: a toast an action left for this page (signing out reloads).
   useEffect(() => {

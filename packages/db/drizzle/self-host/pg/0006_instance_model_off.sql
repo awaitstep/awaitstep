@@ -1,0 +1,1 @@
+ALTER TABLE "instance_assistant" ADD COLUMN "off" boolean DEFAULT false NOT NULL;

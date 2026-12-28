@@ -1,0 +1,340 @@
+/* The Assistant's character: it breathes, blinks and sways its hands, and moves by its mood. */
+.assistant-character {
+  display: block;
+  overflow: visible;
+}
+.assistant-character * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.assistant-character .all {
+  transform-origin: 50% 100%;
+  animation: character-breathe 3.6s ease-in-out infinite;
+}
+.assistant-character .lid {
+  animation: character-blink 5.2s infinite;
+}
+.assistant-character .look {
+  transform: translate(var(--look-x, 0), var(--look-y, 0));
+  transition: transform 0.12s ease-out;
+}
+/* They turn around the shoulder. */
+.assistant-character .hand-left {
+  transform-box: view-box;
+  transform-origin: 17px 54px;
+  animation: character-sway-left 3.6s ease-in-out infinite;
+}
+.assistant-character .hand-right {
+  transform-box: view-box;
+  transform-origin: 83px 54px;
+  animation: character-sway-right 3.6s ease-in-out -0.9s infinite;
+}
+.assistant-character .bar {
+  transform-origin: 0 50%;
+}
+
+/* As long as its bubble shows. */
+.assistant-character[data-mood='hi'] .all {
+  animation: character-hop 4.8s ease-in-out 2;
+}
+.assistant-character[data-mood='hi'] .hand-left {
+  animation: character-wave-left 4.8s ease-in-out 2;
+}
+.assistant-character[data-mood='hi'] .hand-right {
+  animation: character-wave-right 4.8s ease-in-out 2;
+}
+
+.assistant-character[data-mood='work'] .all {
+  animation: character-rock 0.9s ease-in-out infinite;
+}
+.assistant-character[data-mood='work'] .hand-left {
+  animation: character-pump-left 0.9s ease-in-out infinite;
+}
+.assistant-character[data-mood='work'] .hand-right {
+  animation: character-pump-right 0.9s ease-in-out infinite;
+}
+.assistant-character[data-mood='work'] .foot-left {
+  animation: character-step 0.9s ease-in-out infinite;
+}
+.assistant-character[data-mood='work'] .foot-right {
+  animation: character-step 0.9s ease-in-out -0.45s infinite;
+}
+.assistant-character[data-mood='work'] .bar {
+  animation: character-fill 1.8s ease-in-out infinite;
+}
+
+/* A few jumps, not on and on beside what there is to read. What is under them goes on after. */
+.assistant-character[data-mood='yay'] .all {
+  animation:
+    character-breathe 3.6s ease-in-out infinite,
+    character-jump 0.75s ease-in-out 5;
+}
+.assistant-character[data-mood='yay'] .hand-left {
+  animation:
+    character-sway-left 3.6s ease-in-out infinite,
+    character-cheer-left 0.375s ease-in-out 10 alternate;
+}
+.assistant-character[data-mood='yay'] .hand-right {
+  animation:
+    character-sway-right 3.6s ease-in-out -0.9s infinite,
+    character-cheer-right 0.375s ease-in-out 10 alternate;
+}
+
+.assistant-character[data-mood='sorry'] .hand-left {
+  animation: character-droop-left 2.8s ease-in-out infinite;
+}
+.assistant-character[data-mood='sorry'] .hand-right {
+  animation: character-droop-right 2.8s ease-in-out infinite;
+}
+
+.assistant-character[data-mood='zz'] .all {
+  animation-duration: 5.5s;
+}
+.assistant-character[data-mood='zz'] .hand-left {
+  animation: character-droop-left 5.5s ease-in-out infinite;
+}
+.assistant-character[data-mood='zz'] .hand-right {
+  animation: character-droop-right 5.5s ease-in-out infinite;
+}
+.assistant-character .z {
+  animation: character-snore 3s ease-in-out infinite both;
+}
+.assistant-character .z.late {
+  animation-delay: 1s;
+}
+
+.assistant-character[data-still] * {
+  animation: none !important;
+}
+
+/* What it says beside the round button, once. */
+.assistant-says {
+  transform-origin: 100% 100%;
+  animation: character-say 9.6s ease-in-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-character * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .assistant-character .look {
+    transform: none;
+  }
+  .assistant-says {
+    display: none;
+  }
+}
+
+@keyframes character-breathe {
+  50% {
+    transform: scale(1.025, 0.97);
+  }
+}
+@keyframes character-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.06);
+  }
+}
+@keyframes character-sway-left {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(24deg);
+  }
+}
+@keyframes character-sway-right {
+  0%,
+  100% {
+    transform: rotate(6deg);
+  }
+  50% {
+    transform: rotate(-24deg);
+  }
+}
+@keyframes character-hop {
+  0%,
+  52%,
+  72%,
+  100% {
+    transform: none;
+  }
+  55% {
+    transform: scale(1.07, 0.9);
+  }
+  61% {
+    transform: translateY(-12px) scale(0.96, 1.05);
+  }
+  67% {
+    transform: scale(1.06, 0.93);
+  }
+}
+@keyframes character-wave-left {
+  0%,
+  8%,
+  56%,
+  100% {
+    transform: rotate(0deg);
+  }
+  14%,
+  26%,
+  38% {
+    transform: rotate(96deg);
+  }
+  20%,
+  32%,
+  44% {
+    transform: rotate(54deg);
+  }
+  61% {
+    transform: rotate(98deg);
+  }
+  70% {
+    transform: rotate(-8deg);
+  }
+}
+@keyframes character-wave-right {
+  0%,
+  8%,
+  56%,
+  100% {
+    transform: rotate(0deg);
+  }
+  14%,
+  26%,
+  38% {
+    transform: rotate(-54deg);
+  }
+  20%,
+  32%,
+  44% {
+    transform: rotate(-96deg);
+  }
+  61% {
+    transform: rotate(-98deg);
+  }
+  70% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes character-rock {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+@keyframes character-pump-left {
+  0%,
+  100% {
+    transform: rotate(70deg);
+  }
+  50% {
+    transform: rotate(-8deg);
+  }
+}
+@keyframes character-pump-right {
+  0%,
+  100% {
+    transform: rotate(8deg);
+  }
+  50% {
+    transform: rotate(-70deg);
+  }
+}
+@keyframes character-step {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes character-fill {
+  0% {
+    transform: scaleX(0.2);
+  }
+  80%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+@keyframes character-jump {
+  0%,
+  100% {
+    transform: scale(1.05, 0.94);
+  }
+  50% {
+    transform: translateY(-10px) scale(0.97, 1.05);
+  }
+}
+@keyframes character-cheer-left {
+  from {
+    transform: rotate(66deg);
+  }
+  to {
+    transform: rotate(100deg);
+  }
+}
+@keyframes character-cheer-right {
+  from {
+    transform: rotate(-66deg);
+  }
+  to {
+    transform: rotate(-100deg);
+  }
+}
+@keyframes character-droop-left {
+  0%,
+  100% {
+    transform: rotate(-26deg);
+  }
+  50% {
+    transform: rotate(-12deg);
+  }
+}
+@keyframes character-droop-right {
+  0%,
+  100% {
+    transform: rotate(26deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+@keyframes character-snore {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(8px, -10px);
+  }
+}
+@keyframes character-say {
+  0%,
+  4% {
+    opacity: 0;
+    transform: scale(0.9) translateY(6px);
+  }
+  8%,
+  58% {
+    opacity: 1;
+    transform: none;
+  }
+  64%,
+  100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}

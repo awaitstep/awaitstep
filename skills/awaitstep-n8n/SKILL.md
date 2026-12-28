@@ -118,9 +118,9 @@ Read `references/node-map.md` and fill the inventory. Each row ends as one of:
 - **no equivalent** - what the node did, and what you propose instead.
 
 Give each node an id that is the n8n name in snake case (`Get price` becomes
-`get_price`), and use the same text as its `name`. The generated variable is
-then the id, so an expression and step code name the node the same way. The
-exceptions: a runtime global (`fetch`, `Date`) gets `_node`, a duplicate `_2`.
+`get_price`), and keep the n8n name as its `name`. An expression uses the id,
+step code the variable made from the name (`Get_price`). A runtime global (`fetch`, `Date`) gets `_node`, a
+duplicate `_2`.
 
 **Done when** no row is empty, and you have told the user about every
 `no equivalent` row before building around it.

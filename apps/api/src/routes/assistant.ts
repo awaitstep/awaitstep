@@ -3,14 +3,22 @@ import { streamSSE } from 'hono/streaming'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import {
+  ASSISTANT_CODE_MAX,
+  ASSISTANT_MENTIONS_MAX,
+  ASSISTANT_MENTIONS_SHOWN,
   ASSISTANT_MESSAGE_MAX,
+  ASSISTANT_PIECES_MAX,
   ENV_VAR_NAME,
   inheritedWorkspaceRole,
   isOrgAdmin,
   type AssistantEvents,
+  type AssistantMentionOption,
+  type AssistantPlaceNames,
+  type AssistantRecent,
   type AssistantStatus,
+  type AssistantWorkflowValues,
 } from '@awaitstep/ir'
-import type { AssistantPerson, AssistantTurnStanding } from '@awaitstep/db'
+import type { AssistantMentionScope, AssistantPerson, AssistantTurnStanding } from '@awaitstep/db'
 import type { AssistantCaller } from '../lib/assistant-call.js'
 import { assistantCallApi, type FetchApp } from '../assistant/api-calls.js'
 import { turnChanges } from '../assistant/changes.js'
@@ -22,6 +30,7 @@ import {
   type TurnPlace,
 } from '../assistant/conversation.js'
 import { workflowFor } from '../assistant/facts.js'
+import { namePlace } from '../assistant/name-place.js'
 import { GONE, pressResult, type StoredResult } from '../assistant/press.js'
 import { runToolCall } from '../assistant/run-tool.js'
 import { chooseModel, providerName, type AssistantRuntime } from '../assistant/runtime.js'
@@ -30,6 +39,7 @@ import { askedWhich, workedOn } from '../assistant/which-workflow.js'
 import { DEAD_AFTER_MS, runTurn } from '../assistant/turn.js'
 import { WAITING_TOOLS } from '../assistant/tools.js'
 import { actionView, chatView, stepsOf } from '../assistant/view.js'
+import { isWaiting } from '../assistant/proposal/stored.js'
 import { recordAudit } from '../lib/audit.js'
 import { workflowCalls } from '../lib/call-references.js'
 import { workflowLibraryUses } from '../lib/library-fold.js'
@@ -38,6 +48,7 @@ import { createLogger } from '../lib/logger.js'
 import { storedDocument } from '../lib/version-save.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
+import { createAssistantProposalRoutes } from './assistant-proposals.js'
 
 // The Assistant, in the dashboard: a person's own chats. No access key is mapped
 // here, and nothing the model writes reaches a route that carries out what
@@ -47,12 +58,35 @@ import type { AppEnv } from '../types.js'
 const log = createLogger('assistant')
 
 const NOT_FOUND = { error: 'Not found' }
-export const OUT_OF_DATE = 'This is out of date. Ask the Assistant again.'
-const BUSY = 'The Assistant is still answering in this chat.'
-const MANY = 'The Assistant is still answering in your other chats. Wait for one to finish.'
+export const OUT_OF_DATE = 'This is out of date. Ask Steppy again.'
+const BUSY = 'Steppy is still answering in this chat.'
+const MANY = 'Steppy is still answering in your other chats. Wait for one to finish.'
 /** How often an open answer says so, for proxies that close a quiet one. */
 const BEAT_MS = 15_000
 const TITLE_MAX = 80
+/** As many workflows to go on with as fit above the message box. */
+const RECENT_SHOWN = 4
+
+/** The project of the page it opens over: only its own. */
+const recentSchema = z.object({ projectSlug: z.string().min(1).max(100).optional() })
+
+/** What was typed after an `@` or a `#`. */
+const mentionsSchema = z.object({ search: z.string().max(100).default('') })
+const usableSchema = mentionsSchema.extend({
+  /** The workflow the message is about: it is not offered to itself. */
+  workflowId: z.string().min(1).max(64).optional(),
+})
+
+const lineNumber = z.number().int().min(1).max(1_000_000)
+const codeSchema = z.object({
+  path: z.string().min(1).max(500),
+  name: z.string().min(1).max(255),
+  lines: z.object({ from: lineNumber, to: lineNumber }).optional(),
+  nodeId: z.string().min(1).max(200).optional(),
+  text: z.string().max(ASSISTANT_CODE_MAX).optional(),
+})
+
+const savedNamesSchema = z.array(z.string().min(1).max(255).regex(ENV_VAR_NAME)).max(50)
 
 const messageSchema = z
   .object({
@@ -64,23 +98,64 @@ const messageSchema = z
       .discriminatedUnion('kind', [
         z.object({ kind: z.literal('continue') }),
         z.object({
-          kind: z.literal('secret-saved'),
-          name: z.string().min(1).max(255).regex(ENV_VAR_NAME),
+          kind: z.literal('saved'),
+          secrets: savedNamesSchema,
+          plain: savedNamesSchema,
         }),
       ])
       .optional(),
+    /** What was picked for its `@` and `#` names. */
+    mentions: z
+      .array(
+        z.object({
+          kind: z.enum(['workflow', 'function', 'module', 'node', 'trigger']),
+          id: z.string().min(1).max(200),
+          name: z.string().min(1).max(255),
+        }),
+      )
+      .max(ASSISTANT_MENTIONS_MAX)
+      .optional(),
+    code: z
+      .array(codeSchema)
+      .max(ASSISTANT_PIECES_MAX)
+      .refine(
+        (pieces) =>
+          pieces.reduce((sum, { text }) => sum + (text?.length ?? 0), 0) <= ASSISTANT_CODE_MAX,
+        { message: 'Select less code' },
+      )
+      .optional(),
     workflowId: z.string().min(1).max(64).optional(),
+    /** The run of that workflow whose page is open. */
+    runId: z.string().min(1).max(64).optional(),
     /** The provider picked to answer; the first connected when absent, or gone. */
     modelId: z.string().min(1).max(64).optional(),
     /** The model picked there; its first when absent, or no longer on its list. */
     model: z.string().min(1).max(200).optional(),
   })
+  .refine(({ note }) => note?.kind !== 'saved' || note.secrets.length + note.plain.length > 0, {
+    message: 'Name what was saved',
+    path: ['note'],
+  })
   .refine((body) => body.text !== '' || body.note, { message: 'Write a message', path: ['text'] })
+
+const placeNamesSchema = z.object({
+  text: z.string().trim().min(1).max(ASSISTANT_MESSAGE_MAX),
+  modelId: z.string().min(1).max(64).optional(),
+  model: z.string().min(1).max(200).optional(),
+})
 
 const undoSchema = z.object({ undone: z.boolean(), workflowId: z.string().min(1).max(64) })
 
 function personOf(c: Context<AppEnv>): AssistantPerson {
   return { organizationId: c.get('organizationId'), userId: c.get('userId') }
+}
+
+function mentionScope(c: Context<AppEnv>): AssistantMentionScope {
+  return {
+    userId: c.get('userId'),
+    projectId: c.get('projectId'),
+    workspaceId: c.get('workspaceId') ?? null,
+  }
 }
 
 function callerOf(c: Context<AppEnv>, projectId: string, turnId: string | null): AssistantCaller {
@@ -91,6 +166,14 @@ function callerOf(c: Context<AppEnv>, projectId: string, turnId: string | null):
     userEmail: user.email,
     projectId,
     turnId,
+  }
+}
+
+/** Where a model comes from when the organization has none, and how its own is reached. */
+function modelSources(c: Context<AppEnv>): Parameters<typeof chooseModel>[3] {
+  return {
+    instanceModel: () => c.get('policy').assistantModel(),
+    publicFetch: c.get('publicFetch') ?? ((input, init) => fetch(input, init)),
   }
 }
 
@@ -143,13 +226,14 @@ export function createAssistantRoutes(
       canManage ? null : store.assistantSettings.ownerName(organizationId),
     ])
     const on = own.filter((model) => !model.off)
-    const answering = own.length > 0 ? on : instanceModel ? [{ ...instanceModel, id: null }] : []
+    const answering =
+      own.length > 0 ? on : instanceModel ? [{ ...instanceModel, id: null, name: null }] : []
     const showsModel = canManage || answering.flatMap(({ models }) => models).length > 1
-    const models = answering.flatMap(({ id, provider, models: names, address }) => {
+    const models = answering.flatMap(({ id, name: called, provider, models: names, address }) => {
       const offered = runtime.providers.find((p) => p.id === provider)
       if (!offered) return []
-      const name = providerName(offered, address)
-      return names.map((model) => ({ id, provider: name, model: showsModel ? model : null }))
+      const name = called ?? providerName(offered, address)
+      return names.map((model) => ({ id, name, model: showsModel ? model : null }))
     })
     const body: AssistantStatus = {
       off,
@@ -166,14 +250,56 @@ export function createAssistantRoutes(
     return c.json(await store.assistantChats.latestAbout(personOf(c), c.req.param('id')))
   })
 
-  assistant.get('/chats/:id', async (c) => {
-    const now = new Date()
-    const content = await store.assistantChats.get(
+  // Read while an answer's values are still to be added.
+  assistant.get('/workflows/:id/values', async (c) => {
+    const values: AssistantWorkflowValues | null = await store.assistantChats.values(
       personOf(c),
       c.req.param('id'),
-      now.toISOString(),
     )
-    return content ? c.json(chatView(content, now.getTime())) : c.json(NOT_FOUND, 404)
+    return values ? c.json(values) : c.json(NOT_FOUND, 404)
+  })
+
+  // What the Assistant offers to go on with, as it opens over a page.
+  assistant.get('/recent', zValidator('query', recentSchema), async (c) => {
+    const data: AssistantRecent[] = await store.assistantChats.recent(personOf(c), {
+      project: c.req.valid('query').projectSlug,
+      limit: RECENT_SHOWN,
+    })
+    return c.json({ data })
+  })
+
+  // Read when someone types an "@" in the message box.
+  assistant.get('/mentions', zValidator('query', usableSchema), async (c) => {
+    const { search, workflowId } = c.req.valid('query')
+    const data: AssistantMentionOption[] = await c
+      .get('db')
+      .assistantMentions.search(mentionScope(c), {
+        search: search.trim(),
+        except: workflowId,
+        limit: ASSISTANT_MENTIONS_SHOWN,
+      })
+    return c.json({ data })
+  })
+
+  // The same for a "#", where no editor has the nodes.
+  assistant.get('/workflows/:id/nodes', zValidator('query', mentionsSchema), async (c) => {
+    const data: AssistantMentionOption[] = await c
+      .get('db')
+      .assistantMentions.nodes(personOf(c), c.req.param('id'), {
+        search: c.req.valid('query').search.trim(),
+        limit: ASSISTANT_MENTIONS_SHOWN,
+      })
+    return c.json({ data })
+  })
+
+  assistant.get('/chats/:id', async (c) => {
+    const now = new Date()
+    const [person, id] = [personOf(c), c.req.param('id')]
+    const [content, proposals] = await Promise.all([
+      store.assistantChats.get(person, id, now.toISOString()),
+      store.assistantProposals.ofChat(person, id),
+    ])
+    return content ? c.json(chatView(content, proposals, now.getTime())) : c.json(NOT_FOUND, 404)
   })
 
   // Read when someone opens what a message did.
@@ -187,19 +313,46 @@ export function createAssistantRoutes(
     return c.body(null, 204)
   })
 
+  // Before the first message of someone without a project: that message makes one.
+  // Never fails for want of a model: the message itself then says what is wrong.
+  assistant.post('/place-names', zValidator('json', placeNamesSchema), async (c) => {
+    const body = c.req.valid('json')
+    const { organizationId } = personOf(c)
+    let names: AssistantPlaceNames = { project: null, workspace: null }
+    const chosen = await chooseModel(runtime, organizationId, body, modelSources(c))
+    if ('target' in chosen) {
+      try {
+        names = await namePlace(runtime, chosen, body.text, c.req.raw.signal)
+      } catch (error) {
+        log.warn('The Assistant could not name a project', {
+          provider: chosen.target.provider.id,
+          ...errorForLog(error),
+        })
+      }
+    }
+    return c.json(names)
+  })
+
   assistant.post('/messages', zValidator('json', messageSchema), async (c) => {
     const db = c.get('db')
     const person = personOf(c)
     const body = c.req.valid('json')
     const now = new Date()
-    const [chosen, before, rounds, about] = await Promise.all([
-      chooseModel(runtime, person.organizationId, body, {
-        instanceModel: () => c.get('policy').assistantModel(),
-        publicFetch: c.get('publicFetch') ?? ((input, init) => fetch(input, init)),
-      }),
+    const picked = body.mentions ?? []
+    const usable = picked.filter(({ kind }) => kind !== 'node' && kind !== 'trigger')
+    const [chosen, before, rounds, proposals, about, run, found] = await Promise.all([
+      chooseModel(runtime, person.organizationId, body, modelSources(c)),
       body.chatId ? store.assistantChats.get(person, body.chatId, now.toISOString()) : null,
       body.chatId ? store.assistantChats.rounds(person, body.chatId, limits.history) : [],
+      body.chatId ? store.assistantProposals.ofChat(person, body.chatId) : [],
       body.workflowId ? db.getWorkflowForUser(person.userId, body.workflowId) : null,
+      body.workflowId && body.runId ? db.getRunDetail(body.runId, body.workflowId) : null,
+      usable.length > 0
+        ? db.assistantMentions.find(
+            mentionScope(c),
+            usable.map(({ id }) => id),
+          )
+        : [],
     ])
     if ('problem' in chosen) {
       const { problem, providerName } = chosen
@@ -209,6 +362,13 @@ export function createAssistantRoutes(
     if (body.workflowId && about?.workflow.projectId !== c.get('projectId')) {
       return c.json(NOT_FOUND, 404)
     }
+
+    // One that can't be used here, or not by them, stays the words they typed.
+    const mentions = picked.filter(({ kind, id }) =>
+      kind === 'node' || kind === 'trigger'
+        ? about !== null
+        : found.some((item) => item.kind === kind && item.id === id),
+    )
 
     const turnId = nanoid()
     const chatId = body.chatId ?? nanoid()
@@ -221,8 +381,12 @@ export function createAssistantRoutes(
         name: about.workflow.name,
         kind: about.workflow.kind,
       },
+      // One that is gone, or another workflow's, is left out: the message goes without it.
+      ...(about && run && { run: { id: run.id, status: run.status } }),
+      ...(mentions.length > 0 && { mentions }),
+      ...(about && body.code?.length && { code: body.code }),
       role: c.get('workspaceRole') ?? inheritedWorkspaceRole(c.get('projectRole')),
-      since: before ? sinceLast(before) : [],
+      since: before ? sinceLast(before, proposals) : [],
       note: body.note ?? null,
     }
     const begun = await store.assistantChats.begin(person, {
@@ -248,30 +412,33 @@ export function createAssistantRoutes(
     const { target, own } = chosen
     const nativeFor = `${target.revision}:${target.model}:${runtime.setup}`
     const caller = { ...callerOf(c, c.get('projectId'), turnId), turnId }
-    const typed = body.note?.kind === 'secret-saved' ? body.note.name : null
-    const typedFor = typed && askedFor(before?.turns ?? [], typed)
+    const saved = body.note?.kind === 'saved' ? [...body.note.secrets, ...body.note.plain] : []
     const runner = {
       db,
       runtime,
       caller,
       context: contextFor(c, caller),
       workspaceId: workspaceId ?? null,
-      typed: typed && typedFor ? { name: typed, workflowId: typedFor } : null,
       said: body.note ? '' : body.text,
       known: new Set(
         [
           body.workflowId,
           before?.chat.workflowId,
-          typedFor,
+          ...saved.map((name) => askedFor(before?.turns ?? [], name)),
+          ...mentions.filter(({ kind }) => kind !== 'node').map(({ id }) => id),
           ...workedOn(before?.turns ?? []),
           ...askedWhich(before?.turns ?? [], body.text !== ''),
         ].filter((id) => typeof id === 'string'),
       ),
     }
     const policy = c.get('policy')
-    const standing = async (): Promise<AssistantTurnStanding> => {
+    const standing = async (heard: boolean): Promise<AssistantTurnStanding> => {
       const [stands, off, instance] = await Promise.all([
-        store.assistantChats.heard(turnId, new Date().toISOString(), own ? target.revision : null),
+        store.assistantChats.heard(
+          turnId,
+          heard ? new Date().toISOString() : null,
+          own ? target.revision : null,
+        ),
         policy.disabledFeatures(),
         own ? null : policy.assistantModel(),
       ])
@@ -304,6 +471,7 @@ export function createAssistantRoutes(
               { role: 'user', text: userMessage(body.text, place) },
             ],
             nativeFor,
+            using: { connection: chosen.connection, model: target.model },
             rounds: limits.rounds,
             answersMax: limits.roundAnswers,
             store: store.assistantChats,
@@ -315,6 +483,7 @@ export function createAssistantRoutes(
                   system: runtime.instructions,
                   tools: runtime.modelTools,
                   messages,
+                  conversation: chatId,
                   signal,
                   onText,
                 },
@@ -366,12 +535,16 @@ export function createAssistantRoutes(
           done = { ok: false, stored: { error: GONE } }
         } else {
           const caller = callerOf(c, pressed.projectId, null)
-          const context = contextFor(
-            c,
-            pressed.kind === 'install' ? { ...caller, installs: true } : caller,
-          )
-          const input = JSON.parse(pressed.input) as never
-          done = pressResult(pressed.kind, await tool.run(input, context))
+          const input = JSON.parse(pressed.input) as { id: string }
+          const proposed =
+            pressed.kind === 'test' &&
+            isWaiting((await store.assistantProposals.read(person.userId, input.id, null)).proposal)
+          const context = contextFor(c, {
+            ...caller,
+            ...(pressed.kind === 'install' && { installs: true }),
+            ...(proposed && { proposed }),
+          })
+          done = pressResult(pressed.kind, await tool.run(input as never, context), proposed)
         }
       } catch (error) {
         log.error('What the Assistant asked for could not be carried out', {
@@ -440,6 +613,14 @@ export function createAssistantRoutes(
     })
     return c.json({ undone })
   })
+
+  assistant.route(
+    '/workflows',
+    createAssistantProposalRoutes(
+      runtime,
+      (c, projectId) => contextFor(c, callerOf(c, projectId, null)).callApi,
+    ),
+  )
 
   return assistant
 }

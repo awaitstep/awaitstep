@@ -1,14 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { AssistantAction, AssistantChat, AssistantSecretAsk } from '@awaitstep/ir'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { AssistantAction, AssistantChat } from '@awaitstep/ir'
 import { assistantApi } from '../../lib/assistant/api'
-import { ApiError } from '../../lib/api-client'
-import { dashboardApi } from '../../lib/dashboard-api'
-import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { testSessionKey } from '../../hooks/use-test-session'
 import { refreshWorkflow } from '../../stores/assistant-store'
+import { itemPageKeys } from '../../lib/workflows/item-page-cache'
 import { EDITOR_NODES_KEY } from '../../lib/workflows/editor-node-keys'
 import { dashKeys, invalidateAll } from './keys'
-import { variableKeys } from './variables'
 
 /** How often a chat is read while something in it goes on that this tab doesn't stream. */
 const GOING_POLL_MS = 3_000
@@ -77,16 +74,30 @@ export function useChatAbout(org: string, workflowId: string, enabled: boolean) 
   })
 }
 
+/** The workflows the viewer last had a chat about, in one project or all of them. */
+export function useRecentChats(org: string, project: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: dashKeys.assistantPart(org, 'recent', project ?? ''),
+    queryFn: () => assistantApi.recent(org, project),
+    enabled,
+    // A chat went on in an editor since.
+    refetchOnMount: 'always',
+  })
+}
+
 interface ActionPress {
   action: AssistantAction
   /** Carry it out, or not. */
   yes: boolean
 }
 
+const pressKey = (chatId: string) => ['assistant-press', chatId]
+
 /** The person's answer to what the Assistant asks to do. */
 export function useAnswerAction(org: string, chatId: string) {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: pressKey(chatId),
     meta: { toast: { success: null, error: () => null } },
     mutationFn: async ({ action, yes }: ActionPress): Promise<AssistantAction> => {
       if (yes) return assistantApi.confirm(org, action.id)
@@ -138,6 +149,16 @@ interface UndoPress {
 }
 
 /** Takes back what a message changed, or puts it back again. */
+/** Whether anything the chat asked for was pressed, and is on its way. */
+export function usePressing(chatId: string): boolean {
+  return (
+    useIsMutating({
+      mutationKey: pressKey(chatId),
+      predicate: ({ state }) => (state.variables as ActionPress | undefined)?.yes === true,
+    }) > 0
+  )
+}
+
 export function useSetUndone(org: string, chatId: string) {
   const client = useQueryClient()
   return useMutation({
@@ -154,26 +175,10 @@ export function useSetUndone(org: string, chatId: string) {
   })
 }
 
-/** A secret typed into the chat's own field: it goes to the Variables of the workflow's workspace, and nowhere else. */
-export function useSaveSecret({ org, project }: WorkspaceSlugs, ask: AssistantSecretAsk) {
-  const { name, workspaceId } = ask
-  const client = useQueryClient()
-  return useMutation({
-    meta: { toast: { success: null, error: () => null } },
-    mutationFn: async (value: string) => {
-      try {
-        await dashboardApi.createVariable(
-          { org, project, workspaceId },
-          { name, value, isSecret: true },
-        )
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 403) {
-          throw new ApiError(`A workspace admin has to add ${name} in Variables.`, 403)
-        }
-        throw error
-      }
-    },
-    onSuccess: () =>
-      Promise.all(variableKeys(org).map((queryKey) => client.invalidateQueries({ queryKey }))),
+/** Which values a workflow has: read again whenever its variables are saved, wherever that is. */
+export function useWorkflowValues(org: string, workflowId: string) {
+  return useQuery({
+    queryKey: [...itemPageKeys.envVars(workflowId), 'names'],
+    queryFn: () => assistantApi.values(org, workflowId),
   })
 }

@@ -1,7 +1,7 @@
 import { useBlocker, useLocation, useNavigate } from '@tanstack/react-router'
 import { useAppShortcuts } from '../../hooks/use-app-shortcuts'
 import { inKeyOwningLayer } from '../../lib/shortcuts/key-context'
-import { lazy, Suspense, useRef, useState, useEffect } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { actionToast } from '../../lib/action-toast'
 import { NodePalette } from './node-palette'
@@ -27,9 +27,11 @@ import { VariablesPanel } from './variables-panel'
 import { CanvasEmptyState } from './canvas-empty-state'
 import { AssistantMarks } from './assistant-marks'
 import { CanvasActions } from './canvas-actions'
-import { CanvasAssistantPanel, FitWhileBuilding, useCanvasAssistant } from './canvas-assistant'
 import { CanvasTestBar } from './canvas-test-bar'
 import { CanvasToolBar } from './canvas-tool-bar'
+import { FitWhileBuilding } from './fit-while-building'
+import { CanvasAssistant } from './canvas-assistant'
+import { useEditorChat } from '../assistant/use-editor-chat'
 import { CanvasTestRun, unsavedTestRun, type CanvasTestRunParts } from './canvas-test-run'
 import { useShallow } from 'zustand/react/shallow'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
@@ -42,6 +44,8 @@ import {
   deriveDeploymentState,
 } from '../../lib/hydrate-workflow'
 import { surfaceSwitchTarget } from '../../lib/workflows/surfaces'
+import { layGraph } from '../../lib/assistant/lay-proposal'
+import { cn } from '../../lib/utils'
 import { isOverlayToggle, withOverlay } from '../../lib/dashboard-paths'
 import { MarketplaceDialog } from '../resources/marketplace-dialog'
 import { offersTemplates } from '../../lib/workflows/template-offer'
@@ -70,7 +74,7 @@ interface CanvasViewProps {
   nodeParam?: string
   /** The editor URL's `?open=marketplace`: the marketplace over the graph. */
   marketplaceOpen: boolean
-  /** The editor URL's `?chat=`: the Assistant beside the graph. */
+  /** The editor URL's `?chat=`: the Assistant's chat about the graph. */
   chatParam?: string
 }
 
@@ -160,9 +164,18 @@ export function CanvasView({
   const slugs = useItemSlugs()
   const location = useLocation()
   const navigate = useNavigate()
-  const assistant = useCanvasAssistant({ workflowId, isNew, chatParam })
+  const assistant = useEditorChat({ workflowId, isNew, chatParam })
   const { building } = assistant
-  const isReadOnly = isOlderVersion || !access.canEdit || building
+  // Steppy's changes show over what is saved until they are decided; the
+  // person's own unsaved edits stay on screen instead.
+  const proposed = isOlderVersion || isDirty ? null : assistant.proposed
+  const reviewing = proposed !== null
+  const shown = useMemo(
+    () => (fullData && proposed ? layGraph(fullData, proposed) : fullData),
+    [fullData, proposed],
+  )
+  const chatInCorner = assistant.open && !assistant.beside
+  const isReadOnly = isOlderVersion || !access.canEdit || building || reviewing
   const { hasActiveDeployment, currentVersion, deployedVersion, hasUndeployedChanges } =
     deriveDeploymentState(fullData)
   const canPickTemplate = offersTemplates({ isNew, kindParam, fullData })
@@ -200,22 +213,23 @@ export function CanvasView({
       return
     }
     setWorkflowId(workflowId)
-    if (fullData?.workflow) {
+    if (shown?.workflow) {
       const selectNodeId = nodeToSelectOnce(nodeParam, appliedNodeParam.current)
-      const shown = `${workflowId}@${versionParam ?? ''}#${reloads}`
+      // Steppy's changes are never kept as edits of the person's own, nor the other way round.
+      const drawn = `${workflowId}@${versionParam ?? ''}#${reloads}${reviewing ? '+' : ''}`
       // Read again under unsaved edits (a deploy, the Assistant, a change elsewhere): they stay.
-      const keepsEdits = hydrated.current === shown && useWorkflowStore.getState().isDirty
-      hydrated.current = shown
+      const keepsEdits = hydrated.current === drawn && useWorkflowStore.getState().isDirty
+      hydrated.current = drawn
       const fresh = buildWorkflowStoreState(
-        fullData.workflow,
-        fullData.version,
+        shown.workflow,
+        shown.version,
         currentVersion,
         isReadOnly,
         {
-          handlerModules: fullData.handlers.modules,
+          handlerModules: shown.handlers.modules,
           selectNodeId,
           keepSelectedNodeId: useWorkflowStore.getState().selectedNodeId,
-          graphHash: fullData.graphHash,
+          graphHash: shown.graphHash,
           heldGraphHash: useWorkflowStore.getState().graphHash,
         },
       )
@@ -246,19 +260,19 @@ export function CanvasView({
     isNew,
     kindParam,
     nodeParam,
-    fullData,
+    shown,
     setWorkflowId,
     isOlderVersion,
     currentVersion,
     reloads,
   ])
 
-  // While the Assistant builds, the canvas shows its work and takes no edits:
+  // While the Assistant builds or its changes wait, the canvas shows its work and takes no edits:
   // this person's own screen only, never a lock for others.
   useEffect(() => {
     useWorkflowStore.setState({ readOnly: isReadOnly })
-    if (building) useCanvasLayoutStore.getState().closeToolPanels()
-  }, [building])
+    if (building || reviewing) useCanvasLayoutStore.getState().closeToolPanels()
+  }, [building, reviewing])
 
   // Persistence (save + deploy)
   const {
@@ -426,6 +440,8 @@ export function CanvasView({
                   readOnlyVersion={readOnlyVersion}
                   viewOnlyReason={access.reason ?? undefined}
                   building={building}
+                  reviewing={reviewing}
+                  toReview={assistant.waiting ? { onOpen: assistant.onOpen } : undefined}
                   versionParam={versionParam}
                 />
                 <div className="relative flex min-h-0 flex-1">
@@ -434,6 +450,7 @@ export function CanvasView({
                       org={slugs.org}
                       chatId={building ? null : assistant.chatId}
                       workflowId={workflowId}
+                      proposed={proposed?.changes ?? null}
                     >
                       <LazyCanvas
                         focusNodeId={nodeParam}
@@ -456,15 +473,19 @@ export function CanvasView({
                       </div>
                     )}
                     {/* The tools at the right edge, and beside them the steps to add or the variables. */}
-                    <div className="pointer-events-none absolute bottom-24 right-4 top-4 z-10 flex items-start gap-3 [&>*]:pointer-events-auto">
+                    <div
+                      className={cn(
+                        'pointer-events-none absolute bottom-24 right-4 top-4 z-10 flex items-start gap-3 [&>*]:pointer-events-auto',
+                        // What a tool opens comes over the chat in the corner.
+                        chatInCorner && 'md:z-[35]',
+                      )}
+                    >
                       {!isReadOnly && <NodePalette onBrowseMarketplace={handleBrowseMarketplace} />}
                       {!isNew && <VariablesPanel key={workflowId} workflowId={workflowId} />}
                       <CanvasToolBar
                         isNew={isNew}
                         readOnly={isOlderVersion || !access.canEdit}
-                        building={building}
-                        assistantOpen={assistant.open}
-                        onToggleAssistant={assistant.toggle ?? undefined}
+                        building={building || reviewing}
                         onOpenTemplatePicker={
                           canPickTemplate ? handleOpenTemplatePicker : undefined
                         }
@@ -472,35 +493,44 @@ export function CanvasView({
                     </div>
                     {/* Test workflow floats at the bottom centre. */}
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center pb-4 max-[900px]:pb-16 [&>*]:pointer-events-auto">
-                      {/* The open panel has the same button, and the graph needs the room. */}
-                      {!testRun.dock && !assistant.open && (
+                      {/* With the chat at the side the graph needs the room. */}
+                      {!testRun.dock && !assistant.beside && (
                         <CanvasTestBar testRun={testRun.toggle} empty={nodeCount === 0} />
                       )}
                     </div>
                     <div className="absolute bottom-4 right-4 z-10 max-[460px]:bottom-[108px]">
                       <CanvasActions
                         workflowId={isNew ? null : workflowId}
-                        canCheck={!isReadOnly && !assistant.open}
+                        canCheck={!isReadOnly && !assistant.beside}
                         onExport={exportWorkflowFile}
                         empty={nodeCount === 0}
                       />
                     </div>
                     {/* The generated code and what a check found open above their buttons, clear of Test workflow. */}
-                    <div className="pointer-events-none absolute bottom-[60px] right-4 top-4 z-10 flex flex-col items-end justify-end gap-3 max-[900px]:bottom-[108px] max-[460px]:bottom-[152px] [&>*]:pointer-events-auto">
+                    <div
+                      className={cn(
+                        'pointer-events-none absolute bottom-[60px] right-4 top-4 z-10 flex flex-col items-end justify-end gap-3 max-[900px]:bottom-[108px] max-[460px]:bottom-[152px] [&>*]:pointer-events-auto',
+                        // Beside the chat in the corner, or over it where there is no room.
+                        chatInCorner && 'min-[1100px]:right-[432px] md:max-[1100px]:z-[35]',
+                      )}
+                    >
                       <SimulationPanel />
                       <ValidationPanel />
                       <CodePreviewPanel />
                     </div>
                     <CanvasNodeSettings />
                   </div>
-                  {assistant.open && (
-                    <CanvasAssistantPanel
-                      assistant={assistant}
-                      workflowId={workflowId}
-                      isDirty={isDirty}
-                      onSave={saveNow}
-                    />
-                  )}
+                  <CanvasAssistant
+                    assistant={assistant}
+                    workflowId={workflowId}
+                    onCanvas
+                    unsaved={isDirty}
+                    onSave={saveNow}
+                    // Above the canvas's own buttons, under what they open.
+                    buttonClassName="bottom-[72px] right-4 z-[5] max-[460px]:bottom-[152px]"
+                    // Clear of the canvas tools, unless that leaves too little to chat in.
+                    cornerClassName="md:bottom-[72px] md:right-4 md:h-[min(560px,max(100%_-_284px,min(360px,100%_-_88px)))]"
+                  />
                 </div>
                 {testRun.dock}
               </div>

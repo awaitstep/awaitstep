@@ -12,7 +12,7 @@
     {
       "id": "parse",
       "type": "step",
-      "name": "parse",
+      "name": "Read input",
       "position": {
         "x": 0,
         "y": 0
@@ -20,13 +20,13 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function parse({ event }) {\n  const payload = event.payload ?? {}\n  if (!payload.accountId) throw new Error('accountId is required')\n  return { account_id: payload.accountId, since: payload.since ?? null }\n}\n"
+        "code": "export default async function Read_input({ event }) {\n  const payload = event.payload ?? {}\n  if (!payload.accountId) throw new Error('accountId is required')\n  return { account_id: payload.accountId, since: payload.since ?? null }\n}\n"
       }
     },
     {
       "id": "read_orders",
       "type": "http_request",
-      "name": "read_orders",
+      "name": "Read orders",
       "position": {
         "x": 0,
         "y": 180
@@ -44,7 +44,7 @@
     {
       "id": "summarize",
       "type": "step",
-      "name": "summarize",
+      "name": "Summarize orders",
       "position": {
         "x": 300,
         "y": 0
@@ -52,13 +52,13 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function summarize({ inputs }) {\n  const orders = Array.isArray(inputs.read_orders) ? inputs.read_orders : []\n  const total = orders.reduce((sum, order) => sum + Number(order.total ?? 0), 0)\n  return { count: orders.length, total }\n}\n"
+        "code": "export default async function Summarize_orders({ inputs }) {\n  const orders = Array.isArray(inputs.Read_orders) ? inputs.Read_orders : []\n  const total = orders.reduce((sum, order) => sum + Number(order.total ?? 0), 0)\n  return { count: orders.length, total }\n}\n"
       }
     },
     {
       "id": "post_digest",
       "type": "slack",
-      "name": "post_digest",
+      "name": "Post digest",
       "position": {
         "x": 300,
         "y": 180

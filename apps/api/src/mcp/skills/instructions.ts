@@ -32,6 +32,12 @@ export const REST_TO_TOOLS = [
   'DELETE /library/items/:id/files/<path>, DELETE /library/items/:id → delete_library_file, delete_library_item',
 ]
 
+/** What the skills show and the list above doesn't have. */
+export const BESIDE_THE_TOOLS = [
+  'Other calls the skills show (GET /workflows/:id/source, GET or POST /workflows/:id/project/convert-handlers, deploy settings other than a binding’s mapping, sending events to a test run, forgetting a deployment, locking or unlocking a version; a Library item’s usages, rename, duplicate, move or restore; a variable’s rename or the places it applies to) have no tool here: tell the person what to do in the dashboard.',
+  'A link https://docs.awaitstep.dev/skills/<skill>/<path> is read_skill_file with that skill and path.',
+]
+
 /**
  * How to read the skills over this connection. Sent on connecting and at the
  * top of every `read_skill` answer: an app may not pass the first on.
@@ -40,8 +46,7 @@ export const OVER_THIS_CONNECTION = [
   'Over this MCP connection, the skills’ REST calls are tools. You need no access key or AWAITSTEP_API_URL: skip setup steps about them, and whoami says what this connection may do.',
   'Never ask the person for an access key or token: this connection can’t use one. A refusal naming a missing permission means the person reconnects the app with more access.',
   ...REST_TO_TOOLS.map((line) => `- ${line}`),
-  'Other calls the skills show (GET /workflows/:id/source, GET or POST /workflows/:id/project/convert-handlers, deploy settings other than a binding’s mapping, sending events to a test run, forgetting a deployment, locking or unlocking a version; a Library item’s usages, rename, duplicate, move or restore; a variable’s rename or the places it applies to) have no tool here: tell the person what to do in the dashboard.',
-  'A link https://docs.awaitstep.dev/skills/<skill>/<path> is read_skill_file with that skill and path.',
+  ...BESIDE_THE_TOOLS,
 ].join('\n')
 
 /** Put before every skill file: a file read alone still says how to read it here. */

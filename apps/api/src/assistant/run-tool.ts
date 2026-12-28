@@ -9,6 +9,7 @@ import { createLogger } from '../lib/logger.js'
 import { actionFacts, publishFacts, type ActionInput, type Facts } from './facts.js'
 import { installFacts } from './install-nodes.js'
 import type { AnswerPart, ToolAnswer } from './model/types.js'
+import { isWaiting } from './proposal/stored.js'
 import type { AssistantRuntime } from './runtime.js'
 import { WAITING_TOOLS } from './tools.js'
 import { saidWhere, whichAnswer, workflowTouched } from './which-workflow.js'
@@ -40,8 +41,6 @@ export interface ToolRunner {
   caller: AssistantCaller & { turnId: string }
   /** The workspace the message was sent from, or picked for it. */
   workspaceId: string | null
-  /** The secret the person just typed in the chat's own field, and the workflow it was asked for. */
-  typed: { name: string; workflowId: string } | null
   context: ToolContext
   /** The person's words in this message. */
   said: string
@@ -51,6 +50,9 @@ export interface ToolRunner {
 
 const WAITS =
   'The person now sees a button for this. Nothing happened yet, and nothing will until they press it. End your answer; don’t call this again.'
+
+const DECIDE_FIRST =
+  'The person has changes of yours in this workflow to keep or discard. A deploy or a run only takes what they kept: tell them to decide on those first.'
 
 const UNREAD_SAVE =
   'This workflow already has a version. Read it with get_workflow_graph and save with its graphHash.'
@@ -78,8 +80,7 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
       const text = whichAnswer(which, runner.caller.projectId)
       return { answer: said(text, true), which: which.map(({ id }) => id) }
     }
-    if (handsOverTyped(runner, tool, args)) args['secrets'] = args['names']
-    else if (Object.hasOwn(WAITING_TOOLS, tool.name)) {
+    if (Object.hasOwn(WAITING_TOOLS, tool.name)) {
       const refused = await propose(runner, tool, args as unknown as ActionInput)
       return { answer: said(refused ?? WAITS, refused !== null) }
     }
@@ -113,14 +114,6 @@ async function namesakesToAsk(
   return null
 }
 
-/** Typing a secret for a workflow is the yes to handing it over: only that one, only there. */
-function handsOverTyped({ typed }: ToolRunner, tool: McpTool, args: Record<string, unknown>) {
-  if (!typed || WAITING_TOOLS[tool.name] !== 'variables' || args['id'] !== typed.workflowId) {
-    return false
-  }
-  return (args['names'] as string[]).every((name) => name === typed.name)
-}
-
 /** Puts what the model asked for in front of the person; answers why it can't be asked. */
 async function propose(
   { db, runtime, caller, context }: ToolRunner,
@@ -128,6 +121,9 @@ async function propose(
   input: ActionInput,
 ): Promise<string | null> {
   const kind = WAITING_TOOLS[tool.name]!
+  if ((kind === 'deploy' || kind === 'run') && (await hasWaiting(runtime, caller, input.id))) {
+    return DECIDE_FIRST
+  }
   if (kind === 'deploy' && !input.versionId) {
     const refused = await keepFiles(context, input)
     if (refused) return refused
@@ -144,7 +140,9 @@ async function propose(
     input: JSON.stringify({ ...input, ...read.input }),
     facts: JSON.stringify(read.facts),
     now: new Date(now).toISOString(),
-    expiresAt: new Date(now + runtime.limits.actionWaits).toISOString(),
+    expiresAt: new Date(
+      now + (kind === 'test' ? runtime.limits.testWaits : runtime.limits.actionWaits),
+    ).toISOString(),
   })
   return asked ? null : 'Not found'
 
@@ -154,6 +152,15 @@ async function propose(
     const ownerName = () => runtime.store.assistantSettings.ownerName(caller.organizationId)
     return installFacts(db, caller, input.nodeIds ?? [], ownerName, context.callApi)
   }
+}
+
+async function hasWaiting(
+  runtime: AssistantRuntime,
+  caller: AssistantCaller,
+  workflowId: string,
+): Promise<boolean> {
+  const { proposal } = await runtime.store.assistantProposals.read(caller.userId, workflowId, null)
+  return isWaiting(proposal)
 }
 
 /**

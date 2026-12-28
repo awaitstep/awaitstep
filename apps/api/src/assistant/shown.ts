@@ -1,7 +1,7 @@
-import type { AssistantChangeList, AssistantSecretAsk } from '@awaitstep/ir'
+import type { AssistantChangeList, AssistantVariableAsk } from '@awaitstep/ir'
 import type { AssistantTurnContent } from '@awaitstep/db'
 import type { AnswerPart, ToolAnswer } from './model/types.js'
-import { ASK_FOR_SECRET } from './tools.js'
+import { ASK_FOR_SECRET, ASK_FOR_VARIABLE } from './tools.js'
 
 const LIBRARY_WRITES = new Set(['create_library_item', 'write_library_file'])
 
@@ -15,7 +15,7 @@ export interface RoundShown {
   /** What the turn changed; only on its last round. */
   changes?: AssistantChangeList[]
   libraryChanged?: true
-  secrets?: AssistantSecretAsk[]
+  asks?: AssistantVariableAsk[]
   /** There is no account to deploy to. */
   needsAccount?: true
   /** The workflows of one name the person has to choose from. */
@@ -33,18 +33,21 @@ export function shownOfCalls(
     const answer = answers.find((a) => a.id === part.id)
     return answer && !answer.isError ? [{ ...part, answer: answer.text }] : []
   })
-  const secrets = calls
-    .filter((call) => call.name === ASK_FOR_SECRET)
+  const asks = calls
+    .filter((call) => call.name === ASK_FOR_SECRET || call.name === ASK_FOR_VARIABLE)
     .flatMap((call) => {
-      const { name, workflowId } = call.input as { name: string; workflowId: string }
-      const { workflowName, workspaceId } = parsed(call.answer) ?? {}
-      return typeof workflowName === 'string' && typeof workspaceId === 'string'
-        ? [{ name, workflowId, workflowName, workspaceId }]
-        : []
+      const { name, workflowId, value } = call.input as {
+        name: string
+        workflowId: string
+        value?: string
+      }
+      const plain = call.name === ASK_FOR_VARIABLE && { plain: { value: value ?? '' } }
+      const { workflowName } = parsed(call.answer) ?? {}
+      return typeof workflowName === 'string' ? [{ name, workflowId, workflowName, ...plain }] : []
     })
   return {
     ...(calls.some((call) => LIBRARY_WRITES.has(call.name)) && { libraryChanged: true }),
-    ...(secrets.length > 0 && { secrets }),
+    ...(asks.length > 0 && { asks }),
     ...(calls.some((call) => call.name === 'list_deploy_targets' && listsNone(call.answer)) && {
       needsAccount: true,
     }),
@@ -52,14 +55,14 @@ export function shownOfCalls(
   }
 }
 
-/** The workflow the newest message that asked for the secret wants it for. */
+/** The workflow the newest message that asked for the secret or variable wants it for. */
 export function askedFor(
   turns: readonly Pick<AssistantTurnContent, 'shown'>[],
   name: string,
 ): string | null {
   const asks = turns
     .flatMap((turn) => turn.shown)
-    .flatMap((round) => (JSON.parse(round) as RoundShown).secrets ?? [])
+    .flatMap((round) => (JSON.parse(round) as RoundShown).asks ?? [])
   return asks.filter((ask) => ask.name === name).at(-1)?.workflowId ?? null
 }
 

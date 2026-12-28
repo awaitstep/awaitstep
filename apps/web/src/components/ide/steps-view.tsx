@@ -3,10 +3,15 @@ import { CodeTriggerEntry } from '../trigger/code-trigger-entry'
 import { Plus } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { removalBlocker, type StepPlacement } from '@awaitstep/codegen'
-import { isArmContainerType, waitArmEdgeOverridden } from '@awaitstep/ir'
+import {
+  isArmContainerType,
+  waitArmEdgeOverridden,
+  type AssistantProposedChange,
+} from '@awaitstep/ir'
 import { requestNodeRemoval } from '../../lib/ide/remove-request'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { getNodeVisuals } from '../../lib/node-icon-map'
+import { TRIGGER_NODE_ID } from '../../lib/trigger/trigger-view'
 import { highlightFor } from '../../lib/ide/step-map'
 import { markedFileOf } from '../../lib/ide/tabs'
 import { visibleRows } from '../../lib/ide/step-order'
@@ -21,6 +26,7 @@ import type { CreateStepOutcome, NewTemplateNode } from '../../lib/ide/step-crea
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { useIdeStepsStore } from '../../stores/ide-steps-store'
+import { proposedMarks } from '../canvas/assistant-marks'
 import { Button } from '../ui/button'
 import { SaveVersionFirst } from './save-version-first'
 import { StepFlowDialog } from './step-flow-dialog'
@@ -37,6 +43,8 @@ interface StepsViewProps {
   onEscape: () => void
   /** The workspace accepts edits; the create controls stay, disabled, otherwise. */
   canEdit: boolean
+  /** What Steppy would change: those steps say so. */
+  proposed?: readonly AssistantProposedChange[] | null
   /** Why editing is refused right now (a read-only version, a Viewer), or null. */
   readOnlyMessage: string | null
   /** Adds the step (or, given `template`, a custom node) and opens or selects it, or says why it was refused. */
@@ -59,6 +67,7 @@ interface StepsViewProps {
 export function StepsView({
   onEscape,
   canEdit,
+  proposed = null,
   readOnlyMessage,
   onCreateStep,
   onUndoGraphEdit,
@@ -86,6 +95,7 @@ export function StepsView({
     })),
   )
   // Nodes a pending graph edit adds or changes: their rows carry the unsaved dot.
+  const marks = useMemo(() => proposedMarks(proposed ?? []), [proposed])
   const pendingNodes = useMemo(() => pendingNodeIds(graphOps), [graphOps])
   const showing = useIdeLayoutStore((s) => s.sideBarTab === 'steps')
   const picker = useIdeStepsStore((s) => s.picker)
@@ -264,7 +274,7 @@ export function StepsView({
 
   return (
     <div className="flex h-full flex-col bg-card">
-      {hasVersion && <CodeTriggerEntry />}
+      {hasVersion && <CodeTriggerEntry mark={marks[TRIGGER_NODE_ID]} />}
       {!map.hasManifest && rows.length > 0 && (
         <p className="border-b border-border px-3 py-2 text-2xs leading-relaxed text-muted-foreground">
           No step files for this version, so steps here don’t open code.
@@ -338,6 +348,7 @@ export function StepsView({
                     active={activeIds.has(row.nodeId)}
                     selected={row.nodeId === selectedNodeId}
                     unsaved={pendingNodes.has(row.nodeId)}
+                    mark={marks[row.nodeId]}
                     outgoing={outgoing}
                     branching={isArmContainerType(node.type)}
                     openArms={openArmsByNode.get(row.nodeId)}

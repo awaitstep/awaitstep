@@ -8,10 +8,13 @@ interface AssistantDockState {
   open: boolean
   /** The chat it shows; null for a new one. */
   chatId: string | null
+  /** It said hello, or was opened: once per visit is enough. */
+  greeted: boolean
   show: (org: string, chatId: string | null) => void
   /** The chat it shows from here on, open or not. */
   hold: (org: string, chatId: string | null) => void
   close: () => void
+  setGreeted: () => void
 }
 
 /** The Assistant's chat over the dashboard's pages. It stays as it is from page to page; a reload closes it. */
@@ -21,9 +24,11 @@ export const useAssistantDockStore = create<AssistantDockState>()(
       org: null,
       open: false,
       chatId: null,
-      show: (org, chatId) => set({ org, chatId, open: true }),
+      greeted: false,
+      show: (org, chatId) => set({ org, chatId, open: true, greeted: true }),
       hold: (org, chatId) => set({ org, chatId }),
       close: () => set({ open: false }),
+      setGreeted: () => set({ greeted: true }),
     }),
     {
       name: 'awaitstep-assistant-chat',

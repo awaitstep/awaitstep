@@ -29,20 +29,6 @@ function Chevron({ open }: { open: boolean }) {
   )
 }
 
-function Dots() {
-  return (
-    <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-      {[-300, -150, 0].map((delay) => (
-        <span
-          key={delay}
-          className="size-1.5 animate-[working-dot_1.2s_ease-in-out_infinite] rounded-full bg-primary-ink"
-          style={{ animationDelay: `${delay}ms` }}
-        />
-      ))}
-    </span>
-  )
-}
-
 interface OpenProps {
   open: boolean
   onToggle: () => void
@@ -59,15 +45,12 @@ export function WorkBubble({
   onToggle,
 }: Partial<OpenProps> & { line: string; steps?: readonly AssistantStep[] }) {
   const now = (
-    <>
-      <Dots />
-      <span role="status" className="min-w-0 truncate">
-        {line}
-      </span>
-    </>
+    <span role="status" className="min-w-0 truncate">
+      {line}
+    </span>
   )
   return (
-    <div className="flex max-w-[85%] flex-col gap-2 self-start rounded-lg border border-border bg-background px-3 py-2 text-sm">
+    <div className="flex max-w-full flex-col gap-2 self-start rounded-lg border border-border bg-background px-3 py-2 text-sm">
       {onToggle && steps.length > 0 ? (
         <button
           type="button"

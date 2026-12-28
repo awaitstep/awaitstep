@@ -1,5 +1,6 @@
 import { useId, type ReactElement, type ReactNode } from 'react'
 import { Slot } from '@radix-ui/react-slot'
+import { cn } from '../../lib/utils'
 import { joinIds } from './form-field'
 
 interface InputGroupProps {
@@ -8,7 +9,10 @@ interface InputGroupProps {
    * of the input's description; or a control that pairs with it, like an
    * HTTP method picker before a URL.
    */
-  prefix: ReactNode
+  prefix?: ReactNode
+  /** After the value, inside the same box: a button that acts on it. */
+  suffix?: ReactNode
+  className?: string
   /** One `Input`. */
   children: ReactElement
   /** Ids, `aria-*` and the like from `FormField`, passed on to the input. */
@@ -19,11 +23,13 @@ interface InputGroupProps {
 }
 
 /**
- * An input with fixed text in front of it, like a URL's base. The prefix is
+ * An input with fixed text in front of it, like a URL's base, or a button at its end. The prefix is
  * part of the input's description, not its name.
  */
 export function InputGroup({
   prefix,
+  suffix,
+  className,
   children,
   'aria-describedby': describedBy,
   ...controlProps
@@ -31,7 +37,12 @@ export function InputGroup({
   const prefixId = useId()
   const describes = typeof prefix === 'string'
   return (
-    <span className="flex h-10 w-full items-center overflow-hidden rounded-md border border-input focus-within:ring-2 focus-within:ring-ring">
+    <span
+      className={cn(
+        'flex h-10 w-full items-center overflow-hidden rounded-md border border-input focus-within:ring-2 focus-within:ring-ring',
+        className,
+      )}
+    >
       {describes ? (
         <span
           id={prefixId}
@@ -40,9 +51,11 @@ export function InputGroup({
           {prefix}
         </span>
       ) : (
-        <span className="flex h-full shrink-0 items-center border-r border-input bg-card">
-          {prefix}
-        </span>
+        prefix !== undefined && (
+          <span className="flex h-full shrink-0 items-center border-r border-input bg-card">
+            {prefix}
+          </span>
+        )
       )}
       <Slot
         {...controlProps}
@@ -51,6 +64,7 @@ export function InputGroup({
       >
         {children}
       </Slot>
+      {suffix}
     </span>
   )
 }

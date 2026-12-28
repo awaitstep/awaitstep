@@ -11,7 +11,7 @@ export const assistantSettings = sqliteTable('assistant_settings', {
   off: integer('off', { mode: 'boolean' }).notNull().default(false),
 })
 
-// The models an organization's Assistant can use, one of each provider. None: the instance's own, when it has one.
+// The models an organization's Assistant can use. None: the instance's own, when it has one.
 export const assistantModels = sqliteTable(
   'assistant_models',
   {
@@ -19,10 +19,12 @@ export const assistantModels = sqliteTable(
     organizationId: text('organization_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
+    // What people know it by: a provider can be there more than once.
+    name: text('name').notNull().default(''),
     provider: text('provider').notNull(),
     // A JSON array of names; the first answers unless another is picked.
     models: text('models').notNull(),
-    // Set for a provider without an address of its own, which can be there once per address.
+    // Set for a provider without an address of its own.
     address: text('address'),
     // Encrypted, and never read by a page. Null for an address that needs none.
     key: text('key'),
@@ -35,11 +37,7 @@ export const assistantModels = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => [
-    uniqueIndex('idx_assistant_models_provider').on(
-      table.organizationId,
-      table.provider,
-      sql`coalesce(${table.address}, '')`,
-    ),
+    uniqueIndex('uq_assistant_models_name').on(table.organizationId, sql`lower(${table.name})`),
   ],
 )
 
@@ -59,11 +57,56 @@ export const assistantChats = sqliteTable(
     workflowId: text('workflow_id').references(() => workflows.id, { onDelete: 'set null' }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    // All its answers used, added up as they come in; null until one was counted.
+    // Cached tokens and cache writes are part of the input.
+    inputTokens: integer('input_tokens'),
+    cachedTokens: integer('cached_tokens'),
+    cacheWriteTokens: integer('cache_write_tokens'),
+    outputTokens: integer('output_tokens'),
   },
   (table) => [
     index('idx_assistant_chats_person').on(table.organizationId, table.userId, table.updatedAt),
     index('idx_assistant_chats_user').on(table.userId),
     index('idx_assistant_chats_workflow').on(table.workflowId),
+  ],
+)
+
+// What the Assistant used in one organization on one day (UTC), a row per
+// connection, model and workflow: running totals, so no answer has a row of its own.
+export const assistantUsage = sqliteTable(
+  'assistant_usage',
+  {
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    day: text('day').notNull(),
+    // No foreign keys: what was used stays when either is deleted. Empty for the
+    // instance's model, and for a chat about no workflow.
+    connectionId: text('connection_id').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    workflowId: text('workflow_id').notNull(),
+    // What the connection was called.
+    name: text('name').notNull(),
+    // Null while the provider sent no counts.
+    inputTokens: integer('input_tokens'),
+    cachedTokens: integer('cached_tokens'),
+    cacheWriteTokens: integer('cache_write_tokens'),
+    outputTokens: integer('output_tokens'),
+  },
+  (table) => [
+    primaryKey({
+      name: 'pk_assistant_usage',
+      columns: [
+        table.organizationId,
+        table.day,
+        table.connectionId,
+        table.provider,
+        table.model,
+        table.workflowId,
+      ],
+    }),
+    index('idx_assistant_usage_day').on(table.day),
   ],
 )
 
@@ -138,6 +181,34 @@ export const assistantUndo = sqliteTable(
   (table) => [
     uniqueIndex('uq_assistant_undo_turn').on(table.turnId, table.workflowId),
     index('idx_assistant_undo_workflow').on(table.workflowId),
+  ],
+)
+
+// What the Assistant would change in a workflow for one person, who hasn't kept or
+// discarded all of it yet: only what differs, read on top of the workflow as saved.
+export const assistantProposals = sqliteTable(
+  'assistant_proposals',
+  {
+    workflowId: text('workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    // The message that last changed it. Null once its chat is gone: the changes outlive it.
+    turnId: text('turn_id').references(() => assistantTurns.id, { onDelete: 'set null' }),
+    // The changed nodes, edges and files, each with a hash of what it replaces: JSON.
+    content: text('content').notNull(),
+    // What a chat lists of it: each change by name, and what became of it. JSON.
+    changes: text('changes').notNull(),
+    // A new one with every write, so a write or a press on an older one is refused.
+    revision: text('revision').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workflowId, table.userId] }),
+    index('idx_assistant_proposals_user').on(table.userId),
+    index('idx_assistant_proposals_turn').on(table.turnId),
   ],
 )
 

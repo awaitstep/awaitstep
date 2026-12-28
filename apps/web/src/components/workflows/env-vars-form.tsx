@@ -9,12 +9,15 @@ import {
   declaredEnvRows,
   envVarsError,
   groupOf,
+  isLeftForLater,
   linkedGlobal,
   maskedRenameError,
   missingValueError,
   parseEnvVars,
   rowsFromDotenv,
   toApiEnvVars,
+  withAsked,
+  type AskedVariables,
   type DraftEnvRow,
   type EnvGroup,
   type EnvRow,
@@ -26,6 +29,8 @@ import { EmptyEnvVars, EnvRowFields, EnvVarsList } from './env-vars-rows'
 
 interface EnvVarsFormProps {
   workflowId: string
+  /** Names to list with what is stored, once per object; those left empty don't hold up a save. */
+  asked?: AskedVariables
   onDone: () => void
   onEditedChange: (edited: boolean) => void
   /** In a card of its own: it scrolls inside the card, edge to edge. */
@@ -46,6 +51,7 @@ function nextId(rows: readonly FormRow[]): number {
 /** The variables themselves, with their own Save. Its holder draws the title around it. */
 export function EnvVarsForm({
   workflowId,
+  asked,
   onDone,
   onEditedChange,
   card = false,
@@ -68,7 +74,7 @@ export function EnvVarsForm({
   // old panel did, so saving does not drop them from the next version.
   const base = saved.length > 0 ? saved : declaredEnvRows(detail.data?.declared ?? [])
 
-  const rows: FormRow[] =
+  const rowsNow: FormRow[] =
     draft?.rows ??
     base.map((row, id) => ({
       ...row,
@@ -76,15 +82,31 @@ export function EnvVarsForm({
       from: saved.length > 0 ? row.name : null,
       group: groupOf(row),
     }))
+  // Only as it is first given: a name the person then deletes stays deleted.
+  const [listedFor, setListedFor] = useState<string | null>(null)
+  const askedNames = asked ? asked.rows.map((row) => row.name).join() : null
+  const [valueFirstId, setValueFirstId] = useState<number | null>(null)
+  let rows = rowsNow
+  if (asked && detail.data && askedNames !== listedFor) {
+    rows = withAsked(rowsNow, asked.rows).map((row, i) => ({
+      ...row,
+      id: rowsNow[i]?.id ?? nextId(rowsNow) + i,
+    }))
+    setListedFor(askedNames)
+    setDraft({ rows, startedFrom: stored })
+    setValueFirstId(rows.find(isLeftForLater)?.id ?? null)
+  }
   const [addedId, setAddedId] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
+  const kept = rows.filter((row) => !isLeftForLater(row))
+  const later = rows.length - kept.length
   const mistake = envVarsError(rows) ?? maskedRenameError(rows)
-  const missing = missingValueError(rows)
+  const missing = missingValueError(kept)
   const refusal = mistake ?? missing
-  const changed = JSON.stringify(toApiEnvVars(rows)) !== JSON.stringify(toApiEnvVars(saved))
+  const changed = JSON.stringify(toApiEnvVars(kept)) !== JSON.stringify(toApiEnvVars(saved))
   // A value still to type is not a mistake: its row marks it, and the footer only says why Save waits.
   const error = serverError ?? (changed ? mistake : null)
 
@@ -95,7 +117,7 @@ export function EnvVarsForm({
     },
     mutationFn: () =>
       api.updateWorkflow(workflowId, {
-        envVars: toApiEnvVars(rows),
+        envVars: toApiEnvVars(kept),
         // If someone else saved variables since the draft was started, this is refused, not overwritten.
         envVarsBase: stored,
       }),
@@ -109,9 +131,11 @@ export function EnvVarsForm({
       if (useWorkflowStore.getState().workflowId === workflowId) {
         const history = useWorkflowStore.temporal.getState()
         history.pause()
-        useWorkflowStore.setState({ workflowEnvVars: toEditorRows(rows) })
+        useWorkflowStore.setState({ workflowEnvVars: toEditorRows(kept) })
         history.resume()
       }
+      // Told before anything is read again: what asked for them goes on by itself.
+      asked?.onSaved(kept.map((row) => splitSecretName(row.name.trim()).name))
       // Marked stale, not refetched now: a refetch rebuilds the canvas from
       // the saved version. The next time the editor loads it, it is fresh.
       void queryClient.invalidateQueries({
@@ -132,7 +156,8 @@ export function EnvVarsForm({
     setServerError(null)
     setNotice(null)
     setDraft({ rows: next, startedFrom: stored })
-    onEditedChange(JSON.stringify(toApiEnvVars(next)) !== JSON.stringify(toApiEnvVars(saved)))
+    const nextKept = next.filter((row) => !isLeftForLater(row))
+    onEditedChange(JSON.stringify(toApiEnvVars(nextKept)) !== JSON.stringify(toApiEnvVars(saved)))
   }
 
   function handleAdd() {
@@ -238,6 +263,7 @@ export function EnvVarsForm({
                 shown={shown}
                 disabled={!access.canEdit}
                 autoFocus={row.id === addedId}
+                focusValue={row.id === valueFirstId}
                 onChange={(patch) =>
                   edit(rows.map((r) => (r.id === row.id ? { ...r, ...patch } : r)))
                 }
@@ -274,7 +300,7 @@ export function EnvVarsForm({
               error ? 'text-status-error' : 'text-muted-foreground',
             )}
           >
-            {error ?? (changed ? missing : null)}
+            {error ?? (changed ? (missing ?? laterNote(later)) : null)}
           </p>
           <Button type="button" variant="ghost" size="sm" onClick={onDone}>
             {card ? 'Discard' : access.canEdit ? 'Cancel' : 'Close'}
@@ -288,6 +314,12 @@ export function EnvVarsForm({
       )}
     </form>
   )
+}
+
+/** Said beside Save while some of what was asked for is still empty. */
+function laterNote(count: number): string | null {
+  if (count === 0) return null
+  return `You can add the other ${count === 1 ? 'value' : count} later.`
 }
 
 /** The link button: point at the global of this name, or take the pointer away. */
