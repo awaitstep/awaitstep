@@ -121,14 +121,15 @@ describe.each([
     ])
     expect((await places('org-acme', 'u-ama'))[1]!.workspaces.length).toBeGreaterThan(0)
     expect(await places('org-globex', 'u-gus')).toEqual([])
-    // Its button shows for those who can.
+    // Its button shows for those who can, and for Fay, whose first message makes a project.
     const hasButton = async (user: string) =>
       (await h.adapter.getRailMarkers(user, { id: 'org-acme' }, []))?.assistant
     expect(await hasButton('u-gus')).toBe(true)
     expect(await hasButton('u-eve')).toBe(false)
-    expect(await hasButton('u-fay')).toBe(false)
+    expect(await hasButton('u-fay')).toBe(true)
     await h.adapter.assistantSettings.setOff('org-acme', true)
     expect(await hasButton('u-gus')).toBe(false)
+    expect(await hasButton('u-fay')).toBe(false)
   })
 
   it('lands in the first recent project the viewer still opens', async () => {
