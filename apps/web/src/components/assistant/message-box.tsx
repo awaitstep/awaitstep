@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode, SubmitEvent } from 'react'
-import { ArrowUp, Square, type LucideIcon } from 'lucide-react'
+import { ArrowUp, Square } from 'lucide-react'
 import { ASSISTANT_MESSAGE_MAX } from '@awaitstep/ir'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
@@ -15,10 +15,6 @@ interface MessageBoxProps {
   /** An answer is on its way: typing goes on, sending waits. */
   busy: boolean
   placeholder: string
-  /** For screen readers; "Message" unless the box stands on its own. */
-  label?: string
-  /** Before the text, in the small box. */
-  icon?: LucideIcon
   autoFocus?: boolean
   /** The first screen's: taller, with its button below the text. */
   large?: boolean
@@ -35,8 +31,6 @@ export function MessageBox({
   stopping = false,
   busy,
   placeholder,
-  label = 'Message',
-  icon: Icon,
   autoFocus,
   large = false,
   choices,
@@ -89,15 +83,12 @@ export function MessageBox({
         large ? 'flex-col p-4' : 'items-end p-2 pl-3.5',
       )}
     >
-      {Icon && (
-        <Icon className="mb-2 size-4 shrink-0 self-end text-muted-foreground" aria-hidden="true" />
-      )}
       <Textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        aria-label={label}
+        aria-label="Message"
         maxLength={ASSISTANT_MESSAGE_MAX}
         autoFocus={autoFocus}
         rows={1}

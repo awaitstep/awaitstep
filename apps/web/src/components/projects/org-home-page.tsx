@@ -48,8 +48,9 @@ export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePagePro
   const orgScope = useOrgPlace(org)
   const summary = useOrgHomeSummary(org)
   const mayStart = orgScope?.viewerCan.createProject.allowed ?? false
-  const asksFirst = useFeatureOn('assistant') && mayStart && summary.data?.projects === 0
-  const assistant = useAssistantStatus(org, { enabled: asksFirst })
+  const assistant = useAssistantStatus(org, {
+    enabled: useFeatureOn('assistant') && mayStart && summary.data?.projects === 0,
+  })
   // Read once: opening a project reorders them, and the page is left by then.
   const recent = useMemo(() => recentProjects(org), [org])
   // Its first page, asked for beside the summary rather than after it.
@@ -78,7 +79,7 @@ export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePagePro
         />
       </PageBody>
     )
-  } else if (!summary.data || (asksFirst && assistant.isLoading)) {
+  } else if (!summary.data || assistant.isLoading) {
     page = <OrgHomeSkeleton />
   } else if (summary.data.projects === 0) {
     page =
