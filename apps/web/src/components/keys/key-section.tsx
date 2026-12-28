@@ -24,7 +24,7 @@ export function KeySection({ query, hideWhenEmpty = false, children, ...table }:
   return (
     <PagedSection
       query={query}
-      what="API keys"
+      what="access keys"
       skeleton={{ rows: 2, trailing: 4 }}
       quiet={hideWhenEmpty}
     >

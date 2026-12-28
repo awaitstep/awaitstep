@@ -195,10 +195,10 @@ describe('take_down_workflow and delete_workflow', () => {
 describe('unlocking a version', () => {
   const url = '/api/workflows/wf-sales/versions/v-sales-1?projectId=p-101'
 
-  // An API key and an agent app's own token, both able to write workflows there.
+  // An access key and an agent app's own token, both able to write workflows there.
   it.each([
     [
-      'an API key',
+      'an access key',
       async () =>
         (
           await h.seed.key(

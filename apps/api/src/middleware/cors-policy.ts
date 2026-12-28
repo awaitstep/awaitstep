@@ -38,7 +38,7 @@ export const NO_GLOBAL_CORS = ['/api/auth/', '/api/images/'] as const
  *   credentials — the session cookie works;
  * - from any other origin, signing in with `Authorization: Bearer` (and the
  *   preflight before it, which carries no credentials): `*` without
- *   credentials. A browser sends no cookie to such an answer, so an API key
+ *   credentials. A browser sends no cookie to such an answer, so an access key
  *   works from any page and a session from none;
  * - anything else from another origin, and anything at all for the paths that
  *   answer without a key ({@link NO_GLOBAL_CORS}): no CORS headers, so the

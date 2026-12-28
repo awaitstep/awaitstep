@@ -4,7 +4,7 @@ title: Run endpoint
 
 # Run endpoint
 
-One endpoint lets an API key start a workflow run, send an event to a waiting run, or call a function: `POST /run/:workflowId`. The workflow or function must be deployed first.
+One endpoint lets an access key start a workflow run, send an event to a waiting run, or call a function: `POST /run/:workflowId`. The workflow or function must be deployed first.
 
 ## Address
 
@@ -12,7 +12,7 @@ The endpoint is a normal route of the API: `<your address>/api/run/<workflow-id>
 
 ## What the key needs
 
-The key needs `workflows:run`, and it must be a project or workspace key. An organization key answers `403`. A signed-in session answers `401` `{ "error": "Use an API key" }`. See [API keys](./keys) for how to make one.
+The key needs `workflows:run`, and it must be a project or workspace key. An organization key answers `403`. A signed-in session answers `401` `{ "error": "Use an access key" }`. See [Access keys](./keys) for how to make one.
 
 The workflow is named by its id, so the request needs no `?projectId=` or `?workspaceId=`. A workflow the key does not reach is `404`.
 

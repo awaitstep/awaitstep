@@ -267,7 +267,7 @@ describe('a locked live version', () => {
     expect(recordedAuditEvents()).toEqual([])
   })
 
-  it('gives an API key the same refusals', async () => {
+  it('gives an access key the same refusals', async () => {
     const key = 'ask_locked-live-version'
     await mockDb.createApiKey({
       id: 'key-1',

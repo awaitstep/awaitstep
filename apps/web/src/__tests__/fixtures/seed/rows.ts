@@ -163,7 +163,7 @@ export interface KeyScopeRow {
 }
 
 /**
- * An API key at any level. A key reaches a SET: `projectScopes` for a
+ * An access key at any level. A key reaches a SET: `projectScopes` for a
  * project-level key, `workspaceScopes` for a workspace-level key, both empty
  * for an org-level key. Each scope carries its own revoked state, so one
  * consumer can drop the key while the others keep it.

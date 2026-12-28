@@ -4,7 +4,7 @@ title: Connect an agent app
 
 # Connect an agent app
 
-Claude Code, Cursor and other agent apps can connect to AwaitStep over [MCP](https://modelcontextprotocol.io). You sign in once in the browser and choose what the app may reach. No API key is copied anywhere.
+Claude Code, Cursor and other agent apps can connect to AwaitStep over [MCP](https://modelcontextprotocol.io). You sign in once in the browser and choose what the app may reach. No access key is copied anywhere.
 
 ## Add the server
 
@@ -98,7 +98,7 @@ Access lasts 30 days, then the app asks you to approve it again. Signing in agai
 
 To see the apps you connected, open **Your account → Connected apps**. Each shows where it works, what it may do and when it was last used. **Disconnect** cuts it off right away: its next call is refused.
 
-Admins also see agent apps in **API keys** where they work, marked **Agent app** with who connected them, and can revoke them there. When an admin revokes your app, your Inbox tells you.
+Admins also see agent apps in **Access keys** where they work, marked **Agent app** with who connected them, and can revoke them there. When an admin revokes your app, your Inbox tells you.
 
 ## Self-hosting
 

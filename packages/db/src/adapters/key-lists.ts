@@ -24,7 +24,7 @@ type Read = Omit<KeyListRow, 'reaches'> & {
   active: number | null
 }
 
-/** The API keys tables, a page at a time: one statement, with the columns a row draws. */
+/** The access keys tables, a page at a time: one statement, with the columns a row draws. */
 export class KeyListsAdapter {
   private keys: KeyFields
 

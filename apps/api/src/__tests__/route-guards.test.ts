@@ -386,7 +386,7 @@ describe('mutation route guards', () => {
     // Refused for being a key: by a cell, a level, the catch-all, or a
     // session-only route's own gate.
     const keyRefusal = (o: Outcome) =>
-      o.status === 403 && /API key|session authentication/.test(o.body)
+      o.status === 403 && /access key|session authentication/i.test(o.body)
     const bare404 = (o: Outcome) => o.status === 404 && o.body === '404 Not Found'
     const wrong: string[] = []
     for (const { method, path } of allRoutes) {

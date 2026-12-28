@@ -81,7 +81,7 @@ curl -fsSL -o install.sh \\
       id: 'product',
       name: 'What you get',
       claim: 'Everything, nothing held back.',
-      body: `The canvas, the Code view, all ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, test runs, run pages, versions and rollback, roles, the audit log and scoped API keys.`,
+      body: `The canvas, the Code view, all ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, test runs, run pages, versions and rollback, roles, the audit log and scoped access keys.`,
       parts: [
         {
           id: 'control',

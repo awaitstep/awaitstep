@@ -88,7 +88,7 @@ export const AccessTabs: Story = {
       <TabsList aria-label="Workspace settings">
         <TabsTrigger value="general">General</TabsTrigger>
         <TabsTrigger value="members">Members</TabsTrigger>
-        <TabsTrigger value="keys">API keys</TabsTrigger>
+        <TabsTrigger value="keys">Access keys</TabsTrigger>
         <TabsTrigger value="variables">Variables</TabsTrigger>
       </TabsList>
       <TabsContent value="general">Name, colour and the deletion lock.</TabsContent>

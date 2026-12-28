@@ -6,7 +6,7 @@ import { zValidator } from '../lib/validation.js'
 import { levelCan } from '../middleware/level.js'
 import type { AppEnv } from '../types.js'
 
-// The API keys pages, one route per table. Session only, like the pages they
+// The access keys pages, one route per table. Session only, like the pages they
 // sit under (`/org-page`, `/projects/:id/page`, `/workspaces/:id/page`).
 
 const pageQuery = zValidator('query', paginationQuerySchema)
@@ -48,7 +48,7 @@ orgKeyPages.get('/keys', pageQuery, async (c) => {
   return c.json(await keyTable(c, { list: 'organization', organizationId }, c.req.valid('query')))
 })
 
-const MEMBERS_ONLY = { error: 'Only project members can list API keys' }
+const MEMBERS_ONLY = { error: 'Only project members can list access keys' }
 
 export const projectKeyPages = new Hono<AppEnv>()
 
@@ -72,7 +72,7 @@ projectKeyPages.get('/:id/page/keys/workspaces', async (c) => {
   return c.json({ data })
 })
 
-const EDITORS_ONLY = { error: 'Only workspace editors can list API keys' }
+const EDITORS_ONLY = { error: 'Only workspace editors can list access keys' }
 
 export const workspaceKeyPages = new Hono<AppEnv>()
 

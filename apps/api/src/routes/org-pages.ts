@@ -15,7 +15,7 @@ import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
 // What an organization's pages and their dialogs read, one route per use.
-// Session only, addressed as `?org=`: no API key is mapped here, so these
+// Session only, addressed as `?org=`: no access key is mapped here, so these
 // follow the pages.
 
 export const orgPages = new Hono<AppEnv>()
@@ -75,7 +75,7 @@ orgPages.get('/invite-places', async (c) => {
 
 const landingQuerySchema = z.object({ recent: recentSchema })
 
-/** The project the API keys page links to. */
+/** The project the access keys page links to. */
 orgPages.get('/landing-project', zValidator('query', landingQuerySchema), async (c) => {
   const slug = await c
     .get('db')

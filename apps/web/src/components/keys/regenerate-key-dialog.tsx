@@ -83,7 +83,7 @@ export function RegenerateKeyDialog({
       }
       busy={sending}
       created={created}
-      secretLabel="Your new API key"
+      secretLabel="Your new access key"
       onClose={onClose}
       onCloseAutoFocus={onCloseAutoFocus}
     >

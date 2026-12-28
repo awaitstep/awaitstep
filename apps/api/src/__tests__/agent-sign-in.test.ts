@@ -161,7 +161,7 @@ describe('the MCP endpoint', () => {
     },
   )
 
-  it('refuses an API key: only an agent app’s token opens it', async () => {
+  it('refuses an access key: only an agent app’s token opens it', async () => {
     const raw = 'ask_plain-org-key'
     await mockDb.createApiKey({
       id: 'org-key',
@@ -200,7 +200,7 @@ describe('the MCP endpoint', () => {
     },
   )
 
-  it('tells an app with no token to sign in, not to use an API key', async () => {
+  it('tells an app with no token to sign in, not to use an access key', async () => {
     const app = createTestApp({ mcp: agentDeps('grant-1') })
     const { authorization: _none, ...anonymous } = MCP_HEADERS
     const res = await listTools(app, anonymous)

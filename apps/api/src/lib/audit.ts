@@ -80,7 +80,7 @@ export function auditActor(c: Context<AppEnv>): {
       via:
         key.source === 'oauth'
           ? 'Agent app'
-          : `${KEY_LEVEL_LABEL[key.level]} API key ${key.display}`,
+          : `${KEY_LEVEL_LABEL[key.level]} access key ${key.display}`,
     }
   }
   // The name is the person's to choose; the id and address say who it was.

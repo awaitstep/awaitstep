@@ -301,7 +301,7 @@ describe('library routes', () => {
     expect(write.status).toBe(200)
     const refused = await h.app.request(`/api/library/items/${body.id}`, bare)
     expect(refused.status).toBe(403)
-    expect((await refused.json()).error).toBe('API key lacks permission: library:read')
+    expect((await refused.json()).error).toBe('Access key lacks permission: library:read')
     expect((await h.app.request(`/api/library/items/${body.id}`, other)).status).toBe(404)
   })
 

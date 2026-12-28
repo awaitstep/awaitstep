@@ -1,6 +1,6 @@
 import type { PaginationParams } from './pagination.js'
 
-/** A row of an API keys table. */
+/** A row of an access keys table. */
 export interface KeyListRow {
   id: string
   level: 'organization' | 'project' | 'workspace'
@@ -50,7 +50,7 @@ export interface KeyListQuery extends PaginationParams {
   withSuffix: boolean
 }
 
-/** The API keys tables; `DatabaseAdapter` has each. */
+/** The access keys tables; `DatabaseAdapter` has each. */
 export interface KeyListReads {
   listKeyRows(of: KeyListOf, query: KeyListQuery): Promise<KeyListPage>
 }

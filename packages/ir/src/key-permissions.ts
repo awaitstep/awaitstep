@@ -1,4 +1,4 @@
-// What an API key may do, by level (B3). A key is minted at one level —
+// What an access key may do, by level (B3). A key is minted at one level —
 // the organization, a project or one workspace — and carries a grid of
 // resources × actions from the catalog of that level. The API checks every
 // request a key makes against the grid; the dashboard's Create key dialog

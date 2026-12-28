@@ -8,7 +8,7 @@ import { confirmRequired, signedInRecently } from '../lib/confirm-state.js'
  * Sensitive changes — access, credentials, the person's own data — ask a
  * person who has an authenticator app or a passkey to confirm with it first,
  * unless this session did in the last few minutes. Someone with neither, and
- * an API key, pass: a key is its own credential and is never a person at a
+ * an access key, pass: a key is its own credential and is never a person at a
  * screen. The page answers the 403's `code` with the confirm dialog and sends
  * the request again.
  */

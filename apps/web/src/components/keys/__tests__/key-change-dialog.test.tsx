@@ -104,7 +104,7 @@ describe('Regenerate a key', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(onClose).not.toHaveBeenCalled()
     answer()
-    expect(await within(dialog).findByRole('textbox', { name: 'Your new API key' })).toHaveValue(
+    expect(await within(dialog).findByRole('textbox', { name: 'Your new access key' })).toHaveValue(
       'ask_new',
     )
   })
@@ -121,7 +121,7 @@ describe('Regenerate a key', () => {
     const { api, key, dialog, onClose } = renderChange('regenerate')
     expect(dialog).toHaveTextContent(`${key.prefix} stops working right away.`)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Regenerate key' }))
-    const secret = await within(dialog).findByRole('textbox', { name: 'Your new API key' })
+    const secret = await within(dialog).findByRole('textbox', { name: 'Your new access key' })
     expect((secret as HTMLInputElement).value).toMatch(/^ask_/)
     expect(api.lastRequest('POST /api-keys/:id/regenerate').body).toEqual({ seen: key.prefix })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
@@ -135,7 +135,7 @@ describe('Regenerate a key', () => {
     expect(dialog).toHaveTextContent('This key expired on')
     expect(dialog).not.toHaveTextContent('stops working right away')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Regenerate key' }))
-    await within(dialog).findByRole('textbox', { name: 'Your new API key' })
+    await within(dialog).findByRole('textbox', { name: 'Your new access key' })
     const { expiresAt } = api.lastRequest('POST /api-keys/:id/regenerate').body as {
       expiresAt: string
     }

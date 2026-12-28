@@ -33,7 +33,7 @@ export async function switchProvider(
 }
 
 /**
- * The Assistant's providers for an API key: which there are, and their
+ * The Assistant's providers for an access key: which there are, and their
  * switch. Connecting, changing and removing one handles its key, and stays
  * a person's.
  */

@@ -113,7 +113,7 @@ export const requireWorkflowAccess = createMiddleware<AppEnv>(async (c, next) =>
  * organization key does no workflow work.
  */
 export const requireKeyWorkflowAccess = createMiddleware<AppEnv>(async (c, next) => {
-  if (isSession(c)) return c.json({ error: 'Use an API key' }, 401)
+  if (isSession(c)) return c.json({ error: 'Use an access key' }, 401)
   if (apiKeyLevel(c) === 'organization') return c.json({ error: ORG_KEY_ON_PROJECT }, 403)
   const workflowId = c.req.param('workflowId')
   if (!workflowId) return c.json({ error: 'Not found' }, 404)

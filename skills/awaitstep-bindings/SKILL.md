@@ -3,7 +3,7 @@ name: awaitstep-bindings
 description: >-
   Declare, map and use Cloudflare bindings in an AwaitStep workflow through the REST API: KV namespace, D1 database, R2 bucket, Queue, Workers AI, Vectorize, Analytics Engine, Hyperdrive, Browser Rendering and service bindings. Covers providers/cloudflare.ts, runtime.resources, kv(env, 'NAME') accessors, per-connection resource IDs in the deployment config, env.NAME, local emulation and deploy errors. Use when a workflow reads a Cloudflare resource or a deploy says a binding is not mapped.
 license: Apache-2.0
-compatibility: Needs an AwaitStep instance and an API key with workflows:read and workflows:write, plus workflows:deploy for connection mappings and library:read for GET /source. Cloudflare provider only; the API does not list the account's Cloudflare resources. Read GET /workflows/:id/project, the current version and GET /workflows/:id/deploy-connections for the live contract.
+compatibility: Needs an AwaitStep instance and an access key with workflows:read and workflows:write, plus workflows:deploy for connection mappings and library:read for GET /source. Cloudflare provider only; the API does not list the account's Cloudflare resources. Read GET /workflows/:id/project, the current version and GET /workflows/:id/deploy-connections for the live contract.
 ---
 
 # Cloudflare bindings

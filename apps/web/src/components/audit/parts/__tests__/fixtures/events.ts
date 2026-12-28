@@ -35,7 +35,7 @@ export const AUDIT_EVENTS: AuditEvent[] = [
     ip: null,
     action: 'deployed',
     target: 'Lead enrichment v12',
-    detail: 'Project API key ask_Kq3VtR8m…a71d',
+    detail: 'Project access key ask_Kq3VtR8m…a71d',
     scope: { level: 'workspace', name: 'Project 101 · Sales', colour: 'green' },
   },
   {
@@ -48,7 +48,7 @@ export const AUDIT_EVENTS: AuditEvent[] = [
     actorId: 'usr_ama',
     actorEmail: 'ama@acme.test',
     ip: null,
-    action: 'created the API key',
+    action: 'created the access key',
     target: 'CRM webhook',
     detail: 'Dashboard · read, write on Workflows',
     scope: { level: 'workspace', name: 'Project 101 · Sales', colour: 'green' },

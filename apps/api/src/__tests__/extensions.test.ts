@@ -65,7 +65,7 @@ describe('app extensions', () => {
     expect(extension.calls).toBe(0)
   })
 
-  it('refuses an API key on extension routes', async () => {
+  it('refuses an access key on extension routes', async () => {
     const raw = 'ask_test-ext-key'
     await mockDb.createApiKey({
       id: 'key-ext',

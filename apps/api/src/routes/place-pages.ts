@@ -27,7 +27,7 @@ import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
 // What a project's and a workspace's own pages read, one route per section.
-// Session only: no API key is mapped here, so these follow the pages.
+// Session only: no access key is mapped here, so these follow the pages.
 
 const NOT_FOUND = { error: 'Not found' }
 const now = () => new Date().toISOString()

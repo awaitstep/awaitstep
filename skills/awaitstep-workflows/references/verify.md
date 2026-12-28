@@ -146,7 +146,7 @@ test session — try again"` mean another start overlapped; start once more.
   `429` means the instance or project cap is full and frees up with time;
   `503` means test sessions are switched off.
 - The other `/test-sessions/:id/…` reads are the dashboard's: a key gets `403
-"This endpoint is not available to API keys"`. That is not a missing cell.
+"This endpoint is not available to access keys"`. That is not a missing cell.
 - Delete the session when done; sessions are also reaped.
 
 ## 3. Deploy (`workflows:deploy`) — only when the user asks
@@ -201,7 +201,7 @@ curl -sS -X POST "$AWAITSTEP_API_URL/run/$WF" -H "$AUTH" \
 The body is the run's params, capped at 100 KB, and becomes `event.payload`.
 `?account=<connection id>` names the account; without it, the newest live
 deploy's. Every call is recorded as a run. `POST /workflows/$WF/trigger` is
-session-only and answers `403` for an API key.
+session-only and answers `403` for an access key.
 
 A deployed run's `console.*` output is not on the run API: it goes to the
 Worker's Cloudflare logs. The deploy's observability settings decide whether

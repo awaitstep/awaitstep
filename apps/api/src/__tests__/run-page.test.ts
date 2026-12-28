@@ -188,7 +188,7 @@ describe('a run’s page', () => {
   )
 
   it.each(['', '/state', '/payload', '/steps/s'])(
-    'is not an API key’s to read (%s)',
+    'is not an access key’s to read (%s)',
     async (path) => {
       await mockDb.createApiKey({
         id: 'key-1',

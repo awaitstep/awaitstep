@@ -98,11 +98,11 @@ export const STEP_TITLES = ['Send to', 'If that fails', 'If both fail'] as const
 export const ALERT_DIALOG_TITLE: Record<AlertKind, string> = {
   'run.failed': 'When a workflow run fails',
   'call.failed': 'When a function call fails',
-  'api_key.expiring': 'When an API key is about to expire',
+  'api_key.expiring': 'When an access key is about to expire',
   'connection.token_expiring': 'When a Cloudflare token is about to expire',
   'connection.token_invalid': 'When a Cloudflare connection stops working',
   'audit.danger': 'When a project, workspace or workflow is deleted or taken down',
-  'audit.key': 'When an API key, connection or variable changes',
+  'audit.key': 'When an access key, connection or variable changes',
   'audit.access': 'When someone’s access or an organization setting changes',
   'audit.deploy': 'When a workflow or function is deployed',
   'audit.auth': 'When someone signs in or changes how they sign in',

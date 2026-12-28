@@ -20,7 +20,7 @@ describe.each([
   ['sqlite', sqliteHarness],
   ['pg', pgHarness],
   ['d1', d1Harness],
-])('the API keys tables on %s', (_name, makeHarness) => {
+])('the access keys tables on %s', (_name, makeHarness) => {
   let h: Harness & { dispose?: () => Promise<void> }
 
   async function key(

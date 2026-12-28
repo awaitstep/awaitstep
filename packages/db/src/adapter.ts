@@ -1606,7 +1606,7 @@ export interface DatabaseAdapter
   /** Whether any of the workflow's stored deploy settings holds a non-empty list under one of `keys` (old schedules). */
   hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean>
 
-  // API keys (B3): one level each — organization, project or workspace — with
+  // Access keys (B3): one level each — organization, project or workspace — with
   // a grid of permissions; every list is one statement at its level.
   /** Null when the creator cannot open every scope in the set (all-or-nothing). */
   createApiKey(data: CreateApiKeyData): Promise<ApiKey | null>

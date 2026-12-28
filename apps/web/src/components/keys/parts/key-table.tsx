@@ -46,7 +46,7 @@ function Permissions({ apiKey }: { apiKey: ApiKey }) {
   )
 }
 
-/** A level's API keys (`KeysPage`): name and prefix (or an agent app's mark), permissions, who made it, use and expiry. */
+/** A level's access keys (`KeysPage`): name and prefix (or an agent app's mark), permissions, who made it, use and expiry. */
 export function KeyTable({
   caption,
   keys,

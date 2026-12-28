@@ -37,8 +37,8 @@ export const REST_TO_TOOLS = [
  * top of every `read_skill` answer: an app may not pass the first on.
  */
 export const OVER_THIS_CONNECTION = [
-  'Over this MCP connection, the skills’ REST calls are tools. You need no API key or AWAITSTEP_API_URL: skip setup steps about them, and whoami says what this connection may do.',
-  'Never ask the person for an API key or token: this connection can’t use one. A refusal naming a missing permission means the person reconnects the app with more access.',
+  'Over this MCP connection, the skills’ REST calls are tools. You need no access key or AWAITSTEP_API_URL: skip setup steps about them, and whoami says what this connection may do.',
+  'Never ask the person for an access key or token: this connection can’t use one. A refusal naming a missing permission means the person reconnects the app with more access.',
   ...REST_TO_TOOLS.map((line) => `- ${line}`),
   'Other calls the skills show (GET /workflows/:id/source, GET or POST /workflows/:id/project/convert-handlers, deploy settings other than a binding’s mapping, sending events to a test run, forgetting a deployment, locking or unlocking a version; a Library item’s usages, rename, duplicate, move or restore; a variable’s rename or the places it applies to) have no tool here: tell the person what to do in the dashboard.',
   'A link https://docs.awaitstep.dev/skills/<skill>/<path> is read_skill_file with that skill and path.',
@@ -46,7 +46,7 @@ export const OVER_THIS_CONNECTION = [
 
 /** Put before every skill file: a file read alone still says how to read it here. */
 export const FILE_NOTE =
-  '(Over this MCP connection: the REST calls below are tools, as read_skill shows at its top; never ask for an API key.)'
+  '(Over this MCP connection: the REST calls below are tools, as read_skill shows at its top; never ask for an access key.)'
 
 /** What an agent is told on connecting: the rules, the REST-to-tool map and the skill list. */
 export function serverInstructions(): string {

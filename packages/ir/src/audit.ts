@@ -39,7 +39,7 @@ export interface AuditEvent {
   kind: AuditKind
   /** The catalog code: `workspace.delete`, `api_key.create`. */
   event: string
-  /** A person, an API key's name, or "Unknown". The name is its owner's to choose. */
+  /** A person, an access key's name, or "Unknown". The name is its owner's to choose. */
   actor: string
   actorType: AuditActorType
   /** Who acted, for certain: a user id or a key id. */
@@ -218,22 +218,22 @@ export const AUDIT_EVENTS = {
 
   'api_key.create': {
     kind: 'key',
-    action: fixed('created the API key'),
+    action: fixed('created the access key'),
     detail: (f) => f.summary,
   },
   'api_key.update': {
     kind: 'key',
-    action: fixed('edited the API key'),
+    action: fixed('edited the access key'),
     detail: (f) => joined(f.change, f.summary),
   },
   'api_key.regenerate': {
     kind: 'key',
-    action: fixed('regenerated the API key'),
+    action: fixed('regenerated the access key'),
     detail: (f) => joined(f.person && `Was ${possessive(f.person)}`, f.change, f.summary),
   },
   'api_key.revoke': {
     kind: 'key',
-    action: fixed('revoked the API key'),
+    action: fixed('revoked the access key'),
     detail: (f) => joined(onlyHere(f), f.reason),
   },
   'agent_app.connect': {
@@ -520,7 +520,7 @@ export interface RenderedAuditEvent {
 }
 
 /**
- * The row's words. `via` says how ("Dashboard", "Project API key …a71d") and
+ * The row's words. `via` says how ("Dashboard", "Project access key …a71d") and
  * `ip` from where; both close the detail, as the board's samples read.
  */
 export function renderAuditEvent(

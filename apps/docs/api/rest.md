@@ -43,11 +43,11 @@ title: REST API
 
 # REST API
 
-This page lists the endpoints an API key can call. Every path is under `/api`.
+This page lists the endpoints an access key can call. Every path is under `/api`.
 
 Your instance serves it at `<your address>/api`. The examples use `http://localhost:8080/api`.
 
-The dashboard also uses endpoints that keys cannot reach: sign-in, the account, the Inbox, API key management, members and invites, and the data behind each page. They are not part of the public API, can change with the screen, and are not listed here. A key that calls one gets `403` `{ "error": "This endpoint is not available to API keys" }`. A path that exists only for other methods answers `405`. A path nothing answers is `404`.
+The dashboard also uses endpoints that keys cannot reach: sign-in, the account, the Inbox, access key management, members and invites, and the data behind each page. They are not part of the public API, can change with the screen, and are not listed here. A key that calls one gets `403` `{ "error": "This endpoint is not available to access keys" }`. A path that exists only for other methods answers `405`. A path nothing answers is `404`.
 
 ## Authentication
 
@@ -66,9 +66,9 @@ Most endpoints take a key or a session cookie. A few take only one of them:
 
 A key works from any origin (`Access-Control-Allow-Origin: *`). A page that holds a key shows it to everyone who loads the page, so give such a key only the permissions the page needs. A session cookie works only from the dashboard's own origins.
 
-## API keys
+## Access keys
 
-A key is created at one **level** (organization, project or workspace) and carries a set of permissions. A permission is a cell of `resource:action`. Each endpoint below names the cell it needs as <span class="api-scope">resource:action</span>. A key without it gets `403` `API key lacks permission: resource:action`. The levels, the permission grid, expiry and revoking are on [API keys](./keys).
+A key is created at one **level** (organization, project or workspace) and carries a set of permissions. A permission is a cell of `resource:action`. Each endpoint below names the cell it needs as <span class="api-scope">resource:action</span>. A key without it gets `403` `Access key lacks permission: resource:action`. The levels, the permission grid, expiry and revoking are on [access keys](./keys).
 
 - Run control is `workflows:run`. Reading runs and deployments is `runs:read`.
 - An organization key never reaches a workflow or any workspace route. A project or workspace key gets `403` on every `/projects/:id/...` route, so the project connection endpoints below take an organization key only.
@@ -219,7 +219,7 @@ Snapshot the live project files into the current version. No body. It follows th
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId</span> <span class="api-scope">workflows:write</span>
 
-Lock or unlock a version: `{ "locked": true }`. A locked version cannot be deleted. While it is live on an account it cannot be replaced or taken down there, and the workflow cannot be deleted. An API key can lock a version but not unlock it (`403`): only a person unlocks one, in the dashboard.
+Lock or unlock a version: `{ "locked": true }`. A locked version cannot be deleted. While it is live on an account it cannot be replaced or taken down there, and the workflow cannot be deleted. An access key can lock a version but not unlock it (`403`): only a person unlocks one, in the dashboard.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId/revert</span> <span class="api-scope">workflows:write</span>
 
@@ -585,7 +585,7 @@ Change `name`, `allProjects` or `projectIds`, or replace `credentials` (checked 
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/connections/:id</span> <span class="api-scope">connections:delete</span>
 
-Delete a connection. `409` while a workflow or function is still deployed with it (an API key is told how many, a person up to three by name): take them down first. A person in the dashboard can delete it anyway, leaving their Workers on the account; an API key can't.
+Delete a connection. `409` while a workflow or function is still deployed with it (an access key is told how many, a person up to three by name): take them down first. A person in the dashboard can delete it anyway, leaving their Workers on the account; an access key can't.
 
 ### Project connections
 

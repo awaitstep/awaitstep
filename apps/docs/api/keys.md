@@ -1,20 +1,20 @@
 ---
-title: API keys
+title: Access keys
 ---
 
-# API keys
+# Access keys
 
-An API key lets a script, a CI job or an agent call the AwaitStep API without a person signed in. This page covers the key levels, how to create one, what its permissions mean and how to retire it.
+An access key lets a script, a CI job or an agent call the AwaitStep API without a person signed in. This page covers the key levels, how to create one, what its permissions mean and how to retire it.
 
 ## Levels
 
 A key is made at one level. The level decides which permissions the key can hold and what it can reach.
 
-| Level        | Reaches                                                                  | Made in                                                                         |
-| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| Organization | The organization's own settings. Never a workflow.                       | **API keys** in the organization sidebar                                        |
-| Project      | One project, or a set of projects you pick. Every workspace in each.     | **API keys** on the project, or **API keys** at the organization                |
-| Workspace    | One workspace, or a set of workspaces you pick, all in the same project. | **Settings**, **API keys** tab of the workspace, or **API keys** on the project |
+| Level        | Reaches                                                                  | Made in                                                                               |
+| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Organization | The organization's own settings. Never a workflow.                       | **Access keys** in the organization sidebar                                           |
+| Project      | One project, or a set of projects you pick. Every workspace in each.     | **Access keys** on the project, or **Access keys** at the organization                |
+| Workspace    | One workspace, or a set of workspaces you pick, all in the same project. | **Settings**, **Access keys** tab of the workspace, or **Access keys** on the project |
 
 A project key covers workspaces created later. A workspace key does not reach the project's other workspaces.
 
@@ -27,8 +27,8 @@ A key acts with the standing of the person who created it. A key made by a [View
 Creating a key needs the right to manage keys where it is made. Organization keys are for owners and admins. Project and workspace keys are for the admins of that project or workspace.
 
 1. Open the page for the level you want (see the table above).
-2. Click **New API key** (**New workspace key** on a workspace's Keys tab).
-3. In **Create an API key**, enter a **Name** and choose **Expires**.
+2. Click **New access key** (**New workspace key** on a workspace's Keys tab).
+3. In **Create an access key**, enter a **Name** and choose **Expires**.
 4. Under **Where it works**, choose what the key reaches. At the organization: **Organization**, or **Specific projects** and pick the projects. At a project: the project itself (every workspace), or **Specific workspaces** and pick them. At a workspace, the key is for that workspace.
 5. Set the permissions. Click **Create key**.
 6. Copy the key, then click **Done**.
@@ -54,7 +54,7 @@ The actions are **Read**, **Write**, **Delete**, **Deploy** and **Run**. Only so
 | Variables             | read, write, delete              |              |   yes   |    yes    |
 | Library               | read, write, delete              |              |   yes   |    yes    |
 
-Each endpoint in the [REST API](./rest) names the cell it needs. A key without it gets `403` `API key lacks permission: resource:action`. Starting a run needs `workflows:run`, and reading its status needs `runs:read`.
+Each endpoint in the [REST API](./rest) names the cell it needs. A key without it gets `403` `Access key lacks permission: resource:action`. Starting a run needs `workflows:run`, and reading its status needs `runs:read`.
 
 A workflow can use [Library](../nodes/library.md) items from its own workspace and from the project, never from another workspace. A key that can write and run workflows can therefore read that code without a Library permission. A step it writes can return what a module holds when it runs.
 
@@ -74,7 +74,7 @@ A new organization key starts on **Read only**. A project or workspace key start
 
 **Expires** offers **In 1 hour**, **In 12 hours**, **In 1 day**, **In 7 days**, **In 30 days** (the default), **Custom…** and **Never**. **Custom…** opens a calendar; the date must be in the future.
 
-An expired key answers `401` `API key expired`.
+An expired key answers `401` `Access key expired`.
 
 AwaitStep warns the key's creator in the [Inbox](../monitoring/alerts.md) 7 days and 1 day before it expires. The notice appears in the Inbox only, not by email.
 
@@ -146,24 +146,24 @@ Revoking asks for the [second step](#the-second-step) too.
 
 ## What a key cannot reach
 
-A key can call the endpoints listed in the [REST API](./rest). Everything else belongs to the dashboard and answers `403` `This endpoint is not available to API keys`. That includes:
+A key can call the endpoints listed in the [REST API](./rest). Everything else belongs to the dashboard and answers `403` `This endpoint is not available to access keys`. That includes:
 
 - creating, listing, editing, regenerating and revoking keys, so a key cannot make another key
 - instance settings
 - sign-in, the account, the Inbox, members and invites
 - the data behind each dashboard page
 
-A few routes take an API key only, and a signed-in session gets `401` there. `POST /run/:workflowId` is one.
+A few routes take an access key only, and a signed-in session gets `401` there. `POST /run/:workflowId` is one.
 
 ## Key errors
 
-| Status and message                                                   | Meaning                                                                                                 |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `401` `Invalid API key`                                              | The key is wrong or was revoked. Leaving or being removed from the organization revokes a person's keys |
-| `401` `API key expired`                                              | Its expiry has passed                                                                                   |
-| `403` `API key lacks permission: resource:action`                    | The grid has no such cell                                                                               |
-| `403` `An organization-level API key can’t access project resources` | An organization key called a workflow or workspace route                                                |
-| `403` `A project-scoped API key can’t manage organization resources` | A project or workspace key called an organization route                                                 |
-| `403` `This endpoint is not available to API keys`                   | A dashboard-only route                                                                                  |
+| Status and message                                                      | Meaning                                                                                                 |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `401` `Invalid access key`                                              | The key is wrong or was revoked. Leaving or being removed from the organization revokes a person's keys |
+| `401` `Access key expired`                                              | Its expiry has passed                                                                                   |
+| `403` `Access key lacks permission: resource:action`                    | The grid has no such cell                                                                               |
+| `403` `An organization-level access key can’t access project resources` | An organization key called a workflow or workspace route                                                |
+| `403` `A project-scoped access key can’t manage organization resources` | A project or workspace key called an organization route                                                 |
+| `403` `This endpoint is not available to access keys`                   | A dashboard-only route                                                                                  |
 
-More cases are in [Token errors](../troubleshooting/token-errors.md#awaitstep-api-key-errors).
+More cases are in [Token errors](../troubleshooting/token-errors.md#awaitstep-access-key-errors).

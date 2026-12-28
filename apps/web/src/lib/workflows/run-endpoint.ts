@@ -15,7 +15,7 @@ const RUN_PATH = '/api/run'
 
 /**
  * Where other systems run a workflow or call a function (D-1): the API's
- * `POST /run/:id` with an API key. Every call is recorded as a run. The API
+ * `POST /run/:id` with an access key. Every call is recorded as a run. The API
  * is served at the dashboard's own origin.
  */
 export function runEndpoint(workflowId: string, origin?: string): string {

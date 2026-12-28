@@ -55,7 +55,7 @@ export function useInvitePlaces(org: string) {
   })
 }
 
-/** The project the org's API keys page links to: the last one opened that is still there. */
+/** The project the org's access keys page links to: the last one opened that is still there. */
 export function useLandingProject(org: string, recent: string[], { enabled = true }: Asked = {}) {
   return useQuery({
     queryKey: dashKeys.landingProject(org, recent),

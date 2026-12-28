@@ -409,7 +409,7 @@ describe('cancelling a deploy', () => {
   })
 })
 
-describe('cancelling with an API key', () => {
+describe('cancelling with an access key', () => {
   const KEY = 'ask_cancel-key'
 
   beforeEach(async () => {

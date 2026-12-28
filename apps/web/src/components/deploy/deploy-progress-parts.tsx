@@ -21,8 +21,8 @@ export function LiveLinks({ workflowId, dashboardUrl, kind, providerName }: Live
       <CopyCommand command={runEndpoint(workflowId)} label="run URL" full />
       <span className="text-xs text-muted-foreground">
         {kind === 'script'
-          ? 'POST with an API key that can run it. Answers with the function’s own response. Each call shows in Runs.'
-          : 'POST with an API key that can run it. Answers with the run it started. Each run shows in Runs.'}
+          ? 'POST with an access key that can run it. Answers with the function’s own response. Each call shows in Runs.'
+          : 'POST with an access key that can run it. Answers with the run it started. Each run shows in Runs.'}
       </span>
       {dashboardUrl && (
         <a

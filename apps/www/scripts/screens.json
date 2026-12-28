@@ -88,7 +88,7 @@
     "url": "/{ORG}/{PROJECT}/api-keys",
     "actions": [
       {
-        "text": "New API key",
+        "text": "New access key",
         "wait": 1500
       }
     ]

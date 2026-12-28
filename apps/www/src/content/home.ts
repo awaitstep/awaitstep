@@ -199,7 +199,7 @@ export const KINDS = {
       'Your own routes',
       'Steps that retry, inside a request',
       'Choose what it returns',
-      'Call it with an API key',
+      'Call it with an access key',
     ],
   },
   more: 'Start from a template, or reuse your own scripts and custom nodes from the Library.',
@@ -214,7 +214,7 @@ export const TEAMS = {
       body: 'Admin, editor and viewer roles, invites and an audit log.',
     },
     {
-      title: 'API keys scoped to the work',
+      title: 'Access keys scoped to the work',
       body: 'One workspace, or several at once. Start runs from your own systems.',
     },
     {
@@ -285,7 +285,7 @@ export const FAQ: readonly FaqEntry[] = [
   {
     id: 'agents',
     q: 'Can my coding agent build with it?',
-    a: 'Yes. Connect it over MCP and sign in, or install the skill pack and give it a project API key.',
+    a: 'Yes. Connect it over MCP and sign in, or install the skill pack and give it a project access key.',
   },
 ]
 

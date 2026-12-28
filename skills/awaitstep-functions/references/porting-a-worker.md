@@ -36,8 +36,8 @@ streaming response needs the handler; the graph returns JSON.
 
 ## Browser callers
 
-`POST /run/:workflowId` needs an API key and takes a body of at most 100 KB;
-never ship an API key in a browser. A deployed Function keeps `workersDev` on by
+`POST /run/:workflowId` needs an access key and takes a body of at most 100 KB;
+never ship an access key in a browser. A deployed Function keeps `workersDev` on by
 default, so it has a URL of its own, and you can add a custom domain or route
 in its deploy config. Call that URL directly; the handler owns CORS headers and
 the `OPTIONS` response. Requests sent to that URL are recorded as runs too,

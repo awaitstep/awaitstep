@@ -198,7 +198,7 @@ describe('test databases', () => {
     expect((await start()).status).toBe(422)
   })
 
-  it('cannot be set by an API key, whatever it may do', async () => {
+  it('cannot be set by an access key, whatever it may do', async () => {
     const secret = 'ask_test-databases-full'
     await mockDb.createApiKey({
       id: 'key-full',

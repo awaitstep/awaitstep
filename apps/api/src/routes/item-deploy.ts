@@ -31,7 +31,7 @@ import type { AppEnv } from '../types.js'
 
 // What an item's Deploy page, its breadcrumb and its editor's dialogs read,
 // one route per section. Session only, like the rest of the item's page
-// (`item-page.ts`): no API key is mapped here.
+// (`item-page.ts`): no access key is mapped here.
 
 export const itemDeploy = new Hono<AppEnv>()
 

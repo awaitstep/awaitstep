@@ -79,9 +79,9 @@ describe('an alert', () => {
   })
 
   it.each([
-    ['2027-01-02T00:00:00Z', false, 'API key “CI” expires on Jan 2, 2027'],
-    ['2026-12-27T00:00:00Z', true, 'API key “CI” expires in less than a day'],
-    ['2026-12-26T11:59:00Z', true, 'API key “CI” has expired'],
+    ['2027-01-02T00:00:00Z', false, 'Access key “CI” expires on Jan 2, 2027'],
+    ['2026-12-27T00:00:00Z', true, 'Access key “CI” expires in less than a day'],
+    ['2026-12-26T11:59:00Z', true, 'Access key “CI” has expired'],
   ])('says when a key expires: %s', (expiresAt, lastWarning, title) => {
     const facts = { key: 'CI', expiresAt, lastWarning }
     expect(alertMessage('api_key.expiring', facts, now).title).toBe(title)

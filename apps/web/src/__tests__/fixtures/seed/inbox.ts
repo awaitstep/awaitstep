@@ -42,7 +42,7 @@ export function seedNotifications(now: Date): NotificationRow[] {
       ...forAma,
       id: 'ntf_key',
       kind: 'expiry',
-      title: 'API key “Read-only dashboard” expires in 3 days',
+      title: 'Access key “Read-only dashboard” expires in 3 days',
       projectId: P101,
       workspaceId: null,
       whereDetail: null,

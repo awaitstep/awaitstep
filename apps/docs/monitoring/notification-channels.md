@@ -33,7 +33,7 @@ Under **What gets sent**, each alert has its own channels:
 
 - A workflow run fails
 - A function call fails
-- An API key is about to expire (7 days and 1 day before)
+- An access key is about to expire (7 days and 1 day before)
 - A Cloudflare token is about to expire (7 days and 1 day before)
 - A Cloudflare connection stops working
 
@@ -42,7 +42,7 @@ The **Audit log** tab sends what your organization's audit log records:
 | Alert                                                     | Also covers                                                                             |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | A project, workspace or workflow is deleted or taken down | Moved projects, deleted versions, blocked attempts, people who delete their own account |
-| An API key, connection or variable changes                | Agent apps, notification channels and alerts, test databases                            |
+| An access key, connection or variable changes             | Agent apps, notification channels and alerts, test databases                            |
 | Someone’s access or an organization setting changes       | Invites, members, access requests, shared and moved workflows                           |
 | A workflow or function is deployed                        | Cancelled deploys, deploy settings, reverts, installed, updated and removed nodes       |
 | Someone signs in or changes how they sign in              | Signed-out sessions, data downloads, failed Cloudflare token checks                     |

@@ -14,7 +14,7 @@ A deployed workflow starts in one of three ways.
 
 | Trigger         | Where it is set                                                      |
 | --------------- | -------------------------------------------------------------------- |
-| An API key      | `POST /run/:workflowId` (`workflows:run`); see the main skill        |
+| An access key   | `POST /run/:workflowId` (`workflows:run`); see the main skill        |
 | A cron schedule | the IR's `trigger.schedules` (the Trigger node), below               |
 | An HTTP request | the IR's `trigger.http`, or a `handlers/fetch.ts` the project writes |
 | A queue         | a handler module (`handlers/queue/<name>.ts`) in the IDE             |

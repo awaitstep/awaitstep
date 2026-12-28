@@ -123,7 +123,7 @@ describe('your account’s pages', () => {
   })
 
   it.each(['profile', 'sign-in', 'second-step'])(
-    'refuses API keys on %s: the account is the person’s alone',
+    'refuses access keys on %s: the account is the person’s alone',
     async (page) => {
       const key = await h.seed.key(
         'k-1',
