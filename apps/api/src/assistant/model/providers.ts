@@ -13,6 +13,8 @@ export interface AssistantProvider {
   keysUrl?: string
   /** Says what an answer used without being asked, over Chat Completions. */
   countsUnasked?: boolean
+  /** Refuses an answer of its own that comes back without the reasoning it was written with. */
+  wantsReasoning?: boolean
   /**
    * The field that names a conversation, so its requests reach the server that
    * still holds its start; left out where the provider finds it by itself.
@@ -63,6 +65,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     address: 'https://api.deepseek.com',
     models: ['deepseek-v4-pro', 'deepseek-flash'],
     keysUrl: 'https://platform.deepseek.com/api_keys',
+    wantsReasoning: true,
   },
   {
     id: 'mistral',

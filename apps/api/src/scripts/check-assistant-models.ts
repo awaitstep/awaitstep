@@ -1,7 +1,7 @@
 // Has each provider build a workflow with the Assistant, and says which did.
 // A provider stays in `assistant/model/providers.ts` only while it passes.
 //
-//   ANTHROPIC_API_KEY=… OPENAI_API_KEY=… pnpm --filter @awaitstep/api check:assistant-models
+//   ANTHROPIC_API_KEY=… OPENAI_API_KEY=… DEEPSEEK_API_KEY=… pnpm --filter @awaitstep/api check:assistant-models
 //
 // Those without a key are skipped; `-- gemini groq` checks only the ones named,
 // `-- groq=model-id` with another model. The app runs in this process on a
@@ -15,6 +15,7 @@ import { createSqliteApp, seedAcme } from '../__tests__/sqlite-app.js'
 
 const MESSAGE =
   'Build a workflow called "Payment reminder": wait 3 days, then POST to https://example.com/remind with the invoiceId it was started with. Just build it, don’t ask me anything.'
+const NEXT = 'What does it do? Answer in one sentence.'
 const PLACE = 'org=acme&project=project-101&workspace=sales'
 
 interface Outcome {
@@ -49,8 +50,11 @@ async function check(provider: AssistantProvider, model: string, key: string): P
   const chatId = /"chatId":"([^"]+)"/.exec(stream)?.[1]
   if (!sent.ok || !chatId) return { passed: false, detail: `not taken (${sent.status})` }
 
-  const read = await h.app.request(`/api/assistant/chats/${chatId}?org=acme`, h.as('u-ama'))
-  const turn = ((await read.json()) as AssistantChat).turns.at(-1)!
+  const lastTurn = async () => {
+    const read = await h.app.request(`/api/assistant/chats/${chatId}?org=acme`, h.as('u-ama'))
+    return ((await read.json()) as AssistantChat).turns.at(-1)!
+  }
+  const turn = await lastTurn()
   if (turn.state !== 'done') return { passed: false, detail: turn.reason ?? turn.state }
   const built = turn.changes[0]
   if (!built) return { passed: false, detail: 'answered without building anything' }
@@ -63,6 +67,18 @@ async function check(provider: AssistantProvider, model: string, key: string): P
     h.as('u-ama', h.json({})),
   )
   const { ok } = (await checked.json()) as { ok?: boolean }
+  // An older chat goes on without what the provider signed or reasoned.
+  await h.db.update(h.schema.assistantRounds).set({ native: null })
+  const more = await h.app.request(
+    `/api/assistant/messages?${PLACE}`,
+    h.as('u-ama', h.json({ text: NEXT, chatId })),
+  )
+  await more.text()
+  const next = await lastTurn()
+  if (!more.ok || next.id === turn.id || next.state !== 'done') {
+    const why = next.reason ?? next.state
+    return { passed: false, detail: `built, but the next message failed (${more.status}, ${why})` }
+  }
   const waits = types.some((type) => type.startsWith('sleep'))
   return {
     passed: ok === true && waits && types.length >= 2,

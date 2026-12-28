@@ -135,7 +135,7 @@ async function ask(id: string, answer: () => Response, messages?: ModelMessage[]
     },
     fetch,
   )
-  const [url, init] = fetch.mock.calls[0]!
+  const [url, init] = fetch.mock.calls.at(-1)!
   return { ...result, heard, url: String(url), init: init!, body: JSON.parse(String(init!.body)) }
 }
 
@@ -272,6 +272,33 @@ it('reads several calls from a service that numbers none', async () => {
     { id: 'b', input: { n: 'b' } },
     { id: 'c', input: { n: 'c' } },
   ])
+})
+
+describe('a service that wants its reasoning back', () => {
+  const messages: ModelMessage[] = [
+    { role: 'user', text: 'Hi' },
+    { role: 'assistant', parts: [{ type: 'text', text: 'Hello' }], native: null },
+    { role: 'user', text: 'Again' },
+  ]
+  const reasoning = (body: object) =>
+    (body as { messages: { role: string; reasoning_content?: string }[] }).messages
+      .filter(({ role }) => role === 'assistant')
+      .map((message) => message.reasoning_content)
+
+  it('gets something for an answer whose reasoning was let go', async () => {
+    const { body } = await ask('deepseek', () => inPieces(CALLED.gemini), messages)
+    expect(reasoning(body)).toEqual([expect.stringMatching(/\S/)])
+  })
+
+  it('gets it on a second try when nobody knew it wants it', async () => {
+    let tries = 0
+    const error = { message: 'The reasoning_content in the thinking mode must be passed back' }
+    const answer = () =>
+      tries++ === 0 ? Response.json({ error }, { status: 400 }) : inPieces(CALLED.gemini)
+    const { body } = await ask('groq', answer, messages)
+    expect(tries).toBe(2)
+    expect(reasoning(body)).toEqual([expect.stringMatching(/\S/)])
+  })
 })
 
 describe('a service that never stops', () => {
