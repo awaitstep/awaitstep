@@ -34,6 +34,7 @@ import { CanvasTestRun, unsavedTestRun, type CanvasTestRunParts } from './canvas
 import { useShallow } from 'zustand/react/shallow'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import {
+  besideUnsavedEdits,
   buildWorkflowStoreState,
   nodeToSelectOnce,
   nodeParamApplied,
@@ -169,6 +170,9 @@ export function CanvasView({
   // The URL's node is applied by the first hydration that has the graph, not
   // by every refetch after it, so saving never re-selects what was deselected.
   const appliedNodeParam = useRef<string | undefined>(undefined)
+  // What the canvas was last filled from; a Reload fills it again, over unsaved edits.
+  const hydrated = useRef<string | null>(null)
+  const [reloads, setReloads] = useState(0)
 
   // The template the URL names is put on the canvas once: later reads keep what became of it.
   const startTemplate = workflowTemplates.find((t) => t.id === template)
@@ -198,15 +202,25 @@ export function CanvasView({
     setWorkflowId(workflowId)
     if (fullData?.workflow) {
       const selectNodeId = nodeToSelectOnce(nodeParam, appliedNodeParam.current)
-      useWorkflowStore.setState(
-        buildWorkflowStoreState(fullData.workflow, fullData.version, currentVersion, isReadOnly, {
+      const shown = `${workflowId}@${versionParam ?? ''}#${reloads}`
+      // Read again under unsaved edits (a deploy, the Assistant, a change elsewhere): they stay.
+      const keepsEdits = hydrated.current === shown && useWorkflowStore.getState().isDirty
+      hydrated.current = shown
+      const fresh = buildWorkflowStoreState(
+        fullData.workflow,
+        fullData.version,
+        currentVersion,
+        isReadOnly,
+        {
           handlerModules: fullData.handlers.modules,
           selectNodeId,
           keepSelectedNodeId: useWorkflowStore.getState().selectedNodeId,
           graphHash: fullData.graphHash,
           heldGraphHash: useWorkflowStore.getState().graphHash,
-        }),
+        },
       )
+      useWorkflowStore.setState(keepsEdits ? besideUnsavedEdits(fresh) : fresh)
+      if (keepsEdits) return
       clearWorkflowHistory()
       const selected = useWorkflowStore.getState().selectedNodeId
       appliedNodeParam.current = nodeParamApplied({
@@ -236,6 +250,7 @@ export function CanvasView({
     setWorkflowId,
     isOlderVersion,
     currentVersion,
+    reloads,
   ])
 
   // While the Assistant builds, the canvas shows its work and takes no edits:
@@ -270,11 +285,13 @@ export function CanvasView({
   // saved now. Unsaved canvas edits go with it, so they are asked about first.
   function handleReload() {
     if (isDirty) setConfirmAction('reload')
-    else void reload()
+    else handleConfirmReload()
   }
 
   function handleConfirmReload() {
-    void reload()
+    void reload().then((read) => {
+      if (read) setReloads((n) => n + 1)
+    })
   }
 
   // Switching to the Code view is a switch, not a departure, and it is the
