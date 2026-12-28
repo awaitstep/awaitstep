@@ -8,7 +8,7 @@ import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { useRunOverlayStore, type StepStatus } from '../../stores/run-overlay-store'
 import { useShallow } from 'zustand/react/shallow'
 import { useWorkflowStore } from '../../stores/workflow-store'
-import { useAssistantMark } from './assistant-marks'
+import { AssistantMarkChip, useAssistantMark } from './assistant-marks'
 import { NodeHandles } from './node-handles'
 import { NodeSettingsButton } from './node-settings-button'
 import { NodeToolbar } from './node-toolbar'
@@ -76,9 +76,6 @@ const STATUS_CHIP: Partial<Record<StepStatus, { text: string; className: string 
   errored: { text: 'Failed', className: 'bg-status-error/15 text-status-error' },
   timed_out: { text: 'Timed out', className: 'bg-status-warning/15 text-status-warning' },
 }
-
-/** New or Changed, by the Assistant's last message. */
-const MARK_CLASS = 'bg-primary font-medium text-primary-foreground'
 
 /** The same result in the compact view, which has room for a mark but not a word. */
 const STATUS_MARK: Partial<Record<StepStatus, LucideIcon>> = {
@@ -171,14 +168,7 @@ export function NodeBase({
               </span>
             </span>
           ) : mark && !badge ? (
-            <span
-              className={cn(
-                'absolute -right-3 -top-2 rounded-full px-1.5 py-px text-2xs',
-                MARK_CLASS,
-              )}
-            >
-              {mark}
-            </span>
+            <AssistantMarkChip mark={mark} className="absolute -right-3 -top-2 px-1.5 py-px" />
           ) : (
             badge && (
               <span
@@ -255,9 +245,7 @@ export function NodeBase({
             {statusChip.text}
           </span>
         ) : mark ? (
-          <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-2xs', MARK_CLASS)}>
-            {mark}
-          </span>
+          <AssistantMarkChip mark={mark} />
         ) : (
           chip && (
             <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-2xs text-muted-foreground">

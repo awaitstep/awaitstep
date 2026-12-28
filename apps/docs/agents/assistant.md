@@ -1,0 +1,81 @@
+---
+title: Assistant
+---
+
+# Assistant
+
+Say what you want to happen, and the Assistant builds the workflow. You watch it appear on the canvas, test it, and ask for changes in the same chat.
+
+It answers with a model you bring yourself: an organization's own key, or one for the whole instance.
+
+## Connect a model
+
+Organization owners and admins do this once, under **Settings → Assistant**:
+
+1. Click **Connect a model**.
+2. Pick the provider and paste an API key from it.
+3. Click **Test and save**. AwaitStep makes a short test call before it saves the key.
+
+You can also choose **Other (OpenAI-compatible)** and give the address and model of any service that speaks the same API. The model must support tool calls.
+
+An instance owner can connect a model for every organization under **Instance settings → Assistant**. An organization's own model is used before the instance's. Only the instance's model may be on a private address, such as a server on your own network.
+
+::: warning What the provider sees
+Your provider receives the messages, the workflows and code the Assistant reads, and the results of runs and tests it looks at. It bills you for use. The values of secrets are never sent.
+:::
+
+The key is stored encrypted and never shown again, to anyone.
+
+## Build your first workflow
+
+A new project opens with one question: **What are you building today?** Describe the workflow in your own words:
+
+```text
+When a payment fails, wait 3 days, then send a reminder.
+```
+
+The Assistant opens the workflow and builds it while you watch. You can't edit the canvas until it is done, but you can press **Stop** at any time. What it finished stays in your draft.
+
+When it is done, new and changed nodes are marked. Then either:
+
+- click **Test it** to run the workflow in a test session, or
+- click **Undo these changes** to go back to how it was. This works until someone saves the workflow again.
+
+Later, open the chat with **Assistant** in the canvas tools.
+
+## What it can do
+
+The Assistant works with exactly your rights: what you can't open or change, it can't either. For someone who can only view a workspace, it answers questions and changes nothing.
+
+It never does these on its own. It shows a button, and nothing happens until you press it:
+
+- deploy
+- run
+- test
+- take down
+- delete
+
+A button is for you alone. It works for 10 minutes, and stops working when the workflow changes. The audit log shows what you did with the Assistant.
+
+## Secrets
+
+Don't paste a key or token in the chat. When a workflow needs one, the Assistant shows a field for it. What you type there goes straight to **Variables** as a secret, not to the chat or the model.
+
+## Your chats
+
+Other members can't read your chats. They are kept until you delete them, and are deleted with your account or the organization.
+
+Keep the tab open while it works: closing it stops the answer. What it finished is saved.
+
+## Turn it off
+
+- For one organization: the switch under **Settings → Assistant**.
+- For the whole instance: the switch under **Instance settings → Features**.
+
+Chats are kept while it is off.
+
+## Limits
+
+One message can take up to 25 rounds of work. After that it pauses, and you can tell it to continue. Undo doesn't cover modules and custom nodes in the Library: the chat says so when it changed one.
+
+To let your own agent app build in AwaitStep instead, [connect it over MCP](/agents/connect).

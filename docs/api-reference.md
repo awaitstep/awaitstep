@@ -4616,7 +4616,7 @@ Any of the fields below; only the ones sent change. Unknown fields are `400`.
   same from `/api/auth/organization/*` (all but `/list`). API keys are not
   affected.
 - `disabledFeatures`: any of `playground`, `connections.apiTokens`, `docs`,
-  `landing`. `connections.apiTokens` can only be switched off when Cloudflare
+  `landing`, `assistant`. `connections.apiTokens` can only be switched off when Cloudflare
   OAuth is configured (`400` otherwise).
 - `auditLog: false` stops writing audit events in every organization; past
   ones stay readable. Instance changes are still written (see above), and so

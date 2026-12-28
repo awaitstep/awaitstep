@@ -1,0 +1,16 @@
+---
+kind: launch
+tag: new
+date: 2027-01-01T12:00:00.000Z
+title: Build workflows by asking
+link: projects
+linkLabel: Open your projects
+image: assistant.webp
+imageAlt: A workflow on the canvas with its new nodes marked, beside the chat that built it
+---
+
+Tell the Assistant what should happen, and watch it build the workflow on the canvas. It runs on a model you connect, with your own API key.
+
+- **Test, then deploy.** It suggests the next step, and nothing runs or deploys until you press the button.
+- **Undo.** One click takes back everything a message changed.
+- **Your rights.** It can only open and change what you can.

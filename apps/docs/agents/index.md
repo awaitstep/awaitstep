@@ -10,11 +10,12 @@ workflows, their Cloudflare bindings, Functions (`kind: "script"`), Library
 modules, custom nodes, and the project files behind the Code view.
 
 The pack is for **your** coding agent: Claude Code, Cursor, Codex or any other
-client that reads `SKILL.md`. It is not an in-product chat assistant.
+client that reads `SKILL.md`. To build by chatting in the dashboard instead, use
+the [Assistant](/agents/assistant).
 
 ::: warning This is a guided builder, not an importer
-There is no in-product AI chat and no one-click import from Inngest, Temporal,
-Trigger.dev, n8n or a raw Cloudflare Worker. The skills teach an agent to build
+There is no one-click import from Inngest, Temporal, Trigger.dev, n8n or a raw
+Cloudflare Worker. The skills teach an agent to build
 the graph and the files with the API; converting another engine's code is a
 guided rebuild. For an n8n export, the `awaitstep-n8n` skill is that guide.
 :::
@@ -162,11 +163,8 @@ The canonical files live in the repository's `skills/` directory, with
 `skills/manifest.json` as the index. The Claude Code plugin and the docs copies
 come from those files; nothing is written twice.
 
-No in-product agent exists today. `skills/manifest.json` is the seam for one if
-it is built: a Worker cannot read the filesystem, so it would embed these files
-at build time and read the manifest. There is no separate runtime package
-today, which is why the pack has no product-specific syntax: it is plain
-Markdown plus HTTP.
+The [Assistant](/agents/assistant) in the dashboard reads the same files, so the
+pack has no product-specific syntax: it is plain Markdown plus HTTP.
 
 ## Troubleshooting
 
