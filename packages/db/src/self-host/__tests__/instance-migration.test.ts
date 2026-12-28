@@ -69,7 +69,7 @@ describe('instance track (sqlite)', () => {
       { ...SETTINGS_ROW, require_second_step: 0, audit_log: 1 },
     ])
     expect(sqlite.prepare('SELECT * FROM instance_owners').all()).toEqual([])
-    expect(sqlite.prepare('SELECT hash FROM __drizzle_migrations_instance').all()).toHaveLength(5)
+    expect(sqlite.prepare('SELECT hash FROM __drizzle_migrations_instance').all()).toHaveLength(7)
   })
 
   it('applies over tables an earlier build made, keeping their row', () => {
