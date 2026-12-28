@@ -4,6 +4,66 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0-beta.2](https://github.com/awaitstep/awaitstep/compare/v2.1.0-beta.1...v2.1.0-beta.2) (2026-12-28)
+
+
+### Features
+
+* add search, page reading and vector store nodes ([610a77e](https://github.com/awaitstep/awaitstep/commit/610a77e29d51cc74f2f122bc63793b1525f97b2e))
+* add the AI Model node ([e3a6c0e](https://github.com/awaitstep/awaitstep/commit/e3a6c0e47f0a91416717913987efa85e1e815f9d))
+* add thirteen integration nodes ([4ea760f](https://github.com/awaitstep/awaitstep/commit/4ea760f274740bd0f433f90105d346a02647d60b))
+* edit and regenerate API keys ([0f8ba5f](https://github.com/awaitstep/awaitstep/commit/0f8ba5f3feb839b3e60151a0af1a45382ff54436))
+* get a new person from sign-up to a workflow in fewer steps ([5a1b776](https://github.com/awaitstep/awaitstep/commit/5a1b776fee5bb4d6cd03aca5fc9621a3e7823404))
+* let agent apps map bindings and edit project files ([68a4f46](https://github.com/awaitstep/awaitstep/commit/68a4f46e798661f084e5b0832135fd45f5fb6704))
+* let instance owners set default notification channels for every organization ([599f806](https://github.com/awaitstep/awaitstep/commit/599f806b840e62bab81c1d9a86859f087373639c))
+* send an organization's alerts to Slack, Discord, Telegram, email or a webhook ([8249562](https://github.com/awaitstep/awaitstep/commit/82495620b46cd243290ffd9caf38d4f71406ba09))
+* send audit log entries such as new API keys and role changes as alerts ([50f08d7](https://github.com/awaitstep/awaitstep/commit/50f08d747b0f8317d37e7f0a0c3e0a0798954d96))
+* send email through your own mail server on Docker and from source ([3b618ab](https://github.com/awaitstep/awaitstep/commit/3b618abe24ac321aae3fd48ec3d7e6f4edf65c7f))
+* test Hyperdrive workflows against a database you choose ([4622508](https://github.com/awaitstep/awaitstep/commit/46225081f9dbad3eb363c6a813bfaeaa9e52afbb))
+* **trigger:** let a schedule leave its inputs to the scheduled handler (sc-809) ([c097573](https://github.com/awaitstep/awaitstep/commit/c0975738f712e1ac92ff0a030778f66828422c45))
+* **web:** run page with Steps, Canvas and Run output sections ([32b52e4](https://github.com/awaitstep/awaitstep/commit/32b52e41e84e7c986214d9e7a3ab595517a2b50c))
+
+
+### Bug Fixes
+
+* **api:** end the keys of people who leave an organization ([7aa199d](https://github.com/awaitstep/awaitstep/commit/7aa199de86c389eaeb0cdb872506acb2c85fd99f))
+* **api:** refuse trigger code and dependencies in PATCH /workflows/:id ([08c27e3](https://github.com/awaitstep/awaitstep/commit/08c27e3a0fc92f3ffbbd239bddaca2f099f82167))
+* check a run's input size after the Trigger node's defaults ([ae44060](https://github.com/awaitstep/awaitstep/commit/ae44060b39433ebe689135ad5fc2bf04574318b6))
+* clean organization names and stop at 20 per owner ([2b6aa5c](https://github.com/awaitstep/awaitstep/commit/2b6aa5c00f9ba2cf4f4fc7fb3c5bf66427f20fdb))
+* close the gaps the reviews found in what a deploy ships ([17832bc](https://github.com/awaitstep/awaitstep/commit/17832bc18cf7d0c97001f41d8f87e043a55a44f7))
+* **codegen:** keep a value inside its place in a JSON setting ([8029255](https://github.com/awaitstep/awaitstep/commit/80292557b2341cd4b97de01f2206cc93143d0354))
+* **codegen:** leave out an else that has no steps ([38aec49](https://github.com/awaitstep/awaitstep/commit/38aec497b00e52097771a93de66580fafb5c6167))
+* **codegen:** leave out an else that has no steps ([#467](https://github.com/awaitstep/awaitstep/issues/467)) ([0c2da44](https://github.com/awaitstep/awaitstep/commit/0c2da4456df1573105d38bb610f68bfcf45c5c7f))
+* **db:** count only the alert email that is sent toward the hourly limit ([25e24d5](https://github.com/awaitstep/awaitstep/commit/25e24d517e85f35928145100c6b6dcc6e5779a24))
+* **db:** show a workflow's run times on its overview ([c238ed6](https://github.com/awaitstep/awaitstep/commit/c238ed6c731654c9c7484460dfd26d2d160bd15e))
+* deploy the files a version holds, saving file changes first ([947a5b9](https://github.com/awaitstep/awaitstep/commit/947a5b927afd0a5a6985aad4637f98d477de04c3))
+* finish the wording leftovers ([0f4d7fd](https://github.com/awaitstep/awaitstep/commit/0f4d7fdc56daff58d5f3587bc2eff3362462b3cc))
+* finish using one word for each thing ([eb7eb16](https://github.com/awaitstep/awaitstep/commit/eb7eb1693c642d70a31655ebd2b9503aea389c00))
+* **ir:** send a typed ${…} as text, and convert saved ones once ([1e3685d](https://github.com/awaitstep/awaitstep/commit/1e3685da0adab1aadbe2c4c6742b10dbfab52a43))
+* **ir:** send a typed ${…} as text, and convert saved ones once ([#466](https://github.com/awaitstep/awaitstep/issues/466)) ([c68af49](https://github.com/awaitstep/awaitstep/commit/c68af491f39e9cd718ecf435565058be45a61e39))
+* keep a version as it ships while its deploy is running ([0c137dc](https://github.com/awaitstep/awaitstep/commit/0c137dce9255a00decac975d27b4dabe4def713e))
+* keep an owner when two leave at the same moment ([b7ada65](https://github.com/awaitstep/awaitstep/commit/b7ada65535cfdd5423f26ed82d6f4bb80f51c06c))
+* keep the spaces of multi-line text in generated code ([8895b41](https://github.com/awaitstep/awaitstep/commit/8895b41277ee0c9a402fa8726c7fb7f07667243c))
+* leave text and comments that look like an import in place ([8e88402](https://github.com/awaitstep/awaitstep/commit/8e88402bf7b779dcf0212b1e9b46fbc7894d6c11))
+* name the calls a test session doesn't run ([84f1e56](https://github.com/awaitstep/awaitstep/commit/84f1e560446ed3545f7a38ecd46438f597641604))
+* **provider-cloudflare:** support createBatch's object form and deleteBatch in handlers (sc-814) ([b02ab2c](https://github.com/awaitstep/awaitstep/commit/b02ab2cab360823d74b07eb10858f918423910fa))
+* record a consumer added on the canvas in the version ([2db2700](https://github.com/awaitstep/awaitstep/commit/2db2700add3fd276293c49f96a0e049b1eff22cc))
+* **registry:** stop the Supabase node when its filter can't be used ([2913320](https://github.com/awaitstep/awaitstep/commit/2913320f76f66e5063f1b936515b4afdbb3716f6))
+* say that calls to a worker's own URL are recorded as runs ([e4daba6](https://github.com/awaitstep/awaitstep/commit/e4daba61334bd5b0dc3bacbf8b52efe3c1036f1d))
+* say what is wrong and what to do in API reasons ([c7d73d8](https://github.com/awaitstep/awaitstep/commit/c7d73d8572fcac94f9ae6106bfc6bd6e787b6672))
+* **skills:** convert n8n loops, waits and Data Tables correctly ([fa1125b](https://github.com/awaitstep/awaitstep/commit/fa1125ba2a61df7a71e99fd47b8d90fa5c47bdff))
+* stop a paused run's clock at the moment it was paused ([be199db](https://github.com/awaitstep/awaitstep/commit/be199db13de0c23fe6e9ba914fb2bc28f49e6124))
+* stop runs on an account taken from the project ([9584f71](https://github.com/awaitstep/awaitstep/commit/9584f71dd0751f5f2a16727e6c6250ebbcdbeedd))
+* treat two connections to one account as one place to deploy ([b9b7527](https://github.com/awaitstep/awaitstep/commit/b9b7527ae2b52536bd2e72dbff5c9550d8c0b1f2))
+* use one word for each thing in the app, API and docs ([7aaa998](https://github.com/awaitstep/awaitstep/commit/7aaa9989e0a4c02e2a116d283de68e38d7c6c6e6))
+* **web:** accept Cloudflare's own KV, D1, R2 and Queue calls in the editor ([6dc1ecb](https://github.com/awaitstep/awaitstep/commit/6dc1ecb3519a49138acbf360372f0190cc1ebaaf))
+* **web:** clear a key-value field when its JSON is null ([a4397bc](https://github.com/awaitstep/awaitstep/commit/a4397bc320e7e3995d156d64192ebd69c7655c70))
+* **web:** keep the page's script nonce out of reach of style rules ([9e345ed](https://github.com/awaitstep/awaitstep/commit/9e345ed9acef315c8cd18f7418adc3d20d4c18a1))
+* **web:** put a run's timeline and canvas in one Steps section ([9a7eef6](https://github.com/awaitstep/awaitstep/commit/9a7eef6a6709f7985059e05ca3c064a21ba13115))
+* **web:** set the schedules on the Trigger node apart with a line and space ([18678b1](https://github.com/awaitstep/awaitstep/commit/18678b1ca6cc095f5163424dcff35c42de23567f))
+* **web:** show the API's reason or a plain line when an action fails ([6f4db6b](https://github.com/awaitstep/awaitstep/commit/6f4db6b0f69155de15d49134d80eb14450a7b155))
+* **web:** suggest a secret by the name code reads ([c88fa2c](https://github.com/awaitstep/awaitstep/commit/c88fa2c18647fdf959bd2d3d9e24aef240fea0eb))
+
 ## [2.1.0-beta.1](https://github.com/awaitstep/awaitstep/compare/v2.1.0-beta.0...v2.1.0-beta.1) (2026-12-23)
 
 
