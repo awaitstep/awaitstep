@@ -95,8 +95,11 @@ async function allowed(
   const workspace = await db.getWorkspaceIfMember(userId, { id: workspaceId })
   // Its own name may hold the workspace’s: “Sales report” doesn’t say it is in Sales.
   if (!workspace || names(without(reach.said, name), workspace.workspaceName)) return null
-  const what = name && !named ? name : `the workspace ${workspace.workspaceName}`
-  return `That is in another workspace, ${workspace.workspaceName}, which the person didn’t mention. Nothing was done. If this message needs it, ask whether to use ${what} and have them name it in their answer.`
+  return `That is in another workspace, ${workspace.workspaceName}, which the person didn’t mention. Nothing was done. If this message needs it, ${
+    named
+      ? `ask which ${name} they mean, and have them pick it with @ in the message box.`
+      : `ask whether to use ${name || `the workspace ${workspace.workspaceName}`} and have them name it in their answer.`
+  }`
 }
 
 async function workflowPlace(db: DatabaseAdapter, userId: string, id: string) {

@@ -164,7 +164,6 @@ interface UndoPress {
   undone: boolean
 }
 
-/** Takes back what a message changed, or puts it back again. */
 /** Whether anything the chat asked for was pressed, and is on its way. */
 export function usePressing(chatId: string): boolean {
   return (
@@ -175,6 +174,7 @@ export function usePressing(chatId: string): boolean {
   )
 }
 
+/** Takes back what a message changed, or puts it back again. */
 export function useSetUndone(org: string, chatId: string) {
   const client = useQueryClient()
   return useMutation({
