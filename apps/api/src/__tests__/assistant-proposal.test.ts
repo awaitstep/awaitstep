@@ -102,6 +102,13 @@ describe('one change of several', () => {
     expect(editedSince(unit!, again, bound(['DB', 'theirs']), new Map())).toBe(true)
     expect(editedSince(unit!, again, added, new Map())).toBe(false)
 
+    const twice = bound(['DB', 'a'], ['DB', 'b'])
+    const more = between(twice, bound(['DB', 'a'], ['DB', 'b'], ['CACHE', 'a']))
+    expect(withDelta(twice, more).runtime).toEqual(
+      bound(['DB', 'a'], ['DB', 'b'], ['CACHE', 'a']).runtime,
+    )
+    expect(unitsOf(between(twice, twice))).toEqual([])
+
     const reordered = bound(['CACHE', 'a'], ['DB', 'a'])
     expect(unitsOf(between(saved, reordered))).toEqual([])
   })

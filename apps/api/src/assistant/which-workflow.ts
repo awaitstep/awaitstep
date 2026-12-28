@@ -84,7 +84,12 @@ export function names(text: string, name: string): boolean {
 
 /** `text` with this name taken out wherever it stands. */
 export function without(text: string, name: string): string {
-  return name.trim() ? wordsOf(text).replaceAll(wordsOf(name), ' ') : text
+  const wanted = wordsOf(name)
+  if (wanted.trim() === '') return text
+  let left = wordsOf(text)
+  // Said twice in a row, the two share the space between them.
+  while (left.includes(wanted)) left = left.replaceAll(wanted, ' ')
+  return left
 }
 
 /** What the model is told instead: every one of that name, and to ask. */

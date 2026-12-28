@@ -1135,7 +1135,7 @@ describe('what a person would not see', () => {
     script = [calls(call('delete_workflow', { id: 'wf-sales' })), says('Which one?')]
     const { chatId } = await send('u-ama', { text: `Delete ${sales!.name}` }, OPS)
     script = [reading(), says('That one is elsewhere')]
-    await send('u-ama', { text: 'The one here in Ops', chatId }, OPS)
+    await send('u-ama', { text: `${sales!.name}, the one here in Ops`, chatId }, OPS)
     expect(lastAnswers()).toMatchObject([{ isError: true }])
     expect(JSON.stringify(asked)).not.toContain('Secret recipe')
   })

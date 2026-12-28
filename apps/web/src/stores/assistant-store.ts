@@ -15,7 +15,7 @@ import {
   type Refusal,
 } from '../lib/assistant/send-message'
 import type { WorkspaceSlugs } from '../lib/dashboard-paths'
-import { getQueryClient } from '../lib/query-client'
+import { getQueryClient, readNow } from '../lib/query-client'
 import { itemPageKey } from '../lib/workflows/item-page-cache'
 import { useModelPickStore } from './model-pick-store'
 
@@ -99,7 +99,7 @@ export function refreshWorkflow(workflowId: string): Promise<unknown> {
     client.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
     client.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
     client.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
-    client.invalidateQueries({ queryKey: [PROPOSED_DRAFT_KEY, workflowId] }),
+    readNow(client, [PROPOSED_DRAFT_KEY, workflowId]),
   ])
 }
 
@@ -256,9 +256,7 @@ async function readAgain({ org, project }: WorkspaceSlugs, chatId: string, workf
   void client.invalidateQueries({ queryKey: dashKeys.workspaces(org, project) })
   await Promise.all([
     // Each may have its first chat now, or another one, or changes that wait.
-    ...workflowIds.map((id) =>
-      client.invalidateQueries({ queryKey: dashKeys.assistantPart(org, 'about', id) }),
-    ),
+    ...workflowIds.map((id) => readNow(client, dashKeys.assistantPart(org, 'about', id))),
     ...workflowIds.map(refreshWorkflow),
     client
       .fetchQuery({

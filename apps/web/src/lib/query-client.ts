@@ -1,6 +1,7 @@
 import {
   MutationCache,
   QueryClient,
+  type QueryKey,
   defaultShouldDehydrateQuery,
   isServer,
 } from '@tanstack/react-query'
@@ -34,4 +35,13 @@ export function getQueryClient() {
   }
   if (!browserQueryClient) browserQueryClient = makeQueryClient()
   return browserQueryClient
+}
+
+/**
+ * Reads these again from now on. Invalidating alone lets a first read that is still going stand, with
+ * what was true when it began. Not for what a route's loader waits for: that would fail with it.
+ */
+export async function readNow(client: QueryClient, queryKey: QueryKey): Promise<void> {
+  await client.cancelQueries({ queryKey, predicate: ({ state }) => state.data === undefined })
+  await client.invalidateQueries({ queryKey })
 }

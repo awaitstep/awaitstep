@@ -50,11 +50,8 @@ const same = (a: unknown, b: unknown) => canonicalJson(a ?? null) === canonicalJ
 export function withSettings(was: Json, now: Json, onto: Json): Json {
   const next = { ...onto }
   for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) {
-    const value = Object.hasOwn(LISTS, key)
-      ? withItems(was[key], now[key], onto[key])
-      : same(was[key], now[key])
-        ? onto[key]
-        : now[key]
+    if (same(was[key], now[key])) continue
+    const value = Object.hasOwn(LISTS, key) ? withItems(was[key], now[key], onto[key]) : now[key]
     if (value === undefined) delete next[key]
     else next[key] = value
   }
@@ -74,8 +71,16 @@ function withItems(was: unknown, now: unknown, onto: unknown): Json[] | undefine
 
 type Items = Map<string, Json>
 
-const itemsByName = (list: unknown): Items =>
-  new Map((Array.isArray(list) ? (list as Json[]) : []).map((item) => [String(item['name']), item]))
+/** By name, and which one of that name: a workflow saved with two of one keeps both. */
+function itemsByName(list: unknown): Items {
+  const items: Items = new Map()
+  for (const item of Array.isArray(list) ? (list as Json[]) : []) {
+    let nth = 0
+    while (items.has(JSON.stringify([item['name'], nth]))) nth++
+    items.set(JSON.stringify([item['name'], nth]), item)
+  }
+  return items
+}
 
 /** Whether a setting that differs between `was` and `now` is by now neither: someone else changed it. */
 export function settingsEdited(was: Json, now: Json, current: Json): boolean {
