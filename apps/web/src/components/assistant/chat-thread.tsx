@@ -1,4 +1,4 @@
-import type { AssistantTurn } from '@awaitstep/ir'
+import type { AssistantSecretAsk, AssistantTurn } from '@awaitstep/ir'
 import { failureLine } from '../../lib/action-toast'
 import { doingLine } from '../../lib/assistant/words'
 import type { LiveAnswer, RefusedMessage } from '../../stores/assistant-store'
@@ -16,13 +16,13 @@ import { useThisChat } from './use-chat'
  * The secrets each message still asks for. Saving one is a message too, so
  * the others stay until something else is said.
  */
-function secretsToAsk(turns: readonly AssistantTurn[]): Map<string, string[]> {
-  const asks = new Map<string, string[]>()
+function secretsToAsk(turns: readonly AssistantTurn[]): Map<string, AssistantSecretAsk[]> {
+  const asks = new Map<string, AssistantSecretAsk[]>()
   const settled = new Set<string>()
   for (const turn of [...turns].reverse()) {
-    const names = turn.secrets.map((s) => s.name).filter((name) => !settled.has(name))
-    asks.set(turn.id, names)
-    for (const name of names) settled.add(name)
+    const open = turn.secrets.filter(({ name }) => !settled.has(name))
+    asks.set(turn.id, open)
+    for (const { name } of open) settled.add(name)
     if (turn.note?.kind !== 'secret-saved') break
     settled.add(turn.note.name)
   }
@@ -51,7 +51,7 @@ export function ChatThread() {
     )
   }
   const turns = (chat?.turns ?? []).filter((turn) => turn.id !== live?.turnId)
-  const secrets = live ? new Map<string, string[]>() : secretsToAsk(turns)
+  const secrets = live ? new Map<string, AssistantSecretAsk[]>() : secretsToAsk(turns)
   return (
     <div className="flex flex-col gap-7">
       {turns.map((turn, i) => (

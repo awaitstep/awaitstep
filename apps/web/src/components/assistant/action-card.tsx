@@ -7,19 +7,30 @@ import { Button } from '../ui/button'
 import { ShellLink } from '../ui/shell-link'
 import { ChatLine } from './chat-line'
 import { ProblemCard } from './problem-card'
+import { SentInput } from './sent-input'
 import { useThisChat } from './use-chat'
 
+interface ActionCardProps {
+  action: AssistantAction
+  /** Once it is done, the Assistant takes up its work again. */
+  goesOn: boolean
+}
+
 /**
- * Something the Assistant can't do by itself: deploy, run, take down, delete.
+ * Something the Assistant can't do by itself, such as deploy, run or delete.
  * All it says comes from the server; the press is what does it.
  */
-export function ActionCard({ action }: { action: AssistantAction }) {
-  const { place, chatId, workflowId, working } = useThisChat()
+export function ActionCard({ action, goesOn }: ActionCardProps) {
+  const { place, chatId, workflowId, working, send } = useThisChat()
   const answer = useAnswerAction(place.org, chatId!)
   const words = actionWords(action)
 
   function handleYes() {
-    answer.mutate({ action, yes: true })
+    answer.mutate({ action, yes: true }, { onSuccess: handleAnswered })
+  }
+
+  function handleAnswered({ status }: AssistantAction) {
+    if (goesOn && status === 'done') void send('', { kind: 'continue' })
   }
 
   function handleNo() {
@@ -35,12 +46,13 @@ export function ActionCard({ action }: { action: AssistantAction }) {
   }
   if (action.status === 'done') {
     const { runId } = action.result ?? {}
-    const item = { id: action.workflowId }
-    const open = runId
-      ? { href: runPath(place, item, runId), label: 'Open the run' }
-      : action.kind !== 'delete' && action.workflowId !== workflowId
-        ? { href: itemPath(place, item), label: 'Open workflow' }
-        : null
+    const item = action.workflowId ? { id: action.workflowId } : null
+    const open =
+      item && runId
+        ? { href: runPath(place, item, runId), label: 'Open the run' }
+        : item && action.kind !== 'delete' && item.id !== workflowId
+          ? { href: itemPath(place, item), label: 'Open workflow' }
+          : null
     return (
       <div className="flex flex-col items-start gap-2">
         <ChatLine mark="done">{words.done}</ChatLine>
@@ -63,6 +75,7 @@ export function ActionCard({ action }: { action: AssistantAction }) {
     >
       <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{words.title}</h3>
       {words.line && <p className="text-sm text-muted-foreground">{words.line}</p>}
+      {action.facts.input && <SentInput input={action.facts.input} open />}
       {error && (
         <p role="alert" className="text-xs text-status-error">
           {error}

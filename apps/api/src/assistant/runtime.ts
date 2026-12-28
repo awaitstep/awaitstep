@@ -12,11 +12,13 @@ export interface AssistantLimits {
   rounds: number
   /** Messages one person may send a minute. */
   messagesPerMinute: number
+  /** Answers one person may have going at once, in all their chats. */
+  answersAtOnce: number
   /** The most characters of one tool's answer the model is sent. */
   toolAnswer: number
   /** The same, of all answers to one round of calls. */
   roundAnswers: number
-  /** The same, of a conversation's earlier messages: the oldest are left out. */
+  /** The same, of a conversation's earlier messages with what was done for them: the oldest work is left out. */
   history: number
   /** How long a button waits for its press, in ms. */
   actionWaits: number
@@ -25,6 +27,7 @@ export interface AssistantLimits {
 const LIMITS: AssistantLimits = {
   rounds: 25,
   messagesPerMinute: 20,
+  answersAtOnce: 3,
   toolAnswer: 120_000,
   roundAnswers: 300_000,
   history: 400_000,
@@ -105,7 +108,12 @@ export function modelTarget(
 }
 
 export type ChosenModel =
-  | { target: ModelTarget; fetch: typeof fetch }
+  | {
+      target: ModelTarget
+      fetch: typeof fetch
+      /** The organization's own, not the instance's. */
+      own: boolean
+    }
   | { problem: 'off' | 'no-model' | 'key'; providerName?: string }
 
 /** The model that answers for an organization: its own, else the instance's. */
@@ -125,5 +133,7 @@ export async function chooseModel(
   const target = modelTarget(runtime.providers, model)
   if (!target) return { problem: 'no-model' }
   if (!model.readable) return { problem: 'key', providerName: target.provider.name }
-  return { target, fetch: own.model ? sources.publicFetch : runtime.instanceFetch }
+  return own.model
+    ? { target, fetch: sources.publicFetch, own: true }
+    : { target, fetch: runtime.instanceFetch, own: false }
 }

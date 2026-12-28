@@ -86,11 +86,14 @@ export interface AssistantUndo {
   current: boolean
 }
 
-export type AssistantActionKind = 'deploy' | 'run' | 'test' | 'take-down' | 'delete'
+/** `variables` hands shared variables to a workflow; `publish` is of a Library item. */
+export type AssistantActionKind =
+  'deploy' | 'run' | 'test' | 'take-down' | 'delete' | 'variables' | 'publish'
 
-/** What a card says, all read by the server: nothing in it is the model's. */
+/** What a card says, all read by the server; only `input` is the model's, and shown as such. */
 export interface AssistantActionFacts {
-  workflowName: string
+  /** The workflow's, or the Library item's. */
+  name: string
   isFunction: boolean
   /** The version a deploy sends. */
   version?: number
@@ -100,15 +103,24 @@ export interface AssistantActionFacts {
   scheduled?: boolean
   versions?: number
   runs?: number
+  /** What a run or test is sent, as JSON to read before the press. */
+  input?: string
+  /** The shared variables it hands over. */
+  variables?: { name: string; secret: boolean }[]
+  /** The version a publish makes, as its item numbers them. */
+  publishes?: string
+  /** How many workflows and Library items use what is published. */
+  usedBy?: number
 }
 
 export interface AssistantAction {
   id: string
   kind: AssistantActionKind
-  workflowId: string
+  /** Null for a Library item's. */
+  workflowId: string | null
   facts: AssistantActionFacts
   status: 'waiting' | 'working' | 'done' | 'failed' | 'cancelled'
-  /** Waiting, but too late: its time is up, or the workflow changed. */
+  /** Waiting, but too late: its time is up, or what it ships changed. */
   stale: boolean
   /** Set once carried out. */
   result: AssistantActionResult | null
@@ -126,6 +138,9 @@ export interface AssistantActionResult {
 export interface AssistantSecretAsk {
   name: string
   workflowId: string
+  workflowName: string
+  /** Where that workflow is, and so where the secret is saved. */
+  workspaceId: string
 }
 
 /** What the page sent in place of typed words. */

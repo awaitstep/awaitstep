@@ -417,6 +417,8 @@ export const AUDIT_EVENTS = {
     action: fixed('reverted'),
     detail: (f) => (f.version !== undefined ? `To v${f.version}` : undefined),
   },
+  'version.undo': { kind: 'deploy', action: fixed('undid the Assistant’s changes to') },
+  'version.redo': { kind: 'deploy', action: fixed('redid the Assistant’s changes to') },
   'node.install': {
     kind: 'deploy',
     action: fixed('installed the node'),

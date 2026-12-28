@@ -54,12 +54,14 @@ It never does these on its own. It shows a button first, and nothing happens unt
 - test
 - take down
 - delete
+- let a workflow use a variable from **Variables**
+- publish a Library item
 
-A button is for you alone. It works for 10 minutes, and stops working when the workflow changes. The audit log shows what you did with the Assistant.
+The button to run or test shows the input it sends. A button is for you alone. It works for 10 minutes, and stops working when the workflow changes. The audit log shows what you did with the Assistant.
 
 ## Secrets
 
-Don't paste a key or token in the chat. When a workflow needs one, the Assistant shows a field for it. What you type there goes straight to **Variables** as a secret, not to the chat or the model.
+Don't paste a key or token in the chat. When a workflow needs one, the Assistant shows a field for it. What you type there goes straight to **Variables** as a secret, not to the chat or the model. The workflow it was asked for can use it right away.
 
 ## Your chats
 
@@ -77,6 +79,8 @@ Chats are kept while it is off.
 ## Limits
 
 One message can take up to 25 rounds of work. Then the Assistant pauses, and you can tell it to continue.
+
+It answers in up to 3 of your chats at once, and takes up to 20 messages a minute from you. There is no daily limit, so set a spending limit with your provider, above all when one key serves every organization.
 
 Undo doesn't cover modules and custom nodes in the Library. The chat says so when it changed one.
 

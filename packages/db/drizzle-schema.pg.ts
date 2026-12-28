@@ -1582,13 +1582,16 @@ export const assistantActions = pgTable(
     turnId: text('turn_id')
       .notNull()
       .references(() => assistantTurns.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['deploy', 'run', 'test', 'take-down', 'delete'] }).notNull(),
-    // No foreign key: a deleted workflow's card still says it was deleted.
-    workflowId: text('workflow_id').notNull(),
+    kind: text('kind', {
+      enum: ['deploy', 'run', 'test', 'take-down', 'delete', 'variables', 'publish'],
+    }).notNull(),
+    // The workflow, or the Library item a `publish` is of. No foreign key: a
+    // deleted workflow's card still says it was deleted.
+    targetId: text('target_id').notNull(),
     // What the tool is called with, and what the card says: JSON, from our own data.
     input: text('input').notNull(),
     facts: text('facts').notNull(),
-    // The draft it was asked for: another one means it is out of date.
+    // All it ships, as it was when it was asked for: another one means it is out of date.
     stamp: text('stamp').notNull(),
     status: text('status', {
       enum: ['waiting', 'working', 'done', 'failed', 'cancelled'],

@@ -54,18 +54,9 @@ function closing(turn: Pick<AssistantTurnRow, 'status' | 'reason'>): string {
   return '(This answer was cut off here.)'
 }
 
-/** In place of a tool's answer from too long ago. */
-const LEFT_OUT = '(Left out to keep this conversation short. Call the tool again if you need it.)'
-
-/**
- * How many characters of the tools' answers, oldest first, are left out. It
- * moves in large steps: each move changes what a provider has cached.
- */
-function tooMuch(rounds: readonly { answers?: ToolAnswer[] }[], max: number): number {
-  const held = rounds.flatMap((r) => r.answers ?? []).reduce((n, a) => n + a.text.length, 0)
-  const step = max / 2
-  return held <= max ? 0 : Math.ceil((held - max) / step) * step
-}
+/** After a message whose work is no longer sent along. */
+const LEFT_OUT =
+  '(What you looked up and did for this message is left out here, to keep the conversation short. Read again what you need.)'
 
 /** Ids every provider takes back: one refuses all but nine letters or digits. */
 function idsOfOurOwn() {
@@ -83,55 +74,40 @@ function idsOfOurOwn() {
 }
 
 /**
- * The conversation so far, as a model is sent it: at most `max` characters of
- * its tools' answers. Its own words go back as it wrote them only to the
- * setup that wrote them.
+ * The conversation so far, as a model is sent it. Its own words go back as it
+ * wrote them only to the setup that wrote them.
  */
 export function modelMessages(
   turns: readonly AssistantTurnRow[],
   stored: readonly AssistantRoundRow[],
   nativeFor: string,
-  max: number,
 ): ModelMessage[] {
   const messages: ModelMessage[] = []
-  const rounds = stored.map((round) => ({
-    ...round,
-    ...(JSON.parse(round.content) as RoundContent),
-  }))
   const withOwnIds = idsOfOurOwn()
-  const leaveOut = tooMuch(rounds, max)
-  let leftOut = 0
-  let edited = false as boolean
-  const shorten = (answer: ToolAnswer): ToolAnswer => {
-    if (leftOut >= leaveOut) return answer
-    leftOut += answer.text.length
-    if (answer.text.length <= LEFT_OUT.length) return answer
-    edited = true
-    return { ...answer, text: LEFT_OUT }
-  }
+  // Nothing after a round that is left out was thought about the conversation as it now reads.
+  let edited = false
   for (const turn of turns) {
-    messages.push({ role: 'user', text: userMessage(turn.text, placeOf(turn)) })
+    const rounds = stored.filter((round) => round.turnId === turn.id)
+    const shortened = rounds.some((round) => round.content === null)
+    edited ||= shortened
+    const text = userMessage(turn.text, placeOf(turn))
+    messages.push({ role: 'user', text: shortened ? `${text}\n\n${LEFT_OUT}` : text })
     let answered = false
     for (const round of rounds) {
-      if (round.turnId !== turn.id) continue
-      const said = round.parts.filter((part) => part.type === 'call' || part.text.trim() !== '')
-      answered = !round.answers
-      if (!round.answers && said.length === 0) {
-        messages.push({ role: 'assistant', parts: [{ type: 'text', text: closing(turn) }] })
-        continue
-      }
-      const native =
-        round.native && round.nativeFor === nativeFor ? (JSON.parse(round.native) as object) : null
-      const { parts, answers } = native
-        ? { parts: said, answers: round.answers }
-        : withOwnIds(said, round.answers)
+      if (round.content === null) continue
+      const { parts: wrote, answers: got } = JSON.parse(round.content) as RoundContent
+      const said = wrote.filter((part) => part.type === 'call' || part.text.trim() !== '')
+      if (said.length === 0) continue
+      answered = !got
+      const native = round.native !== null && round.nativeFor === nativeFor
+      const { parts, answers } = native ? { parts: said, answers: got } : withOwnIds(said, got)
       messages.push({
         role: 'assistant',
         parts,
-        ...(native && { native }),
+        ...(native && { native: JSON.parse(round.native!) as unknown }),
         ...(edited && { edited }),
       })
-      if (answers) messages.push({ role: 'tools', answers: answers.map(shorten) })
+      if (answers) messages.push({ role: 'tools', answers })
     }
     if (!answered) {
       messages.push({ role: 'assistant', parts: [{ type: 'text', text: closing(turn) }] })
@@ -146,6 +122,8 @@ const DID: Record<AssistantActionRow['kind'], [asked: string, done: string]> = {
   test: ['Test', 'tested'],
   'take-down': ['Take down', 'taken down'],
   delete: ['Delete', 'deleted'],
+  variables: ['Allow', 'handed the variables'],
+  publish: ['Publish', 'published'],
 }
 
 /** What became of the last message's buttons and changes, for the next message to say. */
@@ -153,19 +131,19 @@ export function sinceLast(content: AssistantChatContent): string[] {
   const last = content.turns.at(-1)
   if (!last) return []
   const actions = last.actions.map((action) => {
-    const { workflowName } = JSON.parse(action.facts) as AssistantActionFacts
+    const { name } = JSON.parse(action.facts) as AssistantActionFacts
     const [asked, done] = DID[action.kind]
     switch (action.status) {
       case 'done':
-        return `${workflowName} was ${done}. Result: ${(action.result ?? '').slice(0, 4000)}`
+        return `${name} was ${done}. Result: ${(action.result ?? '').slice(0, 4000)}`
       case 'failed':
-        return `The person pressed ${asked} for ${workflowName}, and it failed: ${(action.result ?? '').slice(0, 4000)}`
+        return `The person pressed ${asked} for ${name}, and it failed: ${(action.result ?? '').slice(0, 4000)}`
       case 'working':
-        return `${asked} for ${workflowName} was pressed and is still going.`
+        return `${asked} for ${name} was pressed and is still going.`
       case 'cancelled':
-        return `The person said no to ${asked} for ${workflowName}.`
+        return `The person said no to ${asked} for ${name}.`
       default:
-        return `The person did not press ${asked} for ${workflowName}; that button no longer counts.`
+        return `The person did not press ${asked} for ${name}; that button no longer counts.`
     }
   })
   const undone = last.changes

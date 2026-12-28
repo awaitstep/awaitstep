@@ -18,10 +18,11 @@ export function TestOutcome({ turn, action, latest }: TestOutcomeProps) {
   const { workflowId } = useThisChat()
   const test = action.result?.test
   const settled = <SettledTest turn={turn} action={action} latest={latest} />
-  if (!latest || !test?.instanceId || action.workflowId !== workflowId) return settled
+  if (!latest || !test?.instanceId || !workflowId || action.workflowId !== workflowId)
+    return settled
   return (
     <FollowedTest
-      workflowId={action.workflowId}
+      workflowId={workflowId}
       sessionId={test.sessionId}
       instanceId={test.instanceId}
       ended={test.done}

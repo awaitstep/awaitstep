@@ -2,7 +2,7 @@ CREATE TABLE "assistant_actions" (
 	"id" text PRIMARY KEY NOT NULL,
 	"turn_id" text NOT NULL,
 	"kind" text NOT NULL,
-	"workflow_id" text NOT NULL,
+	"target_id" text NOT NULL,
 	"input" text NOT NULL,
 	"facts" text NOT NULL,
 	"stamp" text NOT NULL,

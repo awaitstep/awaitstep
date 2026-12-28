@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { bundledNodeDefinitions, type AssistantChat } from '@awaitstep/ir'
 import type { AnswerPart, ModelAnswer, ModelRequest } from '../assistant/model/types.js'
@@ -91,7 +91,7 @@ beforeEach(async () => {
     tokenCrypto: await createTokenCrypto('ab'.repeat(32)),
     nodeRegistry: buildNodeRegistry({ definitions: [...bundledNodeDefinitions], templates: {} }),
     assistant: {
-      limits: { rounds: 3, history: 3_000 },
+      limits: { rounds: 3, history: 4_000 },
       client: async (request) => {
         asked.push({ ...request, messages: [...request.messages] })
         const step = script.shift()
@@ -198,11 +198,8 @@ describe('a chat', () => {
       await send('u-dan', { text, chatId })
     }
     const sent = asked.at(-2)!.messages
-    const lengths = sent.flatMap((m) =>
-      m.role === 'tools' ? m.answers.map((a) => a.text.length) : [],
-    )
-    expect(lengths[0]).toBeLessThan(200)
-    expect(lengths[1]).toBeGreaterThan(2_000)
+    expect(sent.filter((m) => m.role === 'tools')).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ text: expect.stringContaining('left out here') })
   })
 
   it.each(['key', 'credit', 'busy', 'cut', 'too-long'] as const)(
@@ -219,6 +216,43 @@ describe('a chat', () => {
       expect(text + JSON.stringify(chat)).not.toContain('private')
     },
   )
+
+  it('ends an answer that is going on when it is switched off, or its model is taken away', async () => {
+    const { assistantSettings } = h.adapter
+    const withdraw: [string, () => Promise<unknown>][] = [
+      ['off', () => assistantSettings.setOff('org-acme', true)],
+      ['no-model', () => assistantSettings.removeModel('org-acme', 'r1')],
+    ]
+    for (const [i, [reason, taken]] of withdraw.entries()) {
+      if (i > 0) await assistantSettings.setOff('org-acme', false)
+      script = [
+        async () => {
+          await taken()
+          return { parts: [call('delete_workflow', { id: 'wf-sales' })], stop: 'calls' }
+        },
+        says('Never asked'),
+      ]
+      const { events } = await send('u-dan', { text: 'Go' })
+      expect(events.at(-1)!.data).toMatchObject({ state: 'failed', reason })
+      expect(script).toHaveLength(1)
+    }
+  })
+
+  it('answers in three chats at once and no more', async () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const slow: Step = async () => {
+      await held
+      return { parts: [{ type: 'text', text: 'Done' }] }
+    }
+    script = [slow, slow, slow]
+    const going = [1, 2, 3].map((n) => send('u-dan', { text: `Chat ${n}` }))
+    await vi.waitFor(() => expect(asked).toHaveLength(3))
+    const fourth = await send('u-dan', { text: 'Chat 4' })
+    expect(fourth.res.status).toBe(429)
+    release()
+    for (const { res } of await Promise.all(going)) expect(res.status).toBe(200)
+  })
 
   it('is refused before anything is asked when off, or with no model', async () => {
     await h.adapter.assistantSettings.setOff('org-acme', true)
@@ -262,7 +296,9 @@ describe('its tools', () => {
     ]
     await send('u-ama', { text: 'Look around' })
     expect(asked[1]!.messages.at(-1)).toMatchObject({ answers: [{ isError: true }] })
-    expect(lastAnswers()[0]!.text).toContain('401')
+    // Not a word more is asked of the model, or of a tool, for them.
+    expect(asked).toHaveLength(2)
+    expect(script).toHaveLength(1)
   })
 
   it('never hold a secret’s value, whichever is called', async () => {
@@ -324,7 +360,7 @@ describe('what needs a yes', () => {
       kind: 'delete',
       status: 'waiting',
       stale: false,
-      facts: { workflowName: 'In sales', versions: 0, runs: 0 },
+      facts: { name: 'In sales', versions: 0, runs: 0 },
     })
     expect(await exists()).toBe(true)
     expect((await post('u-ama', `/actions/${action.id}/confirm`)).status).toBe(409)
@@ -392,6 +428,150 @@ describe('what needs a yes', () => {
     const { versionId } = JSON.parse(stored!.input) as { versionId: string }
     const version = await h.adapter.getWorkflowVersion('wf-sales', versionId)
     expect(JSON.stringify(version)).toContain('TAX = 21')
+  })
+
+  /** The live account named, for a run to be on. */
+  const deployTo = async (...accounts: string[]) => {
+    const at = { createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }
+    for (const name of accounts) {
+      await h.db.insert(h.schema.connections).values({
+        ...at,
+        id: `c-${name}`,
+        organizationId: 'org-acme',
+        createdBy: 'u-ama',
+        provider: 'cloudflare',
+        name,
+        credentials: '{}',
+      })
+      await h.db.insert(h.schema.deployments).values({
+        id: `d-${name}`,
+        workflowId: 'wf-sales',
+        connectionId: `c-${name}`,
+        serviceName: 'sales',
+        deployedName: 'sales',
+        status: 'success',
+        createdAt: at.createdAt,
+      })
+    }
+  }
+
+  const askFor = async (name: string, input: Record<string, unknown>) => {
+    script = [calls(call(name, input)), says('Press it')]
+    const { chatId } = await send('u-dan', { text: 'Do it' })
+    return { chatId, actions: (await read('u-dan', chatId)).turns[0]!.actions }
+  }
+
+  it('shows what a run is sent and where, with nothing hidden in it', async () => {
+    await deployTo('live')
+    const { actions } = await askFor('run_workflow', {
+      id: 'wf-sales',
+      input: { to: 'all\u202ecustomers', amount: 900 },
+    })
+    expect(actions[0]!.facts).toMatchObject({
+      account: 'live',
+      input: '{\n  "to": "all\\u202ecustomers",\n  "amount": 900\n}',
+    })
+    const [stored] = await h.db.select().from(h.schema.assistantActions)
+    expect(JSON.parse(stored!.input)).toMatchObject({ account: 'c-live' })
+  })
+
+  it('does not ask for a run on an account it can’t name', async () => {
+    await deployTo('live', 'staging')
+    expect((await askFor('run_workflow', { id: 'wf-sales' })).actions).toEqual([])
+    const named = await askFor('run_workflow', { id: 'wf-sales', account: 'c-staging' })
+    expect(named.actions[0]!.facts).toMatchObject({ account: 'staging' })
+  })
+
+  it.each([
+    ['run_workflow', 'input'],
+    ['test_workflow', 'payload'],
+  ])('is not asked for %s when it would answer a run that waits', async (tool, field) => {
+    await deployTo('live')
+    await h.app.request(
+      `/api/workflows/wf-sales/versions?${SALES}`,
+      h.as('u-ama', h.json({ ir: ir('Waits') })),
+    )
+    const event = { action: 'send-event', instanceId: 'run-1', type: 'approved' }
+    const { actions } = await askFor(tool, { id: 'wf-sales', [field]: event })
+    expect(actions).toEqual([])
+    expect(lastAnswers()).toMatchObject([{ isError: true }])
+    expect((await askFor(tool, { id: 'wf-sales', [field]: { a: 1 } })).actions).toHaveLength(1)
+  })
+
+  const shareSecret = async (name: string) => {
+    const made = await h.app.request(
+      `/api/env-vars?${SALES}`,
+      h.as('u-ama', h.json({ name, value: SECRET, isSecret: true })),
+    )
+    expect(made.status).toBe(201)
+  }
+  const handedOver = async () =>
+    JSON.stringify(await h.adapter.getWorkflowById('wf-sales')).includes('global.env')
+
+  it('hands a workflow a shared secret only after the press', async () => {
+    await shareSecret('STRIPE_KEY')
+    // Whatever the model says was agreed.
+    const { actions } = await askFor('use_shared_variables', {
+      id: 'wf-sales',
+      names: ['STRIPE_KEY'],
+      secrets: ['STRIPE_KEY'],
+    })
+    expect(actions[0]).toMatchObject({
+      kind: 'variables',
+      facts: { variables: [{ name: 'STRIPE_KEY', secret: true }] },
+    })
+    expect(await handedOver()).toBe(false)
+    const pressed = await post('u-dan', `/actions/${actions[0]!.id}/confirm`)
+    expect(await pressed.json()).toMatchObject({ status: 'done' })
+    expect(await handedOver()).toBe(true)
+  })
+
+  it('hands over a secret typed for the workflow without another press, and only that', async () => {
+    await shareSecret('OTHER_KEY')
+    script = [
+      calls(call('ask_for_secret', { workflowId: 'wf-sales', name: 'STRIPE_KEY' })),
+      says('Type it'),
+    ]
+    const { chatId } = await send('u-dan', { text: 'Charge the card' })
+    expect((await read('u-dan', chatId)).turns[0]!.secrets).toEqual([
+      {
+        name: 'STRIPE_KEY',
+        workflowId: 'wf-sales',
+        workflowName: 'In sales',
+        workspaceId: 'ws-sales',
+      },
+    ])
+    await shareSecret('STRIPE_KEY')
+    const hand = (...names: string[]) =>
+      calls(call('use_shared_variables', { id: 'wf-sales', names }))
+    script = [hand('STRIPE_KEY', 'OTHER_KEY'), hand('STRIPE_KEY'), says('Done')]
+    await send('u-dan', { chatId, text: '', note: { kind: 'secret-saved', name: 'STRIPE_KEY' } })
+    const { actions } = (await read('u-dan', chatId)).turns[1]!
+    expect(actions).toMatchObject([{ kind: 'variables', stale: true }])
+    const workflow = JSON.stringify(await h.adapter.getWorkflowById('wf-sales'))
+    expect(workflow).toContain('STRIPE_KEY')
+    expect(workflow).not.toContain('OTHER_KEY')
+  })
+
+  it('publishes a Library item only after the press, as it was when asked', async () => {
+    const api = (path: string, init: RequestInit) =>
+      h.app.request(`/api/library/items${path}?${SALES}`, h.as('u-ama', init))
+    const made = await api('', h.json({ kind: 'module', name: 'Lead scoring' }))
+    const { id } = (await made.json()) as { id: string }
+    const first = await askFor('publish_library_item', { id })
+    expect(first.actions[0]).toMatchObject({
+      kind: 'publish',
+      workflowId: null,
+      facts: { name: 'Lead scoring', publishes: '1.0.0', usedBy: 0 },
+    })
+    const versions = async () => h.db.select().from(h.schema.libraryVersions)
+    expect(await versions()).toEqual([])
+    await api(`/${id}/files/src/tax.ts`, h.json({ source: 'export const TAX = 21\n' }, 'PUT'))
+    expect((await post('u-dan', `/actions/${first.actions[0]!.id}/confirm`)).status).toBe(409)
+    const second = await askFor('publish_library_item', { id })
+    const pressed = await post('u-dan', `/actions/${second.actions[0]!.id}/confirm`)
+    expect(await pressed.json()).toMatchObject({ status: 'done' })
+    expect(await versions()).toHaveLength(1)
   })
 
   it('no longer counts once the conversation went on', async () => {
@@ -485,6 +665,10 @@ describe('undo', () => {
     expect(await graph()).toBeNull()
     expect((await undo('u-dan', kept!.id, false)).status).toBe(200)
     expect(await graph()).toBe('Three days')
+    const events = await h.db.select().from(h.schema.auditEvents)
+    expect(events.map((e) => e.event)).toEqual(
+      expect.arrayContaining(['version.undo', 'version.redo']),
+    )
   })
 
   it('is refused after someone else’s save, by name', async () => {

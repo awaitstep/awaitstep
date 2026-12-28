@@ -273,3 +273,35 @@ it('reads several calls from a service that numbers none', async () => {
     { id: 'c', input: { n: 'c' } },
   ])
 })
+
+describe('a service that never stops', () => {
+  /** The same bytes for as long as someone reads; says how many were taken. */
+  const endless = (text: string, init: ResponseInit) => {
+    const bytes = new TextEncoder().encode(text)
+    let taken = 0
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        taken += bytes.length
+        controller.enqueue(bytes)
+      },
+    })
+    return { taken: () => taken, answer: () => new Response(body, init) }
+  }
+
+  it.each([
+    ['one line', 'data: ' + 'x'.repeat(100_000)],
+    ['many lines', ': still here\n'.repeat(10_000)],
+  ])('is left after enough of %s', async (_what, text) => {
+    const { answer, taken } = endless(text, {
+      headers: { 'content-type': 'text/event-stream' },
+    })
+    await expect(ask('groq', answer)).rejects.toMatchObject({ problem: 'cut' })
+    expect(taken()).toBeLessThan(20_000_000)
+  })
+
+  it('is not listened to when it refuses', async () => {
+    const { answer, taken } = endless('x'.repeat(10_000), { status: 401 })
+    await expect(ask('groq', answer)).rejects.toMatchObject({ problem: 'key' })
+    expect(taken()).toBeLessThan(200_000)
+  })
+})

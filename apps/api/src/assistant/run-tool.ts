@@ -5,7 +5,7 @@ import type { AssistantCaller } from '../lib/assistant-call.js'
 import { apiPath, type McpTool, type ToolContext } from '../mcp/tools/tool.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
-import { actionFacts, type ActionInput } from './facts.js'
+import { actionFacts, publishFacts, type ActionInput } from './facts.js'
 import type { AnswerPart, ToolAnswer } from './model/types.js'
 import type { AssistantRuntime } from './runtime.js'
 import { WAITING_TOOLS } from './tools.js'
@@ -33,6 +33,8 @@ export interface ToolRunner {
   db: DatabaseAdapter
   runtime: AssistantRuntime
   caller: AssistantCaller & { turnId: string }
+  /** The secret the person just typed in the chat's own field, and the workflow it was asked for. */
+  typed: { name: string; workflowId: string } | null
   context: ToolContext
 }
 
@@ -56,7 +58,8 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
   if (!input.success) return { answer: said(z.prettifyError(input.error), true) }
   const args = input.data as Record<string, unknown>
   try {
-    if (Object.hasOwn(WAITING_TOOLS, tool.name)) {
+    if (handsOverTyped(runner, tool, args)) args['secrets'] = args['names']
+    else if (Object.hasOwn(WAITING_TOOLS, tool.name)) {
       const refused = await propose(runner, tool, args as unknown as ActionInput)
       return { answer: said(refused ?? WAITS, refused !== null) }
     }
@@ -72,6 +75,14 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
   }
 }
 
+/** Typing a secret for a workflow is the yes to handing it over: only that one, only there. */
+function handsOverTyped({ typed }: ToolRunner, tool: McpTool, args: Record<string, unknown>) {
+  if (!typed || WAITING_TOOLS[tool.name] !== 'variables' || args['id'] !== typed.workflowId) {
+    return false
+  }
+  return (args['names'] as string[]).every((name) => name === typed.name)
+}
+
 /** Puts what the model asked for in front of the person; answers why it can't be asked. */
 async function propose(
   { db, runtime, caller, context }: ToolRunner,
@@ -83,14 +94,17 @@ async function propose(
     const refused = await keepFiles(context, input)
     if (refused) return refused
   }
-  const read = await actionFacts(db, caller, kind, input)
+  const read =
+    kind === 'publish'
+      ? await publishFacts(context.callApi, input)
+      : await actionFacts(db, caller, kind, input, context.callApi)
   if ('refused' in read) return read.refused
   const now = Date.now()
   const asked = await runtime.store.assistantActions.propose({
     id: nanoid(),
     turnId: caller.turnId,
     kind,
-    workflowId: input.id,
+    targetId: input.id,
     input: JSON.stringify({ ...input, ...read.input }),
     facts: JSON.stringify(read.facts),
     now: new Date(now).toISOString(),

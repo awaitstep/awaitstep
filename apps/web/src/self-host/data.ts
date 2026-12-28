@@ -80,6 +80,7 @@ export const INSTANCE_MODEL: ModelHome = {
   path: `${base}/assistant`,
   query: '',
   privateAddress: true,
+  everyone: true,
 }
 
 /** The dashboard home's hint to add a default channel; asked by instance owners alone. */

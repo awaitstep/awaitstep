@@ -59,7 +59,7 @@ export interface ActionWords {
 }
 
 export function actionWords({ kind, facts }: AssistantAction): ActionWords {
-  const { workflowName: name, isFunction, version, account, scheduled, versions, runs } = facts
+  const { name, isFunction, version, account, scheduled, versions, runs } = facts
   const noun = isFunction ? 'function' : 'workflow'
   switch (kind) {
     case 'deploy': {
@@ -77,7 +77,7 @@ export function actionWords({ kind, facts }: AssistantAction): ActionWords {
     }
     case 'run':
       return {
-        title: `Run ${name}?`,
+        title: `Run ${name}${account ? ` on ${account}` : ''}?`,
         line: 'This is a real run. It can send messages and change data.',
         button: `Run ${noun}`,
         working: `Starting ${name}`,
@@ -119,6 +119,51 @@ export function actionWords({ kind, facts }: AssistantAction): ActionWords {
         failed: 'Couldn’t delete it',
         destructive: true,
       }
+    case 'variables':
+      return variablesWords(name, facts.variables ?? [])
+    case 'publish': {
+      const what = `${name} ${facts.publishes ?? ''}`.trim()
+      return {
+        title: `Publish ${what}?`,
+        line: facts.usedBy
+          ? `${plural(facts.usedBy, 'workflow or Library item', 'workflows and Library items')} ${facts.usedBy === 1 ? 'uses' : 'use'} it.`
+          : 'Nothing uses it yet.',
+        button: 'Publish',
+        working: `Publishing ${what}`,
+        done: `Published ${what}`,
+        cancelled: 'Not published',
+        failed: 'Couldn’t publish it',
+      }
+    }
+  }
+}
+
+/** Which variables a workflow gets, and which of them are secrets, by name. */
+function variablesWords(
+  workflow: string,
+  variables: NonNullable<AssistantAction['facts']['variables']>,
+): ActionWords {
+  const names = variables.map((v) => v.name)
+  const secrets = variables.filter((v) => v.secret).map((v) => v.name)
+  const what = names.length === 1 ? names[0]! : plural(names.length, 'variable')
+  const lines = [
+    ...(names.length > 1 ? [`${names.join(', ')}.`] : []),
+    ...(secrets.length > 0
+      ? [
+          names.length === 1
+            ? 'Its code can read this secret.'
+            : `Its code can read ${secrets.length === 1 ? 'this secret' : 'these secrets'}: ${secrets.join(', ')}.`,
+        ]
+      : []),
+  ]
+  return {
+    title: `Let ${workflow} use ${what}?`,
+    ...(lines.length > 0 && { line: lines.join(' ') }),
+    button: 'Allow',
+    working: 'Adding',
+    done: `${workflow} can use ${what}`,
+    cancelled: 'Not added',
+    failed: 'Couldn’t add it',
   }
 }
 

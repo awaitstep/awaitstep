@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { AssistantAction, AssistantChat } from '@awaitstep/ir'
+import type { AssistantAction, AssistantChat, AssistantSecretAsk } from '@awaitstep/ir'
 import { assistantApi } from '../../lib/assistant/api'
 import { ApiError } from '../../lib/api-client'
 import { dashboardApi } from '../../lib/dashboard-api'
@@ -96,11 +96,15 @@ export function useAnswerAction(org: string, chatId: string) {
       client.setQueryData<AssistantChat>(chatKeyOf(org, chatId), (chat) =>
         chat ? withAction(chat, answered) : chat,
       )
-      if (answered.kind === 'test') {
+      if (answered.kind === 'test' && answered.workflowId) {
         void client.invalidateQueries({ queryKey: testSessionKey(answered.workflowId) })
         return
       }
-      void refreshWorkflow(answered.workflowId)
+      if (answered.kind === 'publish') {
+        void client.invalidateQueries({ queryKey: ['dash', 'library', org] })
+        return
+      }
+      if (answered.workflowId) void refreshWorkflow(answered.workflowId)
       void client.invalidateQueries({ queryKey: ['dash', 'items', org] })
     },
     // Out of date, or its outcome never came: the chat says which.
@@ -140,14 +144,18 @@ export function useSetUndone(org: string, chatId: string) {
   })
 }
 
-/** A secret typed into the chat's own field: it goes to Variables, and nowhere else. */
-export function useSaveSecret(place: WorkspaceSlugs) {
+/** A secret typed into the chat's own field: it goes to the Variables of the workflow's workspace, and nowhere else. */
+export function useSaveSecret({ org, project }: WorkspaceSlugs, ask: AssistantSecretAsk) {
+  const { name, workspaceId } = ask
   const client = useQueryClient()
   return useMutation({
     meta: { toast: { success: null, error: () => null } },
-    mutationFn: async ({ name, value }: { name: string; value: string }) => {
+    mutationFn: async (value: string) => {
       try {
-        await dashboardApi.createVariable(place, { name, value, isSecret: true })
+        await dashboardApi.createVariable(
+          { org, project, workspaceId },
+          { name, value, isSecret: true },
+        )
       } catch (error) {
         if (error instanceof ApiError && error.status === 403) {
           throw new ApiError(`A workspace admin has to add ${name} in Variables.`, 403)
@@ -156,8 +164,6 @@ export function useSaveSecret(place: WorkspaceSlugs) {
       }
     },
     onSuccess: () =>
-      Promise.all(
-        variableKeys(place.org).map((queryKey) => client.invalidateQueries({ queryKey })),
-      ),
+      Promise.all(variableKeys(org).map((queryKey) => client.invalidateQueries({ queryKey }))),
   })
 }
