@@ -21,7 +21,7 @@ const LIBRARY_WRITES = new Set([
 
 /** A press whose answer never came: its server stopped before it could say. */
 const PRESS_LOST_MS = 15 * 60_000
-const PRESS_LOST = 'The server stopped before it could tell how this ended.'
+const PRESS_LOST = 'The server stopped, so check for yourself whether it worked.'
 
 export function actionView(row: AssistantActionRow, now: number): AssistantAction {
   const lost = row.status === 'working' && now - Date.parse(row.pressedAt ?? '') > PRESS_LOST_MS

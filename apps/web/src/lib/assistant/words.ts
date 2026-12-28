@@ -67,7 +67,7 @@ export function actionWords({ kind, facts }: AssistantAction): ActionWords {
       const to = account ?? 'your account'
       return {
         title: `Deploy ${name}${version ? ` v${version}` : ''} to ${to}?`,
-        ...(scheduled && { line: 'It starts by itself on its schedule, right away.' }),
+        ...(scheduled && { line: 'Its schedule starts right away.' }),
         button: version ? `Deploy v${version}` : 'Deploy',
         working: `Deploying ${what}`,
         done: `${version ? `v${version}` : name} is live on ${to}`,
@@ -212,10 +212,10 @@ export function problemWords(
     case 'cut':
       return { title: 'The answer stopped halfway', line: kept, ...goOn }
     case 'closed':
-      return { title: 'Stopped when you closed the tab', line: kept, ...goOn }
+      return { title: 'The answer was interrupted', line: kept, ...goOn }
     case 'limit':
       return {
-        title: 'Paused after many steps',
+        title: 'Paused after a lot of work',
         line: 'Check what it did so far, then continue.',
         ...goOn,
       }

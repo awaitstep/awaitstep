@@ -6,14 +6,14 @@ title: Assistant
 
 Say what you want to happen, and the Assistant builds the workflow. You watch it appear on the canvas, test it, and ask for changes in the same chat.
 
-It answers with a model you bring yourself: an organization's own key, or one for the whole instance.
+It answers with a model you connect: your organization's own, or one for the whole instance.
 
 ## Connect a model
 
 Organization owners and admins do this once, under **Settings → Assistant**:
 
 1. Click **Connect a model**.
-2. Pick the provider and paste an API key from it.
+2. Pick the provider, such as Anthropic, OpenAI or Google Gemini, and paste an API key from it.
 3. Click **Test and save**. AwaitStep makes a short test call before it saves the key.
 
 You can also choose **Other (OpenAI-compatible)** and give the address and model of any service that speaks the same API. The model must support tool calls.
@@ -21,7 +21,7 @@ You can also choose **Other (OpenAI-compatible)** and give the address and model
 An instance owner can connect a model for every organization under **Instance settings → Assistant**. An organization's own model is used before the instance's. Only the instance's model may be on a private address, such as a server on your own network.
 
 ::: warning What the provider sees
-Your provider receives the messages, the workflows and code the Assistant reads, and the results of runs and tests it looks at. It bills you for use. The values of secrets are never sent.
+Your provider receives your messages, the workflows and code the Assistant reads, and the results of runs and tests it looks at. Those can hold customer data. It bills you for use. The Assistant can't read the values of your variables, but a run's result can contain one if your code returns it.
 :::
 
 The key is stored encrypted and never shown again, to anyone.
@@ -38,16 +38,16 @@ The Assistant opens the workflow and builds it while you watch. You can't edit t
 
 When it is done, new and changed nodes are marked. Then either:
 
-- click **Test it** to run the workflow in a test session, or
-- click **Undo these changes** to go back to how it was. This works until someone saves the workflow again.
+- click **Test it** to run the workflow in a test session. Nothing is deployed, but calls to other services are real, or
+- click **Undo these changes** to go back to how it was. This works until the workflow is changed again or deployed.
 
-Later, open the chat with **Assistant** in the canvas tools.
+Later, open the chat with **Assistant** in the canvas tools. The button shows on workflows you have a chat about.
 
 ## What it can do
 
 The Assistant works with exactly your rights: what you can't open or change, it can't either. For someone who can only view a workspace, it answers questions and changes nothing.
 
-It never does these on its own. It shows a button, and nothing happens until you press it:
+It never does these on its own. It shows a button first, and nothing happens until you press it:
 
 - deploy
 - run
@@ -63,7 +63,7 @@ Don't paste a key or token in the chat. When a workflow needs one, the Assistant
 
 ## Your chats
 
-Other members can't read your chats. They are kept until you delete them, and are deleted with your account or the organization.
+Other members can't read your chats. The list shows your 50 newest. They are kept until you delete them, or until your account or the organization is deleted.
 
 Keep the tab open while it works: closing it stops the answer. What it finished is saved.
 
@@ -76,6 +76,8 @@ Chats are kept while it is off.
 
 ## Limits
 
-One message can take up to 25 rounds of work. After that it pauses, and you can tell it to continue. Undo doesn't cover modules and custom nodes in the Library: the chat says so when it changed one.
+One message can take up to 25 rounds of work. Then the Assistant pauses, and you can tell it to continue.
+
+Undo doesn't cover modules and custom nodes in the Library. The chat says so when it changed one.
 
 To let your own agent app build in AwaitStep instead, [connect it over MCP](/agents/connect).

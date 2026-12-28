@@ -132,6 +132,11 @@ function LoadedSection({ org, orgName, settings }: LoadedSectionProps) {
           home={organizationModel(org)}
           model={model}
           submitLabel="Test and save"
+          onceRemoved={
+            instanceModel
+              ? 'The Assistant uses the instance’s model from then on.'
+              : 'The Assistant can’t answer until a model is connected.'
+          }
           onClose={() => setEditing(false)}
         />
       )}

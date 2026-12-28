@@ -104,7 +104,7 @@ export async function runTurn(work: TurnWork): Promise<void> {
       written = ''
       if (!kept) return { state: 'stopped', reason: 'stopped', last: { parts: [] } }
       signal.throwIfAborted()
-      if (seq >= work.rounds) return { state: 'stopped', reason: 'limit', last: { parts: [] } }
+      if (seq >= work.rounds) return { state: 'failed', reason: 'limit', last: { parts: [] } }
       messages.push(
         { role: 'assistant', parts: reply.parts, native: reply.native },
         { role: 'tools', answers },

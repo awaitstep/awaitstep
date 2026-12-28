@@ -23,7 +23,7 @@ import {
   type TurnPlace,
 } from '../assistant/conversation.js'
 import { workflowFor } from '../assistant/facts.js'
-import { pressResult, type StoredResult } from '../assistant/press.js'
+import { GONE, pressResult, type StoredResult } from '../assistant/press.js'
 import { runToolCall } from '../assistant/run-tool.js'
 import { chooseModel, type AssistantRuntime } from '../assistant/runtime.js'
 import { DEAD_AFTER_MS, runTurn } from '../assistant/turn.js'
@@ -325,7 +325,7 @@ export function createAssistantRoutes(
         const name = Object.keys(WAITING_TOOLS).find((t) => WAITING_TOOLS[t] === pressed.kind)
         const tool = runtime.tools.find((t) => t.name === name)
         if (found?.organizationId !== person.organizationId || !tool) {
-          done = { ok: false, stored: { error: 'Not found' } }
+          done = { ok: false, stored: { error: GONE } }
         } else {
           const context = contextFor(c, callerOf(c, found.workflow.projectId, null))
           const input = JSON.parse(pressed.input) as never

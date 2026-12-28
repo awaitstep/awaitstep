@@ -36,45 +36,52 @@ export function NextStep({
     setUndone.mutate({ undo, undone: false })
   }
 
+  const problem = setUndone.error && (
+    <ProblemCard
+      title={
+        setUndone.variables.undone ? 'Couldn’t undo these changes' : 'Couldn’t redo these changes'
+      }
+      line={failureLine(setUndone.error, 'Try again in a moment.')}
+      action={
+        undo[0] && (
+          <Button asChild size="sm" variant="outline">
+            <ShellLink href={itemPagePath(place, { id: undo[0].workflowId }, 'overview')}>
+              See versions
+            </ShellLink>
+          </Button>
+        )
+      }
+    />
+  )
+
   if (undone) {
     return (
-      <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-        Undone
-        {offered && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleRedo}
-            loading={setUndone.isPending}
-            disabled={working}
-          >
-            <Redo2 aria-hidden="true" />
-            Redo these changes
-          </Button>
-        )}
+      <div className="flex flex-col gap-2">
+        {problem}
+        <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+          Undone
+          {offered && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleRedo}
+              loading={setUndone.isPending}
+              disabled={working}
+            >
+              <Redo2 aria-hidden="true" />
+              Redo these changes
+            </Button>
+          )}
+        </div>
       </div>
     )
   }
 
-  if (!children && !offered && !setUndone.error) return null
+  if (!children && !offered && !problem) return null
   return (
     <div className="flex flex-col gap-2">
-      {setUndone.error && (
-        <ProblemCard
-          title="Couldn’t undo these changes"
-          line={failureLine(setUndone.error, 'Try again in a moment.')}
-          action={
-            undo[0] && (
-              <Button asChild size="sm" variant="outline">
-                <ShellLink href={itemPagePath(place, { id: undo[0].workflowId }, 'overview')}>
-                  See versions
-                </ShellLink>
-              </Button>
-            )
-          }
-        />
-      )}
+      {problem}
       {(children || offered) && (
         <div className="flex flex-wrap items-center gap-2">
           {children}

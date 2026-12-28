@@ -5,6 +5,9 @@ import { instanceStatusWord } from '../lib/test-session-stream.js'
 /** What of an outcome the model is told with the next message, beyond what the page shows. */
 const DETAIL_MAX = 8_000
 
+/** A card says what to make of it; the API’s two words don’t. */
+export const GONE = 'It’s gone, or you can’t open it any more.'
+
 export type StoredResult = AssistantActionResult & { detail?: string }
 
 interface TestAnswer {
@@ -53,6 +56,7 @@ export function pressResult(
 function reason(text: string): string {
   const body = parse(text.replace(/^HTTP \d+: /, ''))
   const error = body?.['error'] ?? body?.['body']
+  if (error === 'Not found') return GONE
   return typeof error === 'string' && error ? error : 'It didn’t work.'
 }
 

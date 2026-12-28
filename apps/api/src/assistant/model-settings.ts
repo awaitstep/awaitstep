@@ -43,17 +43,18 @@ export function modelView(
 }
 
 function addressProblem(address: string, privateAllowed: boolean): string | null {
+  const wanted = `Enter an address that starts with ${privateAllowed ? 'http:// or https://' : 'https://'}.`
   let url: URL
   try {
     url = new URL(address)
   } catch {
-    return 'Enter an address that starts with https://.'
+    return wanted
   }
   if (url.username || url.password || url.search || url.hash) {
     return 'Enter the address alone, without a query or sign-in details.'
   }
   if (url.protocol === 'https:' || (privateAllowed && url.protocol === 'http:')) return null
-  return 'Enter an address that starts with https://.'
+  return wanted
 }
 
 /** Whether a private address is why it could not be reached, however deep a fetch wraps that. */
