@@ -14,6 +14,7 @@ import {
   type ExpressionValidationError,
   type NodeIdSet,
   type ScopedNames,
+  RESERVED_EXPRESSION_REFS,
 } from './refs.js'
 
 /**
@@ -31,6 +32,11 @@ export interface ExpressionScope {
   allNodeIds: NodeIdSet
   /** Node ids by the variable name generated code gives them (`fetch_user`). */
   idByName?: ReadonlyMap<string, string>
+  /**
+   * Refs that are one node's id and the name of another: which of the two is meant can't be told.
+   * Not given for a document from before names were lowercase, where the id is read.
+   */
+  twoNodes?: NodeIdSet
   /** The names `{{inputs.name}}` may read at the node; when not given, any name passes. */
   inputNames?: ScopedNames
 }
@@ -96,6 +102,18 @@ export function valueExpressionProblems(
 ): ExpressionProblem[] {
   if (!value.includes('{{')) return []
   const problems = options.code ? [] : brokenExpressions(value)
+  if (scope.twoNodes) {
+    for (const { raw, start, ast } of scanExpressions(value)) {
+      if (problems.length >= MAX_PROBLEMS_PER_VALUE) break
+      if (RESERVED_EXPRESSION_REFS.has(ast.ref) || !scope.twoNodes.has(ast.ref)) continue
+      const name = shown(ast.ref)
+      problems.push({
+        expression: raw,
+        start,
+        message: `“${name}” can mean two steps here. Use {{inputs.${name}}} for the step with that name, or rename it.`,
+      })
+    }
+  }
   for (const error of validateExpressionRefs(
     value,
     scope.nodeId,

@@ -88,6 +88,14 @@ export function expressionScopes(
   const ranks = topologicalRanks(nodes, edges)
   const allNodeIds = new Set(nodes.map((node) => node.id))
   const idByName = nodeIdsByVarName({ nodes, nameStyle: graph?.nameStyle })
+  const twoNodes =
+    graph?.nameStyle === 'lowercase'
+      ? new Set(
+          [...idByName].flatMap(([name, id]) =>
+            allNodeIds.has(name) && name !== id ? [name] : [],
+          ),
+        )
+      : undefined
   // Read only when an expression asks for a name: a graph with no expressions pays nothing.
   const scope =
     graph &&
@@ -109,6 +117,7 @@ export function expressionScopes(
         nodeId,
         allNodeIds,
         idByName,
+        ...(twoNodes?.size && { twoNodes }),
         ...(scope?.reached(nodeId) && {
           inputNames: {
             has: (name: string) => scope.at(nodeId).has(name),
