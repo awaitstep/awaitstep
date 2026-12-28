@@ -154,7 +154,7 @@ Without email or an OAuth app, set `LOG_EMAIL_LINKS=1`, restart, and request a s
 After your first sign-in, add a passkey under **Your account → Sessions and sign-in**. Then remove the setting and restart. Anyone who can read the log can sign in with these links.
 :::
 
-Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
+Your first sign-in as the owner includes **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
 
 ## Upgrading
 

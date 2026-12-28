@@ -55,7 +55,8 @@ Copy it without the quote mark at the end, and open it within 5 minutes. Then:
 
 1. Enter your name and a name for your organization.
 2. At **Set up this instance**, pick **Invited people only** unless anyone may join.
-3. Click your initials at the bottom left, open **Sessions and sign-in** and click **Add a passkey**. You sign in with it from now on.
+3. If Steppy, AwaitStep's assistant, greets you, click **Skip all**. Your project is called **My project**.
+4. Click your initials at the bottom left, open **Sessions and sign-in** and click **Add a passkey**. You sign in with it from now on.
 
 > **Careful: turn the log links off again.** Delete the `LOG_EMAIL_LINKS=1` line from `.env` and run `docker compose up -d`. Anyone who can read the log could use those links. If you lose the passkey, put the line back.
 

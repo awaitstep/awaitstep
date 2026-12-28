@@ -43,7 +43,7 @@ There is no password sign-in. At least one method must be set up before you can 
 
 The first time you sign in, enter your name and a name for your organization, then click **Continue**. If you own the instance, choose who may sign up, or click **Use the defaults**.
 
-Then Steppy, AwaitStep's assistant, asks what to call your first project. Type a name, or click **Use default** to keep **My project**, the name used in the rest of this guide. Steppy also offers to connect an AI model, which you can do later. **Skip all** goes straight to the project.
+Then Steppy, AwaitStep's assistant, asks what to call your first project. Type a name, or click **Use default** to keep **My project**, the name this guide uses. Steppy also offers to connect an AI model. You can do that later: **Skip all** goes straight to the project.
 
 You land in your project, ready to build in. It has one workspace, **Default**.
 
