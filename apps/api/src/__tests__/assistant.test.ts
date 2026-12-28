@@ -9,6 +9,7 @@ import type { AnswerPart, ModelAnswer, ModelRequest } from '../assistant/model/t
 import { ModelError } from '../assistant/model/types.js'
 import { MCP_TOOLS } from '../mcp/tools/index.js'
 import { assistantTools, WAITING_TOOLS } from '../assistant/tools.js'
+import { graphHash } from '../lib/graph-hash.js'
 import { assistantCalls } from '../lib/assistant-call.js'
 import { buildNodeRegistry } from '../lib/node-registry.js'
 import { createTokenCrypto } from '../lib/token-crypto.js'
@@ -105,6 +106,8 @@ beforeEach(async () => {
     },
   })
   await seedAcme(h)
+  for (const id of ['u-ama', 'u-ben', 'u-dan', 'u-eve', 'u-fay', 'u-gus', 'u-cleo', 'u-hal'])
+    await h.seed.session(id)
   await h.adapter.assistantSettings.addModel('org-acme', 'm1', {
     name: 'Anthropic',
     provider: 'anthropic',
@@ -374,7 +377,13 @@ describe('its tools', () => {
 
   it('leave out what only a person does, and every tool that acts outside waits', () => {
     const names = assistantTools().map((tool) => tool.name)
-    for (const name of ['set_variable', 'delete_variable', 'delete_library_item', 'test_schedules'])
+    for (const name of [
+      'set_variable',
+      'delete_variable',
+      'delete_library_item',
+      'test_schedules',
+      'map_binding',
+    ])
       expect(names).not.toContain(name)
     for (const tool of MCP_TOOLS.filter((t) => t.effect === 'external')) {
       if (names.includes(tool.name)) expect(WAITING_TOOLS).toHaveProperty(tool.name)
@@ -792,7 +801,7 @@ describe('changes to a workflow that has a version', () => {
     expect(await names()).toEqual(['Mine', 'Two'])
     expect((await decide('keep', ['node:then'])).status).toBe(204)
     expect(await names()).toEqual(['Mine', 'Steppy two'])
-    expect((await decide('keep', ['node:wait'], { over: true })).status).toBe(204)
+    expect((await decide('keep', ['node:wait'], { over: ['node:wait'] })).status).toBe(204)
     expect(await names()).toEqual(['Steppy one', 'Steppy two'])
   })
 
@@ -824,6 +833,14 @@ describe('changes to a workflow that has a version', () => {
     expect(await files()).toEqual(expect.arrayContaining(['lib/tax.ts', 'lib/total.ts']))
   })
 
+  it('ask about each step the person changed too, not only the first', async () => {
+    await change()
+    expect((await saved({ ir: two('Mine', 'Mine too') })).ok).toBe(true)
+    const both = await decide('keep', ['node:wait', 'node:then'], { over: ['node:wait'] })
+    expect(await both.json()).toMatchObject({ problem: 'edited', edited: ['node:then'] })
+    expect(await names()).toEqual(['Mine', 'Mine too'])
+  })
+
   it('keep what was saved when the rest is refused', async () => {
     await change(write('lib/tax.ts', 'export const TAX = 21\n'))
     // Refused as the graph is saved, when the file already is.
@@ -842,7 +859,7 @@ describe('changes to a workflow that has a version', () => {
     await change()
     const left = { ...ir('One'), nodes: ir('One').nodes }
     expect((await saved({ ir: left })).ok).toBe(true)
-    const refused = await decide('keep', ['node:then'], { over: true })
+    const refused = await decide('keep', ['node:then'], { over: ['node:then'] })
     expect(refused.status).toBe(422)
     expect((await refused.json()) as object).toMatchObject({
       error: expect.stringContaining('was deleted'),
@@ -1081,5 +1098,193 @@ describe('undo', () => {
       error: 'Ama Mensah changed this workflow after your message.',
     })
     expect(await graph()).toBe('Theirs')
+  })
+})
+
+/** What an answer could do without its person knowing, once something it read talks the model into it. */
+describe('what a person would not see', () => {
+  const OPS = 'org=acme&project=project-101&workspace=ops'
+  const saveAs = (user: string, id: string, document: object, place = SALES) =>
+    h.app.request(`/api/workflows/${id}/versions?${place}`, h.as(user, h.json({ ir: document })))
+
+  it('reads no code of another workspace, until the person names it', async () => {
+    expect((await saveAs('u-ama', 'wf-sales', ir('Secret recipe'))).ok).toBe(true)
+    const reading = () => calls(call('get_workflow_graph', { id: 'wf-sales' }))
+    script = [reading(), says('May I use the one in Sales?')]
+    const { chatId } = await send('u-ama', { text: 'Make one like it' }, OPS)
+    expect(lastAnswers()).toMatchObject([{ isError: true }])
+    expect(JSON.stringify(asked)).not.toContain('Secret recipe')
+    script = [reading(), says('Read it')]
+    await send('u-ama', { text: 'Yes, use Sales', chatId }, OPS)
+    expect(lastAnswers()).toMatchObject([
+      { isError: false, text: expect.stringContaining('Secret recipe') },
+    ])
+  })
+
+  it('makes a Library item for everyone in the project only when asked to', async () => {
+    const make = (name: string) => calls(call('create_library_item', { kind: 'module', name }))
+    script = [make('Lead scoring'), says('Made')]
+    await send('u-ama', { text: 'Make a module' })
+    script = [make('Tax rates'), says('Made')]
+    await send('u-ama', { text: 'Make a module for the whole project' })
+    const items = await h.db.select().from(h.schema.libraryItems)
+    expect(items.map((item) => [item.name, item.workspaceId])).toEqual([
+      ['Lead scoring', 'ws-sales'],
+      ['Tax rates', null],
+    ])
+  })
+
+  it('writes over no Library file that holds someone’s unpublished work', async () => {
+    const api = async (path: string, init?: RequestInit) => {
+      const res = await h.app.request(`/api/library/items${path}?${SALES}`, h.as('u-ama', init))
+      return (await res.json()) as { id: string; hash: string }
+    }
+    const { id } = await api('', h.json({ kind: 'module', name: 'Lead scoring' }))
+    const path = 'src/tax.ts'
+    const theirs = await api(`/${id}/files/${path}`, h.json({ source: 'const mine = 1\n' }, 'PUT'))
+    const write = (baseHash: string, source: string) =>
+      calls(call('write_library_file', { id, path, baseHash, source }))
+    script = [write(theirs.hash, 'const steppys = 1\n'), says('It has changes')]
+    await send('u-dan', { text: 'Change it' })
+    expect(lastAnswers()).toMatchObject([{ isError: true }])
+    expect((await api(`/${id}/files/${path}`)).hash).toBe(theirs.hash)
+
+    // Published, anyone can get it back; and what Steppy wrote itself it may write over.
+    await api(`/${id}/versions`, h.json({}))
+    script = [write(theirs.hash, 'const steppys = 1\n'), says('Changed')]
+    const { chatId } = await send('u-dan', { text: 'Change it' })
+    const its = await api(`/${id}/files/${path}`)
+    expect(its.hash).not.toBe(theirs.hash)
+    script = [
+      write(its.hash, 'const steppys = 2\n'),
+      calls(call('publish_library_item', { id })),
+      says('Press Publish'),
+    ]
+    await send('u-dan', { text: 'Change it again', chatId })
+    expect((await read('u-dan', chatId)).turns[1]!.actions[0]!.facts).toMatchObject({
+      since: '1.0.0',
+      changed: [path],
+      code: { item: id, ofProject: false },
+    })
+  })
+
+  it('names the secrets a test can read, and asks again once it changed what runs', async () => {
+    await saveAs('u-ama', 'wf-sales', ir('First'))
+    const envVars = [
+      { name: 'STRIPE_KEY', value: SECRET, isSecret: true },
+      { name: 'SHOP_URL', value: 'https://shop.example', isSecret: false },
+    ]
+    const patched = await h.app.request(
+      `/api/workflows/wf-sales?${SALES}`,
+      h.as('u-ama', h.json({ envVars }, 'PATCH')),
+    )
+    expect(patched.ok).toBe(true)
+    const test = call('test_workflow', { id: 'wf-sales' })
+    script = [calls(test), says('Test it')]
+    const first = await send('u-dan', { text: 'Test it' })
+    expect((await read('u-dan', first.chatId)).turns[0]!.actions[0]).toMatchObject({
+      status: 'waiting',
+      facts: { secrets: ['STRIPE_KEY'] },
+    })
+    const saves: Step = async () => {
+      const baseGraphHash = graphHash((await h.adapter.getLatestVersion('wf-sales'))!.ir)
+      return {
+        parts: [call('save_workflow', { id: 'wf-sales', ir: ir('Other'), baseGraphHash })],
+        stop: 'calls',
+      }
+    }
+    script = [calls(test), saves, says('Test it')]
+    const { chatId } = await send('u-dan', { text: 'Test it, then change it' })
+    expect(lastAnswers()).toMatchObject([{ isError: false }])
+    const [action] = (await read('u-dan', chatId)).turns[0]!.actions
+    expect(action!.status).toBe('cancelled')
+    expect((await post('u-dan', `/actions/${action!.id}/confirm`)).status).toBe(409)
+  })
+
+  it('shows each workflow setting that would change, as it is and as it would be', async () => {
+    const bound = (resourceId: string) => ({
+      ...ir('Same'),
+      runtime: { resources: [{ name: 'DB', kind: 'd1', resourceId }] },
+    })
+    expect((await saveAs('u-ama', 'wf-sales', bound('db-theirs'))).ok).toBe(true)
+    script = [
+      async () => ({
+        parts: [
+          call('save_workflow', {
+            id: 'wf-sales',
+            ir: bound('db-other'),
+            baseGraphHash: graphHash((await h.adapter.getLatestVersion('wf-sales'))!.ir),
+          }),
+        ],
+        stop: 'calls',
+      }),
+      says('Done'),
+    ]
+    const { chatId } = await send('u-dan', { text: 'Tidy it' })
+    const { changes } = (await read('u-dan', chatId)).proposals[0]!
+    expect(changes).toMatchObject([
+      {
+        kind: 'settings',
+        settings: [
+          {
+            name: 'Binding DB',
+            before: expect.stringContaining('db-theirs'),
+            after: expect.stringContaining('db-other'),
+          },
+        ],
+      },
+    ])
+  })
+
+  it('shows names without the characters nobody sees', async () => {
+    const { workflows } = h.schema
+    const name = 'Send\u202e invoices\u3164\u{e0041}'
+    await h.db.update(workflows).set({ name }).where(eq(workflows.id, 'wf-sales'))
+    script = [calls(call('delete_workflow', { id: 'wf-sales' })), says('Press Delete')]
+    const { chatId } = await send('u-dan', { text: 'Delete it' })
+    const [action] = (await read('u-dan', chatId)).turns[0]!.actions
+    expect(action!.facts.name).toBe('Send invoices')
+  })
+
+  it('takes no reference to a shared variable for a value', async () => {
+    await saveAs('u-ama', 'wf-sales', ir('Reads it'))
+    const value = '{{global.env.STRIPE_KEY}}'
+    script = [
+      calls(call('ask_for_variable', { workflowId: 'wf-sales', name: 'SHOP_URL', value })),
+      says('Add it'),
+    ]
+    const { chatId } = await send('u-dan', { text: 'Add it' })
+    expect((await read('u-dan', chatId)).turns[0]!.asks).toEqual([])
+  })
+
+  it('keeps no answer larger than its limit, and carries out only so many calls at once', async () => {
+    const native = 'x'.repeat(2_000_000)
+    script = [() => ({ parts: [call('list_workflows', {})], native, stop: 'calls' })]
+    const { chatId } = await send('u-dan', { text: 'Fill it up' })
+    expect((await read('u-dan', chatId)).turns[0]).toMatchObject({ state: 'failed', reason: 'cut' })
+    const rounds = await h.db.select().from(h.schema.assistantRounds)
+    expect(JSON.stringify(rounds).length).toBeLessThan(10_000)
+
+    const many = Array.from({ length: 60 }, (_, i) => ({ ...call('list_nodes', {}), id: `c${i}` }))
+    script = [calls(...many), says('Done')]
+    await send('u-dan', { text: 'All at once' })
+    expect(lastAnswers().filter(({ isError }) => !isError)).toHaveLength(40)
+  })
+
+  it('stops an answer once its person was signed out everywhere', async () => {
+    const { session } = h.schema
+    script = [
+      async () => {
+        await h.db.delete(session).where(eq(session.userId, 'u-dan'))
+        return {
+          parts: [call('create_workflow', { kind: 'workflow', name: 'Late' })],
+          stop: 'calls',
+        }
+      },
+    ]
+    const { chatId } = await send('u-dan', { text: 'Make one' })
+    expect((await read('u-dan', chatId)).turns[0]).toMatchObject({ reason: 'closed' })
+    const names = await h.db.select({ name: h.schema.workflows.name }).from(h.schema.workflows)
+    expect(names.map(({ name }) => name)).not.toContain('Late')
   })
 })

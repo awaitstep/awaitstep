@@ -2,7 +2,7 @@ import type { AssistantAction } from '@awaitstep/ir'
 import { useAnswerAction } from '../../data/dashboard/assistant-chats'
 import { failureText } from '../../lib/action-toast'
 import { actionWords } from '../../lib/assistant/words'
-import { itemPath, runPath } from '../../lib/dashboard-paths'
+import { itemPath, libraryCodePath, runPath } from '../../lib/dashboard-paths'
 import { Button } from '../ui/button'
 import { ShellLink } from '../ui/shell-link'
 import { ChatLine } from './chat-line'
@@ -68,6 +68,7 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
   if (action.stale) {
     return <ProblemCard title="This is out of date" line="Ask Steppy again." />
   }
+  const { code } = action.facts
   const error = failureText(answer.error, 'Couldn’t send it. Try again.')
   return (
     <section
@@ -79,6 +80,17 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
       </h3>
       {words.line && <p className="text-xs text-muted-foreground">{words.line}</p>}
       {action.facts.input && <SentInput input={action.facts.input} open />}
+      {code && (
+        <ShellLink
+          href={libraryCodePath(
+            { ...place, workspace: code.ofProject ? undefined : place.workspace },
+            { item: code.item },
+          )}
+          className="w-fit rounded text-xs underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          See the code
+        </ShellLink>
+      )}
       {error && (
         <p role="alert" className="text-xs text-status-error">
           {error}

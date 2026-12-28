@@ -2,7 +2,7 @@ import type { AssistantProposalRefusal } from '@awaitstep/ir'
 import type { AssistantProposalRow, AssistantProposalStore, DatabaseAdapter } from '@awaitstep/db'
 import { apiPath, type ToolContext } from '../../mcp/tools/tool.js'
 import { canonicalJson, graphHash } from '../../lib/graph-hash.js'
-import { docOf, nodeHash, nodesOf, withDelta, type Delta, type Doc } from './delta.js'
+import { byId, docOf, nodeHash, nodesOf, withDelta, type Delta, type Doc } from './delta.js'
 import { needsOf } from './needs.js'
 import { changesOf, deltaOf, storeProposal, type ProposalPlace } from './stored.js'
 import { editedSince, named, partOf, restOf, unitsOf, type Unit } from './units.js'
@@ -13,8 +13,8 @@ export interface Decision {
   ids: readonly string[]
   /** The proposal the person was looking at. */
   revision: string
-  /** Keep them over what the person changed there themselves. */
-  over: boolean
+  /** Those to keep over what the person changed there themselves. */
+  over: readonly string[]
 }
 
 export type Decided =
@@ -48,7 +48,7 @@ export async function decide(
   // Without a version left, such as after an Undo, there is nothing to keep it on; it can still go.
   if (!proposal || proposal.revision !== revision || (!saved && how === 'keep')) return CHANGED
   const delta = deltaOf(proposal)
-  const units = saved ? named(unitsOf(delta), saved) : unitsOf(delta)
+  const units = saved ? named(unitsOf(delta), saved, delta) : unitsOf(delta)
   const picked = units.filter(({ id }) => ids.includes(id))
   if (picked.length !== ids.length) return CHANGED
 
@@ -69,8 +69,10 @@ export async function decide(
   }
   if (how === 'keep') {
     const hashes = new Map(files.map((file) => [file.path, file.hash]))
-    const edited = picked.filter((unit) => editedSince(unit, delta, saved, hashes))
-    if (edited.length > 0 && !over) {
+    const edited = picked.filter(
+      (unit) => !over.includes(unit.id) && editedSince(unit, delta, saved, hashes),
+    )
+    if (edited.length > 0) {
       return { ok: false, refusal: { problem: 'edited', edited: edited.map(({ id }) => id) } }
     }
     const there = nodesOf(saved)
@@ -222,7 +224,11 @@ function asSeen(unit: Unit, seen: Delta, now: Delta): boolean {
 
 /** What was written again, as a change to the version of it that was just saved. */
 function onKept(delta: Delta, kept: Delta, again: readonly Unit[]): Delta {
-  const next = { ...delta, nodes: { ...delta.nodes }, files: { ...delta.files } }
+  const next = {
+    ...delta,
+    nodes: byId(Object.entries(delta.nodes)),
+    files: byId(Object.entries(delta.files)),
+  }
   for (const { kind, ref } of again) {
     const [node, file] = [next.nodes[ref], next.files[ref]]
     const [keptNode, keptFile] = [kept.nodes[ref], kept.files[ref]]

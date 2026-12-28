@@ -1,6 +1,8 @@
 import type { AssistantProposedChange } from '@awaitstep/ir'
+import { settingsChanged } from './settings.js'
 import {
   NO_DELTA,
+  byId,
   edgeEnds,
   edgeKey,
   hashOf,
@@ -120,14 +122,17 @@ function ownerOfEntry(entry: NonNullable<Delta['entry']>, structural: ReadonlySe
   return structural.has(entry.id) || !structural.has(entry.base) ? entry.id : entry.base
 }
 
-/** The names of nodes that only changed connections, which a proposal holds no copy of. */
-export function named(units: readonly Unit[], doc: Doc): Unit[] {
+/** With what a proposal holds no copy of: the names of nodes that only changed connections, and the settings as they are. */
+export function named(units: readonly Unit[], doc: Doc, delta: Delta): Unit[] {
   const nodes = nodesOf(doc)
-  return units.map((unit) =>
-    unit.kind === 'node' && unit.name === unit.ref
+  return units.map((unit) => {
+    if (unit.kind === 'settings' && delta.settings) {
+      return { ...unit, settings: settingsChanged(settingsOf(doc), delta.settings.runtime) }
+    }
+    return unit.kind === 'node' && unit.name === unit.ref
       ? { ...unit, name: String(nodes.get(unit.ref)?.['name'] ?? unit.ref) }
-      : unit,
-  )
+      : unit
+  })
 }
 
 /** Only what belongs to these changes; the moves go with the first nodes that are picked. */
@@ -166,7 +171,7 @@ export function restOf(delta: Delta, decided: readonly Unit[]): Delta {
 }
 
 function pick<T>(from: Record<string, T>, keys: readonly string[]): Record<string, T> {
-  return Object.fromEntries(keys.flatMap((key) => (key in from ? [[key, from[key]!]] : [])))
+  return byId(keys.flatMap((key) => (Object.hasOwn(from, key) ? [[key, from[key]!] as const] : [])))
 }
 
 /** Whether what the change was made on is no longer what is saved. */

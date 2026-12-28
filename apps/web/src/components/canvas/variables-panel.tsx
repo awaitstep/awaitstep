@@ -77,7 +77,7 @@ export function VariablesPanel({ workflowId }: { workflowId: string }) {
         card
         shown={open}
         workflowId={workflowId}
-        asked={asked ?? undefined}
+        asked={asked?.workflowId === workflowId ? asked : undefined}
         onDone={handleDone}
         onEditedChange={setEdited}
       />

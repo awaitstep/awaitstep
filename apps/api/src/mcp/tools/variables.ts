@@ -188,6 +188,23 @@ export async function sharedVariablesToAdd(
   return { workflow, current, answer }
 }
 
+/** The secrets a workflow's code can read, by name; the API's refusal where its variables can't be read. */
+export async function secretsOf(
+  callApi: CallApi,
+  args: Place & { id: string },
+): Promise<string[] | Response> {
+  const workflow = await readWorkflow(callApi, args.id, args)
+  if (workflow instanceof Response) return workflow
+  const own = ownVariables(workflow)
+  const references = own.some((v) => globalEnvRefName(v.value) !== null)
+  const shared = references ? await sharedVariables(callApi, workflow) : []
+  if (shared instanceof Response) return shared
+  const secret = new Set(shared.filter((v) => v.isSecret).map((v) => v.name))
+  return own
+    .filter((v) => isSecretEnvVar(v) || secret.has(globalEnvRefName(v.value) ?? ''))
+    .map((v) => v.name)
+}
+
 export const useSharedVariables = defineTool({
   name: 'use_shared_variables',
   description:

@@ -52,7 +52,7 @@ export function NeededValues({ asks }: { asks: AssistantVariableAsk[] }) {
     const canvas = useCanvasLayoutStore.getState()
     // What is typed in the canvas's own card stays there: the names join it.
     if (onCanvas && openWorkflow === workflowId && canvas.variablesEdited) {
-      canvas.askForVariables(asked)
+      canvas.askForVariables({ ...asked, workflowId })
     } else {
       setOpen(true)
     }

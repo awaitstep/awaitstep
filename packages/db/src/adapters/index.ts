@@ -911,6 +911,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     )
     const assistantTables = {
       organization: schema.organization,
+      session: schema.session,
       assistantSettings: schema.assistantSettings,
       assistantModels: schema.assistantModels,
       assistantChats: schema.assistantChats,

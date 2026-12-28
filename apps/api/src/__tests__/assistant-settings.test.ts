@@ -201,7 +201,9 @@ describe('the instance’s model', () => {
     expect((await instance('u-ben', '/model', write)).status).toBe(403)
     expect((await instance('u-ama', '/model', write)).status).toBe(204)
     expect(checks[0]!.fetch).toBe(instanceFetch)
-    expect(await status('u-dan')).toMatchObject({ models: [{ id: null, name: '10.0.0.5:11434' }] })
+    expect(await status('u-dan')).toMatchObject({
+      models: [{ id: null, name: 'The instance’s model' }],
+    })
     expect(await (await settings('u-ben')).json()).toEqual({
       off: false,
       models: [],

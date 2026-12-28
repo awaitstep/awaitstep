@@ -7,6 +7,7 @@ import type {
   AssistantProposedChange,
 } from '@awaitstep/ir'
 import { useAssistantChat } from '../../data/dashboard/assistant-chats'
+import { forgetMessage, messageKey } from '../../lib/assistant/kept-message'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import {
   chatKey,
@@ -68,8 +69,8 @@ export interface ChatState {
   refused: RefusedMessage | null
   /** The last message was kept back: what is open couldn't be saved. */
   heldBack: boolean
-  /** `onTaken` comes as soon as the server has it; the promise waits for the whole answer. */
-  send: (text: string, sentWith?: SentWith, onTaken?: () => void) => Promise<Sent>
+  /** The promise waits for the whole answer. */
+  send: (text: string, sentWith?: SentWith) => Promise<Sent>
   stop: () => void
   retryRead: () => void
   /** Where a workflow the chat touched is; null when it is gone, or not the viewer's to open. */
@@ -121,7 +122,7 @@ export function useChat({
     if (chatId === null && onPage.current) onStarted(id)
   }
 
-  async function send(text: string, sentWith?: SentWith, onTaken?: () => void): Promise<Sent> {
+  async function send(text: string, sentWith?: SentWith): Promise<Sent> {
     if (beforeSend) {
       // A second message meanwhile would begin a chat of its own.
       if (preparing.current) return 'held'
@@ -145,7 +146,7 @@ export function useChat({
     }
     return useAssistantStore.getState().send(input, (id) => {
       if (chatId === null) useReplacedChatStore.getState().forget(leftKey)
-      onTaken?.()
+      forgetMessage(messageKey(place.org, workflowId), text)
       handleTaken(id)
     })
   }

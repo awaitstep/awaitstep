@@ -1,14 +1,17 @@
 import type { AnimationEventHandler } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import type { AssistantCodePiece } from '@awaitstep/ir'
+import type { AssistantCodePiece, AssistantProposedDraft } from '@awaitstep/ir'
 import { useAssistantStatus } from '../../data/dashboard/assistant-chats'
 import { sendable } from '../../lib/assistant/code-pieces'
+import { messageKey } from '../../lib/assistant/kept-message'
+import { waitingOf } from '../../lib/assistant/proposals'
 import { cannotSend } from '../../lib/assistant/words'
 import { useAssistantCodeStore } from '../../stores/assistant-code-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { CantSendNotice } from './cant-send'
 import { ChatThread } from './chat-thread'
 import { FirstQuestion } from './first-question'
+import { LeftChanges } from './left-changes'
 import { PanelFrame, PanelScroll } from './panel-frame'
 import { QuestionBox } from './question-box'
 import { ChatProvider, type ChatState } from './use-chat'
@@ -18,6 +21,8 @@ const NO_PIECES: AssistantCodePiece[] = []
 
 interface ChatPanelProps {
   chat: ChatState
+  /** Steppy's changes that wait in this workflow. */
+  proposed: AssistantProposedDraft | null
   className: string
   /** It was opened by a press: the next thing typed is for it. */
   autoFocus: boolean
@@ -28,10 +33,10 @@ interface ChatPanelProps {
 }
 
 /** The Assistant in the editor, about the workflow that is open. */
-export function ChatPanel({ chat, autoFocus, ...frame }: ChatPanelProps) {
+export function ChatPanel({ chat, proposed, autoFocus, ...frame }: ChatPanelProps) {
   const { live, working } = chat
   const { org } = chat.place
-  const draft = useDraft()
+  const draft = useDraft(messageKey(org, chat.workflowId ?? undefined))
   const status = useAssistantStatus(org).data
   const { name, empty } = useWorkflowStore(
     useShallow((s) => ({ name: s.metadata.name, empty: s.nodes.length === 0 })),
@@ -42,6 +47,13 @@ export function ChatPanel({ chat, autoFocus, ...frame }: ChatPanelProps) {
   const about = chat.workflowId!
   const pieces = useAssistantCodeStore((s) => s.pieces[about]) ?? NO_PIECES
   const added = useAssistantCodeStore((s) => s.added)
+
+  // They may come from a chat that is gone, or has made way for this one.
+  const known = chat.chatId === null ? live === null : chat.chat !== undefined
+  const shown = chat.chat?.proposals.some(
+    (proposal) => proposal.workflowId === about && waitingOf(proposal).length > 0,
+  )
+  const left = known && !working && !shown ? proposed : null
 
   async function handleSend() {
     const code = useAssistantCodeStore.getState().take(about)
@@ -60,7 +72,7 @@ export function ChatPanel({ chat, autoFocus, ...frame }: ChatPanelProps) {
 
   return (
     <PanelFrame {...frame}>
-      {status && reason && !started ? (
+      {status && reason && !started && !left ? (
         <CantSendNotice org={org} status={status} reason={reason} />
       ) : (
         <ChatProvider value={chat}>
@@ -72,6 +84,7 @@ export function ChatPanel({ chat, autoFocus, ...frame }: ChatPanelProps) {
             <FirstQuestion {...(!empty && { question: 'What should we change?', about: name })} />
           )}
           <div className="flex shrink-0 flex-col gap-2 p-4 pt-2">
+            {left && <LeftChanges draft={left} workflowId={about} workflowName={name} />}
             {chat.heldBack && (
               <p role="alert" className="px-1 text-xs text-status-error">
                 Not sent, because your changes couldn’t be saved. Fix that first, then send it

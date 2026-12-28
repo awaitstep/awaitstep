@@ -15,6 +15,8 @@ export interface RoundShown {
   /** What the turn changed; only on its last round. */
   changes?: AssistantChangeList[]
   libraryChanged?: true
+  /** The hashes of the Library files it wrote. */
+  wrote?: string[]
   asks?: AssistantVariableAsk[]
   /** There is no account to deploy to. */
   needsAccount?: true
@@ -47,7 +49,12 @@ export function shownOfCalls(
       const { workflowName } = parsed(call.answer) ?? {}
       return typeof workflowName === 'string' ? [{ name, workflowId, workflowName, ...plain }] : []
     })
+  const wrote = calls
+    .filter((call) => call.name === 'write_library_file')
+    .flatMap((call) => parsed(call.answer)?.['hash'] ?? [])
+    .filter((hash) => typeof hash === 'string')
   return {
+    ...(wrote.length > 0 && { wrote }),
     ...(calls.some((call) => LIBRARY_WRITES.has(call.name)) && { libraryChanged: true }),
     ...(asks.length > 0 && { asks }),
     ...(calls.some((call) => call.name === 'list_deploy_targets' && listsNone(call.answer)) && {
@@ -60,6 +67,13 @@ export function shownOfCalls(
       return text ? [{ text }] : []
     }),
   }
+}
+
+/** The hashes of the Library files a chat wrote. */
+export function wroteFiles(turns: readonly Pick<AssistantTurnContent, 'shown'>[]): string[] {
+  return turns
+    .flatMap((turn) => turn.shown)
+    .flatMap((round) => (JSON.parse(round) as RoundShown).wrote ?? [])
 }
 
 /** The workflow the newest message that asked for the secret or variable wants it for. */

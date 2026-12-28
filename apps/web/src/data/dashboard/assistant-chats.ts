@@ -33,11 +33,12 @@ export function useAssistantChat(org: string, id: string | null, live: boolean) 
     queryFn: async () => {
       const before = client.getQueryData<AssistantChat>(chatKeyOf(org, id!))
       const chat = await assistantApi.chat(org, id!)
-      // It ended in another tab: what it changed there is shown here too.
-      if (isGoing(before) && !isGoing(chat)) {
-        for (const { workflowId } of chat.turns.at(-1)?.changes ?? []) {
-          void refreshWorkflow(workflowId)
-        }
+      // It went on in another tab: what was changed or decided there is shown here too.
+      for (const workflowId of before ? movedOn(before, chat) : []) {
+        void refreshWorkflow(workflowId)
+        void client.invalidateQueries({
+          queryKey: dashKeys.assistantPart(org, 'about', workflowId),
+        })
       }
       return chat
     },
@@ -48,6 +49,21 @@ export function useAssistantChat(org: string, id: string | null, live: boolean) 
     retry: false,
     refetchInterval: ({ state }) => (!live && isGoing(state.data) ? GOING_POLL_MS : false),
   })
+}
+
+/** The workflows that aren't as they were when the chat was last read. */
+function movedOn(before: AssistantChat, now: AssistantChat): Set<string> {
+  const moved = new Set<string>()
+  const [last, turn] = [before.turns.at(-1), now.turns.at(-1)]
+  if (turn && turn.state !== 'running' && (turn.id !== last?.id || turn.state !== last.state)) {
+    for (const { workflowId } of turn.changes) moved.add(workflowId)
+  }
+  const were = new Map(before.proposals.map((of) => [of.workflowId, of.revision]))
+  for (const { workflowId, revision } of now.proposals) {
+    if (were.get(workflowId) !== revision) moved.add(workflowId)
+    were.delete(workflowId)
+  }
+  return new Set([...moved, ...were.keys()])
 }
 
 /** What an ended message did on the way to its answer: read once it is opened, and the same ever after. */

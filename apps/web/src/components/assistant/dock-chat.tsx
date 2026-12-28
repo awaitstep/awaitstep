@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { AssistantStatus, BuildPlace } from '@awaitstep/ir'
 import { useAssistantChat, useRecentChats } from '../../data/dashboard/assistant-chats'
 import { ApiError } from '../../lib/api-client'
+import { messageKey } from '../../lib/assistant/kept-message'
 import { cannotSend } from '../../lib/assistant/words'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { chatKey, useAssistantStore } from '../../stores/assistant-store'
@@ -16,7 +17,7 @@ import { PanelScroll } from './panel-frame'
 import { QuestionBox } from './question-box'
 import { RecentChats } from './recent-chats'
 import { ChatProvider, useChat } from './use-chat'
-import { firstMessageKey, useDraft } from './use-draft'
+import { useDraft } from './use-draft'
 import { useOpenBuilt } from './use-open-built'
 
 interface DockChatProps {
@@ -49,7 +50,7 @@ export function DockChat({
   const { data: stored, error } = useAssistantChat(org, shown, live !== undefined)
   // Deleted since, or someone else's who used this browser: a new one starts.
   const chatId = error instanceof ApiError && error.status === 404 ? null : shown
-  const draft = useDraft(firstMessageKey(org))
+  const draft = useDraft(messageKey(org))
   const options = whereOptions(org, places)
   const chosen =
     options.find(({ value }) => picked?.at === at && value === picked.value) ??

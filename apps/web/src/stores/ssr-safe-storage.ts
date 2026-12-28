@@ -6,15 +6,19 @@
 // convenience is lost.
 //
 // During SSR there is no window.localStorage, so everything is a no-op there.
-function local(): Storage | null {
+function areaOf(name: 'localStorage' | 'sessionStorage'): Storage | null {
   try {
-    return typeof window === 'undefined' ? null : window.localStorage
+    return typeof window === 'undefined' ? null : window[name]
   } catch {
     return null
   }
 }
 
-function createGuardedStorage(dropOnFailedWrite: boolean): Storage {
+function createGuardedStorage(
+  dropOnFailedWrite: boolean,
+  name: 'localStorage' | 'sessionStorage' = 'localStorage',
+): Storage {
+  const local = () => areaOf(name)
   return {
     get length() {
       return local()?.length ?? 0
@@ -68,6 +72,7 @@ function createGuardedStorage(dropOnFailedWrite: boolean): Storage {
 
 const guardedStorage = createGuardedStorage(false)
 const strictStorage = createGuardedStorage(true)
+const guardedTabStorage = createGuardedStorage(false, 'sessionStorage')
 
 export function browserStorage(): Storage {
   return guardedStorage
@@ -80,4 +85,9 @@ export function browserStorage(): Storage {
  */
 export function strictBrowserStorage(): Storage {
   return strictStorage
+}
+
+/** As `browserStorage`, for this tab only: gone once it is closed. */
+export function tabStorage(): Storage {
+  return guardedTabStorage
 }

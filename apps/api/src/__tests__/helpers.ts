@@ -792,6 +792,7 @@ const mockDb: DatabaseAdapter = {
   },
   assistantActions: {
     propose: async () => false,
+    withdraw: async () => {},
     press: async () => null,
     cancel: async () => false,
     settle: async () => {},

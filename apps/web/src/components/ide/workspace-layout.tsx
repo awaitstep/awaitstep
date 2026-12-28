@@ -22,6 +22,7 @@ import { useIdeLayoutStore, type IdeLayoutKey } from '../../stores/ide-layout-st
 import { useIdeStore } from '../../stores/ide-store'
 import { useDeployDialogStore } from '../../stores/deploy-dialog-store'
 import { useIdeShortcuts } from '../../hooks/use-ide-shortcuts'
+import { DECIDE_FIRST } from '../../lib/assistant/lay-proposal'
 import { exportWorkflowFile } from '../../lib/export-workflow'
 import { DeployDialogHost } from '../deploy/deploy-dialog'
 import { EnvVarsDialog } from '../workflows/env-vars-dialog'
@@ -235,13 +236,15 @@ export function WorkspaceLayout({
   const tools: SideBarTools = {
     onVariables: handleVariables,
     onExport: exportWorkflowFile,
-    canExport: !isEmpty,
+    canExport: !isEmpty && data.proposed === null,
     // The export is the saved workflow: the graph and its saved files.
     exportTitle: isEmpty
       ? 'Nothing to export yet'
-      : unsavedCount > 0
-        ? 'Export, without your unsaved edits'
-        : 'Export',
+      : data.proposed !== null
+        ? DECIDE_FIRST
+        : unsavedCount > 0
+          ? 'Export, without your unsaved edits'
+          : 'Export',
   }
 
   const view = (

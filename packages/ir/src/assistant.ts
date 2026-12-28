@@ -176,8 +176,15 @@ export interface AssistantActionFacts {
   input?: string
   /** The shared variables it hands over. */
   variables?: { name: string; secret: boolean }[]
+  /** The names of the secrets the code of a test can read. */
+  secrets?: string[]
   /** The version a publish makes, as its item numbers them. */
   publishes?: string
+  /** The files that differ from the newest published version, `since`; without that, it is the first. */
+  changed?: string[]
+  since?: string
+  /** Where its code is read: the item, of the message's workspace or of the project. */
+  code?: { item: string; ofProject: boolean }
   /** How many workflows and Library items use what is published. */
   usedBy?: number
   /** The marketplace nodes an install puts in. */
@@ -308,6 +315,8 @@ export interface AssistantProposedChange {
   name: string
   change: 'new' | 'changed' | 'removed'
   state: 'waiting' | 'kept' | 'discarded'
+  /** Of `settings`: each one that would change, as it is and as it would be. Null for none. */
+  settings?: { name: string; before: string | null; after: string | null }[]
 }
 
 /** What Steppy would change in a workflow, for the person it works for: nothing of it is saved until they keep it. */

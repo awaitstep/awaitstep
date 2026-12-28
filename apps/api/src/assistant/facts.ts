@@ -8,11 +8,13 @@ import {
 import { sendEventBody } from '@awaitstep/codegen'
 import type { DatabaseAdapter, LibraryUsages, WorkflowScope } from '@awaitstep/db'
 import type { AssistantCaller } from '../lib/assistant-call.js'
+import { UNSEEN, withoutUnseen } from '../lib/unseen.js'
+import { changedFiles } from './library-changes.js'
 import type { libraryItemRecord } from '../lib/library-records.js'
 import { parseOrgRole } from '../lib/org-role.js'
 import { triggerSchedulesFromIr } from '../lib/schedule-config.js'
 import { apiPath, type CallApi } from '../mcp/tools/tool.js'
-import { sharedVariablesToAdd } from '../mcp/tools/variables.js'
+import { secretsOf, sharedVariablesToAdd } from '../mcp/tools/variables.js'
 
 /** What is asked of a workflow: a publish and an install have checks of their own. */
 export type WorkflowActionKind = Exclude<AssistantActionKind, 'publish' | 'install'>
@@ -76,8 +78,14 @@ export async function workflowFor(
 
 /** The most characters of an input a card asks someone to read. */
 const INPUT_MAX = 20_000
-/** Characters that show as nothing, or turn the ones around them about. */
-const UNSEEN = /[\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g
+
+/** Facts as a card shows them: every name as it reads. The input has its unseen characters spelled out. */
+export function shownFacts({ input, ...facts }: AssistantActionFacts): AssistantActionFacts {
+  const clean = JSON.parse(JSON.stringify(facts), (_key, value: unknown) =>
+    typeof value === 'string' ? withoutUnseen(value) : value,
+  ) as AssistantActionFacts
+  return { ...clean, ...(input !== undefined && { input }) }
+}
 
 /** What a run or test is sent, for its card to show whole; refused where a yes to it would be a yes to something else. */
 function shownInput(
@@ -88,9 +96,10 @@ function shownInput(
   if (!isFunction && sendEventBody(input)) {
     return { refused: 'That sends an event to a run that waits. Only the person does that.' }
   }
-  const text = JSON.stringify(input, null, 2).replace(
-    UNSEEN,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  const text = JSON.stringify(input, null, 2).replace(UNSEEN, (c) =>
+    [...Array(c.length).keys()]
+      .map((i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`)
+      .join(''),
   )
   return text.length > INPUT_MAX
     ? { refused: 'That input is too long for the person to read first. Use a shorter one.' }
@@ -98,7 +107,12 @@ function shownInput(
 }
 
 /** The same for publishing a Library item, checked as publishing checks it. */
-export async function publishFacts(callApi: CallApi, input: ActionInput): Promise<Facts> {
+export async function publishFacts(
+  callApi: CallApi,
+  input: ActionInput,
+  /** The message's. */
+  workspaceId: string | null,
+): Promise<Facts> {
   const ids = { id: input.id }
   const [itemRes, checkRes, usedRes] = await Promise.all([
     callApi(apiPath('/api/library/items/:id', ids, input)),
@@ -108,17 +122,24 @@ export async function publishFacts(callApi: CallApi, input: ActionInput): Promis
   if (!itemRes.ok || !checkRes.ok || !usedRes.ok) return { refused: 'Not found' }
   const item = (await itemRes.json()) as ReturnType<typeof libraryItemRecord>
   const { edit } = item.viewerCan
+  const ofProject = item.owner.kind === 'project'
   if (!edit.allowed) return { refused: edit.reason ?? 'Forbidden' }
   const check = (await checkRes.json()) as { version: string | null; problems: unknown[] }
   if (check.version === null || check.problems.length > 0) {
     return { refused: `Fix these problems first: ${JSON.stringify(check)}` }
   }
-  const { usedBy } = (await usedRes.json()) as LibraryUsages
+  const [{ usedBy }, changed] = await Promise.all([
+    usedRes.json() as Promise<LibraryUsages>,
+    changedFiles(callApi, item, check.version, input),
+  ])
   return {
     facts: {
       name: item.name,
       isFunction: false,
       publishes: check.version,
+      changed,
+      ...(item.latestVersion && { since: item.latestVersion }),
+      ...((ofProject || item.owner.id === workspaceId) && { code: { item: item.id, ofProject } }),
       usedBy: usedBy.visible.length + usedBy.hiddenCount,
     },
   }
@@ -194,7 +215,10 @@ export async function actionFacts(
         return { refused: 'There is nothing to test: save the workflow first.' }
       }
       const sent = shownInput(input.payload, base.isFunction)
-      return 'refused' in sent ? sent : { facts: { ...base, ...sent } }
+      if ('refused' in sent) return sent
+      const secrets = await secretsOf(callApi, input)
+      if (secrets instanceof Response) return { refused: 'Its variables can’t be read.' }
+      return { facts: { ...base, ...sent, ...(secrets.length > 0 && { secrets }) } }
     }
     case 'variables': {
       const read = await sharedVariablesToAdd(callApi, { ...input, names: input.names ?? [] })

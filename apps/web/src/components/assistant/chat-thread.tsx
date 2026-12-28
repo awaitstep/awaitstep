@@ -71,6 +71,7 @@ export function ChatThread() {
           key={turn.id}
           turn={turn}
           latest={!live && !refused && i === turns.length - 1}
+          decides={!live && i === turns.length - 1}
           asks={asks.get(turn.id) ?? []}
           proposals={proposals.get(turn.id) ?? []}
           justWritten={turn.id === written?.turnId ? written : undefined}

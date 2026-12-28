@@ -1,4 +1,4 @@
-import { validateArtifact } from '@awaitstep/ir'
+import { branchLabels, CONTINUE_LABEL, validateArtifact, type ArtifactIR } from '@awaitstep/ir'
 import {
   generatedCodeProblems,
   generationLimitProblems,
@@ -12,13 +12,27 @@ import { partOf, unitsOf, type Unit } from './units.js'
 /** Past this many other changes none is tried by itself any more: all of them are named. */
 const TRIED_ALONE = 12
 
-/** What a save or a deploy would refuse the document for. */
+/** Connections on a path their branch doesn't have: no code comes of what follows them. */
+function lostArms({ nodes, edges }: ArtifactIR): string[] {
+  const arms = new Map(
+    nodes.flatMap((node) =>
+      node.type === 'branch' ? [[node.id, new Set(branchLabels(node.data))] as const] : [],
+    ),
+  )
+  return edges.flatMap(({ source, label, target }) => {
+    if (!label || label === CONTINUE_LABEL || (arms.get(source)?.has(label) ?? true)) return []
+    return [`${source}: ${label} → ${target}`]
+  })
+}
+
+/** What a save or a deploy would refuse the document for, or leave out of its code. */
 function problemsOf(doc: Doc): Set<string> {
   const valid = validateArtifact(doc)
   if (!valid.ok) return new Set(valid.errors.map(({ path, message }) => `${path}: ${message}`))
   const limits = generationLimitProblems(valid.value)
   if (limits.length > 0) return new Set(limits.map(({ message }) => message))
   return new Set([
+    ...lostArms(valid.value),
     ...stepModuleProblems(valid.value).map(({ message }) => message),
     ...generatedCodeProblems(valid.value).map(({ message }) => message),
     ...graphExpressionProblems(valid.value).map(

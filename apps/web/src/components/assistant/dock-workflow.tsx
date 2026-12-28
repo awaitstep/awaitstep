@@ -4,6 +4,7 @@ import type { AssistantStatus } from '@awaitstep/ir'
 import { useChatAbout } from '../../data/dashboard/assistant-chats'
 import { useWorkspacePlace } from '../../data/dashboard/place'
 import { failureLine } from '../../lib/action-toast'
+import { messageKey } from '../../lib/assistant/kept-message'
 import { cannotSend } from '../../lib/assistant/words'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { chatAbout, useAssistantStore } from '../../stores/assistant-store'
@@ -15,7 +16,7 @@ import { FirstQuestion } from './first-question'
 import { PanelScroll } from './panel-frame'
 import { QuestionBox } from './question-box'
 import { ChatProvider, useChat } from './use-chat'
-import { firstMessageKey, useDraft } from './use-draft'
+import { useDraft } from './use-draft'
 import { useOpenChanged } from './use-open-changed'
 
 /** The workflow a page is about. */
@@ -92,7 +93,7 @@ function WorkflowChat({
   const { org } = place
   // Only a run's own page has one.
   const { runId } = useParams({ strict: false }) as { runId?: string }
-  const draft = useDraft(`${firstMessageKey(org)}:${item.id}`)
+  const draft = useDraft(messageKey(org, item.id))
 
   function handleNewChat() {
     onShowChat(null)

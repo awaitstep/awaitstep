@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { AssistantStatus } from '@awaitstep/ir'
 import { useCreateFirstProject } from '../../data/dashboard/projects'
 import { failureLine } from '../../lib/action-toast'
+import { forgetMessage, messageKey } from '../../lib/assistant/kept-message'
 import { cannotSend } from '../../lib/assistant/words'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { useAssistantDockStore } from '../../stores/assistant-dock-store'
@@ -12,7 +13,7 @@ import { PersonSaid } from './chat-turn'
 import { FirstQuestion } from './first-question'
 import { PanelScroll } from './panel-frame'
 import { QuestionBox } from './question-box'
-import { firstMessageKey, useDraft } from './use-draft'
+import { useDraft } from './use-draft'
 import { WorkBubble } from './work-steps'
 
 /** What was typed shows as said already. */
@@ -24,7 +25,7 @@ const SENT = { text: '', change: () => {}, picked: [], pick: () => {} }
  */
 export function DockStart({ org, status }: { org: string; status: AssistantStatus }) {
   const project = useCreateFirstProject(org)
-  const draftKey = firstMessageKey(org)
+  const draftKey = messageKey(org)
   const draft = useDraft(draftKey)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -44,7 +45,7 @@ export function DockStart({ org, status }: { org: string; status: AssistantStatu
       setSending(false)
       return
     }
-    sessionStorage.removeItem(draftKey)
+    forgetMessage(draftKey, text)
     void useAssistantStore
       .getState()
       .send({ place, chatId: null, text }, (chatId) =>

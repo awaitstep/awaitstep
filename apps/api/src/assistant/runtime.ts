@@ -20,6 +20,12 @@ export interface AssistantLimits {
   toolAnswer: number
   /** The same, of all answers to one round of calls. */
   roundAnswers: number
+  /** The same, of what the model writes itself in one round, its own form of it included. */
+  roundWrites: number
+  /** The same, in all rounds of one message. */
+  turnWrites: number
+  /** Tool calls carried out of one round. */
+  roundCalls: number
   /** The same, of a conversation's earlier messages with what was done for them: the oldest work is left out. */
   history: number
   /** How long a button waits for its press, in ms. */
@@ -34,6 +40,10 @@ const LIMITS: AssistantLimits = {
   answersAtOnce: 3,
   toolAnswer: 120_000,
   roundAnswers: 300_000,
+  // Two files of the largest size, written out twice: a row of D1 holds no more.
+  roundWrites: 1_500_000,
+  turnWrites: 5_000_000,
+  roundCalls: 40,
   history: 240_000,
   actionWaits: 10 * 60_000,
   testWaits: 24 * 60 * 60_000,

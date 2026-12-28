@@ -503,6 +503,7 @@ export function CanvasView({
                         workflowId={isNew ? null : workflowId}
                         canCheck={!isReadOnly && !assistant.beside}
                         onExport={exportWorkflowFile}
+                        reviewing={reviewing}
                         empty={nodeCount === 0}
                       />
                     </div>

@@ -25,6 +25,7 @@ import {
   resolveOptionalOrganization,
 } from '../middleware/project.js'
 import { createRateLimiter } from '../middleware/rate-limit.js'
+import { rateLimitKey } from '../lib/client-ip.js'
 import { createEmailBudget } from '../lib/email-budget.js'
 import type { SharedLimit } from '../lib/shared-limit.js'
 import {
@@ -183,8 +184,19 @@ export function createRouter(
 ) {
   const router = new Hono<AppEnv>()
 
-  // Global rate limit — 200 requests per minute per IP
-  router.use('*', createRateLimiter({ windowMs: 60_000, max: 200 }))
+  // Global rate limit — 200 requests per minute per IP. What the Assistant
+  // calls for a person counts as theirs, not against everyone at their address.
+  router.use(
+    '*',
+    createRateLimiter({
+      windowMs: 60_000,
+      max: 200,
+      keyGenerator: (c) => {
+        const caller = c.get('assistant')
+        return caller ? `assistant:${caller.userId}` : rateLimitKey(c.get('clientIp'))
+      },
+    }),
+  )
 
   // Auth — all API routes require authentication
   router.use('*', createAuthMiddleware(auth, options?.acceptedAuth))

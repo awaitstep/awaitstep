@@ -18,7 +18,7 @@ import {
   type ModelProblem,
   type ToolAnswer,
 } from './model/types.js'
-import { cut, type ToolCall, type ToolRun } from './run-tool.js'
+import { cut, startOf, type ToolCall, type ToolRun } from './run-tool.js'
 import { shownOfCalls, shownOfLast } from './shown.js'
 
 /** How soon a Stop ends an answer being written. */
@@ -27,6 +27,9 @@ const ASK_EVERY_MS = 5_000
 const HEARD_EVERY_MS = 20_000
 /** A turn not heard for this long is dead: its server stopped. */
 export const DEAD_AFTER_MS = 60_000
+
+/** The most characters kept of an answer that broke off. */
+const WRITTEN_KEPT = 50_000
 
 export interface TurnWork {
   turnId: string
@@ -39,6 +42,12 @@ export interface TurnWork {
   rounds: number
   /** The most characters one round's answers of tools may hold together: a round is one row. */
   answersMax: number
+  /** The same, of what the model itself writes in one round. */
+  writesMax: number
+  /** And in all rounds together. */
+  writesInAll: number
+  /** The most tool calls of one round that are carried out. */
+  callsMax: number
   store: Pick<AssistantChatStore, 'addRound' | 'end' | 'about'>
   /** Asks whether the work may go on; `heard` also says that it does. */
   standing(heard: boolean): Promise<AssistantTurnStanding>
@@ -75,6 +84,7 @@ const REASONS: Record<ModelProblem, AssistantReason> = {
 }
 
 const NOT_RUN = 'Not done: the answer was stopped first.'
+const tooMany = (max: number) => `Not done: at most ${max} calls at once. Make it again on its own.`
 
 /**
  * Answers one message: asks the model, runs the tools it calls and asks
@@ -93,6 +103,8 @@ export async function runTurn(work: TurnWork): Promise<void> {
   const messages = [...work.messages]
   let seq = 0
   let written = ''
+  /** How many characters the model wrote so far, in all rounds. */
+  let writes = 0
   /** What the last answer used, until it is stored. */
   let used: AssistantUse | undefined
   /** Storing the message, and each round, says it too. */
@@ -119,6 +131,17 @@ export async function runTurn(work: TurnWork): Promise<void> {
         work.emit('text', { text })
       })
       used = { ...work.using, tokens: reply.usage ?? null }
+      const wrote = JSON.stringify([reply.parts, reply.native]).length
+      writes += wrote
+      if (wrote > work.writesMax || writes > work.writesInAll) {
+        const text = startOf(written, WRITTEN_KEPT)
+        const parts = text ? [{ type: 'text' as const, text }] : []
+        return {
+          state: 'failed',
+          reason: wrote > work.writesMax ? 'cut' : 'limit',
+          last: { parts },
+        }
+      }
       if (reply.stop === 'refused')
         return { state: 'failed', reason: 'refused', last: noCalls(reply) }
       if (reply.stop === 'length') return { state: 'failed', reason: 'cut', last: noCalls(reply) }
@@ -160,10 +183,15 @@ export async function runTurn(work: TurnWork): Promise<void> {
     const answers: ToolAnswer[] = []
     const which: string[] = []
     let room = work.answersMax
-    for (const call of calls) {
+    for (const [i, call] of calls.entries()) {
       await mayGoOn()
       if (signal.aborted) {
         answers.push({ id: call.id, name: call.name, text: NOT_RUN, isError: true })
+        continue
+      }
+      if (i >= work.callsMax) {
+        const { id, name } = call
+        answers.push({ id, name, text: tooMany(work.callsMax), isError: true })
         continue
       }
       work.emit('doing', { tool: call.name })
@@ -186,7 +214,9 @@ export async function runTurn(work: TurnWork): Promise<void> {
     try {
       outcome = await answer()
     } catch (error) {
-      const last = { parts: written ? [{ type: 'text' as const, text: written }] : [] }
+      const last = {
+        parts: written ? [{ type: 'text' as const, text: startOf(written, WRITTEN_KEPT) }] : [],
+      }
       if (withdrawn) {
         outcome = { state: 'failed', reason: withdrawn, last }
       } else if (signal.aborted) {

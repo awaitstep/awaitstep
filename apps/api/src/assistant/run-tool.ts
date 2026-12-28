@@ -6,13 +6,15 @@ import type { AssistantCaller } from '../lib/assistant-call.js'
 import { apiPath, type McpTool, type ToolContext } from '../mcp/tools/tool.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
-import { actionFacts, publishFacts, type ActionInput, type Facts } from './facts.js'
+import { actionFacts, publishFacts, shownFacts, type ActionInput, type Facts } from './facts.js'
 import { installFacts } from './install-nodes.js'
+import { wouldLose } from './library-changes.js'
 import type { AnswerPart, ToolAnswer } from './model/types.js'
 import { isWaiting } from './proposal/stored.js'
+import { outOfReach, type Reach } from './reach.js'
 import type { AssistantRuntime } from './runtime.js'
 import { WAITING_TOOLS } from './tools.js'
-import { saidWhere, whichAnswer, workflowTouched } from './which-workflow.js'
+import { names, saidWhere, whichAnswer, workflowTouched } from './which-workflow.js'
 
 const log = createLogger('assistant')
 
@@ -48,6 +50,11 @@ export interface ToolRunner {
   said: string
   /** The workflows that need no asking which: the one open, those the chat worked on or made, and those just chosen from. */
   known: Set<string>
+  reach: Reach
+  /** The hashes of the Library files this chat wrote. */
+  wrote: Set<string>
+  /** The workflows a “Test it” waits for that this message asked. */
+  tested: Set<string>
 }
 
 const WAITS =
@@ -76,12 +83,25 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
   if (tool.name === 'create_workflow' && !args['workspaceId'] && runner.workspaceId) {
     args['workspaceId'] = runner.workspaceId
   }
+  // Left out, everyone in the project could read it: only when that is asked for.
+  if (tool.name === 'create_library_item' && !args['workspaceId'] && runner.workspaceId) {
+    const { said: words, project } = runner.reach
+    if (!names(words, 'project') && !names(words, project)) args['workspaceId'] = runner.workspaceId
+  }
   try {
+    const known = [args['id'], args['workflowId']].some((id) => runner.known.has(String(id)))
     const which = await namesakesToAsk(runner, tool, args)
     if (which) {
       const text = whichAnswer(which, runner.caller.projectId)
       return { answer: said(text, true), which: which.map(({ id }) => id) }
     }
+    const { db, caller, reach } = runner
+    const refusal =
+      (await outOfReach(db, caller.userId, reach, tool.name, args, known)) ??
+      (tool.name === 'write_library_file'
+        ? await wouldLose(runner.context.callApi, args as never, runner.wrote)
+        : null)
+    if (refusal) return { answer: said(refusal, true) }
     if (Object.hasOwn(WAITING_TOOLS, tool.name)) {
       const refused = await propose(runner, tool, args as unknown as ActionInput)
       return { answer: said(refused ?? WAITS, refused !== null) }
@@ -91,12 +111,22 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
     const result = await tool.run(args as never, runner.context)
     const text = result.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n')
     const workflowId = result.isError ? undefined : changedWorkflow(tool.name, args, text)
-    if (workflowId) runner.known.add(workflowId)
+    if (workflowId) await changed(runner, workflowId)
+    if (tool.name === 'write_library_file' && !result.isError) {
+      runner.wrote.add((JSON.parse(text) as { hash: string }).hash)
+    }
     return { answer: said(text, result.isError ?? false), ...(workflowId && { workflowId }) }
   } catch (error) {
     log.error('A tool of the Assistant failed', { tool: tool.name, ...errorForLog(error) })
     return { answer: said('It failed on the server.', true) }
   }
+}
+
+/** A test the person was asked for is of what they could look at then, not of what came after. */
+async function changed({ runtime, caller, known, tested }: ToolRunner, workflowId: string) {
+  known.add(workflowId)
+  if (!tested.delete(workflowId)) return
+  await runtime.store.assistantActions.withdraw(caller.turnId, workflowId, 'test')
 }
 
 /** Every workflow of the name, when the call would touch one of several and nothing says which was meant. */
@@ -118,7 +148,7 @@ async function namesakesToAsk(
 
 /** Puts what the model asked for in front of the person; answers why it can't be asked. */
 async function propose(
-  { db, runtime, caller, context, callSaved }: ToolRunner,
+  { db, runtime, caller, context, callSaved, tested, workspaceId }: ToolRunner,
   tool: McpTool,
   input: ActionInput,
 ): Promise<string | null> {
@@ -147,16 +177,17 @@ async function propose(
     // An install is of no workflow: it is kept under the project it was asked in.
     targetId: kind === 'install' ? caller.projectId : input.id,
     input: JSON.stringify({ ...input, ...read.input }),
-    facts: JSON.stringify(read.facts),
+    facts: JSON.stringify(shownFacts(read.facts)),
     now: new Date(now).toISOString(),
     expiresAt: new Date(
       now + (kind === 'test' ? runtime.limits.testWaits : runtime.limits.actionWaits),
     ).toISOString(),
   })
+  if (asked && kind === 'test') tested.add(input.id)
   return asked ? null : 'Not found'
 
   function factsOf(asks: AssistantActionKind): Promise<Facts> {
-    if (asks === 'publish') return publishFacts(context.callApi, input)
+    if (asks === 'publish') return publishFacts(context.callApi, input, workspaceId)
     if (asks !== 'install') return actionFacts(db, caller, asks, input, context.callApi)
     const ownerName = () => runtime.store.assistantSettings.ownerName(caller.organizationId)
     return installFacts(db, caller, input.nodeIds ?? [], ownerName, context.callApi)

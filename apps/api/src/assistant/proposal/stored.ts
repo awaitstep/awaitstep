@@ -2,7 +2,8 @@ import { nanoid } from 'nanoid'
 import { HTTPException } from 'hono/http-exception'
 import type { AssistantProposedChange } from '@awaitstep/ir'
 import type { AssistantProposalRow, AssistantProposalStore } from '@awaitstep/db'
-import { NO_DELTA, type Delta } from './delta.js'
+import { withoutUnseen } from '../../lib/unseen.js'
+import { byId, NO_DELTA, type Delta } from './delta.js'
 import type { Unit } from './units.js'
 
 /** D1 stores no larger row than 2 MB. */
@@ -12,7 +13,15 @@ const CONTENT_MAX = 1_500_000
 export type StoredChange = AssistantProposedChange & { at?: string }
 
 export function deltaOf(row: AssistantProposalRow | null): Delta {
-  return row ? { ...NO_DELTA, ...(JSON.parse(row.content) as Partial<Delta>) } : NO_DELTA
+  if (!row) return NO_DELTA
+  const stored = JSON.parse(row.content) as Delta
+  return {
+    ...stored,
+    nodes: byId(Object.entries(stored.nodes)),
+    edges: byId(Object.entries(stored.edges)),
+    moves: byId(Object.entries(stored.moves)),
+    files: byId(Object.entries(stored.files)),
+  }
 }
 
 export function changesOf(row: Pick<AssistantProposalRow, 'changes'> | null): StoredChange[] {
@@ -24,13 +33,14 @@ export function isWaiting(row: Pick<AssistantProposalRow, 'changes'> | null): bo
   return changesOf(row).some((change) => change.state === 'waiting')
 }
 
-const shown = ({ id, kind, ref, name, change }: Unit): StoredChange => ({
+const shown = ({ id, kind, ref, name, change, settings }: Unit): StoredChange => ({
   id,
   kind,
   ref,
-  name,
+  name: withoutUnseen(name),
   change,
   state: 'waiting',
+  ...(settings && { settings }),
 })
 
 /**

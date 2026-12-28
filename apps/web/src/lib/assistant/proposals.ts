@@ -15,8 +15,8 @@ export interface Decision {
   changes: string[]
   /** Of the proposal they were shown in. */
   revision: string
-  /** Over what the person changed there since. */
-  over?: boolean
+  /** Those kept over what the person changed there since. */
+  over?: string[]
 }
 
 /** Nothing was kept or discarded, and why. */

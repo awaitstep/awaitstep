@@ -1,7 +1,10 @@
 import { useState, type AnimationEvent } from 'react'
 import type { AssistantProposedChange } from '@awaitstep/ir'
 import { useItemSlugs } from '../../contexts/editor-scope-context'
+import { useAssistantChat } from '../../data/dashboard/assistant-chats'
+import { ApiError } from '../../lib/api-client'
 import { cn } from '../../lib/utils'
+import { useAssistantStore } from '../../stores/assistant-store'
 import { useAssistantViewStore } from '../../stores/assistant-view-store'
 import { AssistantButton } from './assistant-button'
 import { ChatPanel } from './chat-panel'
@@ -110,9 +113,16 @@ function EditorChatPanel({
     if (event.target === event.currentTarget && closing) onClosed()
   }
 
+  const { chatId: named, latest } = assistant
+  const live = useAssistantStore((s) => named !== null && s.answers[named] !== undefined)
+  const { error } = useAssistantChat(place.org, named, live)
+  // The link's chat was deleted: the one there is now, or a new one.
+  const gone = error instanceof ApiError && error.status === 404
+  const other = latest === named ? null : latest
+
   const chat = useChat({
     place,
-    chatId: assistant.chatId,
+    chatId: gone ? other : named,
     workflowId,
     onCanvas,
     unsaved,
@@ -125,6 +135,7 @@ function EditorChatPanel({
   return (
     <ChatPanel
       chat={chat}
+      proposed={assistant.proposed}
       className={beside ? SIDE_CLASS : cn(CORNER_CLASS, cornerClassName, panelMotion(motion))}
       autoFocus={motion !== 'still'}
       closing={closing}
