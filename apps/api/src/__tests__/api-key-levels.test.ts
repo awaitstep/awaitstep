@@ -139,7 +139,7 @@ describe('project keys never manage organization resources', () => {
     await seedProjectKey({ runs: ['read'] })
     const refused = await app.request('/api/connections', asKey())
     expect(refused.status).toBe(403)
-    expect(await errorOf(refused)).toBe('API key lacks permission: workflows:read')
+    expect(await errorOf(refused)).toBe('Access key lacks permission: workflows:read')
   })
 
   it('cannot delete or rename another project — or its own — nor list the organization’s', async () => {
@@ -208,15 +208,15 @@ describe('a key’s grid', () => {
       asKey({ method: 'PATCH', body: JSON.stringify({ name: 'x' }) }),
     )
     expect(edit.status).toBe(403)
-    expect(await errorOf(edit)).toBe('API key lacks permission: workflows:write')
+    expect(await errorOf(edit)).toBe('Access key lacks permission: workflows:write')
     const workspace = await app.request(
       '/api/workspaces',
       asKey({ method: 'POST', body: JSON.stringify({ name: 'x' }) }),
     )
-    expect(await errorOf(workspace)).toBe('API key lacks permission: workspaces:write')
+    expect(await errorOf(workspace)).toBe('Access key lacks permission: workspaces:write')
     const variables = await app.request(`/api/env-vars?projectId=${TEST_PROJECT_ID}`, asKey())
     expect(variables.status).toBe(403)
-    expect(await errorOf(variables)).toBe('API key lacks permission: variables:read')
+    expect(await errorOf(variables)).toBe('Access key lacks permission: variables:read')
     expect((await app.request('/api/workflows/wf-1', asKey())).status).toBe(200)
     expect((await app.request('/api/runs', asKey())).status).toBe(200)
   })
@@ -236,7 +236,7 @@ describe('a key’s grid', () => {
     })
     const res = await app.request('/api/workflows', asKey())
     expect(res.status).toBe(401)
-    expect(await errorOf(res)).toContain('Invalid API key permissions')
+    expect(await errorOf(res)).toContain('Invalid access key permissions')
   })
 })
 
@@ -426,7 +426,7 @@ async function installNode(organizationId: string, nodeId: string) {
   })
 }
 
-describe('organization-level API keys', () => {
+describe('organization-level access keys', () => {
   let app: ReturnType<typeof createTestApp>
 
   beforeEach(async () => {
@@ -467,7 +467,7 @@ describe('organization-level API keys', () => {
     for (const path of ['/api/workflows', '/api/workflows/wf-1', '/api/runs', '/api/deployments']) {
       const res = await app.request(path, asOrgKey())
       expect(res.status, path).toBe(403)
-      expect(await errorOf(res), path).toContain('organization-level API key')
+      expect(await errorOf(res), path).toContain('organization-level access key')
     }
   })
 
@@ -491,7 +491,7 @@ describe('organization-level API keys', () => {
       asOrgKey({ method: 'POST', body: JSON.stringify({ name: 'NOPE', value: 'v' }) }),
     )
     expect(intoProject.status).toBe(403)
-    expect(await errorOf(intoProject)).toMatch(/organization-level API key can’t access project/)
+    expect(await errorOf(intoProject)).toMatch(/organization-level access key can’t access project/)
     const patchProject = await app.request(
       '/api/env-vars/env-proj',
       asOrgKey({ method: 'PATCH', body: JSON.stringify({ value: 'x' }) }),
@@ -516,7 +516,7 @@ describe('organization-level API keys', () => {
       asOrgKey({ method: 'POST', body: JSON.stringify({ name: 'nope', slug: 'nope' }) }),
     )
     expect(created.status).toBe(403)
-    expect(await errorOf(created)).toBe('API key lacks permission: projects:write')
+    expect(await errorOf(created)).toBe('Access key lacks permission: projects:write')
   })
 
   it('never lists, mints or revokes keys: that is a person’s', async () => {
@@ -670,7 +670,7 @@ describe('local-dev routes', () => {
     await seedProjectKey({ workflows: ['read', 'write'] })
     const res = await app.request('/api/workflows/wf-1/local-dev/start', asKey({ method: 'POST' }))
     expect(res.status).toBe(403)
-    expect(await errorOf(res)).toBe('API key lacks permission: workflows:run')
+    expect(await errorOf(res)).toBe('Access key lacks permission: workflows:run')
   })
 })
 
@@ -699,7 +699,7 @@ describe('the dashboard’s run routes', () => {
     await seedProjectKey(presetPermissions('project', 'full'))
     const res = await app.request(path, asKey({ method: 'POST', body: JSON.stringify(body) }))
     expect(res.status).toBe(403)
-    expect(await errorOf(res)).toBe('This endpoint is not available to API keys')
+    expect(await errorOf(res)).toBe('This endpoint is not available to access keys')
   })
 })
 

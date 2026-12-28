@@ -84,7 +84,7 @@ export default async function Approved({ env, event, inputs, ctx }) {
 
 ### Sending events to a waiting run
 
-With an API key, send the event with `POST /api/run/:workflowId`, using `action: "send-event"`. See [Run endpoint](../api/run.md#send-an-event). The key needs `workflows:run`.
+With an access key, send the event with `POST /api/run/:workflowId`, using `action: "send-event"`. See [Run endpoint](../api/run.md#send-an-event). The key needs `workflows:run`.
 
 ```bash
 curl -X POST http://localhost:8080/api/run/wf_abc123 \
@@ -100,7 +100,7 @@ curl -X POST http://localhost:8080/api/run/wf_abc123 \
 
 `instanceId` is the run's `instanceId`, which the call that started the run returned. `type` is the node's Event type. The call answers `200` `{ "ok": true }`, or `404` if the instance is not found. No run is recorded for the event.
 
-From your own code, such as `handlers/fetch.ts`, call `sendEvent` from `#awaitstep/workflow`. The dashboard's trigger endpoint, `POST /api/workflows/:id/trigger`, takes a session only and answers `403` to an API key.
+From your own code, such as `handlers/fetch.ts`, call `sendEvent` from `#awaitstep/workflow`. The dashboard's trigger endpoint, `POST /api/workflows/:id/trigger`, takes a session only and answers `403` to an access key.
 
 ### After the wait
 

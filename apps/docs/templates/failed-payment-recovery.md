@@ -43,7 +43,7 @@ Set it with **Variables** in the editor, or at a higher level. See [Secrets and 
 
 ## Run it
 
-The template sets nothing on the Trigger node, which takes any payload until you declare inputs. The first step reads `event.payload.data.object`, so the run needs Stripe's event as its payload. After you deploy, start a run from the dashboard, or with an API key:
+The template sets nothing on the Trigger node, which takes any payload until you declare inputs. The first step reads `event.payload.data.object`, so the run needs Stripe's event as its payload. After you deploy, start a run from the dashboard, or with an access key:
 
 ```bash
 curl -X POST http://localhost:8080/api/run/wf_abc123 \

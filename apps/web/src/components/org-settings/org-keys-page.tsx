@@ -24,7 +24,7 @@ import type { KeyChange } from '../keys/parts/key-row-actions'
 
 interface OrgKeysPageProps {
   org: string
-  /** `?new=key` opens Create an API key at the org level. */
+  /** `?new=key` opens Create an access key at the org level. */
   createOpen: boolean
   onCloseCreate: () => void
 }
@@ -81,7 +81,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
   if (!canManage) {
     body = (
       <NoAccessPanel
-        title="You can’t see the organization’s API keys"
+        title="You can’t see the organization’s access keys"
         why={`They can change ${scope.org.name}’s projects, members and connections, so they’re kept to owners and admins. Project and workspace keys are made from their own settings.`}
         orgName={scope.org.name}
         viewerRole={scope.viewerRole}
@@ -116,13 +116,13 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
             className={buttonVariants({ size: 'sm' })}
           >
             <Plus aria-hidden="true" />
-            New API key
+            New access key
           </ShellLink>
         </TopBarContent>
       )}
       <PageBody>
         <PageIntro
-          title="Organization API keys"
+          title="Organization access keys"
           description="Organization keys manage the organization through the API."
         />
         <KeyLevelCards current="organization" links={links} />

@@ -10,7 +10,7 @@ import { useDashboardPage } from '../../components/navigation/dashboard-shell'
 import { NoOrgAccountFrame } from '../../components/navigation/no-org-account-frame'
 import { orgLessFrame } from '../../lib/shell-routes'
 
-// Top-level pages that belong to you or your API key, not to an organization:
+// Top-level pages that belong to you or your access key, not to an organization:
 // your account and the API Playground. They carry no org in the URL, but reuse
 // the new dashboard's rail — framed by your current org. Rendered in the
 // browser only, like the rest of the dashboard (the current org comes from

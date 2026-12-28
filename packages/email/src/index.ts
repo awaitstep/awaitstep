@@ -333,7 +333,7 @@ export async function renderRunFailedEmail(props: {
   return rendered(html, subject)
 }
 
-/** T5 — an API key or token is about to stop working. */
+/** T5 — an access key or token is about to stop working. */
 export async function renderKeyExpiringEmail(props: {
   /** Where a replacement is created. */
   url: string
@@ -367,7 +367,7 @@ export async function renderKeyExpiringEmail(props: {
   const html = fill(KEY_EXPIRING_HTML, {
     __CREATE_URL__: props.url,
     __STATUS_HTML__: status('faint', day ? `Expires ${day}` : `Expires in ${left}`),
-    __HEADLINE__: `Your API key expires in ${left}`,
+    __HEADLINE__: `Your access key expires in ${left}`,
     __LEAD_LINE__: `Requests with this key stop working ${stops}.`,
     __ROWS_HTML__: detailRows(rows, 'above'),
     __REVIEW_HTML__: props.reviewUrl ? link(props.reviewUrl, 'Review key') : '',
@@ -376,7 +376,7 @@ export async function renderKeyExpiringEmail(props: {
     __APP_NAME__: props.appName ?? 'AwaitStep',
     __APP_URL__: props.appUrl ?? '',
   })
-  return rendered(html, `API key “${props.keyName}” expires in ${left}`)
+  return rendered(html, `Access key “${props.keyName}” expires in ${left}`)
 }
 
 /** T6 — a sign-in from a device the account hasn't used before. */

@@ -17,7 +17,7 @@ import {
 import { settingsFor } from './fixtures/deploy-settings.js'
 
 // POST /api/run/:workflowId (D-1): how other systems run a workflow or call a
-// function, with an API key. The provider is real except for what would leave
+// function, with an access key. The provider is real except for what would leave
 // the machine: Cloudflare's trigger and the function's own HTTP answer.
 
 const provider = vi.hoisted(() => ({
@@ -1119,14 +1119,14 @@ describe('POST /api/run/:workflowId', () => {
     it('refuses a session with 401', async () => {
       const res = await run(app, 'wf-1', { body: '{}' })
       expect(res.status).toBe(401)
-      expect(await res.json()).toEqual({ error: 'Use an API key' })
+      expect(await res.json()).toEqual({ error: 'Use an access key' })
     })
 
     it('refuses an organization key', async () => {
       const res = await run(app, 'wf-1', { key: ORG_KEY, body: '{}' })
       expect(res.status).toBe(403)
       expect(((await res.json()) as { error: string }).error).toBe(
-        'An organization-level API key can’t access project resources',
+        'An organization-level access key can’t access project resources',
       )
     })
 
@@ -1134,7 +1134,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1', { key: READ_KEY, body: '{}' })
       expect(res.status).toBe(403)
       expect(((await res.json()) as { error: string }).error).toBe(
-        'API key lacks permission: workflows:run',
+        'Access key lacks permission: workflows:run',
       )
       expect(provider.triggered).toEqual([])
     })

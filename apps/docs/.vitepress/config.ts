@@ -192,7 +192,7 @@ export default withMermaid(
           text: 'API reference',
           items: [
             { text: 'REST API', link: '/api/rest' },
-            { text: 'API keys', link: '/api/keys' },
+            { text: 'Access keys', link: '/api/keys' },
             { text: 'Run endpoint', link: '/api/run' },
             { text: 'Project files', link: '/api/project-files' },
             { text: 'Functions', link: '/api/rest#functions' },

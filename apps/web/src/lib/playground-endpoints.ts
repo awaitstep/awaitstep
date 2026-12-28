@@ -775,7 +775,7 @@ export const endpoints: EndpointDef[] = [
     hasBody: false,
   },
   {
-    // The way an API key runs a workflow or calls a function (D-1); the dashboard's
+    // The way an access key runs a workflow or calls a function (D-1); the dashboard's
     // trigger, call and Run again are session-only and not offered here.
     id: 'run',
     group: 'Deployments',

@@ -57,7 +57,7 @@ interface CreateKeyDialogProps {
 }
 
 /**
- * "Create an API key": name, expiry, the scope set it reaches, permissions,
+ * "Create an access key": name, expiry, the scope set it reaches, permissions,
  * then the one-time reveal of the secret. It opens on the page of the org,
  * project or workspace it starts at, and reads the viewer's rights from there.
  */
@@ -251,7 +251,7 @@ export function CreateKeyDialog({
     <>
       <PlaceRecheck />
       <KeySecretDialog
-        title="Create an API key"
+        title="Create an access key"
         description="Give it only what it needs. You’ll see the key once."
         size="xl"
         footerStart={
@@ -271,7 +271,7 @@ export function CreateKeyDialog({
         }
         busy={sending}
         created={created}
-        secretLabel="Your API key"
+        secretLabel="Your access key"
         secretIntro={
           created && (
             <p className="text-sm text-foreground/90">

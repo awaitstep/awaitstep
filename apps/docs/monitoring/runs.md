@@ -55,7 +55,7 @@ A band under the head shows:
 - **Ran for**: the run's duration. While the run is going it reads **Running for** and counts up. For a run that stopped reporting it reads **Heard from for**. Under it, where the run is or where it stopped.
 - **Started**: the time and the day.
 - **Version**: the version the run used, with the account it ran on.
-- **Triggered by**: **Dashboard**, **API key**, **Schedule**, **Another workflow** or **Outside AwaitStep**. A run whose trigger was not recorded reads **Not recorded**.
+- **Triggered by**: **Dashboard**, **Access key**, **Schedule**, **Another workflow** or **Outside AwaitStep**. A run whose trigger was not recorded reads **Not recorded**.
 
 When AwaitStep holds the run's payload, **See the payload** opens it. A run started with no payload says so.
 

@@ -45,7 +45,7 @@ Set them with **Variables** in the editor, or at a higher level, as secrets. See
 
 The template reads no payload, so it can start from a schedule. Add one on the Trigger node's **Schedule** tab, for example `0 2 * * *` for every night at 02:00, pick its timezone, save and deploy. Saving writes `handlers/scheduled.ts`, which starts the run for each fire. See [Schedules](../deploying/schedules.md). To try it before you deploy, use **Start schedule** in a [test session](../building-workflows/testing.md#schedules).
 
-To run it once by hand, click **Run** in the workflow's header, or use an API key:
+To run it once by hand, click **Run** in the workflow's header, or use an access key:
 
 ```bash
 curl -X POST http://localhost:8080/api/run/wf_abc123 \

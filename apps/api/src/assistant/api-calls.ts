@@ -7,7 +7,7 @@ export type FetchApp = (request: Request) => Promise<Response>
 
 /**
  * This API as the person the Assistant answers: every route checks them as it
- * checks an API key they made, with the roles they hold at that moment.
+ * checks an access key they made, with the roles they hold at that moment.
  */
 export function assistantCallApi(
   caller: AssistantCaller,

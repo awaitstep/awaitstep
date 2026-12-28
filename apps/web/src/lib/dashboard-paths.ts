@@ -9,7 +9,7 @@ export { ORG_PAGES, ORG_SETTINGS_PAGES, type OrgPage, type OrgSettingsPage }
 
 /**
  * Where an org-wide link may point: a Settings section, or Connections and
- * API keys, which were Settings sections until they got their own rail items.
+ * access keys, which were Settings sections until they got their own rail items.
  * Inbox links and release notes name these; `orgDestinationPath` resolves them.
  */
 export type OrgDestination = OrgSettingsPage | 'connections' | 'api-keys'

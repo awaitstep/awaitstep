@@ -269,7 +269,7 @@ export function createRouter(
   router.delete('/workspaces/:id/members/:userId', requireSessionAuth)
   router.use('/workspaces/:id/access-request', requireSessionAuth)
   router.use('/workspaces/:id/access-requests', requireSessionAuth)
-  // API key management is a person's (D-B3-5): listing, minting and revoking
+  // access key management is a person's (D-B3-5): listing, minting and revoking
   // keys take a session, addressed at the level they manage — `?org=`,
   // `&project=`, `&workspace=` — with that level's one scope read. A
   // workspace named without its project is a project address with the
@@ -476,7 +476,7 @@ export function createRouter(
     return requireConnectionAccess(c, next)
   })
 
-  // What each route needs of an API key (B3): one cell of the catalog in
+  // What each route needs of an access key (B3): one cell of the catalog in
   // @awaitstep/ir, judged by requireKeyPermission; sessions pass. A route
   // with no mapping is closed to keys by the catch-all registered after the
   // last mapping (below the local-dev block). Reads of the organization's

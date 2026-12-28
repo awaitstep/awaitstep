@@ -35,7 +35,7 @@ export function getCfContext(): CfContext | undefined {
 // already resolved the client and stamped the request with a per-process
 // proof (`x-awaitstep-proxy`) and the address (`x-awaitstep-client`); both
 // are forwarded as received. Under `pnpm dev` there is no such hop, the
-// proof is absent, and the API keys the call on loopback.
+// proof is absent, and the access keys the call on loopback.
 const NODE_HOP_HEADERS = ['x-awaitstep-proxy', 'x-awaitstep-client'] as const
 
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {

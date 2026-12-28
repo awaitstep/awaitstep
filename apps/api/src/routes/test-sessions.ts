@@ -159,7 +159,7 @@ workflowTestSessions.post(
       return c.json(
         {
           error:
-            'An API key can’t stop other test sessions; stop one with DELETE /test-sessions/:id',
+            'An access key can’t stop other test sessions; stop one with DELETE /test-sessions/:id',
         },
         403,
       )

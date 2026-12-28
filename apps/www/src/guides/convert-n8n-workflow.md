@@ -192,7 +192,7 @@ Send a second message that builds on the first, to see that the history goes alo
 
 Click **Deploy**, or ask Claude to do it. The workflow gets a Worker of its own in your Cloudflare account.
 
-Copy the **Run URL** from the workflow's page. Call it with an [API key](https://docs.awaitstep.dev/api/keys) that has `workflows:run`:
+Copy the **Run URL** from the workflow's page. Call it with an [access key](https://docs.awaitstep.dev/api/keys) that has `workflows:run`:
 
 ```bash
 curl -X POST "$RUN_URL" -H "Authorization: Bearer $AWAITSTEP_API_KEY"

@@ -2,7 +2,7 @@ import { orgKeys, projectKeys, workspaceKeyCounts, workspaceKeys } from '../../f
 import { apiError } from '../responses'
 import type { FakeApiContext, FakeRequest, RouteTable } from '../types'
 
-/** API keys at the org, a project or a workspace: what each settings page lists. */
+/** Access keys at the org, a project or a workspace: what each settings page lists. */
 export function keyRoutes(api: FakeApiContext): RouteTable {
   const seed = () => api.data.seed
   return {

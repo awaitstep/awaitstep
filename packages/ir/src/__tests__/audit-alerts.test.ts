@@ -38,7 +38,7 @@ describe('what channels are told of the audit log', () => {
     [
       'a key named after an address',
       [entry('api_key.create', { name: 'CI for ama@acme.test' })],
-      'Ama created the API key CI for [email hidden]',
+      'Ama created the access key CI for [email hidden]',
     ],
     [
       'a person added by address',

@@ -33,7 +33,7 @@ import { recordAudit } from '../lib/audit.js'
 import { notify } from '../lib/notify.js'
 import type { AppEnv } from '../types.js'
 
-// Multi-scope API keys. Session-only, addressed at the HOME level they are
+// Multi-scope access keys. Session-only, addressed at the HOME level they are
 // managed from — `?org=`, `&project=`, `&workspace=` — which the router
 // resolved with the caller's roles. One key (one secret) reaches a SET: an
 // organization key the whole org; a project-level key a set of projects (one,
@@ -103,7 +103,7 @@ async function keyRevoked(c: Context<AppEnv>, revoked: RevokedApiKey, level: Key
     facts: {
       name: revoked.name,
       ...(sliceOnly && { place }),
-      ...(agentApp && { reason: 'Disconnected from API keys' }),
+      ...(agentApp && { reason: 'Disconnected from Access keys' }),
     },
     ...keyAuditPlace(c, level),
   })
@@ -155,7 +155,7 @@ apiKeys.get('/', zValidator('query', paginationQuerySchema), async (c) => {
     // owners and admins, who are project admins everywhere) do.
     const projectRole = c.get('projectRole')
     if (!projectRole) {
-      return c.json({ error: 'Only project members can list API keys' }, 403)
+      return c.json({ error: 'Only project members can list access keys' }, 403)
     }
     const withSuffix = projectRole === 'admin'
     const projectId = c.get('projectId')
@@ -172,7 +172,7 @@ apiKeys.get('/', zValidator('query', paginationQuerySchema), async (c) => {
   // A workspace Viewer does not see the list; its Editors and Admins do.
   const workspaceRole = c.get('workspaceRole')
   if (!workspaceRole || workspaceRole === 'viewer') {
-    return c.json({ error: 'Only workspace editors can list API keys' }, 403)
+    return c.json({ error: 'Only workspace editors can list access keys' }, 403)
   }
   const withSuffix = workspaceRole === 'admin'
   const rows = await db.listApiKeysByWorkspace(c.get('workspaceId')!, now, fullReach)

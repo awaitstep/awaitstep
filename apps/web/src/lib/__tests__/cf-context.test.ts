@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 /**
- * On Node the web server reaches the API over loopback. The API keys an SSR
+ * On Node the web server reaches the API over loopback. The access keys an SSR
  * call on the client the server entry stamped, proven by its per-process
  * secret; a call that drops those headers is keyed on 127.0.0.1 — every user
  * in one rate-limit bucket.

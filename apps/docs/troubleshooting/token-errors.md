@@ -76,20 +76,20 @@ Token values are shown only once at creation. If you lose it, you must create a 
 
 ---
 
-## AwaitStep API key errors
+## AwaitStep access key errors
 
-AwaitStep API keys (`ask_...`) are separate from Cloudflare API tokens. If you receive errors when calling the AwaitStep REST API, the status and the `error` text tell you which problem it is:
+AwaitStep access keys (`ask_...`) are separate from Cloudflare API tokens. If you receive errors when calling the AwaitStep REST API, the status and the `error` text tell you which problem it is:
 
 | Response                                                   | Cause                                                                                                                    | Fix                                                                                                                              |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `401` `Invalid API key`                                    | The key is wrong or was revoked. Leaving or being removed from the organization revokes a person's keys                  | Check the `Authorization: Bearer ask_...` header, or create a new key                                                            |
-| `401` `API key expired`                                    | The key's expiry date has passed                                                                                         | [Regenerate it](../api/keys.md#regenerate-a-key) with a new expiry                                                               |
+| `401` `Invalid access key`                                 | The key is wrong or was revoked. Leaving or being removed from the organization revokes a person's keys                  | Check the `Authorization: Bearer ask_...` header, or create a new key                                                            |
+| `401` `Access key expired`                                 | The key's expiry date has passed                                                                                         | [Regenerate it](../api/keys.md#regenerate-a-key) with a new expiry                                                               |
 | `401` with a message about the key's creator or parent key | The person who made the key lost access to its project or workspace, or the key that made it was revoked or expired      | Regenerate it as a current member, or create a new key                                                                           |
-| `403` `API key lacks permission: workflows:deploy`         | The key's permissions do not include that `resource:action`. The message names the one it needs                          | [Edit the key](../api/keys.md#edit-a-key) to add it. If the key isn't yours, regenerate it first. See [REST API](../api/rest.md) |
-| `403` `This endpoint is not available to API keys`         | The route belongs to the dashboard, and keys cannot reach it                                                             | Use the documented endpoint for the job instead                                                                                  |
+| `403` `Access key lacks permission: workflows:deploy`      | The key's permissions do not include that `resource:action`. The message names the one it needs                          | [Edit the key](../api/keys.md#edit-a-key) to add it. If the key isn't yours, regenerate it first. See [REST API](../api/rest.md) |
+| `403` `This endpoint is not available to access keys`      | The route belongs to the dashboard, and keys cannot reach it                                                             | Use the documented endpoint for the job instead                                                                                  |
 | `403` `This endpoint requires session authentication`      | The route takes a signed-in session, not a key. Starting a run from the dashboard (`POST /workflows/:id/trigger`) is one | Call it from the browser, or use `POST /run/:workflowId` with a key                                                              |
-| `401` on `POST /run/:workflowId` with a browser session    | That route takes an API key only                                                                                         | Send an `Authorization: Bearer ask_...` header                                                                                   |
+| `401` on `POST /run/:workflowId` with a browser session    | That route takes an access key only                                                                                      | Send an `Authorization: Bearer ask_...` header                                                                                   |
 
-A key can also be refused for its level, for example an organization key on a workflow: `An organization-level API key can’t access project resources`, or a project key on organization resources: `A project-scoped API key can’t manage organization resources`.
+A key can also be refused for its level, for example an organization key on a workflow: `An organization-level access key can’t access project resources`, or a project key on organization resources: `A project-scoped access key can’t manage organization resources`.
 
-To manage API keys, open **API keys** in the organization sidebar (this needs a browser login; a key cannot manage keys). See [API keys](../api/keys.md).
+To manage access keys, open **Access keys** in the organization sidebar (this needs a browser login; a key cannot manage keys). See [Access keys](../api/keys.md).

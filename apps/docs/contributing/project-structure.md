@@ -44,7 +44,7 @@ The API server is built with [Hono](https://hono.dev) and runs on Cloudflare Wor
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `src/app.ts`          | `createApp`: builds the Hono app from the dependencies it is given, and handles errors                   |
 | `src/routes/`         | Route handlers, one file per resource group. `routes/index.ts` registers them with the keys' permissions |
-| `src/middleware/`     | Auth, API key permissions, rate limiting, scope and access checks                                        |
+| `src/middleware/`     | Auth, access key permissions, rate limiting, scope and access checks                                     |
 | `src/lib/`            | Shared logic, such as `workflow-prepare.ts` (the deploy checks) and `provider-registry.ts`               |
 | `src/entry/serve.ts`  | Node.js entry: reads env vars, creates the database connection, starts the server                        |
 | `src/entry/dev.ts`    | Development entry (`pnpm dev`)                                                                           |
@@ -75,7 +75,7 @@ The IR package defines the Workflow IR types and the logic that works on them:
 | `src/expressions/`       | Expression parsing, checking and resolving                |
 | `src/node-definition.ts` | `NodeDefinition`, `ConfigField`, `OutputField` types      |
 | `src/bundled-nodes/`     | Built-in node definitions                                 |
-| `src/key-permissions.ts` | The API key resources and actions                         |
+| `src/key-permissions.ts` | The access key resources and actions                      |
 
 ## packages/codegen
 

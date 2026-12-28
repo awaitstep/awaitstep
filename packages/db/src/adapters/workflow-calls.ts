@@ -30,7 +30,7 @@ export interface CallerOptions {
 const FIRST_CALLERS = 2
 
 /**
- * Who may see a caller's name: a person (an API key reads as its creator)
+ * Who may see a caller's name: a person (an access key reads as its creator)
  * names only callers in workspaces they can open, and a workspace key only
  * those in its own workspaces. The rest are counted, never named.
  */

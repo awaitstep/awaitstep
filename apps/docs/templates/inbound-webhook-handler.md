@@ -61,7 +61,7 @@ export default async function ({ request, env }: FetchContext<Env>): Promise<Res
 
 This handler is an example for you to adapt. It is not part of the template. The workflow needs a URL of its own for a provider to call it. See [Trigger node and handlers](../building-workflows/handlers.md), [Triggering](../building-workflows/triggering.md) and [Custom routes](../building-workflows/custom-routes.md).
 
-To try the workflow without a provider, post a payload to the run endpoint with an API key. The signature must match a base64 HMAC-SHA256 of `rawBody`, made with your `WEBHOOK_SECRET`:
+To try the workflow without a provider, post a payload to the run endpoint with an access key. The signature must match a base64 HMAC-SHA256 of `rawBody`, made with your `WEBHOOK_SECRET`:
 
 ```bash
 curl -X POST http://localhost:8080/api/run/wf_abc123 \

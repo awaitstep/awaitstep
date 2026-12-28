@@ -136,7 +136,7 @@ function AuditLog({ org }: AuditLogPageProps) {
         {intro}
         <NoAccessPanel
           title="You can’t see the audit log"
-          why={`It lists sign-ins, API keys and access changes for everyone in ${orgName}, so it’s kept to owners and admins.`}
+          why={`It lists sign-ins, access keys and access changes for everyone in ${orgName}, so it’s kept to owners and admins.`}
           orgName={orgName}
           viewerRole={scope.viewerRole}
           givers={admins.data}

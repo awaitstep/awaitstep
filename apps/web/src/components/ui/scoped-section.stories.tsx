@@ -8,7 +8,7 @@ import {
 } from './__tests__/fixtures/access'
 import { KeyTable, MemberList } from './__tests__/fixtures/access-rows'
 
-// "Only in Sales" above "From Project 101", as on Access › Members and API keys.
+// "Only in Sales" above "From Project 101", as on Access › Members and access keys.
 const meta = {
   title: 'UI/ScopedSection',
   decorators: [

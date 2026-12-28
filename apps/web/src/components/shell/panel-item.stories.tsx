@@ -35,7 +35,7 @@ export const CaptionedSection: Story = {
   render: () => (
     <PanelSection title="Workspace">
       <PanelItem href="#" icon={Users} label="Members" />
-      <PanelItem href="#" icon={KeyRound} label="API keys" active />
+      <PanelItem href="#" icon={KeyRound} label="Access keys" active />
       <PanelItem href="#" icon={Braces} label="Variables" />
       <PanelItem href="#" icon={Settings} label="General" />
     </PanelSection>

@@ -417,7 +417,7 @@ describe('the Inbox', () => {
       expect(ben.data).toHaveLength(1)
       expect(ben.data[0]).toMatchObject({
         kind: 'expiry',
-        title: 'API key “k-soon” expires in 3 days',
+        title: 'Access key “k-soon” expires in 3 days',
         link: { label: 'Review key', to: { kind: 'org-settings', page: 'api-keys' } },
       })
     })

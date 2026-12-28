@@ -3,7 +3,7 @@ import type { ApiWorkspaceKeyCount } from '../../../lib/dashboard-api'
 import type { KeyRow, KeyScopeRow, SeedDb } from '../seed/rows'
 import { AMA } from '../seed/people'
 
-// The API keys tables as an org admin (Ama) reads them, projected from
+// The access keys tables as an org admin (Ama) reads them, projected from
 // the seed. A key reaches a set of projects or workspaces; its home (where it
 // is listed as "own") is the org, or the one project or workspace it reaches.
 

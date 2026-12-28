@@ -47,10 +47,10 @@ function renderDialog(
     </PlaceAt>,
     { api },
   )
-  return { api, onClose, dialog: screen.getByRole('dialog', { name: 'Create an API key' }) }
+  return { api, onClose, dialog: screen.getByRole('dialog', { name: 'Create an access key' }) }
 }
 
-describe('Create an API key', () => {
+describe('Create an access key', () => {
   it('starts at the project with Deploy & run, creates the key and reveals it once', async () => {
     const user = userEvent.setup()
     vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
@@ -62,7 +62,7 @@ describe('Create an API key', () => {
     )
     await user.type(within(dialog).getByRole('textbox', { name: /Name/ }), 'Release bot')
     await user.click(within(dialog).getByRole('button', { name: 'Create key' }))
-    const secret = await within(dialog).findByRole('textbox', { name: 'Your API key' })
+    const secret = await within(dialog).findByRole('textbox', { name: 'Your access key' })
     expect((secret as HTMLInputElement).value).toMatch(/^ask_[A-Za-z0-9_-]{40}$/)
     expect(dialog).toHaveTextContent('Release bot is ready.')
     await user.click(within(dialog).getByRole('button', { name: 'Copy' }))
@@ -78,7 +78,7 @@ describe('Create an API key', () => {
     const { dialog, onClose } = renderDialog()
     await userEvent.type(within(dialog).getByRole('textbox', { name: /Name/ }), 'x')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create key' }))
-    await within(dialog).findByRole('textbox', { name: 'Your API key' })
+    await within(dialog).findByRole('textbox', { name: 'Your access key' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
     expect(onClose).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Close anyway' }))
@@ -102,7 +102,7 @@ describe('Create an API key', () => {
     expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument()
     await userEvent.type(within(dialog).getByRole('textbox', { name: /Name/ }), 'Sales hook')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create key' }))
-    await within(dialog).findByRole('textbox', { name: 'Your API key' })
+    await within(dialog).findByRole('textbox', { name: 'Your access key' })
     const sent = api.lastRequest('POST /api-keys')
     expect(sent.query).toMatchObject({ org: 'acme', project: 'project-101', workspace: 'sales' })
     expect(sent.body).toMatchObject({ name: 'Sales hook', level: 'workspace' })
@@ -138,13 +138,13 @@ describe('Create an API key', () => {
       </PlaceAt>,
       { api },
     )
-    const dialog = screen.getByRole('dialog', { name: 'Create an API key' })
+    const dialog = screen.getByRole('dialog', { name: 'Create an access key' })
     await userEvent.type(within(dialog).getByRole('textbox', { name: /Name/ }), 'Sales hook')
     await waitFor(() =>
       expect(within(dialog).getByRole('button', { name: 'Create key' })).toBeEnabled(),
     )
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create key' }))
-    await within(dialog).findByRole('textbox', { name: 'Your API key' })
+    await within(dialog).findByRole('textbox', { name: 'Your access key' })
     expect(api.lastRequest('POST /api-keys').body).toMatchObject({ level: 'workspace' })
     expect(api.lastRequest('POST /api-keys').query).toMatchObject({ workspace: 'sales' })
   })

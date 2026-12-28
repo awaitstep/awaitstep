@@ -91,7 +91,7 @@ interface ScopeRestriction {
 }
 
 /**
- * API keys at three levels. A key carries one organization (its binding),
+ * Access keys at three levels. A key carries one organization (its binding),
  * one `level` (which @awaitstep/ir catalog it is checked by), and a SET of
  * scopes in a join table: `api_key_projects` for a project-level key,
  * `api_key_workspaces` for a workspace-level key, none for an organization

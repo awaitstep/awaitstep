@@ -673,7 +673,7 @@ describe('validateWorkflowForPublish', () => {
             message: { type: 'textarea', label: 'User Message', required: true },
             apiKey: {
               type: 'secret',
-              label: 'API key',
+              label: 'Access key',
               required: true,
               envVarName: 'ANTHROPIC_KEY',
             },

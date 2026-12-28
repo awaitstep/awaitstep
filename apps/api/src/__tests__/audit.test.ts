@@ -365,7 +365,7 @@ describe('audit log', () => {
         actor: 'k-ci',
         actorType: 'key',
         target: 'In ops',
-        detail: 'Project API key ask_k-ci…k-ci',
+        detail: 'Project access key ask_k-ci…k-ci',
         scope: { level: 'workspace', name: 'Project 101 · Ops' },
       })
     })

@@ -100,7 +100,7 @@ The canvas and the Code view edit the same workflow. Each step is a TypeScript f
 
 Every deploy is a version. See which version is live on each account, roll back, or take a workflow down from one account.
 
-- A Run URL to start runs with an API key
+- A Run URL to start runs with an access key
 - Version history and deployments per account
 - Recent runs on the overview
 
@@ -144,7 +144,7 @@ Each run has its own page: the path it took, every step with its attempts and ti
 | --------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | What it is      | Background work that survives restarts and picks up where it stopped                                         | A request in, a response out                                              |
 | What you get    | Retries with backoff, sleeps up to a year, waits for events with a timeout path, parallel paths, try / catch | Your own routes, steps that retry inside a request, a response you choose |
-| How you call it | Its Run URL, the REST API, or another workflow                                                               | Its own URL, with an API key                                              |
+| How you call it | Its Run URL, the REST API, or another workflow                                                               | Its own URL, with an access key                                           |
 
 ### Building blocks
 
@@ -162,7 +162,7 @@ Add your own nodes and integrations from the Library on top.
 ### Built for teams, and their agents
 
 - **Organizations, projects and workspaces:** admin, editor and viewer roles, invites and an audit log.
-- **API keys with limits:** give a key one workspace or several, and start runs from your own systems. Try the endpoints in the API playground.
+- **Access keys with limits:** give a key one workspace or several, and start runs from your own systems. Try the endpoints in the API playground.
 - **Your coding agent:** install the skills, give it a project key and describe the job.
 
 The [agent skills](https://docs.awaitstep.dev/agents/) teach Claude Code, Cursor, Codex and other coding agents to build with AwaitStep. They cover workflows, Functions, modules and custom nodes.

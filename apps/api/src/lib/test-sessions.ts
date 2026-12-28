@@ -40,7 +40,7 @@ export interface StartTestSessionInput extends TestSessionDeps {
   /**
    * Stop the user's other sessions that are in the way of this one, rather
    * than refusing. The dashboard's Start asks for this; the route refuses it
-   * from an API key, whose maker's sessions may sit beyond the key's scope.
+   * from an access key, whose maker's sessions may sit beyond the key's scope.
    */
   stopOthers?: boolean
 }

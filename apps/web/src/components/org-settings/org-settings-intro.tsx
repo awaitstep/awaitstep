@@ -18,7 +18,7 @@ interface OrgSettingsIntroProps {
 
 /**
  * The head of Org Settings (boards `OrgMembers`, `OrgGeneral`): one title for
- * the whole page and its sections as tabs. Connections and API keys are rail
+ * the whole page and its sections as tabs. Connections and access keys are rail
  * items of their own, not sections here. Enabled extensions add their
  * `org.settings.tabs` after the built-in ones.
  */

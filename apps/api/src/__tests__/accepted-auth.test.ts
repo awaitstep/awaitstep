@@ -54,7 +54,7 @@ describe('who an entry lets in', () => {
     expect((await app.request(PROJECTS)).status).toBe(200)
     // The key is looked up, and is not one.
     const res = await app.request(PROJECTS, asKey)
-    expect(await res.json()).toEqual({ error: 'Invalid API key' })
+    expect(await res.json()).toEqual({ error: 'Invalid access key' })
   })
 
   it('refuses a key on a sessions-only entry, without looking it up', async () => {
@@ -75,7 +75,7 @@ describe('who an entry lets in', () => {
     expect(await res.json()).toEqual({ error: KEY_REQUIRED })
     expect((await app.request('/api/auth/get-session')).status).toBe(401)
     expect(await (await app.request(PROJECTS, asKey)).json()).toEqual({
-      error: 'Invalid API key',
+      error: 'Invalid access key',
     })
   })
 })

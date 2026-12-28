@@ -16,7 +16,7 @@ interface KeyExpiringEmailProps {
   appUrl?: string
 }
 
-/** T5 — an API key or token is about to stop working. */
+/** T5 — an access key or token is about to stop working. */
 export function KeyExpiringEmail({
   url,
   statusHtml,
@@ -47,7 +47,7 @@ export function KeyExpiringEmail({
 KeyExpiringEmail.PreviewProps = {
   url: 'https://app.awaitstep.dev/northwind/settings/api-keys',
   statusHtml: status('faint', 'Expires 2 Dec'),
-  headline: 'Your API key expires in 3 days',
+  headline: 'Your access key expires in 3 days',
   leadLine: 'Requests with this key stop working on 2 Dec, 00:00 UTC.',
   rowsHtml: detailRows(
     [

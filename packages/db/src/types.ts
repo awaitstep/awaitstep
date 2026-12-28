@@ -1179,7 +1179,7 @@ export type KeyReplacement = Pick<
 >
 
 /**
- * An API key as request-time auth reads it: what a request is judged by (its
+ * An access key as request-time auth reads it: what a request is judged by (its
  * organization is always set now; the hash is the caller's own, and is not
  * read back), whether its creator is still a member of that
  * organization, whether the key that minted it is still live, and the key's

@@ -39,7 +39,7 @@ import { storedDocument } from '../lib/version-save.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
-// The Assistant, in the dashboard: a person's own chats. No API key is mapped
+// The Assistant, in the dashboard: a person's own chats. No access key is mapped
 // here, and nothing the model writes reaches a route that carries out what
 // waits for a press (`/assistant/actions/:id/confirm`): the calls it makes
 // come in as `apiKey.source === 'assistant'`, which session routes refuse.

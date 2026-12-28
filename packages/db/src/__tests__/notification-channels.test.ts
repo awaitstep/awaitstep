@@ -606,7 +606,7 @@ describe.each([
       actorId: 'u-ama',
       actorName: 'Ama',
       actorEmail: 'ama@acme.test',
-      action: 'created the API key',
+      action: 'created the access key',
       target: id,
       detail: '',
       meta: '{}',

@@ -35,7 +35,7 @@ interface PermissionGridProps {
 }
 
 /**
- * The resource × action grid of the Create API key dialog. Only the cells
+ * The resource × action grid of the Create access key dialog. Only the cells
  * valid at `level` are checkboxes. The pressed preset follows the ticks;
  * Custom stays pressed once chosen, until a preset is picked again.
  */

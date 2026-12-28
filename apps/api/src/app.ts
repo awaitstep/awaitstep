@@ -188,7 +188,7 @@ export interface AppDeps {
    */
   oauthReturnPath?: string
   /**
-   * Who this entry lets in: people with a session, API keys, or both (the
+   * Who this entry lets in: people with a session, access keys, or both (the
    * default). A sessions-only entry refuses a key; a keys-only entry has no
    * sign-in routes and refuses a session.
    */
