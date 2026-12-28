@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Order settlement",
     "description": "Receipt, ops ping, then wait for the shipment.",
@@ -20,7 +21,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Order_paid({ event }) {\n  const order = event.payload ?? {}\n  if (!order.id) throw new Error('order id is required')\n  return { id: order.id, total: Number(order.total ?? 0), email: order.email }\n}\n"
+        "code": "export default async function order_paid({ event }) {\n  const order = event.payload ?? {}\n  if (!order.id) throw new Error('order id is required')\n  return { id: order.id, total: Number(order.total ?? 0), email: order.email }\n}\n"
       }
     },
     {
@@ -48,7 +49,7 @@
       "data": {
         "method": "POST",
         "url": "https://api.example.com/receipts",
-        "body": "JSON.stringify({ order_id: Order_paid.id, amount: Order_paid.total })",
+        "body": "JSON.stringify({ order_id: order_paid.id, amount: order_paid.total })",
         "durable": true
       }
     },
@@ -96,7 +97,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Confirm_shipped({ inputs, event }) {\n  const order = inputs.Order_paid\n  return { order_id: order.id, shipped: true, tracking: event?.payload?.tracking ?? null }\n}\n"
+        "code": "export default async function confirm_shipped({ inputs, event }) {\n  const order = inputs.order_paid\n  return { order_id: order.id, shipped: true, tracking: event?.payload?.tracking ?? null }\n}\n"
       }
     },
     {
@@ -110,7 +111,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Flag_delayed({ inputs }) {\n  const order = inputs.Order_paid\n  return { order_id: order.id, shipped: false, reason: 'no shipment within 3 days' }\n}\n"
+        "code": "export default async function flag_delayed({ inputs }) {\n  const order = inputs.order_paid\n  return { order_id: order.id, shipped: false, reason: 'no shipment within 3 days' }\n}\n"
       }
     },
     {
@@ -124,7 +125,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Close_order({ inputs }) {\n  const result = inputs.Confirm_shipped ?? inputs.Flag_delayed\n  return { order_id: inputs.Order_paid.id, shipped: result?.shipped ?? false }\n}\n"
+        "code": "export default async function close_order({ inputs }) {\n  const result = inputs.confirm_shipped ?? inputs.flag_delayed\n  return { order_id: inputs.order_paid.id, shipped: result?.shipped ?? false }\n}\n"
       }
     }
   ],

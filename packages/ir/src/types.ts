@@ -391,6 +391,12 @@ export interface WorkflowTrigger {
  */
 export const IR_VERSION = 4 as const
 
+/**
+ * How the generated code writes a node's name: "Get Slack messages" is
+ * `get_slack_messages` in `lowercase`, and `Get_Slack_messages` as `typed`.
+ */
+export type NameStyle = 'lowercase' | 'typed'
+
 export interface WorkflowIR {
   /**
    * Discriminator for {@link ArtifactIR}. Optional for backward compatibility
@@ -400,6 +406,8 @@ export interface WorkflowIR {
   kind?: 'workflow'
   /** Absent on v1 documents; {@link IR_VERSION} once migrated. */
   irVersion?: typeof IR_VERSION
+  /** Absent: as typed, which is how every document from before this field writes them. */
+  nameStyle?: NameStyle
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
@@ -413,6 +421,8 @@ export interface ScriptIR {
   kind: 'script'
   /** Absent on v1 documents; {@link IR_VERSION} once migrated. */
   irVersion?: typeof IR_VERSION
+  /** Absent: as typed, which is how every document from before this field writes them. */
+  nameStyle?: NameStyle
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]

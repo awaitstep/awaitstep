@@ -29,9 +29,9 @@ To process a long list without using a step for each item, do the work for a bat
 
 ```typescript
 // steps/process_items.ts
-export default async function Process_items({ env, event, inputs, ctx }) {
+export default async function process_items({ env, event, inputs, ctx }) {
   // processItem is your own function, for example imported from a project file with #app/
-  const items: { id: string }[] = inputs.Get_items.items
+  const items: { id: string }[] = inputs.get_items.items
   const results = []
   for (let i = 0; i < items.length; i += 10) {
     const batch = items.slice(i, i + 10)
@@ -59,9 +59,9 @@ The 1 MiB limits apply to a step's returned value and to event payloads. If a st
 
 ```typescript
 // steps/save_document.ts
-export default async function Save_document({ env, event, inputs, ctx }) {
+export default async function save_document({ env, event, inputs, ctx }) {
   const key = `docs/${crypto.randomUUID()}`
-  await env.BUCKET.put(key, inputs.Build_document.text)
+  await env.BUCKET.put(key, inputs.build_document.text)
   return { documentKey: key }
 }
 ```

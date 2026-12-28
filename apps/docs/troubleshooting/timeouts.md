@@ -34,11 +34,11 @@ A function has no durable runtime, so a step inside one runs in the request. A t
 The code the node generates returns a symbol when the wait times out:
 
 ```typescript
-const Wait_approval = await waitForEventOrTimeout(flow, 'Wait approval (w)', {
+const wait_approval = await waitForEventOrTimeout(flow, 'Wait approval (w)', {
   type: 'approval-decision',
   timeout: '72 hours',
 })
-if (typeof Wait_approval === 'symbol') {
+if (typeof wait_approval === 'symbol') {
   // the on-timeout path
 } else {
   // the on-event path

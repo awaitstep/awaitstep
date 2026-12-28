@@ -4,7 +4,7 @@ import { type WorkflowSummary } from '../../lib/api-client'
 import { workspacePath } from '../../lib/dashboard-paths'
 import { downloadJsonFile } from '../../lib/download-file'
 import { workflowLinks } from '../../lib/workflows/detail-links'
-import { exportedDocument } from '../../lib/workflows/import-file'
+import { asWritten, exportedDocument } from '../../lib/workflows/import-file'
 import { useGoTo } from '../navigation/router-shell-link'
 import { useApi } from '../../contexts/api-client-context'
 
@@ -76,7 +76,9 @@ export function useWorkflowActions(workflow: WorkflowActionsItem) {
     mutationFn: async () => {
       // Read before anything is created: a version that can't be read makes no copy.
       const ir = workflow.currentVersionId
-        ? (JSON.parse((await api.getVersion(workflow.id, workflow.currentVersionId)).ir) as unknown)
+        ? asWritten(
+            JSON.parse((await api.getVersion(workflow.id, workflow.currentVersionId)).ir) as object,
+          )
         : undefined
       const copy = await api.createWorkflow({
         name: `${workflow.name} (copy)`,

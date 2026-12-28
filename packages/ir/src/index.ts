@@ -33,6 +33,7 @@ export type {
   EdgeEntrySide,
   WorkflowMetadata,
   WorkflowIR,
+  NameStyle,
   ScriptIR,
   ArtifactIR,
   ResourceDeclaration,
@@ -230,6 +231,8 @@ export { migrateArtifact } from './migrate.js'
 export {
   RESERVED_VAR_NAMES,
   buildVarNameMap,
+  withNameStyle,
+  type NamedNodes,
   isExportedName,
   sanitizeIdentifier,
   stripExportPrefix,

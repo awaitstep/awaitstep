@@ -25,7 +25,7 @@ const VALUELESS_TYPES = new Set(['branch', 'try_catch', 'sleep', 'sleep_until', 
  * it asks about several nodes.
  */
 export function nodeYieldsValue(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
   node: WorkflowNode,
   arms: Map<string, ArmBlock> = containerArms(ir as WorkflowIR),
 ): boolean {
@@ -48,7 +48,7 @@ export function nodeYieldsValue(
  * inside the outer loop too, so only the other kinds are walked from.
  */
 function loopsWithValue(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
   arms: Map<string, ArmBlock>,
 ): Set<string> {
   const known = LOOPS_WITH_VALUE.get(arms)
@@ -77,7 +77,7 @@ const LOOPS_WITH_VALUE = new WeakMap<Map<string, ArmBlock>, Set<string>>()
  * Nodes that bind nothing are left out.
  */
 export function boundVarNames(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
   names: Map<string, string>,
 ): Map<string, string[]> {
   const arms = containerArms(ir as WorkflowIR)
@@ -111,10 +111,10 @@ export interface ExportPlanEntry {
  * then follow in run order, with `_2`, `_3` on a repeat.
  */
 export function exportPlan(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
 ): Map<string, ExportPlanEntry> {
   const graph = ir as WorkflowIR
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   const sorted = topologicalSort(graph)
   const arms = containerArms(graph)
   const returned = sorted.filter((node) => nodeYieldsValue(ir, node, arms) && isExportedNode(node))

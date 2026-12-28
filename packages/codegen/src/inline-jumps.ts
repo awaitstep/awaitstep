@@ -34,7 +34,7 @@ export function jumpsToOuterLoop(code: string): boolean {
  * or the nodes after paths join, which the paths call). Such code would not compile.
  */
 export function inlineJumpProblems(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
 ): ValidationError[] {
   const jumping = ir.nodes.filter(
     (node) =>

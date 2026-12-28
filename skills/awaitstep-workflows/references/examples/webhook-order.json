@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Webhook order follow-up",
     "description": "Charge or skip an order from a webhook.",
@@ -20,7 +21,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Read_input({ event }: { event: { payload?: { orderId?: string; total?: number } } }) {\n  const payload = event.payload\n  if (!payload?.orderId) throw new Error('orderId is required')\n  return { orderId: payload.orderId, total: Number(payload.total ?? 0) }\n}\n"
+        "code": "export default async function read_input({ event }: { event: { payload?: { orderId?: string; total?: number } } }) {\n  const payload = event.payload\n  if (!payload?.orderId) throw new Error('orderId is required')\n  return { orderId: payload.orderId, total: Number(payload.total ?? 0) }\n}\n"
       }
     },
     {
@@ -52,7 +53,7 @@
         "branches": [
           {
             "label": "pay",
-            "condition": "Read_input.total > 0"
+            "condition": "read_input.total > 0"
           },
           {
             "label": "free",
@@ -72,7 +73,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Charge_order({ env, inputs }: { env: Env; inputs: Record<string, unknown> }) {\n  const trigger = inputs.Read_input as { orderId: string; total: number }\n  const response = await fetch('https://api.example.com/charges', {\n    method: 'POST',\n    headers: { Authorization: `Bearer ${env.CHARGE_TOKEN}`, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ orderId: trigger.orderId, amount: trigger.total }),\n  })\n  if (!response.ok) throw new Error(`Charge failed: ${response.status}`)\n  return { charged: true, chargeId: (await response.json()).id }\n}\n"
+        "code": "export default async function charge_order({ env, inputs }: { env: Env; inputs: Record<string, unknown> }) {\n  const trigger = inputs.read_input as { orderId: string; total: number }\n  const response = await fetch('https://api.example.com/charges', {\n    method: 'POST',\n    headers: { Authorization: `Bearer ${env.CHARGE_TOKEN}`, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ orderId: trigger.orderId, amount: trigger.total }),\n  })\n  if (!response.ok) throw new Error(`Charge failed: ${response.status}`)\n  return { charged: true, chargeId: (await response.json()).id }\n}\n"
       }
     },
     {
@@ -86,7 +87,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Skip_charge() {\n  return { charged: false }\n}\n"
+        "code": "export default async function skip_charge() {\n  return { charged: false }\n}\n"
       }
     },
     {
@@ -100,7 +101,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Notify_customer({ env, inputs }: { env: Env; inputs: Record<string, unknown> }) {\n  const trigger = inputs.Read_input as { orderId: string }\n  const response = await fetch('https://api.example.com/confirmations', {\n    method: 'POST',\n    headers: { Authorization: `Bearer ${env.NOTIFY_TOKEN}`, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ orderId: trigger.orderId, status: 'confirmed' }),\n  })\n  if (!response.ok) throw new Error(`Confirmation failed: ${response.status}`)\n  return { confirmed: true }\n}\n"
+        "code": "export default async function notify_customer({ env, inputs }: { env: Env; inputs: Record<string, unknown> }) {\n  const trigger = inputs.read_input as { orderId: string }\n  const response = await fetch('https://api.example.com/confirmations', {\n    method: 'POST',\n    headers: { Authorization: `Bearer ${env.NOTIFY_TOKEN}`, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ orderId: trigger.orderId, status: 'confirmed' }),\n  })\n  if (!response.ok) throw new Error(`Confirmation failed: ${response.status}`)\n  return { confirmed: true }\n}\n"
       }
     }
   ],

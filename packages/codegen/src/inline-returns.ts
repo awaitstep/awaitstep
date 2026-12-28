@@ -291,7 +291,7 @@ export function alwaysLeaves(code: string): boolean {
  * any node is marked.
  */
 export function inlineReturnProblems(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'> & { kind?: string },
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'> & { kind?: string },
 ): ValidationError[] {
   const returning = ir.nodes.filter(
     (node: WorkflowNode) =>

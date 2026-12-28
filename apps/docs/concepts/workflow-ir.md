@@ -17,6 +17,7 @@ The canvas (XYFlow) stores spatial data: positions, selection state, UI metadata
 interface WorkflowIR {
   kind?: 'workflow' // Optional: defaults to 'workflow' if absent
   irVersion?: 4 // Absent on older documents; set when they are migrated
+  nameStyle?: 'lowercase' | 'typed' // How code writes node names
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
@@ -151,12 +152,12 @@ An expression names the node by its `id`. Generated code uses a variable named a
 generates:
 
 ```typescript
-const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+const fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
   flow.http({ url: 'https://api.example.com/users/1' }),
 )
 
-const Fetch_orders = await flow.inline('Fetch orders (fetch_orders)', () =>
-  flow.http({ url: `https://api.example.com/orders/${Fetch_user.id}` }),
+const fetch_orders = await flow.inline('Fetch orders (fetch_orders)', () =>
+  flow.http({ url: `https://api.example.com/orders/${fetch_user.id}` }),
 )
 ```
 
@@ -167,6 +168,7 @@ Expressions are not checked by `validateIR`. They are checked when the workflow 
 ```json
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Welcome Email",
     "version": 1,

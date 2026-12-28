@@ -6,7 +6,7 @@ import {
 } from '@awaitstep/ir'
 import { blockChain, containerArms, type ArmBlock } from './dag.js'
 
-type Graph = Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>
+type Graph = Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>
 type Edge = WorkflowIR['edges'][number]
 type Entry = { source: WorkflowNode; outer: WorkflowNode; loop: boolean }
 

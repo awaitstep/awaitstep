@@ -1,4 +1,4 @@
-import type { ScopeGap, ScopedNames, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
+import type { NameStyle, ScopeGap, ScopedNames, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { computeVarNames } from './context.js'
 import { blockChain, containerArms } from './dag.js'
 import { blockBindingsOf } from './block-bindings.js'
@@ -12,6 +12,7 @@ export interface InputNamesGraph {
   edges?: WorkflowIR['edges']
   entryNodeId?: string
   kind?: string
+  nameStyle?: NameStyle | undefined
 }
 
 /** The names one node may read: asked one name at a time, and why one is not among them. */
@@ -81,7 +82,7 @@ export function inputNamesOf(ir: InputNamesGraph): (nodeId: string) => InputName
 }
 
 function readInOrder(ir: InputNamesGraph): GraphScope {
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   // Two nodes with one id are no graph to walk: the walk below would not end on some of them.
   const distinct = new Set(ir.nodes.map((node) => node.id)).size === ir.nodes.length
   if (ir.edges && ir.entryNodeId && distinct) {

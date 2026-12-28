@@ -45,7 +45,7 @@ export function removePreview(
   const result = removeNode(graph, nodeId)
   if (!result.ok) return { status: 'blocked', name: node.name, reason: result.reason }
 
-  const removedName = computeVarNames(graph.nodes).get(nodeId)
+  const removedName = computeVarNames(graph).get(nodeId)
   const takenBy = result.renamed.find((entry) => entry.to === removedName)
   const all = nodeReaders(graph, nodeId)
   const followers = takenBy ? all.filter((reader) => reader.byName) : []

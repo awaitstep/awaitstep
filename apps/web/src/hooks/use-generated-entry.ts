@@ -34,12 +34,13 @@ export interface GeneratedEntry {
  * thrown at the editor.
  */
 export function useGeneratedEntry(): GeneratedEntry {
-  const { metadata, edges, kind, workflowEnvVars, runtimeResources, runtimeProvider } =
+  const { metadata, edges, kind, nameStyle, workflowEnvVars, runtimeResources, runtimeProvider } =
     useWorkflowStore(
       useShallow((s) => ({
         metadata: s.metadata,
         edges: s.edges,
         kind: s.kind,
+        nameStyle: s.nameStyle,
         workflowEnvVars: s.workflowEnvVars,
         runtimeResources: s.runtimeResources,
         runtimeProvider: s.runtimeProvider,
@@ -64,6 +65,7 @@ export function useGeneratedEntry(): GeneratedEntry {
         nodes: asFlowNodes(irNodes),
         edges,
         kind,
+        nameStyle,
         workflowEnvVars,
         runtimeResources,
         runtimeProvider,

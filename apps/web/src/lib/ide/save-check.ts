@@ -34,6 +34,7 @@ export function saveCheck(doc: ArtifactIR): PublishValidationResult {
     undefined,
     doc.kind === 'script' ? 'script' : 'workflow',
     doc.trigger,
+    doc.nameStyle,
   )
 }
 

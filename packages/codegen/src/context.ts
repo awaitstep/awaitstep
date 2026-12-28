@@ -1,5 +1,5 @@
 import { releasedLength } from './format.js'
-import { buildVarNameMap, sanitizeIdentifier } from './sanitize.js'
+import { buildVarNameMap, sanitizeIdentifier, type NamedNodes } from './sanitize.js'
 import type { GeneratedFile } from './types.js'
 import { GenerateInputError } from './errors.js'
 import {
@@ -117,8 +117,8 @@ export interface GenerationContextOptions {
  * consumers (e.g. editor type-definition generation) can reuse the exact
  * naming scheme without constructing a context.
  */
-export function computeVarNames(nodes: { id: string; name: string }[]): Map<string, string> {
-  return buildVarNameMap(nodes)
+export function computeVarNames(of: NamedNodes | NamedNodes['nodes']): Map<string, string> {
+  return buildVarNameMap(of)
 }
 
 /**
@@ -142,15 +142,15 @@ export function childContext(
 }
 
 export function createGenerationContext(
-  nodes: { id: string; name: string }[],
+  of: NamedNodes | NamedNodes['nodes'],
   options?: GenerationContextOptions,
 ): GenerationContext {
-  const names = computeVarNames(nodes)
+  const names = computeVarNames(of)
   const reads = options?.readsOutput ?? options?.isOutputConsumed
   const files: GeneratedFile[] = []
   const upstream = options?.upstream
   let emitted = 0
-  const budget = nodes.length + MAX_REPEATED_NODES
+  const budget = names.size + MAX_REPEATED_NODES
   let written = 0
   const countWritten = (code: string): void => {
     const size = releasedLength(code)

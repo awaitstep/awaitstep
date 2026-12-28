@@ -325,6 +325,7 @@ export function useWorkflowPersistence(opts: {
       settings,
       state.kind,
       state.trigger,
+      state.nameStyle,
     )
     // A workflow nobody has drawn on has nothing to save, and that must not
     // stop a switch of surface that asked for a save first: it succeeds, with no version.
@@ -364,6 +365,7 @@ export function useWorkflowPersistence(opts: {
       { workflowEnvVars: state.workflowEnvVars },
       state.kind,
       state.trigger,
+      state.nameStyle,
     )
     // Skip silently on validation errors — manual Save will surface them.
     if (!result.canPublish) return 'skipped'

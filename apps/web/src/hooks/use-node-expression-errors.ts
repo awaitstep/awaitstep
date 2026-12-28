@@ -20,8 +20,13 @@ export function useNodeExpressionErrors(
   configSchema?: ConfigSchemaSource,
 ): Readonly<Record<string, string>> {
   const irNodes = useIrNodes()
-  const { edges, kind } = useWorkflowStore(useShallow((s) => ({ edges: s.edges, kind: s.kind })))
-  const scopes = useMemo(() => scopesOnScreen(irNodes, edges, kind), [irNodes, edges, kind])
+  const { edges, kind, nameStyle } = useWorkflowStore(
+    useShallow((s) => ({ edges: s.edges, kind: s.kind, nameStyle: s.nameStyle })),
+  )
+  const scopes = useMemo(
+    () => scopesOnScreen(irNodes, edges, kind, nameStyle),
+    [irNodes, edges, kind, nameStyle],
+  )
   const type = nodeId === undefined ? undefined : irNodes.find((node) => node.id === nodeId)?.type
   return useMemo(
     () =>

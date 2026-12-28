@@ -6,11 +6,17 @@ import {
   propertyKey,
   stripExportPrefix,
 } from '@awaitstep/codegen'
-import { isIdentifierName, type NodeDefinition, type ResourceDeclaration } from '@awaitstep/ir'
+import {
+  isIdentifierName,
+  type NodeDefinition,
+  type ResourceDeclaration,
+  type NameStyle,
+} from '@awaitstep/ir'
 
 export interface WorkflowTypeContextInput {
   kind: 'workflow' | 'script'
   nodes: { id: string; name: string; type: string }[]
+  nameStyle: NameStyle
   /**
    * Names code reads bare beside the node outputs (`bareScopeNames`): what
    * inline steps declare, a loop's item, a catch arm's `err`, for inline code
@@ -93,7 +99,7 @@ export function buildWorkflowContextDts(input: WorkflowTypeContextInput): string
   }
   lines.push('')
 
-  const varNames = computeVarNames(input.nodes)
+  const varNames = computeVarNames(input)
   // An inline step whose own `let` has its node's name is still reassignable.
   const reassignable = new Set(input.reassignableNames)
   for (const node of input.nodes) {

@@ -26,7 +26,7 @@ folded into the version on save.
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Fetch_order({ event }) {\n  const id = event.payload?.orderId\n  if (!id) throw new Error('orderId is required')\n  const response = await fetch(`https://api.example.com/orders/${id}`)\n  if (!response.ok) throw new Error(`Order API ${response.status}`)\n  return await response.json()\n}\n"
+        "code": "export default async function fetch_order({ event }) {\n  const id = event.payload?.orderId\n  if (!id) throw new Error('orderId is required')\n  const response = await fetch(`https://api.example.com/orders/${id}`)\n  if (!response.ok) throw new Error(`Order API ${response.status}`)\n  return await response.json()\n}\n"
       }
     },
     {
@@ -52,6 +52,7 @@ folded into the version on save.
 interface WorkflowIR {
   kind?: 'workflow' // absent on legacy documents; 'script' for a Function
   irVersion: 4
+  nameStyle?: 'lowercase' // how code writes node names; leave it as you read it
   metadata: {
     name: string
     description?: string
@@ -82,6 +83,10 @@ interface WorkflowIR {
   }
 }
 ```
+
+`nameStyle: "lowercase"` means `Fetch order` is `fetch_order` in code. The first save
+sets it. An older document without it keeps the case, `Fetch_order`; a save that
+leaves the field out changes nothing.
 
 A Function adds `"kind": "script"`. Both kinds are described by the same node
 graph; the wrapper and the allowed nodes differ (see `awaitstep-functions`).

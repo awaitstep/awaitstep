@@ -83,12 +83,12 @@ The smallest complete document is in `references/ir.md`.
 Rules that matter:
 
 - **`metadata.description` is one short line** - what it does, not how
-  ("Nightly dunning for overdue invoices"). It sits under the title in lists.
+  ("Nightly dunning for overdue invoices").
 
 - `id` is stable, unique and snake case. `name` is for people: a few plain
   words that say what the node does (`Get Slack messages`, `Large order?`),
-  never snake case. The variable comes from it (`Get_Slack_messages`; reserved
-  names get `_node`, duplicates `_2`).
+  never snake case. The variable comes from it (`get_slack_messages`; reserved
+  names get `_node`, duplicates `_2`; no `nameStyle`: case kept).
 - An expression uses the **node id** (`{{fetch_order.id}}`). Step code and
   branch/loop conditions use the **variable name**. Verify with
   `GET /workflows/$WF/source`.

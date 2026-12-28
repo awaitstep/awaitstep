@@ -1,6 +1,7 @@
 {
-  "kind": "script",
   "irVersion": 4,
+  "nameStyle": "lowercase",
+  "kind": "script",
   "metadata": {
     "name": "Price alert",
     "description": "Telegram alert when the price moves 5% in a day",
@@ -46,7 +47,7 @@
         "branches": [
           {
             "label": "big_move",
-            "condition": "Math.abs(Get_price.change24h) >= 5"
+            "condition": "Math.abs(get_price.change24h) >= 5"
           },
           {
             "label": "otherwise",
@@ -66,7 +67,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "// Rounds the numbers for the alert text: an expression cannot call toFixed.\nexport default async function Format_alert({\n  inputs,\n}: {\n  inputs: { Get_price: { price: number; change24h: number } }\n}): Promise<{ price: string; change24h: string }> {\n  const ticker = inputs.Get_price\n  return { price: ticker.price.toFixed(2), change24h: ticker.change24h.toFixed(2) }\n}\n",
+        "code": "// Rounds the numbers for the alert text: an expression cannot call toFixed.\nexport default async function format_alert({\n  inputs,\n}: {\n  inputs: { get_price: { price: number; change24h: number } }\n}): Promise<{ price: string; change24h: string }> {\n  const ticker = inputs.get_price\n  return { price: ticker.price.toFixed(2), change24h: ticker.change24h.toFixed(2) }\n}\n",
         "timeout": "30 seconds"
       }
     },

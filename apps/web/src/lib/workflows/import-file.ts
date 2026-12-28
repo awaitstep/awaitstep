@@ -1,4 +1,12 @@
-import { migrateArtifact, validateArtifact, type ArtifactIR } from '@awaitstep/ir'
+import { migrateArtifact, validateArtifact, type ArtifactIR, type NameStyle } from '@awaitstep/ir'
+
+/**
+ * A copy of `doc` that says how its code writes names: a document without the
+ * field writes them as typed, where a new workflow would get lowercase names.
+ */
+export function asWritten<T extends object>(doc: T): T & { nameStyle: NameStyle } {
+  return { nameStyle: 'typed', ...doc }
+}
 
 /** An exported workflow or function file, checked and ready to become an item. */
 export interface ImportedFile {
@@ -61,7 +69,8 @@ export function parseImportFile(
       `That file isn’t a workflow or function export: ${shown.join('; ')}${more > 0 ? ` (and ${more} more)` : ''}.`,
     )
   }
-  const ir = result.value
+  // A file from before names could be lowercase writes them as typed, and keeps doing so.
+  const ir = asWritten(result.value)
   const description = ir.metadata.description?.trim()
   const kind = ir.kind === 'script' ? 'script' : 'workflow'
   if (kind !== expected) throw new Error(wrongKindMessage(kind, expected))
@@ -77,18 +86,17 @@ export function parseImportFile(
 }
 
 /**
- * The file Export downloads: the stored document, with the item's kind written
- * in when it has none (versions saved before the field existed), so a
- * function's export imports as a function.
+ * The file Export downloads: the stored document, with what a new item would
+ * otherwise get its own default for written in when it has none: its kind, so
+ * a function's export imports as a function, and how its code writes names.
  */
 export function exportedDocument(irJson: string, kind: ImportedFile['kind']): string {
-  if (kind !== 'script') return irJson
   let doc: unknown
   try {
     doc = JSON.parse(irJson)
   } catch {
     return irJson
   }
-  if (typeof doc !== 'object' || doc === null || Array.isArray(doc) || 'kind' in doc) return irJson
-  return JSON.stringify({ ...doc, kind: 'script' })
+  if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) return irJson
+  return JSON.stringify(asWritten({ ...(kind === 'script' && { kind }), ...doc }))
 }

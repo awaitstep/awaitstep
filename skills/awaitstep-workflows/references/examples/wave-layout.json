@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Wave order digest",
     "description": "Two groups, load and report, each a column; the second starts at the top again, one column right.",
@@ -20,7 +21,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Read_input({ event }) {\n  const payload = event.payload ?? {}\n  if (!payload.accountId) throw new Error('accountId is required')\n  return { account_id: payload.accountId, since: payload.since ?? null }\n}\n"
+        "code": "export default async function read_input({ event }) {\n  const payload = event.payload ?? {}\n  if (!payload.accountId) throw new Error('accountId is required')\n  return { account_id: payload.accountId, since: payload.since ?? null }\n}\n"
       }
     },
     {
@@ -52,7 +53,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Summarize_orders({ inputs }) {\n  const orders = Array.isArray(inputs.Read_orders) ? inputs.Read_orders : []\n  const total = orders.reduce((sum, order) => sum + Number(order.total ?? 0), 0)\n  return { count: orders.length, total }\n}\n"
+        "code": "export default async function summarize_orders({ inputs }) {\n  const orders = Array.isArray(inputs.read_orders) ? inputs.read_orders : []\n  const total = orders.reduce((sum, order) => sum + Number(order.total ?? 0), 0)\n  return { count: orders.length, total }\n}\n"
       }
     },
     {

@@ -1,5 +1,10 @@
 import { Rocket } from 'lucide-react'
-import { migrateArtifact, type WorkflowNode, type Edge as IREdge } from '@awaitstep/ir'
+import {
+  migrateArtifact,
+  type WorkflowNode,
+  type Edge as IREdge,
+  type NameStyle,
+} from '@awaitstep/ir'
 import { Button } from '../ui/button'
 import { actionToast, failureLine } from '../../lib/action-toast'
 import { fallbackPosition } from '../../lib/hydrate-workflow'
@@ -60,6 +65,7 @@ export function DeployButton({
         metadata: { name: string; description?: string }
         nodes: WorkflowNode[]
         edges: IREdge[]
+        nameStyle?: NameStyle
       }
       const flowNodes = ir.nodes.map((n, i) => ({
         id: n.id,
@@ -80,6 +86,8 @@ export function DeployButton({
         undefined,
         undefined,
         kind,
+        undefined,
+        ir.nameStyle,
       )
       if (!result.canPublish) {
         // One summary rather than a toast per issue. This page has no problems

@@ -20,7 +20,7 @@ import { placementProblems } from './placement-problems.js'
  * answer, and fixing the first of them usually changes the rest.
  */
 export function generatedCodeProblems(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'> & { kind?: string },
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'> & { kind?: string },
 ): ValidationError[] {
   const limits = generationLimitProblems(ir)
   if (limits.length > 0) return limits.slice(0, MAX_GENERATED_CODE_PROBLEMS)

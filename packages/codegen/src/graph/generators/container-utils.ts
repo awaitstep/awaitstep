@@ -152,7 +152,7 @@ export function armContext(
   }
   // Only names the emitter actually binds count: a sleep, a branch or an
   // inline step has no variable to pass.
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   // Asked per node: the chain reads a few nodes' scopes, and a list for every node of the graph,
   // made again for every arm, cost arms × nodes × names.
   const scoped = upstreamScopeIn(armIr, boundVarNames(armIr, names), () => false)

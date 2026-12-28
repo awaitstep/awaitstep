@@ -76,7 +76,7 @@ exactly as the step's variable. The contract is the workflow skill's
 | -------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `$input.all()`, `items`                            | `inputs.<var>`: the value of the node before, a list when that node returns one |
 | `$input.first().json`, `$input.item.json`, `$json` | `inputs.<var>`                                                                  |
-| `$('Get price').all()`, `.first().json`            | `inputs.Get_price`                                                              |
+| `$('Get price').all()`, `.first().json`            | `inputs.get_price`                                                              |
 | `return [{ json: { … } }]`, `return items.map(…)`  | Return the plain object or list: no `json` wrapper, JSON types only             |
 | `$env.NAME`                                        | `env.NAME`                                                                      |
 | `this.helpers.httpRequest(…)`                      | `fetch`                                                                         |

@@ -51,7 +51,7 @@ const ALSO_DEFINED: ReadonlySet<string> = new Set([
  * imports, and a name set on only some paths into the node are let through.
  */
 export function outOfScopeNameProblems(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'> & { kind?: string },
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'> & { kind?: string },
 ): ValidationError[] {
   const fields = new Map<WorkflowNode, CodeField[]>()
   for (const node of ir.nodes) {
@@ -80,7 +80,7 @@ function bareNameProblems(
   fields: Map<WorkflowNode, CodeField[]>,
 ): ValidationError[] {
   if (fields.size === 0) return []
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   const bound = boundVarNames(ir, names)
   const paths = pathScopeOf(ir, bound)
   const bindingsOf = blockBindingsOf(ir, containerArms(ir))

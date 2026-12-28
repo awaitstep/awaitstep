@@ -497,7 +497,7 @@ A function's steps are steps: every `step` node — top level or inside a branch
 
 ```ts
 import { createInlineHost, createWorkflowContext, stepArgs } from "#awaitstep/runtime";
-import $Fetch_user from "#app/steps/k3j9x_a1b2c3.js";
+import $fetch_user from "#app/steps/k3j9x_a1b2c3.js";
 
 export async function runGraph(env: Env, event: { payload: any }) {
   const flow = createWorkflowContext({
@@ -509,8 +509,8 @@ export async function runGraph(env: Env, event: { payload: any }) {
     },
     host: createInlineHost(),
   });
-  const Fetch_user = await flow.step("k3j9x_a1b2c3", (ctx) =>
-    $Fetch_user(stepArgs({ env, event, inputs: {}, ctx })),
+  const fetch_user = await flow.step("k3j9x_a1b2c3", (ctx) =>
+    $fetch_user(stepArgs({ env, event, inputs: {}, ctx })),
   );
   …
 }
@@ -532,7 +532,7 @@ export default async function sample_step({ env, event, inputs, ctx }) {
 }
 ```
 
-- **The function is named after the step**, as code reads the step's name: the display name as an identifier (`Sample Step` → `Sample_Step`, `sample step` → `sample_step`), a reserved name suffixed `_node` (`class` → `class_node`), a repeat suffixed `_2`. A module whose default export is a function of another name, or no function, is refused: `POST /versions` answers `400 { "error": "Invalid IR", "details": [{ "nodeId", "path": "nodes.<id>.data.code", "message": "The function must be named `sample_step`, …" }] }`, and the canvas says the same under the editor. Renaming a step on the canvas renames the function when it still carried the old name.
+- **The function is named after the step**, as code reads the step's name: the display name as a lowercase identifier (`Sample Step` → `sample_step`; one word such as `fetchOrder` stays as typed), a reserved name suffixed `_node` (`class` → `class_node`), a repeat suffixed `_2`. A module whose default export is a function of another name, or no function, is refused: `POST /versions` answers `400 { "error": "Invalid IR", "details": [{ "nodeId", "path": "nodes.<id>.data.code", "message": "The function must be named `sample_step`, …" }] }`, and the canvas says the same under the editor. Renaming a step on the canvas renames the function when it still carried the old name. The document's `nameStyle` decides the case: `lowercase`, or `typed` to keep the case of the name (`Sample Step` → `Sample_Step`). A save without it keeps what the latest version does, and a first version gets `lowercase`. A stored document without the field is `typed`.
 - **Earlier steps are read from `inputs`**: `inputs.fetch_user.id`, `inputs?.x`, `inputs["x"]`, `const { fetch_user } = inputs;`, or a parameter `{ inputs: { fetch_user } }`. The worker passes exactly the upstream values the module reads and the call site can bind — every earlier step in the same arm or an enclosing one, and a step inside another arm only when a function returns it (it is hoisted); a join of two arms and a `then` continuation run at the top level. A module that uses `inputs` whole (`...inputs`, `helper(inputs)`, a rest element, a renamed parameter) receives every value in scope. A bare upstream name is not in scope. A `{{ step.path }}` expression inside a step's code resolves to `inputs.<var>.path`.
 - **A container binds through `inputs` too**: a loop body step reads `inputs.<itemVar>` and `inputs.index`; a catch arm step reads `inputs.error`. A container's binding wins over an earlier step of the same name. A loop's value is a list with one entry per round: the value of the last node in the body that gave one back that round, wherever it sits (a branch's arm and a try/catch included), and `null` for a round where none did; the round that hit a Break counts too. So `return inputs.item.match ? inputs.item : undefined` gives a list with the match in each matching round and `null` in the others. A loop with nothing in its body that gives a value has no value.
 - **A container's result is bound**: a function's parallel results (the `allSettled` array) and a yielding loop's list are kept in a `const` in `runGraph` even when no later code names them, so the generated graph shows the result on the node's variable rather than an `await` with no handle. A later step that reads that variable receives it through `inputs`; an unused plain step's value is still dropped from the generated code.
@@ -596,7 +596,7 @@ A step and an HTTP request are in the response only when their node says so; a s
 | Node data                                           | Response      | Notes                                                                                                                                      |
 | --------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `{ code: "…" }`                                     | not returned  | The value still reaches later steps that name it; a step nothing names runs as a bare `await …;`.                                          |
-| `{ code: "…", export: true }`                       | `graph.<var>` | `<var>` is the node's variable name — its display name as an identifier (`Fetch User` → `Fetch_User`).                                     |
+| `{ code: "…", export: true }`                       | `graph.<var>` | `<var>` is the node's variable name — its display name as a lowercase identifier (`Fetch User` → `fetch_user`).                            |
 | `{ code: "…", export: true, exportAs: "user" }`     | `graph.user`  | An identifier (`/^[A-Za-z_$][A-Za-z0-9_$]*$/`); anything else falls back to `<var>`. Two nodes asking for one key get `user` and `user_2`. |
 | a returned step inside a `branch`/`try_catch`/… arm | `graph.<key>` | The value is hoisted out of the block (`let <var>;` at the top) and is in scope for the steps after the container.                         |
 | `http_request` with `export: true`                  | `graph.<key>` | Off by default, like a step. An inline HTTP node (`inline: true`) still binds its response, so it can be returned.                         |
@@ -1788,8 +1788,8 @@ document with the new `step` node, its edges and its module code, on the
 `baseGraphHash` the workspace loaded — the same save a canvas edit makes, so
 a graph that moved meanwhile is the usual `409` and nothing is written. The
 display name becomes the function name by the rules in [A step is a
-module](#a-step-is-a-module) (`Charge card` → `Charge_card`, a repeat →
-`Charge_card_2`, a reserved word → `fetch_node`), and the node id is the
+module](#a-step-is-a-module) (`Charge card` → `charge_card`, a repeat →
+`charge_card_2`, a reserved word → `fetch_node`), and the node id is the
 12-character lowercase id the canvas uses, so the path is `steps/<id>.ts`.
 
 **An agent adds a step the same way, by posting a version.** There is no

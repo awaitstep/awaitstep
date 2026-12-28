@@ -1,3 +1,4 @@
+import { useWorkflowStore } from '../../stores/workflow-store'
 import { useMemo } from 'react'
 import {
   AlertTriangle,
@@ -39,15 +40,17 @@ export function RemoveNodeDialog({ onRemove }: RemoveNodeDialogProps) {
   // Outside the workspace's graph (a test of the other dialogs) there is nothing to remove.
   const sync = useStepSyncOptional()
 
+  const nameStyle = useWorkflowStore((s) => s.nameStyle)
   const preview = useMemo<RemovePreview>(() => {
     if (nodeId === null || sync === null) return { status: 'missing' }
     const graph = {
       nodes: [...sync.nodes.values()],
       edges: [...sync.edges],
       entryNodeId: sync.entryNodeId ?? '',
+      nameStyle,
     }
     return removePreview(graph, nodeId, drafts)
-  }, [nodeId, sync, drafts])
+  }, [nodeId, sync, drafts, nameStyle])
 
   function handleOpenChange(next: boolean) {
     if (next) return

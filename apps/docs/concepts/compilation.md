@@ -94,9 +94,9 @@ A node's output is stored in a variable named after the node's display name, cle
 
 ```typescript
 // awaitstep/workflow.ts
-import $Send_email from '#app/steps/send_email.js'
+import $send_email from '#app/steps/send_email.js'
 
-const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+const fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
   flow.http({ url: 'https://api.example.com/users/1' }),
 )
 
@@ -104,16 +104,16 @@ await flow.step(
   'Send email (send_email)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
   async (ctx) => {
-    await $Send_email(stepArgs({ env, event, inputs: { Fetch_user }, ctx }))
+    await $send_email(stepArgs({ env, event, inputs: { fetch_user }, ctx }))
   },
 )
 ```
 
 ```typescript
 // steps/send_email.ts
-export default async function Send_email({ env, event, inputs, ctx }) {
-  const { Fetch_user } = inputs
-  return inputs.Fetch_user.email
+export default async function send_email({ env, event, inputs, ctx }) {
+  const { fetch_user } = inputs
+  return inputs.fetch_user.email
 }
 ```
 
@@ -123,12 +123,12 @@ An HTTP node is **Durable** by default: wrapped in a step with retries. With Dur
 
 ```typescript
 // Durable off
-const Fetch_user = await flow.inline('Fetch user (h)', () =>
+const fetch_user = await flow.inline('Fetch user (h)', () =>
   flow.http({ url: 'https://api.example.com/u' }),
 )
 
 // durable (the default), with a POST body
-const Fetch_user = await flow.step(
+const fetch_user = await flow.step(
   'Fetch user (h)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
   async () =>
@@ -164,7 +164,7 @@ A branch node holds its paths in `data.branches`. Each path has a `label` and a 
 Generated TypeScript:
 
 ```typescript
-if (Fetch_user.plan === 'paid') {
+if (fetch_user.plan === 'paid') {
   // nodes on the "Paid" edge
 } else {
   // nodes on the "Other" edge
@@ -178,7 +178,7 @@ During code generation, <code v-pre>{{nodeId.property}}</code> expressions in se
 ```typescript
 // Setting: "https://api.example.com/orders/{{fetch_user.id}}"
 // Resolved to:
-;`https://api.example.com/orders/${Fetch_user.id}`
+;`https://api.example.com/orders/${fetch_user.id}`
 ```
 
 ## Stage 4: compile
@@ -203,34 +203,34 @@ A workflow bundle has a portable workflow module, a generated `Env`, the runtime
 // awaitstep/workflow.ts
 import { defineWorkflow, stepArgs, waitForEventOrTimeout } from '#awaitstep/runtime'
 import type { Env } from '#awaitstep/env'
-import $Approved from '#app/steps/ok.js'
-import $Timed_out from '#app/steps/late.js'
+import $approved from '#app/steps/ok.js'
+import $timed_out from '#app/steps/late.js'
 
 export default defineWorkflow<Env>({
   id: 'sample',
   async run(flow) {
     const env = flow.env
     const event = flow.event
-    const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+    const fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
       flow.http({ url: 'https://api.example.com/users/1' }),
     )
 
     await flow.sleep('Pause (nap)', '5 minutes')
-    const Wait_for_approval = await waitForEventOrTimeout(flow, 'Wait for approval (wait)', {
+    const wait_for_approval = await waitForEventOrTimeout(flow, 'Wait for approval (wait)', {
       type: 'approval',
       timeout: '24 hours',
     })
-    if (typeof Wait_for_approval === 'symbol') {
-      const Timed_out = await flow.step(
+    if (typeof wait_for_approval === 'symbol') {
+      const timed_out = await flow.step(
         'Timed out (late)',
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        (ctx) => $Timed_out(stepArgs({ env, event, inputs: {}, ctx })),
+        (ctx) => $timed_out(stepArgs({ env, event, inputs: {}, ctx })),
       )
     } else {
       const Approved = await flow.step(
         'Approved (ok)',
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        (ctx) => $Approved(stepArgs({ env, event, inputs: {}, ctx })),
+        (ctx) => $approved(stepArgs({ env, event, inputs: {}, ctx })),
       )
     }
   },
@@ -266,7 +266,7 @@ export async function runGraph(env: Env, event: { payload: any }) {
   const Shape = await flow.step(
     'Shape (s)',
     { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-    (ctx) => $Shape(stepArgs({ env, event, inputs: {}, ctx })),
+    (ctx) => $shape(stepArgs({ env, event, inputs: {}, ctx })),
   )
   return { user: Shape }
 }

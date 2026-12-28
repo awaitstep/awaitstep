@@ -22,7 +22,7 @@ The canvas checks the paths when you save:
 
 ## Conditions
 
-A condition is plain JavaScript. It reads the values of the steps before it by their variable names, which are the step's display name with spaces turned into `_` and the case kept. A node named **Charge** is `Charge`, and a node named **Get user** is `Get_user`. <code v-pre>{{...}}</code> references work in a condition too.
+A condition is plain JavaScript. It reads the values of the steps before it by their variable names, which are the step's display name in lowercase with spaces turned into `_`. A node named **Charge** is `charge`, and a node named **Get user** is `get_user`. <code v-pre>{{...}}</code> references work in a condition too.
 
 | Example condition                   | Meaning                                   |
 | ----------------------------------- | ----------------------------------------- |
@@ -31,26 +31,26 @@ A condition is plain JavaScript. It reads the values of the steps before it by t
 | `event.payload?.tier === "premium"` | The trigger payload has a tier field      |
 | _(empty)_                           | Else / fallback                           |
 
-Cloudflare runs a workflow's code again from the top after every sleep, wait and restart, so a condition must give the same answer each time. `Date.now()`, `new Date()`, `Math.random()` and `crypto.randomUUID()` are refused in a condition. Compute the value in a step first and test its result: `Check_time.isWeekend`, not `new Date().getDay() === 0`. `new Date(inputs.date)` reads a date you pass in and is allowed.
+Cloudflare runs a workflow's code again from the top after every sleep, wait and restart, so a condition must give the same answer each time. `Date.now()`, `new Date()`, `Math.random()` and `crypto.randomUUID()` are refused in a condition. Compute the value in a step first and test its result: `check_time.isWeekend`, not `new Date().getDay() === 0`. `new Date(inputs.date)` reads a date you pass in and is allowed.
 
 ## Generated code
 
 A branch with a paid path and an else path compiles to:
 
 ```typescript
-const Get_user = await flow.step(/* Get user (get) */)
+const get_user = await flow.step(/* Get user (get) */)
 
-if (Get_user.plan === 'paid') {
-  const Charge_card = await flow.step(
+if (get_user.plan === 'paid') {
+  const charge_card = await flow.step(
     'Charge card (a)',
     { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-    (ctx) => $Charge_card(stepArgs({ env, event, inputs: {}, ctx })),
+    (ctx) => $charge_card(stepArgs({ env, event, inputs: {}, ctx })),
   )
 } else {
-  const Send_reminder = await flow.step(
+  const send_reminder = await flow.step(
     'Send reminder (b)',
     { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-    (ctx) => $Send_reminder(stepArgs({ env, event, inputs: {}, ctx })),
+    (ctx) => $send_reminder(stepArgs({ env, event, inputs: {}, ctx })),
   )
 }
 ```
@@ -63,11 +63,11 @@ You can connect several paths to one downstream node. The node runs at the end o
 const $$join_Notify = async () => {
   const Notify = await flow.step(/* Notify (m) */)
 }
-if (Get_user.plan === 'paid') {
-  const Charge_card = await flow.step(/* Charge card (a) */)
+if (get_user.plan === 'paid') {
+  const charge_card = await flow.step(/* Charge card (a) */)
   await $$join_Notify()
 } else {
-  const Send_reminder = await flow.step(/* Send reminder (b) */)
+  const send_reminder = await flow.step(/* Send reminder (b) */)
   await $$join_Notify()
 }
 ```
