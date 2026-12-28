@@ -251,7 +251,7 @@ With no email service and no OAuth app, you can still sign in on a new install. 
 Anyone who can read the container log can sign in with these links. Set up email or OAuth for anything shared. After your first sign-in, add a passkey under **Your account → Sessions and sign-in**. Then remove `LOG_EMAIL_LINKS` from `.env` and run `docker compose up -d` again.
 :::
 
-Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
+Your first sign-in as the owner includes **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
 
 ## Check the client address
 

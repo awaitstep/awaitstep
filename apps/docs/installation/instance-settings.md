@@ -15,7 +15,7 @@ Instance settings are the rules for everyone on a self-hosted instance: who can 
 
 ## First sign-in: Set up this instance
 
-The owner's first sign-in ends with **Set up this instance**, before the dashboard. It asks the three access questions from the General tab: **New sign-ups**, **Allowed email domains** and **Who can create organizations**. Click **Continue** to save your answers, or **Use the defaults** to keep sign-ups open to anyone. It shows once; change the answers later on the General tab.
+The owner's first sign-in includes **Set up this instance**, before the dashboard. It asks the three access questions from the General tab: **New sign-ups**, **Allowed email domains** and **Who can create organizations**. Click **Continue** to save your answers, or **Use the defaults** to keep sign-ups open to anyone. It shows once; change the answers later on the General tab.
 
 ![Instance settings, New sign-ups set to Invited people only](/images/installation/instance-settings-sign-up.png)
 
