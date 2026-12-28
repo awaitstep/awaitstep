@@ -16,6 +16,7 @@ export const OSS_FEATURES = {
   landing: 'The landing page at the app root: / opens the dashboard, or sign-in when signed out.',
   agents:
     'Agent apps (MCP clients) signing in: discovery, registration, the consent page and /api/mcp. Access already given stops working.',
+  assistant: 'The Assistant: its chats, and the Assistant tab in the organization settings.',
 } as const satisfies Record<string, string>
 
 export type OssFeature = keyof typeof OSS_FEATURES

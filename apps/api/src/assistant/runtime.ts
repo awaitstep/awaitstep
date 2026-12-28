@@ -1,0 +1,126 @@
+import { contentHash } from '@awaitstep/codegen'
+import type { AssistantModelSecrets, DatabaseAdapter } from '@awaitstep/db'
+import type { McpTool } from '../mcp/tools/tool.js'
+import { assistantInstructions } from './instructions.js'
+import { modelClient } from './model/client.js'
+import { ASSISTANT_PROVIDERS, type AssistantProvider } from './model/providers.js'
+import type { ModelClient, ModelTarget } from './model/types.js'
+import { assistantTools, modelTool } from './tools.js'
+
+export interface AssistantLimits {
+  /** Times the model may use tools for one message. */
+  rounds: number
+  /** Messages one person may send a minute. */
+  messagesPerMinute: number
+  /** The most characters of one tool's answer the model is sent. */
+  toolAnswer: number
+  /** The most chats Your chats lists. */
+  chats: number
+  /** How long a button waits for its press, in ms. */
+  actionWaits: number
+}
+
+const LIMITS: AssistantLimits = {
+  rounds: 25,
+  messagesPerMinute: 20,
+  toolAnswer: 120_000,
+  chats: 50,
+  actionWaits: 10 * 60_000,
+}
+
+/** What the Assistant is made of; an entry point replaces any part. */
+export interface AssistantOptions {
+  /** The providers people can choose from. */
+  providers?: readonly AssistantProvider[]
+  /** Sends one request to a model. */
+  client?: ModelClient
+  /** What it can do; those that act outside AwaitStep wait for a press. `MCP_TOOLS` when absent. */
+  tools?: readonly McpTool[]
+  instructions?: string
+  limits?: Partial<AssistantLimits>
+  /** Where settings, chats, pending actions and undo copies are kept; the app's database when absent. */
+  store?: Partial<
+    Pick<
+      DatabaseAdapter,
+      'assistantSettings' | 'assistantChats' | 'assistantActions' | 'assistantUndo'
+    >
+  >
+  /** The fetch for the instance's own model, which may be on a private address; the runtime's when absent. */
+  instanceFetch?: typeof fetch
+}
+
+export interface AssistantRuntime {
+  providers: readonly AssistantProvider[]
+  client: ModelClient
+  tools: readonly McpTool[]
+  modelTools: ReturnType<typeof modelTool>[]
+  instructions: string
+  /** Names the instructions and tools: an answer is only sent back as written to the same ones. */
+  setup: string
+  limits: AssistantLimits
+  store: Pick<
+    DatabaseAdapter,
+    'assistantSettings' | 'assistantChats' | 'assistantActions' | 'assistantUndo'
+  >
+  instanceFetch: typeof fetch
+}
+
+export function createAssistantRuntime(
+  db: DatabaseAdapter,
+  options: AssistantOptions = {},
+): AssistantRuntime {
+  const tools = assistantTools(options.tools)
+  const modelTools = tools.map(modelTool)
+  const instructions = options.instructions ?? assistantInstructions()
+  return {
+    providers: options.providers ?? ASSISTANT_PROVIDERS,
+    client: options.client ?? modelClient,
+    tools,
+    modelTools,
+    instructions,
+    setup: contentHash(JSON.stringify([instructions, modelTools])),
+    limits: { ...LIMITS, ...options.limits },
+    store: {
+      assistantSettings: options.store?.assistantSettings ?? db.assistantSettings,
+      assistantChats: options.store?.assistantChats ?? db.assistantChats,
+      assistantActions: options.store?.assistantActions ?? db.assistantActions,
+      assistantUndo: options.store?.assistantUndo ?? db.assistantUndo,
+    },
+    instanceFetch: options.instanceFetch ?? ((input, init) => fetch(input, init)),
+  }
+}
+
+/** Where a stored model's requests go; null when its provider is no longer offered. */
+export function modelTarget(
+  providers: readonly AssistantProvider[],
+  model: Pick<AssistantModelSecrets, 'provider' | 'model' | 'address' | 'key' | 'revision'>,
+): ModelTarget | null {
+  const provider = providers.find((p) => p.id === model.provider)
+  const address = provider?.address ?? model.address
+  if (!provider || !address) return null
+  return { provider, address, model: model.model, key: model.key, revision: model.revision }
+}
+
+export type ChosenModel =
+  | { target: ModelTarget; fetch: typeof fetch }
+  | { problem: 'off' | 'no-model' | 'key'; providerName?: string }
+
+/** The model that answers for an organization: its own, else the instance's. */
+export async function chooseModel(
+  runtime: AssistantRuntime,
+  organizationId: string,
+  sources: {
+    instanceModel: () => Promise<AssistantModelSecrets | null>
+    /** Refuses private addresses: an organization's own address must not reach into the server's network. */
+    publicFetch: typeof fetch
+  },
+): Promise<ChosenModel> {
+  const own = await runtime.store.assistantSettings.forUse(organizationId)
+  if (own.off) return { problem: 'off' }
+  const model = own.model ?? (await sources.instanceModel())
+  if (!model) return { problem: 'no-model' }
+  const target = modelTarget(runtime.providers, model)
+  if (!target) return { problem: 'no-model' }
+  if (!model.readable) return { problem: 'key', providerName: target.provider.name }
+  return { target, fetch: own.model ? sources.publicFetch : runtime.instanceFetch }
+}

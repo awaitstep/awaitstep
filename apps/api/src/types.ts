@@ -1,4 +1,5 @@
 import type { SendOutcome } from './lib/email-transport.js'
+import type { AssistantCaller } from './lib/assistant-call.js'
 import type { Alerts, RaiseAlert } from './lib/alerts/index.js'
 import type { RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
@@ -43,8 +44,11 @@ import type {
  */
 export interface ApiKeyContext {
   id: string
-  /** `oauth`: an agent app acting through the grant a person gave it (MCP). */
-  source: 'key' | 'oauth'
+  /**
+   * `oauth`: an agent app acting through the grant a person gave it (MCP).
+   * `assistant`: the Assistant acting for the person it answers.
+   */
+  source: 'key' | 'oauth' | 'assistant'
   /** The key's name and its "ask_p1…a71d" form, for the audit log (B7). */
   name: string
   display: string
@@ -230,6 +234,8 @@ export interface AppEnv {
     /** The caller's address, resolved once per request — the rate limiters' key. */
     clientIp: string | undefined
     apiKey: ApiKeyContext | null
+    /** Set when the Assistant makes the call: for whom, and answering what. */
+    assistant: AssistantCaller | undefined
     /** Reads an agent app's OAuth access token, where this deployment issues them. */
     oauthTokens: OAuthTokenVerifier | undefined
     /**

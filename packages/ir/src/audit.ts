@@ -309,6 +309,13 @@ export const AUDIT_EVENTS = {
     action: fixed('changed the alert'),
     detail: (f) => f.change,
   },
+  'assistant.model': {
+    kind: 'key',
+    action: fixed('changed the Assistant’s model in'),
+    detail: (f) => f.change,
+  },
+  'assistant.on': { kind: 'key', action: fixed('turned on the Assistant in') },
+  'assistant.off': { kind: 'key', action: fixed('turned off the Assistant in') },
   'variable.create': {
     kind: 'key',
     action: fixed('added the variable'),

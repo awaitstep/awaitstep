@@ -15,6 +15,7 @@ export const SELF_HOST_SWITCHES = [
   'docs',
   'landing',
   'agents',
+  'assistant',
 ] as const satisfies readonly OssFeature[]
 
 export type SelfHostSwitch = (typeof SELF_HOST_SWITCHES)[number]

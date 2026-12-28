@@ -1,0 +1,374 @@
+import { Hono, type Context } from 'hono'
+import { streamSSE } from 'hono/streaming'
+import { nanoid } from 'nanoid'
+import { z } from 'zod'
+import {
+  ASSISTANT_MESSAGE_MAX,
+  ENV_VAR_NAME,
+  inheritedWorkspaceRole,
+  isOrgAdmin,
+  type AssistantChatItem,
+  type AssistantEvents,
+  type AssistantStatus,
+} from '@awaitstep/ir'
+import type { AssistantPerson } from '@awaitstep/db'
+import type { AssistantCaller } from '../lib/assistant-call.js'
+import { assistantCallApi, type FetchApp } from '../assistant/api-calls.js'
+import { turnChanges } from '../assistant/changes.js'
+import {
+  modelMessages,
+  noteText,
+  sinceLast,
+  userMessage,
+  type TurnPlace,
+} from '../assistant/conversation.js'
+import { workflowFor } from '../assistant/facts.js'
+import { pressResult, type StoredResult } from '../assistant/press.js'
+import { runToolCall } from '../assistant/run-tool.js'
+import { chooseModel, type AssistantRuntime } from '../assistant/runtime.js'
+import { DEAD_AFTER_MS, runTurn } from '../assistant/turn.js'
+import { WAITING_TOOLS } from '../assistant/tools.js'
+import { actionView, chatView } from '../assistant/view.js'
+import { workflowCalls } from '../lib/call-references.js'
+import { workflowLibraryUses } from '../lib/library-fold.js'
+import { errorForLog } from '../lib/log-error.js'
+import { createLogger } from '../lib/logger.js'
+import { storedDocument } from '../lib/version-save.js'
+import { zValidator } from '../lib/validation.js'
+import type { AppEnv } from '../types.js'
+
+// The Assistant, in the dashboard: a person's own chats. No API key is mapped
+// here, and nothing the model writes reaches a route that carries out what
+// waits for a press (`/assistant/actions/:id/confirm`): the calls it makes
+// come in as `apiKey.source === 'assistant'`, which session routes refuse.
+
+const log = createLogger('assistant')
+
+const NOT_FOUND = { error: 'Not found' }
+export const OUT_OF_DATE = 'This is out of date. Ask the Assistant again.'
+const BUSY = 'The Assistant is still answering in this chat.'
+/** How often an open answer says so, for proxies that close a quiet one. */
+const BEAT_MS = 15_000
+const TITLE_MAX = 80
+
+const messageSchema = z
+  .object({
+    chatId: z.string().min(1).max(64).optional(),
+    text: z.string().trim().max(ASSISTANT_MESSAGE_MAX),
+    note: z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('continue') }),
+        z.object({
+          kind: z.literal('secret-saved'),
+          name: z.string().min(1).max(255).regex(ENV_VAR_NAME),
+        }),
+      ])
+      .optional(),
+    workflowId: z.string().min(1).max(64).optional(),
+  })
+  .refine((body) => body.text !== '' || body.note, { message: 'Write a message', path: ['text'] })
+
+function personOf(c: Context<AppEnv>): AssistantPerson {
+  return { organizationId: c.get('organizationId'), userId: c.get('userId') }
+}
+
+function callerOf(c: Context<AppEnv>, projectId: string, turnId: string | null): AssistantCaller {
+  const user = c.get('user')!
+  return {
+    ...personOf(c),
+    userName: user.name ?? null,
+    userEmail: user.email,
+    projectId,
+    turnId,
+  }
+}
+
+function titleOf(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length <= TITLE_MAX ? line : `${line.slice(0, TITLE_MAX - 1).trimEnd()}…`
+}
+
+/** Its work goes on when the page that asked is gone, where the runtime would cut it off. */
+function toItsEnd<T>(c: Context<AppEnv>, work: Promise<T>): Promise<T> {
+  c.get('runInBackground')(work)
+  return work
+}
+
+export function createAssistantRoutes(
+  runtime: AssistantRuntime,
+  fetchApp: (c: Context<AppEnv>, request: Request) => Promise<Response>,
+) {
+  const { store, limits } = runtime
+  const assistant = new Hono<AppEnv>()
+
+  const contextFor = (c: Context<AppEnv>, caller: AssistantCaller) => {
+    const inApp: FetchApp = (request) => fetchApp(c, request)
+    const { organizationId, projectId } = caller
+    return {
+      grant: {
+        id: 'assistant',
+        source: 'assistant' as const,
+        name: 'Assistant',
+        display: 'Assistant',
+        level: 'project' as const,
+        permissions: {},
+        projectScopes: [projectId],
+        workspaceScopes: [],
+        keyProjectId: null,
+        expiresAt: null,
+      },
+      callApi: assistantCallApi(caller, { url: c.req.url, clientIp: c.get('clientIp') }, inApp),
+      places: () => c.get('db').keyPlaces(organizationId, [projectId], []),
+    }
+  }
+
+  assistant.get('/status', async (c) => {
+    const { organizationId } = personOf(c)
+    const { off, model } = await store.assistantSettings.get(organizationId)
+    const id = model?.provider ?? (await c.get('policy').assistantModel())?.provider
+    const provider = runtime.providers.find((p) => p.id === id)?.name ?? null
+    const role = c.get('orgRole')
+    const canManage = role !== null && isOrgAdmin(role)
+    const asks = !canManage && (off || !provider)
+    const body: AssistantStatus = {
+      off,
+      provider,
+      canManage,
+      askName: asks ? await store.assistantSettings.ownerName(organizationId) : null,
+    }
+    return c.json(body)
+  })
+
+  assistant.get('/chats', async (c) => {
+    const chats: AssistantChatItem[] = await store.assistantChats.list(personOf(c), limits.chats)
+    return c.json({ data: chats })
+  })
+
+  assistant.get('/chats/:id', async (c) => {
+    const now = new Date()
+    const content = await store.assistantChats.get(
+      personOf(c),
+      c.req.param('id'),
+      now.toISOString(),
+    )
+    return content ? c.json(chatView(content, now.getTime())) : c.json(NOT_FOUND, 404)
+  })
+
+  assistant.delete('/chats/:id', async (c) => {
+    const gone = await store.assistantChats.delete(personOf(c), c.req.param('id'))
+    return gone ? c.body(null, 204) : c.json(NOT_FOUND, 404)
+  })
+
+  assistant.post('/chats/:id/stop', async (c) => {
+    await store.assistantChats.stop(personOf(c), c.req.param('id'), new Date().toISOString())
+    return c.body(null, 204)
+  })
+
+  assistant.post('/messages', zValidator('json', messageSchema), async (c) => {
+    const db = c.get('db')
+    const person = personOf(c)
+    const body = c.req.valid('json')
+    const now = new Date()
+    const [chosen, before, about] = await Promise.all([
+      chooseModel(runtime, person.organizationId, {
+        instanceModel: () => c.get('policy').assistantModel(),
+        publicFetch: c.get('publicFetch') ?? ((input, init) => fetch(input, init)),
+      }),
+      body.chatId ? store.assistantChats.get(person, body.chatId, now.toISOString()) : null,
+      body.workflowId ? db.getWorkflowForUser(person.userId, body.workflowId) : null,
+    ])
+    if ('problem' in chosen) {
+      const { problem, providerName } = chosen
+      return c.json({ error: 'The Assistant can’t answer right now', problem, providerName }, 409)
+    }
+    if (body.chatId && !before) return c.json(NOT_FOUND, 404)
+    if (body.workflowId && about?.workflow.projectId !== c.get('projectId')) {
+      return c.json(NOT_FOUND, 404)
+    }
+
+    const turnId = nanoid()
+    const chatId = body.chatId ?? nanoid()
+    const workspaceId = c.get('workspaceId')
+    const place: TurnPlace = {
+      project: { id: c.get('projectId'), name: c.get('projectName') ?? '' },
+      workspace: workspaceId ? { id: workspaceId, name: c.get('workspaceName') ?? '' } : null,
+      workflow: about && {
+        id: about.workflow.id,
+        name: about.workflow.name,
+        kind: about.workflow.kind,
+      },
+      role: c.get('workspaceRole') ?? inheritedWorkspaceRole(c.get('projectRole')),
+      since: before ? sinceLast(before) : [],
+      note: body.note ?? null,
+    }
+    const begun = await store.assistantChats.begin(person, {
+      id: turnId,
+      chatId,
+      ...(!body.chatId && {
+        newChat: { title: titleOf(body.note ? noteText(body.note) : body.text) },
+      }),
+      text: body.text,
+      place: JSON.stringify(place),
+      workflowId: body.workflowId ?? null,
+      now: now.toISOString(),
+      deadBefore: new Date(now.getTime() - DEAD_AFTER_MS).toISOString(),
+    })
+    if (begun === 'busy') return c.json({ error: BUSY }, 409)
+    if (begun === 'missing') return c.json(NOT_FOUND, 404)
+
+    const { target } = chosen
+    const nativeFor = `${target.revision}:${target.model}:${runtime.setup}`
+    const caller = { ...callerOf(c, c.get('projectId'), turnId), turnId }
+    const runner = { db, runtime, caller, context: contextFor(c, caller) }
+
+    // No proxy may hold the answer back until it is whole.
+    c.header('X-Accel-Buffering', 'no')
+    return streamSSE(c, async (stream) => {
+      const gone = new AbortController()
+      stream.onAbort(() => gone.abort())
+      const beat = setInterval(() => void stream.write(': beat\n\n').catch(() => {}), BEAT_MS)
+      let sent: Promise<unknown> = Promise.resolve()
+      const emit = <E extends keyof AssistantEvents>(event: E, data: AssistantEvents[E]) => {
+        if (gone.signal.aborted) return
+        sent = sent
+          .then(() => stream.writeSSE({ event, data: JSON.stringify(data) }))
+          .catch(() => {})
+      }
+      emit('begun', { chatId, turnId })
+      try {
+        await toItsEnd(
+          c,
+          runTurn({
+            turnId,
+            messages: [
+              ...(before ? modelMessages(before, nativeFor) : []),
+              { role: 'user', text: userMessage(body.text, place) },
+            ],
+            nativeFor,
+            rounds: limits.rounds,
+            store: store.assistantChats,
+            ask: (messages, signal, onText) =>
+              runtime.client(
+                {
+                  target,
+                  system: runtime.instructions,
+                  tools: runtime.modelTools,
+                  messages,
+                  signal,
+                  onText,
+                },
+                chosen.fetch,
+              ),
+            runTool: (call) => runToolCall(runner, call),
+            changes: async () =>
+              turnChanges(
+                db,
+                store.assistantUndo,
+                person,
+                await store.assistantUndo.ofTurn(turnId),
+              ),
+            gone: gone.signal,
+            emit,
+            onError: (error) =>
+              log.error('The Assistant could not finish an answer', {
+                turnId,
+                provider: target.provider.id,
+                ...errorForLog(error),
+              }),
+          }),
+        )
+        await sent
+      } finally {
+        clearInterval(beat)
+      }
+    })
+  })
+
+  // The person's press, and the only way what the model asked for is carried
+  // out: claimed once in the database, then done as the person by the same
+  // routes and checks as everything else.
+  assistant.post('/actions/:id/confirm', async (c) => {
+    const db = c.get('db')
+    const person = personOf(c)
+    const id = c.req.param('id')
+    if ((await store.assistantSettings.get(person.organizationId)).off) {
+      return c.json({ error: 'The Assistant was turned off' }, 409)
+    }
+    const pressed = await store.assistantActions.press(person, id, new Date().toISOString())
+    if (!pressed) return c.json({ error: OUT_OF_DATE }, 409)
+
+    const carryOut = async () => {
+      let done: { ok: boolean; stored: StoredResult }
+      try {
+        const found = await db.getWorkflowForUser(person.userId, pressed.workflowId)
+        const name = Object.keys(WAITING_TOOLS).find((t) => WAITING_TOOLS[t] === pressed.kind)
+        const tool = runtime.tools.find((t) => t.name === name)
+        if (found?.organizationId !== person.organizationId || !tool) {
+          done = { ok: false, stored: { error: 'Not found' } }
+        } else {
+          const context = contextFor(c, callerOf(c, found.workflow.projectId, null))
+          const input = JSON.parse(pressed.input) as never
+          done = pressResult(pressed.kind, await tool.run(input, context))
+        }
+      } catch (error) {
+        log.error('What the Assistant asked for could not be carried out', {
+          actionId: id,
+          kind: pressed.kind,
+          ...errorForLog(error),
+        })
+        done = { ok: false, stored: { error: 'It failed on the server.' } }
+      }
+      const status = done.ok ? 'done' : 'failed'
+      await store.assistantActions.settle(id, status, JSON.stringify(done.stored))
+    }
+    await toItsEnd(c, carryOut())
+    const now = new Date()
+    const action = await store.assistantActions.get(person, id, now.toISOString())
+    return action ? c.json(actionView(action, now.getTime())) : c.json(NOT_FOUND, 404)
+  })
+
+  assistant.post('/actions/:id/cancel', async (c) => {
+    const now = new Date().toISOString()
+    const cancelled = await store.assistantActions.cancel(personOf(c), c.req.param('id'), now)
+    return cancelled ? c.body(null, 204) : c.json({ error: OUT_OF_DATE }, 409)
+  })
+
+  assistant.put('/undo/:id', zValidator('json', z.object({ undone: z.boolean() })), async (c) => {
+    const person = personOf(c)
+    const id = c.req.param('id')
+    const { undone } = c.req.valid('json')
+    const read = await store.assistantUndo.read(person, id)
+    if (!read) return c.json(NOT_FOUND, 404)
+    const found = await workflowFor(c.get('db'), person, read.workflowId, 'edit')
+    if ('refused' in found) return c.json({ error: found.refused }, 403)
+    // Pressed twice: the first press did it.
+    if ((read.state === 'undone') === undone && read.state !== 'mixed') {
+      return c.json({ undone })
+    }
+    const by = read.changedByName
+    const changed = {
+      error: `${by && by !== c.get('user')?.name ? by : 'Someone'} changed this workflow after your message.`,
+    }
+    if (!read.current || read.state === 'mixed') return c.json(changed, 409)
+    if (read.deployed) {
+      return c.json({ error: 'This workflow was deployed after your message.' }, 409)
+    }
+    const document = read.content.version && storedDocument(read.content.version.ir)
+    const swapped = await store.assistantUndo.swap(
+      person,
+      id,
+      read,
+      {
+        uses: document ? workflowLibraryUses(document) : { slugs: [], nodeItemIds: [] },
+        calls: document ? workflowCalls(document) : [],
+      },
+      nanoid(),
+      new Date().toISOString(),
+    )
+    return swapped
+      ? c.json({ undone })
+      : c.json({ error: 'This workflow just changed. Try again.' }, 409)
+  })
+
+  return assistant
+}

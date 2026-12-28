@@ -136,6 +136,18 @@ describe.each([
       expect(read!.rounds).toEqual([{ turnId: 't1', seq: 1, ...round }])
       expect(read!.turns[0]).toMatchObject({ status: 'stopped' })
     })
+
+    it('keep how a stopped answer ended, until the conversation goes on without it', async () => {
+      await started()
+      const last = { seq: 3, content: '{"b":2}', nativeFor: null, native: null }
+      await h.adapter.assistantChats.stop(ama, 'c1', NOW)
+      await h.adapter.assistantChats.end('t1', 'done', null, NOW, last)
+      await begin('t2', 'c1')
+      await h.adapter.assistantChats.end('t1', 'done', null, NOW, { ...last, seq: 4 })
+      const read = await chat('c1')
+      expect(read!.rounds).toEqual([{ turnId: 't1', ...last }])
+      expect(read!.turns[0]).toMatchObject({ status: 'stopped' })
+    })
   })
 
   describe('undo', () => {

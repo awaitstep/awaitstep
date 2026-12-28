@@ -50,11 +50,23 @@ function levelOf(record: AuditRecord): AuditLevel {
   return record.projectId ? 'project' : 'organization'
 }
 
-/** Who did it, and how: a person through the dashboard, or a key by its name. */
+/** Who did it, and how: a person through the dashboard or the Assistant, or a key by its name. */
 export function auditActor(c: Context<AppEnv>): {
   actor: Pick<AuditEventInsert, 'actorType' | 'actorId' | 'actorName' | 'actorEmail'>
   via: string
 } {
+  const assistant = c.get('assistant')
+  if (assistant) {
+    return {
+      actor: {
+        actorType: 'user',
+        actorId: assistant.userId,
+        actorName: auditText(assistant.userName || assistant.userEmail),
+        actorEmail: assistant.userEmail,
+      },
+      via: 'Assistant',
+    }
+  }
   const key = c.get('apiKey')
   if (key) {
     return {

@@ -4,11 +4,12 @@
 // app neither bundles, migrates nor calls any of it.
 
 import type { DatabaseAdapter, TokenCrypto } from '@awaitstep/db'
-import { InstanceNotifications, InstanceStore } from '@awaitstep/db/self-host'
+import { InstanceAssistant, InstanceNotifications, InstanceStore } from '@awaitstep/db/self-host'
 import { SELF_HOST_RELEASE_NOTES } from '@awaitstep/release-notes/self-host'
 import type { AppExtension } from '../types.js'
 import { createInstanceRules, parseOwnerEmails } from './rules.js'
 import { instanceRoutes } from './routes.js'
+import type { InstanceAssistantOptions } from './assistant.js'
 
 /** The extension's id: its routes are at `/api/ext/instance`, its facts at `GET /api/instance` → `ext.instance`. */
 export const INSTANCE_EXTENSION_ID = 'instance'
@@ -24,8 +25,10 @@ export interface SelfHostOptions {
   ownerEmails?: string
   /** Whether the install has Cloudflare OAuth: pasted tokens can't be switched off without it. */
   hasCloudflareOAuth: boolean
-  /** What channels' secrets are encrypted with; without it none can be saved. */
+  /** What channels' secrets and the Assistant's key are encrypted with; without it none can be saved. */
   tokenCrypto?: TokenCrypto
+  /** What the app's Assistant was built with, when not the defaults. */
+  assistant?: InstanceAssistantOptions
 }
 
 /**
@@ -39,6 +42,7 @@ export function createSelfHostExtension(options: SelfHostOptions): AppExtension 
     options.dialect,
     options.tokenCrypto,
   )
+  const assistant = new InstanceAssistant(options.drizzle, options.dialect, options.tokenCrypto)
   const rules = createInstanceRules(store, options.db, {
     ownerEmails: parseOwnerEmails(options.ownerEmails),
     hasCloudflareOAuth: options.hasCloudflareOAuth,
@@ -48,8 +52,8 @@ export function createSelfHostExtension(options: SelfHostOptions): AppExtension 
     id: INSTANCE_EXTENSION_ID,
     releaseNotes: SELF_HOST_RELEASE_NOTES,
     access: rules.access,
-    settings: rules.settings,
+    settings: { ...rules.settings, assistantModel: () => assistant.forUse() },
     alertStore: notifications.alerts,
-    routes: instanceRoutes(store, rules, notifications),
+    routes: instanceRoutes(store, rules, notifications, assistant, options.assistant),
   }
 }

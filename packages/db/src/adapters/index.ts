@@ -905,7 +905,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       assistantRounds: schema.assistantRounds,
       assistantUndo: schema.assistantUndo,
       assistantActions: schema.assistantActions,
-      organization: schema.organization,
+      member: schema.member,
       user: schema.user,
       workflows: schema.workflows,
       workflowVersions: schema.workflowVersions,

@@ -22,6 +22,10 @@ export const SWITCH_COPY: Record<SelfHostSwitch, { label: string; description: s
     label: 'Agent apps',
     description: 'Claude Code, Cursor and other agents signing in. Off cuts off connected ones.',
   },
+  assistant: {
+    label: 'Assistant',
+    description: 'Builds workflows in a chat. Off hides it for everyone; its keys are kept.',
+  },
 }
 
 /** What the form edits: the registry and the node limit as typed, empty for the configured ones. */

@@ -39,6 +39,8 @@ export interface PersistVersionInput {
   userId: string
   /** The `graphHash` the caller loaded. The save is refused when the latest version's differs. */
   baseGraphHash?: string
+  /** The Assistant's turn that saves: the draft it first changes is kept, to undo it. */
+  keptFor?: string
   /**
    * Project files this save adds to the table — an import's files, the
    * handlers.ts / package.json a legacy runtime block implies. Written in
@@ -217,6 +219,7 @@ async function trySave(
     swaps: toFileSwaps(input.workflowId, swaps),
     uses: workflowLibraryUses(document),
     calls: workflowCalls(document),
+    ...(input.keptFor && { keptFor: input.keptFor }),
   }
 
   if (latest && irUnchanged(latest.ir, irString)) {
@@ -333,7 +336,12 @@ export function filesChangedSince(
  */
 export async function commitProjectFiles(
   db: DatabaseAdapter,
-  input: { workflowId: string; userId: string; legacyTriggerCode?: string | null },
+  input: {
+    workflowId: string
+    userId: string
+    legacyTriggerCode?: string | null
+    keptFor?: string
+  },
   /** What the caller already read for this commit (`readForSave`); a lost race reads again. */
   first?: SaveReads,
 ): Promise<CommitResult> {
