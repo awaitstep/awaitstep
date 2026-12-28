@@ -159,7 +159,7 @@ describe('a chat', () => {
           { organizationId: 'org-acme', userId: 'u-dan' },
           'wf-sales',
         )
-        chatId = row!
+        chatId = row.chatId!
         return { parts: [call('create_workflow', { name: 'One' }), stopping], stop: 'calls' }
       },
       says('Went on'),
@@ -632,9 +632,11 @@ describe('the person’s chats', () => {
         { id: chatId, workflow: { id: 'wf-sales', project: 'project-101', workspace: 'sales' } },
       ],
     })
-    expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ chatId })
+    expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ off: false, chatId })
     expect(await get('u-ama', '/chats')).toEqual({ data: [], nextCursor: null })
-    expect(await get('u-ama', '/workflows/wf-sales/chat')).toEqual({ chatId: null })
+    expect(await get('u-ama', '/workflows/wf-sales/chat')).toEqual({ off: false, chatId: null })
+    await h.adapter.assistantSettings.setOff('org-acme', true)
+    expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ off: true, chatId })
   })
 })
 

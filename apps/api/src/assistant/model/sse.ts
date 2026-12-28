@@ -34,7 +34,9 @@ export async function* eventData(
   try {
     for (;;) {
       const { done, value } = await within(
-        reader.read(),
+        reader.read().catch((error: unknown) => {
+          throw new ModelError('cut', error instanceof Error ? error.message : String(error))
+        }),
         Math.min(max.silent, Math.max(0, until - Date.now())),
       )
       const text = done ? decoder.decode() : decoder.decode(value, { stream: true })

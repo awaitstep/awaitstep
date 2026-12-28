@@ -171,8 +171,7 @@ export function createAssistantRoutes(
 
   // The canvas asks it to know whether it has a chat to open.
   assistant.get('/workflows/:id/chat', async (c) => {
-    const chatId = await store.assistantChats.latestAbout(personOf(c), c.req.param('id'))
-    return c.json({ chatId })
+    return c.json(await store.assistantChats.latestAbout(personOf(c), c.req.param('id')))
   })
 
   assistant.get('/chats/:id', async (c) => {

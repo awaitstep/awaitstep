@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useNodesInitialized, useReactFlow } from '@xyflow/react'
 import { useItemSlugs } from '../../contexts/editor-scope-context'
 import { useChatAbout } from '../../data/dashboard/assistant-chats'
+import { dashKeys } from '../../data/dashboard/keys'
 import { useFeatureOn } from '../../lib/feature-switches'
 import type { EditorSearch } from '../../lib/workflows/surfaces'
 import { useAssistantStore } from '../../stores/assistant-store'
@@ -35,9 +37,12 @@ export function useCanvasAssistant({
 }): CanvasAssistantState {
   const { org } = useItemSlugs()
   const navigate = useNavigate()
+  const client = useQueryClient()
   const on = useFeatureOn('assistant') && !isNew
-  const open = on && chatParam !== undefined
-  const about = useChatAbout(org, workflowId, on && !open).data ?? null
+  const about = useChatAbout(org, workflowId, on).data
+  const hidden = !on || about?.off === true
+  const open = !hidden && chatParam !== undefined
+  const latest = about?.chatId
   const building = useAssistantStore((s) =>
     Object.values(s.answers).some((answer) => answer.workflowIds.includes(workflowId)),
   )
@@ -52,17 +57,19 @@ export function useCanvasAssistant({
 
   function close() {
     show(undefined)
+    // The chat just had may be the first here, or no longer the newest.
+    void client.invalidateQueries({ queryKey: dashKeys.assistantPart(org, 'about', workflowId) })
   }
 
   function openLatest() {
-    if (about) show(about)
+    if (latest) show(latest)
   }
 
   return {
     open,
     chatId: chatParam === undefined || chatParam === NEW_CHAT ? null : chatParam,
     building,
-    toggle: open ? close : on && about ? openLatest : null,
+    toggle: open ? close : !hidden && latest ? openLatest : null,
     openChat: show,
     close,
   }

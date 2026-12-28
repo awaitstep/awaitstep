@@ -39,7 +39,9 @@ export const assistantApi = {
   deleteChat: (org: string, id: string) =>
     request<void>(inOrg(apiPath`/chats/${id}`, org), { method: 'DELETE' }),
   chatAbout: (org: string, workflowId: string) =>
-    request<{ chatId: string | null }>(inOrg(apiPath`/workflows/${workflowId}/chat`, org)),
+    request<{ off: boolean; chatId: string | null }>(
+      inOrg(apiPath`/workflows/${workflowId}/chat`, org),
+    ),
   stop: (org: string, id: string) =>
     request<void>(inOrg(apiPath`/chats/${id}/stop`, org), { method: 'POST' }),
   confirm: (org: string, actionId: string) =>

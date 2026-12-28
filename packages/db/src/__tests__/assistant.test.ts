@@ -193,6 +193,16 @@ describe.each([
       expect(seen.slice(2)).toEqual(['1111', '10011', '100111', '1000011', '10000111'])
     })
 
+    it('always hold the newest long part, or an answer that goes on starts over', async () => {
+      await started()
+      const long = { ...round, content: 'x'.repeat(50_000) }
+      await h.adapter.assistantChats.addRound('t1', 0, long, NOW)
+      await h.adapter.assistantChats.addRound('t1', 1, long, NOW)
+      await h.adapter.assistantChats.addRound('t1', 2, round, NOW)
+      const rounds = await h.adapter.assistantChats.rounds(ama, 'c1', 40_000)
+      expect(rounds.map((r) => r.content?.length ?? null)).toEqual([null, 50_000, 7])
+    })
+
     it('answer at most so many of a person’s messages at once, in all their chats', async () => {
       const start = (n: number, person = ama) =>
         begin(`t${n}`, `c${n}`, { newChat: { title: `${n}` } }, person)

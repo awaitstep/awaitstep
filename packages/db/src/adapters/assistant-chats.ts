@@ -1,6 +1,7 @@
 import { aliasedTable, and, desc, eq, gte, lt, or, sql, type SQL } from 'drizzle-orm'
 import type {
   AssistantChangeRow,
+  AssistantChatAbout,
   AssistantChatContent,
   AssistantChatListRow,
   AssistantChatRow,
@@ -92,15 +93,21 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     return paginateResults(rows, limit, (row) => row.updatedAt)
   }
 
-  async latestAbout(person: AssistantPerson, workflowId: string): Promise<string | null> {
-    const c = this.t.assistantChats
+  async latestAbout(person: AssistantPerson, workflowId: string): Promise<AssistantChatAbout> {
+    const { member: m, assistantSettings: s } = this.t
+    const c = aliasedTable(this.t.assistantChats, 'lch')
     const rows = await this.db
-      .select({ id: c.id })
-      .from(c)
-      .where(and(eq(c.workflowId, workflowId), this.owned(person)))
-      .orderBy(desc(c.updatedAt), desc(c.id))
+      .select({
+        off: s.off,
+        chatId: fieldOf(
+          sql`(select ${c.id} from ${aliasedFrom(c)} where ${c.workflowId} = ${workflowId} and ${c.organizationId} = ${m.organizationId} and ${c.userId} = ${m.userId} order by ${c.updatedAt} desc, ${c.id} desc limit 1)`,
+        ),
+      })
+      .from(m)
+      .leftJoin(s, eq(s.organizationId, m.organizationId))
+      .where(and(eq(m.organizationId, person.organizationId), eq(m.userId, person.userId)))
       .limit(1)
-    return rows[0]?.id ?? null
+    return { off: rows[0]?.off ?? false, chatId: rows[0]?.chatId ?? null }
   }
 
   async get(
@@ -182,12 +189,14 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     const most = sql.raw(String(max))
     const long = sql`length(${r.content})`
     const all = sql`sum(${long}) over ()`
+    // The newest of them stays, however long: without it an answer that goes on starts over.
+    const older = sql`(sum(case when ${long} > ${sql.raw(String(SHORT))} then 1 else 0 end) over (order by ${n.seq} desc, ${r.seq} desc) > 1)`
     const before = sql`(sum(${long}) over (order by ${n.seq}, ${r.seq}) - ${long})`
     const leftOut = sql`(case when ${all} <= ${most} then 0 else ((${all} - ${most} + ${step} - 1) / ${step}) * ${step} end)`
     const kept = (column: AnyTable) =>
       sql<
         string | null
-      >`case when ${before} < ${leftOut} and ${long} > ${sql.raw(String(SHORT))} then null else ${column} end`
+      >`case when ${before} < ${leftOut} and ${long} > ${sql.raw(String(SHORT))} and ${older} then null else ${column} end`
     return this.db
       .select({
         turnId: r.turnId,
