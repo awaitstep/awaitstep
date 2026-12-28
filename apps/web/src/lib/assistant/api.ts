@@ -8,6 +8,7 @@ import type {
   AssistantProviderOption,
   AssistantRecent,
   AssistantSettings,
+  AssistantFirstModel,
   AssistantStatus,
   AssistantStep,
   AssistantSwitchedModel,
@@ -45,6 +46,7 @@ function modelPath({ path, query, several }: ModelHome, id?: string): string {
 // The Assistant's requests, but for a message (`send-message.ts`).
 export const assistantApi = {
   status: (org: string) => request<AssistantStatus>(inOrg('/status', org)),
+  firstModel: (org: string) => request<AssistantFirstModel>(inOrg('/first-model', org)),
   settings: (org: string) => request<AssistantSettings>(inOrg('/settings', org)),
   modelUsage: (org: string, days: AssistantUsageDays) =>
     request<AssistantUsage<AssistantModelUsage>>(

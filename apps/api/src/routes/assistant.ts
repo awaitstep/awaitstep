@@ -12,6 +12,7 @@ import {
   inheritedWorkspaceRole,
   isOrgAdmin,
   type AssistantEvents,
+  type AssistantFirstModel,
   type AssistantMentionOption,
   type AssistantPlaceNames,
   type AssistantRecent,
@@ -249,6 +250,20 @@ export function createAssistantRoutes(
       askName,
     }
     return c.json(body)
+  })
+
+  // The first run's last screen. Nothing is read for someone who couldn't connect one.
+  assistant.get('/first-model', async (c) => {
+    const role = c.get('orgRole')
+    let offer = false
+    if (role !== null && isOrgAdmin(role)) {
+      const [{ off, models: own }, instanceModel] = await Promise.all([
+        store.assistantSettings.get(personOf(c).organizationId),
+        c.get('policy').assistantModel(),
+      ])
+      offer = !off && own.length === 0 && !instanceModel
+    }
+    return c.json({ offer } satisfies AssistantFirstModel)
   })
 
   // The canvas asks it to know whether it has a chat to open.

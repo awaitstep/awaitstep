@@ -212,6 +212,7 @@ export const requireProjectParam = createMiddleware<AppEnv>(async (c, next) => {
   c.set('projectId', found.project.id)
   c.set('organizationId', found.project.organizationId)
   c.set('projectName', found.project.name)
+  c.set('projectSlug', found.project.slug)
   applyGrantRows(c, found, false)
   await next()
 })

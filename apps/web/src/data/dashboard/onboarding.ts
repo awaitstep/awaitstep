@@ -1,5 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
-import { slugify } from '@awaitstep/ir'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { rememberOrg } from '../../components/navigation/scope-memory'
 import {
@@ -10,13 +9,20 @@ import {
   type WelcomeNeeds,
 } from '../../components/onboarding/onboarding-steps'
 import { ApiError } from '../../lib/api-client'
-import { keepFirstProject, type FirstProject } from '../../components/onboarding/first-project'
+import {
+  firstProjectAddress,
+  keepFirstProject,
+  nameFirstProject,
+  type FirstProject,
+} from '../../components/onboarding/first-project'
 import { leaveFirstRun } from '../../components/onboarding/leave-first-run'
 import { authClient } from '../../lib/auth-client'
 import { dashboardApi } from '../../lib/dashboard-api'
 import { orgPath, projectWorkspacesPath } from '../../lib/dashboard-paths'
 import { useFeatureOn } from '../../lib/feature-switches'
+import { assistantApi } from '../../lib/assistant/api'
 import { authError } from './errors'
+import { dashKeys } from './keys'
 
 // Continue says nothing when it works: the next screen is the answer.
 const QUIET = { toast: { success: null, error: 'Couldn’t continue' } } as const
@@ -53,16 +59,30 @@ export function useStartOrganization(next: string | undefined, needs: WelcomeNee
 }
 
 /** Gives the project just started the name the person typed; resolves to its address. */
-export function useNameFirstProject({ id, org, project }: FirstProject) {
+export function useNameFirstProject(first: FirstProject) {
   return useMutation({
     // The reason shows under the field.
     meta: { toast: { success: null, error: () => null } },
-    mutationFn: async (name: string): Promise<string> => {
-      // Its own address isn't free to anyone, itself included.
-      const same = slugify(name, 'project') === project
-      const slug = same ? project : (await dashboardApi.getProjectSlug(org, name)).slug
-      return (await dashboardApi.updateProject(org, id, { name, slug })).slug
-    },
+    mutationFn: ({ name, again }: { name: string; again: boolean }) =>
+      nameFirstProject(dashboardApi, first, name, again),
+  })
+}
+
+/** The dashboard path of the project just started, asked of the server when a rename may have moved it. */
+export function useFirstProjectPath(first: FirstProject, moved: boolean) {
+  return useQuery({
+    queryKey: [...dashKeys.projectGeneral(first.org, first.id), 'address'],
+    queryFn: () => firstProjectAddress(dashboardApi, first),
+    enabled: moved,
+    retry: false,
+  })
+}
+
+/** Whether Steppy offers to connect a model once the project has its name. */
+export function useOffersFirstModel(org: string) {
+  return useQuery({
+    queryKey: dashKeys.assistantPart(org, 'first-model'),
+    queryFn: () => assistantApi.firstModel(org).then((res) => res.offer),
   })
 }
 

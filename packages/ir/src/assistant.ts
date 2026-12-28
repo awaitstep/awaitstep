@@ -14,6 +14,11 @@ export interface AssistantStatus {
   askName: string | null
 }
 
+/** Whether the first run offers to connect a model (`GET /assistant/first-model`). */
+export interface AssistantFirstModel {
+  offer: boolean
+}
+
 /** A model to answer with, as the message box names it. */
 export interface AssistantModelChoice {
   /** The connected provider's id. Null for the instance's, which answers while the organization has none of its own. */
