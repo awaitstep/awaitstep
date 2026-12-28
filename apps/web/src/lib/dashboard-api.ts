@@ -46,6 +46,7 @@ import type {
   PersonOption,
   PlaceOption,
   ProjectCandidate,
+  ProjectAddress,
   ProjectGeneral,
   ProjectRemoval,
   ProjectWelcome,
@@ -1270,6 +1271,11 @@ export const dashboardApi = {
 
   getProjectGeneral(projectId: string): Promise<ProjectGeneral> {
     return request(apiPath`/projects/${projectId}/page/general`)
+  },
+
+  /** Where the project is now, whatever address the page knew. */
+  getProjectAddress(projectId: string): Promise<ProjectAddress> {
+    return request(apiPath`/projects/${projectId}/page/address`)
   },
 
   getProjectRemoval(projectId: string): Promise<ProjectRemoval> {

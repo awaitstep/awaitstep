@@ -83,7 +83,7 @@ orgPages.get('/landing-project', zValidator('query', landingQuerySchema), async 
   return c.json({ slug })
 })
 
-export const slugQuerySchema = z.object({ name: z.string().max(200) })
+export const slugQuerySchema = z.object({ name: z.string().max(255) })
 
 /** The slug a new project named `name` would get. */
 orgPages.get('/project-slug', zValidator('query', slugQuerySchema), async (c) => {

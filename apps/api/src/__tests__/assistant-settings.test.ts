@@ -70,6 +70,17 @@ beforeEach(async () => {
 })
 
 describe('an organization’s model', () => {
+  it('is offered in the first run only to someone who can connect one, while there is none', async () => {
+    const offered = async (user: string) => {
+      const res = await h.app.request('/api/assistant/first-model?org=acme', h.as(user))
+      return ((await res.json()) as { offer: boolean }).offer
+    }
+    expect(await offered('u-dan')).toBe(false)
+    expect(await offered('u-ama')).toBe(true)
+    await settings('u-ama', '/models', anthropic)
+    expect(await offered('u-ama')).toBe(false)
+  })
+
   it('is connected after a real request, and its key never comes back', async () => {
     expect((await settings('u-ama', '/models', anthropic)).status).toBe(201)
     expect(checks[0]).toMatchObject({

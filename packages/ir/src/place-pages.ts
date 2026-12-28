@@ -10,6 +10,11 @@ export interface ProjectGeneral {
   workflows: number
 }
 
+/** The slug a project answers to now. */
+export interface ProjectAddress {
+  slug: string
+}
+
 /** The delete confirmation's list. */
 export interface ProjectRemoval {
   workspaces: string[]

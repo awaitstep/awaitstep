@@ -6,7 +6,11 @@ import { Input } from '../ui/input'
 const DEFAULT_LABEL = 'Use default name, My project'
 
 interface ProjectNameFormProps {
+  /** The message that asks. */
+  questionId: string
   saving: boolean
+  /** The name is settled and the next step is on its way. */
+  leaving: boolean
   error: string | undefined
   onEdit: () => void
   onSubmit: (name: string) => void
@@ -15,7 +19,9 @@ interface ProjectNameFormProps {
 
 /** The answer to "What should we call your first project?", on one line under the question. */
 export function ProjectNameForm({
+  questionId,
   saving,
+  leaving,
   error,
   onEdit,
   onSubmit,
@@ -24,6 +30,7 @@ export function ProjectNameForm({
   const errorId = useId()
   const [typed, setTyped] = useState('')
   const name = stripUnsafeText(typed).trim()
+  const busy = saving || leaving
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     if (error) onEdit()
@@ -32,7 +39,7 @@ export function ProjectNameForm({
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault()
-    if (!saving && name !== '') onSubmit(name)
+    if (!busy && name !== '') onSubmit(name)
   }
 
   return (
@@ -41,10 +48,10 @@ export function ProjectNameForm({
         <Input
           value={typed}
           onChange={handleChange}
-          readOnly={saving}
+          readOnly={busy}
           aria-label="Project name"
           aria-invalid={error !== undefined}
-          aria-describedby={error && errorId}
+          aria-describedby={error ? errorId : questionId}
           placeholder="For example, Store"
           maxLength={255}
           autoComplete="off"
@@ -59,11 +66,12 @@ export function ProjectNameForm({
             aria-label={DEFAULT_LABEL}
             title={DEFAULT_LABEL}
             onClick={onDefault}
+            loading={leaving}
           >
             Use default
           </Button>
         ) : (
-          <Button type="submit" variant="link" className="px-0" loading={saving}>
+          <Button type="submit" variant="link" className="px-0" loading={busy}>
             Continue
           </Button>
         )}

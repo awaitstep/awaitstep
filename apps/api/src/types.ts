@@ -188,6 +188,8 @@ export interface AppEnv {
     workspace: WorkspaceChip | undefined
     /** The names of the project and workspace the scope middleware resolved, for the audit log. */
     projectName: string | undefined
+    /** Set by requireProjectParam only. */
+    projectSlug: string | undefined
     workspaceName: string | undefined
     /**
      * The caller's role in the organization, from the same read that

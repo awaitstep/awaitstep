@@ -8,6 +8,7 @@ import type {
   MoveTargets,
   NewWorkspaceInherits,
   PlaceOption,
+  ProjectAddress,
   ProjectGeneral,
   ProjectRemoval,
   ProjectWelcome,
@@ -39,6 +40,12 @@ projectPages.get('/:id/page/general', async (c) => {
     .get('db')
     .getProjectGeneral(c.get('projectId'), c.get('userId'))
   return general ? c.json(general) : c.json(NOT_FOUND, 404)
+})
+
+/** Where the project is now, for the first run, whose rename may have been saved without it knowing. */
+projectPages.get('/:id/page/address', (c) => {
+  const slug = c.get('projectSlug')
+  return slug ? c.json({ slug } satisfies ProjectAddress) : c.json(NOT_FOUND, 404)
 })
 
 /** Only the delete confirmation names them. */
