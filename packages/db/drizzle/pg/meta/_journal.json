@@ -505,6 +505,13 @@
       "when": 1798329570049,
       "tag": "0071_notification_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798418054648,
+      "tag": "0072_assistant",
+      "breakpoints": true
     }
   ]
 }

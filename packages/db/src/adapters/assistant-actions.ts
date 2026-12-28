@@ -1,0 +1,143 @@
+import { and, eq, gt, sql, type SQL } from 'drizzle-orm'
+import type {
+  AssistantActionKind,
+  AssistantActionRow,
+  AssistantActionStore,
+  AssistantPerson,
+  NewAssistantAction,
+} from '../assistant-types.js'
+import { atomicallyReturning } from './atomic.js'
+import { turnOf, type UndoTables } from './assistant-undo.js'
+import { draftStamp, type DraftTables } from './draft-stamp.js'
+import { boundFields } from './insert-where.js'
+import { fieldOf, isoText, type Dialect } from './json-array.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyTable = any
+
+/** An action as a page shows it: what it is called with stays here. `a` may be an alias. */
+export function actionFields(dialect: Dialect, t: DraftTables, a: AnyTable, now: string) {
+  const expired =
+    dialect === 'pg' ? sql`${a.expiresAt} <= ${now}::timestamp` : sql`${a.expiresAt} <= ${now}`
+  return {
+    id: a.id,
+    turnId: a.turnId,
+    kind: a.kind,
+    workflowId: a.workflowId,
+    facts: a.facts,
+    status: a.status,
+    result: a.result,
+    stale: sql`case when ${a.status} = 'waiting' and (${expired} or ${a.stamp} <> ${draftStamp(dialect, t, a.workflowId)}) then 1 else 0 end`,
+    createdAt: isoText(dialect, a.createdAt),
+    pressedAt: isoText(dialect, a.pressedAt),
+  }
+}
+
+export function readActionRow(row: Record<string, unknown>): AssistantActionRow {
+  return { ...(row as unknown as AssistantActionRow), stale: Number(row['stale']) === 1 }
+}
+
+/** What the Assistant asked for, carried out only by the person's press, once. */
+export class AssistantActionsAdapter implements AssistantActionStore {
+  constructor(
+    private db: AnyTable,
+    private t: UndoTables & { assistantActions: AnyTable },
+    private dialect: Dialect,
+  ) {}
+
+  async propose(action: NewAssistantAction): Promise<boolean> {
+    const { assistantActions: a, assistantTurns: n, workflows: w } = this.t
+    const { workflowId, turnId, now } = action
+    const row = boundFields(a, { ...action, status: 'waiting', createdAt: now })
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      // Asked again: only the newest card can be pressed.
+      tx
+        .update(a)
+        .set({ status: 'cancelled' })
+        .where(
+          and(
+            eq(a.turnId, turnId),
+            eq(a.workflowId, workflowId),
+            eq(a.kind, action.kind),
+            eq(a.status, 'waiting'),
+          ),
+        )
+        .returning({ id: a.id }),
+      tx
+        .insert(a)
+        .select(
+          tx
+            .select({ ...row, stamp: draftStamp(this.dialect, this.t, workflowId).as('stamp') })
+            .from(n)
+            .innerJoin(w, eq(w.id, workflowId))
+            .where(and(eq(n.id, turnId), eq(n.status, 'running'))),
+        )
+        .returning({ id: a.id }),
+    ])
+    return results[1]!.length > 0
+  }
+
+  async press(
+    person: AssistantPerson,
+    id: string,
+    now: string,
+  ): Promise<{
+    kind: AssistantActionKind
+    workflowId: string
+    input: string
+    facts: string
+  } | null> {
+    const a = this.t.assistantActions
+    const rows = await this.db
+      .update(a)
+      .set({ status: 'working', pressedAt: now })
+      .where(
+        and(
+          this.waiting(person, id),
+          gt(a.expiresAt, now),
+          sql`${a}.stamp = ${draftStamp(this.dialect, this.t, sql`${a}.workflow_id`)}`,
+        ),
+      )
+      .returning({ kind: a.kind, workflowId: a.workflowId, input: a.input, facts: a.facts })
+    return rows[0] ?? null
+  }
+
+  async cancel(person: AssistantPerson, id: string, now: string): Promise<boolean> {
+    const a = this.t.assistantActions
+    const rows = await this.db
+      .update(a)
+      .set({ status: 'cancelled', pressedAt: now })
+      .where(this.waiting(person, id))
+      .returning({ id: a.id })
+    return rows.length > 0
+  }
+
+  async settle(id: string, status: 'done' | 'failed', result: string): Promise<void> {
+    const a = this.t.assistantActions
+    await this.db
+      .update(a)
+      .set({ status, result })
+      .where(and(eq(a.id, id), eq(a.status, 'working')))
+  }
+
+  async get(person: AssistantPerson, id: string, now: string): Promise<AssistantActionRow | null> {
+    const a = this.t.assistantActions
+    const { stale, ...fields } = actionFields(this.dialect, this.t, a, now)
+    const rows = await this.db
+      .select({
+        ...fields,
+        stale: fieldOf(stale),
+        createdAt: a.createdAt,
+        pressedAt: a.pressedAt,
+      })
+      .from(a)
+      .where(and(eq(a.id, id), turnOf(this.t, person, a.turnId)))
+      .limit(1)
+    return rows[0] ? readActionRow(rows[0]) : null
+  }
+
+  private waiting(person: AssistantPerson, id: string): SQL {
+    const a = this.t.assistantActions
+    return and(eq(a.id, id), eq(a.status, 'waiting'), turnOf(this.t, person, sql`${a}.turn_id`))!
+  }
+}

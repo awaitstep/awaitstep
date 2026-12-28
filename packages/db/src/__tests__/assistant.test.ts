@@ -1,0 +1,359 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { DrizzleDatabaseAdapter } from '../adapters/index.js'
+import type { TokenCrypto } from '../crypto.js'
+import type { VersionSave } from '../types.js'
+import {
+  type Harness,
+  d1Harness,
+  pgHarness,
+  seed,
+  sqliteHarness,
+} from './fixtures/workspaces-db.js'
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
+const NOW = '2026-12-28T10:00:00.000Z'
+const LATER = '2026-12-28T10:05:00.000Z'
+const EXPIRES = '2026-12-28T10:10:00.000Z'
+const DEAD = '2026-12-28T09:58:00.000Z'
+const LIMITS = { maxFiles: 50, maxTotalBytes: 100_000 }
+const crypto: TokenCrypto = {
+  encrypt: async (plain) => `sealed:${btoa(plain)}`,
+  decrypt: async (sealed) => atob(sealed.slice('sealed:'.length)),
+  digest: async (input) => input,
+}
+const NO_FOLLOWS = { uses: { slugs: [], nodeItemIds: [] }, calls: [] }
+
+describe.each([
+  ['sqlite', sqliteHarness],
+  ['pg', pgHarness],
+  ['d1', d1Harness],
+])('the Assistant on %s', (_name, makeHarness) => {
+  let h: Harness & { dispose?: () => Promise<void> }
+  const ama = { organizationId: 'org-acme', userId: 'u-ama' }
+  const ben = { organizationId: 'org-acme', userId: 'u-ben' }
+
+  beforeEach(async () => {
+    h = await makeHarness()
+    await seed(h)
+  })
+
+  afterEach(async () => {
+    await h.dispose?.()
+  })
+
+  const begin = (id: string, chatId: string, extra: object = {}, person = ama) =>
+    h.adapter.assistantChats.begin(person, {
+      id,
+      chatId,
+      text: `message ${id}`,
+      place: '{}',
+      workflowId: null,
+      now: NOW,
+      deadBefore: DEAD,
+      ...extra,
+    })
+  const chat = (id: string, person = ama, now = NOW) =>
+    h.adapter.assistantChats.get(person, id, now)
+  const started = () => begin('t1', 'c1', { newChat: { title: 'First' } })
+  const draft = async (workflowId = 'wf-sync') => ({
+    version: await h.adapter.getLatestVersion(workflowId),
+    current: (await h.adapter.getWorkflowById(workflowId))!.currentVersionId,
+    files: (await h.adapter.listWorkflowFiles(workflowId)).map(({ path, source }) => [
+      path,
+      source,
+    ]),
+  })
+  const save = async (ir: string, extra: Partial<VersionSave> = {}, workflowId = 'wf-sync') =>
+    h.adapter.saveVersion({
+      workflowId,
+      write: {
+        as: 'over',
+        latest: (await h.adapter.getLatestVersion(workflowId))!,
+        ir,
+        createdBy: 'u-ama',
+      },
+      ...extra,
+    })
+  const write = (path: string, source: string, extra: object = {}) =>
+    h.adapter.writeWorkflowFile({
+      file: {
+        id: `f:${path}`,
+        workflowId: 'wf-sync',
+        path,
+        source,
+        hash: `hash-of-${source}`,
+        size: source.length,
+      },
+      mode: 'put',
+      limits: LIMITS,
+      ...extra,
+    })
+  const change = async (chatId = 'c1') => (await chat(chatId))!.changes
+  const swap = async (id: string, claim: string, person = ama) => {
+    const read = await h.adapter.assistantUndo.read(person, id)
+    return read && h.adapter.assistantUndo.swap(person, id, read, NO_FOLLOWS, claim, LATER)
+  }
+
+  describe('conversations', () => {
+    it('are read, listed, stopped and deleted by the person who holds them only', async () => {
+      expect(await started()).toBe('begun')
+      expect(await h.adapter.assistantChats.list(ben, 10)).toEqual([])
+      expect(await chat('c1', ben)).toBeNull()
+      expect(await chat('c1', { organizationId: 'org-globex', userId: 'u-ama' })).toBeNull()
+      expect(await h.adapter.assistantChats.stop(ben, 'c1', NOW)).toBe(false)
+      expect(await h.adapter.assistantChats.delete(ben, 'c1')).toBe(false)
+      expect(await begin('t2', 'c1', {}, ben)).toBe('missing')
+      expect(await h.adapter.assistantChats.list(ama, 10)).toMatchObject([
+        { id: 'c1', title: 'First' },
+      ])
+      expect(await h.adapter.assistantChats.delete(ama, 'c1')).toBe(true)
+      expect(await chat('c1')).toBeNull()
+    })
+
+    it('answer one message at a time, and give up on one whose work died', async () => {
+      await started()
+      expect(await begin('t2', 'c1')).toBe('busy')
+      expect(await begin('t2', 'c1', { now: LATER, deadBefore: '2026-12-28T10:03:00.000Z' })).toBe(
+        'begun',
+      )
+      expect((await chat('c1'))!.turns).toMatchObject([
+        { id: 't1', status: 'failed', reason: 'closed', createdAt: NOW },
+        { id: 't2', status: 'running', reason: null },
+      ])
+    })
+
+    it('take nothing more of a message once it was stopped', async () => {
+      await started()
+      const round = { content: '{"a":1}', nativeFor: null, native: null }
+      expect(await h.adapter.assistantChats.addRound('t1', 1, round, NOW)).toBe(true)
+      expect(await h.adapter.assistantChats.stop(ama, 'c1', NOW)).toBe(true)
+      expect(await h.adapter.assistantChats.addRound('t1', 2, round, NOW)).toBe(false)
+      expect(await h.adapter.assistantChats.heard('t1', NOW)).toBe(false)
+      await h.adapter.assistantChats.end('t1', 'done', null, NOW)
+      const read = await chat('c1')
+      expect(read!.rounds).toEqual([{ turnId: 't1', seq: 1, ...round }])
+      expect(read!.turns[0]).toMatchObject({ status: 'stopped' })
+    })
+  })
+
+  describe('undo', () => {
+    it('puts the graph and the files back exactly, and redoes them', async () => {
+      await write('a.ts', 'one')
+      const before = await draft()
+      await started()
+      await save('{"n":1}', { keptFor: 't1' })
+      await write('a.ts', 'two', { keptFor: 't1' })
+      await write('b.ts', 'new', { keptFor: 't1' })
+      await h.adapter.deleteWorkflowFile({ workflowId: 'wf-sync', path: 'a.ts', keptFor: 't1' })
+      const after = await draft()
+      const [kept] = await change()
+      expect(kept).toMatchObject({ workflowId: 'wf-sync', state: 'kept', current: true })
+
+      expect(await swap(kept!.id, 'p1')).toBe(true)
+      expect(await draft()).toEqual(before)
+      expect(await change()).toMatchObject([{ state: 'undone', current: true }])
+
+      expect(await swap(kept!.id, 'p2')).toBe(true)
+      expect(await draft()).toEqual(after)
+      expect(await change()).toMatchObject([{ state: 'kept', current: true }])
+    })
+
+    it('takes away the version a message started, and brings it back', async () => {
+      await h.db
+        .update(h.schema.workflows)
+        .set({ currentVersionId: 'v-enrich-2' })
+        .where(eq(h.schema.workflows.id, 'wf-enrich'))
+      const before = await draft('wf-enrich')
+      await started()
+      await h.adapter.saveVersion({
+        workflowId: 'wf-enrich',
+        write: { as: 'new', id: 'v-new', ir: '{"n":9}', createdBy: 'u-ama' },
+        keptFor: 't1',
+      })
+      const after = await draft('wf-enrich')
+      const [kept] = await change()
+      expect(await swap(kept!.id, 'p1')).toBe(true)
+      expect(await draft('wf-enrich')).toEqual(before)
+      expect(await swap(kept!.id, 'p2')).toBe(true)
+      expect(await draft('wf-enrich')).toEqual(after)
+    })
+
+    it('changes nothing after someone else’s save, for another person, or for a second press', async () => {
+      await started()
+      await save('{"n":1}', { keptFor: 't1' })
+      const [kept] = await change()
+      expect(await swap(kept!.id, 'p1', ben)).toBeNull()
+
+      const read = (await h.adapter.assistantUndo.read(ama, kept!.id))!
+      const presses = await Promise.all(
+        ['p1', 'p2'].map((claim) =>
+          h.adapter.assistantUndo.swap(ama, kept!.id, read, NO_FOLLOWS, claim, LATER),
+        ),
+      )
+      expect(presses.filter(Boolean)).toHaveLength(1)
+      expect((await draft()).version!.ir).toBe('{}')
+
+      await write('c.ts', 'theirs')
+      expect((await change())[0]).toMatchObject({ state: 'undone', current: false })
+      expect(await swap(kept!.id, 'p3')).toBe(false)
+      expect((await draft()).files).toEqual([['c.ts', 'theirs']])
+    })
+
+    it('is refused once the draft went out', async () => {
+      await started()
+      await save('{"n":1}', { keptFor: 't1' })
+      const [kept] = await change()
+      await h.db
+        .update(h.schema.deployments)
+        .set({ status: 'success' })
+        .where(eq(h.schema.deployments.id, 'd-3'))
+      expect(await change()).toMatchObject([{ state: 'kept', current: false }])
+      expect(await swap(kept!.id, 'p1')).toBe(false)
+      expect((await draft()).version!.ir).toBe('{"n":1}')
+    })
+
+    it('is not offered when someone else saved between two changes of the message', async () => {
+      await started()
+      await save('{"n":1}', { keptFor: 't1' })
+      await write('c.ts', 'theirs')
+      await write('d.ts', 'mine', { keptFor: 't1' })
+      expect(await change()).toMatchObject([{ state: 'mixed' }])
+      expect(await swap((await change())[0]!.id, 'p1')).toBe(false)
+    })
+
+    it('keeps nothing for a refused write, and only the newest message’s copy', async () => {
+      await started()
+      await save('{"n":1}', {
+        keptFor: 't1',
+        write: {
+          as: 'over',
+          latest: { ...(await h.adapter.getLatestVersion('wf-sync'))!, ir: 'other' },
+          ir: '{"n":1}',
+          createdBy: 'u-ama',
+        },
+      })
+      expect(await change()).toEqual([])
+      await save('{"n":1}', { keptFor: 't1' })
+      await h.adapter.assistantChats.end('t1', 'done', null, NOW)
+      await begin('t2', 'c1')
+      await save('{"n":2}', { keptFor: 't2' })
+      expect(await change()).toMatchObject([{ turnId: 't2', state: 'kept' }])
+    })
+  })
+
+  describe('actions that wait for a yes', () => {
+    const propose = (id = 'a1') =>
+      h.adapter.assistantActions.propose({
+        id,
+        turnId: 't1',
+        kind: 'deploy',
+        workflowId: 'wf-sync',
+        input: '{"account":"x"}',
+        facts: '{"name":"CRM sync"}',
+        now: NOW,
+        expiresAt: EXPIRES,
+      })
+    const press = (person = ama, now = LATER, id = 'a1') =>
+      h.adapter.assistantActions.press(person, id, now)
+
+    it('are carried out once, by the person they were shown to', async () => {
+      await started()
+      expect(await propose()).toBe(true)
+      expect(await press(ben)).toBeNull()
+      const presses = await Promise.all([press(), press()])
+      expect(presses.filter(Boolean)).toEqual([
+        {
+          kind: 'deploy',
+          workflowId: 'wf-sync',
+          input: '{"account":"x"}',
+          facts: '{"name":"CRM sync"}',
+        },
+      ])
+      await h.adapter.assistantActions.settle('a1', 'done', '{}')
+      expect(await press()).toBeNull()
+      expect((await chat('c1'))!.actions).toMatchObject([
+        { id: 'a1', status: 'done', stale: false },
+      ])
+    })
+
+    it.each([
+      ['its time is up', async () => {}, EXPIRES],
+      ['the workflow was saved since', async () => void (await save('{"n":3}')), LATER],
+      ['a file changed since', async () => void (await write('x.ts', 'x')), LATER],
+    ])('are refused when %s', async (_why, happens, at) => {
+      await started()
+      await propose()
+      await happens()
+      expect(await press(ama, at)).toBeNull()
+      expect(await h.adapter.assistantActions.get(ama, 'a1', at)).toMatchObject({
+        status: 'waiting',
+        stale: true,
+      })
+    })
+
+    it('are refused once cancelled, or asked again', async () => {
+      await started()
+      await propose()
+      await propose('a2')
+      expect(await press()).toBeNull()
+      expect(await h.adapter.assistantActions.cancel(ama, 'a2', NOW)).toBe(true)
+      expect(await press(ama, LATER, 'a2')).toBeNull()
+    })
+  })
+
+  describe('an organization’s model', () => {
+    const settings = () =>
+      new DrizzleDatabaseAdapter(h.db, h.schema, { tokenCrypto: crypto }).assistantSettings
+    const model = (extra: object = {}) => ({
+      provider: 'anthropic',
+      model: 'm-1',
+      address: null,
+      key: 'made-up-key',
+      setBy: 'u-ama',
+      now: NOW,
+      revision: 'r1',
+      opened: null,
+      ...extra,
+    })
+
+    it('never shows its key, and refuses an edit of an older one', async () => {
+      expect(await settings().get('org-acme')).toEqual({ off: false, model: null })
+      expect(await settings().saveModel('org-acme', model())).toBe(true)
+      expect(await settings().saveModel('org-acme', model({ revision: 'r2' }))).toBe(false)
+      const { key: _key, ...rest } = model({ model: 'm-2', revision: 'r3', opened: 'r1' })
+      expect(await settings().saveModel('org-acme', rest)).toBe(true)
+      const shown = await settings().get('org-acme')
+      expect(shown.model).toMatchObject({
+        model: 'm-2',
+        hasKey: true,
+        revision: 'r3',
+        keySetAt: NOW,
+      })
+      expect(JSON.stringify(shown)).not.toContain('made-up-key')
+      const rows = await h.db
+        .select({ key: h.schema.assistantSettings.key })
+        .from(h.schema.assistantSettings)
+        .where(eq(h.schema.assistantSettings.organizationId, 'org-acme'))
+      expect(rows[0].key).not.toContain('made-up-key')
+      expect(await settings().forUse('org-acme')).toMatchObject({
+        off: false,
+        model: { key: 'made-up-key', readable: true },
+      })
+      expect(await settings().forUse('org-globex')).toEqual({ off: false, model: null })
+    })
+
+    it('keeps the model while it is off, and forgets it when it is removed', async () => {
+      await settings().setOff('org-acme', true)
+      expect(await settings().saveModel('org-acme', model())).toBe(true)
+      expect(await settings().forUse('org-acme')).toMatchObject({
+        off: true,
+        model: { key: 'made-up-key' },
+      })
+      expect(await settings().removeModel('org-acme', 'older')).toBe(false)
+      expect(await settings().removeModel('org-acme', 'r1')).toBe(true)
+      expect(await settings().forUse('org-acme')).toEqual({ off: true, model: null })
+    })
+  })
+})

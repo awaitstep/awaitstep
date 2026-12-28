@@ -30,10 +30,10 @@ export interface NotificationChannelTables {
   user: AnyTable
 }
 
-/** A channel holds secrets, so none is saved where there is no key to encrypt them with. */
+/** Secrets are not saved where there is no key to encrypt them with. */
 export class NoEncryptionKeyError extends Error {
   constructor() {
-    super('No encryption key is set, so a channel’s secrets can’t be saved')
+    super('No encryption key is set, so secrets can’t be saved')
     this.name = 'NoEncryptionKeyError'
   }
 }

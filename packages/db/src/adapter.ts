@@ -2,6 +2,12 @@ import type { NoticesToClear } from './adapters/notice-clearing.js'
 import type { AccountPageReads } from './account-page-types.js'
 import type { ItemPageReads } from './item-page-types.js'
 import type { KeyListReads } from './key-list-types.js'
+import type {
+  AssistantActionStore,
+  AssistantChatStore,
+  AssistantSettingsStore,
+  AssistantUndoStore,
+} from './assistant-types.js'
 import type { AlertStore, NotificationChannelStore } from './notification-channel-types.js'
 import type { ConnectedAppReads } from './connected-app-types.js'
 import type { MemberListReads } from './member-list-types.js'
@@ -939,6 +945,12 @@ export interface DatabaseAdapter
   readonly notificationChannels: NotificationChannelStore
   /** Those alerts on their way. */
   readonly alerts: AlertStore
+  /** Which model each organization's Assistant uses. */
+  readonly assistantSettings: AssistantSettingsStore
+  /** The conversations with it, and what it may put back or carry out. */
+  readonly assistantChats: AssistantChatStore
+  readonly assistantActions: AssistantActionStore
+  readonly assistantUndo: AssistantUndoStore
   /** Deletes the sign-in links and other one-time proofs that ran out before `before` (ISO); how many went. */
   purgeExpiredVerifications(before: string): Promise<number>
   /** Agent apps' tokens that ran out or were revoked before `before`, and used client assertions; how many went. */

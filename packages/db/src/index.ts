@@ -466,3 +466,4 @@ export type {
   NotificationChannelUpdate,
 } from './notification-channel-types.js'
 export { NoEncryptionKeyError } from './adapters/notification-channels.js'
+export type * from './assistant-types.js'
