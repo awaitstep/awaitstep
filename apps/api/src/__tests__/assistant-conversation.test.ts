@@ -30,7 +30,7 @@ describe('a conversation sent again', () => {
       round('t1', 0, called('toolu_01AbCdEf-long_id', 'a')),
       round('t1', 1, called('functions.list:0', 'b')),
     ]
-    const ids = modelMessages([turn('t1')], stored, 'here', 100).flatMap((m) =>
+    const ids = modelMessages([turn('t1')], stored, 'here').flatMap((m) =>
       m.role === 'tools'
         ? m.answers.map((a) => a.id)
         : m.role === 'assistant'
@@ -46,31 +46,25 @@ describe('a conversation sent again', () => {
 
   it('has no blank text, which a provider refuses for good', () => {
     const stored = [round('t1', 0, { parts: [{ type: 'text', text: ' \n' }] })]
-    expect(modelMessages([turn('t1', 'failed')], stored, 'here', 100)[1]).toEqual({
+    expect(modelMessages([turn('t1', 'failed')], stored, 'here')[1]).toEqual({
       role: 'assistant',
       parts: [{ type: 'text', text: '(This answer was cut off here.)' }],
     })
   })
 
-  it('leaves out old answers in steps, and says what came after them was written before that', () => {
-    const long = 'x'.repeat(400)
-    const all = Array.from({ length: 7 }, (_, i) => round(`t${i}`, 0, called(`c${i}`, long), {}))
-    const view = (count: number) =>
-      modelMessages(
-        all.slice(0, count).map((r) => turn(r.turnId)),
-        all.slice(0, count),
-        'here',
-        2_000,
-      ).flatMap((m) =>
-        m.role === 'tools'
-          ? [m.answers[0]!.text === long]
-          : m.role === 'assistant' && m.native
-            ? [m.edited ?? false]
-            : [],
-      )
-    // Pairs of: written before something was left out, its answer is whole.
-    expect(view(5)).toEqual([false, true, false, true, false, true, false, true, false, true])
-    expect(view(6).slice(0, 8)).toEqual([false, false, true, false, true, false, true, true])
-    expect(view(7).slice(0, 12)).toEqual(view(6))
+  it('says where work was left out, and sends no thought from after it', () => {
+    const left = { ...round('t1', 0, called('c1', 'long'), {}), content: null, native: null }
+    const rounds = [
+      left,
+      round('t1', 1, { parts: [{ type: 'text', text: 'Built' }] }, {}),
+      round('t2', 0, { parts: [{ type: 'text', text: 'Yes' }] }, {}),
+    ]
+    const messages = modelMessages([turn('t1'), turn('t2')], rounds, 'here')
+    expect(messages).toMatchObject([
+      { role: 'user', text: expect.stringContaining('left out here') },
+      { role: 'assistant', parts: [{ text: 'Built' }], edited: true },
+      { role: 'user', text: expect.not.stringContaining('left out here') },
+      { role: 'assistant', parts: [{ text: 'Yes' }], edited: true },
+    ])
   })
 })

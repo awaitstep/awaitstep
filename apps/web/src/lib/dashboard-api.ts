@@ -557,6 +557,8 @@ export interface KeySlugs {
   org: string
   project?: string
   workspace?: string
+  /** In place of its slug. */
+  workspaceId?: string
 }
 
 /** What `POST /oauth/cloudflare/start` is sent: where the account goes. */

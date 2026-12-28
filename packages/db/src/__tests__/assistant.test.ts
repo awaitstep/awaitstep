@@ -52,11 +52,25 @@ describe.each([
       workflowId: null,
       now: NOW,
       deadBefore: DEAD,
+      atOnce: 3,
       ...extra,
     })
   const chat = (id: string, person = ama, now = NOW) =>
     h.adapter.assistantChats.get(person, id, now)
   const started = () => begin('t1', 'c1', { newChat: { title: 'First' } })
+  const settings = () =>
+    new DrizzleDatabaseAdapter(h.db, h.schema, { tokenCrypto: crypto }).assistantSettings
+  const model = (extra: object = {}) => ({
+    provider: 'anthropic',
+    model: 'm-1',
+    address: null,
+    key: 'made-up-key',
+    setBy: 'u-ama',
+    now: NOW,
+    revision: 'r1',
+    opened: null,
+    ...extra,
+  })
   const draft = async (workflowId = 'wf-sync') => ({
     version: await h.adapter.getLatestVersion(workflowId),
     current: (await h.adapter.getWorkflowById(workflowId))!.currentVersionId,
@@ -127,13 +141,16 @@ describe.each([
 
     const round = { content: '{"a":1}', nativeFor: null, native: null, shown: '{"s":1}' }
     const stored = async (person = ama) =>
-      (await h.adapter.assistantChats.rounds(person, 'c1')).map(({ turnId, seq }) => [turnId, seq])
+      (await h.adapter.assistantChats.rounds(person, 'c1', 4_000_000)).map(({ turnId, seq }) => [
+        turnId,
+        seq,
+      ])
 
     it('keep what a stopped message had done, until the conversation goes on without it', async () => {
       await started()
       expect(await h.adapter.assistantChats.addRound('t1', 0, round, NOW)).toBe(true)
       expect(await h.adapter.assistantChats.stop(ama, 'c1', NOW)).toBe(true)
-      expect(await h.adapter.assistantChats.heard('t1', NOW)).toBe(false)
+      expect(await h.adapter.assistantChats.heard('t1', NOW, null)).toBe('stopped')
       expect(await h.adapter.assistantChats.addRound('t1', 1, round, NOW)).toBe(false)
       await h.adapter.assistantChats.end('t1', 'done', null, NOW, { ...round, seq: 2 })
       await begin('t2', 'c1')
@@ -159,6 +176,73 @@ describe.each([
       }
       expect((await chat('c1'))!.turns[0]!.shown).toHaveLength(10)
       expect(await stored()).toHaveLength(10)
+    })
+
+    it('come back without their oldest long rounds, which moves in steps', async () => {
+      await started()
+      const long = { ...round, content: JSON.stringify('x'.repeat(9_998)), native: '[]' }
+      const kept = async (count: number) => {
+        await h.adapter.assistantChats.addRound('t1', count, long, NOW)
+        const rounds = await h.adapter.assistantChats.rounds(ama, 'c1', 40_000)
+        expect(rounds).toHaveLength(count + 1)
+        return rounds.map((r) => (r.content !== null ? 1 : 0)).join('')
+      }
+      await h.adapter.assistantChats.addRound('t1', 0, round, NOW)
+      const seen = []
+      for (let count = 1; count <= 7; count++) seen.push(await kept(count))
+      expect(seen.slice(2)).toEqual(['1111', '10011', '100111', '1000011', '10000111'])
+    })
+
+    it('answer at most so many of a person’s messages at once, in all their chats', async () => {
+      const start = (n: number, person = ama) =>
+        begin(`t${n}`, `c${n}`, { newChat: { title: `${n}` } }, person)
+      await start(9)
+      await h.adapter.assistantChats.end('t9', 'done', null, NOW)
+      expect([await start(1), await start(2), await start(3)]).toEqual(['begun', 'begun', 'begun'])
+      expect(await start(4)).toBe('many')
+      expect(await chat('c4')).toBeNull()
+      expect(await begin('t10', 'c9')).toBe('many')
+      expect(await start(5, ben)).toBe('begun')
+      await h.adapter.assistantChats.end('t1', 'done', null, NOW)
+      expect(await start(4)).toBe('begun')
+    })
+
+    it.each([
+      ['the Assistant was turned off', 'off', () => settings().setOff('org-acme', true)],
+      ['its model was removed', 'no-model', () => settings().removeModel('org-acme', 'r1')],
+      [
+        'its model was replaced',
+        'no-model',
+        () => settings().saveModel('org-acme', model({ opened: 'r1', revision: 'r2' })),
+      ],
+      [
+        'its person left the organization',
+        'closed',
+        () => h.db.delete(h.schema.member).where(eq(h.schema.member.userId, 'u-ama')),
+      ],
+    ])('may not go on once %s', async (_why, standing, happens) => {
+      await settings().saveModel('org-acme', model())
+      await started()
+      const heard = () => h.adapter.assistantChats.heard('t1', NOW, 'r1')
+      expect(await heard()).toBe('running')
+      await happens()
+      expect(await heard()).toBe(standing)
+    })
+
+    it('answers from the instance’s model until the organization has its own', async () => {
+      await started()
+      expect(await h.adapter.assistantChats.heard('t1', NOW, null)).toBe('running')
+      await settings().saveModel('org-acme', model())
+      expect(await h.adapter.assistantChats.heard('t1', NOW, null)).toBe('no-model')
+    })
+
+    it('do not name a workflow their person can no longer open', async () => {
+      await begin('t1', 'c1', { newChat: { title: 'First' }, workflowId: 'wf-sync' }, ben)
+      await h.db.delete(h.schema.member).where(eq(h.schema.member.userId, 'u-ben'))
+      expect((await h.adapter.assistantChats.list(ben, {})).data).toMatchObject([
+        { workflowName: null, projectSlug: null, workspaceSlug: null },
+      ])
+      expect((await chat('c1', ben))!.chat.workflowName).toBeNull()
     })
 
     it('are listed a page at a time, each once', async () => {
@@ -312,7 +396,7 @@ describe.each([
         id,
         turnId: 't1',
         kind: 'deploy',
-        workflowId: 'wf-sync',
+        targetId: 'wf-sync',
         input: '{"account":"x"}',
         facts: '{"name":"CRM sync"}',
         now: NOW,
@@ -344,6 +428,11 @@ describe.each([
       ['its time is up', async () => {}, EXPIRES],
       ['the workflow was saved since', async () => void (await save('{"n":3}')), LATER],
       ['a file changed since', async () => void (await write('x.ts', 'x')), LATER],
+      [
+        'its variables changed since',
+        async () => void (await h.adapter.updateWorkflow('wf-sync', { envVars: '[]' })),
+        LATER,
+      ],
     ])('are refused when %s', async (_why, happens, at) => {
       await started()
       await propose()
@@ -385,20 +474,6 @@ describe.each([
   })
 
   describe('an organization’s model', () => {
-    const settings = () =>
-      new DrizzleDatabaseAdapter(h.db, h.schema, { tokenCrypto: crypto }).assistantSettings
-    const model = (extra: object = {}) => ({
-      provider: 'anthropic',
-      model: 'm-1',
-      address: null,
-      key: 'made-up-key',
-      setBy: 'u-ama',
-      now: NOW,
-      revision: 'r1',
-      opened: null,
-      ...extra,
-    })
-
     it('never shows its key, and refuses an edit of an older one', async () => {
       expect(await settings().get('org-acme')).toEqual({ off: false, model: null })
       expect(await settings().saveModel('org-acme', model())).toBe(true)

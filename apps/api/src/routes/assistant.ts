@@ -11,7 +11,7 @@ import {
   type AssistantEvents,
   type AssistantStatus,
 } from '@awaitstep/ir'
-import type { AssistantPerson } from '@awaitstep/db'
+import type { AssistantPerson, AssistantTurnStanding } from '@awaitstep/db'
 import type { AssistantCaller } from '../lib/assistant-call.js'
 import { assistantCallApi, type FetchApp } from '../assistant/api-calls.js'
 import { turnChanges } from '../assistant/changes.js'
@@ -26,9 +26,11 @@ import { workflowFor } from '../assistant/facts.js'
 import { GONE, pressResult, type StoredResult } from '../assistant/press.js'
 import { runToolCall } from '../assistant/run-tool.js'
 import { chooseModel, type AssistantRuntime } from '../assistant/runtime.js'
+import { askedFor } from '../assistant/shown.js'
 import { DEAD_AFTER_MS, runTurn } from '../assistant/turn.js'
 import { WAITING_TOOLS } from '../assistant/tools.js'
 import { actionView, chatView } from '../assistant/view.js'
+import { recordAudit } from '../lib/audit.js'
 import { workflowCalls } from '../lib/call-references.js'
 import { workflowLibraryUses } from '../lib/library-fold.js'
 import { errorForLog } from '../lib/log-error.js'
@@ -48,6 +50,7 @@ const log = createLogger('assistant')
 const NOT_FOUND = { error: 'Not found' }
 export const OUT_OF_DATE = 'This is out of date. Ask the Assistant again.'
 const BUSY = 'The Assistant is still answering in this chat.'
+const MANY = 'The Assistant is still answering in your other chats. Wait for one to finish.'
 /** How often an open answer says so, for proxies that close a quiet one. */
 const BEAT_MS = 15_000
 const TITLE_MAX = 80
@@ -203,7 +206,7 @@ export function createAssistantRoutes(
         publicFetch: c.get('publicFetch') ?? ((input, init) => fetch(input, init)),
       }),
       body.chatId ? store.assistantChats.get(person, body.chatId, now.toISOString()) : null,
-      body.chatId ? store.assistantChats.rounds(person, body.chatId) : [],
+      body.chatId ? store.assistantChats.rounds(person, body.chatId, limits.history) : [],
       body.workflowId ? db.getWorkflowForUser(person.userId, body.workflowId) : null,
     ])
     if ('problem' in chosen) {
@@ -241,14 +244,35 @@ export function createAssistantRoutes(
       workflowId: body.workflowId ?? null,
       now: now.toISOString(),
       deadBefore: new Date(now.getTime() - DEAD_AFTER_MS).toISOString(),
+      atOnce: limits.answersAtOnce,
     })
     if (begun === 'busy') return c.json({ error: BUSY }, 409)
+    if (begun === 'many') return c.json({ error: MANY }, 429)
     if (begun === 'missing') return c.json(NOT_FOUND, 404)
 
-    const { target } = chosen
+    const { target, own } = chosen
     const nativeFor = `${target.revision}:${target.model}:${runtime.setup}`
     const caller = { ...callerOf(c, c.get('projectId'), turnId), turnId }
-    const runner = { db, runtime, caller, context: contextFor(c, caller) }
+    const typed = body.note?.kind === 'secret-saved' ? body.note.name : null
+    const typedFor = typed && askedFor(before?.turns ?? [], typed)
+    const runner = {
+      db,
+      runtime,
+      caller,
+      context: contextFor(c, caller),
+      typed: typed && typedFor ? { name: typed, workflowId: typedFor } : null,
+    }
+    const policy = c.get('policy')
+    const standing = async (): Promise<AssistantTurnStanding> => {
+      const [stands, off, instance] = await Promise.all([
+        store.assistantChats.heard(turnId, new Date().toISOString(), own ? target.revision : null),
+        policy.disabledFeatures(),
+        own ? null : policy.assistantModel(),
+      ])
+      if (stands !== 'running') return stands
+      if (off.includes('assistant')) return 'off'
+      return own || instance?.revision === target.revision ? 'running' : 'no-model'
+    }
 
     // No proxy may hold the answer back until it is whole.
     c.header('X-Accel-Buffering', 'no')
@@ -270,13 +294,14 @@ export function createAssistantRoutes(
           runTurn({
             turnId,
             messages: [
-              ...modelMessages(before?.turns ?? [], rounds, nativeFor, limits.history),
+              ...modelMessages(before?.turns ?? [], rounds, nativeFor),
               { role: 'user', text: userMessage(body.text, place) },
             ],
             nativeFor,
             rounds: limits.rounds,
             answersMax: limits.roundAnswers,
             store: store.assistantChats,
+            standing,
             ask: (messages, signal, onText) =>
               runtime.client(
                 {
@@ -395,9 +420,15 @@ export function createAssistantRoutes(
       nanoid(),
       new Date().toISOString(),
     )
-    return swapped
-      ? c.json({ undone })
-      : c.json({ error: 'This workflow just changed. Try again.' }, 409)
+    if (!swapped) return c.json({ error: 'This workflow just changed. Try again.' }, 409)
+    const { name, projectId, workspaceId } = found.workflow
+    await recordAudit(c, {
+      event: undone ? 'version.undo' : 'version.redo',
+      facts: { name },
+      projectId,
+      workspaceId,
+    })
+    return c.json({ undone })
   })
 
   return assistant

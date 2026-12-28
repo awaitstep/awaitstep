@@ -1,5 +1,10 @@
 import { ModelError, type ModelProblem, type ModelTarget } from './types.js'
 
+/** How long one answer may take, from the request to its last word. */
+const ANSWER_MS = 20 * 60_000
+/** The most bytes of a refusal that are read. */
+const REFUSAL_MAX = 64 * 1024
+
 /** The parts of a provider's refusal its cause is read from. */
 export interface Refusal {
   status: number
@@ -57,6 +62,7 @@ export async function postForEvents(
   fetch: typeof globalThis.fetch,
 ): Promise<ReadableStream<Uint8Array>> {
   let res: Response
+  const late = AbortSignal.timeout(ANSWER_MS)
   try {
     res = await fetch(`${target.address.replace(/\/+$/, '')}${path}`, {
       method: 'POST',
@@ -66,7 +72,7 @@ export async function postForEvents(
         ...(target.key && { authorization: `Bearer ${target.key}` }),
       },
       body: JSON.stringify(body),
-      signal,
+      signal: AbortSignal.any([signal, late]),
       redirect: 'manual',
     })
   } catch (error) {
@@ -76,11 +82,30 @@ export async function postForEvents(
     })
   }
   if (!res.ok || !res.body) {
-    const text = await res.text().catch(() => '')
+    const text = await firstOf(res.body).catch(() => '')
     const refusal = readRefusal(res.status, text)
     throw new ModelError(problemOf(refusal), `HTTP ${res.status} ${refusal.message}`)
   }
   return res.body
+}
+
+/** The start of a body, as text: whoever sends more is not listened to. */
+async function firstOf(body: ReadableStream<Uint8Array> | null): Promise<string> {
+  if (!body) return ''
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  try {
+    for (let read = 0; read < REFUSAL_MAX;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      read += value.length
+      text += decoder.decode(value.subarray(0, REFUSAL_MAX), { stream: true })
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+  return text
 }
 
 /** A tool call's input as the model wrote it; null when it is not a JSON object. */

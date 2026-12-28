@@ -913,9 +913,19 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       workflowVersions: schema.workflowVersions,
       workflowFiles: schema.workflowFiles,
       deployments: schema.deployments,
+      deploymentConfigs: schema.deploymentConfigs,
+      libraryItems: schema.libraryItems,
+      libraryItemFiles: schema.libraryItemFiles,
+      libraryVersions: schema.libraryVersions,
+      libraryUsages: schema.libraryUsages,
     }
     this.assistantSettings = new AssistantSettingsAdapter(db, assistantTables, options?.tokenCrypto)
-    this.assistantChats = new AssistantChatsAdapter(db, assistantTables, this._dialect)
+    this.assistantChats = new AssistantChatsAdapter(
+      db,
+      assistantTables,
+      new RoleFields(tables),
+      this._dialect,
+    )
     this.assistantActions = new AssistantActionsAdapter(db, assistantTables, this._dialect)
     this.assistantUndo = new AssistantUndoAdapter(
       db,

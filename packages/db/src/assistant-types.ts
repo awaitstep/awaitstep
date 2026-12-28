@@ -77,6 +77,8 @@ export interface NewAssistantTurn {
   now: string
   /** A running turn last heard before this is dead, and ended as `closed`. */
   deadBefore: string
+  /** The most messages of one person that may be answered at once, in all their chats. */
+  atOnce: number
 }
 
 export interface AssistantRound {
@@ -89,10 +91,17 @@ export interface AssistantRound {
 }
 
 /** A stored round as the model is sent it again. */
-export interface AssistantRoundRow extends Omit<AssistantRound, 'shown'> {
+export interface AssistantRoundRow {
   turnId: string
   seq: number
+  /** JSON; null when it is left out to keep the conversation short. */
+  content: string | null
+  nativeFor: string | null
+  native: string | null
 }
+
+/** Whether a turn's work may go on: it was stopped, the Assistant was switched off, its model changed, or its person left. */
+export type AssistantTurnStanding = 'running' | 'stopped' | 'off' | 'no-model' | 'closed'
 
 export interface AssistantTurnRow {
   id: string
@@ -131,20 +140,23 @@ export interface AssistantChangeRow {
   current: boolean
 }
 
-export type AssistantActionKind = 'deploy' | 'run' | 'test' | 'take-down' | 'delete'
+/** `variables` hands shared variables to a workflow; `publish` is of a Library item. */
+export type AssistantActionKind =
+  'deploy' | 'run' | 'test' | 'take-down' | 'delete' | 'variables' | 'publish'
 export type AssistantActionStatus = 'waiting' | 'working' | 'done' | 'failed' | 'cancelled'
 
 export interface AssistantActionRow {
   id: string
   turnId: string
   kind: AssistantActionKind
-  workflowId: string
+  /** The workflow, or the Library item a `publish` is of. */
+  targetId: string
   /** JSON. */
   facts: string
   status: AssistantActionStatus
   /** JSON. */
   result: string | null
-  /** Waiting, but its time is up or the workflow changed since it was asked. */
+  /** Waiting, but its time is up or what it ships changed since it was asked. */
   stale: boolean
   createdAt: string
   pressedAt: string | null
@@ -154,7 +166,7 @@ export interface NewAssistantAction {
   id: string
   turnId: string
   kind: AssistantActionKind
-  workflowId: string
+  targetId: string
   input: string
   facts: string
   now: string
@@ -185,18 +197,28 @@ export interface AssistantChatStore {
   /** The person's newest chat about the workflow. */
   latestAbout(person: AssistantPerson, workflowId: string): Promise<string | null>
   get(person: AssistantPerson, chatId: string, now: string): Promise<AssistantChatContent | null>
-  /** What was said and done in it, as the model is sent it again: in order. */
-  rounds(person: AssistantPerson, chatId: string): Promise<AssistantRoundRow[]>
+  /**
+   * What was said and done in it, as the model is sent it again: in order.
+   * Past `max` characters the oldest long ones come without their content. That
+   * moves in large steps: each changes what a provider has cached.
+   */
+  rounds(person: AssistantPerson, chatId: string, max: number): Promise<AssistantRoundRow[]>
   delete(person: AssistantPerson, chatId: string): Promise<boolean>
-  /** `busy`: the conversation is still answering another message. */
-  begin(person: AssistantPerson, turn: NewAssistantTurn): Promise<'begun' | 'busy' | 'missing'>
+  /** `busy`: the conversation is still answering another message. `many`: others of the person are. */
+  begin(
+    person: AssistantPerson,
+    turn: NewAssistantTurn,
+  ): Promise<'begun' | 'busy' | 'many' | 'missing'>
   /**
    * False once the turn is no longer running: it was stopped. What it had
    * done by then is still kept, unless the conversation went on without it.
    */
   addRound(turnId: string, seq: number, round: AssistantRound, now: string): Promise<boolean>
-  /** Says the work goes on. False once the turn is no longer running. */
-  heard(turnId: string, now: string): Promise<boolean>
+  /**
+   * Says the work goes on, and asks whether it may. `model` is the revision of
+   * the organization's own model that answers, or null for the instance's.
+   */
+  heard(turnId: string, now: string, model: string | null): Promise<AssistantTurnStanding>
   /**
    * Ends a running turn; one that already ended stays as it was. `last` is
    * kept either way, unless the conversation went on without it.
@@ -216,18 +238,18 @@ export interface AssistantChatStore {
 
 export interface PressedAction {
   kind: AssistantActionKind
-  /** The workflow's project; null when it is no longer in the organization. */
+  /** The workflow's or item's project; null when it is no longer in the organization. */
   projectId: string | null
   input: string
 }
 
 /** Things the Assistant asked for that wait for the person's press. */
 export interface AssistantActionStore {
-  /** False when the workflow is gone, or the turn ended. */
+  /** False when the workflow or item is gone, or the turn ended. */
   propose(action: NewAssistantAction): Promise<boolean>
   /**
    * The person's press: the action is theirs to carry out, once. Null when it
-   * is not waiting, its time is up, the workflow changed since, the
+   * is not waiting, its time is up, what it ships changed since, the
    * conversation went on, or the Assistant was turned off.
    */
   press(person: AssistantPerson, id: string, now: string): Promise<PressedAction | null>

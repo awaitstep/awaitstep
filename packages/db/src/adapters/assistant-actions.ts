@@ -8,26 +8,36 @@ import type {
 } from '../assistant-types.js'
 import { atomicallyReturning } from './atomic.js'
 import { turnOf, type UndoTables } from './assistant-undo.js'
-import { draftStamp, type DraftTables } from './draft-stamp.js'
+import { itemStamp, shippedStamp, type ShippedTables } from './draft-stamp.js'
 import { boundFields } from './insert-where.js'
 import { aliasedFrom, fieldOf, isoText, type Dialect } from './json-array.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
 
+/** What the action ships, as it is now. */
+function actionStamp(
+  dialect: Dialect,
+  t: ShippedTables,
+  kind: SQL | AnyTable,
+  targetId: SQL | AnyTable,
+): SQL {
+  return sql`case when ${kind} = 'publish' then ${itemStamp(dialect, t, targetId)} else ${shippedStamp(dialect, t, targetId)} end`
+}
+
 /** An action as a page shows it: what it is called with stays here. `a` may be an alias. */
-export function actionFields(dialect: Dialect, t: DraftTables, a: AnyTable, now: string) {
+export function actionFields(dialect: Dialect, t: ShippedTables, a: AnyTable, now: string) {
   const expired =
     dialect === 'pg' ? sql`${a.expiresAt} <= ${now}::timestamp` : sql`${a.expiresAt} <= ${now}`
   return {
     id: a.id,
     turnId: a.turnId,
     kind: a.kind,
-    workflowId: a.workflowId,
+    targetId: a.targetId,
     facts: a.facts,
     status: a.status,
     result: a.result,
-    stale: sql`case when ${a.status} = 'waiting' and (${expired} or ${a.stamp} <> ${draftStamp(dialect, t, a.workflowId)}) then 1 else 0 end`,
+    stale: sql`case when ${a.status} = 'waiting' and (${expired} or ${a.stamp} <> ${actionStamp(dialect, t, a.kind, a.targetId)}) then 1 else 0 end`,
     createdAt: isoText(dialect, a.createdAt),
     pressedAt: isoText(dialect, a.pressedAt),
   }
@@ -41,17 +51,23 @@ export function readActionRow(row: Record<string, unknown>): AssistantActionRow 
 export class AssistantActionsAdapter implements AssistantActionStore {
   constructor(
     private db: AnyTable,
-    private t: UndoTables & {
-      assistantActions: AnyTable
-      assistantSettings: AnyTable
-      projects: AnyTable
-    },
+    private t: UndoTables &
+      ShippedTables & {
+        assistantActions: AnyTable
+        assistantSettings: AnyTable
+        projects: AnyTable
+      },
     private dialect: Dialect,
   ) {}
 
   async propose(action: NewAssistantAction): Promise<boolean> {
-    const { assistantActions: a, assistantTurns: n, workflows: w } = this.t
-    const { workflowId, turnId, now } = action
+    const { assistantActions: a, assistantTurns: n, workflows, libraryItems } = this.t
+    const { targetId, turnId, now } = action
+    const publish = action.kind === 'publish'
+    const target = publish ? libraryItems : workflows
+    const stamp = publish
+      ? itemStamp(this.dialect, this.t, targetId)
+      : shippedStamp(this.dialect, this.t, targetId)
     const row = boundFields(a, { ...action, status: 'waiting', createdAt: now })
     const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
       // Asked again: only the newest card can be pressed.
@@ -61,7 +77,7 @@ export class AssistantActionsAdapter implements AssistantActionStore {
         .where(
           and(
             eq(a.turnId, turnId),
-            eq(a.workflowId, workflowId),
+            eq(a.targetId, targetId),
             eq(a.kind, action.kind),
             eq(a.status, 'waiting'),
           ),
@@ -71,9 +87,9 @@ export class AssistantActionsAdapter implements AssistantActionStore {
         .insert(a)
         .select(
           tx
-            .select({ ...row, stamp: draftStamp(this.dialect, this.t, workflowId).as('stamp') })
+            .select({ ...row, stamp: stamp.as('stamp') })
             .from(n)
-            .innerJoin(w, eq(w.id, workflowId))
+            .innerJoin(target, eq(target.id, targetId))
             .where(and(eq(n.id, turnId), eq(n.status, 'running'))),
         )
         .returning({ id: a.id }),
@@ -83,6 +99,7 @@ export class AssistantActionsAdapter implements AssistantActionStore {
 
   async press(person: AssistantPerson, id: string, now: string): Promise<PressedAction | null> {
     const { assistantActions: a, assistantSettings: o, workflows: w, projects: p } = this.t
+    const item = aliasedTable(this.t.libraryItems, 'pit')
     const settings = aliasedTable(o, 'pso')
     const about = aliasedTable(w, 'pwf')
     const project = aliasedTable(p, 'ppr')
@@ -93,7 +110,7 @@ export class AssistantActionsAdapter implements AssistantActionStore {
         and(
           this.waiting(person, id),
           gt(a.expiresAt, now),
-          sql`${a}.stamp = ${draftStamp(this.dialect, this.t, sql`${a}.workflow_id`)}`,
+          sql`${a}.stamp = ${actionStamp(this.dialect, this.t, sql`${a}.kind`, sql`${a}.target_id`)}`,
           sql`not exists (select 1 from ${aliasedFrom(settings)} where ${settings.organizationId} = ${person.organizationId} and ${settings.off})`,
         ),
       )
@@ -103,7 +120,7 @@ export class AssistantActionsAdapter implements AssistantActionStore {
         projectId: fieldOf(
           sql<
             string | null
-          >`(select ${about.projectId} from ${aliasedFrom(about)} inner join ${aliasedFrom(project)} on ${project.id} = ${about.projectId} where ${about.id} = ${a}.workflow_id and ${project.organizationId} = ${person.organizationId})`,
+          >`(select ${project.id} from ${aliasedFrom(project)} where ${project.organizationId} = ${person.organizationId} and ${project.id} = (case when ${a}.kind = 'publish' then (select ${item.projectId} from ${aliasedFrom(item)} where ${item.id} = ${a}.target_id) else (select ${about.projectId} from ${aliasedFrom(about)} where ${about.id} = ${a}.target_id) end))`,
         ),
       })
     return rows[0] ?? null

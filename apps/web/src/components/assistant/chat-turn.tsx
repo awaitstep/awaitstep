@@ -1,6 +1,7 @@
-import type { AssistantNote, AssistantTurn } from '@awaitstep/ir'
+import type { AssistantNote, AssistantSecretAsk, AssistantTurn } from '@awaitstep/ir'
 import { useAnswerAction } from '../../data/dashboard/assistant-chats'
 import { failureLine } from '../../lib/action-toast'
+import { goesOnAfter } from '../../lib/assistant/goes-on'
 import { actionWords, stoppedLine } from '../../lib/assistant/words'
 import { projectPagePath, withNewDialog } from '../../lib/dashboard-paths'
 import { Button } from '../ui/button'
@@ -13,6 +14,7 @@ import { ChatProblem } from './chat-problem'
 import { NextStep } from './next-step'
 import { ProblemCard } from './problem-card'
 import { SecretField } from './secret-field'
+import { SentInput } from './sent-input'
 import { TestOutcome } from './test-outcome'
 import { useThisChat } from './use-chat'
 
@@ -33,7 +35,7 @@ interface ChatTurnProps {
   /** The newest message: only it has buttons for what comes next. */
   latest: boolean
   /** Secrets it asks for that are not saved yet. */
-  secrets: string[]
+  secrets: AssistantSecretAsk[]
 }
 
 /** One message and what came of it. */
@@ -61,8 +63,8 @@ export function ChatTurn({ turn, latest, secrets }: ChatTurnProps) {
       ))}
       {turn.answer && <AnswerText text={turn.answer} />}
       {state === 'running' && <ChatLine mark="working">Working</ChatLine>}
-      {secrets.map((name) => (
-        <SecretField key={name} name={name} />
+      {secrets.map((ask) => (
+        <SecretField key={ask.name} ask={ask} />
       ))}
       {latest && turn.needsAccount && (
         <Button asChild className="self-start">
@@ -74,7 +76,7 @@ export function ChatTurn({ turn, latest, secrets }: ChatTurnProps) {
       {actions
         .filter((action) => action.kind !== 'test')
         .map((action) => (
-          <ActionCard key={action.id} action={action} />
+          <ActionCard key={action.id} action={action} goesOn={goesOnAfter(action, actions)} />
         ))}
       {latest && state === 'failed' && reason && reason !== 'stopped' && (
         <ChatProblem reason={reason} changed={turn.changes.length > 0} onAgain={handleContinue} />
@@ -127,6 +129,7 @@ function WayOn({
           line={failureLine(answer.error, 'Try again in a moment.')}
         />
       )}
+      {test.facts.input && <SentInput input={test.facts.input} />}
       <NextStep turn={turn} note={actionWords(test).line}>
         <Button type="button" onClick={handleTest} disabled={working}>
           Test it

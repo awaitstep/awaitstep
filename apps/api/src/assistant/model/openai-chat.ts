@@ -70,6 +70,11 @@ function toMessages(message: ModelMessage): object[] {
   }
 }
 
+/** The most tool calls one answer may hold. */
+const CALLS_MAX = 128
+/** The most characters read to tell calls without a number or id apart. */
+const LOOK_MAX = 64_000_000
+
 type CallPiece = NonNullable<ChunkDelta['tool_calls']>[number]
 
 /**
@@ -80,13 +85,18 @@ type CallPiece = NonNullable<ChunkDelta['tool_calls']>[number]
 function callCollector() {
   const calls: ToolCall[] = []
   const numbered = new Map<number, ToolCall>()
+  /** Characters read to see whether a call was whole. */
+  let looked = 0
 
   function continued({ index, id, function: fn }: CallPiece): ToolCall | undefined {
     const known = id ? calls.find((call) => call.id === id) : undefined
     if (known) return known
     const last = index === undefined ? calls.at(-1) : numbered.get(index)
     if (!last || (id && last.id)) return undefined
-    return fn?.name && last.function.name && isWhole(last) ? undefined : last
+    if (!fn?.name || !last.function.name) return last
+    looked += last.function.arguments.length
+    if (looked > LOOK_MAX) throw new ModelError('cut', 'its calls can’t be told apart')
+    return isWhole(last) ? undefined : last
   }
 
   function add(piece: CallPiece): void {
@@ -94,6 +104,7 @@ function callCollector() {
     if (!call) {
       call = { id: '', type: 'function', function: { name: '', arguments: '' } }
       calls.push(call)
+      if (calls.length > CALLS_MAX) throw new ModelError('cut', `over ${CALLS_MAX} calls`)
     }
     const { index, function: fn, ...rest } = piece
     if (index !== undefined) numbered.set(index, call)

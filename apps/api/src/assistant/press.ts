@@ -48,6 +48,10 @@ export function pressResult(
     }
   }
   if (result.isError) return { ok: false, stored: { error: reason(text), detail } }
+  // Taken away between the asking and the press.
+  if (kind === 'variables' && !(body?.['added'] as unknown[] | undefined)?.length) {
+    return { ok: false, stored: { error: GONE, detail } }
+  }
   const runId = body?.['runId']
   return { ok: true, stored: { ...(typeof runId === 'string' && { runId }), detail } }
 }

@@ -13,6 +13,8 @@ export const WAITING_TOOLS: Readonly<Record<string, AssistantActionKind>> = {
   test_workflow: 'test',
   take_down_workflow: 'take-down',
   delete_workflow: 'delete',
+  use_shared_variables: 'variables',
+  publish_library_item: 'publish',
 }
 
 /** Left out: what a person sets with their own hands, deletes for good, or connects an agent app with. */
@@ -44,7 +46,13 @@ export const askForSecret = defineTool({
   async run(args, { callApi }) {
     const res = await callApi(apiPath('/api/workflows/:id', { id: args.workflowId }, {}))
     if (!res.ok) return refusedResult('No such workflow.')
-    return jsonResult({ asked: args.name, note: 'The person sees the field. End your answer.' })
+    const { name, workspaceId } = (await res.json()) as { name: string; workspaceId: string }
+    return jsonResult({
+      asked: args.name,
+      workflowName: name,
+      workspaceId,
+      note: 'The person sees the field. End your answer.',
+    })
   },
 })
 

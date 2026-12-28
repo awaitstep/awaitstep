@@ -22,7 +22,7 @@ export function actionView(row: AssistantActionRow, now: number): AssistantActio
   return {
     id: row.id,
     kind: row.kind,
-    workflowId: row.workflowId,
+    workflowId: row.kind === 'publish' ? null : row.targetId,
     facts: JSON.parse(row.facts) as AssistantActionFacts,
     status: lost ? 'failed' : row.status,
     stale: row.stale,

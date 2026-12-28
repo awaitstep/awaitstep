@@ -4,7 +4,7 @@ import type {
   AssistantReason,
   AssistantTurnState,
 } from '@awaitstep/ir'
-import type { AssistantChatStore } from '@awaitstep/db'
+import type { AssistantChatStore, AssistantTurnStanding } from '@awaitstep/db'
 import type { RoundContent } from './conversation.js'
 import {
   ModelError,
@@ -30,7 +30,9 @@ export interface TurnWork {
   rounds: number
   /** The most characters one round's answers of tools may hold together: a round is one row. */
   answersMax: number
-  store: Pick<AssistantChatStore, 'addRound' | 'heard' | 'end' | 'about'>
+  store: Pick<AssistantChatStore, 'addRound' | 'end' | 'about'>
+  /** Says the work goes on, and asks whether it may. */
+  standing(): Promise<AssistantTurnStanding>
   ask(
     messages: readonly ModelMessage[],
     signal: AbortSignal,
@@ -74,15 +76,23 @@ export async function runTurn(work: TurnWork): Promise<void> {
   const { store, turnId } = work
   const stop = new AbortController()
   const signal = AbortSignal.any([stop.signal, work.gone])
+  /** Why it may not go on, when the person did not stop it. */
+  let withdrawn: AssistantReason | null = null
   const heart = setInterval(() => {
-    store.heard(turnId, now()).then(
-      (running) => running || stop.abort(),
-      (error: unknown) => work.onError(error),
-    )
+    mayGoOn().catch((error: unknown) => work.onError(error))
   }, HEARD_EVERY_MS)
   const messages = [...work.messages]
   let seq = 0
   let written = ''
+
+  /** A Stop, a switch or a new model come in on other requests: asked before each step, not first at the next beat. */
+  async function mayGoOn(): Promise<void> {
+    if (signal.aborted) return
+    const standing = await work.standing()
+    if (standing === 'running') return
+    if (standing !== 'stopped') withdrawn = standing
+    stop.abort()
+  }
 
   async function answer(): Promise<Outcome> {
     for (;;) {
@@ -112,6 +122,7 @@ export async function runTurn(work: TurnWork): Promise<void> {
       )
       written = ''
       if (!kept) return { state: 'stopped', reason: 'stopped', last: { parts: [] } }
+      await mayGoOn()
       signal.throwIfAborted()
       if (seq >= work.rounds) return { state: 'failed', reason: 'limit', last: { parts: [] } }
       messages.push(
@@ -126,8 +137,7 @@ export async function runTurn(work: TurnWork): Promise<void> {
     const answers: ToolAnswer[] = []
     let room = work.answersMax
     for (const call of calls) {
-      // A Stop is pressed on another request: asked for here, not first at the next beat.
-      if (!signal.aborted && !(await store.heard(turnId, now()))) stop.abort()
+      await mayGoOn()
       if (signal.aborted) {
         answers.push({ id: call.id, name: call.name, text: NOT_RUN, isError: true })
         continue
@@ -150,7 +160,9 @@ export async function runTurn(work: TurnWork): Promise<void> {
       outcome = await answer()
     } catch (error) {
       const last = { parts: written ? [{ type: 'text' as const, text: written }] : [] }
-      if (signal.aborted) {
+      if (withdrawn) {
+        outcome = { state: 'failed', reason: withdrawn, last }
+      } else if (signal.aborted) {
         const reason = work.gone.aborted ? 'closed' : 'stopped'
         outcome = { state: 'stopped', reason, last }
       } else {

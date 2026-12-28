@@ -1,12 +1,9 @@
-import type { AssistantChangeList } from '@awaitstep/ir'
+import type { AssistantChangeList, AssistantSecretAsk } from '@awaitstep/ir'
+import type { AssistantTurnContent } from '@awaitstep/db'
 import type { AnswerPart, ToolAnswer } from './model/types.js'
 import { ASK_FOR_SECRET } from './tools.js'
 
-const LIBRARY_WRITES = new Set([
-  'create_library_item',
-  'write_library_file',
-  'publish_library_item',
-])
+const LIBRARY_WRITES = new Set(['create_library_item', 'write_library_file'])
 
 /**
  * What a chat's page draws of a round, worked out as it is stored: no tool's
@@ -18,7 +15,7 @@ export interface RoundShown {
   /** What the turn changed; only on its last round. */
   changes?: AssistantChangeList[]
   libraryChanged?: true
-  secrets?: { name: string; workflowId: string }[]
+  secrets?: AssistantSecretAsk[]
   /** There is no account to deploy to. */
   needsAccount?: true
 }
@@ -35,8 +32,13 @@ export function shownOfCalls(
   })
   const secrets = calls
     .filter((call) => call.name === ASK_FOR_SECRET)
-    .map((call) => call.input as { name: string; workflowId: string })
-    .map(({ name, workflowId }) => ({ name, workflowId }))
+    .flatMap((call) => {
+      const { name, workflowId } = call.input as { name: string; workflowId: string }
+      const { workflowName, workspaceId } = parsed(call.answer) ?? {}
+      return typeof workflowName === 'string' && typeof workspaceId === 'string'
+        ? [{ name, workflowId, workflowName, workspaceId }]
+        : []
+    })
   return {
     ...(calls.some((call) => LIBRARY_WRITES.has(call.name)) && { libraryChanged: true }),
     ...(secrets.length > 0 && { secrets }),
@@ -44,6 +46,17 @@ export function shownOfCalls(
       needsAccount: true,
     }),
   }
+}
+
+/** The workflow the newest message that asked for the secret wants it for. */
+export function askedFor(
+  turns: readonly Pick<AssistantTurnContent, 'shown'>[],
+  name: string,
+): string | null {
+  const asks = turns
+    .flatMap((turn) => turn.shown)
+    .flatMap((round) => (JSON.parse(round) as RoundShown).secrets ?? [])
+  return asks.filter((ask) => ask.name === name).at(-1)?.workflowId ?? null
 }
 
 /** The round a turn ends with. */
@@ -57,11 +70,16 @@ export function shownOfLast(
 
 /** Whether a tool's answer is a list with nothing in it. */
 function listsNone(text: string): boolean {
+  const body = parsed(text)
+  const list = Array.isArray(body) ? body : body?.['data']
+  return Array.isArray(list) && list.length === 0
+}
+
+/** A tool's answer; null when it was cut, or is not JSON. */
+function parsed(text: string): Record<string, unknown> | null {
   try {
-    const body: unknown = JSON.parse(text)
-    const list = Array.isArray(body) ? body : (body as { data?: unknown } | null)?.data
-    return Array.isArray(list) && list.length === 0
+    return JSON.parse(text) as Record<string, unknown> | null
   } catch {
-    return false
+    return null
   }
 }

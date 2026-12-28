@@ -24,11 +24,53 @@ export function draftStamp(
 ): SQL<string> {
   const v = aliasedTable(t.workflowVersions, 'dsv')
   const f = aliasedTable(t.workflowFiles, 'dsf')
-  const files =
-    dialect === 'pg'
-      ? sql`string_agg(${f.path} || ':' || ${f.hash}, '|' order by ${f.path})`
-      : sql`group_concat(${f.path} || ':' || ${f.hash}, '|' order by ${f.path})`
+  const files = joined(dialect, sql`${f.path} || ':' || ${f.hash}`, sql`${f.path}`)
   return sql<string>`(coalesce((select ${v.id} || '@' || ${isoText(dialect, v.createdAt)} from ${aliasedFrom(v)} where ${v.workflowId} = ${workflowId} order by ${v.version} desc limit 1), '') || '#' || coalesce((select ${files} from ${aliasedFrom(f)} where ${f.workflowId} = ${workflowId}), ''))`
+}
+
+export interface ShippedTables extends DraftTables {
+  workflows: AnyTable
+  deploymentConfigs: AnyTable
+  libraryItems: AnyTable
+  libraryItemFiles: AnyTable
+  libraryVersions: AnyTable
+  libraryUsages: AnyTable
+}
+
+/**
+ * All a deploy, a test or a run of the workflow takes along, as one text: its
+ * draft, its own record (variables, trigger code, dependencies), its settings
+ * per account, and what was last published in its project's Library when it
+ * uses that.
+ */
+export function shippedStamp(dialect: Dialect, t: ShippedTables, workflowId: SQL | string): SQL {
+  const w = aliasedTable(t.workflows, 'ssw')
+  const c = aliasedTable(t.deploymentConfigs, 'ssc')
+  const u = aliasedTable(t.libraryUsages, 'ssu')
+  const i = aliasedTable(t.libraryItems, 'ssi')
+  const v = aliasedTable(t.libraryVersions, 'ssv')
+  const settings = joined(
+    dialect,
+    sql`${c.connectionId} || ':' || ${isoText(dialect, c.updatedAt)}`,
+    sql`${c.connectionId}`,
+  )
+  const published = isoText(dialect, sql`max(${v.publishedAt})`)
+  return sql`(${draftStamp(dialect, t, workflowId)} || '#' || coalesce((select ${isoText(dialect, w.updatedAt)} || '#' || coalesce((select ${settings} from ${aliasedFrom(c)} where ${c.workflowId} = ${w.id}), '') || '#' || coalesce((select ${published} from ${aliasedFrom(v)} inner join ${aliasedFrom(i)} on ${i.id} = ${v.itemId} where ${i.projectId} = ${w.projectId} and exists (select 1 from ${aliasedFrom(u)} where ${u.workflowId} = ${w.id})), '') from ${aliasedFrom(w)} where ${w.id} = ${workflowId}), ''))`
+}
+
+/** A Library item's working copy, which publishing ships, as one text. */
+export function itemStamp(dialect: Dialect, t: ShippedTables, itemId: SQL | string): SQL {
+  const i = aliasedTable(t.libraryItems, 'sii')
+  const f = aliasedTable(t.libraryItemFiles, 'sif')
+  const v = aliasedTable(t.libraryVersions, 'siv')
+  const files = joined(dialect, sql`${f.path} || ':' || ${f.hash}`, sql`${f.path}`)
+  return sql`coalesce((select ${isoText(dialect, i.updatedAt)} || '#' || coalesce((select max(${v.seq}) from ${aliasedFrom(v)} where ${v.itemId} = ${i.id}), 0) || '#' || coalesce((select ${files} from ${aliasedFrom(f)} where ${f.itemId} = ${i.id}), '') from ${aliasedFrom(i)} where ${i.id} = ${itemId}), '')`
+}
+
+function joined(dialect: Dialect, text: SQL, orderBy: SQL): SQL {
+  return dialect === 'pg'
+    ? sql`string_agg(${text}, '|' order by ${orderBy})`
+    : sql`group_concat(${text}, '|' order by ${orderBy})`
 }
 
 /** The draft whole, as JSON text: `KeptDraft`. */
