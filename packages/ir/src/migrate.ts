@@ -84,7 +84,11 @@ export function migrateArtifact(raw: unknown): unknown {
   }
   // Once only: in a current document a typed `${…}` is text.
   if (nodes && !(typeof doc.irVersion === 'number' && doc.irVersion >= TYPED_DOLLAR_IS_TEXT)) {
-    rest.nodes = migrateTypedDollar(rest.nodes as unknown[], doc.edges)
+    rest.nodes = migrateTypedDollar(
+      rest.nodes as unknown[],
+      doc.edges,
+      doc.nameStyle === 'lowercase' ? 'lowercase' : undefined,
+    )
   }
   if (runtime) {
     const { bindings: _bindings, ...runtimeRest } = runtime

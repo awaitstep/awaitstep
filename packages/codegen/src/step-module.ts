@@ -89,7 +89,8 @@ function declaredNames(masked: string): Set<string> {
  * as a whole word and does not declare itself. `bindings` is the enclosing
  * container's `inputs` key → the name the inline form bound (`item`,
  * `index: _loop_i`, `error: err`); it wins over an upstream step of the same
- * name, as the nearer scope did. A body that declares one of the module's own
+ * name, as the nearer scope did. `typedNames` is what a name would be as typed, where that
+ * differs: a body written so (`Get_order`) reads the same step. A body that declares one of the module's own
  * parameter names runs nested, so the declaration cannot clash with it. Code
  * already in module form is returned as it is.
  */
@@ -98,6 +99,7 @@ export function normalizeStepModule(
   varName: string,
   upstreamNames: Iterable<string>,
   bindings: Readonly<Record<string, string>> = {},
+  typedNames: ReadonlyMap<string, string> = new Map(),
 ): string {
   if (isStepModule(code)) return withoutStepParameter(code)
   const { imports, body } = extractImports(code)
@@ -113,6 +115,11 @@ export function normalizeStepModule(
     if (reads(lexical)) entries.push(key === lexical ? key : `${key}: ${lexical}`)
   }
   for (const name of upstreamNames) {
+    const typed = typedNames.get(name)
+    if (typed !== undefined && !taken.has(typed) && reads(typed)) {
+      taken.add(typed)
+      entries.push(`${name}: ${typed}`)
+    }
     if (taken.has(name) || !reads(name)) continue
     // A name listed twice is destructured once: `{ user, user }` does not parse.
     taken.add(name)
@@ -180,6 +187,7 @@ export function normalizeStepModules<
   const names = computeVarNames(ir)
   const upstream = upstreamOrEveryone(ir, readableNames(ir.nodes, names))
   const bindings = bindingsOrNone(ir)
+  const typed = ir.nameStyle === 'lowercase' ? typedNamesOf(ir.nodes, names) : undefined
   const nodes = ir.nodes.map((node) => {
     if (!bodies.has(node.id)) return node
     const code = normalizeStepModule(
@@ -187,10 +195,24 @@ export function normalizeStepModules<
       names.get(node.id)!,
       upstream(node.id),
       bindings(node.id),
+      typed,
     )
     return { ...node, data: { ...node.data, code } }
   })
   return { ...ir, nodes }
+}
+
+/** The steps' names as typed, by the names code has for them, but for those that are another step's. */
+function typedNamesOf(
+  nodes: readonly WorkflowNode[],
+  names: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const used = new Set(names.values())
+  return new Map(
+    [...computeVarNames(nodes)].flatMap(([id, typed]) =>
+      used.has(typed) ? [] : [[names.get(id)!, typed] as const],
+    ),
+  )
 }
 
 /**

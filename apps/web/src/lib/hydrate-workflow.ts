@@ -237,6 +237,8 @@ export function buildWorkflowStoreState(
         if (Array.isArray(legacy.nodes) && Array.isArray(legacy.edges)) {
           irNodes = legacy.nodes
           irEdges = legacy.edges
+          if ((raw as { nameStyle?: unknown }).nameStyle === 'lowercase')
+            state.nameStyle = 'lowercase'
         }
       }
     }

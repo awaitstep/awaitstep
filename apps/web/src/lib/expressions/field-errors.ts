@@ -7,6 +7,7 @@ import {
   type ConfigSchemaSource,
   type ArtifactIR,
   type ExpressionScope,
+  type NameStyle,
   type WorkflowNode,
 } from '@awaitstep/ir'
 
@@ -15,6 +16,7 @@ export interface ExpressionGraph {
   nodes: Iterable<WorkflowNode>
   edges: readonly { id?: string; source: string; target: string; label?: string }[]
   kind?: 'workflow' | 'script'
+  nameStyle?: NameStyle
 }
 
 /**
@@ -41,6 +43,7 @@ export function scopeForNewNode(
     edges: graph.edges.map((edge, index) => ({ ...edge, id: edge.id ?? `edge-${index}` })),
     entryNodeId: graph.entryNodeId ?? '',
     ...(graph.kind && { kind: graph.kind }),
+    ...(graph.nameStyle && { nameStyle: graph.nameStyle }),
   } as unknown as ArtifactIR
   const inserted = insertNode(doc, placement, { ...node, name: node.name.trim() || 'New node' })
   if (!inserted.ok) return lenient

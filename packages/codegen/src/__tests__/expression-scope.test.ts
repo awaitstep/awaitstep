@@ -32,6 +32,26 @@ describe('graphExpressionProblems', () => {
     ])
   })
 
+  it('asks which step is meant when a name is another step’s id, in lowercase documents', () => {
+    const graph = {
+      nodes: [
+        node('get_order', 'Load draft'),
+        node('x', 'Get order'),
+        node('y', 'Send', { text: '{{get_order.id}} {{inputs.get_order.id}}' }),
+      ],
+      edges: [
+        { source: 'get_order', target: 'x' },
+        { source: 'x', target: 'y' },
+      ],
+    }
+    const problems = (nameStyle?: 'lowercase') =>
+      graphExpressionProblems({ ...graph, ...(nameStyle && { nameStyle }) }).map(
+        ({ expression }) => expression,
+      )
+    expect(problems('lowercase')).toEqual(['{{get_order.id}}'])
+    expect(problems()).not.toContain('{{get_order.id}}')
+  })
+
   it('words diagnostics with the node name', () => {
     expect(expressionDiagnostics({ nodes, edges })[0]).toEqual({
       source: 'ir',
