@@ -24,10 +24,12 @@ export function useDraft(keep?: string) {
     const message = text.trim()
     if (!message || chat.working) return
     setText('')
-    const sent = await chat.send(message)
+    const sent = await chat.send(message, undefined, () => {
+      // Not what was typed since.
+      if (keep && kept(keep).trim() === message) sessionStorage.removeItem(keep)
+    })
     // Typed on meanwhile: both stay.
     if (sent === 'held') setText((typed) => (typed ? `${message}\n\n${typed}` : message))
-    if (sent === 'taken' && keep) sessionStorage.removeItem(keep)
   }
 
   return { text, change, send }

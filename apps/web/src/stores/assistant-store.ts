@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AssistantNote } from '@awaitstep/ir'
+import type { AssistantEvents, AssistantNote } from '@awaitstep/ir'
 import { dashKeys } from '../data/dashboard/keys'
 import { assistantApi } from '../lib/assistant/api'
 import {
@@ -26,8 +26,8 @@ export interface LiveAnswer {
   note: AssistantNote | null
   /** The workflows it was asked about or has changed: nobody edits them here meanwhile. */
   workflowIds: string[]
-  /** The workflow it last made or changed. */
-  built: string | null
+  /** The workflow it last made or changed, and where that is. */
+  built: AssistantEvents['workflow'] | null
   written: string
   doing: string | null
   stopping: boolean
@@ -51,6 +51,8 @@ interface AssistantState {
   send: (input: MessageInput, onTaken?: (chatId: string) => void) => Promise<Sent>
   stop: (key: string) => void
   dismiss: (key: string) => void
+  /** A first message that was refused goes along when another place is picked for it. */
+  rehome: (from: WorkspaceSlugs, to: WorkspaceSlugs) => void
 }
 
 /** A chat, or the one about to start: in a project, or beside one of its workflows. */
@@ -142,9 +144,10 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
           },
           text: ({ text }) => patch(key, (a) => ({ written: a.written + text, doing: null })),
           doing: ({ tool }) => patch(key, () => ({ written: '', doing: tool })),
-          workflow: ({ id }) => {
+          workflow: (built) => {
+            const { id } = built
             patch(key, (a) => ({
-              built: id,
+              built,
               workflowIds: a.workflowIds.includes(id) ? a.workflowIds : [...a.workflowIds, id],
             }))
             void refreshWorkflow(id)
@@ -191,6 +194,14 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
     send,
     stop,
     dismiss: (key) => set((s) => ({ refused: without(s.refused, key) })),
+    rehome: (from, to) =>
+      set((s) => {
+        const message = s.refused[chatKey(null, from)]
+        if (!message) return s
+        const input = { ...message.input, place: to }
+        const rest = without(s.refused, chatKey(null, from))
+        return { refused: { ...rest, [chatKey(null, to)]: { ...message, input } } }
+      }),
   }
 })
 

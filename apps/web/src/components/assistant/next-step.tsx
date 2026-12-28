@@ -21,7 +21,7 @@ export function NextStep({
   note?: string
   children?: ReactNode
 }) {
-  const { place, chatId, working, unsaved } = useThisChat()
+  const { place, chatId, working, unsaved, whereIs } = useThisChat()
   const setUndone = useSetUndone(place.org, chatId!)
   const { undo } = turn
   const undone = undo.length > 0 && undo.every((u) => u.undone)
@@ -36,6 +36,7 @@ export function NextStep({
     setUndone.mutate({ undo, undone: false })
   }
 
+  const at = undo[0] ? whereIs(undo[0].workflowId) : null
   const problem = setUndone.error && (
     <ProblemCard
       title={
@@ -43,9 +44,10 @@ export function NextStep({
       }
       line={failureLine(setUndone.error, 'Try again in a moment.')}
       action={
-        undo[0] && (
+        undo[0] &&
+        at && (
           <Button asChild size="sm" variant="outline">
-            <ShellLink href={itemPagePath(place, { id: undo[0].workflowId }, 'overview')}>
+            <ShellLink href={itemPagePath(at, { id: undo[0].workflowId }, 'overview')}>
               See versions
             </ShellLink>
           </Button>

@@ -44,12 +44,8 @@ export function AskScreen({
 
   const chat = useChat({ place, chatId, onStarted: onChat, onNewChat: handleNewChat })
   const started = chatId !== null || chat.live !== null || chat.refused !== null
-  const about = chat.chat?.workflow
-  const built = chat.live?.built
-    ? itemPath(chat.live.place, { id: chat.live.built })
-    : about
-      ? itemPath({ ...about, org: place.org }, about)
-      : null
+  const about = chat.live?.built ?? (chat.fresh ? chat.chat?.workflow : null)
+  const built = about ? itemPath({ ...about, org: place.org }, about) : null
 
   // It made one: the page moves on to it, as it would after New workflow.
   useEffect(() => {

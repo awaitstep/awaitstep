@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { History, Sparkles } from 'lucide-react'
 import type { AssistantChatItem, AssistantStatus, BuildPlace } from '@awaitstep/ir'
-import { useAssistantStatus } from '../../data/dashboard/assistant-chats'
+import { useAssistantChat, useAssistantStatus } from '../../data/dashboard/assistant-chats'
 import { useBuildPlaces } from '../../data/dashboard/pickers'
 import { itemPath } from '../../lib/dashboard-paths'
+import { useAssistantStore } from '../../stores/assistant-store'
 import { recentProjects, recentWorkspaces, rememberWorkspace } from '../navigation/scope-memory'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { useGoTo } from '../navigation/router-shell-link'
@@ -18,6 +19,7 @@ import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
 import { AskScreen } from './ask-screen'
 import { lastUsed, whereOptions } from './build-where'
 import { ChatHistory } from './chat-history'
+import { OldChat } from './old-chat'
 import { OrgFirstScreen } from './org-first-screen'
 import { firstMessageKey } from './use-draft'
 
@@ -56,9 +58,7 @@ export function AssistantPage({ org, chatId, onChatChange }: AssistantPageProps)
   if (!status.data || !places.data) {
     return (
       <PageBody>
-        <LoadingRegion label="Loading the Assistant">
-          <Bone className="mx-auto mt-[20vh] h-40 w-full max-w-[680px] rounded-xl" />
-        </LoadingRegion>
+        <PageLoading />
       </PageBody>
     )
   }
@@ -74,22 +74,38 @@ export function AssistantPage({ org, chatId, onChatChange }: AssistantPageProps)
       </PageBody>
     )
   }
+  const { places: buildable, hasProjects } = places.data
+  let page
+  if (chatId !== null || buildable.length > 0) {
+    page = (
+      <PageBody>
+        <AskAnywhere
+          org={org}
+          status={status.data}
+          places={buildable}
+          chatId={chatId}
+          onChat={onChatChange}
+        />
+      </PageBody>
+    )
+  } else if (hasProjects) {
+    page = (
+      <PageBody>
+        <EmptyState
+          icon={Sparkles}
+          title="You can’t build workflows yet"
+          description="Ask an admin for the Editor role in a workspace."
+          headingLevel={1}
+        />
+      </PageBody>
+    )
+  } else {
+    page = <OrgFirstScreen org={org} status={status.data} />
+  }
   return (
     <>
       <YourChats org={org} chatId={chatId} onChatChange={onChatChange} />
-      {places.data.length === 0 && chatId === null ? (
-        <OrgFirstScreen org={org} status={status.data} />
-      ) : (
-        <PageBody>
-          <AskAnywhere
-            org={org}
-            status={status.data}
-            places={places.data}
-            chatId={chatId}
-            onChat={onChatChange}
-          />
-        </PageBody>
-      )}
+      {page}
     </>
   )
 }
@@ -102,20 +118,38 @@ interface AskAnywhereProps {
   onChat: (chatId: string | null) => void
 }
 
+function PageLoading() {
+  return (
+    <LoadingRegion label="Loading the Assistant">
+      <Bone className="mx-auto mt-[20vh] h-40 w-full max-w-[680px] rounded-xl" />
+    </LoadingRegion>
+  )
+}
+
+/** A new chat goes where it is picked to; one that has begun stays where it was held. */
 function AskAnywhere({ org, status, places, chatId, onChat }: AskAnywhereProps) {
   const [picked, setPicked] = useState<string | null>(null)
+  const live = useAssistantStore((s) => (chatId === null ? undefined : s.answers[chatId]))
+  const read = useAssistantChat(org, chatId, live !== undefined)
   const options = whereOptions(org, places)
   const chosen =
     options.find(({ value }) => value === picked) ??
     lastUsed(options, recentProjects(org), (project) => recentWorkspaces(org, project))
 
-  if (!chosen) return null
-  const { place, value } = chosen
+  if (chatId !== null && !live && read.isPending) return <PageLoading />
+  const held = live?.place ?? (read.data?.place ? { org, ...read.data.place } : null)
+  const place = held ?? chosen?.place
+  if (!place) return <OldChat org={org} chatId={chatId} />
 
-  // A reload in the middle of a chat goes on in the same place.
   function handleChat(id: string | null) {
-    if (id) rememberWorkspace(org, place.project, place.workspace)
+    if (id && place) rememberWorkspace(org, place.project, place.workspace)
     onChat(id)
+  }
+
+  function handlePick(value: string) {
+    const next = options.find((option) => option.value === value)
+    if (next && place) useAssistantStore.getState().rehome(place, next.place)
+    setPicked(value)
   }
 
   return (
@@ -126,13 +160,15 @@ function AskAnywhere({ org, status, places, chatId, onChat }: AskAnywhereProps) 
       onChat={handleChat}
       draftKey={firstMessageKey(org)}
       where={(busy) =>
+        !held &&
+        chosen &&
         options.length > 1 && (
           <Select
             variant="inline"
             className="h-8 min-w-0 text-muted-foreground"
             aria-label="Where to build"
-            value={value}
-            onValueChange={setPicked}
+            value={chosen.value}
+            onValueChange={handlePick}
             options={options}
             disabled={busy}
           />

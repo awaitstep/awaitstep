@@ -8,7 +8,8 @@ import { ShellLink } from '../ui/shell-link'
 import { ChatLine } from './chat-line'
 
 interface ChangesLineProps {
-  place: WorkspaceSlugs
+  /** Where that workflow is; null when it can't be opened. */
+  place: WorkspaceSlugs | null
   changes: AssistantChangeList
   /** The workflow is another than the one open. */
   elsewhere: boolean
@@ -58,7 +59,7 @@ export function ChangesLine({ place, changes, elsewhere }: ChangesLineProps) {
           ))}
         </ul>
       )}
-      {elsewhere && (
+      {elsewhere && place && (
         <ShellLink
           href={itemPath(place, { id: changes.workflowId })}
           className="self-start pl-6.5 text-xs text-foreground underline underline-offset-2"

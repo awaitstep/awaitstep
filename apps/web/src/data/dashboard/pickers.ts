@@ -42,7 +42,7 @@ export function useProjectOptions(org: string, { enabled = true }: Asked = {}) {
 export function useBuildPlaces(org: string, { enabled = true }: Asked = {}) {
   return useQuery({
     queryKey: dashKeys.buildPlaces(org),
-    queryFn: () => dashboardApi.listBuildPlaces(org).then((res) => res.data),
+    queryFn: () => dashboardApi.listBuildPlaces(org),
     enabled,
   })
 }

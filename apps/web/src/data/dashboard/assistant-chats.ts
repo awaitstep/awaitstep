@@ -13,6 +13,9 @@ import { variableKeys } from './variables'
 /** How often a chat is read while something in it goes on that this tab doesn't stream. */
 const GOING_POLL_MS = 3_000
 
+/** A chat read this lately is not read again as its page opens. */
+const JUST_READ_MS = 5_000
+
 const chatKeyOf = (org: string, id: string) => dashKeys.assistantPart(org, 'chat', id)
 
 /** Whether a message can be answered, and who can see to it that it is. */
@@ -43,6 +46,8 @@ export function useAssistantChat(org: string, id: string | null, live: boolean) 
       return chat
     },
     enabled: id !== null && (held || !live),
+    // What it is about may have moved or gone since.
+    refetchOnMount: ({ state }) => Date.now() - state.dataUpdatedAt > JUST_READ_MS,
     retry: false,
     refetchInterval: ({ state }) => (!live && isGoing(state.data) ? GOING_POLL_MS : false),
   })

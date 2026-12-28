@@ -8,6 +8,7 @@ import type {
   AssistantPerson,
   AssistantRound,
   AssistantRoundRow,
+  AssistantSlugs,
   AssistantTurnRow,
   AssistantTurnStanding,
   AssistantTurnStatus,
@@ -130,6 +131,15 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     const kept = aliasedTable(assistantUndo, 'aun')
     const action = aliasedTable(assistantActions, 'aac')
     const about = aliasedTable(w, 'aaw')
+    const touched = aliasedTable(w, 'atw')
+    const touchedIn = aliasedTable(s, 'ats')
+    const touchedOf = aliasedTable(p, 'atp')
+    const forWorkspace = aliasedTable(s, 'afs')
+    const forProject = aliasedTable(p, 'afp')
+    const sentFor =
+      dialect === 'pg'
+        ? sql`(${turn.place}::json->'workspace'->>'id')`
+        : sql`json_extract(${turn.place}, '$.workspace.id')`
     // A row per message: a whole conversation as one value would pass D1's 2 MB for a long one.
     const rows: Record<string, unknown>[] = await this.db
       .select({
@@ -143,6 +153,8 @@ export class AssistantChatsAdapter implements AssistantChatStore {
           heardAt: turn.heardAt,
           createdAt: turn.createdAt,
         },
+        sentForProject: forProject.slug,
+        sentForWorkspace: forWorkspace.slug,
         shown: fieldOf(
           sql`(select ${jsonArrayOfValues(dialect, sql`${round.shown}`, sql`${round.seq}`)} from ${aliasedFrom(round)} where ${round.turnId} = ${turn.id})`,
         ),
@@ -155,6 +167,13 @@ export class AssistantChatsAdapter implements AssistantChatStore {
             state: kept.state,
             current: sql`case when ${kept.stamp} = ${draftStamp(dialect, this.t, kept.workflowId)} and not ${draftHeld(dialect, this.t, kept.workflowId, kept.content)} then 1 else 0 end`,
           })} from ${aliasedFrom(kept)} inner join ${aliasedFrom(about)} on ${about.id} = ${kept.workflowId} where ${kept.turnId} = ${turn.id} and ${this.roles.workflowVisible(person.userId, sql`${about.workspaceId}`)})`,
+        ),
+        workflows: fieldOf(
+          sql`(select ${jsonArrayOf(dialect, {
+            id: touched.id,
+            project: touchedOf.slug,
+            workspace: touchedIn.slug,
+          })} from ${aliasedFrom(touched)} inner join ${aliasedFrom(touchedIn)} on ${touchedIn.id} = ${touched.workspaceId} inner join ${aliasedFrom(touchedOf)} on ${touchedOf.id} = ${touchedIn.projectId} where (${touched.id} in (select ${kept.workflowId} from ${aliasedFrom(kept)} where ${kept.turnId} = ${turn.id}) or ${touched.id} in (select ${action.targetId} from ${aliasedFrom(action)} where ${action.turnId} = ${turn.id})) and ${this.roles.workflowVisible(person.userId, sql`${touched.workspaceId}`)})`,
         ),
         actions: fieldOf(
           sql`(select ${jsonArrayOf(
@@ -169,6 +188,19 @@ export class AssistantChatsAdapter implements AssistantChatStore {
       .leftJoin(w, this.workflowSeen(person))
       .leftJoin(s, eq(s.id, w.workspaceId))
       .leftJoin(p, eq(p.id, w.projectId))
+      .leftJoin(forWorkspace, eq(forWorkspace.id, sentFor))
+      .leftJoin(
+        forProject,
+        and(
+          eq(forProject.id, forWorkspace.projectId),
+          eq(forProject.organizationId, person.organizationId),
+          sql`${this.roles.workspaceRoleOf(person.userId, {
+            organizationId: forProject.organizationId,
+            projectId: forProject.id,
+            workspaceId: forWorkspace.id,
+          })} is not null`,
+        ),
+      )
       .where(and(eq(c.id, chatId), this.owned(person)))
       .orderBy(turn.seq)
     if (rows.length === 0) return null
@@ -176,6 +208,13 @@ export class AssistantChatsAdapter implements AssistantChatStore {
       chat: rows[0]!['chat'] as AssistantChatRow,
       turns: rows.map((row) => ({
         ...(row['turn'] as AssistantTurnRow),
+        sentFor: row['sentForProject']
+          ? {
+              project: row['sentForProject'] as string,
+              workspace: row['sentForWorkspace'] as string,
+            }
+          : null,
+        workflows: readJsonArray<AssistantSlugs & { id: string }>(row['workflows']),
         shown: readJsonArray<string>(row['shown']),
         changes: readJsonArray<AssistantChangeRow>(row['changes']).map((change) => ({
           ...change,
@@ -424,9 +463,16 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     return rows.length > 0
   }
 
-  async about(turnId: string, workflowId: string): Promise<void> {
+  async about(turnId: string, workflowId: string): Promise<AssistantSlugs | null> {
     const { assistantChats: c, assistantTurns: n, workflows: w } = this.t
-    await this.db
+    const bw = aliasedTable(w, 'abw')
+    const bs = aliasedTable(this.t.workspaces, 'abs')
+    const bp = aliasedTable(this.t.projects, 'abp')
+    const slugOf = (table: AnyTable, id: AnyTable) =>
+      fieldOf(
+        sql<string>`(select ${table.slug} from ${aliasedFrom(bw)} inner join ${aliasedFrom(table)} on ${table.id} = ${id} where ${bw.id} = ${workflowId})`,
+      )
+    const rows: AssistantSlugs[] = await this.db
       .update(c)
       .set({ workflowId })
       .where(
@@ -435,6 +481,11 @@ export class AssistantChatsAdapter implements AssistantChatStore {
           sql`exists (select 1 from ${w} where ${w.id} = ${workflowId})`,
         ),
       )
+      .returning({
+        project: slugOf(bp, bw.projectId),
+        workspace: slugOf(bs, bw.workspaceId),
+      })
+    return rows[0] ?? null
   }
 
   /** The conversation has not gone on after this turn. */

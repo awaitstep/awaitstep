@@ -200,6 +200,36 @@ describe('a chat', () => {
     expect((await read('u-ama', chatId)).workflow).toMatchObject({ name: 'Here', workspace: 'ops' })
   })
 
+  it('says where a workflow it made is, apart from where the chat was held', async () => {
+    script = [
+      calls(call('create_workflow', { name: 'There', workspaceId: 'ws-ops' })),
+      says('Made it.'),
+    ]
+    const { chatId, events } = await send('u-ama', { text: 'Make one in Ops' })
+    const ops = { project: 'project-101', workspace: 'ops' }
+    expect(events.find(({ event }) => event === 'workflow')?.data).toMatchObject(ops)
+    const chat = await read('u-ama', chatId)
+    expect(chat.workflow).toMatchObject(ops)
+    expect(chat.place).toEqual({ project: 'project-101', workspace: 'sales' })
+
+    script = [calls(call('delete_workflow', { id: 'wf-ops' })), says('Press Delete')]
+    await send('u-ama', { text: 'Delete the one in Ops', chatId })
+    expect((await read('u-ama', chatId)).workflows).toEqual({ 'wf-ops': ops })
+  })
+
+  it('gives a chat no place once its person can’t open the workspace it was held in', async () => {
+    script = [says('Hello')]
+    const { chatId } = await send('u-dan', { text: 'Hi' })
+    expect((await read('u-dan', chatId)).place).toEqual({
+      project: 'project-101',
+      workspace: 'sales',
+    })
+    const { projectMembers, workspaceMembers } = h.schema
+    await h.db.delete(workspaceMembers).where(eq(workspaceMembers.userId, 'u-dan'))
+    await h.db.delete(projectMembers).where(eq(projectMembers.userId, 'u-dan'))
+    expect((await read('u-dan', chatId)).place).toBeNull()
+  })
+
   it('leaves out the oldest answers of its tools when they are too long together', async () => {
     script = [calls(call('list_nodes', {})), says('Read')]
     const { chatId } = await send('u-dan', { text: 'One' })

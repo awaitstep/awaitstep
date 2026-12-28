@@ -1,6 +1,6 @@
 import { aliasedTable, and, asc, desc, eq, ne, sql, type SQL } from 'drizzle-orm'
 import type {
-  BuildPlaceRow,
+  BuildPlacesRead,
   ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
@@ -109,9 +109,17 @@ export class PickersAdapter {
     }))
   }
 
-  async buildPlaces(organizationId: string, viewerId: string): Promise<BuildPlaceRow[]> {
+  async buildPlaces(organizationId: string, viewerId: string): Promise<BuildPlacesRead> {
+    const o = aliasedTable(this.t.organization, 'pko')
     const p = aliasedTable(this.t.projects, 'pkp')
-    const rows = await this.db
+    const roles = this.fields.roles
+    // From the organization, so that someone with nowhere to build still gets a row.
+    const rows: {
+      slug: string | null
+      name: string
+      workspaces: unknown
+      openCount: number
+    }[] = await this.db
       .select({
         slug: p.slug,
         name: p.name,
@@ -119,21 +127,20 @@ export class PickersAdapter {
           p,
           viewerId,
           (w) => ({ slug: w.slug, name: w.name }),
-          (w) => this.fields.roles.workflowEditable(viewerId, w.id),
+          (w) => roles.workflowEditable(viewerId, w.id),
         ),
+        openCount: roles.visibleProjectCount(viewerId, o.id),
       })
-      .from(p)
-      .where(
-        and(
-          eq(p.organizationId, organizationId),
-          this.fields.roles.editsIn(viewerId, organizationId, p.id),
-        ),
-      )
+      .from(o)
+      .leftJoin(p, and(eq(p.organizationId, o.id), roles.editsIn(viewerId, organizationId, p.id)))
+      .where(eq(o.id, organizationId))
       .orderBy(desc(p.createdAt), desc(p.id))
-    return rows.map((row: BuildPlaceRow & { workspaces: unknown }) => ({
-      ...row,
-      workspaces: readJsonArray(row.workspaces),
-    }))
+    return {
+      hasProjects: (rows[0]?.openCount ?? 0) > 0,
+      places: rows.flatMap(({ slug, name, workspaces }) =>
+        slug === null ? [] : [{ slug, name, workspaces: readJsonArray(workspaces) }],
+      ),
+    }
   }
 
   async consentPlaces(organizationId: string, viewerId: string): Promise<ConsentPlaceRow[]> {

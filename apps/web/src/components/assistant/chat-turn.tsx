@@ -40,7 +40,7 @@ interface ChatTurnProps {
 
 /** One message and what came of it. */
 export function ChatTurn({ turn, latest, secrets }: ChatTurnProps) {
-  const { place, workflowId, send } = useThisChat()
+  const { place, workflowId, send, whereIs } = useThisChat()
   const { state, reason, actions } = turn
   const tests = actions.filter((action) => action.kind === 'test')
   const test = tests.at(-1)
@@ -56,7 +56,7 @@ export function ChatTurn({ turn, latest, secrets }: ChatTurnProps) {
       {turn.changes.map((changes) => (
         <ChangesLine
           key={changes.workflowId}
-          place={place}
+          place={whereIs(changes.workflowId)}
           changes={changes}
           elsewhere={workflowId !== null && changes.workflowId !== workflowId}
         />

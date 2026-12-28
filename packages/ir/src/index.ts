@@ -768,6 +768,7 @@ export type {
   OrgAdminOption,
   PersonOption,
   BuildPlace,
+  BuildPlaces,
   PlaceOption,
   ProjectCandidate,
   SwitcherOrg,
