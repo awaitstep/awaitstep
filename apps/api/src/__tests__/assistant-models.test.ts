@@ -305,3 +305,17 @@ describe('a service that never stops', () => {
     expect(taken()).toBeLessThan(200_000)
   })
 })
+
+it('takes a connection that drops halfway for a broken-off answer', async () => {
+  const half = new TextEncoder().encode(events([{ choices: [{ delta: { content: 'One mo' } }] }]))
+  let sent = false
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent) return controller.error(new TypeError('terminated'))
+      sent = true
+      controller.enqueue(half)
+    },
+  })
+  const answer = () => new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+  await expect(ask('groq', answer)).rejects.toMatchObject({ problem: 'cut' })
+})

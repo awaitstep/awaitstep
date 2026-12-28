@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { AssistantChat, AssistantNote } from '@awaitstep/ir'
 import { useAssistantChat } from '../../data/dashboard/assistant-chats'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
@@ -36,7 +36,7 @@ export interface ChatState {
   loading: boolean
   /** The answer this tab is getting. */
   live: LiveAnswer | null
-  /** An answer is being written, here or in another tab. */
+  /** An answer is being written, here or in another tab, or a message is about to go. */
   working: boolean
   refused: RefusedMessage | null
   send: (text: string, note?: AssistantNote) => Promise<Sent>
@@ -59,6 +59,8 @@ export function useChat({
   const live = useAssistantStore((s) => s.answers[key] ?? null)
   const refused = useAssistantStore((s) => s.refused[key] ?? null)
   const read = useAssistantChat(place.org, chatId, live !== null)
+  const preparing = useRef(false)
+  const [isPreparing, setIsPreparing] = useState(false)
   const onPage = useRef(true)
   useEffect(() => {
     onPage.current = true
@@ -67,12 +69,23 @@ export function useChat({
     }
   }, [])
 
+  function setPreparing(on: boolean) {
+    preparing.current = on
+    setIsPreparing(on)
+  }
+
   function handleTaken(id: string) {
     if (chatId === null && onPage.current) onStarted(id)
   }
 
   async function send(text: string, note?: AssistantNote): Promise<Sent> {
-    if (beforeSend && !(await beforeSend())) return 'held'
+    if (beforeSend) {
+      // A second message meanwhile would begin a chat of its own.
+      if (preparing.current) return 'held'
+      setPreparing(true)
+      const ready = await beforeSend().finally(() => setPreparing(false))
+      if (!ready) return 'held'
+    }
     return useAssistantStore
       .getState()
       .send({ place, chatId, text, ...(note && { note }), workflowId }, handleTaken)
@@ -95,7 +108,7 @@ export function useChat({
     error: read.data ? null : read.error,
     loading: chatId !== null && live === null && read.isPending,
     live,
-    working: live !== null || read.data?.turns.at(-1)?.state === 'running',
+    working: isPreparing || live !== null || read.data?.turns.at(-1)?.state === 'running',
     refused,
     send,
     stop,

@@ -31,7 +31,17 @@ export function useAssistantChat(org: string, id: string | null, live: boolean) 
   const held = id !== null && client.getQueryData(chatKeyOf(org, id)) !== undefined
   return useQuery({
     queryKey: chatKeyOf(org, id ?? ''),
-    queryFn: () => assistantApi.chat(org, id!),
+    queryFn: async () => {
+      const before = client.getQueryData<AssistantChat>(chatKeyOf(org, id!))
+      const chat = await assistantApi.chat(org, id!)
+      // It ended in another tab: what it changed there is shown here too.
+      if (isGoing(before) && !isGoing(chat)) {
+        for (const { workflowId } of chat.turns.at(-1)?.changes ?? []) {
+          void refreshWorkflow(workflowId)
+        }
+      }
+      return chat
+    },
     enabled: id !== null && (held || !live),
     retry: false,
     refetchInterval: ({ state }) => (!live && isGoing(state.data) ? GOING_POLL_MS : false),
@@ -54,11 +64,11 @@ export function useAssistantChats(org: string) {
   )
 }
 
-/** The viewer's newest chat about a workflow, or null. */
+/** The viewer's newest chat about a workflow, and whether the organization has the Assistant off. */
 export function useChatAbout(org: string, workflowId: string, enabled: boolean) {
   return useQuery({
     queryKey: dashKeys.assistantPart(org, 'about', workflowId),
-    queryFn: () => assistantApi.chatAbout(org, workflowId).then((res) => res.chatId),
+    queryFn: () => assistantApi.chatAbout(org, workflowId),
     enabled,
   })
 }

@@ -188,19 +188,24 @@ export interface AssistantChatContent {
 }
 
 /** Conversations with the Assistant: private to the person who holds them. */
+export interface AssistantChatAbout {
+  off: boolean
+  chatId: string | null
+}
+
 export interface AssistantChatStore {
   /** Newest first. */
   list(
     person: AssistantPerson,
     page: PaginationParams,
   ): Promise<PaginatedResult<AssistantChatListRow>>
-  /** The person's newest chat about the workflow. */
-  latestAbout(person: AssistantPerson, workflowId: string): Promise<string | null>
+  /** The person's newest chat about the workflow, and whether their organization has the Assistant off. */
+  latestAbout(person: AssistantPerson, workflowId: string): Promise<AssistantChatAbout>
   get(person: AssistantPerson, chatId: string, now: string): Promise<AssistantChatContent | null>
   /**
    * What was said and done in it, as the model is sent it again: in order.
-   * Past `max` characters the oldest long ones come without their content. That
-   * moves in large steps: each changes what a provider has cached.
+   * Past `max` characters the oldest long ones come without their content; the
+   * newest long one always has it. That moves in large steps: each changes what a provider has cached.
    */
   rounds(person: AssistantPerson, chatId: string, max: number): Promise<AssistantRoundRow[]>
   delete(person: AssistantPerson, chatId: string): Promise<boolean>
