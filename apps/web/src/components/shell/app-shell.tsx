@@ -10,7 +10,7 @@ interface AppShellProps {
   /** Below `md`: the `MobileTabBar` that replaces the side menu. */
   tabBar?: ReactNode
   /**
-   * Fixed over the page, such as the theme button. Outside `main`: a container
+   * Fixed over the page, such as the Assistant's button. Outside `main`: a container
    * query element holds fixed children in older browsers.
    */
   floating?: ReactNode

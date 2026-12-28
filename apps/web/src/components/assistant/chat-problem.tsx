@@ -4,6 +4,7 @@ import { useAssistantStatus } from '../../data/dashboard/assistant-chats'
 import { organizationModel } from '../../lib/assistant/model-home'
 import { problemWords } from '../../lib/assistant/words'
 import { orgSettingsPath } from '../../lib/dashboard-paths'
+import { useModelPickStore } from '../../stores/model-pick-store'
 import { Button } from '../ui/button'
 import { ShellLink } from '../ui/shell-link'
 import { ModelDialog } from './model-dialog'
@@ -25,11 +26,15 @@ export function ChatProblem({ reason, providerName, changed = false, onAgain }: 
   const { place, onNewChat } = useThisChat()
   const { data } = useAssistantStatus(place.org)
   const [connecting, setConnecting] = useState(false)
-  const status = data && providerName ? { ...data, provider: providerName } : data
-  const { title, line, fix, button } = problemWords(reason, { status, changed })
+  const { title, line, fix, button } = problemWords(reason, { status: data, providerName, changed })
 
   function handleConnect() {
     setConnecting(true)
+  }
+
+  function handleConnected(id?: string) {
+    if (id) useModelPickStore.getState().pick(place.org, { id })
+    onAgain()
   }
 
   function handleClose() {
@@ -61,7 +66,7 @@ export function ChatProblem({ reason, providerName, changed = false, onAgain }: 
           model={null}
           short
           submitLabel="Connect and build"
-          onSaved={onAgain}
+          onSaved={handleConnected}
           onClose={handleClose}
         />
       )}

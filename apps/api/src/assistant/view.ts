@@ -2,14 +2,16 @@ import type {
   AssistantAction,
   AssistantActionFacts,
   AssistantActionResult,
+  AssistantChangeList,
   AssistantChat,
   AssistantChatWorkflow,
   AssistantReason,
+  AssistantStep,
   AssistantTurn,
   AssistantTurnState,
 } from '@awaitstep/ir'
 import type { AssistantActionRow, AssistantChatContent, AssistantChatRow } from '@awaitstep/db'
-import { placeOf } from './conversation.js'
+import { placeOf, type RoundContent } from './conversation.js'
 import type { StoredResult } from './press.js'
 import type { RoundShown } from './shown.js'
 import { DEAD_AFTER_MS } from './turn.js'
@@ -23,7 +25,7 @@ export function actionView(row: AssistantActionRow, now: number): AssistantActio
   return {
     id: row.id,
     kind: row.kind,
-    workflowId: row.kind === 'publish' ? null : row.targetId,
+    workflowId: row.kind === 'publish' || row.kind === 'install' ? null : row.targetId,
     facts: JSON.parse(row.facts) as AssistantActionFacts,
     status: lost ? 'failed' : row.status,
     stale: row.stale,
@@ -41,6 +43,36 @@ export function aboutOf(chat: AssistantChatRow): AssistantChatWorkflow | null {
   const { workflowId, workflowName, projectSlug, workspaceSlug } = chat
   if (!workflowId || !workflowName || !projectSlug || !workspaceSlug) return null
   return { id: workflowId, name: workflowName, project: projectSlug, workspace: workspaceSlug }
+}
+
+/** What a message's rounds did before the answer: the tools in order, and what was written between them. */
+export function stepsOf(rounds: readonly string[]): AssistantStep[] {
+  return rounds.flatMap((round) => {
+    const { parts, answers } = JSON.parse(round) as RoundContent
+    // The round without calls is the answer itself.
+    if (!answers) return []
+    return parts.flatMap((part): AssistantStep[] => {
+      if (part.type === 'call') return [{ tool: part.name }]
+      const text = part.text.trim()
+      return text ? [{ text }] : []
+    })
+  })
+}
+
+/** Where a workflow is, by name, on the chat's first change to it from outside it. */
+function whereNamed(
+  turns: AssistantChatContent['turns'],
+  index: number,
+  workflowId: string,
+): Pick<AssistantChangeList, 'where'> {
+  const turn = turns[index]!
+  const at = turn.workflows.find(({ id }) => id === workflowId)
+  const inside = placeOf(turn).workflow?.id === workflowId
+  const before = turns
+    .slice(0, index)
+    .some(({ changes }) => changes.some((change) => change.workflowId === workflowId))
+  if (!at || inside || before) return {}
+  return { where: { project: at.projectName, workspace: at.workspaceName } }
 }
 
 /** A stored conversation as its page draws it. */
@@ -68,7 +100,17 @@ export function chatView(content: AssistantChatContent, now: number): AssistantC
         state: dead ? 'failed' : (turn.status as AssistantTurnState),
         reason: dead ? 'closed' : (turn.reason as AssistantReason | null),
         answer: last?.answer ?? '',
-        changes: last?.changes ?? [],
+        worked:
+          (turn.status === 'running' && !dead) || rounds.length < (dead ? 1 : 2)
+            ? null
+            : Math.max(
+                1,
+                Math.round((Date.parse(turn.heardAt) - Date.parse(turn.createdAt)) / 1000),
+              ),
+        changes: (last?.changes ?? []).map((change) => ({
+          ...change,
+          ...whereNamed(content.turns, index, change.workflowId),
+        })),
         libraryChanged: rounds.some((round) => round.libraryChanged),
         undo: turn.changes
           .filter((change) => change.state !== 'mixed')

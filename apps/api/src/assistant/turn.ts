@@ -108,13 +108,13 @@ export async function runTurn(work: TurnWork): Promise<void> {
       if (reply.stop !== 'calls' || calls.length === 0) {
         return { state: 'done', reason: null, last: calls.length > 0 ? noCalls(reply) : reply }
       }
-      const answers = await runCalls(calls)
+      const { answers, which } = await runCalls(calls)
       const kept = await store.addRound(
         turnId,
         seq++,
         {
           content: JSON.stringify({ parts: reply.parts, answers } satisfies RoundContent),
-          shown: JSON.stringify(shownOfCalls(reply.parts, answers)),
+          shown: JSON.stringify(shownOfCalls(reply.parts, answers, which)),
           nativeFor: work.nativeFor,
           native: JSON.stringify(reply.native),
         },
@@ -133,8 +133,11 @@ export async function runTurn(work: TurnWork): Promise<void> {
   }
 
   /** One after the other: a save and the check of it depend on that order. */
-  async function runCalls(calls: readonly ToolCall[]): Promise<ToolAnswer[]> {
+  async function runCalls(
+    calls: readonly ToolCall[],
+  ): Promise<{ answers: ToolAnswer[]; which: string[] }> {
     const answers: ToolAnswer[] = []
+    const which: string[] = []
     let room = work.answersMax
     for (const call of calls) {
       await mayGoOn()
@@ -143,7 +146,8 @@ export async function runTurn(work: TurnWork): Promise<void> {
         continue
       }
       work.emit('doing', { tool: call.name })
-      const { answer, workflowId } = await work.runTool(call)
+      const { answer, workflowId, which: choices } = await work.runTool(call)
+      which.push(...(choices ?? []))
       answers.push({ ...answer, text: cut(answer.text, room) })
       room = Math.max(0, room - answer.text.length)
       if (workflowId) {
@@ -151,7 +155,7 @@ export async function runTurn(work: TurnWork): Promise<void> {
         if (where) work.emit('workflow', { id: workflowId, ...where })
       }
     }
-    return answers
+    return { answers, which }
   }
 
   try {

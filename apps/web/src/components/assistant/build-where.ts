@@ -19,7 +19,7 @@ export function whereOptions(org: string, places: readonly BuildPlace[]): WhereO
 }
 
 /** The one last used: of the projects opened lately, the workspace opened last; else the first. */
-export function lastUsed(
+function lastUsed(
   options: readonly WhereOption[],
   recentProjects: readonly string[],
   recentWorkspaces: (project: string) => readonly string[],
@@ -32,4 +32,19 @@ export function lastUsed(
     if (found) return found
   }
   return options[0] ?? null
+}
+
+/** Where a new chat starts: the workspace of the page, else the one last used in its project, else the one last used. */
+export function startWhere(
+  options: readonly WhereOption[],
+  here: { project?: string; workspace?: string },
+  recentProjects: readonly string[],
+  recentWorkspaces: (project: string) => readonly string[],
+): WhereOption | null {
+  const inProject = options.filter(({ place }) => place.project === here.project)
+  return (
+    inProject.find(({ place }) => place.workspace === here.workspace) ??
+    lastUsed(inProject, recentProjects, recentWorkspaces) ??
+    lastUsed(options, recentProjects, recentWorkspaces)
+  )
 }

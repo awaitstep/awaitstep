@@ -18,5 +18,5 @@ export function goesOnAfter(action: AssistantAction, all: readonly AssistantActi
 }
 
 function isStep({ kind }: AssistantAction): boolean {
-  return kind === 'variables' || kind === 'publish'
+  return kind === 'variables' || kind === 'publish' || kind === 'install'
 }

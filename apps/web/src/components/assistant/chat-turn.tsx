@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { AssistantNote, AssistantSecretAsk, AssistantTurn } from '@awaitstep/ir'
 import { useAnswerAction } from '../../data/dashboard/assistant-chats'
 import { failureLine } from '../../lib/action-toast'
@@ -17,6 +18,7 @@ import { SecretField } from './secret-field'
 import { SentInput } from './sent-input'
 import { TestOutcome } from './test-outcome'
 import { useThisChat } from './use-chat'
+import { WorkBubble, WorkedFor } from './work-steps'
 
 /** What the person said, or what the page said for them. */
 export function PersonSaid({ text, note }: { text: string; note: AssistantNote | null }) {
@@ -36,15 +38,22 @@ interface ChatTurnProps {
   latest: boolean
   /** Secrets it asks for that are not saved yet. */
   secrets: AssistantSecretAsk[]
+  /** Its answer was written here just now, with what it did open or not. */
+  justWritten?: { open: boolean }
 }
 
 /** One message and what came of it. */
-export function ChatTurn({ turn, latest, secrets }: ChatTurnProps) {
+export function ChatTurn({ turn, latest, secrets, justWritten }: ChatTurnProps) {
   const { place, workflowId, send, whereIs } = useThisChat()
   const { state, reason, actions } = turn
+  const [open, setOpen] = useState(justWritten?.open ?? false)
   const tests = actions.filter((action) => action.kind === 'test')
   const test = tests.at(-1)
   const tested = test && (test.status === 'done' || test.status === 'failed')
+
+  function handleToggle() {
+    setOpen(!open)
+  }
 
   function handleContinue() {
     void send('', { kind: 'continue' })
@@ -53,6 +62,15 @@ export function ChatTurn({ turn, latest, secrets }: ChatTurnProps) {
   return (
     <article className="flex flex-col gap-4">
       <PersonSaid text={turn.text} note={turn.note} />
+      {turn.worked !== null && (
+        <WorkedFor
+          org={place.org}
+          turnId={turn.id}
+          seconds={turn.worked}
+          open={open}
+          onToggle={handleToggle}
+        />
+      )}
       {turn.changes.map((changes) => (
         <ChangesLine
           key={changes.workflowId}
@@ -61,8 +79,12 @@ export function ChatTurn({ turn, latest, secrets }: ChatTurnProps) {
           elsewhere={workflowId !== null && changes.workflowId !== workflowId}
         />
       ))}
-      {turn.answer && <AnswerText text={turn.answer} />}
-      {state === 'running' && <ChatLine mark="working">Working</ChatLine>}
+      {turn.answer && (
+        <div className={justWritten && 'animate-in fade-in-0 duration-300'}>
+          <AnswerText text={turn.answer} />
+        </div>
+      )}
+      {state === 'running' && <WorkBubble line="Working" />}
       {secrets.map((ask) => (
         <SecretField key={ask.name} ask={ask} />
       ))}

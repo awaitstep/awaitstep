@@ -69,6 +69,7 @@ import { releases } from './releases.js'
 import { deploy } from './deploy.js'
 import { createAssistantRoutes } from './assistant.js'
 import { createAssistantSettingsRoutes } from './assistant-settings.js'
+import { createAssistantProviderRoutes } from './assistant-providers.js'
 import type { AssistantRuntime } from '../assistant/runtime.js'
 import { requireFeature } from '../lib/feature-switches.js'
 import { functionCall } from './function-call.js'
@@ -254,6 +255,9 @@ export function createRouter(
       ? requireProject(c, next)
       : requireOrganization(c, next),
   )
+  // Its providers and their switch are the organization's, for its keys too.
+  router.use('/assistant-providers/*', requireFeature('assistant'))
+  router.use('/assistant-providers/*', requireOrganization)
   router.use('/releases/*', requireSessionAuth)
   router.use('/rail', requireSessionAuth)
   router.use('/access-requests/*', requireSessionAuth)
@@ -358,6 +362,8 @@ export function createRouter(
   router.post('/marketplace/install', requireOrgCan('manageSettings'))
   router.post('/marketplace/update', requireOrgCan('manageSettings'))
   router.post('/marketplace/uninstall', requireOrgCan('manageSettings'))
+  // So are the Assistant's providers, which only they see.
+  router.use('/assistant-providers/*', requireOrgCan('manageSettings'))
   router.get('/members/:userId/access', requireOrgCan('manageSettings'))
   router.put('/members/:userId/access', requireOrgCan('manageSettings'))
   router.delete('/members/:userId', requireOrgCan('manageSettings'))
@@ -528,6 +534,8 @@ export function createRouter(
   router.post('/marketplace/install', key('resources', 'write'))
   router.post('/marketplace/update', key('resources', 'write'))
   router.post('/marketplace/uninstall', key('resources', 'delete'))
+  router.get('/assistant-providers', key('resources', 'read'))
+  router.patch('/assistant-providers/:id', key('resources', 'write'))
   router.get('/env-vars', key('resources', 'read', variables('read')))
   router.get('/env-vars/resolved', key('resources', 'read', variables('read')))
   router.post('/env-vars', key('resources', 'write', variables('write')))
@@ -703,8 +711,8 @@ export function createRouter(
   router.delete('/projects/:id/connections/:connectionId', requireConfirmed)
   for (const [method, path] of CONFIRMED_CHANNEL_WRITES) router.on(method, path, requireConfirmed)
   router.post('/notification-channels/:id/test', confirmTypedTest)
-  router.put('/assistant/settings/model', requireConfirmed)
-  router.delete('/assistant/settings/model', requireConfirmed)
+  router.post('/assistant/settings/models', requireConfirmed)
+  router.on(['PUT', 'DELETE'], '/assistant/settings/models/:id', requireConfirmed)
   router.post('/env-vars', requireConfirmed)
   router.patch('/env-vars/:id', requireConfirmed)
   router.delete('/env-vars/:id', requireConfirmed)
@@ -822,10 +830,11 @@ export function createRouter(
       createRateLimiter({ windowMs: 60_000, max, keyGenerator: userKey }),
     )
   }
-  router.on(['PUT', 'DELETE'], '/assistant/settings/model', verifyLimit)
+  router.post('/assistant/settings/models', verifyLimit)
+  router.on(['PUT', 'DELETE'], '/assistant/settings/models/:id', verifyLimit)
   router.put('/assistant/settings/off', writeLimit)
+  router.put('/assistant/settings/models/:id/off', writeLimit)
   router.put('/assistant/undo/:id', writeLimit)
-  router.delete('/assistant/chats/:id', writeLimit)
   router.post('/assistant/actions/:id/*', writeLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
@@ -878,6 +887,7 @@ export function createRouter(
   router.post('/marketplace/install', marketplaceLimit)
   router.post('/marketplace/uninstall', marketplaceLimit)
   router.post('/marketplace/update', marketplaceLimit)
+  router.patch('/assistant-providers/:id', writeLimit)
 
   // Local dev routes (opt-in via ENABLE_LOCAL_DEV)
   if (options?.enableLocalDev) {
@@ -1007,6 +1017,7 @@ export function createRouter(
     const { runtime, fetchApp } = options.assistant
     router.route('/assistant/settings', createAssistantSettingsRoutes(runtime))
     router.route('/assistant', createAssistantRoutes(runtime, fetchApp))
+    router.route('/assistant-providers', createAssistantProviderRoutes(runtime))
   }
   mountExtensions(router, options?.extensions ?? [])
 

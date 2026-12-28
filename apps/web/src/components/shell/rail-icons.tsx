@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/
 import { PanelItem, PanelSection } from './panel-item'
 import { RailBadgeMark, visibleBadge, type RailEntry } from './rail-item'
 
-const iconClass =
+export const railIconClass =
   'flex h-9 w-full cursor-pointer items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary'
 
 interface RailEntriesProps {
@@ -36,8 +36,12 @@ export function RailLinks({
   )
 }
 
-/** What's new, Inbox and extensions' own entries as one row of icons, named by their tooltips. */
-export function RailIcons({ entries, activeKey }: RailEntriesProps) {
+/** What's new, Inbox and extensions' own entries as one row of icons, named by their tooltips, and `children` after them. */
+export function RailIcons({
+  entries,
+  activeKey,
+  children,
+}: RailEntriesProps & { children?: ReactNode }) {
   const icons = entries.filter((entry) => !LINK_KEYS.includes(entry.key))
   return (
     <TooltipProvider delayDuration={200}>
@@ -45,6 +49,7 @@ export function RailIcons({ entries, activeKey }: RailEntriesProps) {
         {icons.map((entry) => (
           <RailIconLink key={entry.key} entry={entry} active={entry.key === activeKey} />
         ))}
+        {children}
       </div>
     </TooltipProvider>
   )
@@ -70,7 +75,7 @@ function RailIconLink({ entry, active }: { entry: RailEntry; active: boolean }) 
     href,
     'aria-label': badge ? `${label}, ${badge.description}` : label,
     'aria-current': isActive ? ('page' as const) : undefined,
-    className: cn(iconClass, isActive && 'bg-sidebar-accent text-sidebar-foreground'),
+    className: cn(railIconClass, isActive && 'bg-sidebar-accent text-sidebar-foreground'),
   }
   const content = (
     <span className="relative flex">

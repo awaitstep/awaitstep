@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { MCP_TOOLS } from '../mcp/tools/index.js'
 import { apiPath, defineTool, idInput, jsonResult, refusedResult } from '../mcp/tools/tool.js'
 import type { McpTool } from '../mcp/tools/tool.js'
+import { installNodes } from './install-nodes.js'
 import type { ModelTool } from './model/types.js'
 
 /** The tools whose work waits for the person's press, by what their card asks. */
@@ -15,6 +16,7 @@ export const WAITING_TOOLS: Readonly<Record<string, AssistantActionKind>> = {
   delete_workflow: 'delete',
   use_shared_variables: 'variables',
   publish_library_item: 'publish',
+  install_nodes: 'install',
 }
 
 /** Left out: what a person sets with their own hands, deletes for good, or connects an agent app with. */
@@ -66,7 +68,7 @@ export function assistantTools(tools: readonly McpTool[] = MCP_TOOLS): readonly 
       !LEFT_OUT.has(tool.name) &&
       (tool.effect !== 'external' || Object.hasOwn(WAITING_TOOLS, tool.name)),
   )
-  return [...offered, askForSecret as unknown as McpTool]
+  return [...offered, askForSecret as unknown as McpTool, installNodes as unknown as McpTool]
 }
 
 /** A tool as a model is told of it. */

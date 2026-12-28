@@ -7,7 +7,6 @@ import {
   ENV_VAR_NAME,
   inheritedWorkspaceRole,
   isOrgAdmin,
-  type AssistantChatItem,
   type AssistantEvents,
   type AssistantStatus,
 } from '@awaitstep/ir'
@@ -25,18 +24,18 @@ import {
 import { workflowFor } from '../assistant/facts.js'
 import { GONE, pressResult, type StoredResult } from '../assistant/press.js'
 import { runToolCall } from '../assistant/run-tool.js'
-import { chooseModel, type AssistantRuntime } from '../assistant/runtime.js'
+import { chooseModel, providerName, type AssistantRuntime } from '../assistant/runtime.js'
 import { askedFor } from '../assistant/shown.js'
+import { askedWhich, workedOn } from '../assistant/which-workflow.js'
 import { DEAD_AFTER_MS, runTurn } from '../assistant/turn.js'
 import { WAITING_TOOLS } from '../assistant/tools.js'
-import { aboutOf, actionView, chatView } from '../assistant/view.js'
+import { actionView, chatView, stepsOf } from '../assistant/view.js'
 import { recordAudit } from '../lib/audit.js'
 import { workflowCalls } from '../lib/call-references.js'
 import { workflowLibraryUses } from '../lib/library-fold.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
 import { storedDocument } from '../lib/version-save.js'
-import { paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
@@ -58,6 +57,8 @@ const TITLE_MAX = 80
 const messageSchema = z
   .object({
     chatId: z.string().min(1).max(64).optional(),
+    /** For a new chat: the one it takes the place of, deleted with it. */
+    replaces: z.string().min(1).max(64).optional(),
     text: z.string().trim().max(ASSISTANT_MESSAGE_MAX),
     note: z
       .discriminatedUnion('kind', [
@@ -69,6 +70,10 @@ const messageSchema = z
       ])
       .optional(),
     workflowId: z.string().min(1).max(64).optional(),
+    /** The provider picked to answer; the first connected when absent, or gone. */
+    modelId: z.string().min(1).max(64).optional(),
+    /** The model picked there; its first when absent, or no longer on its list. */
+    model: z.string().min(1).max(200).optional(),
   })
   .refine((body) => body.text !== '' || body.note, { message: 'Write a message', path: ['text'] })
 
@@ -132,32 +137,28 @@ export function createAssistantRoutes(
     const { organizationId } = personOf(c)
     const role = c.get('orgRole')
     const canManage = role !== null && isOrgAdmin(role)
-    const [{ off, model }, instanceModel, askName] = await Promise.all([
+    const [{ off, models: own }, instanceModel, askName] = await Promise.all([
       store.assistantSettings.get(organizationId),
       c.get('policy').assistantModel(),
       canManage ? null : store.assistantSettings.ownerName(organizationId),
     ])
-    const answers = model ?? instanceModel
-    const provider = runtime.providers.find((p) => p.id === answers?.provider)?.name ?? null
+    const on = own.filter((model) => !model.off)
+    const answering = own.length > 0 ? on : instanceModel ? [{ ...instanceModel, id: null }] : []
+    const showsModel = canManage || answering.flatMap(({ models }) => models).length > 1
+    const models = answering.flatMap(({ id, provider, models: names, address }) => {
+      const offered = runtime.providers.find((p) => p.id === provider)
+      if (!offered) return []
+      const name = providerName(offered, address)
+      return names.map((model) => ({ id, provider: name, model: showsModel ? model : null }))
+    })
     const body: AssistantStatus = {
       off,
-      provider,
-      model: canManage && provider ? (answers?.model ?? null) : null,
+      models,
+      providersOff: own.length > 0 && on.length === 0,
       canManage,
       askName,
     }
     return c.json(body)
-  })
-
-  assistant.get('/chats', zValidator('query', paginationQuerySchema), async (c) => {
-    const page = await store.assistantChats.list(personOf(c), c.req.valid('query'))
-    const data: AssistantChatItem[] = page.data.map((chat) => ({
-      id: chat.id,
-      title: chat.title,
-      updatedAt: chat.updatedAt,
-      workflow: aboutOf(chat),
-    }))
-    return c.json({ data, nextCursor: page.nextCursor })
   })
 
   // The canvas asks it to know whether it has a chat to open.
@@ -175,9 +176,10 @@ export function createAssistantRoutes(
     return content ? c.json(chatView(content, now.getTime())) : c.json(NOT_FOUND, 404)
   })
 
-  assistant.delete('/chats/:id', async (c) => {
-    const gone = await store.assistantChats.delete(personOf(c), c.req.param('id'))
-    return gone ? c.body(null, 204) : c.json(NOT_FOUND, 404)
+  // Read when someone opens what a message did.
+  assistant.get('/turns/:id/steps', async (c) => {
+    const rounds = await store.assistantChats.roundsOf(personOf(c), c.req.param('id'))
+    return c.json({ data: stepsOf(rounds) })
   })
 
   assistant.post('/chats/:id/stop', async (c) => {
@@ -191,7 +193,7 @@ export function createAssistantRoutes(
     const body = c.req.valid('json')
     const now = new Date()
     const [chosen, before, rounds, about] = await Promise.all([
-      chooseModel(runtime, person.organizationId, {
+      chooseModel(runtime, person.organizationId, body, {
         instanceModel: () => c.get('policy').assistantModel(),
         publicFetch: c.get('publicFetch') ?? ((input, init) => fetch(input, init)),
       }),
@@ -227,7 +229,10 @@ export function createAssistantRoutes(
       id: turnId,
       chatId,
       ...(!body.chatId && {
-        newChat: { title: titleOf(body.note ? noteText(body.note) : body.text) },
+        newChat: {
+          title: titleOf(body.note ? noteText(body.note) : body.text),
+          replaces: body.replaces,
+        },
       }),
       text: body.text,
       place: JSON.stringify(place),
@@ -252,6 +257,16 @@ export function createAssistantRoutes(
       context: contextFor(c, caller),
       workspaceId: workspaceId ?? null,
       typed: typed && typedFor ? { name: typed, workflowId: typedFor } : null,
+      said: body.note ? '' : body.text,
+      known: new Set(
+        [
+          body.workflowId,
+          before?.chat.workflowId,
+          typedFor,
+          ...workedOn(before?.turns ?? []),
+          ...askedWhich(before?.turns ?? [], body.text !== ''),
+        ].filter((id) => typeof id === 'string'),
+      ),
     }
     const policy = c.get('policy')
     const standing = async (): Promise<AssistantTurnStanding> => {
@@ -350,7 +365,11 @@ export function createAssistantRoutes(
         if (!pressed.projectId || !tool) {
           done = { ok: false, stored: { error: GONE } }
         } else {
-          const context = contextFor(c, callerOf(c, pressed.projectId, null))
+          const caller = callerOf(c, pressed.projectId, null)
+          const context = contextFor(
+            c,
+            pressed.kind === 'install' ? { ...caller, installs: true } : caller,
+          )
           const input = JSON.parse(pressed.input) as never
           done = pressResult(pressed.kind, await tool.run(input, context))
         }

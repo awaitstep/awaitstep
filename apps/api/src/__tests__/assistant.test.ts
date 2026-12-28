@@ -217,7 +217,7 @@ describe('a chat', () => {
     expect((await read('u-ama', chatId)).workflows).toEqual({ 'wf-ops': ops })
   })
 
-  it('gives a chat no place once its person can’t open the workspace it was held in', async () => {
+  it('gives a chat no place once its person can’t build in the workspace it was held in', async () => {
     script = [says('Hello')]
     const { chatId } = await send('u-dan', { text: 'Hi' })
     expect((await read('u-dan', chatId)).place).toEqual({

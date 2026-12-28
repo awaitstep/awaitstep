@@ -6,7 +6,6 @@ import type { AppShortcutHandlers } from '../../lib/shortcuts/dispatcher'
 import { useShortcutsStore } from '../../stores/shortcuts-store'
 import { useThemeStore } from '../../stores/theme-store'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
-import { useHasAssistant } from '../../data/dashboard/inbox'
 import { useGeneralShortcutHandlers } from './general-handlers'
 import { GlobalPalette } from './global-palette'
 import { goTargets, paletteModel, type PaletteItem } from './palette-model'
@@ -30,7 +29,6 @@ export function GlobalShortcuts({ slugs, overlayBase }: GlobalShortcutsProps) {
   const paletteOpen = useShortcutsStore((s) => s.dialog === 'palette')
   const disabled = useDisabledFeatures()
   const extensions = useEnabledExtensions()
-  const assistant = useHasAssistant(slugs.org)
 
   // The page's own actions are read only while the palette is open.
   const groups = paletteModel({
@@ -38,7 +36,6 @@ export function GlobalShortcuts({ slugs, overlayBase }: GlobalShortcutsProps) {
     overlayBase,
     theme,
     bound: paletteOpen ? boundAppShortcuts() : [],
-    assistant,
     disabled,
     extensions,
   })

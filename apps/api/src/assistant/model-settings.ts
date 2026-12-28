@@ -4,13 +4,16 @@ import type { AssistantModelRow, AssistantModelSecrets, AssistantModelWrite } fr
 import type { AssistantModel, AssistantProviderOption } from '@awaitstep/ir'
 import { checkModel } from './model/client.js'
 import type { AssistantProvider } from './model/providers.js'
-import { ModelError, type ModelClient } from './model/types.js'
-import { modelTarget } from './runtime.js'
+import { ModelError, type ModelClient, type ModelTarget } from './model/types.js'
+import { modelTarget, providerName } from './runtime.js'
 
-/** A model as it is typed. Without a key, the stored one stays. */
+/** The most models one provider offers here: each is tested with every save. */
+const MODELS_MAX = 20
+
+/** A provider as it is typed. Without a key, the stored one stays; without models, it starts with its own. */
 export const modelSchema = z.object({
   provider: z.string().min(1).max(64),
-  model: z.string().trim().max(200).optional(),
+  models: z.array(z.string().trim().min(1).max(200)).max(MODELS_MAX).optional(),
   address: z.string().trim().max(500).optional(),
   key: z.string().trim().max(2_000).optional(),
   /** The revision the edit was opened on; null when there was no model. */
@@ -24,10 +27,10 @@ export const MODEL_CHANGED = 'The model changed since you opened it. Reload the 
 export function providerOptions(
   providers: readonly AssistantProvider[],
 ): AssistantProviderOption[] {
-  return providers.map(({ id, name, model, address, keysUrl }) => ({
+  return providers.map(({ id, name, models, address, keysUrl }) => ({
     id,
     name,
-    model,
+    models: [...models],
     needsAddress: address === null,
     keysUrl: keysUrl ?? null,
   }))
@@ -35,11 +38,13 @@ export function providerOptions(
 
 export function modelView(
   providers: readonly AssistantProvider[],
-  row: AssistantModelRow | null,
-): AssistantModel | null {
-  if (!row) return null
-  const providerName = providers.find((p) => p.id === row.provider)?.name ?? row.provider
-  return { ...row, providerName }
+  row: AssistantModelRow,
+): AssistantModel {
+  const provider = providers.find((p) => p.id === row.provider)
+  return {
+    ...row,
+    providerName: provider ? providerName(provider, row.address) : row.provider,
+  }
 }
 
 function addressProblem(address: string, privateAllowed: boolean): string | null {
@@ -65,7 +70,9 @@ function isPrivateRefusal(error: unknown): boolean {
   return false
 }
 
-function problemWords(error: ModelError, provider: string, model: string): string {
+function problemWords(error: ModelError, target: ModelTarget): string {
+  const { model } = target
+  const provider = target.provider.name
   if (isPrivateRefusal(error)) return 'Use a public address.'
   switch (error.problem) {
     case 'key':
@@ -75,13 +82,15 @@ function problemWords(error: ModelError, provider: string, model: string): strin
     case 'model':
       return `${provider} has no model named ${model}.`
     case 'no-tools':
-      return 'This model can’t build workflows. It doesn’t support tools. Pick another one.'
+      return `${model} can’t build workflows, because it doesn’t support tool calls. Use another model.`
     case 'busy':
     case 'cut':
-      return `${provider} isn’t answering. Check the details, or try again in a moment.`
+      return target.provider.address === null
+        ? `${model} isn’t answering at ${providerName(target.provider, target.address)}. Check the address, or try again in a moment.`
+        : `${model} isn’t answering at ${provider}. Try again in a moment.`
     case 'too-long':
     case 'request':
-      return `${provider} didn’t accept the test message. Try another model.`
+      return `${provider} didn’t accept the test message for ${model}. Use another model.`
   }
 }
 
@@ -96,8 +105,24 @@ export interface ModelCheck {
   setBy: string
 }
 
+/** Why a model can't be used, as the words for it; null when it answers. */
+async function problemWith(
+  target: ModelTarget,
+  { client, fetch }: Pick<ModelCheck, 'client' | 'fetch'>,
+): Promise<string | null> {
+  try {
+    await checkModel(client, target, fetch)
+    return null
+  } catch (error) {
+    if (!(error instanceof ModelError)) throw error
+    return problemWords(error, target)
+  }
+}
+
 /**
- * Checks a typed model with one real request, before anything is stored.
+ * Checks each model with one real request, before anything is stored. Of the
+ * models someone typed all must answer; of the ones a provider starts with,
+ * those the key can't use are left out.
  * A stored key is only used again where it already went: another provider
  * or address needs its key typed.
  */
@@ -112,8 +137,8 @@ export async function checkedModel(
   const address = provider.address ? null : typed!.replace(/\/+$/, '')
   const wrong = address === null ? null : addressProblem(address, privateAllowed)
   if (wrong) return { error: wrong }
-  const model = input.model || provider.model
-  if (!model) return { error: 'Enter the model’s name.' }
+  const names = [...new Set(input.models ?? provider.models)]
+  if (names.length === 0) return { error: 'Add at least one model.' }
 
   let key = input.key || null
   let kept = false
@@ -129,17 +154,17 @@ export async function checkedModel(
   if (key === null && provider.address) return { error: `Enter an API key from ${provider.name}.` }
 
   const revision = nanoid()
-  const target = modelTarget(providers, { provider: provider.id, model, address, key, revision })!
-  try {
-    await checkModel(client, target, fetch)
-  } catch (error) {
-    if (!(error instanceof ModelError)) throw error
-    return { error: problemWords(error, provider.name, model) }
-  }
+  const connection = { provider: provider.id, models: names, address, key, revision }
+  const problems = await Promise.all(
+    names.map((name) => problemWith(modelTarget(providers, connection, name)!, { client, fetch })),
+  )
+  const models = names.filter((_, i) => problems[i] === null)
+  const problem = problems.find((words) => words !== null)
+  if (problem && (input.models || models.length === 0)) return { error: problem }
   return {
     write: {
       provider: provider.id,
-      model,
+      models,
       address,
       ...(!kept && { key }),
       setBy,

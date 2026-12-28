@@ -29,9 +29,9 @@ async function check(provider: AssistantProvider, model: string, key: string): P
     publicFetch: fetch,
   })
   await seedAcme(h)
-  await h.adapter.assistantSettings.saveModel('org-acme', {
+  await h.adapter.assistantSettings.addModel('org-acme', 'check', {
     provider: provider.id,
-    model,
+    models: [model],
     address: null,
     key,
     setBy: 'u-ama',
@@ -81,9 +81,13 @@ const asked = new Map<string, string | undefined>(
 )
 
 const offered = ASSISTANT_PROVIDERS.filter(({ id }) => asked.size === 0 || asked.has(id))
+const toCheck = offered.flatMap((provider): { provider: AssistantProvider; model?: string }[] => {
+  const named = asked.get(provider.id)
+  const models = named ? [named] : provider.models
+  return models.length > 0 ? models.map((model) => ({ provider, model })) : [{ provider }]
+})
 const lines = await Promise.all(
-  offered.map(async (provider): Promise<{ line: string; failed: boolean }> => {
-    const model = asked.get(provider.id) ?? provider.model
+  toCheck.map(async ({ provider, model }): Promise<{ line: string; failed: boolean }> => {
     if (!provider.address || !model) {
       return { line: `skipped  ${provider.name}: no address of its own`, failed: false }
     }

@@ -441,7 +441,7 @@ export class NotificationsAdapter {
     const find = sql.raw(this.dialect === 'pg' ? 'strpos' : 'instr')
     const whatsNew = sql`exists (select 1 from ${notes} where not exists (select 1 from ${aliasedFrom(v)} where ${v.userId} = ${userId} and ${find}(${v.seenIds}, '"' || note.value || '"') > 0))`
     const s = aliasedTable(this.t.assistantSettings, 'rail_s')
-    // With no project yet, the first message makes one.
+    // Who has no project yet can ask too: the first message makes one.
     const assistant = sql`(not exists (select 1 from ${aliasedFrom(s)} where ${s.organizationId} = ${orgId} and ${s.off}) and (${this.roles.editsIn(userId, orgId)} or ${this.roles.visibleProjectCount(userId, orgId)} = 0))`
     const rows = (await this.db
       .select({

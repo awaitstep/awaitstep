@@ -1,0 +1,1 @@
+ALTER TABLE `assistant_models` ADD `off` integer DEFAULT false NOT NULL;

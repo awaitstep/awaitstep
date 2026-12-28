@@ -1,6 +1,11 @@
 import { useState } from 'react'
-import type { AssistantSettings } from '@awaitstep/ir'
-import { useAssistantSettings, useSetAssistantOff } from '../../data/dashboard/assistant-settings'
+import { Plus } from 'lucide-react'
+import type { AssistantOwnModel, AssistantSettings } from '@awaitstep/ir'
+import {
+  useAssistantSettings,
+  useSetAssistantOff,
+  useSetModelOff,
+} from '../../data/dashboard/assistant-settings'
 import { useOrgAdmins } from '../../data/dashboard/pickers'
 import { orgPath } from '../../lib/dashboard-paths'
 import { NoAccessPanel } from '../access/parts/no-access-panel'
@@ -13,7 +18,7 @@ import { SectionHeader } from '../ui/section-header'
 import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { Switch } from '../ui/switch'
 import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
-import { ModelRow } from './model-row'
+import { ConnectedModel, ModelRow } from './model-row'
 import { OrganizationModelDialog } from './organization-model-dialog'
 
 /** `/{org}/settings/assistant`: the organization's model, and its switch. */
@@ -77,12 +82,25 @@ interface LoadedSectionProps {
 
 function LoadedSection({ org, orgName, settings }: LoadedSectionProps) {
   const setOff = useSetAssistantOff(org)
-  const [editing, setEditing] = useState(false)
-  const { model, instanceModel } = settings
+  const [dialog, setDialog] = useState<{ modelId: string | null } | null>(null)
+  const { models, instanceModel } = settings
   const off = setOff.isPending ? setOff.variables : settings.off
+  const keyKept = models.some((model) => model.hasKey)
 
   function handleSwitch(on: boolean) {
     setOff.mutate(!on)
+  }
+
+  function handleConnect() {
+    setDialog({ modelId: null })
+  }
+
+  function handleEdit(modelId: string) {
+    setDialog({ modelId })
+  }
+
+  function handleClose() {
+    setDialog(null)
   }
 
   return (
@@ -97,12 +115,30 @@ function LoadedSection({ org, orgName, settings }: LoadedSectionProps) {
         <ListCard label="Assistant">
           <ListRow
             title="The Assistant is off"
-            description={`Nobody in ${orgName} can open it.${model?.hasKey ? ' The key is kept.' : ''}`}
+            description={`Nobody in ${orgName} can open it.${keyKept ? ` The ${models.length > 1 ? 'keys are' : 'key is'} kept.` : ''}`}
           />
         </ListCard>
+      ) : models.length > 0 ? (
+        <>
+          <ListCard label="Model providers">
+            {models.map((model) => (
+              <ProviderRow key={model.id} org={org} model={model} onEdit={handleEdit} />
+            ))}
+          </ListCard>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="self-start"
+            onClick={handleConnect}
+          >
+            <Plus aria-hidden="true" />
+            Connect another provider
+          </Button>
+        </>
       ) : (
         <ModelRow
-          model={model}
+          model={null}
           empty={
             instanceModel
               ? {
@@ -118,15 +154,71 @@ function LoadedSection({ org, orgName, settings }: LoadedSectionProps) {
             <Button
               type="button"
               size="sm"
-              variant={model || instanceModel ? 'outline' : 'default'}
-              onClick={() => setEditing(true)}
+              variant={instanceModel ? 'outline' : 'default'}
+              onClick={handleConnect}
             >
-              {model ? 'Edit' : instanceModel ? 'Use your own model' : 'Connect a model'}
+              {instanceModel ? 'Use your own model' : 'Connect a model'}
             </Button>
           }
         />
       )}
-      {editing && <OrganizationModelDialog org={org} onClose={() => setEditing(false)} />}
+      {dialog && (
+        <OrganizationModelDialog org={org} modelId={dialog.modelId} onClose={handleClose} />
+      )}
     </section>
+  )
+}
+
+interface ProviderRowProps extends EditModelButtonProps {
+  org: string
+}
+
+/** A connected provider, to edit or to turn off. */
+function ProviderRow({ org, model, onEdit }: ProviderRowProps) {
+  const setOff = useSetModelOff(org)
+  const off = setOff.isPending ? setOff.variables.off : model.off
+
+  function handleSwitch(on: boolean) {
+    setOff.mutate({ id: model.id, name: model.providerName, off: !on })
+  }
+
+  return (
+    <ConnectedModel
+      model={model}
+      off={off}
+      action={
+        <>
+          <EditModelButton model={model} onEdit={onEdit} />
+          <Switch
+            checked={!off}
+            onCheckedChange={handleSwitch}
+            label={`Use ${model.providerName}`}
+          />
+        </>
+      }
+    />
+  )
+}
+
+interface EditModelButtonProps {
+  model: AssistantOwnModel
+  onEdit: (id: string) => void
+}
+
+function EditModelButton({ model, onEdit }: EditModelButtonProps) {
+  function handleClick() {
+    onEdit(model.id)
+  }
+
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      aria-label={`Edit ${model.providerName}`}
+      onClick={handleClick}
+    >
+      Edit
+    </Button>
   )
 }

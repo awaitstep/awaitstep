@@ -6,9 +6,9 @@ function kept(name: string | undefined): string {
   return sessionStorage.getItem(name) ?? ''
 }
 
-/** Where a project's first message is kept while it is typed; an organization's, before it has one. */
-export function firstMessageKey(org: string, project?: string): string {
-  return `awaitstep-first-message:${project ? `${org}/${project}` : org}`
+/** Where a new chat's first message is kept while it is typed. */
+export function firstMessageKey(org: string): string {
+  return `awaitstep-first-message:${org}`
 }
 
 /** The message being typed. With a `keep` name it survives a reload, until it was taken. */

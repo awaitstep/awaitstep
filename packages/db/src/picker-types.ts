@@ -50,12 +50,6 @@ export interface BuildPlaceRow {
   workspaces: { slug: string; name: string }[]
 }
 
-export interface BuildPlacesRead {
-  places: BuildPlaceRow[]
-  /** They can open a project, whether or not they may build in one. */
-  hasProjects: boolean
-}
-
 /** A project on the agent consent page, with the rows that make the viewer's roles there. */
 export interface ConsentPlaceRow extends PlaceOptionRow {
   slug: string
@@ -126,7 +120,7 @@ export interface PickerReads {
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]>
   listInvitePlaces(organizationId: string, viewerId: string): Promise<InvitePlaceRow[]>
   /** Where the viewer may build: the workspaces they edit, by project, newest project first. */
-  listBuildPlaces(organizationId: string, viewerId: string): Promise<BuildPlacesRead>
+  listBuildPlaces(organizationId: string, viewerId: string): Promise<BuildPlaceRow[]>
   /**
    * The agent consent page's places: the organization's projects the viewer
    * opens, each with the workspaces they open, and their grant rows at each.

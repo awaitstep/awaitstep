@@ -1,14 +1,11 @@
-import type { PaginatedResult, PaginationParams } from './pagination.js'
-
-/** A model someone connected, as a page may show it: its key is never part of it. */
+/** A provider someone connected, as a page may show it: its key is never part of it. */
 export interface AssistantModelRow {
   provider: string
-  model: string
+  /** The names it answers under, at least one; the first unless another is picked. */
+  models: string[]
   /** Set for a provider without an address of its own. */
   address: string | null
   hasKey: boolean
-  keySetByName: string | null
-  keySetAt: string | null
   /** What an edit of it is guarded on. */
   revision: string
 }
@@ -16,7 +13,7 @@ export interface AssistantModelRow {
 /** The same with its key, to send a request with. */
 export interface AssistantModelSecrets {
   provider: string
-  model: string
+  models: string[]
   address: string | null
   /** Null when it has none, or when it was saved under another encryption key. */
   key: string | null
@@ -26,7 +23,7 @@ export interface AssistantModelSecrets {
 
 export interface AssistantModelWrite {
   provider: string
-  model: string
+  models: string[]
   address: string | null
   /** A new key, null for none; left out, the stored one stays. */
   key?: string | null
@@ -40,19 +37,44 @@ export interface AssistantModelWrite {
 
 export interface AssistantOrgSettings {
   off: boolean
-  model: AssistantModelRow | null
+  /** The first connected first. */
+  models: (AssistantModelRow & { id: string; off: boolean })[]
 }
 
-/** Which model an organization's Assistant uses. */
+export interface AssistantInUse {
+  off: boolean
+  model: (AssistantModelSecrets & { id: string }) | null
+  providersOff: boolean
+}
+
+/** The providers an organization's Assistant can use, each once, with its models. */
 export interface AssistantSettingsStore {
   get(organizationId: string): Promise<AssistantOrgSettings>
-  /** What answers a message: the switch, and the model with its key. */
-  forUse(organizationId: string): Promise<{ off: boolean; model: AssistantModelSecrets | null }>
+  /**
+   * What answers a message: the switch, and of the providers that are on the
+   * one with its key: `modelId`, else the first connected. `providersOff`:
+   * there are some, and all of them are off.
+   */
+  forUse(organizationId: string, modelId?: string): Promise<AssistantInUse>
+  /** One provider with its key, on or off, to test an edit of it with. */
+  forEdit(organizationId: string, id: string): Promise<AssistantModelSecrets | null>
+  /** `connected` when that provider, at that address, already is; `off` when it is, and is off. */
+  addModel(
+    organizationId: string,
+    id: string,
+    write: AssistantModelWrite,
+  ): Promise<'added' | 'connected' | 'off'>
+  /** False when the model changed since `opened`, or another one is already at that address. */
+  editModel(organizationId: string, id: string, write: AssistantModelWrite): Promise<boolean>
   /** False when the model changed since `opened`. */
-  saveModel(organizationId: string, write: AssistantModelWrite): Promise<boolean>
-  /** False when the model changed since `opened`. */
-  removeModel(organizationId: string, opened: string): Promise<boolean>
+  removeModel(organizationId: string, id: string, opened: string): Promise<boolean>
   setOff(organizationId: string, off: boolean): Promise<void>
+  /** Which provider that is; null when it is not there. */
+  setModelOff(
+    organizationId: string,
+    id: string,
+    off: boolean,
+  ): Promise<{ provider: string; address: string | null } | null>
   /** One owner's name, to say who can connect a model. */
   ownerName(organizationId: string): Promise<string | null>
 }
@@ -68,8 +90,8 @@ export type AssistantTurnStatus = 'running' | 'done' | 'stopped' | 'failed'
 export interface NewAssistantTurn {
   id: string
   chatId: string
-  /** Makes the conversation with it, under this title. */
-  newChat?: { title: string }
+  /** Makes the conversation with it, under this title; the one it `replaces` is deleted. */
+  newChat?: { title: string; replaces?: string }
   text: string
   /** JSON. */
   place: string
@@ -100,8 +122,9 @@ export interface AssistantRoundRow {
   native: string | null
 }
 
-/** Whether a turn's work may go on: it was stopped, the Assistant was switched off, its model changed, or its person left. */
-export type AssistantTurnStanding = 'running' | 'stopped' | 'off' | 'no-model' | 'closed'
+/** Whether a turn's work may go on: it was stopped, the Assistant or its provider was switched off, its model changed, or its person left. */
+export type AssistantTurnStanding =
+  'running' | 'stopped' | 'off' | 'provider-off' | 'no-model' | 'closed'
 
 export interface AssistantTurnRow {
   id: string
@@ -143,16 +166,16 @@ export interface AssistantChangeRow {
   current: boolean
 }
 
-/** `variables` hands shared variables to a workflow; `publish` is of a Library item. */
+/** `variables` hands shared variables to a workflow; `publish` is of a Library item; `install` is of nodes, for the organization. */
 export type AssistantActionKind =
-  'deploy' | 'run' | 'test' | 'take-down' | 'delete' | 'variables' | 'publish'
+  'deploy' | 'run' | 'test' | 'take-down' | 'delete' | 'variables' | 'publish' | 'install'
 export type AssistantActionStatus = 'waiting' | 'working' | 'done' | 'failed' | 'cancelled'
 
 export interface AssistantActionRow {
   id: string
   turnId: string
   kind: AssistantActionKind
-  /** The workflow, or the Library item a `publish` is of. */
+  /** The workflow, the Library item a `publish` is of, or the project an `install` was asked in. */
   targetId: string
   /** JSON. */
   facts: string
@@ -178,14 +201,23 @@ export interface NewAssistantAction {
 
 /** A message with all its page shows of it. */
 export interface AssistantTurnContent extends AssistantTurnRow {
-  /** The workspace it was sent for, by slugs; null when that is gone, or not theirs to open any more. */
+  /** The workspace it was sent for, by slugs; null when that is gone, or not theirs to build in any more. */
   sentFor: AssistantSlugs | null
   /** Where the workflows it changed or asked about are, of those the person can open. */
-  workflows: (AssistantSlugs & { id: string })[]
+  workflows: (AssistantSlugs & { id: string; projectName: string; workspaceName: string })[]
   /** Its rounds' `shown`, in order. */
   shown: string[]
   changes: AssistantChangeRow[]
   actions: AssistantActionRow[]
+}
+
+/** A workflow the person can open, with where it is by name. */
+export interface AssistantNamesake {
+  id: string
+  name: string
+  projectId: string
+  project: string
+  workspace: string
 }
 
 /** A conversation as its page shows it, oldest first. */
@@ -202,8 +234,6 @@ export interface AssistantChatAbout {
 
 /** Conversations with the Assistant: private to the person who holds them. */
 export interface AssistantChatStore {
-  /** Newest first. */
-  list(person: AssistantPerson, page: PaginationParams): Promise<PaginatedResult<AssistantChatRow>>
   /** The person's newest chat about the workflow, and whether their organization has the Assistant off. */
   latestAbout(person: AssistantPerson, workflowId: string): Promise<AssistantChatAbout>
   get(person: AssistantPerson, chatId: string, now: string): Promise<AssistantChatContent | null>
@@ -213,7 +243,8 @@ export interface AssistantChatStore {
    * newest long one always has it. That moves in large steps: each changes what a provider has cached.
    */
   rounds(person: AssistantPerson, chatId: string, max: number): Promise<AssistantRoundRow[]>
-  delete(person: AssistantPerson, chatId: string): Promise<boolean>
+  /** The rounds of one message, as `content` has them: in order. */
+  roundsOf(person: AssistantPerson, turnId: string): Promise<string[]>
   /** `busy`: the conversation is still answering another message. `many`: others of the person are. */
   begin(
     person: AssistantPerson,
@@ -244,6 +275,8 @@ export interface AssistantChatStore {
   stop(person: AssistantPerson, chatId: string, now: string): Promise<boolean>
   /** Which workflow the turn's conversation is now about. */
   about(turnId: string, workflowId: string): Promise<AssistantSlugs | null>
+  /** The workflows of the organization that have this one's name, itself included, of those the person can open. */
+  namesakes(person: AssistantPerson, workflowId: string): Promise<AssistantNamesake[]>
 }
 
 export interface PressedAction {

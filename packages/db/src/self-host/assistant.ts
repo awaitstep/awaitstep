@@ -34,7 +34,7 @@ export class InstanceAssistant {
     const rows = await this.db
       .select({
         provider: m.provider,
-        model: m.model,
+        models: m.models,
         address: m.address,
         key: m.key,
         revision: m.revision,
@@ -47,11 +47,9 @@ export class InstanceAssistant {
 
   async get(ownerId: string): Promise<AssistantModelRow | null> {
     const m = this.table()
-    const u = (this.dialect === 'pg' ? pgCore : sqliteCore).user as typeof sqliteCore.user
     const rows = await this.db
-      .select(modelFields(m, u))
+      .select(modelFields(m))
       .from(m)
-      .leftJoin(u, eq(u.id, m.keySetBy))
       .where(and(eq(m.id, ROW), this.owns(ownerId)))
       .limit(1)
     return toModelRow(rows[0])

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AssistantEvents, AssistantNote } from '@awaitstep/ir'
+import type { AssistantEvents, AssistantNote, AssistantStep } from '@awaitstep/ir'
 import { dashKeys } from '../data/dashboard/keys'
 import { assistantApi } from '../lib/assistant/api'
 import {
@@ -11,6 +11,7 @@ import {
 import type { WorkspaceSlugs } from '../lib/dashboard-paths'
 import { getQueryClient } from '../lib/query-client'
 import { itemPageKey } from '../lib/workflows/item-page-cache'
+import { useModelPickStore } from './model-pick-store'
 
 /** The longest Stop waits for the server to say what was finished. */
 const STOP_WAIT_MS = 8_000
@@ -28,7 +29,10 @@ export interface LiveAnswer {
   workflowIds: string[]
   /** The workflow it last made or changed, and where that is. */
   built: AssistantEvents['workflow'] | null
+  /** Since the last tool: the answer, unless another tool follows. */
   written: string
+  /** The tools it used, and what it wrote before each. */
+  steps: AssistantStep[]
   doing: string | null
   stopping: boolean
 }
@@ -117,6 +121,7 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
           workflowIds: workflowId ? [workflowId] : [],
           built: null,
           written: '',
+          steps: [],
           doing: null,
           stopping: false,
         },
@@ -127,6 +132,7 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
     try {
       await sendMessage(
         input,
+        useModelPickStore.getState().picks[place.org],
         {
           begun: ({ chatId, turnId }) => {
             taken = true
@@ -143,7 +149,15 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
             onTaken?.(chatId)
           },
           text: ({ text }) => patch(key, (a) => ({ written: a.written + text, doing: null })),
-          doing: ({ tool }) => patch(key, () => ({ written: '', doing: tool })),
+          doing: ({ tool }) =>
+            patch(key, ({ written, steps }) => {
+              const text = written.trim()
+              return {
+                written: '',
+                steps: [...steps, ...(text ? [{ text }] : []), { tool }],
+                doing: tool,
+              }
+            }),
           workflow: (built) => {
             const { id } = built
             patch(key, (a) => ({
@@ -164,7 +178,17 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
       }
     }
 
-    if (taken) await readAgain(place, key, get().answers[key]?.workflowIds ?? [])
+    if (taken) {
+      const answer = get().answers[key]
+      if (answer?.turnId) {
+        // What is open stays open as the stored answer takes its place.
+        getQueryClient().setQueryData(
+          dashKeys.assistantPart(place.org, 'steps', answer.turnId),
+          answer.steps,
+        )
+      }
+      await readAgain(place, key, answer?.workflowIds ?? [])
+    }
     aborts.delete(key)
     set((s) => ({ answers: without(s.answers, key) }))
     if (Object.keys(get().answers).length === 0) {
@@ -208,7 +232,6 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
 /** The answer has ended: the chat as stored takes its place, and what it changed is read again. */
 async function readAgain({ org, project }: WorkspaceSlugs, chatId: string, workflowIds: string[]) {
   const client = getQueryClient()
-  void client.invalidateQueries({ queryKey: dashKeys.assistantPart(org, 'chats') })
   void client.invalidateQueries({ queryKey: dashKeys.items(org, project) })
   void client.invalidateQueries({ queryKey: dashKeys.workspaces(org, project) })
   await Promise.all([

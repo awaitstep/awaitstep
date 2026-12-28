@@ -15,6 +15,9 @@ import { aliasedFrom, fieldOf, isoText, type Dialect } from './json-array.js'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
 
+/** An install ships nothing of ours that could change while its button waits. */
+const INSTALL_STAMP = sql`'install'`
+
 /** What the action ships, as it is now. */
 function actionStamp(
   dialect: Dialect,
@@ -22,7 +25,7 @@ function actionStamp(
   kind: SQL | AnyTable,
   targetId: SQL | AnyTable,
 ): SQL {
-  return sql`case when ${kind} = 'publish' then ${itemStamp(dialect, t, targetId)} else ${shippedStamp(dialect, t, targetId)} end`
+  return sql`case when ${kind} = 'publish' then ${itemStamp(dialect, t, targetId)} when ${kind} = 'install' then ${INSTALL_STAMP} else ${shippedStamp(dialect, t, targetId)} end`
 }
 
 /** An action as a page shows it: what it is called with stays here. `a` may be an alias. */
@@ -61,13 +64,14 @@ export class AssistantActionsAdapter implements AssistantActionStore {
   ) {}
 
   async propose(action: NewAssistantAction): Promise<boolean> {
-    const { assistantActions: a, assistantTurns: n, workflows, libraryItems } = this.t
+    const { assistantActions: a, assistantTurns: n, workflows, libraryItems, projects } = this.t
     const { targetId, turnId, now } = action
-    const publish = action.kind === 'publish'
-    const target = publish ? libraryItems : workflows
-    const stamp = publish
-      ? itemStamp(this.dialect, this.t, targetId)
-      : shippedStamp(this.dialect, this.t, targetId)
+    const [target, stamp] =
+      action.kind === 'install'
+        ? [projects, INSTALL_STAMP]
+        : action.kind === 'publish'
+          ? [libraryItems, itemStamp(this.dialect, this.t, targetId)]
+          : [workflows, shippedStamp(this.dialect, this.t, targetId)]
     const row = boundFields(a, { ...action, status: 'waiting', createdAt: now })
     const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
       // Asked again: only the newest card can be pressed.
@@ -120,7 +124,7 @@ export class AssistantActionsAdapter implements AssistantActionStore {
         projectId: fieldOf(
           sql<
             string | null
-          >`(select ${project.id} from ${aliasedFrom(project)} where ${project.organizationId} = ${person.organizationId} and ${project.id} = (case when ${a}.kind = 'publish' then (select ${item.projectId} from ${aliasedFrom(item)} where ${item.id} = ${a}.target_id) else (select ${about.projectId} from ${aliasedFrom(about)} where ${about.id} = ${a}.target_id) end))`,
+          >`(select ${project.id} from ${aliasedFrom(project)} where ${project.organizationId} = ${person.organizationId} and ${project.id} = (case when ${a}.kind = 'publish' then (select ${item.projectId} from ${aliasedFrom(item)} where ${item.id} = ${a}.target_id) when ${a}.kind = 'install' then ${a}.target_id else (select ${about.projectId} from ${aliasedFrom(about)} where ${about.id} = ${a}.target_id) end))`,
         ),
       })
     return rows[0] ?? null

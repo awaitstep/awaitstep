@@ -9,6 +9,7 @@ import {
   type RefusedMessage,
   type Sent,
 } from '../../stores/assistant-store'
+import { replacedKey, useReplacedChatStore } from '../../stores/replaced-chat-store'
 
 interface ChatOptions {
   place: WorkspaceSlugs
@@ -23,8 +24,8 @@ interface ChatOptions {
   /** The first message was taken: the chat has an id. Not called once the page is gone. */
   onStarted: (chatId: string) => void
   onNewChat?: () => void
-  /** It can only be read: there is no place left to go on in. */
-  over?: boolean
+  /** The chat a new one takes the place of, when it wasn't started from one here. */
+  replaces?: string | null
 }
 
 export interface ChatState {
@@ -35,7 +36,8 @@ export interface ChatState {
   chat: AssistantChat | undefined
   /** `chat` is as the server has it now, not kept from before and being read again. */
   fresh: boolean
-  over: boolean
+  /** Its first message deletes the chat it takes the place of. */
+  replacing: boolean
   /** The chat could not be read. */
   error: Error | null
   loading: boolean
@@ -64,12 +66,14 @@ export function useChat({
   beforeSend,
   onStarted,
   onNewChat,
-  over = false,
+  replaces = null,
 }: ChatOptions): ChatState {
   const key = chatKey(chatId, place, workflowId)
   const live = useAssistantStore((s) => s.answers[key] ?? null)
   const refused = useAssistantStore((s) => s.refused[key] ?? null)
   const read = useAssistantChat(place.org, chatId, live !== null)
+  const leftKey = replacedKey(place.org, workflowId)
+  const left = useReplacedChatStore((s) => s.replaced[leftKey])
   const preparing = useRef(false)
   const [isPreparing, setIsPreparing] = useState(false)
   const [notSaved, setNotSaved] = useState(false)
@@ -102,12 +106,25 @@ export function useChat({
         return 'held'
       }
     }
-    return useAssistantStore
-      .getState()
-      .send({ place, chatId, text, ...(note && { note }), workflowId }, (id) => {
-        onTaken?.()
-        handleTaken(id)
-      })
+    const old = chatId === null ? (left ?? replaces) : null
+    const input = {
+      place,
+      chatId,
+      text,
+      ...(note && { note }),
+      workflowId,
+      ...(old && { replaces: old }),
+    }
+    return useAssistantStore.getState().send(input, (id) => {
+      if (chatId === null) useReplacedChatStore.getState().forget(leftKey)
+      onTaken?.()
+      handleTaken(id)
+    })
+  }
+
+  function startNew() {
+    if (chatId !== null) useReplacedChatStore.getState().leave(leftKey, chatId)
+    onNewChat?.()
   }
 
   function stop() {
@@ -119,8 +136,9 @@ export function useChat({
   }
 
   function whereIs(id: string): WorkspaceSlugs | null {
-    const found = read.data?.workflows[id]
-    return found ? { org: place.org, ...found } : null
+    const about = read.data?.workflow
+    const found = read.data?.workflows[id] ?? (about?.id === id ? about : null)
+    return found && { org: place.org, project: found.project, workspace: found.workspace }
   }
 
   return {
@@ -130,7 +148,7 @@ export function useChat({
     unsaved,
     chat: read.data,
     fresh: read.isSuccess && !read.isFetching,
-    over,
+    replacing: chatId === null && live === null && Boolean(left ?? replaces),
     error: read.data ? null : read.error,
     loading: chatId !== null && live === null && read.isPending,
     live,
@@ -141,7 +159,7 @@ export function useChat({
     stop,
     retryRead,
     whereIs,
-    onNewChat: onNewChat ?? null,
+    onNewChat: onNewChat ? startNew : null,
   }
 }
 

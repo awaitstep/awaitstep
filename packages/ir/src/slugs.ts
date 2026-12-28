@@ -35,7 +35,6 @@ export const RESERVED_SLUGS = {
   ],
   project: [
     'projects',
-    'assistant',
     'resources',
     'audit',
     'connections',

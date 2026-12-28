@@ -168,6 +168,16 @@ describe.each([
       ])
     })
 
+    it('stay readable when what they were sent with holds half an emoji', async () => {
+      const place = JSON.stringify({
+        project: { id: 'x', name: '"workspace":{"id":"nope"}' },
+        workspace: { id: 'ws-1', name: 'Default' },
+        since: ['cut here \uD83D'],
+      })
+      await begin('t1', 'c1', { newChat: { title: 'First' }, place })
+      expect((await chat('c1'))?.turns.map((turn) => turn.id)).toEqual(['t1'])
+    })
+
     it('are read however long they are', async () => {
       await started()
       const long = { ...round, content: JSON.stringify('x'.repeat(300_000)) }

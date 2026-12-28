@@ -18,12 +18,15 @@ export interface RoundShown {
   secrets?: AssistantSecretAsk[]
   /** There is no account to deploy to. */
   needsAccount?: true
+  /** The workflows of one name the person has to choose from. */
+  which?: string[]
 }
 
 /** A round with tool calls: what of them the page has something for. */
 export function shownOfCalls(
   parts: readonly AnswerPart[],
   answers: readonly ToolAnswer[],
+  which: readonly string[] = [],
 ): RoundShown {
   const calls = parts.flatMap((part) => {
     if (part.type !== 'call') return []
@@ -45,6 +48,7 @@ export function shownOfCalls(
     ...(calls.some((call) => call.name === 'list_deploy_targets' && listsNone(call.answer)) && {
       needsAccount: true,
     }),
+    ...(which.length > 0 && { which: [...which] }),
   }
 }
 

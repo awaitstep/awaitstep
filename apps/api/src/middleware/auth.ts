@@ -180,10 +180,11 @@ export function createAuthMiddleware(
  * A call the Assistant makes for a person: in one project, held to the routes
  * a key may use and to the person's own roles, which the scope middleware
  * reads as for any key. Someone removed from the organization meanwhile is
- * refused from their next call on.
+ * refused from their next call on. A pressed “Install” reaches the organization
+ * instead, and only what installs a node: no call the model makes carries it.
  */
 const assistantAuth = createMiddleware<AppEnv>(async (c, next) => {
-  const { userId, organizationId, projectId } = c.get('assistant')!
+  const { userId, organizationId, projectId, installs } = c.get('assistant')!
   const organization = await c.get('db').getOrganizationIfMember(userId, { id: organizationId })
   if (!organization) return c.json({ error: 'Unauthorized' }, 401)
   c.set('userId', userId)
@@ -198,9 +199,13 @@ const assistantAuth = createMiddleware<AppEnv>(async (c, next) => {
     source: 'assistant',
     name: 'Assistant',
     display: 'Assistant',
-    level: 'project',
-    permissions: presetPermissions('project', 'full'),
-    projectScopes: [projectId],
+    ...(installs
+      ? { level: 'organization', permissions: { resources: ['write'] }, projectScopes: [] }
+      : {
+          level: 'project',
+          permissions: presetPermissions('project', 'full'),
+          projectScopes: [projectId],
+        }),
     workspaceScopes: [],
     keyProjectId: null,
     expiresAt: null,

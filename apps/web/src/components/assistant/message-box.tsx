@@ -1,7 +1,6 @@
 import type { KeyboardEvent, ReactNode, SubmitEvent } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { ASSISTANT_MESSAGE_MAX } from '@awaitstep/ir'
-import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import { Textarea } from '../ui/textarea'
 
@@ -16,9 +15,7 @@ interface MessageBoxProps {
   busy: boolean
   placeholder: string
   autoFocus?: boolean
-  /** The first screen's: taller, with its button below the text. */
-  large?: boolean
-  /** What else the message goes with, at the start of the button's row (`large`). */
+  /** What else the message goes with, at the start of the button's row. */
   choices?: ReactNode
 }
 
@@ -32,7 +29,6 @@ export function MessageBox({
   busy,
   placeholder,
   autoFocus,
-  large = false,
   choices,
 }: MessageBoxProps) {
   const ready = !busy && value.trim() !== ''
@@ -78,10 +74,7 @@ export function MessageBox({
   return (
     <form
       onSubmit={handleSubmit}
-      className={cn(
-        'flex gap-2 rounded-xl border border-border bg-background focus-within:border-muted-foreground/50',
-        large ? 'flex-col p-4' : 'items-end p-2 pl-3.5',
-      )}
+      className="flex flex-col gap-2 rounded-xl border border-border bg-background p-3 focus-within:border-muted-foreground/50"
     >
       <Textarea
         value={value}
@@ -92,10 +85,7 @@ export function MessageBox({
         maxLength={ASSISTANT_MESSAGE_MAX}
         autoFocus={autoFocus}
         rows={1}
-        className={cn(
-          'field-sizing-content max-h-48 flex-1 rounded-none border-0 p-0 focus-visible:ring-0',
-          large ? 'min-h-12 text-base' : 'min-h-0 py-1.5',
-        )}
+        className="field-sizing-content max-h-48 min-h-12 flex-1 rounded-none border-0 p-0 focus-visible:ring-0"
       />
       {choices ? (
         <div className="flex items-center justify-between gap-3">

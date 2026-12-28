@@ -1,15 +1,6 @@
 import type { ReactNode } from 'react'
-import { format } from 'date-fns'
 import type { AssistantModel } from '@awaitstep/ir'
 import { ListCard, ListRow } from '../ui/list-card'
-
-/** What a model's row says under its name: where it is, and whose key it uses. */
-function byline(model: AssistantModel): string {
-  if (model.address) return model.address
-  const by = model.keySetByName ? ` by ${model.keySetByName}` : ''
-  const on = model.keySetAt ? ` on ${format(new Date(model.keySetAt), 'd MMMM')}` : ''
-  return `Key added${by}${on}`
-}
 
 interface ModelRowProps {
   model: AssistantModel | null
@@ -22,11 +13,31 @@ interface ModelRowProps {
 export function ModelRow({ model, empty, action }: ModelRowProps) {
   return (
     <ListCard label="Model">
-      <ListRow
-        title={model ? `${model.providerName}, ${model.model}` : empty.title}
-        description={model ? byline(model) : empty.description}
-        trailing={action}
-      />
+      {model ? (
+        <ConnectedModel model={model} action={action} />
+      ) : (
+        <ListRow title={empty.title} description={empty.description} trailing={action} />
+      )}
     </ListCard>
+  )
+}
+
+/** A connected provider and its models, as a row. */
+export function ConnectedModel({
+  model,
+  off = false,
+  action,
+}: {
+  model: AssistantModel
+  off?: boolean
+  action: ReactNode
+}) {
+  return (
+    <ListRow
+      title={model.providerName}
+      muted={off}
+      description={off ? 'Off. The key and models are kept.' : model.models.join(', ')}
+      trailing={action}
+    />
   )
 }

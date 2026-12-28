@@ -61,9 +61,10 @@ export function mountInstanceAssistant(
       alerts,
     )
 
-  router.get('/assistant/model', async (c) =>
-    c.json({ model: modelView(providers, await assistant.get(c.get('userId'))) }),
-  )
+  router.get('/assistant/model', async (c) => {
+    const model = await assistant.get(c.get('userId'))
+    return c.json({ model: model && modelView(providers, model) })
+  })
   router.get('/assistant/providers', (c) => c.json({ data: providerOptions(providers) }))
 
   router.put('/assistant/model', zValidator('json', modelSchema), async (c) => {

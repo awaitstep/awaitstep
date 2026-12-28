@@ -1,13 +1,10 @@
 import { Plus } from 'lucide-react'
-import { useAssistantStatus } from '../../data/dashboard/assistant-chats'
 import { useWorkspaceCards } from '../../data/dashboard/pickers'
 import { useScope } from '../../data/dashboard/workspaces'
 import { workspacePath, type ProjectSlugs } from '../../lib/dashboard-paths'
-import { useFeatureOn } from '../../lib/feature-switches'
 import { currentFirst } from '../../lib/current-first'
 import { isNew } from '../../lib/time'
 import type { WorkspaceCardRow } from '../../data/dashboard/api/pickers'
-import { FirstScreen } from '../assistant/first-screen'
 import { ActionCard } from '../ui/action-card'
 import { Button } from '../ui/button'
 import { Bone, LoadingRegion } from '../ui/skeletons'
@@ -26,9 +23,6 @@ interface WorkspacesPageProps {
   /** `?new=workspace` opens the New workspace dialog. */
   dialogOpen: boolean
   onDialogChange: (open: boolean) => void
-  /** `?chat=`: the chat a new project's first message began. */
-  chatId: string | null
-  onChatChange: (chatId: string | null) => void
 }
 
 /** A project nothing has been built in yet: its one workspace, with no workflows or functions. */
@@ -40,19 +34,12 @@ export function isNewProject(workspaces: Pick<WorkspaceCardRow, 'counts'>[]): bo
 
 /**
  * `/{org}/{project}/workspaces`, the project's own page (`ProjectOverview`): the
- * workspaces and what every one inherits. While the project is new it is the
- * Assistant's first question (`FirstScreen`), or where that is off the welcome
- * (`EmptyProject`) in place of the workspace cards — for
+ * workspaces and what every one inherits. While the project is new it opens
+ * with the welcome (`EmptyProject`) in place of the workspace cards — for
  * those who run it: they see every workspace, so "new" is true for them,
  * while someone given one workspace of a bigger project would see only that.
  */
-export function WorkspacesPage({
-  slugs,
-  dialogOpen,
-  onDialogChange,
-  chatId,
-  onChatChange,
-}: WorkspacesPageProps) {
+export function WorkspacesPage({ slugs, dialogOpen, onDialogChange }: WorkspacesPageProps) {
   const scope = useProjectScope(slugs)
   const workspaces = useWorkspaceCards(slugs.org, slugs.project)
   const runsProject = scope?.project.viewerCan.createWorkspace.allowed ?? false
@@ -61,11 +48,6 @@ export function WorkspacesPage({
   // The welcome's buttons work in that workspace, as its viewer may: a place
   // the URL doesn't name, so looked up here (with none, the page's own scope).
   const welcomeScope = useScope({ ...slugs, workspace: only?.slug }).data
-  const assistantOn = useFeatureOn('assistant')
-  const mayBuild = Boolean(welcomeScope?.found && welcomeScope.workspace?.viewerCan.edit.allowed)
-  const assistant = useAssistantStatus(slugs.org, {
-    enabled: assistantOn && mayBuild && only !== null,
-  })
 
   if (!scope) return null
   const project = scope.project.project
@@ -86,12 +68,6 @@ export function WorkspacesPage({
   function handleRetryWorkspaces() {
     void workspaces.refetch()
   }
-
-  // One question instead of everything a new project could be set up with.
-  const asks = only !== null && assistant.data !== undefined && !assistant.data.off
-  // Nothing else is read before it is known whether the project is new.
-  const known = !runsProject || !workspaces.isPending
-  const deciding = only !== null && (!welcomeScope || assistant.isLoading)
 
   let workspaceGrid
   if (workspaces.isError) {
@@ -149,14 +125,7 @@ export function WorkspacesPage({
         </TopBarContent>
       )}
       <PageBody>
-        {asks ? (
-          <FirstScreen
-            place={{ ...slugs, workspace: only.slug }}
-            status={assistant.data}
-            chatId={chatId}
-            onChat={onChatChange}
-          />
-        ) : only && welcomeScope?.found && welcomeScope.workspace && !assistant.isLoading ? (
+        {only && welcomeScope?.found && welcomeScope.workspace ? (
           <EmptyProject
             slugs={{ ...slugs, workspace: only.slug }}
             org={{ name: org.name }}
@@ -179,7 +148,7 @@ export function WorkspacesPage({
             {workspaceGrid}
           </>
         )}
-        {known && !deciding && !asks && <ProjectWide slugs={slugs} orgName={org.name} />}
+        <ProjectWide slugs={slugs} orgName={org.name} />
       </PageBody>
       {dialogOpen && canCreate.allowed && (
         <NewWorkspaceDialog
