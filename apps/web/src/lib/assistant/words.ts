@@ -222,6 +222,10 @@ export function problemWords(
     case 'refused':
       return { title: `${provider} declined to answer this`, line: 'Ask it another way.' }
     case 'error':
-      return { title: 'Something went wrong', line: `${saved}Try again in a moment.`, ...again }
+      return {
+        title: 'Couldn’t finish this answer',
+        line: `${saved}Try again in a moment.`,
+        ...again,
+      }
   }
 }

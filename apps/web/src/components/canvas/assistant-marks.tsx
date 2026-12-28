@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { useAssistantChat } from '../../data/dashboard/assistant-chats'
+import { cn } from '../../lib/utils'
 
 export type AssistantMark = 'New' | 'Changed'
 
@@ -10,6 +11,26 @@ const AssistantMarksContext = createContext(NONE)
 export function useAssistantMark(nodeId: string | null): AssistantMark | undefined {
   const marks = useContext(AssistantMarksContext)
   return nodeId !== null && Object.hasOwn(marks, nodeId) ? marks[nodeId] : undefined
+}
+
+/** New or Changed, on the node it is about. */
+export function AssistantMarkChip({
+  mark,
+  className,
+}: {
+  mark: AssistantMark
+  className?: string
+}) {
+  return (
+    <span
+      className={cn(
+        'shrink-0 rounded-full bg-primary px-2 py-0.5 text-2xs font-medium text-primary-foreground',
+        className,
+      )}
+    >
+      {mark}
+    </span>
+  )
 }
 
 interface AssistantMarksProps {

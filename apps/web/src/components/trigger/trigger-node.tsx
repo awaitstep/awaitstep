@@ -6,6 +6,7 @@ import { HANDLE_ID } from '../../lib/canvas/node-sides'
 import { TRIGGER_VISUALS } from '../../lib/node-icon-map'
 import { TRIGGER_NODE_ID, triggerIssue, triggerSummary } from '../../lib/trigger/trigger-view'
 import type { FlowNode } from '../../stores/workflow-store'
+import { AssistantMarkChip, useAssistantMark } from '../canvas/assistant-marks'
 import { useCanvasDensity } from '../canvas/canvas-density'
 import { CompactNode } from '../canvas/compact-node'
 import { NodeSettingsButton } from '../canvas/node-settings-button'
@@ -15,6 +16,7 @@ export const TriggerNode = memo(function TriggerNode({ data, selected }: NodePro
   const trigger = (data as unknown as { trigger: WorkflowTrigger }).trigger
   const issue = triggerIssue(trigger)
   const density = useCanvasDensity()
+  const mark = useAssistantMark(TRIGGER_NODE_ID)
   const handle = (
     <Handle
       id={HANDLE_ID.bottom}
@@ -38,6 +40,9 @@ export const TriggerNode = memo(function TriggerNode({ data, selected }: NodePro
           issue && 'border-status-error/70',
         )}
       >
+        {mark && (
+          <AssistantMarkChip mark={mark} className="absolute -right-3 -top-2 px-1.5 py-px" />
+        )}
         {selected && (
           <span className="absolute bottom-full right-0 pb-1">
             <NodeSettingsButton />
@@ -86,6 +91,7 @@ export const TriggerNode = memo(function TriggerNode({ data, selected }: NodePro
             How runs start
           </span>
         </div>
+        {mark && <AssistantMarkChip mark={mark} />}
         {selected && <NodeSettingsButton />}
       </div>
       <div className="truncate border-t border-border/60 py-1.5 pl-3 pr-2.5 font-mono text-2xs text-muted-foreground">
