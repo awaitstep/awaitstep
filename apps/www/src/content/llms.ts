@@ -35,6 +35,7 @@ export function llmsText(site: URL, guides: readonly Guide[]): string {
     '## Docs',
     '',
     `- [Documentation](${DOCS_URL}): building workflows, nodes, the API and agents`,
+    `- [Assistant](${DOCS_URL}/agents/assistant): Steppy builds a workflow in the app from your description, on a model you connect`,
     `- [Self-host](${INSTALL_URL}): run AwaitStep with Docker`,
     `- [Source](${REPO_URL}): the open-source repository, AGPL-3.0`,
     '',

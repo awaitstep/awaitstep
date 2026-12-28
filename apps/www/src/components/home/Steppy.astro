@@ -1,0 +1,38 @@
+---
+import '../../styles/home/steppy.css'
+import { Image } from 'astro:assets'
+import screen from '../../assets/home/steppy.webp'
+import { STEPPY as S } from '../../content/home'
+import { DOCS_URL } from '../../content/site'
+---
+
+<!-- Steppy, the assistant: its chat beside the canvas it builds on, and what stays yours. -->
+<section class="section section--panel steppy" aria-labelledby="steppy-title">
+  <div class="container">
+    <div class="head head--split">
+      <h2 id="steppy-title">{S.title}</h2>
+      <p class="lead">{S.line}</p>
+    </div>
+    <div class="steppy__screen">
+      <Image
+        src={screen}
+        alt={S.alt}
+        widths={[640, 960, 1600]}
+        sizes="(min-width: 1360px) 1200px, 100vw"
+        format="webp"
+        quality={80}
+        loading="lazy"
+        decoding="async"
+      />
+    </div>
+    <dl class="steppy__points">
+      {S.points.map((p) => <div><dt>{p.title}</dt><dd>{p.body}</dd></div>)}
+    </dl>
+    <p class="steppy__more">
+      <a class="head-link" href={`${DOCS_URL}/agents/assistant`}>{S.more}</a>
+      <span>
+        {S.terminal.line} <a class="head-link" href={`${DOCS_URL}/agents/connect`}>{S.terminal.link}</a>
+      </span>
+    </p>
+  </div>
+</section>

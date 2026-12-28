@@ -133,6 +133,32 @@ export const BUILD: ProductPageCopy = {
       ],
     },
     {
+      id: 'assistant',
+      name: 'AI assistant',
+      claim: 'Tell Steppy, AwaitStep’s assistant, what should happen, and it builds the workflow.',
+      body: 'Its chat opens on the canvas and in the Code view, and it runs on a model you connect. Prefer your terminal? Connect Claude Code over MCP.',
+      points: [
+        { title: 'Watch it build', body: 'The workflow appears on the canvas while Steppy works.' },
+        {
+          title: 'Point at things',
+          body: 'Type @ for a workflow, function or module, and # for a node.',
+        },
+        {
+          title: 'Keep or discard',
+          body: 'In a workflow that already has nodes, you decide on each change before it is saved.',
+        },
+        {
+          title: 'Test first',
+          body: 'A test deploys nothing, but its calls to other services are real.',
+        },
+        { title: 'Your rights', body: 'Steppy can only open and change what you can.' },
+        {
+          title: 'Your model',
+          body: 'Use an API key from Anthropic, OpenAI, Google Gemini, DeepSeek or another OpenAI-compatible service.',
+        },
+      ],
+    },
+    {
       id: 'library',
       name: 'Library',
       claim: 'Reuse your own nodes and scripts.',
@@ -159,6 +185,7 @@ export const BUILD: ProductPageCopy = {
   ],
   docs: [
     { label: 'The canvas and the Code view', href: `${DOCS_URL}/concepts/canvas` },
+    { label: 'Assistant', href: `${DOCS_URL}/agents/assistant` },
     { label: 'Built-in nodes', href: `${DOCS_URL}/nodes/built-in` },
     { label: 'Branching', href: `${DOCS_URL}/building-workflows/branching` },
     { label: 'Sleeping and waiting', href: `${DOCS_URL}/building-workflows/sleeping` },
@@ -171,6 +198,10 @@ export const BUILD: ProductPageCopy = {
     {
       q: 'Do I have to write code to use the canvas?',
       a: 'No. Built-in nodes and integrations need only their fields. Open the code when a step needs your own logic.',
+    },
+    {
+      q: 'Can AI build a workflow for me?',
+      a: 'Yes. Ask Steppy, the assistant in the app, or connect Claude Code over MCP. You can open and change what they build on the canvas.',
     },
     {
       q: 'Is the canvas the same workflow as the code?',

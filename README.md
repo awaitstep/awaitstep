@@ -57,6 +57,7 @@ Lay out steps, branches, loops, parallel paths and waits as a graph. Add the nex
 - 12 built-in nodes, plus more than 60 integrations ready to drop in
 - Your own modules and custom nodes, kept in the Library
 - Start from a template, or import a workflow
+- Or tell Steppy, the assistant, what should happen. It builds the workflow with an AI model you connect
 
 </td>
 <td width="60%">

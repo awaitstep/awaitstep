@@ -1,0 +1,44 @@
+/* ---- Steppy: one ruled panel, its chat beside the canvas, then what stays yours ---- */
+.steppy__screen {
+  margin-top: var(--space-2xl);
+  margin-inline: calc(-1 * var(--rail-pad));
+  border-top: 1px solid var(--color-rule);
+  background: var(--card-ground);
+}
+.steppy__screen img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.steppy__points {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 calc(-1 * var(--rail-pad));
+  border-block: 1px solid var(--color-rule);
+  background: var(--color-rule);
+}
+.steppy__points div {
+  padding: var(--space-lg) var(--rail-pad);
+  background: var(--card-ground);
+}
+.steppy__points dt {
+  font-weight: 600;
+}
+.steppy__points dd {
+  margin: var(--space-2xs) 0 0;
+  color: var(--color-ink-2);
+}
+.steppy__more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-xl);
+  padding-block: var(--space-lg);
+  color: var(--color-ink-2);
+}
+@media (max-width: 60rem) {
+  .steppy__points {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
