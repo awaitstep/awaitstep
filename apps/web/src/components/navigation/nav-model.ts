@@ -15,7 +15,7 @@ import {
   Plug,
   Settings,
   Share2,
-  Sparkles,
+  Gift,
   SquareTerminal,
   Users,
   Workflow,
@@ -116,7 +116,7 @@ export function railModel(
   const whatsNew: RailEntry = {
     key: 'whats-new',
     href: withOverlay(overlays.here, 'whats-new'),
-    icon: Sparkles,
+    icon: Gift,
     label: 'What’s new',
     badge: overlays.whatsNew ? { kind: 'dot', description: 'New updates' } : undefined,
   }

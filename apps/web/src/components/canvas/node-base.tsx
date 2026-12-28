@@ -8,6 +8,7 @@ import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { useRunOverlayStore, type StepStatus } from '../../stores/run-overlay-store'
 import { useShallow } from 'zustand/react/shallow'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { useAssistantMark } from './assistant-marks'
 import { NodeHandles } from './node-handles'
 import { NodeSettingsButton } from './node-settings-button'
 import { NodeToolbar } from './node-toolbar'
@@ -76,6 +77,9 @@ const STATUS_CHIP: Partial<Record<StepStatus, { text: string; className: string 
   timed_out: { text: 'Timed out', className: 'bg-status-warning/15 text-status-warning' },
 }
 
+/** New or Changed, by the Assistant's last message. */
+const MARK_CLASS = 'bg-primary font-medium text-primary-foreground'
+
 /** The same result in the compact view, which has room for a mark but not a word. */
 const STATUS_MARK: Partial<Record<StepStatus, LucideIcon>> = {
   running: Loader2,
@@ -104,6 +108,7 @@ export function NodeBase({
   const stepStatus =
     nodeId && Object.hasOwn(nodeStatuses, nodeId) ? nodeStatuses[nodeId] : undefined
   const runStatus = overlayActive ? stepStatus : undefined
+  const mark = useAssistantMark(nodeId)
   const statusChip = runStatus ? STATUS_CHIP[runStatus] : undefined
   const StatusMark = runStatus ? STATUS_MARK[runStatus] : undefined
   const validationIssue = useNodeIssue(nodeId)
@@ -164,6 +169,15 @@ export function NodeBase({
                   className={cn('size-2.5', runStatus === 'running' && 'animate-spin')}
                 />
               </span>
+            </span>
+          ) : mark && !badge ? (
+            <span
+              className={cn(
+                'absolute -right-3 -top-2 rounded-full px-1.5 py-px text-2xs',
+                MARK_CLASS,
+              )}
+            >
+              {mark}
             </span>
           ) : (
             badge && (
@@ -239,6 +253,10 @@ export function NodeBase({
           >
             {runStatus === 'running' && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
             {statusChip.text}
+          </span>
+        ) : mark ? (
+          <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-2xs', MARK_CLASS)}>
+            {mark}
           </span>
         ) : (
           chip && (

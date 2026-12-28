@@ -258,14 +258,14 @@ function comparableSearch(search: unknown): string {
   if (!search || typeof search !== 'object') return ''
   return JSON.stringify(
     Object.entries(search as Record<string, unknown>)
-      .filter(([key]) => key !== 'open')
+      .filter(([key]) => key !== 'open' && key !== 'chat')
       .sort(([a], [b]) => a.localeCompare(b)),
   )
 }
 
 /**
- * Whether two locations differ only by `?open=`. Opening or closing an overlay
- * stays on the page, so the editor's unsaved-changes blocker lets it through:
+ * Whether two locations differ only by `?open=` or `?chat=`. Opening or closing
+ * an overlay, or the Assistant's panel, stays on the page, so the editor's unsaved-changes blocker lets it through:
  * the graph is still there when the overlay closes.
  */
 export function isOverlayToggle(

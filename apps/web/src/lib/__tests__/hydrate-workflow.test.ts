@@ -148,6 +148,13 @@ describe('buildWorkflowStoreState', () => {
     expect((state.metadata as { version: number }).version).toBe(1)
   })
 
+  it('empties the canvas when its only version was undone, and keeps what was never saved', () => {
+    const undone = buildWorkflowStoreState(baseWorkflow, null, 0, false, { heldGraphHash: 'h1' })
+    expect(undone).toMatchObject({ nodes: [], edges: [], graphHash: null })
+    const unsaved = buildWorkflowStoreState(baseWorkflow, null, 0, false, { heldGraphHash: null })
+    expect(unsaved).not.toHaveProperty('nodes')
+  })
+
   it('opens clean, with readOnly taken from the parameter', () => {
     expect(buildWorkflowStoreState(baseWorkflow, null, 1, true)).toMatchObject({
       isDirty: false,

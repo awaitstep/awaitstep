@@ -1,0 +1,204 @@
+import { create } from 'zustand'
+import type { AssistantNote } from '@awaitstep/ir'
+import { dashKeys } from '../data/dashboard/keys'
+import { assistantApi } from '../lib/assistant/api'
+import {
+  MessageRefused,
+  sendMessage,
+  type MessageInput,
+  type Refusal,
+} from '../lib/assistant/send-message'
+import type { WorkspaceSlugs } from '../lib/dashboard-paths'
+import { getQueryClient } from '../lib/query-client'
+import { itemPageKey } from '../lib/workflows/item-page-cache'
+
+/** The longest Stop waits for the server to say what was finished. */
+const STOP_WAIT_MS = 8_000
+
+/** An answer being written in this tab. */
+export interface LiveAnswer {
+  place: WorkspaceSlugs
+  /** Null until the message was taken. */
+  chatId: string | null
+  turnId: string | null
+  /** The person's message. */
+  text: string
+  note: AssistantNote | null
+  /** The workflows it was asked about or has changed: nobody edits them here meanwhile. */
+  workflowIds: string[]
+  /** The workflow it last made or changed. */
+  built: string | null
+  written: string
+  doing: string | null
+  stopping: boolean
+}
+
+/** A message that was not taken, kept to send again. */
+export interface RefusedMessage extends Refusal {
+  input: MessageInput
+}
+
+interface AssistantState {
+  /** By `chatKey`: they go on while the person is on another page. */
+  answers: Record<string, LiveAnswer>
+  refused: Record<string, RefusedMessage>
+  /** Resolves true once taken, false when it was refused. */
+  send: (input: MessageInput, onTaken?: (chatId: string) => void) => Promise<boolean>
+  stop: (key: string) => void
+  dismiss: (key: string) => void
+}
+
+/** A chat, or the one a place is about to start. */
+export function chatKey(chatId: string | null, { org, project }: WorkspaceSlugs): string {
+  return chatId ?? `new:${org}/${project}`
+}
+
+const aborts = new Map<string, AbortController>()
+
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _gone, ...rest } = record
+  return rest
+}
+
+/** What of a workflow the Assistant may have changed is read again. */
+export function refreshWorkflow(workflowId: string): Promise<unknown> {
+  const client = getQueryClient()
+  return Promise.all([
+    client.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
+    client.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
+    client.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
+  ])
+}
+
+function warnOnLeave(event: BeforeUnloadEvent) {
+  event.preventDefault()
+}
+
+/**
+ * The answers the Assistant is writing for this tab. They live outside the
+ * pages: the server stops working once nobody listens, and going to another
+ * page is no reason to.
+ */
+export const useAssistantStore = create<AssistantState>()((set, get) => {
+  const patch = (key: string, change: (answer: LiveAnswer) => Partial<LiveAnswer>) =>
+    set((s) => {
+      const answer = s.answers[key]
+      return answer ? { answers: { ...s.answers, [key]: { ...answer, ...change(answer) } } } : s
+    })
+
+  async function send(input: MessageInput, onTaken?: (chatId: string) => void) {
+    const { place, workflowId } = input
+    let key = chatKey(input.chatId, place)
+    if (get().answers[key]) return false
+    const abort = new AbortController()
+    let taken = false
+    aborts.set(key, abort)
+    set((s) => ({
+      refused: without(s.refused, key),
+      answers: {
+        ...s.answers,
+        [key]: {
+          place,
+          chatId: input.chatId,
+          turnId: null,
+          text: input.text,
+          note: input.note ?? null,
+          workflowIds: workflowId ? [workflowId] : [],
+          built: null,
+          written: '',
+          doing: null,
+          stopping: false,
+        },
+      },
+    }))
+    window.addEventListener('beforeunload', warnOnLeave)
+
+    try {
+      await sendMessage(
+        input,
+        {
+          begun: ({ chatId, turnId }) => {
+            taken = true
+            const from = key
+            key = chatId
+            aborts.delete(from)
+            aborts.set(key, abort)
+            set((s) => ({
+              answers: {
+                ...without(s.answers, from),
+                [key]: { ...s.answers[from]!, chatId, turnId },
+              },
+            }))
+            onTaken?.(chatId)
+          },
+          text: ({ text }) => patch(key, (a) => ({ written: a.written + text, doing: null })),
+          doing: ({ tool }) => patch(key, () => ({ written: '', doing: tool })),
+          workflow: ({ id }) => {
+            patch(key, (a) => ({
+              built: id,
+              workflowIds: a.workflowIds.includes(id) ? a.workflowIds : [...a.workflowIds, id],
+            }))
+            void refreshWorkflow(id)
+          },
+        },
+        abort.signal,
+      )
+    } catch (error) {
+      if (!taken && !abort.signal.aborted) {
+        const refusal: Refusal =
+          error instanceof MessageRefused ? error.refusal : { problem: 'other' }
+        set((s) => ({ refused: { ...s.refused, [key]: { ...refusal, input } } }))
+      }
+    }
+
+    if (taken) await readAgain(place, key, get().answers[key]?.workflowIds ?? [])
+    aborts.delete(key)
+    set((s) => ({ answers: without(s.answers, key) }))
+    if (Object.keys(get().answers).length === 0) {
+      window.removeEventListener('beforeunload', warnOnLeave)
+    }
+    return taken
+  }
+
+  function stop(key: string) {
+    const answer = get().answers[key]
+    if (!answer || answer.stopping) return
+    const abort = aborts.get(key)
+    // Not taken yet: there is nothing to end on the server but the request.
+    if (!answer.chatId || !answer.turnId) {
+      abort?.abort()
+      return
+    }
+    patch(key, () => ({ stopping: true }))
+    const giveUp = () => abort?.abort()
+    assistantApi.stop(answer.place.org, answer.chatId).catch(giveUp)
+    setTimeout(giveUp, STOP_WAIT_MS)
+  }
+
+  return {
+    answers: {},
+    refused: {},
+    send,
+    stop,
+    dismiss: (key) => set((s) => ({ refused: without(s.refused, key) })),
+  }
+})
+
+/** The answer has ended: the chat as stored takes its place, and what it changed is read again. */
+async function readAgain({ org, project }: WorkspaceSlugs, chatId: string, workflowIds: string[]) {
+  const client = getQueryClient()
+  void client.invalidateQueries({ queryKey: dashKeys.assistantPart(org, 'chats') })
+  void client.invalidateQueries({ queryKey: dashKeys.items(org, project) })
+  void client.invalidateQueries({ queryKey: dashKeys.workspaces(org, project) })
+  await Promise.all([
+    ...workflowIds.map(refreshWorkflow),
+    client
+      .fetchQuery({
+        queryKey: dashKeys.assistantPart(org, 'chat', chatId),
+        queryFn: () => assistantApi.chat(org, chatId),
+        staleTime: 0,
+      })
+      // Its page reads it, and says so when it can't.
+      .catch(() => undefined),
+  ])
+}

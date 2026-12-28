@@ -12,6 +12,7 @@ import { announceSaveWarnings } from '../lib/save-warnings'
 import { fixBeforeSaving, saveErrors } from '../lib/ide/save-check'
 import { VersionConflictError, type WorkflowSummary } from '../lib/api-client'
 import type { NodeRegistry } from '@awaitstep/ir'
+import { dashKeys } from '../data/dashboard/keys'
 import { useItemSlugs } from '../contexts/editor-scope-context'
 import { workflowLinks } from '../lib/workflows/detail-links'
 import { useDeployDialogStore } from '../stores/deploy-dialog-store'
@@ -229,6 +230,8 @@ export function useWorkflowPersistence(opts: {
       queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] })
       queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] })
       queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
+      // What the Assistant did here can't be undone past this save.
+      queryClient.invalidateQueries({ queryKey: dashKeys.assistantPart(scope.org, 'chat') })
       if (created) {
         window.history.replaceState(null, '', workflowLinks(scope, created.id).editor('canvas'))
         setWorkflowId(created.id)

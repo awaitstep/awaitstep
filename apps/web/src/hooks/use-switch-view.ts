@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useItemSlugs } from '../contexts/editor-scope-context'
-import { editorSearch, type WorkspaceSurface } from '../lib/workflows/surfaces'
+import { editorSearch, type EditorSearch, type WorkspaceSurface } from '../lib/workflows/surfaces'
 
 /**
  * Moves within the editor — Canvas ↔ Code, or to another version of the
@@ -15,14 +15,13 @@ export function useSwitchView(workflowId: string) {
   const navigate = useNavigate()
   const scope = useItemSlugs()
   return useCallback(
-    (
-      view: WorkspaceSurface,
-      extra?: { version?: string; file?: string; node?: string; open?: 'marketplace' },
-    ) =>
+    (view: WorkspaceSurface, extra?: Omit<EditorSearch, 'view'>) =>
       navigate({
         to: '/$org/$project/$workspace/workflows/$id',
         params: { ...scope, id: workflowId },
-        search: editorSearch(view, extra),
+        // The chat beside the canvas is there again when they come back to it.
+        search: (prev) =>
+          editorSearch(view, { chat: (prev as Partial<EditorSearch>).chat, ...extra }),
         replace: true,
       }),
     [navigate, scope, workflowId],

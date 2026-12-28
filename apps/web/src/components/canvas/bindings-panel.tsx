@@ -163,7 +163,7 @@ async function convertIfLegacy(api: ApiClient, workflowId: string) {
   }
 }
 
-export function BindingsPanel() {
+export function BindingsPanel({ off = false }: { off?: boolean }) {
   const api = useApi()
   const capabilities = useProviderCapabilities()
   const supportsQueue = capabilities.some((capability) => capability.handlerKinds.includes('queue'))
@@ -422,6 +422,7 @@ export function BindingsPanel() {
         tooltip="Databases, queues and other resources"
         count={bindings.length}
         pressed={expanded}
+        off={off}
         onClick={handleToggleExpanded}
       />
 
