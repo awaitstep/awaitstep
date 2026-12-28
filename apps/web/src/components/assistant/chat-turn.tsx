@@ -170,7 +170,7 @@ export function ChatTurn({ turn, latest, asks, proposals, justWritten }: ChatTur
             <ActionCard key={action.id} action={action} goesOn={goesOnAfter(action, actions)} />
           ))}
         {latest && state === 'failed' && reason && reason !== 'stopped' && (
-          <ChatProblem reason={reason} changed={turn.changes.length > 0} onAgain={handleContinue} />
+          <ChatProblem reason={reason} changed={changed.length > 0} onAgain={handleContinue} />
         )}
         {state === 'stopped' && <ChatLine mark="not">{stoppedLine(turn.changes)}</ChatLine>}
         {tested ? (

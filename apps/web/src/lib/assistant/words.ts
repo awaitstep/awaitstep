@@ -282,7 +282,7 @@ export function problemWords(
       return canManage
         ? {
             title: 'This model can’t build workflows',
-            line: 'It doesn’t support tools. Pick another one.',
+            line: 'It doesn’t support tool calls. Pick another one.',
             ...settings,
           }
         : { title: 'This model can’t build workflows', line: `${asked} can pick another.` }
@@ -294,7 +294,7 @@ export function problemWords(
       // Others are on: the next message goes to one of them.
       if (status && !status.providersOff) {
         return {
-          title: 'This provider was turned off',
+          title: `${providerName ?? 'This provider'} was turned off`,
           line: 'Try again to use another provider.',
           ...again,
         }
