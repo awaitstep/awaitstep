@@ -90,7 +90,7 @@ function declaredNames(masked: string): Set<string> {
  * container's `inputs` key → the name the inline form bound (`item`,
  * `index: _loop_i`, `error: err`); it wins over an upstream step of the same
  * name, as the nearer scope did. `typedNames` is what a name would be as typed, where that
- * differs: a body written so (`Get_order`) reads the same step. A body that declares one of the module's own
+ * differs: a body written so (`Get_order`) reads the same step, unless it imports that name. A body that declares one of the module's own
  * parameter names runs nested, so the declaration cannot clash with it. Code
  * already in module form is returned as it is.
  */
@@ -106,6 +106,7 @@ export function normalizeStepModule(
   const masked = maskNonCode(body)
   const words = identifierWords(masked)
   const declared = declaredNames(masked)
+  const imported = identifierWords(maskNonCode(imports.join('\n')))
   const reads = (name: string): boolean => words.has(name) && !declared.has(name)
   const entries: string[] = []
   const taken = new Set<string>()
@@ -116,7 +117,7 @@ export function normalizeStepModule(
   }
   for (const name of upstreamNames) {
     const typed = typedNames.get(name)
-    if (typed !== undefined && !taken.has(typed) && reads(typed)) {
+    if (typed !== undefined && !taken.has(typed) && !imported.has(typed) && reads(typed)) {
       taken.add(typed)
       entries.push(`${name}: ${typed}`)
     }
