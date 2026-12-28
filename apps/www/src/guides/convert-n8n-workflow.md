@@ -88,14 +88,9 @@ Check these in yours:
 
 ## 4. Review the generated code
 
-An n8n export is JSON, which is hard to review. AwaitStep turns the canvas into TypeScript on every save, and that is what gets deployed to your account. This is the whole file for our chat:
+An n8n export is JSON, which is hard to review. AwaitStep turns the canvas into TypeScript on every save, and that is what gets deployed to your account. This is the workflow from that file, for our chat:
 
 ```ts
-import { defineWorkflow, stepArgs, waitForEventOrTimeout } from '#awaitstep/runtime'
-import type { Env } from '#awaitstep/env'
-import $open_chat from '#app/steps/open_chat.js'
-import $ask_deepseek from '#app/steps/ask_deepseek.js'
-
 export default defineWorkflow<Env>({
   id: 'DeepSeek_live_chat',
   async run(flow) {
