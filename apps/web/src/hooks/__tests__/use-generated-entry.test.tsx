@@ -66,12 +66,12 @@ describe('useGeneratedEntry', () => {
 
   it('generates again when a step changes', () => {
     const { result } = renderHook(() => useGeneratedEntry())
-    expect(result.current.source).not.toContain('$Charge')
+    expect(result.current.source).not.toContain('$charge')
     act(() => {
       useWorkflowStore.setState({
         nodes: [{ ...step, data: { irNode: { ...step.data.irNode, name: 'Charge card' } } }],
       } as never)
     })
-    expect(result.current.source).toContain('$Charge')
+    expect(result.current.source).toContain('$charge')
   })
 })

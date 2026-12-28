@@ -88,10 +88,18 @@ describe('Call Workflow: picking what it calls', () => {
     expect(screen.getByRole('tab', { name: /^Input/ })).toBeEnabled()
     await waitFor(() => expect(screen.getByText('v4 live on Acme production')).toBeInTheDocument())
 
-    const { metadata, workflowEnvVars, runtimeResources, runtimeProvider, nodes, edges } =
-      useWorkflowStore.getState()
+    const {
+      metadata,
+      workflowEnvVars,
+      runtimeResources,
+      runtimeProvider,
+      nodes,
+      edges,
+      nameStyle,
+    } = useWorkflowStore.getState()
     const ir = buildIRFromState({
       metadata,
+      nameStyle,
       workflowEnvVars,
       runtimeResources,
       runtimeProvider,

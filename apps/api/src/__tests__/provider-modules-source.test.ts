@@ -47,7 +47,7 @@ describe('source read with a Cloudflare primitive import', () => {
   it('resolves #awaitstep/cloudflare and types the binding it reads', async () => {
     const code = [
       "import { d1 } from '#awaitstep/cloudflare'",
-      'export default async function Load({ env }) {',
+      'export default async function load({ env }) {',
       "  return d1(env, 'DB').prepare('select 1').first()",
       '}',
     ].join('\n')

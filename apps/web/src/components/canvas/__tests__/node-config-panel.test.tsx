@@ -30,7 +30,7 @@ vi.mock('../../ui/code-editor', () => ({
 }))
 
 const CHARGE_MODULE =
-  'export default async function Charge_card({ env, event, inputs, ctx }) {\n  return { result: "ok" };\n}\n'
+  'export default async function charge_card({ env, event, inputs, ctx }) {\n  return { result: "ok" };\n}\n'
 
 function step(data: Record<string, unknown> = {}) {
   return {
@@ -155,7 +155,7 @@ describe('NodeConfigPanel: returning a value from a function', () => {
     }
     const second = {
       ...step({
-        code: 'export default async function Second({ env }) {\n  return 2;\n}\n',
+        code: 'export default async function second({ env }) {\n  return 2;\n}\n',
         ...secondData,
       }),
       id: 'second',
@@ -184,11 +184,11 @@ describe('NodeConfigPanel: returning a value from a function', () => {
     render(<NodeConfigPanel />)
     await openTab('Output')
     const toggle = screen.getByRole('switch', { name: 'Return this value' })
-    expect(responseKey('Would be in the response as')).toBe('Second')
+    expect(responseKey('Would be in the response as')).toBe('second')
     await userEvent.click(toggle)
     expect(useWorkflowStore.getState().nodes[1]!.data.irNode.data.export).toBe(true)
     expect(screen.getByText('In the response as')).toBeInTheDocument()
-    expect(screen.getByLabelText('Response key')).toHaveAttribute('placeholder', 'Second')
+    expect(screen.getByLabelText('Response key')).toHaveAttribute('placeholder', 'second')
   })
 
   it('writes the response key, and says when it is not an identifier', async () => {
@@ -222,7 +222,7 @@ describe('NodeConfigPanel: returning a value from a function', () => {
     const toggle = screen.getByRole('switch', { name: 'Return this value' })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     expect(toggle).toHaveAttribute('aria-disabled', 'true')
-    expect(responseKey('In the response as')).toBe('Result')
+    expect(responseKey('In the response as')).toBe('result')
     expect(screen.queryByLabelText('Response key')).toBeNull()
   })
 
@@ -263,12 +263,12 @@ describe('NodeConfigPanel: returning a value from a function', () => {
     await openTab('Output')
     const toggle = screen.getByRole('switch', { name: 'Return this value' })
     expect(toggle).toHaveAttribute('aria-checked', 'false')
-    expect(responseKey('Would be in the response as')).toBe('Ping')
+    expect(responseKey('Would be in the response as')).toBe('ping')
     expect(screen.queryByLabelText('Response key')).toBeNull()
     await userEvent.click(toggle)
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.export).toBe(true)
     expect(screen.getByText('In the response as')).toBeInTheDocument()
-    expect(screen.getByLabelText('Response key')).toHaveAttribute('placeholder', 'Ping')
+    expect(screen.getByLabelText('Response key')).toHaveAttribute('placeholder', 'ping')
   })
 
   it('offers the durable switch on by default in a workflow, storing only Off', async () => {
@@ -371,7 +371,7 @@ describe('NodeConfigPanel: the step module', () => {
         name: '',
       }),
     ).toHaveTextContent(
-      'The function must be named `Charge_card`, the step’s name as code reads it (it is `other`).',
+      'The function must be named `charge_card`, the step’s name as code reads it (it is `other`).',
     )
     expect(screen.getByRole('tab', { name: /^Code/ })).toContainElement(
       screen.getByRole('img', { name: 'Has a problem' }),
@@ -385,7 +385,7 @@ describe('NodeConfigPanel: the step module', () => {
     fireEvent.blur(screen.getByLabelText('Node name'))
     const node = useWorkflowStore.getState().nodes[0]!.data.irNode
     expect(node.name).toBe('Charge now')
-    expect(node.data.code).toContain('export default async function Charge_now(')
+    expect(node.data.code).toContain('export default async function charge_now(')
     expect(screen.queryByText(/must be named/)).toBeNull()
   })
 })

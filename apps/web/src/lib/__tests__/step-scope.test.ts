@@ -215,6 +215,7 @@ describe('bareScopeNames', () => {
   it('is declared to the editor, so a save is not held back for an unknown name', () => {
     const dts = buildWorkflowContextDts({
       kind: 'workflow',
+      nameStyle: 'typed',
       nodes: ir.nodes,
       envVarNames: [],
       bindings: [],
@@ -275,6 +276,7 @@ describe('bareScopeNames', () => {
     expect(reassignableNames).toEqual(['total', 'seen', 'note'])
     const dts = buildWorkflowContextDts({
       kind: 'workflow',
+      nameStyle: 'typed',
       nodes,
       envVarNames: [],
       bindings: [],
@@ -290,6 +292,7 @@ describe('bareScopeNames', () => {
     const nodes = [node('total', 'step', { inline: true, code: 'let total = 0' })]
     const dts = buildWorkflowContextDts({
       kind: 'workflow',
+      nameStyle: 'typed',
       nodes,
       envVarNames: [],
       bindings: [],
