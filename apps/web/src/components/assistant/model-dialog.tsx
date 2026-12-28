@@ -23,6 +23,8 @@ interface ModelDialogProps {
   submitLabel: string
   /** The model's name only where it has to be typed: the shortest way to a first answer. */
   short?: boolean
+  /** What becomes of the Assistant without this model. */
+  onceRemoved?: string
   onSaved?: () => void
   onClose: () => void
 }
@@ -69,6 +71,7 @@ function LoadedModelDialog({
   model,
   submitLabel,
   short = false,
+  onceRemoved = '',
   onSaved,
   onClose,
   providers,
@@ -237,7 +240,7 @@ function LoadedModelDialog({
         open={removing}
         onOpenChange={setRemoving}
         title="Remove the model?"
-        description="The key is deleted. The Assistant can’t answer until a model is connected."
+        description={`The key is deleted. ${onceRemoved}`.trim()}
         confirmLabel="Remove model"
         loading={remove.isPending}
         onConfirm={handleRemove}

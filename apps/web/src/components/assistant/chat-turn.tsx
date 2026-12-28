@@ -123,7 +123,7 @@ function WayOn({
     <>
       {answer.error && (
         <ProblemCard
-          title="The test didn’t start"
+          title="Couldn’t run the test"
           line={failureLine(answer.error, 'Try again in a moment.')}
         />
       )}

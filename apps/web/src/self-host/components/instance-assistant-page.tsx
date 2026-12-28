@@ -62,6 +62,7 @@ export function InstanceAssistantPage() {
               home={INSTANCE_MODEL}
               model={model.data}
               submitLabel="Test and save"
+              onceRemoved="Organizations without their own model can’t use the Assistant until you connect one."
               onClose={() => setEditing(false)}
             />
           )}

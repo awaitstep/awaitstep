@@ -143,7 +143,7 @@ describe('a chat', () => {
     const { chatId } = await send('u-dan', { text: 'Loop' })
     expect(asked).toHaveLength(3)
     expect((await read('u-dan', chatId)).turns[0]).toMatchObject({
-      state: 'stopped',
+      state: 'failed',
       reason: 'limit',
     })
   })

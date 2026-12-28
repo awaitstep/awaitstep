@@ -24,7 +24,7 @@ export const SWITCH_COPY: Record<SelfHostSwitch, { label: string; description: s
   },
   assistant: {
     label: 'Assistant',
-    description: 'Builds workflows in a chat. Off hides it for everyone; its keys are kept.',
+    description: 'Builds workflows in a chat. Off hides it for everyone. Keys and chats are kept.',
   },
 }
 

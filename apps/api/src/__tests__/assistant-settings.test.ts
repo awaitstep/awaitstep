@@ -168,6 +168,7 @@ describe('the instance’s model', () => {
 
     await settings('u-ben', '/model', anthropic)
     expect(await status('u-dan')).toMatchObject({ provider: 'Anthropic' })
+    expect(await (await settings('u-ben')).json()).toMatchObject({ instanceModel: true })
   })
 
   it('goes away with the switch in Features, for everyone', async () => {

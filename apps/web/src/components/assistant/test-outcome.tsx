@@ -43,7 +43,7 @@ function SettledTest({ turn, action, latest }: TestOutcomeProps) {
       </ChatLine>
     )
   }
-  if (error) return <ProblemCard title="The test didn’t run" line={error} />
+  if (error) return <ProblemCard title="Couldn’t run the test" line={error} />
   return <ChatLine mark="done">Test started</ChatLine>
 }
 

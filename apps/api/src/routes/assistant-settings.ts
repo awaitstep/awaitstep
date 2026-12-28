@@ -33,11 +33,14 @@ export function createAssistantSettingsRoutes(runtime: AssistantRuntime) {
   const nameOf = (c: Context<AppEnv>) => c.get('organization')?.name ?? ''
 
   settings.get('/', async (c) => {
-    const { off, model } = await store.assistantSettings.get(c.get('organizationId'))
+    const [{ off, model }, instanceModel] = await Promise.all([
+      store.assistantSettings.get(c.get('organizationId')),
+      c.get('policy').assistantModel(),
+    ])
     const body: AssistantSettings = {
       off,
       model: modelView(providers, model),
-      instanceModel: model === null && (await c.get('policy').assistantModel()) !== null,
+      instanceModel: instanceModel !== null,
     }
     return c.json(body)
   })

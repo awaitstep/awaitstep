@@ -55,7 +55,7 @@ export function ActionCard({ action }: { action: AssistantAction }) {
   if (action.stale) {
     return <ProblemCard title="This is out of date" line="Ask the Assistant again." />
   }
-  const error = failureText(answer.error, 'It couldn’t be sent. Try again.')
+  const error = failureText(answer.error, 'Couldn’t send it. Try again.')
   return (
     <section
       aria-label={words.title}
