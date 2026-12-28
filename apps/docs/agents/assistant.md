@@ -39,7 +39,7 @@ The Assistant opens the workflow and builds it while you watch. You can't edit t
 When it is done, new and changed nodes are marked. Then either:
 
 - click **Test it** to run the workflow in a test session. Nothing is deployed, but calls to other services are real, or
-- click **Undo these changes** to go back to how it was. This works until the workflow is changed again or deployed.
+- click **Undo these changes** to go back to how it was. This works until the workflow is changed again, deployed or locked.
 
 Later, open the chat with **Assistant** in the canvas tools. The button shows on workflows you have a chat about.
 
