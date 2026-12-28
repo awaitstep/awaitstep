@@ -70,13 +70,20 @@ const wordsOf = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()} `
 
-/** `text` has `name` in it as words of its own. */
+/** Written without spaces between words. */
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+
+/** `text` has `name` in it, as words of its own where its script has those. */
 export function names(text: string, name: string): boolean {
   const wanted = wordsOf(name)
-  return wanted.trim() !== '' && wordsOf(text).includes(wanted)
+  // Only signs, such as an emoji: looked for as it is.
+  if (wanted.trim() === '') return name.trim() !== '' && text.includes(name.trim())
+  return wordsOf(text).includes(UNSPACED.test(name) ? wanted.trim() : wanted)
 }
 
-function without(text: string, name: string): string {
+/** `text` with this name taken out wherever it stands. */
+export function without(text: string, name: string): string {
   return name.trim() ? wordsOf(text).replaceAll(wordsOf(name), ' ') : text
 }
 

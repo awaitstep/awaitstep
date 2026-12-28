@@ -11,10 +11,10 @@ import { installFacts } from './install-nodes.js'
 import { wouldLose } from './library-changes.js'
 import type { AnswerPart, ToolAnswer } from './model/types.js'
 import { isWaiting } from './proposal/stored.js'
-import { outOfReach, type Reach } from './reach.js'
+import { forProject, outOfReach, type Reach } from './reach.js'
 import type { AssistantRuntime } from './runtime.js'
 import { WAITING_TOOLS } from './tools.js'
-import { names, saidWhere, whichAnswer, workflowTouched } from './which-workflow.js'
+import { saidWhere, whichAnswer, workflowTouched } from './which-workflow.js'
 
 const log = createLogger('assistant')
 
@@ -48,7 +48,7 @@ export interface ToolRunner {
   callSaved: ToolContext['callApi']
   /** The person's words in this message. */
   said: string
-  /** The workflows that need no asking which: the one open, those the chat worked on or made, and those just chosen from. */
+  /** The workflows that need no asking which: those of `reach.open`, and those just chosen from, wherever they are. */
   known: Set<string>
   reach: Reach
   /** The hashes of the Library files this chat wrote. */
@@ -85,11 +85,9 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
   }
   // Left out, everyone in the project could read it: only when that is asked for.
   if (tool.name === 'create_library_item' && !args['workspaceId'] && runner.workspaceId) {
-    const { said: words, project } = runner.reach
-    if (!names(words, 'project') && !names(words, project)) args['workspaceId'] = runner.workspaceId
+    if (!forProject(runner.reach)) args['workspaceId'] = runner.workspaceId
   }
   try {
-    const known = [args['id'], args['workflowId']].some((id) => runner.known.has(String(id)))
     const which = await namesakesToAsk(runner, tool, args)
     if (which) {
       const text = whichAnswer(which, runner.caller.projectId)
@@ -97,7 +95,7 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
     }
     const { db, caller, reach } = runner
     const refusal =
-      (await outOfReach(db, caller.userId, reach, tool.name, args, known)) ??
+      (await outOfReach(db, caller.userId, reach, tool.name, args)) ??
       (tool.name === 'write_library_file'
         ? await wouldLose(runner.context.callApi, args as never, runner.wrote)
         : null)
@@ -123,8 +121,9 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
 }
 
 /** A test the person was asked for is of what they could look at then, not of what came after. */
-async function changed({ runtime, caller, known, tested }: ToolRunner, workflowId: string) {
+async function changed({ runtime, caller, known, reach, tested }: ToolRunner, workflowId: string) {
   known.add(workflowId)
+  reach.open.add(workflowId)
   if (!tested.delete(workflowId)) return
   await runtime.store.assistantActions.withdraw(caller.turnId, workflowId, 'test')
 }

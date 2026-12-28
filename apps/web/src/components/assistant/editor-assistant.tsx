@@ -65,6 +65,8 @@ export function EditorAssistant(props: EditorAssistantProps) {
     <>
       {open && (
         <EditorChatPanel
+          // Another workflow in the same place on the page has its own chat and typed message.
+          key={props.workflowId}
           {...props}
           unsaved={unsaved}
           motion={motion}

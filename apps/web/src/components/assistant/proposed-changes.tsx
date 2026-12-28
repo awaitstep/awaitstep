@@ -203,7 +203,8 @@ function RowQuestion({
   }
 
   function handleOver() {
-    void decisions.decide(proposal, 'keep', [id], [id])
+    // One it goes with may have been answered so just before.
+    void decisions.decide(proposal, 'keep', [id], [...new Set([...over, id])])
   }
 
   function handleMine() {

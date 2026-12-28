@@ -5,7 +5,8 @@ import {
   graphExpressionProblems,
   stepModuleProblems,
 } from '@awaitstep/codegen'
-import { withDelta, type Delta, type Doc } from './delta.js'
+import { canonicalJson } from '../../lib/graph-hash.js'
+import { nodesOf, withDelta, type Delta, type Doc } from './delta.js'
 import { importNeeds, type Need } from './imports.js'
 import { partOf, unitsOf, type Unit } from './units.js'
 
@@ -13,7 +14,7 @@ import { partOf, unitsOf, type Unit } from './units.js'
 const TRIED_ALONE = 12
 
 /** Connections on a path their branch doesn't have: no code comes of what follows them. */
-function lostArms({ nodes, edges }: ArtifactIR): string[] {
+function lostArms({ nodes, edges }: Pick<ArtifactIR, 'nodes' | 'edges'>) {
   const arms = new Map(
     nodes.flatMap((node) =>
       node.type === 'branch' ? [[node.id, new Set(branchLabels(node.data))] as const] : [],
@@ -21,9 +22,21 @@ function lostArms({ nodes, edges }: ArtifactIR): string[] {
   )
   return edges.flatMap(({ source, label, target }) => {
     if (!label || label === CONTINUE_LABEL || (arms.get(source)?.has(label) ?? true)) return []
-    return [`${source}: ${label} → ${target}`]
+    return [{ source, label, target }]
   })
 }
+
+/** A path that `kept` takes away while the workflow, as it is now, has a node on it: that would never run. */
+export function pathTaken(saved: Doc, kept: Doc): { of: string; path: string; to: string } | null {
+  const had = new Set(lostArms(graphOf(saved)).map((arm) => canonicalJson(arm)))
+  const arm = lostArms(graphOf(kept)).find((lost) => !had.has(canonicalJson(lost)))
+  if (!arm) return null
+  const name = (id: string) => String(nodesOf(kept).get(id)?.['name'] ?? id)
+  return { of: name(arm.source), path: arm.label, to: name(arm.target) }
+}
+
+/** What was saved once is a graph: only its nodes and edges are read. */
+const graphOf = (doc: Doc) => doc as unknown as ArtifactIR
 
 /** What a save or a deploy would refuse the document for, or leave out of its code. */
 function problemsOf(doc: Doc): Set<string> {
@@ -32,7 +45,7 @@ function problemsOf(doc: Doc): Set<string> {
   const limits = generationLimitProblems(valid.value)
   if (limits.length > 0) return new Set(limits.map(({ message }) => message))
   return new Set([
-    ...lostArms(valid.value),
+    ...lostArms(valid.value).map(({ source, label, target }) => `${source}: ${label} → ${target}`),
     ...stepModuleProblems(valid.value).map(({ message }) => message),
     ...generatedCodeProblems(valid.value).map(({ message }) => message),
     ...graphExpressionProblems(valid.value).map(

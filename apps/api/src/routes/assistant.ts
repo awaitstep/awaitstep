@@ -33,7 +33,12 @@ import { workflowFor } from '../assistant/facts.js'
 import { namePlace } from '../assistant/name-place.js'
 import { GONE, pressResult, type StoredResult } from '../assistant/press.js'
 import { runToolCall } from '../assistant/run-tool.js'
-import { chooseModel, providerName, type AssistantRuntime } from '../assistant/runtime.js'
+import {
+  chooseModel,
+  instanceName,
+  providerName,
+  type AssistantRuntime,
+} from '../assistant/runtime.js'
 import { askedFor, wroteFiles } from '../assistant/shown.js'
 import { askedWhich, workedOn } from '../assistant/which-workflow.js'
 import { DEAD_AFTER_MS, runTurn } from '../assistant/turn.js'
@@ -64,7 +69,6 @@ const MANY = 'Steppy is still answering in your other chats. Wait for one to fin
 /** How often an open answer says so, for proxies that close a quiet one. */
 const BEAT_MS = 15_000
 const TITLE_MAX = 80
-const INSTANCE_MODEL = 'The instance’s model'
 /** As many workflows to go on with as fit above the message box. */
 const RECENT_SHOWN = 4
 
@@ -233,9 +237,8 @@ export function createAssistantRoutes(
     const models = answering.flatMap(({ id, name: called, provider, models: names, address }) => {
       const offered = runtime.providers.find((p) => p.id === provider)
       if (!offered) return []
-      // The instance's own address is for who runs it to know.
-      const hidden = id === null && offered.address === null
-      const name = called ?? (hidden ? INSTANCE_MODEL : providerName(offered, address))
+      const name =
+        called ?? (id === null ? instanceName(offered, address) : providerName(offered, address))
       return names.map((model) => ({ id, name, model: showsModel ? model : null }))
     })
     const body: AssistantStatus = {
@@ -427,6 +430,13 @@ export function createAssistantRoutes(
     const nativeFor = `${target.revision}:${target.model}:${runtime.setup}`
     const caller = { ...callerOf(c, c.get('projectId'), turnId), turnId }
     const saved = body.note?.kind === 'saved' ? [...body.note.secrets, ...body.note.plain] : []
+    const open = [
+      body.workflowId,
+      before?.chat.workflowId,
+      ...saved.map((name) => askedFor(before?.turns ?? [], name)),
+      ...mentions.filter(({ kind }) => kind !== 'node').map(({ id }) => id),
+      ...workedOn(before?.turns ?? []),
+    ].filter((id) => typeof id === 'string')
     const runner = {
       db,
       runtime,
@@ -438,21 +448,14 @@ export function createAssistantRoutes(
         home: about?.workflow.workspaceId ?? workspaceId ?? null,
         said: [...(before?.turns ?? []).map(({ text }) => text), body.text].join('\n'),
         project: c.get('projectName') ?? '',
+        open: new Set(open),
+        namesakes: (id: string) => store.assistantChats.namesakes(caller, id),
         places: new Map(),
       },
       wrote: new Set(wroteFiles(before?.turns ?? [])),
       tested: new Set<string>(),
       said: body.note ? '' : body.text,
-      known: new Set(
-        [
-          body.workflowId,
-          before?.chat.workflowId,
-          ...saved.map((name) => askedFor(before?.turns ?? [], name)),
-          ...mentions.filter(({ kind }) => kind !== 'node').map(({ id }) => id),
-          ...workedOn(before?.turns ?? []),
-          ...askedWhich(before?.turns ?? [], body.text !== ''),
-        ].filter((id) => typeof id === 'string'),
-      ),
+      known: new Set([...open, ...askedWhich(before?.turns ?? [], body.text !== '')]),
     }
     const policy = c.get('policy')
     const standing = async (heard: boolean): Promise<AssistantTurnStanding> => {
