@@ -88,7 +88,7 @@ Check these in yours:
 
 ## 4. Review the generated code
 
-An n8n export is JSON, which is hard to review. AwaitStep turns the canvas into TypeScript on every save, and that is what gets deployed to your account. This is the workflow from that file, for our chat:
+An n8n export is JSON, which is hard to review. AwaitStep turns the canvas into TypeScript on every save, and that is what gets deployed to your account. Our chat becomes this:
 
 ```ts
 export default defineWorkflow<Env>({
