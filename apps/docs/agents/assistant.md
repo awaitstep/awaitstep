@@ -88,7 +88,7 @@ You have one chat per workflow. Open it with the round **Ask Steppy** button on 
 
 When a chat gets too long, Steppy offers **New chat**. When you use the round button outside a workflow's pages, **New chat** is at the top once you've sent a message. The first message in a new chat deletes the old one, but what it built stays.
 
-Other members can't read your chats. A chat is kept until you replace it, or until your account or the organization is deleted. If you delete its workflow, the chat goes too, once a week has passed since its last message.
+Other members can't read your chats. A chat is kept until you replace it, or until your account or the organization is deleted. If you delete its workflow, the chat is deleted too, a week after its last message.
 
 After a week without messages, the chat stays, but Steppy forgets what it looked up. It looks again when you continue.
 
