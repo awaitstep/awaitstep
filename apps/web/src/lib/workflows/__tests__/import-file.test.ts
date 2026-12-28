@@ -77,11 +77,16 @@ describe('exportedDocument', () => {
     expect(parseImportFile(file, 'fn.json', 'script').kind).toBe('script')
   })
 
-  it.each([
-    { label: 'a workflow', doc: exported, kind: 'workflow' },
-    { label: 'a document that names its kind', doc: { ...fn, kind: 'script' }, kind: 'script' },
-  ] as const)('leaves $label as stored', ({ doc, kind }) => {
-    const stored = JSON.stringify(doc)
-    expect(exportedDocument(stored, kind)).toBe(stored)
+  it('writes down how the code writes names, so an import never renames it', () => {
+    const styleOf = (doc: object) => {
+      const file = exportedDocument(JSON.stringify(doc), 'workflow')
+      return parseImportFile(file, 'x.json', 'workflow').ir.nameStyle
+    }
+    expect(styleOf(exported)).toBe('typed')
+    expect(styleOf({ ...exported, nameStyle: 'lowercase' })).toBe('lowercase')
+    // A file from before the field was written with names as typed.
+    expect(parseImportFile(JSON.stringify(exported), 'x.json', 'workflow').ir.nameStyle).toBe(
+      'typed',
+    )
   })
 })

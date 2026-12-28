@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { bundledNodeDefinitions, type AssistantChat } from '@awaitstep/ir'
+import {
+  bundledNodeDefinitions,
+  type AssistantChat,
+  type AssistantProposedDraft,
+} from '@awaitstep/ir'
 import type { AnswerPart, ModelAnswer, ModelRequest } from '../assistant/model/types.js'
 import { ModelError } from '../assistant/model/types.js'
 import { MCP_TOOLS } from '../mcp/tools/index.js'
@@ -101,9 +105,10 @@ beforeEach(async () => {
     },
   })
   await seedAcme(h)
-  await h.adapter.assistantSettings.saveModel('org-acme', {
+  await h.adapter.assistantSettings.addModel('org-acme', 'm1', {
+    name: 'Anthropic',
     provider: 'anthropic',
-    model: 'claude-sonnet-5-6',
+    models: ['claude-sonnet-5-6'],
     address: null,
     key: 'made-up-key',
     setBy: 'u-ama',
@@ -160,12 +165,15 @@ describe('a chat', () => {
           'wf-sales',
         )
         chatId = row.chatId!
-        return { parts: [call('create_workflow', { name: 'One' }), stopping], stop: 'calls' }
+        return {
+          parts: [call('create_workflow', { kind: 'workflow', name: 'One' }), stopping],
+          stop: 'calls',
+        }
       },
       says('Went on'),
     ]
     // The second call finds the turn stopped: Stop lands while the first one runs.
-    const stopping = call('create_workflow', { name: 'Two' })
+    const stopping = call('create_workflow', { kind: 'workflow', name: 'Two' })
     const create = h.adapter.createWorkflow.bind(h.adapter)
     h.adapter.createWorkflow = async (...args) => {
       const made = await create(...args)
@@ -191,7 +199,7 @@ describe('a chat', () => {
   })
 
   it('makes a workflow in the workspace the message was sent for, not the project’s oldest', async () => {
-    script = [calls(call('create_workflow', { name: 'Here' })), says('Made it.')]
+    script = [calls(call('create_workflow', { kind: 'workflow', name: 'Here' })), says('Made it.')]
     const { chatId } = await send(
       'u-ama',
       { text: 'Make one' },
@@ -202,7 +210,7 @@ describe('a chat', () => {
 
   it('says where a workflow it made is, apart from where the chat was held', async () => {
     script = [
-      calls(call('create_workflow', { name: 'There', workspaceId: 'ws-ops' })),
+      calls(call('create_workflow', { kind: 'workflow', name: 'There', workspaceId: 'ws-ops' })),
       says('Made it.'),
     ]
     const { chatId, events } = await send('u-ama', { text: 'Make one in Ops' })
@@ -261,7 +269,7 @@ describe('a chat', () => {
     const { assistantSettings } = h.adapter
     const withdraw: [string, () => Promise<unknown>][] = [
       ['off', () => assistantSettings.setOff('org-acme', true)],
-      ['no-model', () => assistantSettings.removeModel('org-acme', 'r1')],
+      ['no-model', () => assistantSettings.removeModel('org-acme', 'm1', 'r1')],
     ]
     for (const [i, [reason, taken]] of withdraw.entries()) {
       if (i > 0) await assistantSettings.setOff('org-acme', false)
@@ -298,7 +306,7 @@ describe('a chat', () => {
     await h.adapter.assistantSettings.setOff('org-acme', true)
     expect(await (await send('u-dan', { text: 'Hi' })).res.status).toBe(409)
     await h.adapter.assistantSettings.setOff('org-acme', false)
-    await h.adapter.assistantSettings.removeModel('org-acme', 'r1')
+    await h.adapter.assistantSettings.removeModel('org-acme', 'm1', 'r1')
     expect(JSON.parse((await send('u-dan', { text: 'Hi' })).text)).toMatchObject({
       problem: 'no-model',
     })
@@ -566,31 +574,33 @@ describe('what needs a yes', () => {
     expect(await handedOver()).toBe(true)
   })
 
-  it('hands over a secret typed for the workflow without another press, and only that', async () => {
-    await shareSecret('OTHER_KEY')
+  it('asks for values by name once a version reads them, a secret never as an ordinary one', async () => {
+    const secret = call('ask_for_secret', { workflowId: 'wf-sales', name: 'STRIPE_KEY' })
+    const variable = (name: string) => ({
+      ...call('ask_for_variable', { workflowId: 'wf-sales', name, value: 'https://shop.example' }),
+      id: name,
+    })
     script = [
-      calls(call('ask_for_secret', { workflowId: 'wf-sales', name: 'STRIPE_KEY' })),
-      says('Type it'),
+      calls(secret),
+      calls(call('save_workflow', { id: 'wf-sales', ir: ir('Charge') })),
+      says('Saved'),
     ]
     const { chatId } = await send('u-dan', { text: 'Charge the card' })
-    expect((await read('u-dan', chatId)).turns[0]!.secrets).toEqual([
-      {
-        name: 'STRIPE_KEY',
-        workflowId: 'wf-sales',
-        workflowName: 'In sales',
-        workspaceId: 'ws-sales',
-      },
+    script = [calls(secret, variable('SHOP_URL'), variable('SHOP_TOKEN')), says('Add them')]
+    await send('u-dan', { text: 'Go on', chatId })
+    expect(asked[1]!.messages.at(-1)).toMatchObject({ answers: [{ isError: true }] })
+    expect(lastAnswers().map((a) => a.isError)).toEqual([false, false, true])
+    const of = { workflowId: 'wf-sales', workflowName: 'In sales' }
+    expect((await read('u-dan', chatId)).turns[1]!.asks).toEqual([
+      { ...of, name: 'STRIPE_KEY' },
+      { ...of, name: 'SHOP_URL', plain: { value: 'https://shop.example' } },
     ])
-    await shareSecret('STRIPE_KEY')
-    const hand = (...names: string[]) =>
-      calls(call('use_shared_variables', { id: 'wf-sales', names }))
-    script = [hand('STRIPE_KEY', 'OTHER_KEY'), hand('STRIPE_KEY'), says('Done')]
-    await send('u-dan', { chatId, text: '', note: { kind: 'secret-saved', name: 'STRIPE_KEY' } })
-    const { actions } = (await read('u-dan', chatId)).turns[1]!
-    expect(actions).toMatchObject([{ kind: 'variables', stale: true }])
-    const workflow = JSON.stringify(await h.adapter.getWorkflowById('wf-sales'))
-    expect(workflow).toContain('STRIPE_KEY')
-    expect(workflow).not.toContain('OTHER_KEY')
+
+    script = [says('Going on')]
+    const note = { kind: 'saved', secrets: ['STRIPE_KEY'], plain: ['SHOP_URL'] }
+    await send('u-dan', { chatId, text: '', note })
+    const last = asked.at(-1)!.messages.at(-1)
+    expect(last).toMatchObject({ text: expect.stringContaining('STRIPE_KEY (a secret), SHOP_URL') })
   })
 
   it('publishes a Library item only after the press, as it was when asked', async () => {
@@ -642,6 +652,14 @@ describe('what needs a yes', () => {
     expect(await exists()).toBe(true)
   })
 
+  it('installs nothing for someone who doesn’t run the organization, and says who does', async () => {
+    const { actions } = await askFor('install_nodes', { nodeIds: ['slack'] })
+    expect(actions).toEqual([])
+    expect(lastAnswers()).toMatchObject([
+      { isError: true, text: expect.stringContaining('Ama Mensah can do it') },
+    ])
+  })
+
   it('can’t be pressed by the Assistant’s own calls', async () => {
     const { action } = await askDelete()
     const request = new Request(
@@ -662,24 +680,244 @@ describe('what needs a yes', () => {
 })
 
 describe('the person’s chats', () => {
-  it('are listed with where their workflow is, and found by it, for them alone', async () => {
+  it('are found by their workflow, for them alone', async () => {
     script = [says('It sends an email.')]
     const { chatId } = await send('u-dan', { text: 'What is it?', workflowId: 'wf-sales' })
     const get = async (user: string, path: string) =>
       (await h.app.request(`/api/assistant${path}?org=acme`, h.as(user))).json()
-    expect(await get('u-dan', '/chats')).toMatchObject({
-      data: [
-        { id: chatId, workflow: { id: 'wf-sales', project: 'project-101', workspace: 'sales' } },
-      ],
+    expect(await get('u-dan', '/recent')).toMatchObject({
+      data: [{ id: 'wf-sales', chatId, project: 'project-101', workspace: 'sales' }],
     })
     expect(await get('u-dan', `/chats/${chatId}`)).toMatchObject({
       workflow: { id: 'wf-sales', project: 'project-101', workspace: 'sales' },
     })
-    expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ off: false, chatId })
-    expect(await get('u-ama', '/chats')).toEqual({ data: [], nextCursor: null })
-    expect(await get('u-ama', '/workflows/wf-sales/chat')).toEqual({ off: false, chatId: null })
+    const about = { off: false, chatId, waiting: false }
+    expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual(about)
+    expect(await get('u-ama', '/recent')).toEqual({ data: [] })
+    expect(await get('u-ama', '/workflows/wf-sales/chat')).toEqual({ ...about, chatId: null })
     await h.adapter.assistantSettings.setOff('org-acme', true)
-    expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ off: true, chatId })
+    expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ ...about, off: true })
+  })
+
+  it('tell what a message did only to its person', async () => {
+    script = [calls(call('list_workflows', {})), says('Two')]
+    const { chatId } = await send('u-dan', { text: 'Which are there?' })
+    const [turn] = (await read('u-dan', chatId)).turns
+    const steps = async (user: string) =>
+      (await h.app.request(`/api/assistant/turns/${turn!.id}/steps?org=acme`, h.as(user))).json()
+    expect(await steps('u-dan')).toEqual({ data: [{ tool: 'list_workflows' }] })
+    expect(await steps('u-ama')).toEqual({ data: [] })
+  })
+})
+
+describe('changes to a workflow that has a version', () => {
+  const saved = (body: object, user = 'u-ama') =>
+    h.app.request(`/api/workflows/wf-sales/versions?${SALES}`, h.as(user, h.json(body)))
+  const loaded = async (user = 'u-dan') =>
+    (await (await h.app.request(`/api/workflows/wf-sales/full?${SALES}`, h.as(user))).json()) as {
+      graphHash: string
+    }
+  const proposal = async (user = 'u-dan') =>
+    (
+      (await (
+        await h.app.request('/api/assistant/workflows/wf-sales/proposal?org=acme', h.as(user))
+      ).json()) as { draft: AssistantProposedDraft | null }
+    ).draft
+  const decide = async (how: string, changes: string[], extra: object = {}, user = 'u-dan') =>
+    post(user, '/workflows/wf-sales/proposal', {
+      how,
+      changes,
+      revision: (await proposal())!.revision,
+      ...extra,
+    })
+  const two = (first: string, second: string) => {
+    const [node] = ir(first).nodes
+    return {
+      ...ir(first),
+      nodes: [node, { ...node!, id: 'then', name: second }],
+      edges: [{ id: 'e', source: 'wait', target: 'then' }],
+    }
+  }
+  const names = async () =>
+    (
+      JSON.parse((await h.adapter.getLatestVersion('wf-sales'))!.ir) as {
+        nodes: { name: string }[]
+      }
+    ).nodes.map(({ name }) => name)
+  const change = async (...more: AnswerPart[]) => {
+    const { graphHash } = await loaded()
+    const next = two('Steppy one', 'Steppy two')
+    script = [
+      calls(call('save_workflow', { id: 'wf-sales', ir: next, baseGraphHash: graphHash }), ...more),
+      says('Look at it'),
+    ]
+    return send('u-dan', { text: 'Rename both', workflowId: 'wf-sales' })
+  }
+
+  beforeEach(async () => {
+    expect((await saved({ ir: two('One', 'Two') })).status).toBe(201)
+  })
+
+  it('wait for the person: nobody else sees them, and the workflow stays as it is', async () => {
+    const { chatId } = await change(call('get_workflow_graph', { id: 'wf-sales' }))
+    expect(await names()).toEqual(['One', 'Two'])
+    expect(lastAnswers()[1]!.text).toContain('Steppy two')
+    expect((await proposal())!.changes).toMatchObject([
+      { id: 'node:wait', change: 'changed', state: 'waiting' },
+      { id: 'node:then', change: 'changed', state: 'waiting' },
+    ])
+    expect(await proposal('u-ama')).toBeNull()
+    expect((await read('u-dan', chatId)).proposals).toMatchObject([{ workflowId: 'wf-sales' }])
+    expect((await decide('keep', ['node:wait'], {}, 'u-ama')).status).toBe(409)
+    expect((await decide('keep', ['node:wait'], {}, 'u-eve')).status).toBe(403)
+    expect(await names()).toEqual(['One', 'Two'])
+  })
+
+  it('are saved one by one: what is kept, and nothing of what is discarded', async () => {
+    await change()
+    expect((await decide('keep', ['node:then'])).status).toBe(204)
+    expect(await names()).toEqual(['One', 'Steppy two'])
+    expect((await proposal())!.changes.map(({ id }) => id)).toEqual(['node:wait'])
+    expect((await decide('discard', ['node:wait'])).status).toBe(204)
+    expect(await names()).toEqual(['One', 'Steppy two'])
+    expect(await proposal()).toBeNull()
+  })
+
+  it('are not kept over what someone changed there since, unless the person says so', async () => {
+    await change()
+    expect((await saved({ ir: two('Mine', 'Two') })).ok).toBe(true)
+    const refused = await decide('keep', ['node:wait', 'node:then'])
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toMatchObject({ problem: 'edited', edited: ['node:wait'] })
+    expect(await names()).toEqual(['Mine', 'Two'])
+    expect((await decide('keep', ['node:then'])).status).toBe(204)
+    expect(await names()).toEqual(['Mine', 'Steppy two'])
+    expect((await decide('keep', ['node:wait'], { over: true })).status).toBe(204)
+    expect(await names()).toEqual(['Steppy one', 'Steppy two'])
+  })
+
+  it('are decided on once, as they were shown', async () => {
+    await change()
+    const { revision } = (await proposal())!
+    const presses = await Promise.all([1, 2].map(() => decide('keep', ['node:wait'], { revision })))
+    expect(presses.filter(({ status }) => status === 204).length).toBeGreaterThan(0)
+    expect((await decide('keep', ['node:then'], { revision })).status).toBe(409)
+    expect(await names()).toEqual(['Steppy one', 'Two'])
+  })
+
+  it('come first: no deploy or run is asked for while they wait', async () => {
+    const run = call('run_workflow', { id: 'wf-sales' })
+    const deploy = call('deploy_workflow', { id: 'wf-sales', connectionId: 'c' })
+    const { chatId } = await change(run, deploy)
+    for (const answer of lastAnswers().slice(1)) {
+      expect(answer).toMatchObject({
+        isError: true,
+        text: expect.stringContaining('keep or discard'),
+      })
+    }
+    expect((await read('u-dan', chatId)).turns[0]!.actions).toEqual([])
+    await decide('discard', ['node:wait', 'node:then'])
+    script = [calls(run), says('Press Run')]
+    await send('u-dan', { text: 'Run it', chatId })
+    expect(lastAnswers()[0]!.text).not.toContain('keep or discard')
+  })
+})
+
+describe('which workflow is meant', () => {
+  beforeEach(async () => {
+    await h.seed.workflow('wf-twin', 'p-101', 'ws-ops', 'in sales')
+  })
+  const remove = calls(call('delete_workflow', { id: 'wf-sales' }))
+
+  it('is asked when several have the name, and done once the person said it', async () => {
+    script = [remove, says('Which one?')]
+    const { chatId } = await send('u-dan', { text: 'Delete “In sales”' })
+    expect(lastAnswers()).toMatchObject([
+      { isError: true, text: expect.stringContaining('Several workflows have this name') },
+    ])
+    expect((await read('u-dan', chatId)).turns[0]!.actions).toEqual([])
+    script = [remove, says('Press Delete')]
+    await send('u-dan', { text: 'The first', chatId })
+    expect((await read('u-dan', chatId)).turns[1]!.actions).toHaveLength(1)
+  })
+
+  it.each([
+    ['its workspace was named', { text: 'Delete the one in Sales, not Ops’ other one' }, false],
+    ['its workspace alone was named', { text: 'Delete the one in the Sales workspace' }, true],
+    ['it is the one that is open', { text: 'Delete it', workflowId: 'wf-sales' }, true],
+    [
+      'it was picked with @',
+      {
+        text: 'Delete @In sales',
+        mentions: [{ kind: 'workflow', id: 'wf-sales', name: 'In sales' }],
+      },
+      true,
+    ],
+  ])('is clear when %s', async (_why, body, clear) => {
+    script = [remove, says('Done')]
+    const { chatId } = await send('u-dan', body)
+    expect((await read('u-dan', chatId)).turns[0]!.actions).toHaveLength(clear ? 1 : 0)
+  })
+})
+
+describe('what a message brings along', () => {
+  const sent = () => (asked.at(-1)!.messages.at(-1) as { text: string }).text
+
+  it('leaves out what its person can’t use there', async () => {
+    await h.seed.workflow('wf-202', 'p-202', 'ws-202', 'Elsewhere')
+    script = [says('Ok')]
+    const mentions = [
+      { kind: 'workflow', id: 'wf-202', name: 'Elsewhere' },
+      { kind: 'workflow', id: 'wf-ops', name: 'In ops' },
+    ]
+    await send('u-dan', { text: 'Use @Elsewhere', mentions, runId: 'run-of-nothing' })
+    expect(sent()).not.toContain('wf-202')
+    expect(sent()).not.toContain('run-of-nothing')
+    const other = await send('u-dan', { text: 'Hi', workflowId: 'wf-202' })
+    expect(other.res.status).toBe(404)
+  })
+})
+
+describe('the first project’s name', () => {
+  const ask = (user: string) => post(user, '/place-names', { text: 'Remind Webshop’s customers' })
+
+  it('comes from the message, for who may make a project, and never fails', async () => {
+    const named = { project: '  Webshop ', workspace: null }
+    script = [calls(call('name_place', named))]
+    expect(await (await ask('u-ama')).json()).toEqual({ project: 'Webshop', workspace: null })
+    expect((await ask('u-cleo')).status).toBe(404)
+    script = [
+      () => {
+        throw new ModelError('busy', 'private words')
+      },
+    ]
+    expect(await (await ask('u-ama')).json()).toEqual({ project: null, workspace: null })
+  })
+})
+
+describe('which provider answers', () => {
+  it('is the one picked, and none while all are off', async () => {
+    const { assistantSettings } = h.adapter
+    await assistantSettings.addModel('org-acme', 'm2', {
+      name: 'Second',
+      provider: 'openai',
+      models: ['one', 'two'],
+      address: null,
+      key: 'made-up-key',
+      setBy: 'u-ama',
+      now: '2026-12-28T11:00:00.000Z',
+      revision: 'r2',
+      opened: null,
+    })
+    script = [says('Hi'), says('Hi')]
+    await send('u-dan', { text: 'Hi', modelId: 'm2', model: 'two' })
+    expect(asked[0]!.target).toMatchObject({ model: 'two', provider: { id: 'openai' } })
+    await send('u-dan', { text: 'Hi', modelId: 'm2', model: 'not-on-its-list' })
+    expect(asked[1]!.target).toMatchObject({ model: 'one' })
+    for (const id of ['m1', 'm2']) await assistantSettings.setModelOff('org-acme', id, true)
+    const refused = await send('u-dan', { text: 'Hi', modelId: 'm2' })
+    expect(refused.res.status).toBe(409)
+    expect(asked).toHaveLength(2)
   })
 })
 

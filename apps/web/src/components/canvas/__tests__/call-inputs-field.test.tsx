@@ -74,10 +74,11 @@ function renderPanel() {
 }
 
 function generated(): string {
-  const { metadata, workflowEnvVars, runtimeResources, runtimeProvider, nodes, edges } =
+  const { metadata, workflowEnvVars, runtimeResources, runtimeProvider, nodes, edges, nameStyle } =
     useWorkflowStore.getState()
   const ir = buildIRFromState({
     metadata,
+    nameStyle,
     workflowEnvVars,
     runtimeResources,
     runtimeProvider,

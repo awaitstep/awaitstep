@@ -62,7 +62,8 @@ describe.each([
     new DrizzleDatabaseAdapter(h.db, h.schema, { tokenCrypto: crypto }).assistantSettings
   const model = (extra: object = {}) => ({
     provider: 'anthropic',
-    model: 'm-1',
+    name: 'Anthropic',
+    models: ['m-1'],
     address: null,
     key: 'made-up-key',
     setBy: 'u-ama',
@@ -111,20 +112,103 @@ describe.each([
     return read && h.adapter.assistantUndo.swap(person, id, read, NO_FOLLOWS, claim, LATER)
   }
 
+  const round = { content: '{"a":1}', nativeFor: null, native: null, shown: '{"s":1}' }
+
   describe('conversations', () => {
-    it('are read, listed, stopped and deleted by the person who holds them only', async () => {
+    it('are read, stopped and gone on with by the person who holds them only', async () => {
       expect(await started()).toBe('begun')
-      expect((await h.adapter.assistantChats.list(ben, {})).data).toEqual([])
       expect(await chat('c1', ben)).toBeNull()
       expect(await chat('c1', { organizationId: 'org-globex', userId: 'u-ama' })).toBeNull()
       expect(await h.adapter.assistantChats.stop(ben, 'c1', NOW)).toBe(false)
-      expect(await h.adapter.assistantChats.delete(ben, 'c1')).toBe(false)
       expect(await begin('t2', 'c1', {}, ben)).toBe('missing')
-      expect((await h.adapter.assistantChats.list(ama, {})).data).toMatchObject([
-        { id: 'c1', title: 'First' },
-      ])
-      expect(await h.adapter.assistantChats.delete(ama, 'c1')).toBe(true)
+      await h.adapter.assistantChats.addRound('t1', 0, { ...round, shown: '{"steps":[]}' }, NOW)
+      expect(await h.adapter.assistantChats.roundsOf(ben, 't1')).toEqual([])
+      expect(await h.adapter.assistantChats.roundsOf(ama, 't1')).toEqual(['{"steps":[]}'])
+      expect(await chat('c1')).not.toBeNull()
+    })
+
+    it('give way to a new one once that has its message, for their person only', async () => {
+      await started()
+      const replacing = { newChat: { title: 'Next', replaces: 'c1' } }
+      expect(await begin('t2', 'c2', replacing, ben)).toBe('begun')
+      expect(await begin('t3', 'c3', { ...replacing, atOnce: 1 })).toBe('many')
+      expect(await chat('c1')).not.toBeNull()
+      expect(await begin('t3', 'c3', replacing)).toBe('begun')
       expect(await chat('c1')).toBeNull()
+    })
+
+    it('let go of their work once idle, never of what was said, and go when no page opens them', async () => {
+      const work = {
+        ...round,
+        content: JSON.stringify({ parts: [], answers: [{ text: 'x'.repeat(5_000) }] }),
+        nativeFor: 'm',
+        native: '[]',
+      }
+      const said = { ...round, content: JSON.stringify({ parts: ['y'.repeat(5_000)] }), seq: 1 }
+      const talk = async (n: number, now: string, workflowId: string | null) => {
+        await begin(`t${n}`, `c${n}`, { newChat: { title: 'x' }, now, workflowId })
+        await h.adapter.assistantChats.addRound(`t${n}`, 0, work, now)
+        await h.adapter.assistantChats.end(`t${n}`, 'done', null, now, said)
+      }
+      await talk(1, '2026-12-01T10:00:00.000Z', 'wf-sync')
+      await talk(2, '2026-12-01T10:00:00.000Z', null)
+      await talk(3, NOW, 'wf-sync')
+      const trim = () => h.adapter.assistantChats.trim('2026-12-20T00:00:00.000Z', 10)
+      const held = async (chatId: string) =>
+        (await h.adapter.assistantChats.rounds(ama, chatId, 400_000)).map((r) => [
+          r.content?.length ?? null,
+          r.native,
+        ])
+      expect(await trim()).toBeGreaterThan(0)
+      expect(await held('c1')).toEqual([
+        [0, null],
+        [said.content.length, null],
+      ])
+      expect(await chat('c2')).toBeNull()
+      expect(await held('c3')).toEqual([
+        [work.content.length, '[]'],
+        [said.content.length, null],
+      ])
+      expect(await trim()).toBe(0)
+      expect((await chat('c1'))!.turns[0]!.shown).toHaveLength(2)
+    })
+
+    it('add up the tokens of their answers, also of one that is not kept', async () => {
+      const used = (input: number, output: number, cached: number | null = null) => ({
+        connection: { id: 'm1', name: 'Anthropic', provider: 'anthropic' },
+        model: 'm-1',
+        tokens: { input, cached, cacheWrites: null, output },
+      })
+      const tokens = async () => (await chat('c1'))!.chat.tokens
+      const usage = h.adapter.assistantUsage
+      await begin('t1', 'c1', { newChat: { title: 'First' }, workflowId: 'wf-sync' })
+      expect(await tokens()).toEqual({ input: null, cached: null, output: null })
+      await h.adapter.assistantChats.addRound('t1', 0, { ...round, used: used(100, 5, 80) }, NOW)
+      await h.adapter.assistantChats.stop(ama, 'c1', NOW)
+      await h.adapter.assistantChats.end('t1', 'done', null, NOW, {
+        ...round,
+        seq: 1,
+        used: used(50, 7),
+      })
+      expect(await tokens()).toEqual({ input: 150, cached: 80, output: 12 })
+      expect(await usage.byModel('org-acme', '2026-12-01', 10)).toEqual([
+        {
+          connectionId: 'm1',
+          name: 'Anthropic',
+          provider: 'anthropic',
+          model: 'm-1',
+          removed: true,
+          input: 150,
+          cached: 80,
+          output: 12,
+        },
+      ])
+      expect(await usage.byWorkflow('org-acme', '2026-12-01', 10)).toMatchObject([
+        { workflowId: 'wf-sync', input: 150, output: 12 },
+      ])
+      expect(await usage.byWorkflow('org-globex', '2026-12-01', 10)).toEqual([])
+      expect(await usage.byWorkflow('org-acme', '2026-12-29', 10)).toEqual([])
+      expect(await usage.purge('2026-12-29')).toBe(1)
     })
 
     it('answer one message at a time, and give up on one whose work died', async () => {
@@ -139,7 +223,6 @@ describe.each([
       ])
     })
 
-    const round = { content: '{"a":1}', nativeFor: null, native: null, shown: '{"s":1}' }
     const stored = async (person = ama) =>
       (await h.adapter.assistantChats.rounds(person, 'c1', 4_000_000)).map(({ turnId, seq }) => [
         turnId,
@@ -203,6 +286,22 @@ describe.each([
       expect(seen.slice(2)).toEqual(['1111', '10011', '100111', '1000011', '10000111'])
     })
 
+    it('give up what was left out, and nothing of another chat', async () => {
+      await started()
+      const long = { ...round, content: 'x'.repeat(50_000), native: '[]' }
+      for (const seq of [0, 1]) await h.adapter.assistantChats.addRound('t1', seq, long, NOW)
+      const rounds = async () =>
+        (await h.adapter.assistantChats.rounds(ama, 'c1', 40_000)).map(
+          (r) => r.content?.length ?? null,
+        )
+      expect(await rounds()).toEqual([null, 50_000])
+      await h.adapter.assistantChats.letGo('c2', [{ turnId: 't1', seq: 0 }])
+      expect(await rounds()).toEqual([null, 50_000])
+      await h.adapter.assistantChats.letGo('c1', [{ turnId: 't1', seq: 0 }])
+      expect(await rounds()).toEqual([0, 50_000])
+      expect((await chat('c1'))!.turns[0]!.shown).toHaveLength(2)
+    })
+
     it('always hold the newest long part, or an answer that goes on starts over', async () => {
       await started()
       const long = { ...round, content: 'x'.repeat(50_000) }
@@ -229,11 +328,16 @@ describe.each([
 
     it.each([
       ['the Assistant was turned off', 'off', () => settings().setOff('org-acme', true)],
-      ['its model was removed', 'no-model', () => settings().removeModel('org-acme', 'r1')],
+      ['its model was removed', 'no-model', () => settings().removeModel('org-acme', 'm1', 'r1')],
       [
         'its model was replaced',
         'no-model',
-        () => settings().saveModel('org-acme', model({ opened: 'r1', revision: 'r2' })),
+        () => settings().editModel('org-acme', 'm1', model({ opened: 'r1', revision: 'r2' })),
+      ],
+      [
+        'its provider was turned off',
+        'provider-off',
+        () => settings().setModelOff('org-acme', 'm1', true),
       ],
       [
         'its person left the organization',
@@ -241,7 +345,7 @@ describe.each([
         () => h.db.delete(h.schema.member).where(eq(h.schema.member.userId, 'u-ama')),
       ],
     ])('may not go on once %s', async (_why, standing, happens) => {
-      await settings().saveModel('org-acme', model())
+      await settings().addModel('org-acme', 'm1', model())
       await started()
       const heard = () => h.adapter.assistantChats.heard('t1', NOW, 'r1')
       expect(await heard()).toBe('running')
@@ -252,25 +356,149 @@ describe.each([
     it('answers from the instance’s model until the organization has its own', async () => {
       await started()
       expect(await h.adapter.assistantChats.heard('t1', NOW, null)).toBe('running')
-      await settings().saveModel('org-acme', model())
+      await settings().addModel('org-acme', 'm1', model())
       expect(await h.adapter.assistantChats.heard('t1', NOW, null)).toBe('no-model')
     })
 
     it('do not name a workflow their person can no longer open', async () => {
       await begin('t1', 'c1', { newChat: { title: 'First' }, workflowId: 'wf-sync' }, ben)
+      const recent = () => h.adapter.assistantChats.recent(ben, { limit: 4 })
+      expect(await recent()).toMatchObject([{ id: 'wf-sync', chatId: 'c1' }])
+      expect(await h.adapter.assistantChats.values(ben, 'wf-sync')).not.toBeNull()
       await h.db.delete(h.schema.member).where(eq(h.schema.member.userId, 'u-ben'))
-      expect((await h.adapter.assistantChats.list(ben, {})).data).toMatchObject([
-        { workflowName: null, projectSlug: null, workspaceSlug: null },
-      ])
       expect((await chat('c1', ben))!.chat.workflowName).toBeNull()
+      expect(await recent()).toEqual([])
+      expect(await h.adapter.assistantChats.values(ben, 'wf-sync')).toBeNull()
     })
 
-    it('are listed a page at a time, each once', async () => {
-      for (const id of ['c1', 'c2', 'c3']) await begin(`t-${id}`, id, { newChat: { title: id } })
-      const first = await h.adapter.assistantChats.list(ama, { limit: 2 })
-      const rest = await h.adapter.assistantChats.list(ama, { limit: 2, cursor: first.nextCursor })
-      expect([...first.data, ...rest.data].map((row) => row.id)).toEqual(['c3', 'c2', 'c1'])
-      expect(rest.nextCursor).toBeNull()
+    it('are offered by workflow, the newest of each, for their person and project', async () => {
+      const talk = (n: number, workflowId: string, now: string, person = ama) =>
+        begin(`t${n}`, `c${n}`, { newChat: { title: 'x' }, workflowId, now, atOnce: 9 }, person)
+      await talk(1, 'wf-sync', NOW)
+      await talk(2, 'wf-enrich', NOW)
+      await talk(3, 'wf-sync', LATER)
+      await talk(4, 'wf-sync', LATER, ben)
+      const recent = async (project?: string) =>
+        (await h.adapter.assistantChats.recent(ama, { project, limit: 4 })).map((r) => r.chatId)
+      expect(await recent()).toEqual(['c3', 'c2'])
+      expect(await recent('no-such-project')).toEqual([])
+      expect(await h.adapter.assistantChats.latestAbout(ama, 'wf-sync')).toEqual({
+        off: false,
+        chatId: 'c3',
+        waiting: false,
+      })
+    })
+
+    it('tell which variables hold something, never what', async () => {
+      const envVars = JSON.stringify([
+        { name: 'SECRET_TOKEN', value: 'made-up-value', isSecret: true },
+        { name: 'EMPTY', value: '', isSecret: false },
+      ])
+      await h.adapter.updateWorkflow('wf-sync', { envVars })
+      const values = await h.adapter.assistantChats.values(ama, 'wf-sync')
+      expect(values).toMatchObject({ names: ['SECRET_TOKEN'], canEdit: true })
+      expect(JSON.stringify(values)).not.toContain('made-up-value')
+    })
+  })
+
+  describe('workflows of one name', () => {
+    it('are found whatever the case, in every project the person can open', async () => {
+      const name = (await h.adapter.getWorkflowById('wf-sync'))!.name
+      await h.adapter.updateWorkflow('wf-enrich', { name: ` ${name.toUpperCase()} ` })
+      const ids = async (person: typeof ama) =>
+        (await h.adapter.assistantChats.namesakes(person, 'wf-sync')).map(({ id }) => id).sort()
+      expect(await ids(ama)).toEqual(['wf-enrich', 'wf-sync'])
+      expect(await ids({ organizationId: 'org-globex', userId: 'u-cleo' })).toEqual([])
+    })
+  })
+
+  describe('what a message can point to', () => {
+    it('is what its workspace can use, by name, without the workflow itself', async () => {
+      const { workspaceId, projectId, name } = (await h.adapter.getWorkflowById('wf-sync'))!
+      const scope = { userId: 'u-ama', projectId, workspaceId }
+      const search = async (over: object, text = name.slice(0, 3), except?: string) =>
+        (
+          await h.adapter.assistantMentions.search(
+            { ...scope, ...over },
+            { search: text, except, limit: 20 },
+          )
+        ).map(({ id }) => id)
+      expect(await search({})).toContain('wf-sync')
+      expect(await search({}, name, 'wf-sync')).not.toContain('wf-sync')
+      expect(await search({ projectId: 'p-202', workspaceId: null })).not.toContain('wf-sync')
+      expect(await search({}, '%')).toEqual([])
+      const find = (projectIdAsked: string) =>
+        h.adapter.assistantMentions.find({ ...scope, projectId: projectIdAsked }, ['wf-sync'])
+      expect(await find(projectId)).toMatchObject([{ id: 'wf-sync' }])
+      expect(await find('p-202')).toEqual([])
+    })
+
+    it('has the nodes of the last save, for who can open the workflow', async () => {
+      const nodes = [
+        { id: 'n1', name: 'Wait a bit', type: 'sleep' },
+        { id: 'n2', name: 'Get leads', type: 'step' },
+      ]
+      await save(JSON.stringify({ nodes, trigger: { type: 'http' } }))
+      const read = async (person: typeof ama, search = '') =>
+        (await h.adapter.assistantMentions.nodes(person, 'wf-sync', { search, limit: 20 })).map(
+          ({ kind, id }) => `${kind}:${id}`,
+        )
+      expect((await read(ama)).sort()).toEqual(['node:n1', 'node:n2', 'trigger:trigger'])
+      expect((await read(ama))[0]).toBe('node:n2')
+      expect(await read(ama, 'lead')).toEqual(['node:n2'])
+      expect(await read({ organizationId: 'org-globex', userId: 'u-cleo' })).toEqual([])
+    })
+  })
+
+  describe('changes that wait for the person', () => {
+    const proposal = (over: object = {}) => ({
+      workflowId: 'wf-sync',
+      userId: 'u-ama',
+      turnId: 't1',
+      content: '{}',
+      changes: '[{"id":"node:n1","state":"waiting"}]',
+      revision: 'r1',
+      updatedAt: NOW,
+      opened: null,
+      whileRunning: true,
+      ...over,
+    })
+    const write = (over: object = {}) => h.adapter.assistantProposals.write(proposal(over) as never)
+    const read = (userId = 'u-ama') => h.adapter.assistantProposals.read(userId, 'wf-sync', null)
+
+    it('are one person’s, and leave the workflow as it is', async () => {
+      const before = await draft()
+      await begin('t1', 'c1', { newChat: { title: 'First' }, workflowId: 'wf-sync' })
+      expect(await write()).toBe(true)
+      expect(await read()).toMatchObject({ direct: false, proposal: { revision: 'r1' } })
+      expect((await read('u-ben')).proposal).toBeNull()
+      expect(await h.adapter.assistantProposals.ofChat(ama, 'c1')).toMatchObject([
+        { workflowId: 'wf-sync', turnId: 't1' },
+      ])
+      expect(await h.adapter.assistantProposals.ofChat(ben, 'c1')).toEqual([])
+      expect(await h.adapter.assistantChats.latestAbout(ama, 'wf-sync')).toMatchObject({
+        chatId: 'c1',
+        waiting: true,
+      })
+      expect(await draft()).toEqual(before)
+    })
+
+    it('are written over the ones that were read only, and not once stopped', async () => {
+      await started()
+      expect(await write()).toBe(true)
+      expect(await write({ revision: 'r2' })).toBe(false)
+      expect(await write({ revision: 'r2', opened: 'older' })).toBe(false)
+      expect(await write({ revision: 'r2', opened: 'r1' })).toBe(true)
+      await h.adapter.assistantChats.stop(ama, 'c1', NOW)
+      expect(await write({ revision: 'r3', opened: 'r2' })).toBe(false)
+      expect(await write({ revision: 'r3', opened: 'r2', whileRunning: false })).toBe(true)
+    })
+
+    it('outlive the chat they were made in', async () => {
+      await started()
+      await write()
+      await h.db.delete(h.schema.assistantChats).where(eq(h.schema.assistantChats.id, 'c1'))
+      expect((await read()).proposal).toMatchObject({ turnId: null, revision: 'r1' })
     })
   })
 
@@ -493,43 +721,45 @@ describe.each([
     })
   })
 
-  describe('an organization’s model', () => {
-    it('never shows its key, and refuses an edit of an older one', async () => {
-      expect(await settings().get('org-acme')).toEqual({ off: false, model: null })
-      expect(await settings().saveModel('org-acme', model())).toBe(true)
-      expect(await settings().saveModel('org-acme', model({ revision: 'r2' }))).toBe(false)
-      const { key: _key, ...rest } = model({ model: 'm-2', revision: 'r3', opened: 'r1' })
-      expect(await settings().saveModel('org-acme', rest)).toBe(true)
+  describe('an organization’s providers', () => {
+    it('never show their key, and refuse an edit of an older one', async () => {
+      expect(await settings().get('org-acme')).toEqual({ off: false, models: [] })
+      expect(await settings().addModel('org-acme', 'm1', model())).toBe(true)
+      expect(await settings().addModel('org-acme', 'm2', model({ name: 'ANTHROPIC' }))).toBe(false)
+      const { key: _key, ...rest } = model({ models: ['m-2'], revision: 'r3', opened: 'r1' })
+      const edit = (write: object, organizationId = 'org-acme') =>
+        settings().editModel(organizationId, 'm1', { ...rest, ...write })
+      expect(await edit({ opened: 'older' })).toBe('changed')
+      expect(await edit({}, 'org-globex')).toBe('changed')
+      expect(await edit({})).toBe('saved')
       const shown = await settings().get('org-acme')
-      expect(shown.model).toMatchObject({
-        model: 'm-2',
-        hasKey: true,
-        revision: 'r3',
-        keySetAt: NOW,
-      })
+      expect(shown.models).toMatchObject([{ models: ['m-2'], hasKey: true, revision: 'r3' }])
       expect(JSON.stringify(shown)).not.toContain('made-up-key')
       const rows = await h.db
-        .select({ key: h.schema.assistantSettings.key })
-        .from(h.schema.assistantSettings)
-        .where(eq(h.schema.assistantSettings.organizationId, 'org-acme'))
+        .select({ key: h.schema.assistantModels.key })
+        .from(h.schema.assistantModels)
       expect(rows[0].key).not.toContain('made-up-key')
       expect(await settings().forUse('org-acme')).toMatchObject({
-        off: false,
-        model: { key: 'made-up-key', readable: true },
+        model: { id: 'm1', key: 'made-up-key', readable: true },
       })
-      expect(await settings().forUse('org-globex')).toEqual({ off: false, model: null })
+      expect((await settings().forUse('org-globex', 'm1')).model).toBeNull()
     })
 
-    it('keeps the model while it is off, and forgets it when it is removed', async () => {
-      await settings().setOff('org-acme', true)
-      expect(await settings().saveModel('org-acme', model())).toBe(true)
-      expect(await settings().forUse('org-acme')).toMatchObject({
-        off: true,
-        model: { key: 'made-up-key' },
-      })
-      expect(await settings().removeModel('org-acme', 'older')).toBe(false)
-      expect(await settings().removeModel('org-acme', 'r1')).toBe(true)
-      expect(await settings().forUse('org-acme')).toEqual({ off: true, model: null })
+    it('answer in the order they were connected, but never one that is off', async () => {
+      await settings().addModel('org-acme', 'm1', model())
+      await settings().addModel('org-acme', 'm2', model({ name: 'Second', now: LATER }))
+      const used = async (id?: string) => {
+        const { model: found, providersOff } = await settings().forUse('org-acme', id)
+        return found?.id ?? { providersOff }
+      }
+      expect([await used(), await used('m2'), await used('gone')]).toEqual(['m1', 'm2', 'm1'])
+      expect(await settings().setModelOff('org-globex', 'm1', true)).toBeNull()
+      expect(await settings().setModelOff('org-acme', 'm1', true)).toBe('Anthropic')
+      expect([await used(), await used('m1')]).toEqual(['m2', 'm2'])
+      await settings().setModelOff('org-acme', 'm2', true)
+      expect(await used()).toEqual({ providersOff: true })
+      expect(await settings().removeModel('org-acme', 'm1', 'older')).toBeNull()
+      expect(await settings().removeModel('org-acme', 'm1', 'r1')).toBe('Anthropic')
     })
   })
 })

@@ -87,9 +87,9 @@ describe('addNode', () => {
     const [first, second] = useWorkflowStore.getState().nodes.map((n) => n.data.irNode)
     expect(first!.name).toBe('New step')
     expect(first!.data.code).toBe(
-      'export default async function New_step({ env, event, inputs, ctx }) {\n  // Write your business logic here\n\n  return { result: "ok" };\n}\n',
+      'export default async function new_step({ env, event, inputs, ctx }) {\n  // Write your business logic here\n\n  return { result: "ok" };\n}\n',
     )
-    expect(second!.data.code).toContain('export default async function New_step_2(')
+    expect(second!.data.code).toContain('export default async function new_step_2(')
   })
 })
 

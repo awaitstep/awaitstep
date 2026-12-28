@@ -87,7 +87,7 @@ function sessionOnly(method: string, path: string): boolean {
   // Where an organization's alerts go: credentials, set up by its admins in the dashboard.
   if (/^\/api\/notification-(channels|rules)/.test(path)) return true
   // The Assistant answers a person, and its own calls come in like a key's.
-  if (path.startsWith('/api/assistant')) return true
+  if (path.startsWith('/api/assistant/')) return true
   // Your account: the person's own rows (B10).
   if (/^\/api\/account(\/|$)/.test(path)) return true
   // Extension routes: no key mapping reaches them.
@@ -326,7 +326,7 @@ describe('mutation route guards', () => {
       !path.startsWith('/api/notifications') &&
       !path.startsWith('/api/notification-') &&
       !path.startsWith('/api/releases') &&
-      !path.startsWith('/api/assistant') &&
+      !path.startsWith('/api/assistant/') &&
       !path.startsWith('/api/rail') &&
       !path.startsWith('/api/account') &&
       !path.startsWith('/api/ext/') &&

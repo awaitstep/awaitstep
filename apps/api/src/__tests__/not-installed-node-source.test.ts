@@ -29,7 +29,7 @@ const IR = {
       position: { x: 0, y: 0 },
       version: '1.0.0',
       provider: 'cloudflare',
-      data: { code: 'export default async function Start() {\n  return 1\n}\n' },
+      data: { code: 'export default async function start() {\n  return 1\n}\n' },
     },
     {
       id: 'slack',
