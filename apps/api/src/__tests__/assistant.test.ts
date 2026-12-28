@@ -190,6 +190,16 @@ describe('a chat', () => {
     })
   })
 
+  it('makes a workflow in the workspace the message was sent for, not the project’s oldest', async () => {
+    script = [calls(call('create_workflow', { name: 'Here' })), says('Made it.')]
+    const { chatId } = await send(
+      'u-ama',
+      { text: 'Make one' },
+      'org=acme&project=project-101&workspace=ops',
+    )
+    expect((await read('u-ama', chatId)).workflow).toMatchObject({ name: 'Here', workspace: 'ops' })
+  })
+
   it('leaves out the oldest answers of its tools when they are too long together', async () => {
     script = [calls(call('list_nodes', {})), says('Read')]
     const { chatId } = await send('u-dan', { text: 'One' })
@@ -631,6 +641,9 @@ describe('the person’s chats', () => {
       data: [
         { id: chatId, workflow: { id: 'wf-sales', project: 'project-101', workspace: 'sales' } },
       ],
+    })
+    expect(await get('u-dan', `/chats/${chatId}`)).toMatchObject({
+      workflow: { id: 'wf-sales', project: 'project-101', workspace: 'sales' },
     })
     expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ off: false, chatId })
     expect(await get('u-ama', '/chats')).toEqual({ data: [], nextCursor: null })

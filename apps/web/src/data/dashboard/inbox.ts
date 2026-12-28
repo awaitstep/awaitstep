@@ -54,6 +54,16 @@ export function useRailMarkers(org: string, inboxOpen: boolean) {
   })
 }
 
+/** Whether there is an Assistant to open, as the rail last read it: asks nothing itself. */
+export function useHasAssistant(org: string): boolean {
+  const markers = useQuery({
+    queryKey: dashKeys.rail(org),
+    queryFn: () => dashboardApi.getRailMarkers(org),
+    enabled: false,
+  })
+  return markers.data?.assistant ?? false
+}
+
 export function useMarkNotificationRead(org: string) {
   const client = useQueryClient()
   return useMutation({

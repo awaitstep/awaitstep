@@ -6,6 +6,8 @@ export interface AssistantStatus {
   off: boolean
   /** The provider that answers, by name; null while no model is connected. */
   provider: string | null
+  /** The model itself, for a viewer who may change it. */
+  model: string | null
   /** Whether the viewer may connect a model, or turn the Assistant on. */
   canManage: boolean
   /** Someone who may, for a viewer who may not. */
@@ -164,10 +166,19 @@ export interface AssistantTurn {
   needsAccount: boolean
 }
 
+/** What a chat is about, and where that is. */
+export interface AssistantChatWorkflow {
+  id: string
+  name: string
+  /** Slugs. */
+  project: string
+  workspace: string
+}
+
 export interface AssistantChat {
   id: string
   title: string
-  workflow: { id: string; name: string } | null
+  workflow: AssistantChatWorkflow | null
   turns: AssistantTurn[]
 }
 
@@ -175,8 +186,8 @@ export interface AssistantChat {
 export interface AssistantChatItem {
   id: string
   title: string
-  /** What it is about, and where that is; null when it is about none, or that is gone. */
-  workflow: { id: string; name: string; project: string; workspace: string } | null
+  /** Null when it is about none, or that is gone. */
+  workflow: AssistantChatWorkflow | null
   updatedAt: string
 }
 

@@ -22,6 +22,7 @@ export interface NotificationTables extends OverviewTables {
   notifications: AnyTable
   releaseVisits: AnyTable
   accessRequests: AnyTable
+  assistantSettings: AnyTable
   apiKeys: AnyTable
   apiKeyProjects: AnyTable
   apiKeyWorkspaces: AnyTable
@@ -439,17 +440,26 @@ export class NotificationsAdapter {
     // Postgres can't unpack (a NUL, half a surrogate pair) must not fail the rail.
     const find = sql.raw(this.dialect === 'pg' ? 'strpos' : 'instr')
     const whatsNew = sql`exists (select 1 from ${notes} where not exists (select 1 from ${aliasedFrom(v)} where ${v.userId} = ${userId} and ${find}(${v.seenIds}, '"' || note.value || '"') > 0))`
+    const s = aliasedTable(this.t.assistantSettings, 'rail_s')
+    // With no project yet, the first message makes one.
+    const assistant = sql`(not exists (select 1 from ${aliasedFrom(s)} where ${s.organizationId} = ${orgId} and ${s.off}) and (${this.roles.editsIn(userId, orgId)} or ${this.roles.visibleProjectCount(userId, orgId)} = 0))`
     const rows = (await this.db
       .select({
         unread: fieldOf(sql<number>`${unread}`.mapWith(Number)),
         whatsNew: fieldOf(sql`${whatsNew}`),
+        assistant: fieldOf(sql`${assistant}`),
       })
       .from(o)
       .innerJoin(me, and(eq(me.organizationId, o.id), eq(me.userId, userId)))
       .where('id' in org ? eq(o.id, org.id) : eq(o.slug, org.slug))
-      .limit(1)) as { unread: number; whatsNew: unknown }[]
+      .limit(1)) as { unread: number; whatsNew: unknown; assistant: unknown }[]
     const row = rows[0]
-    return row ? { unread: row.unread, whatsNew: truthy(row.whatsNew) } : null
+    if (!row) return null
+    return {
+      unread: row.unread,
+      whatsNew: truthy(row.whatsNew),
+      assistant: truthy(row.assistant),
+    }
   }
 
   /** Marks the person's own row read; false when it isn't theirs in this org. */

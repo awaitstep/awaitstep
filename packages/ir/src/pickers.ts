@@ -47,6 +47,13 @@ export interface InvitePlace extends PlaceOption {
   workspaces: PlaceOption[]
 }
 
+/** Where the Assistant can build: a project, and its workspaces the viewer edits. */
+export interface BuildPlace {
+  slug: string
+  name: string
+  workspaces: { slug: string; name: string }[]
+}
+
 /** Someone offered by a picker; `email` only for org owners and admins, and on your own row. */
 export interface PersonOption {
   id: string

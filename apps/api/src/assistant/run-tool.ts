@@ -33,6 +33,8 @@ export interface ToolRunner {
   db: DatabaseAdapter
   runtime: AssistantRuntime
   caller: AssistantCaller & { turnId: string }
+  /** The workspace the message was sent from, or picked for it. */
+  workspaceId: string | null
   /** The secret the person just typed in the chat's own field, and the workflow it was asked for. */
   typed: { name: string; workflowId: string } | null
   context: ToolContext
@@ -57,6 +59,10 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
   const input = z.object(tool.input).safeParse(call.input)
   if (!input.success) return { answer: said(z.prettifyError(input.error), true) }
   const args = input.data as Record<string, unknown>
+  // Left out, it would be made in the project's oldest one, not where the person is.
+  if (tool.name === 'create_workflow' && !args['workspaceId'] && runner.workspaceId) {
+    args['workspaceId'] = runner.workspaceId
+  }
   try {
     if (handsOverTyped(runner, tool, args)) args['secrets'] = args['names']
     else if (Object.hasOwn(WAITING_TOOLS, tool.name)) {

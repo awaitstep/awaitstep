@@ -24,6 +24,7 @@ import type {
   AuditFilter,
   AuditPage,
   InboxPage,
+  BuildPlace,
   RailMarkers,
   ReleaseList,
   ConnectionAccount,
@@ -1333,6 +1334,10 @@ export const dashboardApi = {
 
   listProjectOptions(org: string): Promise<{ data: PlaceOption[] }> {
     return request('/org-page/project-options' + query({ org }))
+  },
+
+  listBuildPlaces(org: string): Promise<{ data: BuildPlace[] }> {
+    return request('/org-page/build-places' + query({ org }))
   },
 
   listInvitePlaces(org: string): Promise<{ data: InvitePlace[] }> {

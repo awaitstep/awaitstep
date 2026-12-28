@@ -2,8 +2,9 @@ import { Hono } from 'hono'
 import type { RailMarkers } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
 
-// The dashboard rail's two markers, polled while it shows: the Inbox's unread
-// count and whether What's new has something unseen. What is behind them is
+// The dashboard rail's markers, polled while it shows: the Inbox's unread
+// count, whether What's new has something unseen, and whether there is an
+// Assistant to open. What is behind them is
 // read when it is opened (`/notifications`, `/releases`). Session only (the
 // router); membership is in the statement itself.
 

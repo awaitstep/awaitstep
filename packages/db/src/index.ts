@@ -426,6 +426,7 @@ export type {
 export type { HomeProjectRow, HomeProjectsQuery, OrgHomeReads } from './org-home-types.js'
 export type {
   FacesRow,
+  BuildPlaceRow,
   ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,

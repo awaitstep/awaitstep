@@ -1,4 +1,4 @@
-import type { KeyboardEvent, SubmitEvent } from 'react'
+import type { KeyboardEvent, ReactNode, SubmitEvent } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { ASSISTANT_MESSAGE_MAX } from '@awaitstep/ir'
 import { cn } from '../../lib/utils'
@@ -18,6 +18,8 @@ interface MessageBoxProps {
   autoFocus?: boolean
   /** The first screen's: taller, with its button below the text. */
   large?: boolean
+  /** What else the message goes with, at the start of the button's row (`large`). */
+  choices?: ReactNode
 }
 
 /** Where a message is typed. Enter sends it, Shift+Enter starts a new line. */
@@ -31,6 +33,7 @@ export function MessageBox({
   placeholder,
   autoFocus,
   large = false,
+  choices,
 }: MessageBoxProps) {
   const ready = !busy && value.trim() !== ''
 
@@ -45,6 +48,32 @@ export function MessageBox({
     event.preventDefault()
     if (ready) onSend()
   }
+
+  const button = onStop ? (
+    <Button
+      type="button"
+      size="icon"
+      onClick={onStop}
+      loading={stopping}
+      aria-label="Stop"
+      title="Stop"
+      className="size-8 shrink-0 self-end rounded-full bg-foreground text-background hover:bg-foreground/90 [&_svg]:size-3"
+    >
+      {!stopping && <Square fill="currentColor" aria-hidden="true" />}
+    </Button>
+  ) : (
+    <Button
+      type="submit"
+      size="icon"
+      variant={ready ? 'default' : 'secondary'}
+      disabled={!ready}
+      aria-label="Send"
+      title="Send"
+      className="size-8 shrink-0 self-end rounded-full"
+    >
+      <ArrowUp aria-hidden="true" />
+    </Button>
+  )
 
   return (
     <form
@@ -68,30 +97,13 @@ export function MessageBox({
           large ? 'min-h-12 text-base' : 'min-h-0 py-1.5',
         )}
       />
-      {onStop ? (
-        <Button
-          type="button"
-          size="icon"
-          onClick={onStop}
-          loading={stopping}
-          aria-label="Stop"
-          title="Stop"
-          className="size-8 shrink-0 self-end rounded-full bg-foreground text-background hover:bg-foreground/90 [&_svg]:size-3"
-        >
-          {!stopping && <Square fill="currentColor" aria-hidden="true" />}
-        </Button>
+      {choices ? (
+        <div className="flex items-center justify-between gap-3">
+          <div className="-ml-2 flex min-w-0 items-center gap-1">{choices}</div>
+          {button}
+        </div>
       ) : (
-        <Button
-          type="submit"
-          size="icon"
-          variant={ready ? 'default' : 'secondary'}
-          disabled={!ready}
-          aria-label="Send"
-          title="Send"
-          className="size-8 shrink-0 self-end rounded-full"
-        >
-          <ArrowUp aria-hidden="true" />
-        </Button>
+        button
       )}
     </form>
   )

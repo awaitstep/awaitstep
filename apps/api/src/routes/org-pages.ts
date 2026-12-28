@@ -1,7 +1,13 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { availableSlug, isOrgAdmin, slugify, slugSiblingPrefix } from '@awaitstep/ir'
-import type { HomeProject, InvitePlace, PlaceOption, SwitcherProject } from '@awaitstep/ir'
+import type {
+  BuildPlace,
+  HomeProject,
+  InvitePlace,
+  PlaceOption,
+  SwitcherProject,
+} from '@awaitstep/ir'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { orgAdminOption, personOption } from '../lib/picker-records.js'
 import { forSession } from '../lib/scope-records.js'
@@ -49,6 +55,14 @@ orgPages.get('/project-switcher', async (c) => {
   const data: SwitcherProject[] = await c
     .get('db')
     .listSwitcherProjects(c.get('organizationId'), c.get('userId'))
+  return c.json({ data })
+})
+
+/** The Assistant's page: where to build. */
+orgPages.get('/build-places', async (c) => {
+  const data: BuildPlace[] = await c
+    .get('db')
+    .listBuildPlaces(c.get('organizationId'), c.get('userId'))
   return c.json({ data })
 })
 

@@ -35,6 +35,8 @@ export interface PaletteInput {
   theme: Theme
   /** What the current page can run (`dispatcher.bound()`), innermost first. */
   bound: readonly AppShortcutId[]
+  /** Whether the organization has an Assistant to open. */
+  assistant?: boolean
   disabled?: readonly OssFeature[]
   extensions?: readonly WebExtension[]
 }
@@ -86,7 +88,7 @@ export function paletteModel(input: PaletteInput): PaletteGroup[] {
   const rail = railModel(
     slugs.org,
     { kind: 'org', page: 'projects' },
-    { here: overlayBase, unread: 0, whatsNew: false },
+    { here: overlayBase, unread: 0, whatsNew: false, assistant: input.assistant ?? false },
     { disabled, extensions },
   )
   const railEntries = [...rail.primary, ...rail.secondary]

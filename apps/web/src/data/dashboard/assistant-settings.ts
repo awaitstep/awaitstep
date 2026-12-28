@@ -3,11 +3,12 @@ import { assistantApi, type ModelInput } from '../../lib/assistant/api'
 import type { ModelHome } from '../../lib/assistant/model-home'
 import { dashKeys } from './keys'
 
-/** Settings, the Assistant tab. */
-export function useAssistantSettings(org: string) {
+/** Settings, the Assistant tab, and the dialog that edits the model. */
+export function useAssistantSettings(org: string, { enabled = true } = {}) {
   return useQuery({
     queryKey: dashKeys.assistantPart(org, 'settings'),
     queryFn: () => assistantApi.settings(org),
+    enabled,
   })
 }
 
@@ -33,10 +34,14 @@ function useRefreshAssistant(key: string) {
 }
 
 export function useSetAssistantOff(org: string) {
+  const client = useQueryClient()
+  const refresh = useRefreshAssistant(org)
   return useMutation({
     meta: { toast: { success: null, error: 'Couldn’t change the Assistant' } },
     mutationFn: (off: boolean) => assistantApi.setOff(org, off),
-    onSuccess: useRefreshAssistant(org),
+    // The side menu has it, or not.
+    onSuccess: () =>
+      Promise.all([refresh(), client.invalidateQueries({ queryKey: dashKeys.rail(org) })]),
   })
 }
 

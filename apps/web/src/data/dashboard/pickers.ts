@@ -38,6 +38,15 @@ export function useProjectOptions(org: string, { enabled = true }: Asked = {}) {
   })
 }
 
+/** Where the Assistant can build for the viewer. */
+export function useBuildPlaces(org: string, { enabled = true }: Asked = {}) {
+  return useQuery({
+    queryKey: dashKeys.buildPlaces(org),
+    queryFn: () => dashboardApi.listBuildPlaces(org).then((res) => res.data),
+    enabled,
+  })
+}
+
 /** Where an invitation can place someone. */
 export function useInvitePlaces(org: string) {
   return useQuery({

@@ -3,11 +3,12 @@ import type {
   AssistantActionFacts,
   AssistantActionResult,
   AssistantChat,
+  AssistantChatWorkflow,
   AssistantReason,
   AssistantTurn,
   AssistantTurnState,
 } from '@awaitstep/ir'
-import type { AssistantActionRow, AssistantChatContent } from '@awaitstep/db'
+import type { AssistantActionRow, AssistantChatContent, AssistantChatRow } from '@awaitstep/db'
 import { placeOf } from './conversation.js'
 import type { StoredResult } from './press.js'
 import type { RoundShown } from './shown.js'
@@ -35,16 +36,20 @@ function shownResult(stored: string): AssistantActionResult {
   return shown
 }
 
+/** What a chat is about, and where that is; null when it is gone, or not theirs to see. */
+export function aboutOf(chat: AssistantChatRow): AssistantChatWorkflow | null {
+  const { workflowId, workflowName, projectSlug, workspaceSlug } = chat
+  if (!workflowId || !workflowName || !projectSlug || !workspaceSlug) return null
+  return { id: workflowId, name: workflowName, project: projectSlug, workspace: workspaceSlug }
+}
+
 /** A stored conversation as its page draws it. */
 export function chatView(content: AssistantChatContent, now: number): AssistantChat {
   const { chat } = content
   return {
     id: chat.id,
     title: chat.title,
-    workflow:
-      chat.workflowId && chat.workflowName
-        ? { id: chat.workflowId, name: chat.workflowName }
-        : null,
+    workflow: aboutOf(chat),
     turns: content.turns.map((turn, index): AssistantTurn => {
       const rounds = turn.shown.map((round) => JSON.parse(round) as RoundShown)
       const last = rounds.at(-1)

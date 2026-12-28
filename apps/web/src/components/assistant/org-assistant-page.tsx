@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type { AssistantSettings } from '@awaitstep/ir'
 import { useAssistantSettings, useSetAssistantOff } from '../../data/dashboard/assistant-settings'
 import { useOrgAdmins } from '../../data/dashboard/pickers'
-import { organizationModel } from '../../lib/assistant/model-home'
 import { orgPath } from '../../lib/dashboard-paths'
 import { NoAccessPanel } from '../access/parts/no-access-panel'
 import { OrgSettingsIntro } from '../org-settings/org-settings-intro'
@@ -14,8 +13,8 @@ import { SectionHeader } from '../ui/section-header'
 import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { Switch } from '../ui/switch'
 import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
-import { ModelDialog } from './model-dialog'
 import { ModelRow } from './model-row'
+import { OrganizationModelDialog } from './organization-model-dialog'
 
 /** `/{org}/settings/assistant`: the organization's model, and its switch. */
 export function OrgAssistantPage({ org }: { org: string }) {
@@ -127,19 +126,7 @@ function LoadedSection({ org, orgName, settings }: LoadedSectionProps) {
           }
         />
       )}
-      {editing && (
-        <ModelDialog
-          home={organizationModel(org)}
-          model={model}
-          submitLabel="Test and save"
-          onceRemoved={
-            instanceModel
-              ? 'The Assistant uses the instance’s model from then on.'
-              : 'The Assistant can’t answer until a model is connected.'
-          }
-          onClose={() => setEditing(false)}
-        />
-      )}
+      {editing && <OrganizationModelDialog org={org} onClose={() => setEditing(false)} />}
     </section>
   )
 }

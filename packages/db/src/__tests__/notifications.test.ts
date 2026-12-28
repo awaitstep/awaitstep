@@ -541,12 +541,24 @@ describe.each([
     await h.adapter.notify(
       entry({ idPrefix: 'c', groupKey: 'gc', recipients: { users: ['u-dan'] } }),
     )
-    expect(await markers('u-ama', ['rel_a'])).toEqual({ unread: 2, whatsNew: true })
+    expect(await markers('u-ama', ['rel_a'])).toEqual({
+      unread: 2,
+      whatsNew: true,
+      assistant: true,
+    })
     await h.adapter.markNotificationRead('org-acme', 'u-ama', 'a_u-ama', LATER)
     await h.adapter.setReleaseVisit('u-ama', NOW, ['rel_a', 'rel_old'])
-    expect(await markers('u-ama', ['rel_a'])).toEqual({ unread: 1, whatsNew: false })
-    expect(await markers('u-ama', ['rel_a', 'rel_b'])).toEqual({ unread: 1, whatsNew: true })
-    expect(await markers('u-ama', [])).toEqual({ unread: 1, whatsNew: false })
+    expect(await markers('u-ama', ['rel_a'])).toEqual({
+      unread: 1,
+      whatsNew: false,
+      assistant: true,
+    })
+    expect(await markers('u-ama', ['rel_a', 'rel_b'])).toEqual({
+      unread: 1,
+      whatsNew: true,
+      assistant: true,
+    })
+    expect(await markers('u-ama', [])).toEqual({ unread: 1, whatsNew: false, assistant: true })
     // An id is seen whole, and one Postgres can't unpack doesn't fail the read.
     await h.adapter.setReleaseVisit('u-ama', NOW, ['rel_a_b', 'x\u0000', '\ud800', 'a"rel_c"b'])
     expect((await markers('u-ama', ['rel_a_b']))!.whatsNew).toBe(false)

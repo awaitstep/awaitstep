@@ -10,7 +10,7 @@ import {
 import { useViewer } from '../../data/dashboard/session'
 import {
   orgPath,
-  projectPath,
+  projectWorkspacesPath,
   projectPagePath,
   type WorkspaceSlugs,
 } from '../../lib/dashboard-paths'
@@ -94,7 +94,7 @@ export function MembersTab({ slugs, scope, org, projectName }: MembersTabProps) 
   function handleRemove() {
     if (!removing) return
     // To the project if another workspace in it still opens, else the org.
-    const landing = elsewhere.data?.opensAnother ? projectPath(slugs) : orgPath(slugs.org)
+    const landing = elsewhere.data?.opensAnother ? projectWorkspacesPath(slugs) : orgPath(slugs.org)
     remove.mutate(
       { userId: removing.person.id, leaving },
       {

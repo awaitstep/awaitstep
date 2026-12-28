@@ -1,5 +1,5 @@
 import { format } from 'date-fns'
-import { orgPath, projectPath, workspacePath } from '../../lib/dashboard-paths'
+import { orgPath, projectWorkspacesPath, workspacePath } from '../../lib/dashboard-paths'
 import type { AcceptedInvite, InviteDetails, InvitePlace } from '../../types/dashboard/invites'
 import type { OrgRole } from '../../types/dashboard/session'
 
@@ -47,6 +47,6 @@ export function firstName(name: string): string {
 export function landingPath(landing: AcceptedInvite): string {
   const { org, project, workspace } = landing
   if (project && workspace) return workspacePath({ org, project, workspace })
-  if (project) return projectPath({ org, project })
+  if (project) return projectWorkspacesPath({ org, project })
   return orgPath(org)
 }
