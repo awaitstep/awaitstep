@@ -5,7 +5,7 @@ date: 2026-12-27
 order: 100
 topic: Install
 thumb: /guides/link-check-canvas.webp
-draft: true
+draft: false
 ---
 
 AwaitStep is an open source workflow builder that deploys to Cloudflare Workflows, in your own account.

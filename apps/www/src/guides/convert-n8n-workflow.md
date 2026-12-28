@@ -5,7 +5,7 @@ date: 2026-12-27
 order: 2
 topic: n8n
 thumb: /guides/live-chat-thumb.webp
-draft: true
+draft: false
 ---
 
 AwaitStep has a canvas too, but every step on it is TypeScript you can read and change.
