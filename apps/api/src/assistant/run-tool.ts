@@ -42,6 +42,8 @@ export interface ToolRunner {
   /** The workspace the message was sent from, or picked for it. */
   workspaceId: string | null
   context: ToolContext
+  /** The same calls without what waits: on the workflow as it is saved. */
+  callSaved: ToolContext['callApi']
   /** The person's words in this message. */
   said: string
   /** The workflows that need no asking which: the one open, those the chat worked on or made, and those just chosen from. */
@@ -116,17 +118,24 @@ async function namesakesToAsk(
 
 /** Puts what the model asked for in front of the person; answers why it can't be asked. */
 async function propose(
-  { db, runtime, caller, context }: ToolRunner,
+  { db, runtime, caller, context, callSaved }: ToolRunner,
   tool: McpTool,
   input: ActionInput,
 ): Promise<string | null> {
   const kind = WAITING_TOOLS[tool.name]!
-  if ((kind === 'deploy' || kind === 'run') && (await hasWaiting(runtime, caller, input.id))) {
-    return DECIDE_FIRST
-  }
-  if (kind === 'deploy' && !input.versionId) {
-    const refused = await keepFiles(context, input)
-    if (refused) return refused
+  if (kind === 'deploy' || kind === 'run') {
+    const { assistantProposals } = runtime.store
+    const { proposal, direct } = await assistantProposals.read(
+      caller.userId,
+      input.id,
+      caller.turnId,
+    )
+    if (isWaiting(proposal)) return DECIDE_FIRST
+    if (kind === 'deploy' && !input.versionId) {
+      // What this message built is its own draft still; any other is the person's.
+      const refused = await keepFiles(direct ? context.callApi : callSaved, input)
+      if (refused) return refused
+    }
   }
   const read = await factsOf(kind)
   if ('refused' in read) return read.refused
@@ -154,22 +163,16 @@ async function propose(
   }
 }
 
-async function hasWaiting(
-  runtime: AssistantRuntime,
-  caller: AssistantCaller,
-  workflowId: string,
-): Promise<boolean> {
-  const { proposal } = await runtime.store.assistantProposals.read(caller.userId, workflowId, null)
-  return isWaiting(proposal)
-}
-
 /**
  * A deploy saves file changes into a version first, which may be a new one:
  * done before asking, so the card names the version that goes out. Someone who
  * may not save, or a workflow without a version, is left to what the card reads.
  */
-async function keepFiles(context: ToolContext, input: ActionInput): Promise<string | null> {
-  const res = await context.callApi(
+async function keepFiles(
+  callApi: ToolContext['callApi'],
+  input: ActionInput,
+): Promise<string | null> {
+  const res = await callApi(
     apiPath('/api/workflows/:id/versions/commit', { id: input.id }, input),
     { method: 'POST', body: {} },
   )

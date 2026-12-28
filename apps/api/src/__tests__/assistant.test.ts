@@ -805,6 +805,120 @@ describe('changes to a workflow that has a version', () => {
     expect(await names()).toEqual(['Steppy one', 'Two'])
   })
 
+  const files = async () =>
+    (await h.adapter.listWorkflowFiles('wf-sales')).map(({ path }) => path).sort()
+  const write = (path: string, source: string) =>
+    call('write_project_file', { id: 'wf-sales', path, source })
+
+  it('go with the files they import: neither is kept or discarded without the other', async () => {
+    await change(
+      write('lib/tax.ts', 'export const TAX = 21\n'),
+      write('lib/total.ts', "import { TAX } from './tax'\nexport const total = TAX\n"),
+    )
+    const [tax, total] = ['file:lib/tax.ts', 'file:lib/total.ts']
+    const alone = await decide('keep', [total!])
+    expect(await alone.json()).toMatchObject({ problem: 'needs', needs: [{ id: tax }] })
+    const without = await decide('discard', [tax!])
+    expect(await without.json()).toMatchObject({ problem: 'needs', needs: [{ id: total }] })
+    expect((await decide('keep', [tax!, total!])).status).toBe(204)
+    expect(await files()).toEqual(expect.arrayContaining(['lib/tax.ts', 'lib/total.ts']))
+  })
+
+  it('keep what was saved when the rest is refused', async () => {
+    await change(write('lib/tax.ts', 'export const TAX = 21\n'))
+    // Refused as the graph is saved, when the file already is.
+    const failing = vi.spyOn(h.adapter, 'saveVersion').mockResolvedValue({ version: null } as never)
+    const all = ['node:wait', 'node:then', 'file:lib/tax.ts']
+    expect((await decide('keep', all)).ok).toBe(false)
+    failing.mockRestore()
+    expect(await names()).toEqual(['One', 'Two'])
+    expect(await files()).toContain('lib/tax.ts')
+    expect((await proposal())!.changes.map(({ id }) => id)).toEqual(['node:wait', 'node:then'])
+    expect((await decide('keep', ['node:wait', 'node:then'])).status).toBe(204)
+    expect(await names()).toEqual(['Steppy one', 'Steppy two'])
+  })
+
+  it('can’t be kept on a step someone deleted, only discarded', async () => {
+    await change()
+    const left = { ...ir('One'), nodes: ir('One').nodes }
+    expect((await saved({ ir: left })).ok).toBe(true)
+    const refused = await decide('keep', ['node:then'], { over: true })
+    expect(refused.status).toBe(422)
+    expect((await refused.json()) as object).toMatchObject({
+      error: expect.stringContaining('was deleted'),
+    })
+    expect((await decide('discard', ['node:then'])).status).toBe(204)
+  })
+
+  it('can be discarded once the workflow has no version anymore', async () => {
+    await change()
+    const { revision } = (await proposal())!
+    const press = (how: string) =>
+      post('u-dan', '/workflows/wf-sales/proposal', {
+        how,
+        changes: ['node:wait', 'node:then'],
+        revision,
+      })
+    await h.db.delete(h.schema.workflowVersions)
+    expect((await press('keep')).status).toBe(409)
+    expect((await press('discard')).status).toBe(204)
+    const { proposal: left } = await h.adapter.assistantProposals.read('u-dan', 'wf-sales', null)
+    expect(left!.changes).not.toContain('waiting')
+  })
+
+  it('go on waiting when Steppy wrote them again while they were kept', async () => {
+    await change()
+    const store = h.adapter.assistantProposals
+    const real = store.write.bind(store)
+    const again = vi.spyOn(store, 'write').mockImplementationOnce(async (next) => {
+      // Steppy's newer change lands first.
+      const { proposal: now } = await store.read('u-dan', 'wf-sales', null)
+      const content = now!.content.replaceAll('Steppy one', 'Steppy again')
+      await real({
+        ...next,
+        content,
+        changes: now!.changes,
+        revision: 'newer',
+        opened: now!.revision,
+      })
+      return false
+    })
+    expect((await decide('keep', ['node:wait'])).status).toBe(204)
+    again.mockRestore()
+    expect(await names()).toEqual(['Steppy one', 'Two'])
+    expect((await proposal())!.changes.map(({ id }) => id)).toContain('node:wait')
+    expect((await decide('keep', ['node:wait'])).status).toBe(204)
+    expect(await names()).toEqual(['Steppy again', 'Two'])
+  })
+
+  it('leave a deploy asked for later with the files the person wrote since the last save', async () => {
+    const at = { createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }
+    await h.db.insert(h.schema.connections).values({
+      ...at,
+      id: 'c-prod',
+      organizationId: 'org-acme',
+      createdBy: 'u-ama',
+      provider: 'cloudflare',
+      name: 'Production',
+      credentials: '{}',
+    })
+    await h.db
+      .insert(h.schema.projectConnections)
+      .values({ projectId: 'p-101', connectionId: 'c-prod', isDefault: true, ...at })
+    const put = await h.app.request(
+      `/api/workflows/wf-sales/files/lib/tax.ts?${SALES}`,
+      h.as('u-dan', h.json({ source: 'export const TAX = 21\n' }, 'PUT')),
+    )
+    expect(put.ok).toBe(true)
+    script = [
+      calls(call('deploy_workflow', { id: 'wf-sales', connectionId: 'c-prod' })),
+      says('Press Deploy'),
+    ]
+    const { chatId } = await send('u-dan', { text: 'Deploy it', workflowId: 'wf-sales' })
+    expect((await read('u-dan', chatId)).turns[0]!.actions).toMatchObject([{ kind: 'deploy' }])
+    expect((await h.adapter.getLatestVersion('wf-sales'))!.ir).toContain('TAX = 21')
+  })
+
   it('come first: no deploy or run is asked for while they wait', async () => {
     const run = call('run_workflow', { id: 'wf-sales' })
     const deploy = call('deploy_workflow', { id: 'wf-sales', connectionId: 'c' })

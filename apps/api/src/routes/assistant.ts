@@ -429,6 +429,7 @@ export function createAssistantRoutes(
       runtime,
       caller,
       context: contextFor(c, caller),
+      callSaved: contextFor(c, { ...caller, turnId: null }).callApi,
       workspaceId: workspaceId ?? null,
       said: body.note ? '' : body.text,
       known: new Set(
@@ -525,6 +526,19 @@ export function createAssistantRoutes(
     })
   })
 
+  /** Why a press did nothing. */
+  const notPressed = async (person: AssistantPerson, id: string): Promise<string> => {
+    const [{ off }, action] = await Promise.all([
+      store.assistantSettings.get(person.organizationId),
+      store.assistantActions.get(person, id, new Date().toISOString()),
+    ])
+    if (off) return 'The Assistant was turned off'
+    if (action?.status !== 'waiting' || action.stale) return OUT_OF_DATE
+    if (action.kind !== 'deploy' && action.kind !== 'run') return OUT_OF_DATE
+    const { proposal } = await store.assistantProposals.read(person.userId, action.targetId, null)
+    return isWaiting(proposal) ? 'Keep or discard Steppy’s changes first.' : OUT_OF_DATE
+  }
+
   // The person's press, and the only way what the model asked for is carried
   // out: claimed once in the database, then done as the person by the same
   // routes and checks as everything else.
@@ -533,8 +547,7 @@ export function createAssistantRoutes(
     const id = c.req.param('id')
     const pressed = await store.assistantActions.press(person, id, new Date().toISOString())
     if (!pressed) {
-      const { off } = await store.assistantSettings.get(person.organizationId)
-      return c.json({ error: off ? 'The Assistant was turned off' : OUT_OF_DATE }, 409)
+      return c.json({ error: await notPressed(person, id) }, 409)
     }
 
     const carryOut = async () => {

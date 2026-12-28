@@ -1,8 +1,8 @@
 import type { AssistantProposalRefusal } from '@awaitstep/ir'
 import type { AssistantProposalRow, AssistantProposalStore, DatabaseAdapter } from '@awaitstep/db'
-import { graphHash } from '../../lib/graph-hash.js'
 import { apiPath, type ToolContext } from '../../mcp/tools/tool.js'
-import { docOf, withDelta, type Delta, type Doc } from './delta.js'
+import { canonicalJson, graphHash } from '../../lib/graph-hash.js'
+import { docOf, nodeHash, nodesOf, withDelta, type Delta, type Doc } from './delta.js'
 import { needsOf } from './needs.js'
 import { changesOf, deltaOf, storeProposal, type ProposalPlace } from './stored.js'
 import { editedSince, named, partOf, restOf, unitsOf, type Unit } from './units.js'
@@ -27,9 +27,9 @@ const CHANGED: Decided = { ok: false, refusal: { problem: 'changed' } }
 
 /**
  * Keeps or discards some of what was proposed. Kept changes are saved as the
- * person, by the same routes as any save, on the workflow as it is now;
- * nothing is saved when one of them can't be. `callApi` calls as the person,
- * without the proposal.
+ * person, by the same routes as any save, on the workflow as it is now. When
+ * one of them is refused the ones saved before it are kept, and those after
+ * it still wait. `callApi` calls as the person, without the proposal.
  */
 export async function decide(
   db: DatabaseAdapter,
@@ -45,13 +45,21 @@ export async function decide(
     db.listWorkflowFileSummaries(workflowId),
   ])
   const saved = latest && docOf(latest.ir)
-  if (!proposal || !saved || proposal.revision !== revision) return CHANGED
+  // Without a version left, such as after an Undo, there is nothing to keep it on; it can still go.
+  if (!proposal || proposal.revision !== revision || (!saved && how === 'keep')) return CHANGED
   const delta = deltaOf(proposal)
-  const units = named(unitsOf(delta), saved)
+  const units = saved ? named(unitsOf(delta), saved) : unitsOf(delta)
   const picked = units.filter(({ id }) => ids.includes(id))
   if (picked.length !== ids.length) return CHANGED
 
-  const needs = needsOf(saved, delta, picked, how)
+  if (!saved) {
+    await settle(store, place, proposal, picked, how)
+    return { ok: true }
+  }
+  const goes = Object.values(delta.files).some(({ file }) => !file)
+  const sources = goes ? await db.listWorkflowFileSources(workflowId, Object.keys(delta.files)) : []
+  const were = new Map(sources.map(({ path, source }) => [path, source]))
+  const needs = needsOf(saved, delta, picked, how, were)
   if (needs.length > 0) {
     const names = new Map(units.map(({ id, name }) => [id, name]))
     return {
@@ -65,54 +73,95 @@ export async function decide(
     if (edited.length > 0 && !over) {
       return { ok: false, refusal: { problem: 'edited', edited: edited.map(({ id }) => id) } }
     }
-    const refused = await save(db, callApi, workflowId, {
+    const there = nodesOf(saved)
+    const gone = picked.find(({ kind, ref }) => {
+      const change = kind === 'node' ? delta.nodes[ref] : undefined
+      return change?.base && change.node && !there.has(ref)
+    })
+    if (gone) {
+      const error = `“${gone.name}” was deleted from the workflow. Discard Steppy’s change to it.`
+      return { ok: false, status: 422, error }
+    }
+    const { done, refused } = await save(db, callApi, workflowId, {
       saved,
       part: partOf(delta, picked),
-      baseGraphHash: graphHash(latest.ir),
+      baseGraphHash: graphHash(latest!.ir),
+      hashes,
     })
-    if (refused) return refused
+    const kept = picked.filter(({ kind, ref }) =>
+      kind === 'file' ? done.has(ref) : done.has(null),
+    )
+    if (kept.length > 0) await settle(store, place, proposal, kept, how)
+    return refused ?? { ok: true }
   }
   await settle(store, place, proposal, picked, how)
   return { ok: true }
 }
 
-/** The graph first, guarded on the one it was laid over; then each file, on its hash. */
+interface Saved {
+  /** The files that were saved, by path, and null for the graph. */
+  done: ReadonlySet<string | null>
+  refused: Exclude<Decided, { ok: true }> | null
+}
+
+/**
+ * New and changed files first, each on its hash: nothing uses one yet if the
+ * rest is refused. Then the graph, guarded on the one it was laid over, and
+ * last the files that go, which it no longer uses.
+ */
 async function save(
   db: DatabaseAdapter,
   callApi: ToolContext['callApi'],
   id: string,
-  { saved, part, baseGraphHash }: { saved: Doc; part: Delta; baseGraphHash: string },
-): Promise<Exclude<Decided, { ok: true }> | null> {
+  {
+    saved,
+    part,
+    baseGraphHash,
+    hashes,
+  }: { saved: Doc; part: Delta; baseGraphHash: string; hashes: ReadonlyMap<string, string> },
+): Promise<Saved> {
+  const done = new Set<string | null>()
   const files = Object.entries(part.files).filter(([, { follows }]) => !follows)
+  for (const [path, { file }] of files) {
+    if (!file) continue
+    const hash = hashes.get(path)
+    const res = await callApi(fileUrl(id, path), {
+      method: 'PUT',
+      headers: hash ? { 'If-Match': `"${hash}"` } : { 'If-None-Match': '*' },
+      body: { source: file.source },
+    })
+    if (!res.ok) return { done, refused: await refusedBy(res) }
+    done.add(path)
+  }
   const { files: _files, ...graph } = part
   if (Object.values(graph).some((of) => of && Object.keys(of).length > 0)) {
-    const ir = withDelta(saved, part)
     const res = await callApi(apiPath('/api/workflows/:id/versions', { id }, {}), {
       method: 'POST',
-      body: { ir, baseGraphHash },
+      body: { ir: withDelta(saved, part), baseGraphHash },
     })
-    if (!res.ok) return refusedBy(res)
+    if (!res.ok) return { done, refused: await refusedBy(res) }
   }
-  if (files.length === 0) return null
+  done.add(null)
+  const removed = files.filter(([, { file }]) => !file)
   // As they are now: the save of the graph may have written some of them.
-  const hashes = new Map(
-    (await db.listWorkflowFileSummaries(id)).map((file) => [file.path, file.hash]),
-  )
-  for (const [path, { file }] of files) {
-    const hash = hashes.get(path)
-    if (!file && !hash) continue
-    const res = await callApi(fileUrl(id, path), {
-      method: file ? 'PUT' : 'DELETE',
-      headers: hash ? { 'If-Match': `"${hash}"` } : { 'If-None-Match': '*' },
-      ...(file && { body: { source: file.source } }),
-    })
-    if (!res.ok) return refusedBy(res)
+  const now = removed.length > 0 ? await db.listWorkflowFileSummaries(id) : []
+  for (const [path] of removed) {
+    const hash = now.find((file) => file.path === path)?.hash
+    if (hash) {
+      const headers = { 'If-Match': `"${hash}"` }
+      const res = await callApi(fileUrl(id, path), { method: 'DELETE', headers })
+      if (!res.ok) return { done, refused: await refusedBy(res) }
+    }
+    done.add(path)
   }
-  const res = await callApi(apiPath('/api/workflows/:id/versions/commit', { id }, {}), {
-    method: 'POST',
-    body: {},
-  })
-  return res.ok ? null : refusedBy(res)
+  // Refused, the files are saved all the same: the next save or deploy takes them into a version.
+  if (files.length > 0) {
+    await callApi(apiPath('/api/workflows/:id/versions/commit', { id }, {}), {
+      method: 'POST',
+      body: {},
+    })
+  }
+  return { done, refused: null }
 }
 
 const fileUrl = (id: string, path: string) =>
@@ -128,7 +177,11 @@ async function refusedBy(res: Response): Promise<Exclude<Decided, { ok: true }>>
   return { ok: false, status: res.status, error }
 }
 
-/** Takes the decided changes out of the proposal; one that moved on meanwhile is asked again, on what it is now. */
+/**
+ * Takes the decided changes out of the proposal. One that Steppy wrote again
+ * meanwhile was not what the person saw: it goes on waiting, as a change to
+ * what they kept.
+ */
 async function settle(
   store: AssistantProposalStore,
   place: ProposalPlace,
@@ -136,16 +189,49 @@ async function settle(
   picked: readonly Unit[],
   how: Decision['how'],
 ): Promise<void> {
-  const ids = new Set(picked.map(({ id }) => id))
   const at = new Date().toISOString()
   const state = how === 'keep' ? ('kept' as const) : ('discarded' as const)
+  const seen = deltaOf(opened)
   let from: AssistantProposalRow | null = opened
   for (let attempt = 0; from && attempt < 3; attempt++) {
+    const now = deltaOf(from)
+    const decided = picked.filter((unit) => asSeen(unit, seen, now))
+    const again = picked.filter((unit) => !decided.includes(unit))
+    const ids = new Set(decided.map(({ id }) => id))
     const changes = changesOf(from).map((change) =>
       ids.has(change.id) ? { ...change, state, at } : change,
     )
-    const next = { turnId: from.turnId, delta: restOf(deltaOf(from), picked), changes }
-    if (await storeProposal(store, place, from, next, false)) return
+    const rest = restOf(now, decided)
+    const delta = how === 'keep' ? onKept(rest, seen, again) : rest
+    if (await storeProposal(store, place, from, { turnId: from.turnId, delta, changes }, false)) {
+      return
+    }
     from = (await store.read(place.userId, place.workflowId, null)).proposal
   }
+}
+
+function asSeen(unit: Unit, seen: Delta, now: Delta): boolean {
+  const current = unitsOf(now).find(({ id }) => id === unit.id)
+  // Taken back meanwhile: there is nothing left of it to ask about.
+  if (!current) return true
+  const [was, is] = [partOf(seen, [unit]), partOf(now, [current])].map(({ moves: _, ...part }) =>
+    canonicalJson(part),
+  )
+  return was === is
+}
+
+/** What was written again, as a change to the version of it that was just saved. */
+function onKept(delta: Delta, kept: Delta, again: readonly Unit[]): Delta {
+  const next = { ...delta, nodes: { ...delta.nodes }, files: { ...delta.files } }
+  for (const { kind, ref } of again) {
+    const [node, file] = [next.nodes[ref], next.files[ref]]
+    const [keptNode, keptFile] = [kept.nodes[ref], kept.files[ref]]
+    if (kind === 'node' && node && keptNode) {
+      next.nodes[ref] = { ...node, base: nodeHash(keptNode.node ?? undefined) }
+    }
+    if (kind === 'file' && file && keptFile) {
+      next.files[ref] = { ...file, base: keptFile.file?.hash ?? null }
+    }
+  }
+  return next
 }
