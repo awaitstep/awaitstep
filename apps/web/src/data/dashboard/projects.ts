@@ -28,7 +28,13 @@ export function useProjects(org: string, { enabled = true }: { enabled?: boolean
   })
 }
 
-const projectKeys = (org: string) => [dashKeys.projects(org), dashKeys.orgs(), dashKeys.scope()]
+const projectKeys = (org: string) => [
+  dashKeys.projects(org),
+  dashKeys.homeSummary(org),
+  dashKeys.rail(org),
+  dashKeys.orgs(),
+  dashKeys.scope(),
+]
 
 /** Everything read through one project, for a change to its slug, org or existence. */
 const throughProject = (org: string, project: string) => [

@@ -132,4 +132,14 @@ describe('a message that is not taken', () => {
       input: { text: 'Remind me' },
     })
   })
+
+  it('goes along to another place picked for it, and is sent there', async () => {
+    messages = async () => json({ error: 'No' }, 400)
+    const other = { ...PLACE, project: 'elsewhere', workspace: 'ops' }
+    await send({ workflowId: undefined })
+    useAssistantStore.getState().rehome(PLACE, other)
+    const { refused } = useAssistantStore.getState()
+    expect(Object.keys(refused)).toEqual([chatKey(null, other)])
+    expect(refused[chatKey(null, other)]?.input).toMatchObject({ text: 'Remind me', place: other })
+  })
 })

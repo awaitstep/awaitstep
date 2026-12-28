@@ -23,6 +23,8 @@ interface ChatOptions {
   /** The first message was taken: the chat has an id. Not called once the page is gone. */
   onStarted: (chatId: string) => void
   onNewChat?: () => void
+  /** It can only be read: there is no place left to go on in. */
+  over?: boolean
 }
 
 export interface ChatState {
@@ -31,6 +33,9 @@ export interface ChatState {
   workflowId: string | null
   unsaved: boolean
   chat: AssistantChat | undefined
+  /** `chat` is as the server has it now, not kept from before and being read again. */
+  fresh: boolean
+  over: boolean
   /** The chat could not be read. */
   error: Error | null
   loading: boolean
@@ -41,9 +46,12 @@ export interface ChatState {
   refused: RefusedMessage | null
   /** The last message was kept back: what is open couldn't be saved. */
   heldBack: boolean
-  send: (text: string, note?: AssistantNote) => Promise<Sent>
+  /** `onTaken` comes as soon as the server has it; the promise waits for the whole answer. */
+  send: (text: string, note?: AssistantNote, onTaken?: () => void) => Promise<Sent>
   stop: () => void
   retryRead: () => void
+  /** Where a workflow the chat touched is; null when it is gone, or not the viewer's to open. */
+  whereIs: (workflowId: string) => WorkspaceSlugs | null
   onNewChat: (() => void) | null
 }
 
@@ -56,6 +64,7 @@ export function useChat({
   beforeSend,
   onStarted,
   onNewChat,
+  over = false,
 }: ChatOptions): ChatState {
   const key = chatKey(chatId, place, workflowId)
   const live = useAssistantStore((s) => s.answers[key] ?? null)
@@ -81,7 +90,7 @@ export function useChat({
     if (chatId === null && onPage.current) onStarted(id)
   }
 
-  async function send(text: string, note?: AssistantNote): Promise<Sent> {
+  async function send(text: string, note?: AssistantNote, onTaken?: () => void): Promise<Sent> {
     if (beforeSend) {
       // A second message meanwhile would begin a chat of its own.
       if (preparing.current) return 'held'
@@ -95,7 +104,10 @@ export function useChat({
     }
     return useAssistantStore
       .getState()
-      .send({ place, chatId, text, ...(note && { note }), workflowId }, handleTaken)
+      .send({ place, chatId, text, ...(note && { note }), workflowId }, (id) => {
+        onTaken?.()
+        handleTaken(id)
+      })
   }
 
   function stop() {
@@ -106,12 +118,19 @@ export function useChat({
     void read.refetch()
   }
 
+  function whereIs(id: string): WorkspaceSlugs | null {
+    const found = read.data?.workflows[id]
+    return found ? { org: place.org, ...found } : null
+  }
+
   return {
     place,
     chatId,
     workflowId: workflowId ?? null,
     unsaved,
     chat: read.data,
+    fresh: read.isSuccess && !read.isFetching,
+    over,
     error: read.data ? null : read.error,
     loading: chatId !== null && live === null && read.isPending,
     live,
@@ -121,6 +140,7 @@ export function useChat({
     send,
     stop,
     retryRead,
+    whereIs,
     onNewChat: onNewChat ?? null,
   }
 }

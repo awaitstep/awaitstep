@@ -179,6 +179,10 @@ export interface AssistantChat {
   id: string
   title: string
   workflow: AssistantChatWorkflow | null
+  /** Where its last message was sent for, by slugs; null when that can't be opened any more. */
+  place: { project: string; workspace: string } | null
+  /** Where the workflows it changed or asked about are, by id; without those gone or out of the viewer's sight. */
+  workflows: Record<string, { project: string; workspace: string }>
   turns: AssistantTurn[]
 }
 
@@ -199,8 +203,8 @@ export interface AssistantEvents {
   text: { text: string }
   /** It works with a tool now: what was written so far was on the way, not the answer. */
   doing: { tool: string }
-  /** It made a workflow, or changed its draft. */
-  workflow: { id: string }
+  /** It made a workflow, or changed its draft; with the slugs of where that is. */
+  workflow: { id: string; project: string; workspace: string }
   /** It has ended: read the chat for how. */
   ended: { state: AssistantTurnState; reason: AssistantReason | null }
 }

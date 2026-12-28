@@ -650,7 +650,7 @@ carries its organization.
 Slugs are lowercase letters, digits and inner hyphens, up to 100 characters,
 and may not be a page the dashboard already serves at that level
 (`settings`, `account`, `items`, `projects`, `resources`, `audit`, `inbox`,
-`whats-new`). Such a slug answers `422`.
+`whats-new`, `assistant`). Such a slug answers `422`.
 
 ### `GET /projects`
 

@@ -147,8 +147,8 @@ export async function runTurn(work: TurnWork): Promise<void> {
       answers.push({ ...answer, text: cut(answer.text, room) })
       room = Math.max(0, room - answer.text.length)
       if (workflowId) {
-        await store.about(turnId, workflowId)
-        work.emit('workflow', { id: workflowId })
+        const where = await store.about(turnId, workflowId)
+        if (where) work.emit('workflow', { id: workflowId, ...where })
       }
     }
     return answers

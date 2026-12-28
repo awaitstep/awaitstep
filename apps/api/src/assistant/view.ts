@@ -50,6 +50,12 @@ export function chatView(content: AssistantChatContent, now: number): AssistantC
     id: chat.id,
     title: chat.title,
     workflow: aboutOf(chat),
+    place: content.turns.at(-1)?.sentFor ?? null,
+    workflows: Object.fromEntries(
+      content.turns.flatMap(({ workflows }) =>
+        workflows.map(({ id, project, workspace }) => [id, { project, workspace }]),
+      ),
+    ),
     turns: content.turns.map((turn, index): AssistantTurn => {
       const rounds = turn.shown.map((round) => JSON.parse(round) as RoundShown)
       const last = rounds.at(-1)

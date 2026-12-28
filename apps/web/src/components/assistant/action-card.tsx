@@ -21,7 +21,7 @@ interface ActionCardProps {
  * All it says comes from the server; the press is what does it.
  */
 export function ActionCard({ action, goesOn }: ActionCardProps) {
-  const { place, chatId, workflowId, working, send } = useThisChat()
+  const { place, chatId, workflowId, working, over, send, whereIs } = useThisChat()
   const answer = useAnswerAction(place.org, chatId!)
   const words = actionWords(action)
 
@@ -30,7 +30,7 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
   }
 
   function handleAnswered({ status }: AssistantAction) {
-    if (goesOn && status === 'done') void send('', { kind: 'continue' })
+    if (goesOn && !over && status === 'done') void send('', { kind: 'continue' })
   }
 
   function handleNo() {
@@ -47,11 +47,12 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
   if (action.status === 'done') {
     const { runId } = action.result ?? {}
     const item = action.workflowId ? { id: action.workflowId } : null
+    const at = item && whereIs(item.id)
     const open =
-      item && runId
-        ? { href: runPath(place, item, runId), label: 'Open the run' }
-        : item && action.kind !== 'delete' && item.id !== workflowId
-          ? { href: itemPath(place, item), label: 'Open workflow' }
+      at && runId
+        ? { href: runPath(at, item, runId), label: 'Open the run' }
+        : at && action.kind !== 'delete' && item.id !== workflowId
+          ? { href: itemPath(at, item), label: 'Open workflow' }
           : null
     return (
       <div className="flex flex-col items-start gap-2">

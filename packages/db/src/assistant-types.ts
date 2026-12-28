@@ -113,6 +113,12 @@ export interface AssistantTurnRow {
   createdAt: string
 }
 
+/** A workspace, as addresses name it. */
+export interface AssistantSlugs {
+  project: string
+  workspace: string
+}
+
 export interface AssistantChatRow {
   id: string
   title: string
@@ -172,6 +178,10 @@ export interface NewAssistantAction {
 
 /** A message with all its page shows of it. */
 export interface AssistantTurnContent extends AssistantTurnRow {
+  /** The workspace it was sent for, by slugs; null when that is gone, or not theirs to open any more. */
+  sentFor: AssistantSlugs | null
+  /** Where the workflows it changed or asked about are, of those the person can open. */
+  workflows: (AssistantSlugs & { id: string })[]
   /** Its rounds' `shown`, in order. */
   shown: string[]
   changes: AssistantChangeRow[]
@@ -233,7 +243,7 @@ export interface AssistantChatStore {
   /** Ends whatever the conversation is answering. */
   stop(person: AssistantPerson, chatId: string, now: string): Promise<boolean>
   /** Which workflow the turn's conversation is now about. */
-  about(turnId: string, workflowId: string): Promise<void>
+  about(turnId: string, workflowId: string): Promise<AssistantSlugs | null>
 }
 
 export interface PressedAction {

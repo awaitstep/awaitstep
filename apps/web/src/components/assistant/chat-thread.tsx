@@ -31,7 +31,7 @@ function secretsToAsk(turns: readonly AssistantTurn[]): Map<string, AssistantSec
 
 /** What was said in a chat, and the answer being written. */
 export function ChatThread() {
-  const { chat, live, loading, error, refused, retryRead } = useThisChat()
+  const { chat, live, loading, error, refused, over, retryRead } = useThisChat()
 
   if (loading) {
     return (
@@ -51,14 +51,14 @@ export function ChatThread() {
     )
   }
   const turns = (chat?.turns ?? []).filter((turn) => turn.id !== live?.turnId)
-  const secrets = live ? new Map<string, AssistantSecretAsk[]>() : secretsToAsk(turns)
+  const secrets = live || over ? new Map<string, AssistantSecretAsk[]>() : secretsToAsk(turns)
   return (
     <div className="flex flex-col gap-7">
       {turns.map((turn, i) => (
         <ChatTurn
           key={turn.id}
           turn={turn}
-          latest={!live && !refused && i === turns.length - 1}
+          latest={!live && !refused && !over && i === turns.length - 1}
           secrets={secrets.get(turn.id) ?? []}
         />
       ))}
