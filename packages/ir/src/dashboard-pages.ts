@@ -13,5 +13,5 @@ export const ORG_PAGES = [
 export type OrgPage = (typeof ORG_PAGES)[number]
 
 /** Org Settings' sections, tabs on one page (boards `OrgGeneral`/`OrgMembers`), General first. */
-export const ORG_SETTINGS_PAGES = ['general', 'members', 'notifications'] as const
+export const ORG_SETTINGS_PAGES = ['general', 'members', 'notifications', 'assistant'] as const
 export type OrgSettingsPage = (typeof ORG_SETTINGS_PAGES)[number]

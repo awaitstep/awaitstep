@@ -1,6 +1,7 @@
 import { ServerCog } from 'lucide-react'
 import { SIGN_IN_REFUSALS, readInstancePublicRules } from '@awaitstep/ir/self-host'
 import type { WebExtension } from '../extensions/types'
+import { InstanceAssistantPage } from './components/instance-assistant-page'
 import { AuditRecordingOff } from './components/audit-recording-off'
 import { ChannelNotice } from './components/channel-notice'
 import { InstanceFeaturesPage } from './components/instance-features-page'
@@ -27,6 +28,7 @@ const instance: WebExtension = {
     { path: 'features', title: TITLE, component: InstanceFeaturesPage },
     { path: 'platform', title: TITLE, component: InstancePlatformPage },
     { path: 'notifications', title: TITLE, component: InstanceNotificationsPage },
+    { path: 'assistant', title: TITLE, component: InstanceAssistantPage },
     { path: 'owners', title: TITLE, component: InstanceOwnersPage },
   ],
   session: readInstanceSession,

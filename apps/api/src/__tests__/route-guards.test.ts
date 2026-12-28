@@ -323,6 +323,7 @@ describe('mutation route guards', () => {
       !path.startsWith('/api/notifications') &&
       !path.startsWith('/api/notification-') &&
       !path.startsWith('/api/releases') &&
+      !path.startsWith('/api/assistant') &&
       !path.startsWith('/api/rail') &&
       !path.startsWith('/api/account') &&
       !path.startsWith('/api/ext/') &&
