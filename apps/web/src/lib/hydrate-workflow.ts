@@ -67,6 +67,7 @@ const DRAWN = new Set([
   'runtimeResources',
   'runtimeProvider',
   'graphHash',
+  'nameStyle',
   'validationResult',
   'simulationResult',
   'isDirty',
@@ -122,6 +123,8 @@ export function buildWorkflowStoreState(
 ) {
   const state: Record<string, unknown> = {
     kind: serverWorkflow.kind ?? 'workflow',
+    // A document that names no style writes names as typed; a new workflow starts in lowercase.
+    nameStyle: versionData?.ir ? 'typed' : 'lowercase',
     graphHash: null,
     workflowEnvVars: [],
     dependencies: {},
@@ -221,6 +224,7 @@ export function buildWorkflowStoreState(
         // editor shows the function and the next save stores it.
         migrated = loaded.value
         state.trigger = loaded.value.trigger ?? null
+        state.nameStyle = loaded.value.nameStyle ?? 'typed'
         state.savedTrigger = state.trigger
         irNodes = normalizeStepModules(loaded.value).nodes
         irEdges = loaded.value.edges

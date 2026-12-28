@@ -64,10 +64,10 @@ const BUILTIN_DEFINITIONS: ReadonlyMap<string, NodeDefinition> = new Map(
  * contains the name (a message, a comment, a string) is not a read.
  */
 export function nodeReaders(
-  ir: Pick<ArtifactIR, 'nodes'> & Partial<Pick<ArtifactIR, 'edges' | 'entryNodeId'>>,
+  ir: Pick<ArtifactIR, 'nodes' | 'nameStyle'> & Partial<Pick<ArtifactIR, 'edges' | 'entryNodeId'>>,
   nodeId: NodeId,
 ): NodeReader[] {
-  const varNames = computeVarNames(ir.nodes)
+  const varNames = computeVarNames(ir)
   const varName = varNames.get(nodeId)
   if (varName === undefined) return []
   const allIds = new Set(ir.nodes.map((n) => n.id))
@@ -155,14 +155,14 @@ export function nodeReaders(
  * see it.
  */
 function declaredNameScope(
-  ir: Pick<ArtifactIR, 'nodes'> & Partial<Pick<ArtifactIR, 'edges' | 'entryNodeId'>>,
+  ir: Pick<ArtifactIR, 'nodes' | 'nameStyle'> & Partial<Pick<ArtifactIR, 'edges' | 'entryNodeId'>>,
   binderId: string,
   asked: ReadonlyMap<string, readonly string[]>,
 ): (nodeId: string, name: string) => boolean {
   if (!ir.edges || !ir.entryNodeId) return () => true
   const graph = ir as unknown as WorkflowIR
   try {
-    const bound = boundVarNames(graph, computeVarNames(ir.nodes))
+    const bound = boundVarNames(graph, computeVarNames(ir))
     const binderOf = bindersAcrossMerges(graph, bound, () => false, asked)
     return (nodeId, name) => binderOf(nodeId, name).includes(binderId)
   } catch (error) {

@@ -16,6 +16,7 @@ type ArtifactIR = WorkflowIR | ScriptIR
 interface WorkflowIR {
   kind?: 'workflow' // Optional: absent means a workflow
   irVersion?: 4 // Absent on older documents
+  nameStyle?: 'lowercase' | 'typed' // How code writes node names
   metadata: WorkflowMetadata
   nodes: WorkflowNode[] // At least one
   edges: Edge[]
@@ -27,6 +28,7 @@ interface WorkflowIR {
 interface ScriptIR {
   kind: 'script' // Required. A function: the kind is its HTTP entry
   irVersion?: 4
+  nameStyle?: 'lowercase' | 'typed'
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
@@ -39,6 +41,8 @@ interface ScriptIR {
 The `kind` field decides what is generated. A workflow produces a `defineWorkflow` module. A function (`kind: "script"`) produces a `runGraph` module. The provider adds the deploy bootstrap: on Cloudflare, a `WorkflowEntrypoint` class or a fetch handler.
 
 A document without `irVersion` is an older one. `migrateArtifact` upgrades it when it is loaded, and `loadArtifact` migrates and then checks the schema. Stored rows are not rewritten in place. Send `irVersion: 4` with a document you write, and keep the `irVersion` of one you read. In an older one, a `${…}` typed in a text setting ran as code. It is converted to <code v-pre>{{…}}</code>.
+
+`nameStyle` decides how the generated code writes the nodes' names. With `lowercase`, a node named **Fetch order** is `fetch_order`. With `typed`, or without the field, it is `Fetch_order`. The first save of a workflow or function sets `lowercase` unless the document says otherwise. A later save without the field keeps what the latest version does.
 
 ## Metadata
 
@@ -219,6 +223,7 @@ A workflow with two nodes. The first is a step that reads the request payload. T
 ```json
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Order Notification",
     "description": "Send an email when an order is placed",
@@ -269,7 +274,7 @@ Three details of this example:
 - `body` is an expression. The reference <code v-pre>{{parse_order.email}}</code> is outside quotes, so it becomes the value of the first step. Inside quotes it would stay literal text.
 - `config.retries` takes effect because the node is durable.
 
-The generated workflow for this document sends the request as `flow.http({ method: "POST", url: "https://api.resend.com/emails", headers: { "Authorization": … }, body: { "to": Parse_Order.email, … } })` inside a step with three retries.
+The generated workflow for this document sends the request as `flow.http({ method: "POST", url: "https://api.resend.com/emails", headers: { "Authorization": … }, body: { "to": parse_order.email, … } })` inside a step with three retries.
 
 ## Submitting an IR via API
 

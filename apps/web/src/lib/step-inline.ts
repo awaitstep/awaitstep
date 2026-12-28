@@ -18,7 +18,7 @@ import {
  * the mismatch.
  */
 export function stepCodeForInline(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'> & { kind?: string },
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'> & { kind?: string },
   nodeId: string,
   inline: boolean,
 ): string {
@@ -27,7 +27,7 @@ export function stepCodeForInline(
   if (!node || node.type !== 'step') return code
   if (inline) {
     // The untouched scaffold's `return` would end the whole run once inline.
-    const varName = computeVarNames(ir.nodes).get(nodeId)
+    const varName = computeVarNames(ir).get(nodeId)
     if (varName !== undefined && code === stepModuleTemplate(varName)) return INLINE_STEP_SCAFFOLD
     return stepBodyFromModule(code, bindingsAround(ir, nodeId))
   }
@@ -43,7 +43,7 @@ export function stepCodeForInline(
 }
 
 function bindingsAround(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
   nodeId: string,
 ): Record<string, string> {
   try {

@@ -1,3 +1,4 @@
+import { useWorkflowStore } from '../../stores/workflow-store'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CodeTriggerEntry } from '../trigger/code-trigger-entry'
 import { Plus } from 'lucide-react'
@@ -252,7 +253,12 @@ export function StepsView({
   // Checked on click, not per row and render: the toast or the dialog follows.
   function handleRemove(nodeId: string) {
     if (!canEdit) return
-    const graph = { nodes: [...nodes.values()], edges: [...edges], entryNodeId: entryNodeId ?? '' }
+    const graph = {
+      nodes: [...nodes.values()],
+      edges: [...edges],
+      entryNodeId: entryNodeId ?? '',
+      nameStyle: useWorkflowStore.getState().nameStyle,
+    }
     requestNodeRemoval(nodeId, removalBlocker(graph, nodeId))
   }
 

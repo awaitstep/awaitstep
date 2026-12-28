@@ -1,3 +1,4 @@
+import { useWorkflowStore } from '../../stores/workflow-store'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { computeVarNames, sanitizeIdentifier } from '@awaitstep/codegen'
 import type { StepPlacement } from '@awaitstep/codegen'
@@ -177,14 +178,18 @@ export function StepFlowDialog({
     resetDraft,
   ])
 
+  const nameStyle = useWorkflowStore((s) => s.nameStyle)
   const previewName = useMemo(() => {
     if (!open) return null
     const trimmed = name.trim()
     if (trimmed === '' || sanitizeIdentifier(trimmed) === '') return null
     let placeholder = '__new_step__'
     while (nodes.has(placeholder)) placeholder += '_'
-    return computeVarNames([...nodes.values(), { id: placeholder, name: trimmed }]).get(placeholder)
-  }, [open, name, nodes])
+    return computeVarNames({
+      nodes: [...nodes.values(), { id: placeholder, name: trimmed }],
+      nameStyle,
+    }).get(placeholder)
+  }, [open, name, nodes, nameStyle])
 
   const newStepId = uniqueStepId(name, nodes, takenStepIds)
   // What the file shows as once made (`stepFileLabels`), which can differ from its id.

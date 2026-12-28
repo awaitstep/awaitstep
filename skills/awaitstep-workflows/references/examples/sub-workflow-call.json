@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Billing sync",
     "description": "Start billing detached and keep the handle. workflowId is the billing workflow's id, from POST /workflows.",
@@ -20,7 +21,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Prepare_billing({ event }) {\n  const payload = event.payload ?? {}\n  if (!payload.accountId) throw new Error('accountId is required')\n  return {\n    params: { accountId: payload.accountId, since: payload.since ?? null },\n  }\n}\n"
+        "code": "export default async function prepare_billing({ event }) {\n  const payload = event.payload ?? {}\n  if (!payload.accountId) throw new Error('accountId is required')\n  return {\n    params: { accountId: payload.accountId, since: payload.since ?? null },\n  }\n}\n"
       }
     },
     {
@@ -36,7 +37,7 @@
       "data": {
         "target": "awaitstep",
         "workflowId": "Bq7xK2mNp4Rt",
-        "input": "Prepare_billing.params",
+        "input": "prepare_billing.params",
         "waitForCompletion": false
       }
     },
@@ -51,7 +52,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Record_handle({ inputs }) {\n  return {\n    account_id: inputs.Prepare_billing.params.accountId,\n    instance_id: inputs.Call_billing.instanceId,\n  }\n}\n"
+        "code": "export default async function record_handle({ inputs }) {\n  return {\n    account_id: inputs.prepare_billing.params.accountId,\n    instance_id: inputs.call_billing.instanceId,\n  }\n}\n"
       }
     }
   ],

@@ -9,6 +9,7 @@ import {
   type OutputField,
   type ScopedNames,
   type WorkflowNode,
+  type NameStyle,
 } from '@awaitstep/ir'
 import { outputFieldToType } from '@awaitstep/codegen'
 import { nodeIdsByVarName } from './upstream'
@@ -18,6 +19,8 @@ import { nodeIdsByVarName } from './upstream'
 const REFERENCEABLE_ID = /^[A-Za-z0-9_]+$/
 
 export interface ExpressionEditorContext {
+  /** How the open workflow writes its nodes' names in code. */
+  nameStyle: NameStyle
   /** The node whose field is being edited (its own output is not in scope). */
   nodeId: string
   nodes: { id: string; name: string; type: string }[]
@@ -59,6 +62,7 @@ const RESERVED_DOCS: Record<string, string> = {
 
 function expressionIr(ctx: ExpressionEditorContext): ArtifactIR {
   return {
+    nameStyle: ctx.nameStyle,
     metadata: { name: 'editor', version: 1, createdAt: '', updatedAt: '' },
     entryNodeId: ctx.nodes[0]?.id ?? '',
     nodes: ctx.nodes.map(
@@ -208,7 +212,7 @@ export function analyzeIssues(text: string, ctx: ExpressionEditorContext): Expre
     nodeId: ctx.nodeId,
     upstream: ctx.upstream,
     allNodeIds: new Set(ctx.nodes.map((n) => n.id)),
-    idByName: nodeIdsByVarName(ctx.nodes),
+    idByName: nodeIdsByVarName(ctx),
     ...(ctx.inputNames && { inputNames: ctx.inputNames }),
   }
   // Each problem carries where it is: marked there, in text order.

@@ -18,7 +18,7 @@ with a wait's `eventType` below.
 {
   "type": "step",
   "data": {
-    "code": "export default async function Fetch_order({ event, inputs }) { … }",
+    "code": "export default async function fetch_order({ event, inputs }) { … }",
     "inline": false,
     "retryLimit": 2,
     "retryDelay": "5 seconds",
@@ -54,7 +54,7 @@ Output: whatever the code returns, which downstream nodes reach as
     "url": "https://api.example.com/orders/{{fetch_order.id}}",
     "headers": { "Accept": "application/json" },
     "queryParams": { "region": "eu" },
-    "body": "JSON.stringify({ orderId: Fetch_order.id })",
+    "body": "JSON.stringify({ orderId: fetch_order.id })",
     "durable": true,
     "retryLimit": 2,
     "timeout": "10 minutes"
@@ -184,7 +184,7 @@ than fail the run.
 **Scope: arm values do not cross.** A step sees only what ran before the block
 and what ran earlier in its own arm (`error` in `catch`). It does not see the
 `try` arm's steps from `catch` or `finally`, and nothing after the block sees
-any arm step: `inputs.Charge_payment` in a `catch`, or `inputs.Book_shipment`
+any arm step: `inputs.charge_payment` in a `catch`, or `inputs.book_shipment`
 in a step after the `try_catch`, is `undefined` (no error, wrong result). So
 finish the work inside the arm - the success path in `try` (email, CRM sync),
 the recovery in `catch` - and make recovery steps work from what is known
@@ -217,7 +217,7 @@ and later nodes can read it, at the price of putting its value in the response.
 - Output: a **list with one entry per round**: the value of the last node in
   the body that gave one that round (inside a branch arm or try/catch too), or
   `null` when none did. A round that ends in a `break` still adds its entry.
-  Read it as an array: `{{loop.0.field}}`, or `inputs.Loop.filter(Boolean)`.
+  Read it as an array: `{{loop.0.field}}`, or `inputs.loop.filter(Boolean)`.
 - Each step, sleep or wait in the body is its own step, named per round. A body
   of inline code only is plain code (no step, it runs again when the run
   resumes), and gives the loop **no value**: an
@@ -273,7 +273,7 @@ most.
   "data": {
     "target": "awaitstep",
     "workflowId": "Vx3kPq9aBc2d",
-    "input": "Fetch_order",
+    "input": "fetch_order",
     "waitForCompletion": true,
     "timeout": "5 minutes"
   }

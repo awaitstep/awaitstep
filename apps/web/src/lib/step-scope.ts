@@ -46,12 +46,12 @@ export interface StepScope {
  * other failure as `status: 'error'`, and the panel still renders.
  */
 export function stepScope(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
   nodeId: string,
   kind: 'workflow' | 'script',
 ): StepScope {
   const graph = ir as WorkflowIR
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   const node = ir.nodes.find((n) => n.id === nodeId)
   const varName = names.get(nodeId) || sanitizeIdentifier(nodeId)
   const fallback = node ? exportKeyFor(node, varName) : varName
@@ -121,7 +121,7 @@ const BARE_CODE_TYPES: ReadonlySet<string> = new Set(['branch', 'loop', 'break']
  * never more than {@link MAX_INLINE_SCOPE_NAMES}.
  */
 export function bareScopeNames(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
   draftOf: (nodeId: string) => string | undefined = () => undefined,
 ): string[] {
   const inline = ir.nodes.filter((node) => node.type === 'step' && node.data.inline === true)

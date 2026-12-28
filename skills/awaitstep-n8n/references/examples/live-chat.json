@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Live chat",
     "description": "A chat that waits for the next message and closes after five quiet minutes",
@@ -26,7 +27,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { WorkflowEvent } from '#awaitstep/runtime'\nimport type { Env } from '#awaitstep/env'\n\n// \"New chat id\" and \"Open the chat\": the run's own id is the chat's id.\nexport default async function Open_chat({ env, event }: { env: Env; event: WorkflowEvent<unknown> }) {\n  const chat = { chatId: event.instanceId, status: 'open', turns: [] }\n  // Gone a day after the last write: n8n needed an hourly clean-up for that.\n  await kv(env, 'CHATS').put(chat.chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n  return { chatId: chat.chatId }\n}\n"
+        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { WorkflowEvent } from '#awaitstep/runtime'\nimport type { Env } from '#awaitstep/env'\n\n// \"New chat id\" and \"Open the chat\": the run's own id is the chat's id.\nexport default async function open_chat({ env, event }: { env: Env; event: WorkflowEvent<unknown> }) {\n  const chat = { chatId: event.instanceId, status: 'open', turns: [] }\n  // Gone a day after the last write: n8n needed an hourly clean-up for that.\n  await kv(env, 'CHATS').put(chat.chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n  return { chatId: chat.chatId }\n}\n"
       }
     },
     {
@@ -89,11 +90,11 @@
         "branches": [
           {
             "label": "end",
-            "condition": "Next_message.payload?.end === true"
+            "condition": "next_message.payload?.end === true"
           },
           {
             "label": "reply",
-            "condition": "typeof Next_message.payload?.message === 'string' && Next_message.payload.message.trim() !== ''"
+            "condition": "typeof next_message.payload?.message === 'string' && next_message.payload.message.trim() !== ''"
           },
           {
             "label": "nothing_said",
@@ -149,7 +150,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "import type { Env } from '#awaitstep/env'\n\ntype Turn = { user: string; assistant: string }\n\n// \"Message\", \"Get the history\", \"Ask DeepSeek\" and \"Reply\".\nexport default async function Ask_DeepSeek({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { Next_message: { payload: { message: string } }; turns: Turn[] }\n}) {\n  const user = inputs.Next_message.payload.message.trim().slice(0, 4000)\n  const answered = inputs.turns.filter((turn) => turn.assistant).slice(-10)\n  const response = await fetch('https://api.deepseek.com/chat/completions', {\n    method: 'POST',\n    headers: { authorization: `Bearer ${env.DEEPSEEK_API_KEY}`, 'content-type': 'application/json' },\n    body: JSON.stringify({\n      model: 'deepseek-flash',\n      // The export's older model answered without thinking first.\n      thinking: { type: 'disabled' },\n      max_tokens: 600,\n      messages: [\n        { role: 'system', content: 'You are a friendly assistant. Answer in a few short sentences.' },\n        ...answered.flatMap((turn) => [\n          { role: 'user', content: turn.user },\n          { role: 'assistant', content: turn.assistant },\n        ]),\n        { role: 'user', content: user },\n      ],\n    }),\n  })\n  if (!response.ok) throw new Error(`DeepSeek answered ${response.status}`)\n  const body = (await response.json()) as { choices?: { message?: { content?: string } }[] }\n  const assistant = body.choices?.[0]?.message?.content?.trim()\n  if (!assistant) throw new Error('DeepSeek returned no reply')\n  return { user, assistant }\n}\n",
+        "code": "import type { Env } from '#awaitstep/env'\n\ntype Turn = { user: string; assistant: string }\n\n// \"Message\", \"Get the history\", \"Ask DeepSeek\" and \"Reply\".\nexport default async function ask_deepseek({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { next_message: { payload: { message: string } }; turns: Turn[] }\n}) {\n  const user = inputs.next_message.payload.message.trim().slice(0, 4000)\n  const answered = inputs.turns.filter((turn) => turn.assistant).slice(-10)\n  const response = await fetch('https://api.deepseek.com/chat/completions', {\n    method: 'POST',\n    headers: { authorization: `Bearer ${env.DEEPSEEK_API_KEY}`, 'content-type': 'application/json' },\n    body: JSON.stringify({\n      model: 'deepseek-flash',\n      // The export's older model answered without thinking first.\n      thinking: { type: 'disabled' },\n      max_tokens: 600,\n      messages: [\n        { role: 'system', content: 'You are a friendly assistant. Answer in a few short sentences.' },\n        ...answered.flatMap((turn) => [\n          { role: 'user', content: turn.user },\n          { role: 'assistant', content: turn.assistant },\n        ]),\n        { role: 'user', content: user },\n      ],\n    }),\n  })\n  if (!response.ok) throw new Error(`DeepSeek answered ${response.status}`)\n  const body = (await response.json()) as { choices?: { message?: { content?: string } }[] }\n  const assistant = body.choices?.[0]?.message?.content?.trim()\n  if (!assistant) throw new Error('DeepSeek returned no reply')\n  return { user, assistant }\n}\n",
         "retryLimit": 1,
         "retryDelay": "2 seconds",
         "backoff": "constant",
@@ -167,7 +168,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "turns.push({ round: turns.length, ...Ask_DeepSeek })\n",
+        "code": "turns.push({ round: turns.length, ...ask_deepseek })\n",
         "inline": true
       }
     },
@@ -182,7 +183,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "turns.push({\n  round: turns.length,\n  user: Next_message.payload.message.trim().slice(0, 4000),\n  assistant: '',\n  error: err instanceof Error ? err.message : 'DeepSeek did not answer',\n})\n",
+        "code": "turns.push({\n  round: turns.length,\n  user: next_message.payload.message.trim().slice(0, 4000),\n  assistant: '',\n  error: err instanceof Error ? err.message : 'DeepSeek did not answer',\n})\n",
         "inline": true
       }
     },
@@ -197,7 +198,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { Env } from '#awaitstep/env'\n\nexport default async function Save_turns({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { Open_chat: { chatId: string }; turns: unknown[] }\n}) {\n  const { chatId } = inputs.Open_chat\n  const chat = { chatId, status: 'open', turns: inputs.turns.slice(-50) }\n  await kv(env, 'CHATS').put(chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n}\n"
+        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { Env } from '#awaitstep/env'\n\nexport default async function save_turns({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { open_chat: { chatId: string }; turns: unknown[] }\n}) {\n  const { chatId } = inputs.open_chat\n  const chat = { chatId, status: 'open', turns: inputs.turns.slice(-50) }\n  await kv(env, 'CHATS').put(chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n}\n"
       }
     },
     {
@@ -211,7 +212,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { Env } from '#awaitstep/env'\n\nexport default async function Close_chat({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { Open_chat: { chatId: string }; turns: unknown[] }\n}) {\n  const { chatId } = inputs.Open_chat\n  const chat = {\n    chatId,\n    status: 'closed',\n    turns: inputs.turns.slice(-50),\n    closedAt: new Date().toISOString(),\n  }\n  await kv(env, 'CHATS').put(chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n}\n"
+        "code": "import { kv } from '#awaitstep/cloudflare'\nimport type { Env } from '#awaitstep/env'\n\nexport default async function close_chat({\n  env,\n  inputs,\n}: {\n  env: Env\n  inputs: { open_chat: { chatId: string }; turns: unknown[] }\n}) {\n  const { chatId } = inputs.open_chat\n  const chat = {\n    chatId,\n    status: 'closed',\n    turns: inputs.turns.slice(-50),\n    closedAt: new Date().toISOString(),\n  }\n  await kv(env, 'CHATS').put(chatId, JSON.stringify(chat), { expirationTtl: 86400 })\n}\n"
       }
     }
   ],

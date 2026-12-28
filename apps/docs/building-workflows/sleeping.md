@@ -60,11 +60,11 @@ Set three paths in the node's panel: **When the event arrives**, **When the wait
 ### Generated code
 
 ```typescript
-const Wait_approval = await waitForEventOrTimeout(flow, 'Wait approval (w)', {
+const wait_approval = await waitForEventOrTimeout(flow, 'Wait approval (w)', {
   type: 'approval-decision',
   timeout: '72 hours',
 })
-if (typeof Wait_approval === 'symbol') {
+if (typeof wait_approval === 'symbol') {
   // the on-timeout path
 } else {
   // the on-event path
@@ -73,12 +73,12 @@ if (typeof Wait_approval === 'symbol') {
 
 The wait does not throw when it times out. The helper returns a symbol instead, and the on-timeout path runs. Any other error is thrown as it came.
 
-When an event arrives, the node's value is the event, and `payload` is what was sent. A step on the on-event path reads it as `inputs.Wait_approval.payload`:
+When an event arrives, the node's value is the event, and `payload` is what was sent. A step on the on-event path reads it as `inputs.wait_approval.payload`:
 
 ```typescript
 // steps/approved.ts
-export default async function Approved({ env, event, inputs, ctx }) {
-  return inputs.Wait_approval.payload.approved
+export default async function approved({ env, event, inputs, ctx }) {
+  return inputs.wait_approval.payload.approved
 }
 ```
 

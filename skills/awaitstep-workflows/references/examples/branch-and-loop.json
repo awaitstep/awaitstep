@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Order review loop",
     "description": "Flag large orders in a loop.",
@@ -20,7 +21,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Load_orders() {\n  return {\n    items: [\n      { id: 'ord_1', total: 240 },\n      { id: 'ord_2', total: 40 },\n    ],\n  }\n}\n"
+        "code": "export default async function load_orders() {\n  return {\n    items: [\n      { id: 'ord_1', total: 240 },\n      { id: 'ord_2', total: 40 },\n    ],\n  }\n}\n"
       }
     },
     {
@@ -73,7 +74,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Flag_large({ inputs }: { inputs: Record<string, unknown> }) {\n  const order = inputs.order as { id: string; total: number }\n  return { id: order.id, flagged: true, total: order.total }\n}\n"
+        "code": "export default async function flag_large({ inputs }: { inputs: Record<string, unknown> }) {\n  const order = inputs.order as { id: string; total: number }\n  return { id: order.id, flagged: true, total: order.total }\n}\n"
       }
     },
     {
@@ -87,7 +88,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Note_small({ inputs }: { inputs: Record<string, unknown> }) {\n  const order = inputs.order as { id: string; total: number }\n  return { id: order.id, flagged: false, total: order.total }\n}\n"
+        "code": "export default async function note_small({ inputs }: { inputs: Record<string, unknown> }) {\n  const order = inputs.order as { id: string; total: number }\n  return { id: order.id, flagged: false, total: order.total }\n}\n"
       }
     },
     {
@@ -101,7 +102,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Collect_order({ inputs }: { inputs: Record<string, unknown> }) {\n  const order = inputs.order as { id: string }\n  return { id: order.id, done: true }\n}\n"
+        "code": "export default async function collect_order({ inputs }: { inputs: Record<string, unknown> }) {\n  const order = inputs.order as { id: string }\n  return { id: order.id, done: true }\n}\n"
       }
     },
     {
@@ -115,7 +116,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Finish() {\n  return { done: true }\n}\n"
+        "code": "export default async function finish() {\n  return { done: true }\n}\n"
       }
     }
   ],

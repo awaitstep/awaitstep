@@ -112,7 +112,7 @@ function applyNodeEdit(
       : node,
   )
   if (op.name && op.name.edited !== op.name.base) {
-    nodes = [...followStepFunctionNames(ir.nodes, nodes)]
+    nodes = [...followStepFunctionNames(ir.nodes, nodes, ir.nameStyle)]
   }
   let edges: Edge[] = ir.edges
   if (op.edges) {

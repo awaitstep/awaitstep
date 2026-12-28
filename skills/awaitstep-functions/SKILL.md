@@ -72,7 +72,7 @@ The same IR as a workflow, with `kind: "script"`:
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function Read_input({ event }) {\n  const orderId = event.payload?.orderId\n  if (!orderId) throw new Error('No orderId')\n  return { orderId }\n}\n"
+        "code": "export default async function read_input({ event }) {\n  const orderId = event.payload?.orderId\n  if (!orderId) throw new Error('No orderId')\n  return { orderId }\n}\n"
       }
     },
     {

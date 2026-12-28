@@ -26,7 +26,7 @@ The workflow has two steps:
 | Order | Node name  | Node type | Key config                                                    |
 | ----- | ---------- | --------- | ------------------------------------------------------------- |
 | 1     | Get user   | Step      | Code that returns `{ id, email }`                             |
-| 2     | Send email | Resend    | Action: Send Email, To: <code v-pre>{{Get_user.email}}</code> |
+| 2     | Send email | Resend    | Action: Send Email, To: <code v-pre>{{get_user.email}}</code> |
 
 ### Generated code
 
@@ -34,28 +34,28 @@ Step 1 reads the payload from `event`:
 
 ```typescript
 // steps/get_user.ts
-export default async function Get_user({ env, event, inputs, ctx }) {
+export default async function get_user({ env, event, inputs, ctx }) {
   const userId = event.payload?.userId
   if (!userId) throw new Error('userId is required')
   return { id: userId, email: `user-${userId}@example.com` }
 }
 ```
 
-The workflow calls each step module. Because **Send email** reads `Get_user`, step 1 is stored in a variable and passed in as an input:
+The workflow calls each step module. Because **Send email** reads `get_user`, step 1 is stored in a variable and passed in as an input:
 
 ```typescript
 // awaitstep/workflow.ts
-const Get_user = await flow.step(
+const get_user = await flow.step(
   'Get user (get_user)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-  (ctx) => $Get_user(stepArgs({ env, event, inputs: {}, ctx })),
+  (ctx) => $get_user(stepArgs({ env, event, inputs: {}, ctx })),
 )
 
 await flow.step(
   'Send email (send_email)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
   async (ctx) => {
-    await $Send_email(stepArgs({ env, event, inputs: { Get_user }, ctx }))
+    await $send_email(stepArgs({ env, event, inputs: { get_user }, ctx }))
   },
 )
 ```
@@ -65,8 +65,8 @@ A Resend node's code comes from its registry template, not from your workflow. I
 ## Key points
 
 - Steps run one at a time. The second step does not start until the first completes.
-- A step's return value is stored in a variable named after the step's display name, with spaces turned into `_`. A step named **Validate Input** is `Validate_Input`, and a step named **Get user** is `Get_user`. The case is kept. Two steps with the same name get `_2`, `_3` and so on.
-- A step reads an upstream value as `inputs.<Name>`, for example `inputs.Get_user.email`. A step whose value nothing reads is emitted without a variable.
+- A step's return value is stored in a variable named after the step's display name, in lowercase with spaces turned into `_`. A step named **Validate Input** is `validate_input`, and a step named **Get user** is `get_user`. A name typed as one word of code, such as `fetchOrder`, stays as it is. A workflow made before lowercase names keeps the case you typed. Two steps with the same name get `_2`, `_3` and so on.
+- A step reads an upstream value as `inputs.<Name>`, for example `inputs.get_user.email`. A step whose value nothing reads is emitted without a variable.
 - If a step fails after its retries, the workflow stops and the run is marked `errored`. Put the step in a [Try / Catch](./error-handling.md#try-catch-node) to handle the error.
 - AwaitStep sets no limit on the number of steps. Cloudflare limits the steps in one instance, and sleeps do not count. See [Cloudflare limits](../concepts/cloudflare-limits.md).
 
@@ -75,10 +75,10 @@ A Resend node's code comes from its registry template, not from your workflow. I
 Open the step's settings on the canvas, or select the step in Code's **Steps** list, and on the **Retries** tab set **Retries**, **Retry delay**, **Backoff** and optionally **Timeout**. The defaults are a limit of 2, a delay of `5 seconds` and `exponential` backoff, and they are emitted even when you leave them unset. The timeout applies to each attempt: Cloudflare's default is 10 minutes, and AwaitStep refuses one over 30 minutes. To wait longer, use **Wait for Event**, or check in a loop with a **Sleep**.
 
 ```typescript
-const My_step = await flow.step(
+const my_step = await flow.step(
   'My step (my_step)',
   { retries: { limit: 3, delay: '10 seconds', backoff: 'linear' }, timeout: '30 seconds' },
-  (ctx) => $My_step(stepArgs({ env, event, inputs: {}, ctx })),
+  (ctx) => $my_step(stepArgs({ env, event, inputs: {}, ctx })),
 )
 ```
 
@@ -92,7 +92,7 @@ An inline step has no value of its own. Later nodes read the names it declares a
 
 ```typescript
 // an inline step
-const total = inputs.Get_order.items.length
+const total = inputs.get_order.items.length
 const message = `Order has ${total} items`
 ```
 
@@ -104,7 +104,7 @@ A step reads the payload the run was started with as `event.payload`:
 
 ```typescript
 // steps/read_order.ts
-export default async function Read_order({ env, event, inputs, ctx }) {
+export default async function read_order({ env, event, inputs, ctx }) {
   return { orderId: event.payload?.orderId }
 }
 ```

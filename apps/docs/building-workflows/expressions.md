@@ -17,7 +17,7 @@ Expressions let you pass data from one node to another without writing glue code
 ```
 
 - `ref`: what the value comes from. It is one of four kinds:
-  - a node that runs earlier, by its ID or by its variable name (the node's name with spaces turned into `_`, such as `Get_user`). An ID wins if both match.
+  - a node that runs earlier, by its ID or by its variable name (the node's name in lowercase with spaces turned into `_`, such as `get_user`). An ID wins if both match.
   - `event`, the run's trigger data: <code v-pre>{{event.payload.orderId}}</code>
   - `env`, an environment variable: <code v-pre>{{env.REGION}}</code>
   - `inputs`, a value by the name it has where the node runs: <code v-pre>{{inputs.message}}</code>. The name is an earlier node's variable name, a name an earlier inline step declares (`const message = …`), or what a loop or a catch path gives the nodes inside it (the item, `index`, `error`). A step's code reads the same value as `inputs.message`.
@@ -51,7 +51,7 @@ A value that is only one expression keeps its type, so an array or an object sta
 | `textarea`   | Yes: embedded in multi-line text                                                           |
 | `json`       | Yes: in any value, at any depth (see [JSON settings](#json-settings))                      |
 | `secret`     | No: it is a fixed environment variable name                                                |
-| `code`       | Yes: in a step's code, <code v-pre>{{Get_user.plan}}</code> becomes `inputs.Get_user.plan` |
+| `code`       | Yes: in a step's code, <code v-pre>{{get_user.plan}}</code> becomes `inputs.get_user.plan` |
 
 ### JSON settings
 
@@ -80,7 +80,7 @@ In a **Send Email** node's "To" field:
 {{create_user.email}}
 ```
 
-This resolves to the `email` property of the value the `create_user` node returned. You can use the node's variable name too, such as <code v-pre>{{Create_user.email}}</code>.
+This resolves to the `email` property of the value the `create_user` node returned. You can use the node's variable name too, such as <code v-pre>{{create_user.email}}</code>.
 
 ### Nested property access
 
@@ -109,10 +109,10 @@ Hello {{user.firstName}}, your order {{place_order.orderId}} has been confirmed.
 At code-generation time, <code v-pre>{{ref.property}}</code> is replaced with a JavaScript property access on the node's variable. An ID and a name give the same result. If a node's ID is `g` and its name is **Get user**:
 
 ```txt
-{{g.plan}}                            →  Get_user.plan
-{{Get_user.plan}}                     →  Get_user.plan
-{{Get_user.items[0].id}}              →  Get_user.items[0].id
-{{Get_user.name ?? "anonymous"}}      →  (Get_user.name ?? "anonymous")
+{{g.plan}}                            →  get_user.plan
+{{get_user.plan}}                     →  get_user.plan
+{{get_user.items[0].id}}              →  get_user.items[0].id
+{{get_user.name ?? "anonymous"}}      →  (get_user.name ?? "anonymous")
 {{event.payload.id}}                  →  event.payload.id
 {{env.REGION}}                        →  env.REGION
 {{inputs.message}}                    →  message
@@ -122,7 +122,7 @@ Inside text fields such as an HTTP node's URL, an expression is wrapped in `${}`
 
 ```typescript
 const Call = await flow.inline('Call (h)', () =>
-  flow.http({ url: `https://api.example.com/${Get_user.plan}/${event.payload.id}` }),
+  flow.http({ url: `https://api.example.com/${get_user.plan}/${event.payload.id}` }),
 )
 ```
 
@@ -176,7 +176,7 @@ The trigger payload is `event.payload`. In a step's code it is a parameter of th
 
 ```typescript
 // steps/parse_trigger.ts
-export default async function Parse_trigger({ env, event, inputs, ctx }) {
+export default async function parse_trigger({ env, event, inputs, ctx }) {
   return { orderId: event.payload?.orderId, userId: event.payload?.userId }
 }
 ```

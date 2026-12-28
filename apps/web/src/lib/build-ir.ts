@@ -1,4 +1,4 @@
-import { IR_VERSION } from '@awaitstep/ir'
+import { IR_VERSION, type NameStyle } from '@awaitstep/ir'
 import type { EnvDeclaration, WorkflowNode, WorkflowRuntime } from '@awaitstep/ir'
 import { splitSecretName } from './env-var-parser'
 import { pinnedSides } from './canvas/node-sides'
@@ -46,6 +46,7 @@ type BuildState = Pick<
   | 'nodes'
   | 'edges'
   | 'kind'
+  | 'nameStyle'
   | 'workflowEnvVars'
   | 'runtimeResources'
   | 'runtimeProvider'
@@ -84,6 +85,7 @@ export function graphOnScreen(
   nodes: readonly { data: { irNode: WorkflowNode } }[],
   edges: readonly { id: string; source: string; target: string; label?: unknown }[],
   kind: 'workflow' | 'script',
+  nameStyle: NameStyle,
 ) {
   const irNodes = nodes.map((node) => node.data.irNode)
   const irEdges = edges.map((edge) => ({
@@ -92,7 +94,13 @@ export function graphOnScreen(
     target: edge.target,
     ...(edge.label ? { label: String(edge.label) } : {}),
   }))
-  return { nodes: irNodes, edges: irEdges, entryNodeId: findEntryNodeId(irNodes, irEdges), kind }
+  return {
+    nodes: irNodes,
+    edges: irEdges,
+    entryNodeId: findEntryNodeId(irNodes, irEdges),
+    kind,
+    nameStyle,
+  }
 }
 
 export function buildIRFromState(state: BuildState) {
@@ -110,6 +118,7 @@ export function buildIRFromState(state: BuildState) {
   const runtime = buildRuntime(state)
   const base = {
     irVersion: IR_VERSION,
+    nameStyle: state.nameStyle,
     metadata: state.metadata,
     nodes: irNodes,
     edges: irEdges,

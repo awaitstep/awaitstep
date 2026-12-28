@@ -4,6 +4,7 @@ import { isBuiltinNodeType, isExportedName } from '@awaitstep/ir'
 export {
   RESERVED_VAR_NAMES,
   buildVarNameMap,
+  type NamedNodes,
   isExportedName,
   sanitizeIdentifier,
   stripExportPrefix,

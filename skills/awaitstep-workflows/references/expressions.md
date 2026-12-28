@@ -140,7 +140,7 @@ Save waits for it to be fixed. Deploy and test runs refuse a workflow with one.
 To pass trigger data to several nodes, extract it once:
 
 ```ts
-export default async function Parse_trigger({
+export default async function parse_trigger({
   event,
 }: {
   event: { payload?: { orderId?: string; userId?: string } }

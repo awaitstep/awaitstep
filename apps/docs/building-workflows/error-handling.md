@@ -24,10 +24,10 @@ Retry settings exist on **Step**, durable **HTTP**, **Call Function** (in a work
 The retry settings are always emitted, even when you leave them unset. The step's code lives in `steps/<id>.ts`:
 
 ```typescript
-const Fetch_data = await flow.step(
+const fetch_data = await flow.step(
   'Fetch Data (fetch_data)',
   { retries: { limit: 3, delay: '5 seconds', backoff: 'exponential' }, timeout: '30 seconds' },
-  (ctx) => $Fetch_data(stepArgs({ env, event, inputs: {}, ctx })),
+  (ctx) => $fetch_data(stepArgs({ env, event, inputs: {}, ctx })),
 )
 ```
 
@@ -53,15 +53,15 @@ The **Try / Catch** node wraps a set of steps in a `try / catch / finally` block
 
 ```typescript
 try {
-  const Charge_card = await flow.step(/* Charge card (charge) */)
+  const charge_card = await flow.step(/* Charge card (charge) */)
 } catch (err) {
   const Refund = await flow.step(
     'Refund (refund)',
     { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-    (ctx) => $Refund(stepArgs({ env, event, inputs: { error: err }, ctx })),
+    (ctx) => $refund(stepArgs({ env, event, inputs: { error: err }, ctx })),
   )
 } finally {
-  const Release_lock = await flow.step(/* Release lock (release) */)
+  const release_lock = await flow.step(/* Release lock (release) */)
 }
 ```
 
@@ -69,7 +69,7 @@ A step on the catch path reads the error as `inputs.error`:
 
 ```typescript
 // steps/refund.ts
-export default async function Refund({ env, event, inputs, ctx }) {
+export default async function refund({ env, event, inputs, ctx }) {
   return { reason: inputs.error.message }
 }
 ```
@@ -88,7 +88,7 @@ AwaitStep does not add an import for it to a step module. Import it in the step'
 // steps/call_api.ts
 import { NonRetryableError } from 'cloudflare:workflows'
 
-export default async function Call_api({ env, event, inputs, ctx }) {
+export default async function call_api({ env, event, inputs, ctx }) {
   const res = await fetch('https://api.example.com/submit', { method: 'POST' })
   if (res.status === 400) {
     throw new NonRetryableError('Invalid request')

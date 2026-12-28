@@ -33,20 +33,20 @@ A step that only one of a Parallel's paths leads to, but that can't run right af
 Each path is a function, and the call is `Promise.allSettled`. Each step in a path is a step of its own, never one inside another, as Cloudflare's [rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) ask. `flow.block` is not a step: it tells the run's page where the parallel began and ended.
 
 ```typescript
-const Fan_out = await flow.block('Fan out (p)', async () => {
+const fan_out = await flow.block('Fan out (p)', async () => {
   return await Promise.allSettled(
     [
       async () => {
-        const Notify_Slack = await flow.step(
+        const notify_slack = await flow.step(
           'Notify Slack (a)',
           { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-          (ctx) => $Notify_Slack(stepArgs({ env, event, inputs: {}, ctx })),
+          (ctx) => $notify_slack(stepArgs({ env, event, inputs: {}, ctx })),
         )
-        return Notify_Slack
+        return notify_slack
       },
       async () => {
-        const Send_email = await flow.step(/* Send email (b) */)
-        return Send_email
+        const send_email = await flow.step(/* Send email (b) */)
+        return send_email
       },
     ].map((fn) => fn()),
   )
@@ -59,12 +59,12 @@ When every path holds only inline code, it is the same `flow.block` with no step
 
 ### Reading the results
 
-The node's value is the array `Promise.allSettled` returns, with one entry per path in the order you connected them. Each entry is `{ status: 'fulfilled', value }` or `{ status: 'rejected', reason }`. A step after the block reads it as `inputs.Fan_out`:
+The node's value is the array `Promise.allSettled` returns, with one entry per path in the order you connected them. Each entry is `{ status: 'fulfilled', value }` or `{ status: 'rejected', reason }`. A step after the block reads it as `inputs.fan_out`:
 
 ```typescript
 // steps/summarize.ts
-export default async function Summarize({ env, event, inputs, ctx }) {
-  const [slack, email] = inputs.Fan_out
+export default async function summarize({ env, event, inputs, ctx }) {
+  const [slack, email] = inputs.fan_out
   return { slackOk: slack.status === 'fulfilled', emailId: email.value?.id }
 }
 ```
@@ -77,7 +77,7 @@ There is no Race node. Cloudflare's rules of Workflows ask for a race to be one 
 
 ```typescript
 // steps/fastest.ts
-export default async function Fastest({ env, event, inputs, ctx }) {
+export default async function fastest({ env, event, inputs, ctx }) {
   const ask = (url: string) => fetch(url).then((response) => response.json())
   return await Promise.race([ask(env.PROVIDER_A_URL), ask(env.PROVIDER_B_URL)])
 }

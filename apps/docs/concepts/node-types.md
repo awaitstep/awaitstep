@@ -25,9 +25,9 @@ The step's code is a module with a default-exported function named after the ste
 
 ```typescript
 // steps/send.ts
-export default async function Send({ env, event, inputs, ctx }) {
-  const { Get_user } = inputs
-  return inputs.Get_user.id
+export default async function send({ env, event, inputs, ctx }) {
+  const { get_user } = inputs
+  return inputs.get_user.id
 }
 ```
 
@@ -37,7 +37,7 @@ await flow.step(
   'Send (send)',
   { retries: { limit: 5, delay: '10 seconds', backoff: 'linear' }, timeout: '30 seconds' },
   async (ctx) => {
-    await $Send(stepArgs({ env, event, inputs: { Get_user }, ctx }))
+    await $send(stepArgs({ env, event, inputs: { get_user }, ctx }))
   },
 )
 ```
@@ -59,8 +59,8 @@ Route execution to one of several paths. Conditions are evaluated in order and t
 Set the paths in the Branch node's settings. An outgoing edge's label only names which path it leads to.
 
 ```typescript
-if (Fetch_user.plan === 'paid') {
-  const Charge_card = await flow.step('Charge card (charge)' /* ... */)
+if (fetch_user.plan === 'paid') {
+  const charge_card = await flow.step('Charge card (charge)' /* ... */)
 } else {
   await flow.sleep('Pause (nap)', '5 minutes')
 }
@@ -79,16 +79,16 @@ Run several paths at once. Execution resumes after every path has finished. A pa
 In a workflow each path is a function and each step in it is a step of its own. `flow.block` is not a step: it tells the run's page where the fan-out began and ended. Paths of inline code only are the same block with no step inside, and run again when the run resumes:
 
 ```typescript
-const Fan_out = await flow.block('Fan out (c)', async () => {
+const fan_out = await flow.block('Fan out (c)', async () => {
   return await Promise.allSettled(
     [
       async () => {
-        const Notify_Slack = await flow.step('Notify Slack (a)' /* ... */)
-        return Notify_Slack
+        const notify_slack = await flow.step('Notify Slack (a)' /* ... */)
+        return notify_slack
       },
       async () => {
-        const Send_email = await flow.step('Send email (b)' /* ... */)
-        return Send_email
+        const send_email = await flow.step('Send email (b)' /* ... */)
+        return send_email
       },
     ].map((fn) => fn()),
   )
@@ -116,7 +116,7 @@ In a workflow a loop with a step, sleep or wait in its body is plain code around
 
 ```typescript
 // forEach
-const Each_order = await flow.block('Each order (lp)', async () => {
+const each_order = await flow.block('Each order (lp)', async () => {
   const _results = []
   for (const [_loop_i, item] of Get.orders.entries()) {
     let _round = null
@@ -124,7 +124,7 @@ const Each_order = await flow.block('Each order (lp)', async () => {
       const Process = await flow.step(
         `Process (body) [${_loop_i}]`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        (ctx) => $Process(stepArgs({ env, event, inputs: { item }, ctx })),
+        (ctx) => $process(stepArgs({ env, event, inputs: { item }, ctx })),
       )
       if (Process !== undefined) _round = Process
     } finally {
@@ -170,7 +170,7 @@ try {
   const Handle = await flow.step(
     'Handle (handle)',
     { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-    (ctx) => $Handle(stepArgs({ env, event, inputs: { error: err }, ctx })),
+    (ctx) => $handle(stepArgs({ env, event, inputs: { error: err }, ctx })),
   )
 } finally {
   const Cleanup = await flow.step('Cleanup (clean)' /* ... */)
@@ -179,7 +179,7 @@ try {
 
 ```typescript
 // steps/handle.ts
-export default async function Handle({ env, event, inputs, ctx }) {
+export default async function handle({ env, event, inputs, ctx }) {
   return inputs.error.message
 }
 ```
@@ -228,11 +228,11 @@ Pause execution until an event is sent to this workflow instance. Workflows only
 The helper `waitForEventOrTimeout` runs the wait inside a `try...catch`, returns the event, and returns a symbol instead of rejecting when the wait times out. Only a timeout is handled this way: any other error is thrown as it came.
 
 ```typescript
-const Wait_for_approval = await waitForEventOrTimeout(flow, 'Wait for approval (wait)', {
+const wait_for_approval = await waitForEventOrTimeout(flow, 'Wait for approval (wait)', {
   type: 'approval',
   timeout: '24 hours',
 })
-if (typeof Wait_for_approval === 'symbol') {
+if (typeof wait_for_approval === 'symbol') {
   // on-timeout path
 } else {
   // on-event path
@@ -274,7 +274,7 @@ The recorded response shows on the run's page and in the API, so keep tokens and
 The durable form:
 
 ```typescript
-const Fetch_user = await flow.step(
+const fetch_user = await flow.step(
   'Fetch user (h)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
   async () =>
@@ -290,7 +290,7 @@ const Fetch_user = await flow.step(
 With **Durable** off it is a plain request: no retries and no timeout. In a workflow it is recorded as an inline call, so it runs again whenever the run's code does (after a sleep, a wait or a retry):
 
 ```typescript
-const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+const fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
   flow.http({ url: 'https://api.example.com/users/1' }),
 )
 ```
