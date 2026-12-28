@@ -61,7 +61,7 @@ The button to run or test shows the input it sends. A button is for you alone. I
 
 ## Secrets
 
-Don't paste a key or token in the chat. When a workflow needs one, the Assistant shows a field for it. What you type there goes straight to **Variables** as a secret, not to the chat or the model. The workflow it was asked for can use it right away.
+Don't paste a key or token in the chat. When a workflow needs one, the Assistant shows a field for it. What you type there goes straight to **Variables** as a secret, not to the chat or the model. The workflow that needs it can use it from its next test or deploy.
 
 ## Your chats
 
@@ -80,8 +80,8 @@ Chats are kept while it is off.
 
 One message can take up to 25 rounds of work. Then the Assistant pauses, and you can tell it to continue.
 
-It answers in up to 3 of your chats at once, and takes up to 20 messages a minute from you. There is no daily limit, so set a spending limit with your provider, above all when one key serves every organization.
+It answers in up to 3 of your chats at once and takes up to 20 messages a minute from you. There is no daily limit, so set a spending limit with your provider, especially when one key serves every organization.
 
-Undo doesn't cover modules and custom nodes in the Library. The chat says so when it changed one. A variable you let a workflow use stays too: remove it under **Variables** on its canvas.
+Undo doesn't cover modules and custom nodes in the Library. The chat says so when it changed one. A variable you let a workflow use stays too. You can remove it under **Variables** on its canvas.
 
 To let your own agent app build in AwaitStep instead, [connect it over MCP](/agents/connect).

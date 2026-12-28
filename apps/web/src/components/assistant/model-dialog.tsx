@@ -229,7 +229,7 @@ function LoadedModelDialog({
               ? 'Your provider sees messages, code and run results.'
               : `You pay ${provider.name} for use. It sees messages, code and run results.`}
             {home.everyone &&
-              ' Every organization can use this model, with no daily limit here: set a spending limit with your provider.'}
+              ' Every organization can use this model. AwaitStep sets no daily limit, so set a spending limit with your provider.'}
           </p>
           {save.error && (
             <p role="alert" className="text-xs text-status-error">

@@ -4,7 +4,7 @@ import type {
   AssistantReason,
   AssistantStatus,
 } from '@awaitstep/ir'
-import { plural } from '../plural'
+import { plural, pluralNoun } from '../plural'
 
 // What the chat says of itself: fixed text around the Assistant's own words.
 
@@ -138,32 +138,28 @@ export function actionWords({ kind, facts }: AssistantAction): ActionWords {
   }
 }
 
+const AND = new Intl.ListFormat('en', { type: 'conjunction' })
+
 /** Which variables a workflow gets, and which of them are secrets, by name. */
 function variablesWords(
   workflow: string,
   variables: NonNullable<AssistantAction['facts']['variables']>,
 ): ActionWords {
-  const names = variables.map((v) => v.name)
-  const secrets = variables.filter((v) => v.secret).map((v) => v.name)
-  const what = names.length === 1 ? names[0]! : plural(names.length, 'variable')
-  const lines = [
-    ...(names.length > 1 ? [`${names.join(', ')}.`] : []),
-    ...(secrets.length > 0
-      ? [
-          names.length === 1
-            ? 'Its code can read this secret.'
-            : `Its code can read ${secrets.length === 1 ? 'this secret' : 'these secrets'}: ${secrets.join(', ')}.`,
-        ]
-      : []),
-  ]
+  const [first] = variables
+  const several = variables.length > 1
+  const what = several ? plural(variables.length, 'variable') : (first?.name ?? 'it')
+  const named = variables.map(({ name, secret }) => (secret ? `${name} (secret)` : name))
+  const line = several
+    ? `${AND.format(named)}. Its code can read them.`
+    : first?.secret && 'Its code can read this secret.'
   return {
     title: `Let ${workflow} use ${what}?`,
-    ...(lines.length > 0 && { line: lines.join(' ') }),
+    ...(line && { line }),
     button: 'Allow',
     working: 'Adding',
     done: `${workflow} can use ${what}`,
     cancelled: 'Not added',
-    failed: 'Couldn’t add it',
+    failed: `Couldn’t add the ${pluralNoun(variables.length, 'variable')}`,
   }
 }
 
