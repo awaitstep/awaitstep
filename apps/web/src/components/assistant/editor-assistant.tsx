@@ -1,0 +1,136 @@
+import { useState, type AnimationEvent } from 'react'
+import type { AssistantProposedChange } from '@awaitstep/ir'
+import { useItemSlugs } from '../../contexts/editor-scope-context'
+import { cn } from '../../lib/utils'
+import { useAssistantViewStore } from '../../stores/assistant-view-store'
+import { AssistantButton } from './assistant-button'
+import { ChatPanel } from './chat-panel'
+import { panelMotion, type Motion } from './panel-motion'
+import { useChat } from './use-chat'
+import type { EditorChat } from './use-editor-chat'
+
+/** On a phone it takes the whole page, wherever it sits otherwise. */
+const SIDE_CLASS =
+  'w-[400px] shrink-0 border-l max-[900px]:absolute max-[900px]:inset-0 max-[900px]:z-40 max-[900px]:w-full max-[900px]:border-l-0'
+const CORNER_CLASS =
+  'absolute max-md:inset-0 max-md:z-40 md:z-30 md:w-[400px] md:origin-bottom-right md:overflow-hidden md:rounded-xl md:border md:shadow-2xl'
+
+interface EditorAssistantProps {
+  assistant: EditorChat
+  workflowId: string
+  /** The canvas is on the page, not the code. */
+  onCanvas?: boolean
+  unsaved: boolean
+  /** Saves what is open; false when it couldn't be. */
+  onSave: () => Promise<boolean>
+  /** Shows a change of the workflow on the page. */
+  onShow: (change: AssistantProposedChange) => void
+  /** Where the round button sits, in the editor's middle row. */
+  buttonClassName: string
+  /** Where the chat sits in the corner, and how high it may be. */
+  cornerClassName: string
+}
+
+/** The Assistant in the editor: its button, and the workflow's chat in the corner or at the side. */
+export function EditorAssistant(props: EditorAssistantProps) {
+  const { assistant, unsaved, buttonClassName } = props
+  const { open, beside, building, onOpen } = assistant
+  const [motion, setMotion] = useState<Motion>('still')
+  const opening = open && motion === 'opening'
+
+  function handleOpen() {
+    // At the side the workflow makes room: nothing comes from the corner.
+    setMotion(useAssistantViewStore.getState().side ? 'opened' : 'opening')
+    onOpen?.()
+  }
+
+  function handleGone() {
+    setMotion('opened')
+  }
+
+  function handleClose() {
+    if (beside) handleClosed()
+    else setMotion('closing')
+  }
+
+  function handleClosed() {
+    setMotion('closed')
+    assistant.close()
+  }
+
+  return (
+    <>
+      {open && (
+        <EditorChatPanel
+          {...props}
+          unsaved={unsaved}
+          motion={motion}
+          onClose={handleClose}
+          onClosed={handleClosed}
+        />
+      )}
+      {onOpen && (!open || opening) && (
+        <AssistantButton
+          className={cn('absolute', buttonClassName)}
+          motion={motion}
+          mood={building ? 'work' : 'waiting'}
+          onOpen={handleOpen}
+          onGone={handleGone}
+        />
+      )}
+    </>
+  )
+}
+
+/** One element in both places, so moving it keeps what was typed and what is being sent. */
+function EditorChatPanel({
+  assistant,
+  workflowId,
+  onCanvas = false,
+  unsaved,
+  onSave,
+  onShow,
+  cornerClassName,
+  motion,
+  onClose,
+  onClosed,
+}: EditorAssistantProps & { motion: Motion; onClose: () => void; onClosed: () => void }) {
+  const place = useItemSlugs()
+  const move = useAssistantViewStore((s) => s.move)
+  const { beside } = assistant
+  const closing = motion === 'closing'
+
+  // What is drawn or written is saved before it is asked about.
+  async function handleBeforeSend() {
+    return !unsaved || onSave()
+  }
+
+  // What moves inside it ends here too.
+  function handleMoved(event: AnimationEvent) {
+    if (event.target === event.currentTarget && closing) onClosed()
+  }
+
+  const chat = useChat({
+    place,
+    chatId: assistant.chatId,
+    workflowId,
+    onCanvas,
+    unsaved,
+    beforeSend: handleBeforeSend,
+    onStarted: assistant.openChat,
+    onNewChat: assistant.startNew,
+    onShow,
+    replaces: assistant.latest,
+  })
+  return (
+    <ChatPanel
+      chat={chat}
+      className={beside ? SIDE_CLASS : cn(CORNER_CLASS, cornerClassName, panelMotion(motion))}
+      autoFocus={motion !== 'still'}
+      closing={closing}
+      onMoved={handleMoved}
+      move={{ beside, onMove: move }}
+      onClose={onClose}
+    />
+  )
+}

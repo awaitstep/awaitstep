@@ -35,7 +35,7 @@ export function OrganizationModelDialog({ org, modelId, onClose }: OrganizationM
     <ModelDialog
       home={organizationModel(org)}
       model={model}
-      others={others.map(({ provider }) => provider)}
+      others={others.map(({ name }) => name)}
       submitLabel="Test and save"
       onceRemoved={
         others.length > 0

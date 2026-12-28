@@ -223,6 +223,15 @@ export interface ProblemWords {
   button?: string
 }
 
+/** Why no message can be sent, for as long as it lasts. */
+export type CannotSend = 'provider-off' | 'no-model'
+
+/** Null when one can: who may connect a model does so as they send the first. */
+export function cannotSend(status: AssistantStatus | undefined): CannotSend | null {
+  if (status?.providersOff) return 'provider-off'
+  return status && status.models.length === 0 && !status.canManage ? 'no-model' : null
+}
+
 /** Why an answer did not come, or not whole, and what to do about it. */
 export function problemWords(
   reason: Exclude<AssistantReason, 'stopped'>,
@@ -233,7 +242,7 @@ export function problemWords(
   }: { status: AssistantStatus | undefined; providerName?: string; changed: boolean },
 ): ProblemWords {
   // With several, which one answered back then isn't known.
-  const names = new Set(status?.models.map((model) => model.provider))
+  const names = new Set(status?.models.map((model) => model.name))
   const only = names.size === 1 ? [...names][0] : undefined
   const provider = providerName ?? only ?? 'The model’s provider'
   const canManage = status?.canManage ?? false
@@ -243,7 +252,7 @@ export function problemWords(
   const settings = { fix: 'settings', button: 'Open settings' } as const
   const again = { fix: 'continue', button: 'Try again' } as const
   const goOn = { fix: 'continue', button: 'Continue' } as const
-  const cant = 'The Assistant can’t answer right now'
+  const cant = 'Steppy can’t answer right now'
   switch (reason) {
     case 'key':
       return canManage
@@ -329,4 +338,14 @@ export function problemWords(
         ...again,
       }
   }
+}
+
+/** What a workflow still needs before it can run, of `all` values that were asked for. */
+export function neededLine(missing: number, all: number): string {
+  if (missing === all) return `To run, this workflow needs ${plural(all, 'value')}.`
+  return `${plural(missing, 'value')} ${missing === 1 ? 'is' : 'are'} still missing.`
+}
+
+export function savedLine(count: number): string {
+  return `Saved ${plural(count, 'value')} to Variables`
 }

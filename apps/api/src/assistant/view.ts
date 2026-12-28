@@ -5,16 +5,23 @@ import type {
   AssistantChangeList,
   AssistantChat,
   AssistantChatWorkflow,
+  AssistantProposal,
   AssistantReason,
   AssistantStep,
   AssistantTurn,
   AssistantTurnState,
 } from '@awaitstep/ir'
-import type { AssistantActionRow, AssistantChatContent, AssistantChatRow } from '@awaitstep/db'
+import type {
+  AssistantActionRow,
+  AssistantChatContent,
+  AssistantChatRow,
+  AssistantProposalOfChat,
+} from '@awaitstep/db'
 import { placeOf, type RoundContent } from './conversation.js'
 import type { StoredResult } from './press.js'
 import type { RoundShown } from './shown.js'
 import { DEAD_AFTER_MS } from './turn.js'
+import { changesOf } from './proposal/stored.js'
 
 /** A press whose answer never came: its server stopped before it could say. */
 const PRESS_LOST_MS = 15 * 60_000
@@ -75,12 +82,31 @@ function whereNamed(
   return { where: { project: at.projectName, workspace: at.workspaceName } }
 }
 
+function tokensOf({
+  tokens: { input, cached, output },
+}: AssistantChatRow): AssistantChat['tokens'] {
+  return input === null || output === null ? null : { input, cached, output }
+}
+
+/** What Steppy proposes, by name; one with nothing left to say is left out. */
+export function proposalViews(rows: readonly AssistantProposalOfChat[]): AssistantProposal[] {
+  return rows.flatMap((row) => {
+    const changes = changesOf(row).map(({ at: _at, ...change }) => change)
+    return changes.length > 0 ? [{ ...row, changes }] : []
+  })
+}
+
 /** A stored conversation as its page draws it. */
-export function chatView(content: AssistantChatContent, now: number): AssistantChat {
+export function chatView(
+  content: AssistantChatContent,
+  proposals: readonly AssistantProposalOfChat[],
+  now: number,
+): AssistantChat {
   const { chat } = content
   return {
     id: chat.id,
     title: chat.title,
+    tokens: tokensOf(chat),
     workflow: aboutOf(chat),
     place: content.turns.at(-1)?.sentFor ?? null,
     workflows: Object.fromEntries(
@@ -88,15 +114,19 @@ export function chatView(content: AssistantChatContent, now: number): AssistantC
         workflows.map(({ id, project, workspace }) => [id, { project, workspace }]),
       ),
     ),
+    proposals: proposalViews(proposals),
     turns: content.turns.map((turn, index): AssistantTurn => {
       const rounds = turn.shown.map((round) => JSON.parse(round) as RoundShown)
       const last = rounds.at(-1)
-      const secrets = rounds.flatMap((round) => round.secrets ?? [])
+      const place = placeOf(turn)
+      const asks = rounds.flatMap((round) => round.asks ?? [])
       const dead = turn.status === 'running' && now - Date.parse(turn.heardAt) > DEAD_AFTER_MS
       return {
         id: turn.id,
         text: turn.text,
-        note: placeOf(turn).note,
+        note: place.note,
+        mentions: (place.mentions ?? []).map(({ kind, name }) => ({ kind, name })),
+        code: (place.code ?? []).map(({ path, name, lines }) => ({ path, name, lines })),
         state: dead ? 'failed' : (turn.status as AssistantTurnState),
         reason: dead ? 'closed' : (turn.reason as AssistantReason | null),
         answer: last?.answer ?? '',
@@ -128,7 +158,7 @@ export function chatView(content: AssistantChatContent, now: number): AssistantC
           return passed ? { ...view, status: 'cancelled' as const } : view
         }),
         needsAccount: rounds.some((round) => round.needsAccount),
-        secrets: secrets.filter((ask, i) => secrets.findIndex((s) => s.name === ask.name) === i),
+        asks: asks.filter((ask, i) => asks.findIndex((s) => s.name === ask.name) === i),
       }
     }),
   }

@@ -159,7 +159,11 @@ export function DashboardFrame({
       floating={
         markers?.assistant &&
         !disabled.includes('assistant') && (
-          <AssistantDock key={scope.slugs.org} slugs={scope.slugs} />
+          <AssistantDock
+            key={scope.slugs.org}
+            slugs={scope.slugs}
+            item={page?.kind === 'item' ? page.item : undefined}
+          />
         )
       }
     >

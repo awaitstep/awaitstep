@@ -533,6 +533,27 @@
       "when": 1798463100000,
       "tag": "0075_assistant_model_off",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798465636297,
+      "tag": "0076_assistant_model_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798466856593,
+      "tag": "0077_assistant_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798467755445,
+      "tag": "0078_assistant_proposals",
+      "breakpoints": true
     }
   ]
 }

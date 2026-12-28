@@ -1,7 +1,7 @@
 import type { AssistantActionKind } from '@awaitstep/ir'
 import type { AssistantNamesake, AssistantTurnContent } from '@awaitstep/db'
 import type { RoundShown } from './shown.js'
-import { ASK_FOR_SECRET, WAITING_TOOLS } from './tools.js'
+import { ASK_FOR_SECRET, ASK_FOR_VARIABLE, WAITING_TOOLS } from './tools.js'
 
 const CHANGES_ONE = new Set([
   'save_workflow',
@@ -16,7 +16,7 @@ const NOT_OF_ONE = new Set<AssistantActionKind>(['publish', 'install'])
 
 /** The workflow a call would change, deploy, run, test or delete; null when it does none of these. */
 export function workflowTouched(tool: string, args: Record<string, unknown>): string | null {
-  if (tool === ASK_FOR_SECRET) return String(args['workflowId'])
+  if (tool === ASK_FOR_SECRET || tool === ASK_FOR_VARIABLE) return String(args['workflowId'])
   const waits = Object.hasOwn(WAITING_TOOLS, tool) && !NOT_OF_ONE.has(WAITING_TOOLS[tool]!)
   return waits || CHANGES_ONE.has(tool) ? String(args['id']) : null
 }

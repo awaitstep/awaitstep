@@ -1,0 +1,5 @@
+DROP INDEX "idx_assistant_models_provider";--> statement-breakpoint
+ALTER TABLE "assistant_models" ADD COLUMN "name" text DEFAULT '' NOT NULL;--> statement-breakpoint
+UPDATE "assistant_models" SET "name" = CASE WHEN "address" IS NOT NULL THEN split_part(split_part("address", '://', 2), '/', 1) ELSE CASE "provider" WHEN 'anthropic' THEN 'Anthropic' WHEN 'openai' THEN 'OpenAI' WHEN 'gemini' THEN 'Google Gemini' WHEN 'deepseek' THEN 'DeepSeek' WHEN 'mistral' THEN 'Mistral' WHEN 'groq' THEN 'Groq' WHEN 'openrouter' THEN 'OpenRouter' ELSE "provider" END END;--> statement-breakpoint
+UPDATE "assistant_models" SET "name" = "assistant_models"."name" || ' ' || "d"."n" FROM (SELECT "id", row_number() OVER (PARTITION BY "organization_id", lower("name") ORDER BY "created_at", "id") AS "n" FROM "assistant_models") AS "d" WHERE "d"."id" = "assistant_models"."id" AND "d"."n" > 1;--> statement-breakpoint
+CREATE UNIQUE INDEX "uq_assistant_models_name" ON "assistant_models" USING btree ("organization_id",lower("name"));

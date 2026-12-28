@@ -1,11 +1,10 @@
-import { FileKey, LayoutTemplate, Plus, Sparkles } from 'lucide-react'
+import { FileKey, LayoutTemplate, Plus } from 'lucide-react'
 import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
 import { useIdeShortcuts, type IdeShortcutListing } from '../../hooks/use-ide-shortcuts'
 import { useInspectorToggle } from '../../hooks/use-inspector-toggle'
 import { isMacPlatform } from '../../lib/platform'
 import { cn } from '../../lib/utils'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
-import { Separator } from '../ui/separator'
 import { TooltipProvider } from '../ui/tooltip'
 import { BindingsPanel } from './bindings-panel'
 import { CanvasToolButton } from './canvas-tool-button'
@@ -25,9 +24,6 @@ interface CanvasToolBarProps {
   readOnly: boolean
   /** The Assistant is changing the workflow: the tools wait. */
   building: boolean
-  assistantOpen: boolean
-  /** Set where there is a chat to open. */
-  onToggleAssistant?: () => void
   /** Offered only while the workflow has nothing saved (`offersTemplates`). */
   onOpenTemplatePicker?: () => void
 }
@@ -37,8 +33,6 @@ export function CanvasToolBar({
   isNew,
   readOnly,
   building,
-  assistantOpen,
-  onToggleAssistant,
   onOpenTemplatePicker,
 }: CanvasToolBarProps) {
   const openTool = useCanvasLayoutStore((s) => s.openTool)
@@ -120,18 +114,6 @@ export function CanvasToolBar({
           onClick={handleToggleVariables}
         />
         <BindingsPanel off={building} />
-        {onToggleAssistant && (
-          <>
-            <Separator className="my-1 w-11" />
-            <CanvasToolButton
-              id="assistant"
-              icon={<Sparkles />}
-              label="Assistant"
-              pressed={assistantOpen}
-              onClick={onToggleAssistant}
-            />
-          </>
-        )}
       </div>
     </TooltipProvider>
   )

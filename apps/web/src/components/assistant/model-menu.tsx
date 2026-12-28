@@ -62,9 +62,9 @@ export function ModelMenu({ org, status }: ModelMenuProps) {
             className="w-72 max-w-[calc(100vw-2rem)]"
           >
             <div className="max-h-80 overflow-y-auto">
-              {byProvider(models).map((group) => (
-                <DropdownMenuGroup key={group.id ?? 'instance'} aria-label={group.provider}>
-                  <DropdownMenuLabel className="truncate">{group.provider}</DropdownMenuLabel>
+              {byConnection(models).map((group) => (
+                <DropdownMenuGroup key={group.id ?? 'instance'} aria-label={group.name}>
+                  <DropdownMenuLabel className="truncate">{group.name}</DropdownMenuLabel>
                   {group.models.map((choice) => (
                     <ModelItem
                       key={choice.model}
@@ -103,19 +103,19 @@ export function ModelMenu({ org, status }: ModelMenuProps) {
   )
 }
 
-interface ProviderModels {
+interface ConnectionModels {
   id: string | null
-  provider: string
+  name: string
   models: AssistantModelChoice[]
 }
 
-/** The models under the provider each is at, in the order they came. */
-function byProvider(models: AssistantModelChoice[]): ProviderModels[] {
-  const groups: ProviderModels[] = []
+/** The models under the connection each is at, in the order they came. */
+function byConnection(models: AssistantModelChoice[]): ConnectionModels[] {
+  const groups: ConnectionModels[] = []
   for (const model of models) {
     const group = groups.find(({ id }) => id === model.id)
     if (group) group.models.push(model)
-    else groups.push({ id: model.id, provider: model.provider, models: [model] })
+    else groups.push({ id: model.id, name: model.name, models: [model] })
   }
   return groups
 }

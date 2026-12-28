@@ -1,6 +1,14 @@
+import { cacheHints } from './cache.js'
 import { parseInput, postForEvents, problemOf, readRefusal } from './http.js'
 import { eventData } from './sse.js'
-import { ModelError, type AnswerPart, type ModelClient, type ModelMessage } from './types.js'
+import {
+  ModelError,
+  type AnswerPart,
+  type ModelClient,
+  type ModelMessage,
+  type ModelRequest,
+} from './types.js'
+import { chatTokens, type ChatUsage } from './usage.js'
 
 interface ToolCall {
   id: string
@@ -32,6 +40,7 @@ interface ChunkDelta {
 interface Chunk {
   error?: unknown
   choices?: { delta?: ChunkDelta; finish_reason?: string | null }[]
+  usage?: ChatUsage | null
 }
 
 function toMessages(message: ModelMessage): object[] {
@@ -128,31 +137,48 @@ function isWhole(call: ToolCall): boolean {
   }
 }
 
+/** Asks what the answer used too, but for a service that won't be asked. */
+async function ask(
+  request: ModelRequest,
+  fetch: typeof globalThis.fetch,
+): Promise<ReadableStream<Uint8Array>> {
+  const { target, signal } = request
+  const body = {
+    model: target.model,
+    messages: [
+      { role: 'system', content: request.system },
+      ...request.messages.flatMap(toMessages),
+    ],
+    tools: request.tools.map((tool) => ({
+      type: 'function',
+      function: { name: tool.name, description: tool.description, parameters: tool.input },
+    })),
+    stream: true,
+    ...cacheHints(request),
+  }
+  const post = (sent: object) => postForEvents(target, '/chat/completions', sent, signal, fetch)
+  if (target.provider.countsUnasked) return post(body)
+  try {
+    return await post({ ...body, stream_options: { include_usage: true } })
+  } catch (error) {
+    const unknown =
+      error instanceof ModelError &&
+      error.problem === 'request' &&
+      /stream_options|include_usage/.test(error.message)
+    if (!unknown) throw error
+    return post(body)
+  }
+}
+
 /** A service that follows OpenAI's Chat Completions. */
 export const openaiChatClient: ModelClient = async (request, fetch) => {
-  const stream = await postForEvents(
-    request.target,
-    '/chat/completions',
-    {
-      model: request.target.model,
-      messages: [
-        { role: 'system', content: request.system },
-        ...request.messages.flatMap(toMessages),
-      ],
-      tools: request.tools.map((tool) => ({
-        type: 'function',
-        function: { name: tool.name, description: tool.description, parameters: tool.input },
-      })),
-      stream: true,
-    },
-    request.signal,
-    fetch,
-  )
+  const stream = await ask(request, fetch)
   let text = ''
   let reasoning = ''
   const details: unknown[] = []
   const { calls, add } = callCollector()
   let finish: string | null = null
+  let used: ChatUsage | null = null
   for await (const data of eventData(stream)) {
     if (data === '[DONE]') break
     let chunk: Chunk
@@ -169,6 +195,8 @@ export const openaiChatClient: ModelClient = async (request, fetch) => {
         refusal.message,
       )
     }
+    // In a last chunk without a choice, or in each with what it is so far.
+    used = chunk.usage ?? used
     const choice = chunk.choices?.[0]
     const delta = choice?.delta
     if (delta?.content) {
@@ -202,7 +230,8 @@ export const openaiChatClient: ModelClient = async (request, fetch) => {
     ...(reasoning && { reasoning_content: reasoning }),
     ...(details.length > 0 && { reasoning_details: details }),
   }
-  if (finish === 'length') return { parts, native, stop: 'length' }
-  if (finish === 'content_filter') return { parts, native, stop: 'refused' }
-  return { parts, native, stop: calls.length > 0 ? 'calls' : 'end' }
+  const usage = chatTokens(used)
+  if (finish === 'length') return { parts, native, stop: 'length', usage }
+  if (finish === 'content_filter') return { parts, native, stop: 'refused', usage }
+  return { parts, native, stop: calls.length > 0 ? 'calls' : 'end', usage }
 }

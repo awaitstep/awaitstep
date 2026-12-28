@@ -4,7 +4,13 @@ import type {
   AssistantModelSecrets,
   AssistantModelWrite,
 } from '../assistant-types.js'
-import { modelColumns, modelFields, openModel, toModelRow } from '../adapters/assistant-settings.js'
+import {
+  modelColumns,
+  modelFields,
+  openModel,
+  secretFields,
+  toModelRow,
+} from '../adapters/assistant-settings.js'
 import { insertWhere } from '../adapters/insert-where.js'
 import { aliasedFrom, type Dialect } from '../adapters/json-array.js'
 import type { TokenCrypto } from '../crypto.js'
@@ -29,30 +35,25 @@ export class InstanceAssistant {
     private crypto?: TokenCrypto,
   ) {}
 
+  /** None while it is turned off. */
   async forUse(): Promise<AssistantModelSecrets | null> {
-    const m = this.table()
-    const rows = await this.db
-      .select({
-        provider: m.provider,
-        models: m.models,
-        address: m.address,
-        key: m.key,
-        revision: m.revision,
-      })
-      .from(m)
-      .where(eq(m.id, ROW))
-      .limit(1)
-    return openModel(this.crypto, rows[0])
+    return this.withKey(eq(this.table().off, false))
   }
 
-  async get(ownerId: string): Promise<AssistantModelRow | null> {
+  /** On or off, to test an edit of it with. */
+  async forEdit(ownerId: string): Promise<AssistantModelSecrets | null> {
+    return this.withKey(this.owns(ownerId))
+  }
+
+  async get(ownerId: string): Promise<(AssistantModelRow & { off: boolean }) | null> {
     const m = this.table()
     const rows = await this.db
-      .select(modelFields(m))
+      .select({ off: m.off, ...modelFields(m) })
       .from(m)
       .where(and(eq(m.id, ROW), this.owns(ownerId)))
       .limit(1)
-    return toModelRow(rows[0])
+    const model = toModelRow(rows[0])
+    return model && { ...model, off: rows[0].off }
   }
 
   /** False when it changed since `opened`, or they own the instance no more. */
@@ -85,6 +86,30 @@ export class InstanceAssistant {
       .where(and(eq(m.id, ROW), eq(m.revision, opened), this.owns(ownerId)))
       .returning({ id: m.id })
     return rows.length > 0
+  }
+
+  /** Which provider that is; its key and models stay. Null when there is none, or they own the instance no more. */
+  async setOff(
+    ownerId: string,
+    off: boolean,
+  ): Promise<{ provider: string; address: string | null } | null> {
+    const m = this.table()
+    const rows = await this.db
+      .update(m)
+      .set({ off })
+      .where(and(eq(m.id, ROW), this.owns(ownerId)))
+      .returning({ provider: m.provider, address: m.address })
+    return rows[0] ?? null
+  }
+
+  private async withKey(when: SQL): Promise<AssistantModelSecrets | null> {
+    const m = this.table()
+    const rows = await this.db
+      .select(secretFields(m))
+      .from(m)
+      .where(and(eq(m.id, ROW), when))
+      .limit(1)
+    return openModel(this.crypto, rows[0])
   }
 
   private table() {

@@ -12,6 +12,8 @@ export interface AssistantCaller {
   turnId: string | null
   /** They pressed “Install”: the calls install nodes for the organization, and do nothing else. */
   installs?: true
+  /** They pressed “Test it”: what runs is the workflow with the changes proposed to them. */
+  proposed?: true
 }
 
 /**

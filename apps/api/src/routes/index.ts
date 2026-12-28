@@ -251,7 +251,7 @@ export function createRouter(
   router.use('/assistant/*', requireSessionAuth)
   router.use('/assistant/*', requireFeature('assistant'))
   router.use('/assistant/*', async (c, next) =>
-    c.req.path.endsWith('/assistant/messages')
+    c.req.path.endsWith('/assistant/messages') || c.req.path.endsWith('/assistant/mentions')
       ? requireProject(c, next)
       : requireOrganization(c, next),
   )
@@ -379,6 +379,7 @@ export function createRouter(
   // An invitation's id is its link: listed to those who may act on it.
   router.get('/org-page/invitations', requireOrgCan('manageSettings'))
   router.get('/org-page/project-slug', requireOrgCan('createProject'))
+  router.post('/assistant/place-names', requireOrgCan('createProject'))
   // The dialogs that change accounts: for those who may.
   for (const dialog of ['account-options', 'default-account-options', 'addable-accounts']) {
     router.get(`/projects/:id/page/${dialog}`, requireProjectCan('manageSettings'))
@@ -825,8 +826,10 @@ export function createRouter(
   router.on('POST', CHANNEL_TESTS, channelTestLimit)
   if (options?.assistant) {
     const { messagesPerMinute: max } = options.assistant.runtime.limits
-    router.post(
-      '/assistant/messages',
+    // Both ask the model: one budget.
+    router.on(
+      'POST',
+      ['/assistant/messages', '/assistant/place-names'],
       createRateLimiter({ windowMs: 60_000, max, keyGenerator: userKey }),
     )
   }
@@ -835,6 +838,7 @@ export function createRouter(
   router.put('/assistant/settings/off', writeLimit)
   router.put('/assistant/settings/models/:id/off', writeLimit)
   router.put('/assistant/undo/:id', writeLimit)
+  router.post('/assistant/workflows/:id/proposal', writeLimit)
   router.post('/assistant/actions/:id/*', writeLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.

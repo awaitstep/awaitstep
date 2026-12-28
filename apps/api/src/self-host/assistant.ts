@@ -16,7 +16,7 @@ import {
 } from '../assistant/model-settings.js'
 import { modelClient } from '../assistant/model/client.js'
 import { ASSISTANT_PROVIDERS } from '../assistant/model/providers.js'
-import type { AssistantOptions } from '../assistant/runtime.js'
+import { providerName, type AssistantOptions } from '../assistant/runtime.js'
 import { zValidator } from '../lib/validation.js'
 import { requireConfirmed } from '../middleware/confirm.js'
 import { createRateLimiter } from '../middleware/rate-limit.js'
@@ -44,18 +44,18 @@ export function mountInstanceAssistant(
   router.use('/assistant/*', ownersOnly)
   router.on(
     ['PUT', 'DELETE'],
-    '/assistant/model',
+    ['/assistant/model', '/assistant/model/off'],
     requireConfirmed,
     createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: (c) => c.get('userId') }),
   )
 
-  const record = (userId: string, ip: string | undefined) =>
+  const record = (userId: string, ip: string | undefined, change = 'Model for the Assistant') =>
     recordInstanceAudit(
       store,
       {
         userId,
         event: 'instance.update',
-        facts: { name: '', change: 'Model for the Assistant' },
+        facts: { name: '', change },
         ip,
       },
       alerts,
@@ -63,7 +63,7 @@ export function mountInstanceAssistant(
 
   router.get('/assistant/model', async (c) => {
     const model = await assistant.get(c.get('userId'))
-    return c.json({ model: model && modelView(providers, model) })
+    return c.json({ model: model && { ...modelView(providers, model), off: model.off } })
   })
   router.get('/assistant/providers', (c) => c.json({ data: providerOptions(providers) }))
 
@@ -75,7 +75,7 @@ export function mountInstanceAssistant(
       // The owner's own server: a model beside it is one of the reasons to set this.
       fetch: options.instanceFetch ?? ((input, init) => fetch(input, init)),
       privateAllowed: true,
-      stored: () => assistant.forUse(),
+      stored: () => assistant.forEdit(userId),
       setBy: userId,
     })
     if ('error' in checked) return c.json({ error: checked.error }, 422)
@@ -90,6 +90,21 @@ export function mountInstanceAssistant(
     await record(userId, c.get('clientIp'))
     return c.body(null, 204)
   })
+
+  router.put(
+    '/assistant/model/off',
+    zValidator('json', z.object({ off: z.boolean() })),
+    async (c) => {
+      const userId = c.get('userId')
+      const { off } = c.req.valid('json')
+      const model = await assistant.setOff(userId, off)
+      if (!model) return c.json({ error: 'Not found' }, 404)
+      const provider = providers.find((p) => p.id === model.provider)
+      const name = provider ? providerName(provider, model.address) : model.provider
+      await record(userId, c.get('clientIp'), `${name}, turned ${off ? 'off' : 'on'}`)
+      return c.body(null, 204)
+    },
+  )
 
   router.delete(
     '/assistant/model',

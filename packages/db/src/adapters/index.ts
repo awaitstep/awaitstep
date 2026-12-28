@@ -331,8 +331,11 @@ import { SharedWorkflowsAdapter } from './shared-workflows.js'
 import { CallTargetsAdapter } from './call-targets.js'
 import { AssistantActionsAdapter } from './assistant-actions.js'
 import { AssistantChatsAdapter } from './assistant-chats.js'
+import { AssistantMentionsAdapter } from './assistant-mentions.js'
+import { AssistantProposalsAdapter } from './assistant-proposals.js'
 import { AssistantSettingsAdapter } from './assistant-settings.js'
 import { AssistantUndoAdapter } from './assistant-undo.js'
+import { AssistantUsageAdapter } from './assistant-usage.js'
 import { AuditAdapter } from './audit.js'
 import { NotificationsAdapter } from './notifications.js'
 import { NotificationChannelsAdapter } from './notification-channels.js'
@@ -440,6 +443,8 @@ export interface SchemaRef {
   assistantTurns?: unknown
   assistantRounds?: unknown
   assistantUndo?: unknown
+  assistantProposals?: unknown
+  assistantUsage?: unknown
   assistantActions?: unknown
 }
 
@@ -477,6 +482,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   readonly assistantChats: AssistantChatsAdapter
   readonly assistantActions: AssistantActionsAdapter
   readonly assistantUndo: AssistantUndoAdapter
+  readonly assistantProposals: AssistantProposalsAdapter
+  readonly assistantMentions: AssistantMentionsAdapter
+  readonly assistantUsage: AssistantUsageAdapter
   private _versions: VersionsAdapter
   private _versionSaves: VersionSavesAdapter
   private _connections: ConnectionsAdapter
@@ -909,6 +917,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       assistantTurns: schema.assistantTurns,
       assistantRounds: schema.assistantRounds,
       assistantUndo: schema.assistantUndo,
+      assistantProposals: schema.assistantProposals,
+      assistantUsage: schema.assistantUsage,
       assistantActions: schema.assistantActions,
       member: schema.member,
       user: schema.user,
@@ -939,6 +949,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._libraryUsages,
       this._dialect,
     )
+    this.assistantProposals = new AssistantProposalsAdapter(
+      db,
+      assistantTables,
+      new RoleFields(tables),
+    )
+    this.assistantMentions = new AssistantMentionsAdapter(db, new RoleFields(tables), this._dialect)
+    this.assistantUsage = new AssistantUsageAdapter(db, assistantTables)
     this._workflowFileWrites = new WorkflowFileWritesAdapter(
       db,
       {

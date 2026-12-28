@@ -175,4 +175,6 @@ export const instanceAssistant = sqliteTable('instance_assistant', {
   keySetBy: text('key_set_by').references(() => user.id, { onDelete: 'set null' }),
   keySetAt: text('key_set_at').notNull(),
   revision: text('revision').notNull(),
+  // Connected, but not to be used: its key and models are kept.
+  off: integer('off', { mode: 'boolean' }).notNull().default(false),
 })

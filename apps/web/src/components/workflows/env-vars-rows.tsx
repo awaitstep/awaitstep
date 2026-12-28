@@ -36,6 +36,8 @@ interface EnvRowFieldsProps {
   disabled: boolean
   /** Just added: the name is what comes next. */
   autoFocus: boolean
+  /** The name is there: its value is what comes next. */
+  focusValue: boolean
   onChange: (patch: Partial<DraftEnvRow>) => void
   onToggleLink: () => void
   onRemove: () => void
@@ -47,6 +49,7 @@ export function EnvRowFields({
   shown,
   disabled,
   autoFocus,
+  focusValue,
   onChange,
   onToggleLink,
   onRemove,
@@ -115,6 +118,7 @@ export function EnvRowFields({
             data-lpignore="true"
             value={row.value}
             onChange={handleValue}
+            autoFocus={focusValue}
             disabled={disabled}
             spellCheck={false}
             placeholder={missing ? 'Needs a value' : 'Value'}

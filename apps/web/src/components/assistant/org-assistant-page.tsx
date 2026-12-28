@@ -20,6 +20,7 @@ import { Switch } from '../ui/switch'
 import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
 import { ConnectedModel, ModelRow } from './model-row'
 import { OrganizationModelDialog } from './organization-model-dialog'
+import { TokensUsed } from './tokens-used'
 
 /** `/{org}/settings/assistant`: the organization's model, and its switch. */
 export function OrgAssistantPage({ org }: { org: string }) {
@@ -32,7 +33,10 @@ export function OrgAssistantPage({ org }: { org: string }) {
     <PageBody>
       <OrgSettingsIntro org={{ slug: org, name: scope.org.name }} section="assistant" />
       {canManage ? (
-        <AssistantSection org={org} orgName={scope.org.name} />
+        <>
+          <AssistantSection org={org} orgName={scope.org.name} />
+          <TokensUsed org={org} />
+        </>
       ) : (
         <NoAccessPanel
           title="You can’t change the Assistant"
@@ -179,21 +183,18 @@ function ProviderRow({ org, model, onEdit }: ProviderRowProps) {
   const off = setOff.isPending ? setOff.variables.off : model.off
 
   function handleSwitch(on: boolean) {
-    setOff.mutate({ id: model.id, name: model.providerName, off: !on })
+    setOff.mutate({ id: model.id, name: model.name, off: !on })
   }
 
   return (
     <ConnectedModel
       model={model}
+      name={model.name}
       off={off}
       action={
         <>
           <EditModelButton model={model} onEdit={onEdit} />
-          <Switch
-            checked={!off}
-            onCheckedChange={handleSwitch}
-            label={`Use ${model.providerName}`}
-          />
+          <Switch checked={!off} onCheckedChange={handleSwitch} label={`Use ${model.name}`} />
         </>
       }
     />
@@ -215,7 +216,7 @@ function EditModelButton({ model, onEdit }: EditModelButtonProps) {
       type="button"
       size="sm"
       variant="outline"
-      aria-label={`Edit ${model.providerName}`}
+      aria-label={`Edit ${model.name}`}
       onClick={handleClick}
     >
       Edit

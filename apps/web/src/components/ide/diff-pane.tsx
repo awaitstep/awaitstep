@@ -1,6 +1,7 @@
 import { Suspense, useMemo, useRef, useState } from 'react'
 import type { Monaco } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
+import { useAskSteppyAction } from '../../hooks/use-ask-steppy-action'
 import { fileLanguage } from '../../lib/ide/file-tree'
 import { searchSeedOf } from '../../lib/ide/editor-seed'
 import { IDE_EDITOR_OPTIONS } from '../../lib/monaco/options'
@@ -20,8 +21,8 @@ interface DiffPaneProps {
   path: string
   /** The left side: saved text, or the server's copy. */
   original: string
-  /** Keeps the left model apart: the saved text and the server's copy of one file never share one. */
-  originalKind: 'saved' | 'server'
+  /** Keeps the left model apart: the saved text, the server's copy and the text before Steppy's changes never share one. */
+  originalKind: 'saved' | 'server' | 'before'
   /** The right side's text when the pane opens; after that the workspace's model owns it. */
   modified: string
   readOnly: boolean
@@ -95,6 +96,8 @@ export function DiffPane({
   const [initialModified] = useState(modified)
   const callbacks = useRef({ onChange, onApi, onChangeCount })
   callbacks.current = { onChange, onApi, onChangeCount }
+  const [mounted, setMounted] = useState<editor.IStandaloneCodeEditor | null>(null)
+  useAskSteppyAction(mounted, () => path)
 
   const options = useMemo<editor.IDiffEditorConstructionOptions>(
     () => ({
@@ -117,6 +120,7 @@ export function DiffPane({
 
   function handleMount(diff: editor.IStandaloneDiffEditor, monaco: Monaco) {
     const modifiedEditor = diff.getModifiedEditor()
+    setMounted(modifiedEditor)
     hushLanguageMarkers(diff.getOriginalEditor(), monaco)
     let revealed = false
     modifiedEditor.onDidChangeModelContent(() => {

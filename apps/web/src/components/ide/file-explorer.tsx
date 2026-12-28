@@ -19,6 +19,7 @@ import {
   type NewMenuItem,
   type ProjectUsage,
 } from '../../lib/ide/project'
+import type { ChangedFile } from '../../lib/assistant/lay-proposal'
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeExplorerStore } from '../../stores/ide-explorer-store'
 import { useIdeStore } from '../../stores/ide-store'
@@ -60,6 +61,8 @@ interface FileExplorerProps {
   library?: TreeNode[]
   generated: TreeNode[]
   dirty: ReadonlySet<string>
+  /** Files Steppy would change; null while none show. */
+  changedFiles?: ReadonlyMap<string, ChangedFile> | null
   /** The unsaved files in review order, listed above the tree while there are any. */
   unsavedPaths: string[]
   /** Opens the Unsaved changes tab, on one file when given. */
@@ -91,6 +94,7 @@ export function FileExplorer({
   library = NO_NODES,
   generated,
   dirty,
+  changedFiles = null,
   unsavedPaths,
   onReview,
   virtual,
@@ -571,6 +575,7 @@ export function FileExplorer({
                       selected.section === row.section
                     }
                     dirty={row.kind === 'file' && dirty.has(row.path)}
+                    mark={row.kind === 'file' ? changedFiles?.get(row.path)?.change : undefined}
                     virtual={row.kind === 'file' && virtual.has(row.path)}
                     step={
                       row.section === 'project' &&

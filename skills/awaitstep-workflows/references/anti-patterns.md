@@ -112,7 +112,7 @@ again on a resume, from the same inputs.
 
 ### Reading a `try` arm's step from `catch`, `finally` or after the block
 
-`inputs.charge_payment` in the catch arm, or `inputs.primary_rates` in the step
+`inputs.Charge_payment` in the catch arm, or `inputs.Primary_rates` in the step
 after a `try_catch`: the value is not in scope, so it is `undefined` and nothing
 throws - a refund step quietly decides there was no charge, a "failed" email
 goes out for a shipped order. **Instead:** do the follow-up work inside the arm
@@ -121,7 +121,7 @@ fetch with a primary-then-backup inside one step (both reads are cheap).
 
 ### Reading an arm's step after a `parallel`
 
-`inputs.domain_signals` in the step after a parallel whose arm holds
+`inputs.Domain_signals` in the step after a parallel whose arm holds
 `domain_signals`: the arm variable is not in scope there, so it is `undefined`,
 and the first property read throws a 500 at run time. `source/check` does not
 catch it.

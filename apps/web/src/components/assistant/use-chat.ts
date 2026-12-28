@@ -1,5 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import type { AssistantChat, AssistantNote } from '@awaitstep/ir'
+import type {
+  AssistantChat,
+  AssistantCodePiece,
+  AssistantMention,
+  AssistantNote,
+  AssistantProposedChange,
+} from '@awaitstep/ir'
 import { useAssistantChat } from '../../data/dashboard/assistant-chats'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import {
@@ -17,6 +23,10 @@ interface ChatOptions {
   chatId: string | null
   /** The workflow open beside it. */
   workflowId?: string
+  /** The run of it whose page is open. */
+  runId?: string
+  /** That workflow's canvas is on the page: a test shows on it. */
+  onCanvas?: boolean
   /** What is open has changes that aren't saved: they count as somebody else's. */
   unsaved?: boolean
   /** Before a message goes: false keeps it. */
@@ -24,14 +34,24 @@ interface ChatOptions {
   /** The first message was taken: the chat has an id. Not called once the page is gone. */
   onStarted: (chatId: string) => void
   onNewChat?: () => void
+  /** Shows a change where the workflow is open. */
+  onShow?: (change: AssistantProposedChange) => void
   /** The chat a new one takes the place of, when it wasn't started from one here. */
   replaces?: string | null
+}
+
+/** What a message goes with besides its words. */
+export interface SentWith {
+  note?: AssistantNote
+  mentions?: AssistantMention[]
+  code?: AssistantCodePiece[]
 }
 
 export interface ChatState {
   place: WorkspaceSlugs
   chatId: string | null
   workflowId: string | null
+  onCanvas: boolean
   unsaved: boolean
   chat: AssistantChat | undefined
   /** `chat` is as the server has it now, not kept from before and being read again. */
@@ -49,12 +69,16 @@ export interface ChatState {
   /** The last message was kept back: what is open couldn't be saved. */
   heldBack: boolean
   /** `onTaken` comes as soon as the server has it; the promise waits for the whole answer. */
-  send: (text: string, note?: AssistantNote, onTaken?: () => void) => Promise<Sent>
+  send: (text: string, sentWith?: SentWith, onTaken?: () => void) => Promise<Sent>
   stop: () => void
   retryRead: () => void
   /** Where a workflow the chat touched is; null when it is gone, or not the viewer's to open. */
   whereIs: (workflowId: string) => WorkspaceSlugs | null
   onNewChat: (() => void) | null
+  /** Shows a change of the open workflow; null where none is open. */
+  show: ((change: AssistantProposedChange) => void) | null
+  /** Saves the person's own edits; null where they have none. */
+  saveFirst: (() => Promise<boolean>) | null
 }
 
 /** One chat on a page: what was said, what is being said, and how to say something. */
@@ -62,10 +86,13 @@ export function useChat({
   place,
   chatId,
   workflowId,
+  runId,
+  onCanvas = false,
   unsaved = false,
   beforeSend,
   onStarted,
   onNewChat,
+  onShow,
   replaces = null,
 }: ChatOptions): ChatState {
   const key = chatKey(chatId, place, workflowId)
@@ -94,7 +121,7 @@ export function useChat({
     if (chatId === null && onPage.current) onStarted(id)
   }
 
-  async function send(text: string, note?: AssistantNote, onTaken?: () => void): Promise<Sent> {
+  async function send(text: string, sentWith?: SentWith, onTaken?: () => void): Promise<Sent> {
     if (beforeSend) {
       // A second message meanwhile would begin a chat of its own.
       if (preparing.current) return 'held'
@@ -111,8 +138,9 @@ export function useChat({
       place,
       chatId,
       text,
-      ...(note && { note }),
+      ...sentWith,
       workflowId,
+      runId,
       ...(old && { replaces: old }),
     }
     return useAssistantStore.getState().send(input, (id) => {
@@ -145,6 +173,7 @@ export function useChat({
     place,
     chatId,
     workflowId: workflowId ?? null,
+    onCanvas,
     unsaved,
     chat: read.data,
     fresh: read.isSuccess && !read.isFetching,
@@ -160,6 +189,8 @@ export function useChat({
     retryRead,
     whereIs,
     onNewChat: onNewChat ? startNew : null,
+    show: onShow ?? null,
+    saveFirst: beforeSend ?? null,
   }
 }
 

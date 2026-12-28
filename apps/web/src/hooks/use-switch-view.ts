@@ -19,7 +19,7 @@ export function useSwitchView(workflowId: string) {
       navigate({
         to: '/$org/$project/$workspace/workflows/$id',
         params: { ...scope, id: workflowId },
-        // The chat beside the canvas is there again when they come back to it.
+        // The workflow's chat stays open in the other view.
         search: (prev) =>
           editorSearch(view, { chat: (prev as Partial<EditorSearch>).chat, ...extra }),
         replace: true,

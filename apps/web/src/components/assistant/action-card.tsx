@@ -30,7 +30,7 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
   }
 
   function handleAnswered({ status }: AssistantAction) {
-    if (goesOn && status === 'done') void send('', { kind: 'continue' })
+    if (goesOn && status === 'done') void send('', { note: { kind: 'continue' } })
   }
 
   function handleNo() {
@@ -58,7 +58,7 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
       <div className="flex flex-col items-start gap-2">
         <ChatLine mark="done">{words.done}</ChatLine>
         {open && (
-          <Button asChild size="sm" variant="outline">
+          <Button asChild size="xs" variant="outline">
             <ShellLink href={open.href}>{open.label}</ShellLink>
           </Button>
         )}
@@ -66,25 +66,28 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
     )
   }
   if (action.stale) {
-    return <ProblemCard title="This is out of date" line="Ask the Assistant again." />
+    return <ProblemCard title="This is out of date" line="Ask Steppy again." />
   }
   const error = failureText(answer.error, 'Couldn’t send it. Try again.')
   return (
     <section
       aria-label={words.title}
-      className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3.5"
+      className="flex flex-col gap-1.5 rounded-lg border border-border bg-background px-3 py-2.5"
     >
-      <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{words.title}</h3>
-      {words.line && <p className="text-sm text-muted-foreground">{words.line}</p>}
+      <h3 className="text-[13px] font-semibold leading-5 [overflow-wrap:anywhere]">
+        {words.title}
+      </h3>
+      {words.line && <p className="text-xs text-muted-foreground">{words.line}</p>}
       {action.facts.input && <SentInput input={action.facts.input} open />}
       {error && (
         <p role="alert" className="text-xs text-status-error">
           {error}
         </p>
       )}
-      <div className="flex gap-2 pt-1">
+      <div className="flex gap-1.5 pt-1">
         <Button
           type="button"
+          size="xs"
           variant={words.destructive ? 'destructive' : 'default'}
           onClick={handleYes}
           disabled={working || answer.isPending}
@@ -93,6 +96,7 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
         </Button>
         <Button
           type="button"
+          size="xs"
           variant="outline"
           onClick={handleNo}
           disabled={working || answer.isPending}

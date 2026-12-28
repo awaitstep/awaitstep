@@ -1,6 +1,8 @@
+import { cacheHints } from './cache.js'
 import { parseInput, postForEvents, problemOf } from './http.js'
 import { eventData } from './sse.js'
 import { ModelError, type AnswerPart, type ModelClient, type ModelMessage } from './types.js'
+import { responsesTokens, type ResponsesUsage } from './usage.js'
 
 type Item = Record<string, unknown>
 
@@ -51,6 +53,7 @@ interface ResponseEvent {
   response?: {
     error?: { code?: string; message?: string } | null
     incomplete_details?: { reason?: string } | null
+    usage?: ResponsesUsage | null
   }
 }
 
@@ -86,6 +89,7 @@ export const openaiResponsesClient: ModelClient = async (request, fetch) => {
       store: false,
       include: ['reasoning.encrypted_content'],
       stream: true,
+      ...cacheHints(request),
     },
     request.signal,
     fetch,
@@ -113,12 +117,14 @@ export const openaiResponsesClient: ModelClient = async (request, fetch) => {
       case 'response.incomplete':
       case 'response.completed': {
         const parts = toParts(items)
+        const usage = responsesTokens(event.response?.usage)
         const why = event.response?.incomplete_details?.reason
         if (why) {
-          return { parts, native: items, stop: why === 'content_filter' ? 'refused' : 'length' }
+          const stop = why === 'content_filter' ? 'refused' : 'length'
+          return { parts, native: items, stop, usage }
         }
         const calls = parts.some((part) => part.type === 'call')
-        return { parts, native: items, stop: calls ? 'calls' : 'end' }
+        return { parts, native: items, stop: calls ? 'calls' : 'end', usage }
       }
     }
   }

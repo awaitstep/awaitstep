@@ -5,8 +5,11 @@ import type { KeyListReads } from './key-list-types.js'
 import type {
   AssistantActionStore,
   AssistantChatStore,
+  AssistantMentionStore,
   AssistantSettingsStore,
+  AssistantProposalStore,
   AssistantUndoStore,
+  AssistantUsageStore,
 } from './assistant-types.js'
 import type { AlertStore, NotificationChannelStore } from './notification-channel-types.js'
 import type { ConnectedAppReads } from './connected-app-types.js'
@@ -951,6 +954,10 @@ export interface DatabaseAdapter
   readonly assistantChats: AssistantChatStore
   readonly assistantActions: AssistantActionStore
   readonly assistantUndo: AssistantUndoStore
+  readonly assistantProposals: AssistantProposalStore
+  readonly assistantMentions: AssistantMentionStore
+  /** What it used, by day. */
+  readonly assistantUsage: AssistantUsageStore
   /** Deletes the sign-in links and other one-time proofs that ran out before `before` (ISO); how many went. */
   purgeExpiredVerifications(before: string): Promise<number>
   /** Agent apps' tokens that ran out or were revoked before `before`, and used client assertions; how many went. */

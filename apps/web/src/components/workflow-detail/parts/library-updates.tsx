@@ -17,7 +17,7 @@ export function LibraryUpdates({ updates, redeployHref }: LibraryUpdatesProps) {
   if (updates.length === 0) return null
   return (
     <ul
-      aria-label="Script and node updates"
+      aria-label="Module and node updates"
       className="divide-y divide-border border-t border-border bg-muted/20"
     >
       {updates.map((update) => {

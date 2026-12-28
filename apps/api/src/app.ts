@@ -438,8 +438,10 @@ export function createApp(deps: AppDeps) {
   }
 
   // DB + node registry + app config context
+  const assistantRuntime = createAssistantRuntime(deps.db, deps.assistant)
   app.use('/api/*', async (c, next) => {
-    c.set('db', deps.db)
+    const assistant = c.get('assistant')
+    c.set('db', assistant ? assistantRuntime.draftView(deps.db, assistant) : deps.db)
     c.set('releaseNotes', releaseNotes)
     c.set('disabledFeatures', await disabledNow())
     c.set('startupDisabledFeatures', disabledFeatures)
@@ -543,7 +545,7 @@ export function createApp(deps: AppDeps) {
       extensions,
       acceptedAuth,
       assistant: {
-        runtime: createAssistantRuntime(deps.db, deps.assistant),
+        runtime: assistantRuntime,
         fetchApp: async (c, request) => app.fetch(request, c.env),
       },
     }),

@@ -18,7 +18,7 @@ with a wait's `eventType` below.
 {
   "type": "step",
   "data": {
-    "code": "export default async function fetch_order({ event, inputs }) { … }",
+    "code": "export default async function Fetch_order({ event, inputs }) { … }",
     "inline": false,
     "retryLimit": 2,
     "retryDelay": "5 seconds",
@@ -54,7 +54,7 @@ Output: whatever the code returns, which downstream nodes reach as
     "url": "https://api.example.com/orders/{{fetch_order.id}}",
     "headers": { "Accept": "application/json" },
     "queryParams": { "region": "eu" },
-    "body": "JSON.stringify({ orderId: fetch_order.id })",
+    "body": "JSON.stringify({ orderId: Fetch_order.id })",
     "durable": true,
     "retryLimit": 2,
     "timeout": "10 minutes"
@@ -184,7 +184,7 @@ than fail the run.
 **Scope: arm values do not cross.** A step sees only what ran before the block
 and what ran earlier in its own arm (`error` in `catch`). It does not see the
 `try` arm's steps from `catch` or `finally`, and nothing after the block sees
-any arm step: `inputs.charge_payment` in a `catch`, or `inputs.book_shipment`
+any arm step: `inputs.Charge_payment` in a `catch`, or `inputs.Book_shipment`
 in a step after the `try_catch`, is `undefined` (no error, wrong result). So
 finish the work inside the arm - the success path in `try` (email, CRM sync),
 the recovery in `catch` - and make recovery steps work from what is known
@@ -273,7 +273,7 @@ most.
   "data": {
     "target": "awaitstep",
     "workflowId": "Vx3kPq9aBc2d",
-    "input": "fetch_order",
+    "input": "Fetch_order",
     "waitForCompletion": true,
     "timeout": "5 minutes"
   }

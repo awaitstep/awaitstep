@@ -66,5 +66,7 @@ export {
   assistantTurns,
   assistantRounds,
   assistantUndo,
+  assistantProposals,
+  assistantUsage,
   assistantActions,
 } from './assistant.js'

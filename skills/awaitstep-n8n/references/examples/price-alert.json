@@ -17,7 +17,7 @@
     {
       "id": "get_price",
       "type": "http_request",
-      "name": "get_price",
+      "name": "Get price",
       "position": {
         "x": 0,
         "y": 0
@@ -35,7 +35,7 @@
     {
       "id": "is_big_move",
       "type": "branch",
-      "name": "is_big_move",
+      "name": "Is it a big move?",
       "position": {
         "x": 300,
         "y": 0
@@ -46,7 +46,7 @@
         "branches": [
           {
             "label": "big_move",
-            "condition": "Math.abs(get_price.change24h) >= 5"
+            "condition": "Math.abs(Get_price.change24h) >= 5"
           },
           {
             "label": "otherwise",
@@ -58,7 +58,7 @@
     {
       "id": "format_alert",
       "type": "step",
-      "name": "format_alert",
+      "name": "Format alert",
       "position": {
         "x": 300,
         "y": 180
@@ -66,14 +66,14 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "// Rounds the numbers for the alert text: an expression cannot call toFixed.\nexport default async function format_alert({\n  inputs,\n}: {\n  inputs: { get_price: { price: number; change24h: number } }\n}): Promise<{ price: string; change24h: string }> {\n  const ticker = inputs.get_price\n  return { price: ticker.price.toFixed(2), change24h: ticker.change24h.toFixed(2) }\n}\n",
+        "code": "// Rounds the numbers for the alert text: an expression cannot call toFixed.\nexport default async function Format_alert({\n  inputs,\n}: {\n  inputs: { Get_price: { price: number; change24h: number } }\n}): Promise<{ price: string; change24h: string }> {\n  const ticker = inputs.Get_price\n  return { price: ticker.price.toFixed(2), change24h: ticker.change24h.toFixed(2) }\n}\n",
         "timeout": "30 seconds"
       }
     },
     {
       "id": "send_alert",
       "type": "telegram",
-      "name": "send_alert",
+      "name": "Send alert",
       "position": {
         "x": 600,
         "y": 180

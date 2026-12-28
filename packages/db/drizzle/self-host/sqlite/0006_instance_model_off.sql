@@ -1,0 +1,1 @@
+ALTER TABLE `instance_assistant` ADD `off` integer DEFAULT false NOT NULL;

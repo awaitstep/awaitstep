@@ -83,12 +83,12 @@ The smallest complete document is in `references/ir.md`.
 Rules that matter:
 
 - **`metadata.description` is one short line** - what it does, not how
-  ("Nightly dunning for overdue invoices"). It sits under the title in every
-  list, so a sentence describing the graph is noise.
+  ("Nightly dunning for overdue invoices"). It sits under the title in lists.
 
-- `id` is stable and unique, `name` is the human label. The generated variable
-  name comes from `name` (sanitized; reserved names get `_node`; duplicates get
-  `_2`), so name steps as the variable you want to read.
+- `id` is stable, unique and snake case. `name` is for people: a few plain
+  words that say what the node does (`Get Slack messages`, `Large order?`),
+  never snake case. The variable comes from it (`Get_Slack_messages`; reserved
+  names get `_node`, duplicates `_2`).
 - An expression uses the **node id** (`{{fetch_order.id}}`). Step code and
   branch/loop conditions use the **variable name**. Verify with
   `GET /workflows/$WF/source`.

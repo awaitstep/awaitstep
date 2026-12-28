@@ -18,6 +18,9 @@ type AnyTable = any
 /** An install ships nothing of ours that could change while its button waits. */
 const INSTALL_STAMP = sql`'install'`
 
+/** A test runs what is there when it is pressed: keeping some of the changes first takes nothing from it. */
+const TEST_STAMP = sql`'test'`
+
 /** What the action ships, as it is now. */
 function actionStamp(
   dialect: Dialect,
@@ -25,7 +28,7 @@ function actionStamp(
   kind: SQL | AnyTable,
   targetId: SQL | AnyTable,
 ): SQL {
-  return sql`case when ${kind} = 'publish' then ${itemStamp(dialect, t, targetId)} when ${kind} = 'install' then ${INSTALL_STAMP} else ${shippedStamp(dialect, t, targetId)} end`
+  return sql`case when ${kind} = 'publish' then ${itemStamp(dialect, t, targetId)} when ${kind} = 'install' then ${INSTALL_STAMP} when ${kind} = 'test' then ${TEST_STAMP} else ${shippedStamp(dialect, t, targetId)} end`
 }
 
 /** An action as a page shows it: what it is called with stays here. `a` may be an alias. */
@@ -71,7 +74,10 @@ export class AssistantActionsAdapter implements AssistantActionStore {
         ? [projects, INSTALL_STAMP]
         : action.kind === 'publish'
           ? [libraryItems, itemStamp(this.dialect, this.t, targetId)]
-          : [workflows, shippedStamp(this.dialect, this.t, targetId)]
+          : [
+              workflows,
+              action.kind === 'test' ? TEST_STAMP : shippedStamp(this.dialect, this.t, targetId),
+            ]
     const row = boundFields(a, { ...action, status: 'waiting', createdAt: now })
     const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
       // Asked again: only the newest card can be pressed.

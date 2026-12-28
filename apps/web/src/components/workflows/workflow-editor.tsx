@@ -22,7 +22,12 @@ export function WorkflowEditor({ workflowId, search }: WorkflowEditorProps) {
       {view === 'ide' ? (
         <ClientOnly fallback={<IdeSkeleton />}>
           <Suspense fallback={<IdeSkeleton />}>
-            <LazyIdeWorkspace workflowId={workflowId} versionParam={version} fileParam={file} />
+            <LazyIdeWorkspace
+              workflowId={workflowId}
+              versionParam={version}
+              fileParam={file}
+              chatParam={chat}
+            />
           </Suspense>
         </ClientOnly>
       ) : (

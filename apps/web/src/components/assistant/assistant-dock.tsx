@@ -1,9 +1,11 @@
 import { lazy, Suspense, useState, type AnimationEvent } from 'react'
-import { Sparkles } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useAssistantDockStore } from '../../stores/assistant-dock-store'
+import { chatAbout, useAssistantStore } from '../../stores/assistant-store'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
-import { Button } from '../ui/button'
+import { AssistantButton } from './assistant-button'
+import type { DockItem } from './dock-workflow'
+import { panelMotion, type Motion } from './panel-motion'
 
 const loadPanel = () => import('./dock-panel')
 const LazyDockPanel = lazy(() => loadPanel().then((module) => ({ default: module.DockPanel })))
@@ -13,16 +15,19 @@ function handleNear() {
   void loadPanel()
 }
 
-/** What a press set moving, or left where it ended. `still` until the first one: a page never moves by itself. */
-type Motion = 'still' | 'opening' | 'opened' | 'closing' | 'closed'
-
-/** The Assistant on every page but the editor: a round button, and the chat it opens over the page. */
-export function AssistantDock({ slugs }: { slugs: ScopeSlugs }) {
+/** The Assistant on every page but the editor: its character, and the chat that opens over the page. */
+export function AssistantDock({ slugs, item }: { slugs: ScopeSlugs; item?: DockItem }) {
   const dock = useAssistantDockStore()
   const [motion, setMotion] = useState<Motion>('still')
   const mine = dock.org === slugs.org
   const open = mine && dock.open
   const chatId = mine ? dock.chatId : null
+  const working = useAssistantStore((s) =>
+    item
+      ? chatAbout(s.answers, item.id) !== null
+      : chatId !== null && s.answers[chatId] !== undefined,
+  )
+  const greeting = !dock.greeted && !working
   const closing = !open && motion === 'closing'
   const opening = open && motion === 'opening'
 
@@ -43,15 +48,16 @@ export function AssistantDock({ slugs }: { slugs: ScopeSlugs }) {
   /** The chat goes on in the editor: here a new one is next. */
   function handleOpened() {
     setMotion('still')
-    dock.hold(slugs.org, null)
+    // On a workflow's page it was that one's chat: the one held stays.
+    if (!item) dock.hold(slugs.org, null)
     dock.close()
   }
 
-  // What moves inside them ends here too.
-  function handleButtonMoved(event: AnimationEvent) {
-    if (event.target === event.currentTarget && opening) setMotion('opened')
+  function handleButtonGone() {
+    setMotion('opened')
   }
 
+  // What moves inside it ends here too.
   function handlePanelMoved(event: AnimationEvent) {
     if (event.target === event.currentTarget && closing) setMotion('closed')
   }
@@ -64,16 +70,13 @@ export function AssistantDock({ slugs }: { slugs: ScopeSlugs }) {
           onAnimationEnd={handlePanelMoved}
           className={cn(
             'fixed inset-0 z-40 border-border bg-card md:inset-auto md:bottom-6 md:right-6 md:h-[min(560px,calc(100svh-3rem))] md:w-[400px] md:origin-bottom-right md:overflow-hidden md:rounded-xl md:border md:shadow-2xl',
-            open &&
-              (motion === 'opening' || motion === 'opened') &&
-              'animate-in duration-200 ease-out max-md:slide-in-from-bottom md:fade-in-0 md:zoom-in-90',
-            closing &&
-              'animate-out duration-150 ease-in fill-mode-forwards max-md:slide-out-to-bottom md:fade-out-0 md:zoom-out-90',
+            panelMotion(motion),
           )}
         >
           <Suspense>
             <LazyDockPanel
               slugs={slugs}
+              item={item}
               chatId={chatId}
               onShowChat={handleShowChat}
               onClose={handleClose}
@@ -83,27 +86,24 @@ export function AssistantDock({ slugs }: { slugs: ScopeSlugs }) {
         </div>
       )}
       {((!open && !closing) || opening) && (
-        <Button
-          type="button"
-          data-assistant-button=""
-          size="icon"
-          inert={opening}
-          onClick={handleOpen}
-          onPointerEnter={handleNear}
-          onFocus={handleNear}
-          onAnimationEnd={handleButtonMoved}
-          // Closing gives the focus back to what opened it.
-          autoFocus={motion === 'closed'}
-          aria-label="Open the Assistant"
-          title="Assistant"
-          className={cn(
-            'fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-30 size-13 rounded-full shadow-lg md:bottom-6 md:right-6 [&_svg]:size-5.5',
-            opening && 'animate-out duration-150 fade-out-0 zoom-out-75 fill-mode-forwards',
-            motion === 'closed' && 'animate-in duration-150 fade-in-0 zoom-in-75',
-          )}
+        <AssistantButton
+          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-30 md:bottom-5 md:right-5"
+          motion={motion}
+          mood={working ? 'work' : greeting ? 'hi' : 'waiting'}
+          onOpen={handleOpen}
+          onNear={handleNear}
+          onGone={handleButtonGone}
         >
-          <Sparkles aria-hidden="true" />
-        </Button>
+          {greeting && (
+            <p
+              aria-hidden="true"
+              onAnimationEnd={dock.setGreeted}
+              className="assistant-says pointer-events-none absolute bottom-9 right-full mr-1 whitespace-nowrap rounded-2xl rounded-br-sm bg-foreground px-3.5 py-2.5 text-sm font-medium text-background shadow-lg"
+            >
+              What are we building?
+            </p>
+          )}
+        </AssistantButton>
       )}
     </>
   )

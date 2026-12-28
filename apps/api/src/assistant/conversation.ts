@@ -1,11 +1,18 @@
-import type { AssistantActionFacts, AssistantNote } from '@awaitstep/ir'
+import type {
+  AssistantActionFacts,
+  AssistantCodePiece,
+  AssistantMention,
+  AssistantNote,
+} from '@awaitstep/ir'
 import type {
   AssistantActionRow,
   AssistantChatContent,
+  AssistantProposalOfChat,
   AssistantRoundRow,
   AssistantTurnRow,
 } from '@awaitstep/db'
 import type { AnswerPart, ModelMessage, ToolAnswer } from './model/types.js'
+import { changesOf, type StoredChange } from './proposal/stored.js'
 import { startOf } from './run-tool.js'
 
 /** Where a message was sent from, and what the person did since the last one. Kept with it, so it reads the same each time. */
@@ -13,6 +20,12 @@ export interface TurnPlace {
   project: { id: string; name: string }
   workspace: { id: string; name: string } | null
   workflow: { id: string; name: string; kind: string } | null
+  /** The run whose page was open, as it was then. */
+  run?: { id: string; status: string }
+  /** What the `@` and `#` names in the message point to. */
+  mentions?: AssistantMention[]
+  /** The files, or lines of them, it was sent with. */
+  code?: AssistantCodePiece[]
   role: string | null
   since: string[]
   note: AssistantNote | null
@@ -25,18 +38,24 @@ export interface RoundContent {
 }
 
 export function placeOf(turn: Pick<AssistantTurnRow, 'place'>): TurnPlace {
-  return JSON.parse(turn.place) as TurnPlace
-}
-
-const NOTE_TEXT = {
-  continue: () => 'Continue where you stopped.',
-  'secret-saved': (name: string) =>
-    `I saved ${name} as a secret in Variables. Hand it to the workflow and go on.`,
+  const place = JSON.parse(turn.place) as TurnPlace
+  // TODO before the first commit: notes of one name were only ever stored by a local build.
+  const old = place.note as unknown as { kind: string; name?: string } | null
+  if (!old?.name) return place
+  const secret = old.kind === 'secret-saved'
+  const note = {
+    kind: 'saved' as const,
+    secrets: secret ? [old.name] : [],
+    plain: secret ? [] : [old.name],
+  }
+  return { ...place, note }
 }
 
 /** The words a note stands for, to the model and as the chat's title. */
 export function noteText(note: AssistantNote): string {
-  return note.kind === 'continue' ? NOTE_TEXT.continue() : NOTE_TEXT['secret-saved'](note.name)
+  if (note.kind === 'continue') return 'Continue where you stopped.'
+  const saved = [...note.secrets.map((name) => `${name} (a secret)`), ...note.plain]
+  return `I saved ${saved.join(', ')} in the workflow’s variables: it has them now. Go on.`
 }
 
 /** The person's message as the model reads it: where they are first, told apart from their words. */
@@ -129,7 +148,10 @@ const DID: Record<AssistantActionRow['kind'], [asked: string, done: string]> = {
 }
 
 /** What became of the last message's buttons and changes, for the next message to say. */
-export function sinceLast(content: AssistantChatContent): string[] {
+export function sinceLast(
+  content: AssistantChatContent,
+  proposals: readonly AssistantProposalOfChat[],
+): string[] {
   const last = content.turns.at(-1)
   if (!last) return []
   const actions = last.actions.map((action) => {
@@ -152,5 +174,29 @@ export function sinceLast(content: AssistantChatContent): string[] {
   const undone = last.changes
     .filter((change) => change.state === 'undone')
     .map((change) => `The person undid your last changes to ${change.workflowName}.`)
-  return [...actions, ...undone]
+  const decided = proposals.flatMap((proposal) => {
+    const changes = changesOf(proposal)
+    const about = (state: StoredChange['state']) =>
+      changes
+        .filter((change) => change.state === state && (state === 'waiting' || since(change, last)))
+        .map(({ name }) => name)
+        .join(', ')
+    const [kept, discarded, waiting] = [about('kept'), about('discarded'), about('waiting')]
+    const name = proposal.workflowName
+    return [
+      ...(kept
+        ? [`The person kept your changes to these in ${name}, and they are saved: ${kept}.`]
+        : []),
+      ...(discarded
+        ? [`The person discarded your changes to these in ${name}; they are gone: ${discarded}.`]
+        : []),
+      ...(waiting
+        ? [`Your changes to these in ${name} still wait for the person: ${waiting}.`]
+        : []),
+    ]
+  })
+  return [...actions, ...undone, ...decided]
 }
+
+const since = (change: StoredChange, turn: Pick<AssistantTurnRow, 'createdAt'>) =>
+  change.at !== undefined && Date.parse(change.at) > Date.parse(turn.createdAt)

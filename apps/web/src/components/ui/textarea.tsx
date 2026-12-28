@@ -1,6 +1,6 @@
 import { cn } from '../../lib/utils'
 
-type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>
+type TextareaProps = React.ComponentProps<'textarea'>
 
 function Textarea({ className, ...props }: TextareaProps) {
   return (

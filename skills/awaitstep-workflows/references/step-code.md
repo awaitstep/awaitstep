@@ -7,7 +7,7 @@ platform's, not yours.
 ## The contract
 
 ```ts
-export default async function fetch_order({
+export default async function Fetch_order({
   env,
   event,
   inputs,
@@ -49,7 +49,7 @@ not (see the IDE skill's
   one, `event.payload` has no generated type: declare your own payload type or
   narrow `unknown` before reading fields.
 - `inputs` has no generated per-step type. Declare the upstream and container
-  values the module reads, e.g. `inputs: { fetch_order: { id: string; total: number } }`;
+  values the module reads, e.g. `inputs: { Fetch_order: { id: string; total: number } }`;
   the generated call passes the names the module reads.
 - `ctx` is always `{ attempt: number }`.
 
@@ -57,14 +57,14 @@ not (see the IDE skill's
 import type { Inputs } from '#awaitstep/trigger'
 import type { WorkflowEvent } from '#awaitstep/runtime'
 
-export default async function send_invoice({
+export default async function Send_invoice({
   env,
   event,
   inputs,
 }: {
   env: Env
   event: WorkflowEvent<Inputs>
-  inputs: { fetch_order: { id: string; total: number } }
+  inputs: { Fetch_order: { id: string; total: number } }
 }) {
   const orderId = event.payload.orderId
   // ...
@@ -81,9 +81,9 @@ derived from the node's display `name`:
 - a name that is a runtime global (`fetch`, `Response`, `Date`, …) gets `_node`;
 - a duplicate name gets `_2`, `_3`, … in document order.
 
-So the simplest choice is a lowercase snake_case `name`: `fetch_order` gives
-`fetch_order`. A human label such as `Fetch order` gives `Fetch_order`, and the
-function must be exactly that. A save whose function name differs answers `400`
+Still name the node for people, `Fetch order` and never `fetch_order`: the name
+is what they read on the canvas and in runs. The function must then be exactly
+`Fetch_order`. A save whose function name differs answers `400`
 with "The function must be named `…`". The variable is also what downstream
 steps read, and what `{{…}}` resolves to.
 
@@ -102,14 +102,14 @@ values the graph reuses.
 Only nodes that run before this one are in `inputs`.
 
 ```ts
-export default async function notify({
+export default async function Notify({
   env,
   inputs,
 }: {
   env: Env
-  inputs: { fetch_order: { id: string; total: number } }
+  inputs: { Fetch_order: { id: string; total: number } }
 }) {
-  const order = inputs.fetch_order
+  const order = inputs.Fetch_order
   const response = await fetch('https://api.example.com/notify', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.NOTIFY_TOKEN}`, 'Content-Type': 'application/json' },
@@ -123,8 +123,8 @@ export default async function notify({
 Equivalent:
 
 ```ts
-const { fetch_order: order } = inputs
-// or, in a body-shaped step, `fetch_order` is destructured for you.
+const { Fetch_order: order } = inputs
+// or, in a body-shaped step, `Fetch_order` is destructured for you.
 ```
 
 **`inputs` holds only what the module reads and the call site can bind.** The
@@ -202,7 +202,7 @@ question is never "how little code", it is "what would a retry rerun".
 Two GETs where the second needs the first's id are one step, not two:
 
 ```ts
-export default async function load_account({
+export default async function Load_account({
   env,
   inputs,
 }: {

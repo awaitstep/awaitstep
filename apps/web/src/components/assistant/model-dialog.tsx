@@ -1,5 +1,12 @@
 import { useId, useState, type SubmitEvent } from 'react'
-import type { AssistantModel, AssistantProviderOption } from '@awaitstep/ir'
+import {
+  ASSISTANT_NAME_MAX,
+  assistantProviderName,
+  freeAssistantName,
+  isAssistantName,
+  type AssistantModel,
+  type AssistantProviderOption,
+} from '@awaitstep/ir'
 import {
   useAssistantProviders,
   useRemoveModel,
@@ -20,8 +27,8 @@ import { Bone, LoadingRegion } from '../ui/skeletons'
 interface ModelDialogProps {
   home: ModelHome
   /** The connected model; null connects a first one. */
-  model: (AssistantModel & { id?: string }) | null
-  /** The providers connected beside it: each can be there once, but for one with its own address. */
+  model: (AssistantModel & { id?: string; name?: string }) | null
+  /** What the ones connected beside it are called: no two share a name. */
   others?: readonly string[]
   submitLabel: string
   /** The models only where they have to be typed: the shortest way to a first answer. */
@@ -85,7 +92,7 @@ export function UnreadyModelDialog({ title, error, failure, onClose }: UnreadyMo
 }
 
 function titleOf({ home, model, others = [] }: ModelDialogProps): string {
-  if (model) return home.several ? `Edit ${model.providerName}` : 'Edit the model'
+  if (model) return home.several ? `Edit ${model.name ?? model.providerName}` : 'Edit the model'
   return others.length > 0 ? 'Connect another provider' : 'Connect a model'
 }
 
@@ -95,7 +102,7 @@ function withNames(models: string[], text: string): string[] {
 }
 
 function LoadedModelDialog({
-  providers: all,
+  providers,
   ...props
 }: ModelDialogProps & { providers: AssistantProviderOption[] }) {
   const {
@@ -108,21 +115,31 @@ function LoadedModelDialog({
     onSaved,
     onClose,
   } = props
-  const providers = all.filter((p) => p.needsAddress || !others.includes(p.id))
+  const first = providers[0]!
   // Of several, each keeps its provider: another one is connected beside it.
   const fixed = home.several === true && model !== null
   const formId = useId()
   const save = useSaveModel(home)
   const remove = useRemoveModel(home)
-  const [providerId, setProviderId] = useState(model?.provider ?? providers[0]!.id)
-  const [models, setModels] = useState(model?.models ?? providers[0]!.models)
+  const [providerId, setProviderId] = useState(model?.provider ?? first.id)
+  const [models, setModels] = useState(model?.models ?? first.models)
   const [draft, setDraft] = useState('')
+  // Null until someone types one: it then follows the provider.
+  const [typedName, setTypedName] = useState(model?.name ?? null)
   const [address, setAddress] = useState(model?.address ?? '')
   const [key, setKey] = useState('')
   const [removing, setRemoving] = useState(false)
 
-  const provider = providers.find((p) => p.id === providerId) ?? providers[0]!
+  const provider = providers.find((p) => p.id === providerId) ?? first
   const { needsAddress } = provider
+  // The first one goes by its provider's name.
+  const asksName = home.several === true && !short && (model !== null || others.length > 0)
+  const ownName = freeAssistantName(
+    assistantProviderName(provider.name, needsAddress ? address.trim() : null),
+    others,
+  )
+  const name = typedName?.trim() || ownName
+  const nameTaken = asksName && others.some((other) => isAssistantName(other, name))
   const asksModels = !short || provider.models.length === 0
   // A key only goes back to where it was typed for.
   const keptKey =
@@ -151,12 +168,13 @@ function LoadedModelDialog({
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault()
-    if (save.isPending) return
+    if (save.isPending || nameTaken) return
     save.mutate(
       {
         id: model?.id,
         input: {
           provider: provider.id,
+          ...(asksName && { name }),
           ...(asksModels && { models: withNames(models, draft) }),
           ...(needsAddress && { address: address.trim() }),
           ...(key.trim() && { key: key.trim() }),
@@ -215,6 +233,17 @@ function LoadedModelDialog({
                 value={provider.id}
                 onValueChange={handleProvider}
                 options={providers.map((p) => ({ value: p.id, label: p.name }))}
+              />
+            </FormField>
+          )}
+          {asksName && (
+            <FormField label="Name" error={nameTaken && 'Another provider already has this name.'}>
+              <Input
+                value={typedName ?? ownName}
+                onChange={(e) => setTypedName(e.target.value)}
+                placeholder={ownName}
+                maxLength={ASSISTANT_NAME_MAX}
+                autoComplete="off"
               />
             </FormField>
           )}
@@ -299,7 +328,7 @@ function LoadedModelDialog({
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
-        title={fixed ? `Remove ${model.providerName}?` : 'Remove the model?'}
+        title={fixed ? `Remove ${model.name ?? model.providerName}?` : 'Remove the model?'}
         description={`The key is deleted. ${onceRemoved}`.trim()}
         confirmLabel={fixed ? 'Remove' : 'Remove model'}
         loading={remove.isPending}

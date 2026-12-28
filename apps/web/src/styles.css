@@ -16,6 +16,7 @@
 @import 'tw-animate-css';
 /* Shared with apps/www: Satoshi faces, font variables and base copy style. */
 @import '@awaitstep/theme/theme.css';
+@import './character.css';
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant sidebar-collapsed (&:is(html[data-sidebar='collapsed'] *));
@@ -389,20 +390,6 @@ html.light {
   max-width: var(--settings-max-width);
 }
 
-/* The Assistant at work: its three dots. */
-@keyframes working-dot {
-  0%,
-  60%,
-  100% {
-    opacity: 0.3;
-    transform: none;
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(-3px);
-  }
-}
-
 /* The sign-in page's dotted panel: a grid of dots drifting slowly, and a
    brighter copy of it seen only through soft spots that pass over, so dots
    light up and fade. Two background layers and two animations, no script. */
@@ -630,11 +617,11 @@ html.light {
 }
 /* Where the Assistant's round button shows: toasts sit 16 px above it. */
 body:has([data-assistant-button]) [data-sonner-toaster][data-y-position='bottom'] {
-  bottom: 92px !important;
+  bottom: 112px !important;
 }
 @media (width < 48rem) {
   body:has([data-assistant-button]) [data-sonner-toaster][data-y-position='bottom'] {
-    bottom: calc(8.75rem + env(safe-area-inset-bottom)) !important;
+    bottom: calc(9.5rem + env(safe-area-inset-bottom)) !important;
   }
 }
 

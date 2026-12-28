@@ -57,7 +57,7 @@ a workflow variable named `DB_ORDERS_BINDING_ID`.
 ```ts
 import { d1 } from '#awaitstep/cloudflare'
 
-export default async function load_order({
+export default async function Load_order({
   env,
   inputs,
 }: {

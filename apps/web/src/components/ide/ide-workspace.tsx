@@ -1,10 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
+import type { AssistantProposedChange } from '@awaitstep/ir'
 import { actionToast, failureText } from '../../lib/action-toast'
 import { createDraftUndo } from '../../lib/ide/draft-undo'
 import { fileLabels } from '../../lib/ide/step-labels'
+import { isOverlayToggle } from '../../lib/dashboard-paths'
 import { useQueries } from '../../contexts/api-client-context'
+import { AskSteppyProvider, type AskedCode } from '../../contexts/ask-steppy-context'
 import { useMinWidth } from '../../hooks/use-min-width'
 import { useProjectFiles } from '../../hooks/use-project-files'
 import { useSearchActions } from '../../hooks/use-search-actions'
@@ -14,8 +17,11 @@ import { useWorkspaceActions } from '../../hooks/use-workspace-actions'
 import { useWorkspaceData } from '../../hooks/use-workspace-data'
 import { useWorkspaceDraftSync, useWorkspaceLifecycle } from '../../hooks/use-workspace-lifecycle'
 import { useWorkspaceSession } from '../../hooks/use-workspace-session'
+import { useAssistantCodeStore } from '../../stores/assistant-code-store'
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
+import { EditorAssistant } from '../assistant/editor-assistant'
+import { useEditorChat } from '../assistant/use-editor-chat'
 import { IdeSkeleton } from './ide-skeleton'
 import { NarrowWindowNotice } from './narrow-window-notice'
 import { WorkspaceDialogs, WorkspaceUnsavedDialog } from './workspace-dialogs'
@@ -27,12 +33,19 @@ interface IdeWorkspaceProps {
   workflowId: string
   versionParam?: string
   fileParam?: string
+  /** The editor URL's `?chat=`: the Assistant's chat about the workflow. */
+  chatParam?: string
 }
 
 /** Below this the editor, explorer and dock cannot all be usable at once. */
 const MIN_WORKSPACE_WIDTH = 960
 
-export function IdeWorkspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
+export function IdeWorkspace({
+  workflowId,
+  versionParam,
+  fileParam,
+  chatParam,
+}: IdeWorkspaceProps) {
   if (workflowId === 'new') return <UnsavedWorkflowNotice />
   // Keyed so navigating between workflows remounts: tabs, drafts, reveal
   // targets and the hydrated canvas store never leak from one workflow into
@@ -43,6 +56,7 @@ export function IdeWorkspace({ workflowId, versionParam, fileParam }: IdeWorkspa
       workflowId={workflowId}
       versionParam={versionParam}
       fileParam={fileParam}
+      chatParam={chatParam}
     />
   )
 }
@@ -53,9 +67,17 @@ export function IdeWorkspace({ workflowId, versionParam, fileParam }: IdeWorkspa
  * cleanups of the effects inside them run in this order on unmount: see
  * `useWorkspaceLifecycle`.
  */
-function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
+function Workspace({ workflowId, versionParam, fileParam, chatParam }: IdeWorkspaceProps) {
   const queries = useQueries()
-  const data = useWorkspaceData(workflowId, versionParam)
+  const assistant = useEditorChat({ workflowId, chatParam })
+  // What the person left unsaved comes back first: it goes before Steppy's changes.
+  const [draftsBack, setDraftsBack] = useState(false)
+  const data = useWorkspaceData(
+    workflowId,
+    versionParam,
+    assistant.building,
+    draftsBack ? assistant.proposed : null,
+  )
   const { fullQuery, sourceQuery, fullData, source, baseline, files, unsavedCount } = data
   const activePath = useIdeStore((s) => s.activePath)
   const convertDialogOpen = useIdeStore((s) => s.dialog === 'convertHandlers')
@@ -107,15 +129,16 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
     [switchView, versionParam, data.isHistorical],
   )
 
-  useWorkspaceDraftSync({
+  const restored = useWorkspaceDraftSync({
     workflowId,
     versionParam,
     loaded: data.loaded,
     isHistorical: data.isHistorical,
-    canEdit: data.canEdit,
+    canEdit: data.mayEdit,
     baseline,
     storedFiles: data.storedFiles,
   })
+  if (restored !== draftsBack) setDraftsBack(restored)
 
   const searchActions = useSearchActions(files)
   const projectFiles = useProjectFiles({
@@ -152,7 +175,8 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
   const hasUnsaved = unsavedCount > 0
   const wideEnough = useMinWidth(MIN_WORKSPACE_WIDTH)
   const blocker = useBlocker({
-    shouldBlockFn: () => hasUnsaved,
+    // The chat opens over the code: nothing is left behind.
+    shouldBlockFn: ({ current, next }) => hasUnsaved && !isOverlayToggle(current, next),
     enableBeforeUnload: () => hasUnsaved,
     withResolver: true,
   })
@@ -179,7 +203,8 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
     activeFile,
     onSaveAll: projectFiles.saveAll,
     unsavedCount,
-    canEdit: data.canEdit,
+    // A test here runs what is saved, whatever Steppy proposes.
+    canEdit: data.mayEdit,
   })
 
   const handlers = useWorkspaceActions({
@@ -201,6 +226,34 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
     draftUndo,
     sessionActions: session.actions,
   })
+
+  function handleShowChange({ kind, ref }: AssistantProposedChange) {
+    if (kind === 'file') {
+      useIdeStore.getState().openFile(ref)
+    } else {
+      useIdeStore.getState().selectNode(ref)
+      const path = data.stepSourceByNode.get(ref)
+      if (path) useIdeStore.getState().openFile(path)
+    }
+  }
+
+  // About the code as it is on screen: an older version is not what Steppy reads.
+  const canAsk = assistant.onOpen !== null && !data.isHistorical
+
+  function handleAskSteppy(code: AskedCode) {
+    const nodeId = data.nodeByStepSource.get(code.path)
+    useAssistantCodeStore.getState().add(workflowId, {
+      ...code,
+      name: labels.title(code.path),
+      ...(nodeId && { nodeId }),
+    })
+    if (!assistant.open) assistant.onOpen?.()
+  }
+
+  // A save that was refused, in whole or in part, keeps the message back.
+  async function handleSaveForChat() {
+    return (await projectFiles.saveAll()) >= unsavedCount
+  }
 
   if (fullQuery.isPending) return <IdeSkeleton />
   if (!fullData) {
@@ -245,32 +298,47 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
 
   return (
     <FileLabelsProvider value={labels}>
-      <WorkspaceLayout
-        workflowId={workflowId}
-        fullData={fullData}
-        version={fullData.version}
-        source={source}
-        data={data}
-        session={session}
-        handlers={handlers}
-        projectFiles={projectFiles}
-        activeFile={activeFile}
-        // Pinned only while actually reading an older version. Otherwise it names
-        // whichever version is current right now, and the canvas would open that
-        // one read-only the moment anything creates a newer one.
-        linkVersion={data.isHistorical ? versionParam : undefined}
-        initialLayouts={initialLayouts}
-        dialogs={
-          <>
-            <WorkspaceDialogs
-              storedPaths={data.storedPaths}
-              projectFiles={projectFiles}
-              conversionPreview={conversionPreview}
+      <AskSteppyProvider value={canAsk ? handleAskSteppy : null}>
+        <WorkspaceLayout
+          workflowId={workflowId}
+          fullData={fullData}
+          version={fullData.version}
+          source={source}
+          data={data}
+          session={session}
+          handlers={handlers}
+          projectFiles={projectFiles}
+          activeFile={activeFile}
+          // Pinned only while actually reading an older version. Otherwise it names
+          // whichever version is current right now, and the canvas would open that
+          // one read-only the moment anything creates a newer one.
+          linkVersion={data.isHistorical ? versionParam : undefined}
+          initialLayouts={initialLayouts}
+          toReview={assistant.waiting ? { onOpen: assistant.onOpen } : undefined}
+          assistant={
+            <EditorAssistant
+              assistant={assistant}
+              workflowId={workflowId}
+              unsaved={hasUnsaved}
+              onSave={handleSaveForChat}
+              onShow={handleShowChange}
+              buttonClassName="bottom-5 right-5 z-20"
+              // Over what the code editor itself opens.
+              cornerClassName="md:bottom-5 md:right-5 md:z-[60] md:h-[min(560px,100%_-_40px)]"
             />
-            {unsavedDialog}
-          </>
-        }
-      />
+          }
+          dialogs={
+            <>
+              <WorkspaceDialogs
+                storedPaths={data.storedPaths}
+                projectFiles={projectFiles}
+                conversionPreview={conversionPreview}
+              />
+              {unsavedDialog}
+            </>
+          }
+        />
+      </AskSteppyProvider>
     </FileLabelsProvider>
   )
 }

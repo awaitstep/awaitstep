@@ -189,18 +189,21 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     if (setup) window.location.assign(setup)
   }
 
-  if (!res.ok) {
-    const { message, field, hasReason, diagnostics } = await readErrorBody(res)
-    throw new ApiError(message, res.status, {
-      requestId: res.headers.get('x-request-id') ?? undefined,
-      field,
-      hasReason,
-      diagnostics,
-    })
-  }
+  if (!res.ok) throw await apiErrorOf(res)
 
   if (res.status === 204) return undefined as T
   return res.json()
+}
+
+/** What a refused response says, as the error every call throws for it. */
+export async function apiErrorOf(res: Response): Promise<ApiError> {
+  const { message, field, hasReason, diagnostics } = await readErrorBody(res)
+  return new ApiError(message, res.status, {
+    requestId: res.headers.get('x-request-id') ?? undefined,
+    field,
+    hasReason,
+    diagnostics,
+  })
 }
 
 /** Which organization and project a client's calls name. */

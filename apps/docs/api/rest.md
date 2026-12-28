@@ -685,11 +685,11 @@ Install a node: `{ "nodeId": "stripe", "version": "1.0.0" }`. `version` is optio
 
 ## Assistant providers
 
-The model providers the organization's [Assistant](../agents/assistant) can use. Organization keys only. Only organization owners and admins can use these, and a key acts as its creator. Connecting, changing and removing a provider is done in the dashboard.
+The model providers the organization's [Assistant](../agents/assistant) can use. These endpoints need an organization key made by an organization owner or admin, because a key acts as its creator. You connect, edit and remove providers in the dashboard.
 
 ### <span class="api-method get">GET</span> <span class="api-endpoint">/assistant-providers</span> <span class="api-scope">resources:read</span>
 
-The connected providers, each with `id`, `name`, `models` and `off`. Nothing about their keys is returned.
+The connected providers, each with `id`, `name`, `provider`, `models` and `off`. The same provider can be there more than once, each under its own `name`. Nothing about their keys is returned.
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/assistant-providers/:id</span> <span class="api-scope">resources:write</span>
 

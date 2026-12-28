@@ -12,7 +12,7 @@
     {
       "id": "order_paid",
       "type": "step",
-      "name": "order_paid",
+      "name": "Order paid",
       "position": {
         "x": 0,
         "y": 0
@@ -20,13 +20,13 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function order_paid({ event }) {\n  const order = event.payload ?? {}\n  if (!order.id) throw new Error('order id is required')\n  return { id: order.id, total: Number(order.total ?? 0), email: order.email }\n}\n"
+        "code": "export default async function Order_paid({ event }) {\n  const order = event.payload ?? {}\n  if (!order.id) throw new Error('order id is required')\n  return { id: order.id, total: Number(order.total ?? 0), email: order.email }\n}\n"
       }
     },
     {
       "id": "settle",
       "type": "parallel",
-      "name": "settle",
+      "name": "Settle order",
       "position": {
         "x": 380,
         "y": 0
@@ -38,7 +38,7 @@
     {
       "id": "issue_receipt",
       "type": "http_request",
-      "name": "issue_receipt",
+      "name": "Issue receipt",
       "position": {
         "x": 250,
         "y": 180
@@ -48,14 +48,14 @@
       "data": {
         "method": "POST",
         "url": "https://api.example.com/receipts",
-        "body": "JSON.stringify({ order_id: order_paid.id, amount: order_paid.total })",
+        "body": "JSON.stringify({ order_id: Order_paid.id, amount: Order_paid.total })",
         "durable": true
       }
     },
     {
       "id": "notify_ops",
       "type": "slack",
-      "name": "notify_ops",
+      "name": "Notify operations",
       "position": {
         "x": 510,
         "y": 180
@@ -71,7 +71,7 @@
     {
       "id": "await_shipment",
       "type": "wait_for_event",
-      "name": "await_shipment",
+      "name": "Await shipment",
       "position": {
         "x": 380,
         "y": 360
@@ -88,7 +88,7 @@
     {
       "id": "confirm_shipped",
       "type": "step",
-      "name": "confirm_shipped",
+      "name": "Confirm shipped",
       "position": {
         "x": 250,
         "y": 540
@@ -96,13 +96,13 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function confirm_shipped({ inputs, event }) {\n  const order = inputs.order_paid\n  return { order_id: order.id, shipped: true, tracking: event?.payload?.tracking ?? null }\n}\n"
+        "code": "export default async function Confirm_shipped({ inputs, event }) {\n  const order = inputs.Order_paid\n  return { order_id: order.id, shipped: true, tracking: event?.payload?.tracking ?? null }\n}\n"
       }
     },
     {
       "id": "flag_delayed",
       "type": "step",
-      "name": "flag_delayed",
+      "name": "Flag delayed",
       "position": {
         "x": 510,
         "y": 540
@@ -110,13 +110,13 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function flag_delayed({ inputs }) {\n  const order = inputs.order_paid\n  return { order_id: order.id, shipped: false, reason: 'no shipment within 3 days' }\n}\n"
+        "code": "export default async function Flag_delayed({ inputs }) {\n  const order = inputs.Order_paid\n  return { order_id: order.id, shipped: false, reason: 'no shipment within 3 days' }\n}\n"
       }
     },
     {
       "id": "close_order",
       "type": "step",
-      "name": "close_order",
+      "name": "Close order",
       "position": {
         "x": 760,
         "y": 360
@@ -124,7 +124,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function close_order({ inputs }) {\n  const result = inputs.confirm_shipped ?? inputs.flag_delayed\n  return { order_id: inputs.order_paid.id, shipped: result?.shipped ?? false }\n}\n"
+        "code": "export default async function Close_order({ inputs }) {\n  const result = inputs.Confirm_shipped ?? inputs.Flag_delayed\n  return { order_id: inputs.Order_paid.id, shipped: result?.shipped ?? false }\n}\n"
       }
     }
   ],
