@@ -6,7 +6,7 @@ import type {
   AssistantNodeRow,
   AssistantPerson,
 } from '../assistant-types.js'
-import { idList, type Dialect } from './json-array.js'
+import { idList, jsonWhole, type Dialect } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import { containsText, startsWith } from './text-search.js'
 
@@ -60,10 +60,10 @@ export class AssistantMentionsAdapter implements AssistantMentionStore {
     const field = (key: 'id' | 'name' | 'type') =>
       pg ? sql.raw(`g.n ->> '${key}'`) : sql.raw(`json_extract(g.value, '$.${key}')`)
     const nodes = pg
-      ? sql`latest inner join lateral json_array_elements(latest.ir::json -> 'nodes') as g(n) on true`
+      ? sql`latest inner join lateral json_array_elements(${jsonWhole(sql`latest.ir`)} -> 'nodes') as g(n) on true`
       : sql`latest, json_each(latest.ir, '$.nodes') as g`
     const trigger = pg
-      ? sql`json_typeof(latest.ir::json -> 'trigger') = 'object'`
+      ? sql`json_typeof(${jsonWhole(sql`latest.ir`)} -> 'trigger') = 'object'`
       : sql`json_type(latest.ir, '$.trigger') = 'object'`
     const all = sql`(with latest as (select ${latest} as ir) select 'node' as kind, ${field('id')} as id, ${field('name')} as name, ${field('type')} as type from ${nodes} union all select 'trigger', 'trigger', 'Trigger', 'trigger' from latest where ${trigger}) as m`
     return this.db

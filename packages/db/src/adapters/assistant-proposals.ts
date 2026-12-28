@@ -24,6 +24,11 @@ interface ProposalTables {
   projects: AnyTable
 }
 
+/** Whether one of a proposal's changes is undecided. Every quote inside a name is escaped, so only the key itself matches. */
+export function hasWaiting(changes: unknown): SQL {
+  return sql`${changes} like '%"state":"waiting"%'`
+}
+
 /** What the Assistant would change, beside the workflows it would change: one row per person and workflow. */
 export class AssistantProposalsAdapter implements AssistantProposalStore {
   constructor(

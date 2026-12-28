@@ -21,6 +21,7 @@ import type {
 } from '../assistant-types.js'
 import { isUniqueViolation } from '../db-errors.js'
 import { actionFields, readActionRow } from './assistant-actions.js'
+import { hasWaiting } from './assistant-proposals.js'
 import { atomicallyReturning } from './atomic.js'
 import { draftHeld, draftStamp, type ShippedTables } from './draft-stamp.js'
 import { boundFields } from './insert-where.js'
@@ -30,6 +31,7 @@ import {
   aliasedFrom,
   fieldOf,
   idList,
+  jsonWhole,
   jsonArrayOf,
   jsonArrayOfValues,
   readJsonArray,
@@ -78,8 +80,7 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     const rows = await this.db
       .select({
         off: s.off,
-        // Every quote inside a name is escaped, so only the key itself matches.
-        waiting: fieldOf(sql`case when ${p.changes} like '%"state":"waiting"%' then 1 else 0 end`),
+        waiting: fieldOf(sql`case when ${hasWaiting(p.changes)} then 1 else 0 end`),
         madeIn: fieldOf(
           sql`(select ${n.chatId} from ${aliasedFrom(n)} where ${n.id} = ${p.turnId})`,
         ),
@@ -138,8 +139,9 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     const { workflows: w, projects: p } = this.t
     const pg = this.dialect === 'pg'
     const stored = sql`coalesce(nullif(${w.envVars}, ''), '[]')`
+    const readable = jsonWhole(sql`${stored}`)
     const variables = pg
-      ? sql`json_array_elements(${stored}::json) as v(value)`
+      ? sql`json_array_elements(${readable}) as v(value)`
       : sql`json_each(${stored}) as v`
     const field = (key: 'name' | 'value') =>
       sql.raw(pg ? `v.value ->> '${key}'` : `json_extract(v.value, '$.${key}')`)
@@ -295,15 +297,16 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     const step = sql.raw(String(Math.ceil(max / 2)))
     const most = sql.raw(String(max))
     const long = sql`length(${r.content})`
+    const work = sql`(${long} > ${sql.raw(String(SHORT))} and ${this.hasAnswers()})`
     const all = sql`sum(${long}) over ()`
     // The newest of them stays, however long: without it an answer that goes on starts over.
-    const older = sql`(sum(case when ${long} > ${sql.raw(String(SHORT))} then 1 else 0 end) over (order by ${n.seq} desc, ${r.seq} desc) > 1)`
+    const older = sql`(sum(case when ${work} then 1 else 0 end) over (order by ${n.seq} desc, ${r.seq} desc) > 1)`
     const before = sql`(sum(${long}) over (order by ${n.seq}, ${r.seq}) - ${long})`
     const leftOut = sql`(case when ${all} <= ${most} then 0 else ((${all} - ${most} + ${step} - 1) / ${step}) * ${step} end)`
     const kept = (column: AnyTable) =>
       sql<
         string | null
-      >`case when ${before} < ${leftOut} and ${long} > ${sql.raw(String(SHORT))} and ${older} then null else ${column} end`
+      >`case when ${before} < ${leftOut} and ${work} and ${older} then null else ${column} end`
     return this.db
       .select({
         turnId: r.turnId,
@@ -381,8 +384,7 @@ export class AssistantChatsAdapter implements AssistantChatStore {
       tx
         .update(r)
         .set({
-          // A round with the answers of tools; the last one of a message is what was said.
-          content: sql`case when length(${r.content}) > ${sql.raw(String(SHORT))} and ${r.content} like '%"answers":[%' then '' else ${r.content} end`,
+          content: sql`case when length(${r.content}) > ${sql.raw(String(SHORT))} and ${this.hasAnswers()} then '' else ${r.content} end`,
           nativeFor: null,
           native: null,
         })
@@ -722,6 +724,11 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     const chat = aliasedTable(this.t.assistantChats, 'gch')
     const turn = aliasedTable(this.t.assistantTurns, 'gtn')
     return sql`(select count(*) from ${aliasedFrom(turn)} inner join ${aliasedFrom(chat)} on ${chat.id} = ${turn.chatId} where ${chat.userId} = ${person.userId} and ${turn.status} = 'running' and ${gte(turn.heardAt, deadBefore)}) < ${sql.raw(String(most))}`
+  }
+
+  /** A round of tools, with what they answered; the last one of a message is what was said, and stays. */
+  private hasAnswers(): SQL {
+    return sql`${this.t.assistantRounds.content} like '%"answers":[%'`
   }
 
   private owned(person: AssistantPerson): SQL {

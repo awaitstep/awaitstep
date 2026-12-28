@@ -42,9 +42,9 @@ export const ASSISTANT_USAGE_DAYS_KEPT = 90
  * far the most of what it holds, and out of date by then. Its words stay.
  */
 const ASSISTANT_WORK_DAYS_KEPT = 7
-/** Chats let go of in one unit, and units a tick. */
-const ASSISTANT_TRIM_BATCH = 50
-const ASSISTANT_TRIM_BATCHES = 20
+/** Chats let go of in one unit, few since one may be long, and units a tick. */
+const ASSISTANT_TRIM_BATCH = 10
+const ASSISTANT_TRIM_BATCHES = 100
 
 /** Runs one purge statement deletes. Their steps go with them: a run may hold thousands. */
 const RUN_PURGE_BATCH = 100
