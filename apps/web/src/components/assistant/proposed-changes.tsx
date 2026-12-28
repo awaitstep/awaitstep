@@ -229,12 +229,15 @@ export function DecideAll({
   proposals,
   decisions,
   note,
+  libraryChanged,
   children,
 }: {
   proposals: readonly AssistantProposal[]
   decisions: Decisions
   /** Under the buttons: what the other one does. */
   note?: string
+  /** The answer also changed the Library, which has nothing waiting. */
+  libraryChanged: boolean
   children?: ReactNode
 }) {
   const { working } = useThisChat()
@@ -263,6 +266,9 @@ export function DecideAll({
         {children}
       </div>
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {libraryChanged && (
+        <p className="text-xs text-muted-foreground">Library changes stay when you discard.</p>
+      )}
     </div>
   )
 }
