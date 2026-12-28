@@ -103,7 +103,12 @@ export function ChatTurn({ turn, latest, asks, proposals, justWritten }: ChatTur
   /** The buttons for what waits, and beside them the turn's own next step. */
   function renderDecide(next?: ReactNode, note?: string) {
     return (
-      <DecideAll proposals={proposals} decisions={decisions} note={note}>
+      <DecideAll
+        proposals={proposals}
+        decisions={decisions}
+        note={note}
+        libraryChanged={turn.libraryChanged}
+      >
         {next}
       </DecideAll>
     )
