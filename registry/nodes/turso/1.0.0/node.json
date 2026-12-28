@@ -29,8 +29,8 @@
         "params": {
           "type": "json",
           "label": "Parameters",
-          "placeholder": "{{to_params.params}}",
-          "description": "The values: a list for ?, in order, or an object for :name. When one comes from a run, give the whole value from a step, never text with an expression inside it."
+          "placeholder": "[\"{{event.payload.id}}\"]",
+          "description": "The values: a list for ?, in order, or an object for :name. Write a value from a run in quotes, as in [\"{{event.payload.id}}\"]."
         }
       }
     },
