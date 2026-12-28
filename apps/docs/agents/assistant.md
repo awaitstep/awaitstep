@@ -12,11 +12,11 @@ It answers with a model you connect: your organization's own, or one for the who
 
 Organization owners and admins do this once:
 
-1. Open **Assistant** in the organization's sidebar and click **Connect a model** in the message box. You can also do this under **Settings → Assistant**.
+1. Click the round Assistant button at the bottom right, then **Connect a model** in the message box. You can also do this under **Settings → Assistant**.
 2. Pick the provider, such as Anthropic, OpenAI or Google Gemini, and paste an API key from it.
 3. Click **Test and save**. AwaitStep makes a short test call before it saves the key.
 
-You can also choose **Other (OpenAI-compatible)** and give the address and model of any service that speaks the same API. The model must support tool calls.
+You can also choose **Other (OpenAI-compatible)** and give the address and the model IDs of any service that speaks the same API. The models must support tool calls.
 
 An instance owner can connect a model for every organization under **Instance settings → Assistant**. An organization's own model is used before the instance's. Only the instance's model may be on a private address, such as a server on your own network.
 
@@ -26,9 +26,11 @@ Your provider receives your messages, the workflows and code the Assistant reads
 
 The key is stored encrypted and never shown again, to anyone.
 
+To stop using a provider for a while, turn off its switch under **Settings → Assistant**. Its key and models are kept. An organization key with **Write** on **Resources** can do the same [through the API](../api/rest.md#assistant-providers). If all your providers are off, nobody in the organization can use the Assistant, even if the instance has a model.
+
 ## Build your first workflow
 
-Open **Assistant** in the organization's sidebar. It asks one question: **What are you building today?** Describe the workflow in your own words:
+Click the round Assistant button at the bottom right of any dashboard page. It asks one question: **What are you building today?** Describe the workflow in your own words:
 
 ```text
 When a payment fails, wait 3 days, then send a reminder.
@@ -58,6 +60,7 @@ It never does these on its own. It shows a button first, and nothing happens unt
 - delete
 - let a workflow use a variable from **Variables**
 - publish a Library item
+- install a marketplace node
 
 The button to run or test shows the input it sends. A button is for you alone. It works for 10 minutes, and stops working when the workflow changes. The audit log shows what you did with the Assistant.
 
@@ -67,7 +70,11 @@ Don't paste a key or token in the chat. When a workflow needs one, the Assistant
 
 ## Your chats
 
-Open **Assistant** and click **Your chats** to go back to one. Other members can't read them. Chats are kept until you delete them, or until your account or the organization is deleted.
+You have one chat per workflow. Open it with **Assistant** in the canvas tools.
+
+When a chat gets too long, the Assistant offers **New chat**. In the chat you open with the round button, **New chat** is at the top once you've sent a message. The first message in a new chat deletes the old one, but what it built stays.
+
+Other members can't read your chats. A chat is kept until you replace it, or until your account or the organization is deleted.
 
 Keep the tab open while it works: closing it stops the answer. What it finished is saved.
 

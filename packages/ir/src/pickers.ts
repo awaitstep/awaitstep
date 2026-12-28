@@ -54,13 +54,6 @@ export interface BuildPlace {
   workspaces: { slug: string; name: string }[]
 }
 
-/** `GET /org-page/build-places`. */
-export interface BuildPlaces {
-  places: BuildPlace[]
-  /** The viewer can open a project, whether or not they may build in one. */
-  hasProjects: boolean
-}
-
 /** Someone offered by a picker; `email` only for org owners and admins, and on your own row. */
 export interface PersonOption {
   id: string

@@ -6,6 +6,7 @@ import type {
   AssistantTurnRow,
 } from '@awaitstep/db'
 import type { AnswerPart, ModelMessage, ToolAnswer } from './model/types.js'
+import { startOf } from './run-tool.js'
 
 /** Where a message was sent from, and what the person did since the last one. Kept with it, so it reads the same each time. */
 export interface TurnPlace {
@@ -124,6 +125,7 @@ const DID: Record<AssistantActionRow['kind'], [asked: string, done: string]> = {
   delete: ['Delete', 'deleted'],
   variables: ['Allow', 'handed the variables'],
   publish: ['Publish', 'published'],
+  install: ['Install', 'installed'],
 }
 
 /** What became of the last message's buttons and changes, for the next message to say. */
@@ -131,13 +133,14 @@ export function sinceLast(content: AssistantChatContent): string[] {
   const last = content.turns.at(-1)
   if (!last) return []
   const actions = last.actions.map((action) => {
-    const { name } = JSON.parse(action.facts) as AssistantActionFacts
+    const facts = JSON.parse(action.facts) as AssistantActionFacts
+    const name = facts.nodes?.map((node) => node.name).join(', ') ?? facts.name
     const [asked, done] = DID[action.kind]
     switch (action.status) {
       case 'done':
-        return `${name} was ${done}. Result: ${(action.result ?? '').slice(0, 4000)}`
+        return `${name} was ${done}. Result: ${startOf(action.result ?? '', 4000)}`
       case 'failed':
-        return `The person pressed ${asked} for ${name}, and it failed: ${(action.result ?? '').slice(0, 4000)}`
+        return `The person pressed ${asked} for ${name}, and it failed: ${startOf(action.result ?? '', 4000)}`
       case 'working':
         return `${asked} for ${name} was pressed and is still going.`
       case 'cancelled':

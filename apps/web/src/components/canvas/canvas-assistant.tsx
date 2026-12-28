@@ -8,15 +8,20 @@ import { dashKeys } from '../../data/dashboard/keys'
 import { useFeatureOn } from '../../lib/feature-switches'
 import type { EditorSearch } from '../../lib/workflows/surfaces'
 import { useAssistantStore } from '../../stores/assistant-store'
-import { ChatPanel, NEW_CHAT } from '../assistant/chat-panel'
+import { ChatPanel } from '../assistant/chat-panel'
 import { useChat } from '../assistant/use-chat'
 import { FIT_VIEW_OPTIONS } from './canvas-viewport'
+
+/** The panel on a new chat, in the editor's URL. */
+const NEW_CHAT = 'new'
 
 export interface CanvasAssistantState {
   /** The panel is open. */
   open: boolean
   /** The chat it shows; null for a new one. */
   chatId: string | null
+  /** The chat this workflow has: a new one takes its place. */
+  latest: string | null
   /** The Assistant is changing this workflow: the canvas only shows it. */
   building: boolean
   /** Opens and closes the panel; null where there is no chat to open. */
@@ -68,6 +73,7 @@ export function useCanvasAssistant({
   return {
     open,
     chatId: chatParam === undefined || chatParam === NEW_CHAT ? null : chatParam,
+    latest: latest ?? null,
     building,
     toggle: open ? close : !hidden && latest ? openLatest : null,
     openChat: show,
@@ -107,8 +113,9 @@ export function CanvasAssistantPanel({
     beforeSend: handleBeforeSend,
     onStarted: assistant.openChat,
     onNewChat: handleNewChat,
+    replaces: assistant.latest,
   })
-  return <ChatPanel chat={chat} onOpenChat={assistant.openChat} onClose={assistant.close} />
+  return <ChatPanel chat={chat} onClose={assistant.close} />
 }
 
 /** Keeps the whole graph in view while the Assistant builds it. */

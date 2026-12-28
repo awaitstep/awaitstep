@@ -512,6 +512,27 @@
       "when": 1798418054648,
       "tag": "0072_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798458176552,
+      "tag": "0073_assistant_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798459500000,
+      "tag": "0074_assistant_model_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798463100000,
+      "tag": "0075_assistant_model_off",
+      "breakpoints": true
     }
   ]
 }

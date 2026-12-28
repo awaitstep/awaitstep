@@ -10,6 +10,8 @@ export interface AssistantCaller {
   projectId: string
   /** The message it is answering: drafts it changes are kept under it, for Undo. */
   turnId: string | null
+  /** They pressed “Install”: the calls install nodes for the organization, and do nothing else. */
+  installs?: true
 }
 
 /**

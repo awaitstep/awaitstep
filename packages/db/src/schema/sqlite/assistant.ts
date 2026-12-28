@@ -3,23 +3,45 @@ import { sql } from 'drizzle-orm'
 import { organization, user } from './auth.js'
 import { workflows } from './workflows.js'
 
-// Which model an organization's Assistant uses. No provider: the instance's own, when it has one.
+// Whether an organization's Assistant is off. No row: it is on.
 export const assistantSettings = sqliteTable('assistant_settings', {
   organizationId: text('organization_id')
     .primaryKey()
     .references(() => organization.id, { onDelete: 'cascade' }),
   off: integer('off', { mode: 'boolean' }).notNull().default(false),
-  provider: text('provider'),
-  model: text('model'),
-  // Set for a provider without an address of its own.
-  address: text('address'),
-  // Encrypted, and never read by a page. Null for an address that needs none.
-  key: text('key'),
-  keySetBy: text('key_set_by').references(() => user.id, { onDelete: 'set null' }),
-  keySetAt: text('key_set_at'),
-  // A new one with every save, so an edit of an older one is refused.
-  revision: text('revision').notNull(),
 })
+
+// The models an organization's Assistant can use, one of each provider. None: the instance's own, when it has one.
+export const assistantModels = sqliteTable(
+  'assistant_models',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    // A JSON array of names; the first answers unless another is picked.
+    models: text('models').notNull(),
+    // Set for a provider without an address of its own, which can be there once per address.
+    address: text('address'),
+    // Encrypted, and never read by a page. Null for an address that needs none.
+    key: text('key'),
+    keySetBy: text('key_set_by').references(() => user.id, { onDelete: 'set null' }),
+    keySetAt: text('key_set_at'),
+    // A new one with every save, so an edit of an older one is refused.
+    revision: text('revision').notNull(),
+    // Connected, but not to be used: its key and models are kept.
+    off: integer('off', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_assistant_models_provider').on(
+      table.organizationId,
+      table.provider,
+      sql`coalesce(${table.address}, '')`,
+    ),
+  ],
+)
 
 // One person's conversation with the Assistant, in one organization.
 export const assistantChats = sqliteTable(
@@ -128,9 +150,10 @@ export const assistantActions = sqliteTable(
       .notNull()
       .references(() => assistantTurns.id, { onDelete: 'cascade' }),
     kind: text('kind', {
-      enum: ['deploy', 'run', 'test', 'take-down', 'delete', 'variables', 'publish'],
+      enum: ['deploy', 'run', 'test', 'take-down', 'delete', 'variables', 'publish', 'install'],
     }).notNull(),
-    // The workflow, or the Library item a `publish` is of. No foreign key: a
+    // The workflow, the Library item a `publish` is of, or the project an
+    // `install` was asked in. No foreign key: a
     // deleted workflow's card still says it was deleted.
     targetId: text('target_id').notNull(),
     // What the tool is called with, and what the card says: JSON, from our own data.

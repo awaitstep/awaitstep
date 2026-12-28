@@ -18,6 +18,7 @@ interface ChangesLineProps {
 /** "Added 5 nodes": what a message changed in one workflow, by name once opened. */
 export function ChangesLine({ place, changes, elsewhere }: ChangesLineProps) {
   const [open, setOpen] = useState(false)
+  const { where } = changes
   const rows = [
     ...changes.added.map(({ name }) => ({ what: 'New', name })),
     ...changes.changed.map(({ name }) => ({ what: 'Changed', name })),
@@ -39,7 +40,7 @@ export function ChangesLine({ place, changes, elsewhere }: ChangesLineProps) {
       >
         <ChatLine mark="done">
           {changesLine(changes)}
-          {elsewhere && ` in ${changes.workflowName}`}
+          {(elsewhere || where) && ` in ${changes.workflowName}`}
         </ChatLine>
         <ChevronRight
           className={cn(
@@ -49,6 +50,11 @@ export function ChangesLine({ place, changes, elsewhere }: ChangesLineProps) {
           aria-hidden="true"
         />
       </button>
+      {where && (
+        <p className="pl-6.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {where.project} / {where.workspace}
+        </p>
+      )}
       {open && (
         <ul className="flex flex-col gap-1 pl-6.5 text-xs">
           {rows.map(({ what, name }, i) => (

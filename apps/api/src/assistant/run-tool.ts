@@ -1,14 +1,17 @@
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
-import type { DatabaseAdapter } from '@awaitstep/db'
+import type { AssistantActionKind } from '@awaitstep/ir'
+import type { AssistantNamesake, DatabaseAdapter } from '@awaitstep/db'
 import type { AssistantCaller } from '../lib/assistant-call.js'
 import { apiPath, type McpTool, type ToolContext } from '../mcp/tools/tool.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
-import { actionFacts, publishFacts, type ActionInput } from './facts.js'
+import { actionFacts, publishFacts, type ActionInput, type Facts } from './facts.js'
+import { installFacts } from './install-nodes.js'
 import type { AnswerPart, ToolAnswer } from './model/types.js'
 import type { AssistantRuntime } from './runtime.js'
 import { WAITING_TOOLS } from './tools.js'
+import { saidWhere, whichAnswer, workflowTouched } from './which-workflow.js'
 
 const log = createLogger('assistant')
 
@@ -27,6 +30,8 @@ export interface ToolRun {
   answer: ToolAnswer
   /** The workflow it made or changed. */
   workflowId?: string
+  /** Not done: the workflows of that name the person has to choose from. */
+  which?: string[]
 }
 
 export interface ToolRunner {
@@ -38,6 +43,10 @@ export interface ToolRunner {
   /** The secret the person just typed in the chat's own field, and the workflow it was asked for. */
   typed: { name: string; workflowId: string } | null
   context: ToolContext
+  /** The person's words in this message. */
+  said: string
+  /** The workflows that need no asking which: the one open, those the chat worked on or made, and those just chosen from. */
+  known: Set<string>
 }
 
 const WAITS =
@@ -64,6 +73,11 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
     args['workspaceId'] = runner.workspaceId
   }
   try {
+    const which = await namesakesToAsk(runner, tool, args)
+    if (which) {
+      const text = whichAnswer(which, runner.caller.projectId)
+      return { answer: said(text, true), which: which.map(({ id }) => id) }
+    }
     if (handsOverTyped(runner, tool, args)) args['secrets'] = args['names']
     else if (Object.hasOwn(WAITING_TOOLS, tool.name)) {
       const refused = await propose(runner, tool, args as unknown as ActionInput)
@@ -74,11 +88,29 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
     const result = await tool.run(args as never, runner.context)
     const text = result.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n')
     const workflowId = result.isError ? undefined : changedWorkflow(tool.name, args, text)
+    if (workflowId) runner.known.add(workflowId)
     return { answer: said(text, result.isError ?? false), ...(workflowId && { workflowId }) }
   } catch (error) {
     log.error('A tool of the Assistant failed', { tool: tool.name, ...errorForLog(error) })
     return { answer: said('It failed on the server.', true) }
   }
+}
+
+/** Every workflow of the name, when the call would touch one of several and nothing says which was meant. */
+async function namesakesToAsk(
+  { runtime, caller, said, known }: ToolRunner,
+  tool: McpTool,
+  args: Record<string, unknown>,
+): Promise<AssistantNamesake[] | null> {
+  const id = workflowTouched(tool.name, args)
+  if (id === null || known.has(id)) return null
+  const namesakes = await runtime.store.assistantChats.namesakes(caller, id)
+  // One that isn't among them is not theirs to see: the call itself says so.
+  const clear =
+    namesakes.length < 2 || !namesakes.some((n) => n.id === id) || saidWhere(said, id, namesakes)
+  if (!clear) return namesakes
+  known.add(id)
+  return null
 }
 
 /** Typing a secret for a workflow is the yes to handing it over: only that one, only there. */
@@ -100,23 +132,28 @@ async function propose(
     const refused = await keepFiles(context, input)
     if (refused) return refused
   }
-  const read =
-    kind === 'publish'
-      ? await publishFacts(context.callApi, input)
-      : await actionFacts(db, caller, kind, input, context.callApi)
+  const read = await factsOf(kind)
   if ('refused' in read) return read.refused
   const now = Date.now()
   const asked = await runtime.store.assistantActions.propose({
     id: nanoid(),
     turnId: caller.turnId,
     kind,
-    targetId: input.id,
+    // An install is of no workflow: it is kept under the project it was asked in.
+    targetId: kind === 'install' ? caller.projectId : input.id,
     input: JSON.stringify({ ...input, ...read.input }),
     facts: JSON.stringify(read.facts),
     now: new Date(now).toISOString(),
     expiresAt: new Date(now + runtime.limits.actionWaits).toISOString(),
   })
   return asked ? null : 'Not found'
+
+  function factsOf(asks: AssistantActionKind): Promise<Facts> {
+    if (asks === 'publish') return publishFacts(context.callApi, input)
+    if (asks !== 'install') return actionFacts(db, caller, asks, input, context.callApi)
+    const ownerName = () => runtime.store.assistantSettings.ownerName(caller.organizationId)
+    return installFacts(db, caller, input.nodeIds ?? [], ownerName, context.callApi)
+  }
 }
 
 /**
@@ -150,7 +187,12 @@ function changedWorkflow(
   return CHANGES_WORKFLOW.has(tool) ? String(args['id'] ?? args['workflowId']) : undefined
 }
 
+/** The first `max` characters, without the half of one cut in two (an emoji): stored as JSON, Postgres can't read that. */
+export function startOf(text: string, max: number): string {
+  return text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')
+}
+
 /** `text`, or its first `max` characters and a word that it goes on. */
 export function cut(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n… (cut: ${text.length} characters)`
+  return text.length <= max ? text : `${startOf(text, max)}\n… (cut: ${text.length} characters)`
 }

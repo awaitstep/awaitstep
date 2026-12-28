@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { defineToast } from '../../lib/action-toast'
 import { assistantApi, type ModelInput } from '../../lib/assistant/api'
 import type { ModelHome } from '../../lib/assistant/model-home'
 import { dashKeys } from './keys'
@@ -39,16 +40,37 @@ export function useSetAssistantOff(org: string) {
   return useMutation({
     meta: { toast: { success: null, error: 'Couldn’t change the Assistant' } },
     mutationFn: (off: boolean) => assistantApi.setOff(org, off),
-    // The side menu has it, or not.
+    // Its button shows, or not.
     onSuccess: () =>
       Promise.all([refresh(), client.invalidateQueries({ queryKey: dashKeys.rail(org) })]),
+  })
+}
+
+interface ProviderSwitch {
+  id: string
+  name: string
+  off: boolean
+}
+
+/** One provider, turned off without losing its key or models. */
+export function useSetModelOff(org: string) {
+  return useMutation({
+    meta: {
+      toast: defineToast<ProviderSwitch>({
+        success: null,
+        error: ({ off, name }) => `Couldn’t turn ${off ? 'off' : 'on'} ${name}`,
+      }),
+    },
+    mutationFn: ({ id, off }: ProviderSwitch) => assistantApi.setModelOff(org, id, off),
+    onSuccess: useRefreshAssistant(org),
   })
 }
 
 export function useSaveModel(home: ModelHome) {
   return useMutation({
     meta: { toast: { success: 'Model connected', error: 'Couldn’t connect the model' } },
-    mutationFn: (input: ModelInput) => assistantApi.saveModel(home, input),
+    mutationFn: ({ input, id }: { input: ModelInput; id?: string }) =>
+      assistantApi.saveModel(home, input, id),
     onSuccess: useRefreshAssistant(home.key),
   })
 }
@@ -56,7 +78,8 @@ export function useSaveModel(home: ModelHome) {
 export function useRemoveModel(home: ModelHome) {
   return useMutation({
     meta: { toast: { success: 'Model removed', error: 'Couldn’t remove the model' } },
-    mutationFn: (opened: string) => assistantApi.removeModel(home, opened),
+    mutationFn: ({ opened, id }: { opened: string; id?: string }) =>
+      assistantApi.removeModel(home, opened, id),
     onSuccess: useRefreshAssistant(home.key),
   })
 }

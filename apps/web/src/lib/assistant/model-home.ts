@@ -11,6 +11,8 @@ export interface ModelHome {
   query: string
   /** Whether a model on a private address can be used. */
   privateAddress: boolean
+  /** Whether it can have several, one of each provider, at `/models` rather than `/model`. */
+  several?: boolean
   /** Whether every organization uses it, on one bill. */
   everyone?: boolean
 }
@@ -21,5 +23,6 @@ export function organizationModel(org: string): ModelHome {
     path: '/assistant/settings',
     query: `?org=${encodeURIComponent(org)}`,
     privateAddress: false,
+    several: true,
   }
 }

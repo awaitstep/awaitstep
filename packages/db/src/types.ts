@@ -2423,7 +2423,7 @@ export interface NotificationList {
 export interface RailMarkersRow {
   unread: number
   whatsNew: boolean
-  /** The Assistant isn't switched off, and has somewhere it can build for them. */
+  /** The Assistant isn't switched off, and has somewhere it can build for them, or they have no project yet. */
   assistant: boolean
 }
 

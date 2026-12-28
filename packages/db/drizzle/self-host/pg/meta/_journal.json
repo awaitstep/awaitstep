@@ -36,6 +36,13 @@
       "when": 1798418013628,
       "tag": "0004_instance_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798459500000,
+      "tag": "0005_instance_model_list",
+      "breakpoints": true
     }
   ]
 }

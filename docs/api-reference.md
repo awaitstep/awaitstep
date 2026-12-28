@@ -4,11 +4,11 @@ All endpoints require authentication via API key (`Authorization: Bearer ask_...
 
 An API key is minted at one **level** and carries a **grid** of permissions — the resources it may touch and the actions it may take on them — from the catalog of that level (the Create key dialog shows the same grid):
 
-| Level        | Reaches                                                                       | Resources (actions)                                                                                                                                                                           |
-| ------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| organization | the organization's settings, never a workflow                                 | `projects` (read, write, delete) · `members` (read) · `connections` (read, write, delete) · `resources` (read, write, delete: nodes, the marketplace and org-wide variables) · `audit` (read) |
-| project      | everything in one project, every workspace of it, ones created later included | `workspaces` (read, write, delete) · `workflows` (read, write, delete, deploy, run) · `runs` (read) · `variables` (read, write, delete) · `library` (read, write, delete) · `members` (read)  |
-| workspace    | one workspace of a project                                                    | `workflows` (read, write, delete, deploy, run) · `runs` (read) · `variables` (read, write, delete) · `library` (read, write, delete)                                                          |
+| Level        | Reaches                                                                       | Resources (actions)                                                                                                                                                                                                      |
+| ------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| organization | the organization's settings, never a workflow                                 | `projects` (read, write, delete) · `members` (read) · `connections` (read, write, delete) · `resources` (read, write, delete: nodes, the marketplace, org-wide variables and the Assistant's providers) · `audit` (read) |
+| project      | everything in one project, every workspace of it, ones created later included | `workspaces` (read, write, delete) · `workflows` (read, write, delete, deploy, run) · `runs` (read) · `variables` (read, write, delete) · `library` (read, write, delete) · `members` (read)                             |
+| workspace    | one workspace of a project                                                    | `workflows` (read, write, delete, deploy, run) · `runs` (read) · `variables` (read, write, delete) · `library` (read, write, delete)                                                                                     |
 
 Every endpoint below names the cell it needs as **Permission:** `resource:action`; a key without it answers `403 API key lacks permission: resource:action`. A key of a level the resource is not offered at is refused for its level (`403`): an organization key never reaches a project route, a project or workspace key never manages organization resources. Project and workspace keys may still read the connections and nodes their workflows deploy with through their own `workflows:read` cell, and what their workflows resolve against through `GET /env-vars/resolved` with `variables:read`. A project- or workspace-level key reaches a **set** of places: a project-level key one or more projects, a workspace-level key one or more workspaces of a single project. Every request is cut to that set — a project or workspace outside it is not found, exactly like one the creator cannot open.
 
@@ -650,7 +650,7 @@ carries its organization.
 Slugs are lowercase letters, digits and inner hyphens, up to 100 characters,
 and may not be a page the dashboard already serves at that level
 (`settings`, `account`, `items`, `projects`, `resources`, `audit`, `inbox`,
-`whats-new`, `assistant`). Such a slug answers `422`.
+`whats-new`). Such a slug answers `422`.
 
 ### `GET /projects`
 
@@ -4319,6 +4319,36 @@ Only the organization's owners and admins change its installed nodes (a key acts
 `version` is optional — defaults to the latest available version.
 
 Answers the install with its new `version`, in the same shape as an install.
+
+## Assistant providers
+
+The model providers the organization's [Assistant](#session-only-endpoints) can use. Connecting one, changing it, and removing it handle its key and are done by a person in the dashboard, under Settings, Assistant.
+
+Only the organization's owners and admins read and switch them (a key acts as its creator, who must be one); anyone else gets `403 { "error": "Only organization owners and admins can do this" }`. Project and workspace keys get `403`. `404` when the instance has the Assistant switched off.
+
+### `GET /assistant-providers`
+
+**Permission:** `resources:read`
+
+```json
+{
+  "data": [{ "id": "k3J…", "name": "Anthropic", "models": ["claude-opus-5-6"], "off": false }]
+}
+```
+
+The first connected first. Nothing about the provider's key is part of the answer.
+
+### `PATCH /assistant-providers/:id`
+
+Turn a provider on or off. Its key and models are kept. An answer being written with it stops. With every provider off, nobody in the organization can use the Assistant.
+
+**Permission:** `resources:write`. An organization key that already has this cell can do this too.
+
+```json
+{ "off": true }
+```
+
+Answers `200` with `{ "id", "off" }`; `404` when there is no such provider.
 
 ---
 

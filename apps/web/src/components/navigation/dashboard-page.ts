@@ -64,7 +64,6 @@ declare module '@tanstack/react-router' {
 
 const ORG_PAGE_LABEL: Record<OrgPage, string> = {
   projects: 'Projects',
-  assistant: 'Assistant',
   resources: 'Resources',
   audit: 'Audit log',
   connections: 'Connections',
@@ -153,9 +152,7 @@ export function pageFeature(page: DashboardPage): OssFeature | null {
   if ((page.kind === 'org' || page.kind === 'project') && page.page === 'connections') {
     return 'connections.ui'
   }
-  if ((page.kind === 'org' || page.kind === 'org-settings') && page.page === 'assistant') {
-    return 'assistant'
-  }
+  if (page.kind === 'org-settings' && page.page === 'assistant') return 'assistant'
   return null
 }
 

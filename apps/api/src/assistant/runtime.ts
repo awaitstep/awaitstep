@@ -96,15 +96,30 @@ export function createAssistantRuntime(
   }
 }
 
-/** Where a stored model's requests go; null when its provider is no longer offered. */
+/** How people know it: a service without an address of its own goes by the host it is on. */
+export function providerName(provider: AssistantProvider, address: string | null): string {
+  if (provider.address !== null || address === null) return provider.name
+  try {
+    return new URL(address).host
+  } catch {
+    return provider.name
+  }
+}
+
+/**
+ * Where the requests of a connected provider's model go: `wanted` while it is
+ * one of its models, else the first. Null when the provider is no longer offered.
+ */
 export function modelTarget(
   providers: readonly AssistantProvider[],
-  model: Pick<AssistantModelSecrets, 'provider' | 'model' | 'address' | 'key' | 'revision'>,
+  model: Pick<AssistantModelSecrets, 'provider' | 'models' | 'address' | 'key' | 'revision'>,
+  wanted?: string,
 ): ModelTarget | null {
   const provider = providers.find((p) => p.id === model.provider)
   const address = provider?.address ?? model.address
-  if (!provider || !address) return null
-  return { provider, address, model: model.model, key: model.key, revision: model.revision }
+  const name = model.models.find((each) => each === wanted) ?? model.models[0]
+  if (!provider || !address || !name) return null
+  return { provider, address, model: name, key: model.key, revision: model.revision }
 }
 
 export type ChosenModel =
@@ -114,25 +129,34 @@ export type ChosenModel =
       /** The organization's own, not the instance's. */
       own: boolean
     }
-  | { problem: 'off' | 'no-model' | 'key'; providerName?: string }
+  | { problem: 'off' | 'provider-off' | 'no-model' | 'key'; providerName?: string }
 
-/** The model that answers for an organization: its own, else the instance's. */
+/**
+ * The model that answers for an organization: its own (the one picked, else the
+ * first of that provider, else the first of all that are on), else the instance's.
+ */
 export async function chooseModel(
   runtime: AssistantRuntime,
   organizationId: string,
+  picked: { modelId?: string; model?: string },
   sources: {
     instanceModel: () => Promise<AssistantModelSecrets | null>
     /** Refuses private addresses: an organization's own address must not reach into the server's network. */
     publicFetch: typeof fetch
   },
 ): Promise<ChosenModel> {
-  const own = await runtime.store.assistantSettings.forUse(organizationId)
+  const own = await runtime.store.assistantSettings.forUse(organizationId, picked.modelId)
   if (own.off) return { problem: 'off' }
+  // Not the instance's instead: that would send their work to a provider they didn't choose.
+  if (own.providersOff) return { problem: 'provider-off' }
   const model = own.model ?? (await sources.instanceModel())
   if (!model) return { problem: 'no-model' }
-  const target = modelTarget(runtime.providers, model)
+  // A name only counts with the provider it was picked at.
+  const wanted = own.model?.id === picked.modelId ? picked.model : undefined
+  const target = modelTarget(runtime.providers, model, wanted)
   if (!target) return { problem: 'no-model' }
-  if (!model.readable) return { problem: 'key', providerName: target.provider.name }
+  if (!model.readable)
+    return { problem: 'key', providerName: providerName(target.provider, model.address) }
   return own.model
     ? { target, fetch: sources.publicFetch, own: true }
     : { target, fetch: runtime.instanceFetch, own: false }

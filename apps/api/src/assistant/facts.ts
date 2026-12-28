@@ -14,8 +14,10 @@ import { triggerSchedulesFromIr } from '../lib/schedule-config.js'
 import { apiPath, type CallApi } from '../mcp/tools/tool.js'
 import { sharedVariablesToAdd } from '../mcp/tools/variables.js'
 
-/** A publish is not here: the Library's own routes say who may. */
-const NEEDS: Record<Exclude<AssistantActionKind, 'publish'>, WorkspaceCapability> = {
+/** What is asked of a workflow: a publish and an install have checks of their own. */
+export type WorkflowActionKind = Exclude<AssistantActionKind, 'publish' | 'install'>
+
+const NEEDS: Record<WorkflowActionKind, WorkspaceCapability> = {
   deploy: 'deploy',
   run: 'run',
   test: 'edit',
@@ -37,6 +39,8 @@ export interface ActionInput {
   payload?: Record<string, unknown>
   names?: string[]
   secrets?: string[]
+  /** The marketplace nodes an install is of. */
+  nodeIds?: string[]
 }
 
 /** `input`: what the call is pinned to, so what the card says is what happens. */
@@ -128,7 +132,7 @@ export async function publishFacts(callApi: CallApi, input: ActionInput): Promis
 export async function actionFacts(
   db: DatabaseAdapter,
   caller: AssistantCaller,
-  kind: Exclude<AssistantActionKind, 'publish'>,
+  kind: WorkflowActionKind,
   input: ActionInput,
   callApi: CallApi,
 ): Promise<Facts> {

@@ -1518,6 +1518,27 @@ export const endpoints: EndpointDef[] = [
     params: [...paginationParams],
     hasBody: false,
   },
+  {
+    id: 'list-assistant-providers',
+    group: 'Assistant',
+    method: 'GET',
+    path: '/api/assistant-providers',
+    label: 'List the Assistant’s providers',
+    permission: 'resources:read',
+    params: [],
+    hasBody: false,
+  },
+  {
+    id: 'switch-assistant-provider',
+    group: 'Assistant',
+    method: 'PATCH',
+    path: '/api/assistant-providers/:id',
+    label: 'Turn a provider on or off',
+    permission: 'resources:write',
+    params: [{ name: 'id', in: 'path', required: true }],
+    hasBody: true,
+    bodyExample: JSON.stringify({ off: true }, null, 2),
+  },
 ]
 
 export const endpointGroups = [...new Set(endpoints.map((e) => e.group))]

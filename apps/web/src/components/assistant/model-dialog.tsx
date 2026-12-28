@@ -9,6 +9,7 @@ import { failureLine, failureText } from '../../lib/action-toast'
 import type { ModelHome } from '../../lib/assistant/model-home'
 import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
+import { ChipInput } from '../ui/chip-input'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
@@ -19,13 +20,16 @@ import { Bone, LoadingRegion } from '../ui/skeletons'
 interface ModelDialogProps {
   home: ModelHome
   /** The connected model; null connects a first one. */
-  model: AssistantModel | null
+  model: (AssistantModel & { id?: string }) | null
+  /** The providers connected beside it: each can be there once, but for one with its own address. */
+  others?: readonly string[]
   submitLabel: string
-  /** The model's name only where it has to be typed: the shortest way to a first answer. */
+  /** The models only where they have to be typed: the shortest way to a first answer. */
   short?: boolean
   /** What becomes of the Assistant without this model. */
   onceRemoved?: string
-  onSaved?: () => void
+  /** With the new one's id, where there can be several. */
+  onSaved?: (id?: string) => void
   onClose: () => void
 }
 
@@ -35,7 +39,7 @@ export function ModelDialog(props: ModelDialogProps) {
   if (providers.data) return <LoadedModelDialog {...props} providers={providers.data} />
   return (
     <UnreadyModelDialog
-      title={titleOf(props.model)}
+      title={titleOf(props)}
       error={providers.error}
       failure="Couldn’t load the providers."
       onClose={props.onClose}
@@ -80,31 +84,46 @@ export function UnreadyModelDialog({ title, error, failure, onClose }: UnreadyMo
   )
 }
 
-function titleOf(model: AssistantModel | null): string {
-  return model ? 'Edit the model' : 'Connect a model'
+function titleOf({ home, model, others = [] }: ModelDialogProps): string {
+  if (model) return home.several ? `Edit ${model.providerName}` : 'Edit the model'
+  return others.length > 0 ? 'Connect another provider' : 'Connect a model'
+}
+
+/** The list with what was typed or pasted added to it, each name once. */
+function withNames(models: string[], text: string): string[] {
+  return [...new Set([...models, ...text.split(/[\s,;]+/).filter(Boolean)])]
 }
 
 function LoadedModelDialog({
-  home,
-  model,
-  submitLabel,
-  short = false,
-  onceRemoved = '',
-  onSaved,
-  onClose,
-  providers,
+  providers: all,
+  ...props
 }: ModelDialogProps & { providers: AssistantProviderOption[] }) {
+  const {
+    home,
+    model,
+    others = [],
+    submitLabel,
+    short = false,
+    onceRemoved = '',
+    onSaved,
+    onClose,
+  } = props
+  const providers = all.filter((p) => p.needsAddress || !others.includes(p.id))
+  // Of several, each keeps its provider: another one is connected beside it.
+  const fixed = home.several === true && model !== null
   const formId = useId()
   const save = useSaveModel(home)
   const remove = useRemoveModel(home)
   const [providerId, setProviderId] = useState(model?.provider ?? providers[0]!.id)
-  const [name, setName] = useState(model?.model ?? '')
+  const [models, setModels] = useState(model?.models ?? providers[0]!.models)
+  const [draft, setDraft] = useState('')
   const [address, setAddress] = useState(model?.address ?? '')
   const [key, setKey] = useState('')
   const [removing, setRemoving] = useState(false)
 
   const provider = providers.find((p) => p.id === providerId) ?? providers[0]!
   const { needsAddress } = provider
+  const asksModels = !short || provider.models.length === 0
   // A key only goes back to where it was typed for.
   const keptKey =
     model !== null &&
@@ -115,7 +134,19 @@ function LoadedModelDialog({
   function handleProvider(id: string) {
     save.reset()
     setProviderId(id)
-    setName(id === model?.provider ? model.model : '')
+    setDraft('')
+    setModels(
+      id === model?.provider ? model.models : (providers.find((p) => p.id === id)?.models ?? []),
+    )
+  }
+
+  function handleAddModels(text: string) {
+    setModels(withNames(models, text))
+    setDraft('')
+  }
+
+  function handleRemoveModel(name: string) {
+    setModels(models.filter((each) => each !== name))
   }
 
   function handleSubmit(event: SubmitEvent) {
@@ -123,15 +154,18 @@ function LoadedModelDialog({
     if (save.isPending) return
     save.mutate(
       {
-        provider: provider.id,
-        ...(name.trim() && { model: name.trim() }),
-        ...(needsAddress && { address: address.trim() }),
-        ...(key.trim() && { key: key.trim() }),
-        opened: model?.revision ?? null,
+        id: model?.id,
+        input: {
+          provider: provider.id,
+          ...(asksModels && { models: withNames(models, draft) }),
+          ...(needsAddress && { address: address.trim() }),
+          ...(key.trim() && { key: key.trim() }),
+          opened: model?.revision ?? null,
+        },
       },
       {
-        onSuccess: () => {
-          onSaved?.()
+        onSuccess: (saved) => {
+          onSaved?.(saved?.id)
           onClose()
         },
       },
@@ -139,7 +173,10 @@ function LoadedModelDialog({
   }
 
   function handleRemove() {
-    remove.mutate(model!.revision, { onSuccess: onClose, onError: () => setRemoving(false) })
+    remove.mutate(
+      { opened: model!.revision, id: model!.id },
+      { onSuccess: onClose, onError: () => setRemoving(false) },
+    )
   }
 
   function handleOpenChange(open: boolean) {
@@ -152,7 +189,7 @@ function LoadedModelDialog({
         open
         size="sm"
         onOpenChange={handleOpenChange}
-        title={titleOf(model)}
+        title={titleOf(props)}
         footerStart={
           model && (
             <Button
@@ -161,7 +198,7 @@ function LoadedModelDialog({
               className="text-status-error"
               onClick={() => setRemoving(true)}
             >
-              Remove model
+              {fixed ? 'Remove' : 'Remove model'}
             </Button>
           )
         }
@@ -172,13 +209,15 @@ function LoadedModelDialog({
         }
       >
         <form id={formId} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-          <FormField label="Model provider">
-            <Select
-              value={provider.id}
-              onValueChange={handleProvider}
-              options={providers.map((p) => ({ value: p.id, label: p.name }))}
-            />
-          </FormField>
+          {!fixed && (
+            <FormField label="Model provider">
+              <Select
+                value={provider.id}
+                onValueChange={handleProvider}
+                options={providers.map((p) => ({ value: p.id, label: p.name }))}
+              />
+            </FormField>
+          )}
           {needsAddress && (
             <FormField
               label="Address"
@@ -231,14 +270,15 @@ function LoadedModelDialog({
               data-lpignore="true"
             />
           </FormField>
-          {(!short || provider.model === null) && (
-            <FormField label="Model">
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={provider.model ?? 'qwen3-coder'}
-                autoComplete="off"
-                spellCheck={false}
+          {asksModels && (
+            <FormField label="Models">
+              <ChipInput
+                values={models}
+                draft={draft}
+                onDraftChange={setDraft}
+                onCommit={handleAddModels}
+                onRemove={handleRemoveModel}
+                placeholder="Add a model ID"
               />
             </FormField>
           )}
@@ -259,9 +299,9 @@ function LoadedModelDialog({
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
-        title="Remove the model?"
+        title={fixed ? `Remove ${model.providerName}?` : 'Remove the model?'}
         description={`The key is deleted. ${onceRemoved}`.trim()}
-        confirmLabel="Remove model"
+        confirmLabel={fixed ? 'Remove' : 'Remove model'}
         loading={remove.isPending}
         onConfirm={handleRemove}
       />

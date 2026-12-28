@@ -1,4 +1,5 @@
 import type { AssistantEvents, AssistantNote } from '@awaitstep/ir'
+import type { ModelPick } from '../../stores/model-pick-store'
 import { API_BASE } from '../api-path'
 import { readSseStream } from '../sse-stream'
 import type { WorkspaceSlugs } from '../dashboard-paths'
@@ -8,6 +9,8 @@ export interface MessageInput {
   place: WorkspaceSlugs
   /** Null starts a chat. */
   chatId: string | null
+  /** The chat a new one takes the place of. */
+  replaces?: string
   text: string
   note?: AssistantNote
   /** The workflow the person has open. */
@@ -16,7 +19,7 @@ export interface MessageInput {
 
 /** Why a message was not taken. */
 export interface Refusal {
-  problem: 'off' | 'no-model' | 'key' | 'other'
+  problem: 'off' | 'provider-off' | 'no-model' | 'key' | 'other'
   providerName?: string
   /** The server's own words, or none. */
   message?: string
@@ -33,7 +36,7 @@ type Listener = {
   [E in keyof AssistantEvents]?: (data: AssistantEvents[E]) => void
 }
 
-const PROBLEMS = new Set<unknown>(['off', 'no-model', 'key'])
+const PROBLEMS = new Set<unknown>(['off', 'provider-off', 'no-model', 'key'])
 
 async function refusalOf(response: Response): Promise<Refusal> {
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null
@@ -50,7 +53,8 @@ async function refusalOf(response: Response): Promise<Refusal> {
  * ended. A connection lost on the way just returns: the chat says how it ended.
  */
 export async function sendMessage(
-  { place, chatId, text, note, workflowId }: MessageInput,
+  { place, chatId, replaces, text, note, workflowId }: MessageInput,
+  pick: ModelPick | undefined,
   on: Listener,
   signal: AbortSignal,
 ): Promise<void> {
@@ -61,7 +65,9 @@ export async function sendMessage(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       text,
-      ...(chatId && { chatId }),
+      ...(chatId ? { chatId } : replaces && { replaces }),
+      ...(pick?.id && { modelId: pick.id }),
+      ...(pick?.model && { model: pick.model }),
       ...(note && { note }),
       ...(workflowId && { workflowId }),
     }),

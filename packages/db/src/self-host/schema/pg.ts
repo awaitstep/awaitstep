@@ -176,7 +176,8 @@ export const instanceNotificationDeliveries = pgTable(
 export const instanceAssistant = pgTable('instance_assistant', {
   id: text('id').primaryKey(),
   provider: text('provider').notNull(),
-  model: text('model').notNull(),
+  // A JSON array of names; the first answers unless another is picked.
+  models: text('models').notNull(),
   address: text('address'),
   key: text('key'),
   keySetBy: text('key_set_by').references(() => user.id, { onDelete: 'set null' }),

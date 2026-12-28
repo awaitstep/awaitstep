@@ -683,6 +683,20 @@ Install a node: `{ "nodeId": "stripe", "version": "1.0.0" }`. `version` is optio
 
 ---
 
+## Assistant providers
+
+The model providers the organization's [Assistant](../agents/assistant) can use. Organization keys only. Only organization owners and admins can use these, and a key acts as its creator. Connecting, changing and removing a provider is done in the dashboard.
+
+### <span class="api-method get">GET</span> <span class="api-endpoint">/assistant-providers</span> <span class="api-scope">resources:read</span>
+
+The connected providers, each with `id`, `name`, `models` and `off`. Nothing about their keys is returned.
+
+### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/assistant-providers/:id</span> <span class="api-scope">resources:write</span>
+
+Turn a provider off or on: `{ "off": true }`. Its key and models are kept.
+
+---
+
 ## Audit log
 
 ### <span class="api-method get">GET</span> <span class="api-endpoint">/audit-events</span> <span class="api-scope">audit:read</span>

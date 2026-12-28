@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { AssistantSecretAsk, AssistantTurn } from '@awaitstep/ir'
 import { failureLine } from '../../lib/action-toast'
 import { doingLine } from '../../lib/assistant/words'
@@ -5,12 +6,11 @@ import type { LiveAnswer, RefusedMessage } from '../../stores/assistant-store'
 import { Button } from '../ui/button'
 import { LoadError } from '../ui/load-error'
 import { Bone, LoadingRegion } from '../ui/skeletons'
-import { AnswerText } from './answer-text'
-import { ChatLine } from './chat-line'
 import { ChatProblem } from './chat-problem'
 import { ChatTurn, PersonSaid } from './chat-turn'
 import { ProblemCard } from './problem-card'
 import { useThisChat } from './use-chat'
+import { WorkBubble } from './work-steps'
 
 /**
  * The secrets each message still asks for. Saving one is a message too, so
@@ -31,7 +31,16 @@ function secretsToAsk(turns: readonly AssistantTurn[]): Map<string, AssistantSec
 
 /** What was said in a chat, and the answer being written. */
 export function ChatThread() {
-  const { chat, live, loading, error, refused, over, retryRead } = useThisChat()
+  const { chat, live, loading, error, refused, retryRead } = useThisChat()
+  /** The answer last written here, and whether what it does is open: it stays so once it is done. */
+  const [written, setWritten] = useState<{ turnId: string | null; open: boolean } | null>(null)
+  if (live && (written === null || (live.turnId !== null && live.turnId !== written.turnId))) {
+    setWritten({ turnId: live.turnId, open: false })
+  }
+
+  function handleToggle() {
+    setWritten((now) => now && { ...now, open: !now.open })
+  }
 
   if (loading) {
     return (
@@ -51,31 +60,42 @@ export function ChatThread() {
     )
   }
   const turns = (chat?.turns ?? []).filter((turn) => turn.id !== live?.turnId)
-  const secrets = live || over ? new Map<string, AssistantSecretAsk[]>() : secretsToAsk(turns)
+  const secrets = live ? new Map<string, AssistantSecretAsk[]>() : secretsToAsk(turns)
   return (
     <div className="flex flex-col gap-7">
       {turns.map((turn, i) => (
         <ChatTurn
           key={turn.id}
           turn={turn}
-          latest={!live && !refused && !over && i === turns.length - 1}
+          latest={!live && !refused && i === turns.length - 1}
           secrets={secrets.get(turn.id) ?? []}
+          justWritten={turn.id === written?.turnId ? written : undefined}
         />
       ))}
-      {live && <LiveTurn live={live} />}
+      {live && <LiveTurn live={live} open={written?.open ?? false} onToggle={handleToggle} />}
       {refused && <RefusedTurn refused={refused} />}
     </div>
   )
 }
 
-function LiveTurn({ live }: { live: LiveAnswer }) {
+function LiveTurn({
+  live,
+  open,
+  onToggle,
+}: {
+  live: LiveAnswer
+  open: boolean
+  onToggle: () => void
+}) {
   return (
     <article className="flex flex-col gap-4">
       <PersonSaid text={live.text} note={live.note} />
-      {live.written && <AnswerText text={live.written} />}
-      {(live.stopping || !live.written) && (
-        <ChatLine mark="working">{live.stopping ? 'Stopping' : doingLine(live.doing)}</ChatLine>
-      )}
+      <WorkBubble
+        line={live.stopping ? 'Stopping' : doingLine(live.doing)}
+        steps={live.steps}
+        open={open}
+        onToggle={onToggle}
+      />
     </article>
   )
 }

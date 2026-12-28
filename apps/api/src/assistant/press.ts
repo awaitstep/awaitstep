@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import type { AssistantActionKind, AssistantActionResult } from '@awaitstep/ir'
 import { instanceStatusWord } from '../lib/test-session-stream.js'
+import type { InstallAnswer } from './install-nodes.js'
 
 /** What of an outcome the model is told with the next message, beyond what the page shows. */
 const DETAIL_MAX = 8_000
@@ -46,6 +47,12 @@ export function pressResult(
         detail,
       },
     }
+  }
+  if (kind === 'install' && !result.isError) {
+    const { failed } = body as unknown as InstallAnswer
+    if (failed.length === 0) return { ok: true, stored: { detail } }
+    const failedNodes = failed.map(({ nodeId }) => nodeId)
+    return { ok: false, stored: { error: failed[0]!.error, failedNodes, detail } }
   }
   if (result.isError) return { ok: false, stored: { error: reason(text), detail } }
   // Taken away between the asking and the press.

@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { availableSlug, isOrgAdmin, slugify, slugSiblingPrefix } from '@awaitstep/ir'
 import type {
-  BuildPlaces,
+  BuildPlace,
   HomeProject,
   InvitePlace,
   PlaceOption,
@@ -58,12 +58,12 @@ orgPages.get('/project-switcher', async (c) => {
   return c.json({ data })
 })
 
-/** The Assistant's page: where to build. */
+/** The Assistant's chat over a page: where to build. */
 orgPages.get('/build-places', async (c) => {
-  const read: BuildPlaces = await c
+  const data: BuildPlace[] = await c
     .get('db')
     .listBuildPlaces(c.get('organizationId'), c.get('userId'))
-  return c.json(read)
+  return c.json({ data })
 })
 
 orgPages.get('/invite-places', async (c) => {

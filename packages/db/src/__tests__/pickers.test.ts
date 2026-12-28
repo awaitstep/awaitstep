@@ -115,26 +115,20 @@ describe.each([
   it('lets the Assistant build only in the workspaces the person edits', async () => {
     const places = (org: string, user: string) => h.adapter.listBuildPlaces(org, user)
     // Eve only views Sales; Gus edits Ops; Fay has no project yet.
-    expect(await places('org-acme', 'u-eve')).toEqual({ places: [], hasProjects: true })
-    expect(await places('org-acme', 'u-gus')).toEqual({
-      places: [
-        { slug: 'project-101', name: 'Project 101', workspaces: [{ slug: 'ops', name: 'Ops' }] },
-      ],
-      hasProjects: true,
-    })
-    const { places: all } = await places('org-acme', 'u-ama')
-    expect(all[1]!.workspaces.length).toBeGreaterThan(0)
-    expect(await places('org-acme', 'u-fay')).toEqual({ places: [], hasProjects: false })
-    expect(await places('org-globex', 'u-gus')).toEqual({ places: [], hasProjects: false })
-    // The side menu has the Assistant for those who can, and for someone with no project yet.
-    const inMenu = async (user: string) =>
+    expect(await places('org-acme', 'u-eve')).toEqual([])
+    expect(await places('org-acme', 'u-gus')).toEqual([
+      { slug: 'project-101', name: 'Project 101', workspaces: [{ slug: 'ops', name: 'Ops' }] },
+    ])
+    expect((await places('org-acme', 'u-ama'))[1]!.workspaces.length).toBeGreaterThan(0)
+    expect(await places('org-globex', 'u-gus')).toEqual([])
+    // Its button shows for those who can.
+    const hasButton = async (user: string) =>
       (await h.adapter.getRailMarkers(user, { id: 'org-acme' }, []))?.assistant
-    expect(await inMenu('u-gus')).toBe(true)
-    expect(await inMenu('u-eve')).toBe(false)
-    expect(await inMenu('u-fay')).toBe(true)
+    expect(await hasButton('u-gus')).toBe(true)
+    expect(await hasButton('u-eve')).toBe(false)
+    expect(await hasButton('u-fay')).toBe(false)
     await h.adapter.assistantSettings.setOff('org-acme', true)
-    expect(await inMenu('u-gus')).toBe(false)
-    expect(await inMenu('u-fay')).toBe(false)
+    expect(await hasButton('u-gus')).toBe(false)
   })
 
   it('lands in the first recent project the viewer still opens', async () => {

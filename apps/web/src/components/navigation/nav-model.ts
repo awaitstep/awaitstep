@@ -15,7 +15,6 @@ import {
   Plug,
   Settings,
   Share2,
-  Sparkles,
   Gift,
   SquareTerminal,
   Users,
@@ -93,13 +92,12 @@ export interface RailModel {
 export const DOCS_URL = 'https://docs.awaitstep.dev'
 export const RELEASES_URL = 'https://github.com/awaitstep/awaitstep/releases'
 
-/** What the rail's Inbox and What's new need: where they open, and their markers; and whether it has the Assistant. */
+/** What the rail's Inbox and What's new need: where they open, and their markers. */
 export interface RailOverlays {
   /** The current path and query: both open over it. */
   here: string
   unread: number
   whatsNew: boolean
-  assistant: boolean
 }
 
 /** What the instance changes in the rail: the features it switches off, and the enabled extensions. */
@@ -134,16 +132,6 @@ export function railModel(
     },
   }
   const primary: RailEntry[] = [
-    ...(overlays.assistant && on('assistant')
-      ? [
-          {
-            key: 'assistant',
-            href: orgPath(org, 'assistant'),
-            icon: Sparkles,
-            label: 'Assistant',
-          },
-        ]
-      : []),
     { key: 'projects', href: orgPath(org, 'projects'), icon: House, label: 'Projects' },
     { key: 'resources', href: orgPath(org, 'resources'), icon: Box, label: 'Resources' },
     { key: 'audit', href: orgPath(org, 'audit'), icon: Activity, label: 'Audit log' },

@@ -60,6 +60,7 @@ export {
 } from './library.js'
 export { workflowCalls } from './workflow-calls.js'
 export {
+  assistantModels,
   assistantSettings,
   assistantChats,
   assistantTurns,

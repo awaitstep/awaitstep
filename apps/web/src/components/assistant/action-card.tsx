@@ -21,7 +21,7 @@ interface ActionCardProps {
  * All it says comes from the server; the press is what does it.
  */
 export function ActionCard({ action, goesOn }: ActionCardProps) {
-  const { place, chatId, workflowId, working, over, send, whereIs } = useThisChat()
+  const { place, chatId, workflowId, working, send, whereIs } = useThisChat()
   const answer = useAnswerAction(place.org, chatId!)
   const words = actionWords(action)
 
@@ -30,7 +30,7 @@ export function ActionCard({ action, goesOn }: ActionCardProps) {
   }
 
   function handleAnswered({ status }: AssistantAction) {
-    if (goesOn && !over && status === 'done') void send('', { kind: 'continue' })
+    if (goesOn && status === 'done') void send('', { kind: 'continue' })
   }
 
   function handleNo() {

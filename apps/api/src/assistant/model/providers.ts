@@ -7,8 +7,8 @@ export interface AssistantProvider {
   api: ProviderApi
   /** Null: whoever connects it types one. */
   address: string | null
-  /** The model used unless another is typed; null when there is none to suggest. */
-  model: string | null
+  /** The models it starts with, the first one used unless another is picked; none to suggest when empty. */
+  models: readonly string[]
   /** The page a key is made on. */
   keysUrl?: string
 }
@@ -17,7 +17,7 @@ export interface AssistantProvider {
 export const OTHER_PROVIDER = 'other'
 
 /**
- * The providers offered, in the order the list shows them. Each builds a
+ * The providers offered, in the order the list shows them. Each model builds a
  * workflow with the Assistant's tools (`src/scripts/check-assistant-models.ts`):
  * run it before adding one, or changing a model here.
  */
@@ -27,7 +27,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     name: 'Anthropic',
     api: 'anthropic',
     address: 'https://api.anthropic.com',
-    model: 'claude-sonnet-5-6',
+    models: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'],
     keysUrl: 'https://platform.claude.com/settings/keys',
   },
   {
@@ -35,7 +35,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     name: 'OpenAI',
     api: 'openai-responses',
     address: 'https://api.openai.com/v1',
-    model: 'gpt-6.2-sol',
+    models: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
     keysUrl: 'https://platform.openai.com/api-keys',
   },
   {
@@ -43,7 +43,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     name: 'Google Gemini',
     api: 'openai-chat',
     address: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    model: 'gemini-3.8-flash',
+    models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
     keysUrl: 'https://aistudio.google.com/apikey',
   },
   {
@@ -51,7 +51,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     name: 'DeepSeek',
     api: 'openai-chat',
     address: 'https://api.deepseek.com',
-    model: 'deepseek-v4-pro',
+    models: ['deepseek-v4-pro', 'deepseek-flash'],
     keysUrl: 'https://platform.deepseek.com/api_keys',
   },
   {
@@ -59,7 +59,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     name: 'Mistral',
     api: 'openai-chat',
     address: 'https://api.mistral.ai/v1',
-    model: 'mistral-large-latest',
+    models: ['mistral-large-latest', 'mistral-small-latest'],
     keysUrl: 'https://console.mistral.ai/api-keys',
   },
   {
@@ -67,7 +67,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     name: 'Groq',
     api: 'openai-chat',
     address: 'https://api.groq.com/openai/v1',
-    model: 'openai/gpt-oss-120b',
+    models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
     keysUrl: 'https://console.groq.com/keys',
   },
   {
@@ -75,7 +75,7 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     name: 'OpenRouter',
     api: 'openai-chat',
     address: 'https://openrouter.ai/api/v1',
-    model: 'anthropic/claude-sonnet-5.6',
+    models: ['anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6', 'openai/gpt-6.2-sol'],
     keysUrl: 'https://openrouter.ai/settings/keys',
   },
   {
@@ -83,6 +83,6 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProvider[] = [
     name: 'Other (OpenAI-compatible)',
     api: 'openai-chat',
     address: null,
-    model: null,
+    models: [],
   },
 ]

@@ -3,6 +3,7 @@ import type {
   AssistantChangeList,
   AssistantReason,
   AssistantStatus,
+  AssistantStep,
 } from '@awaitstep/ir'
 import { plural, pluralNoun } from '../plural'
 
@@ -15,7 +16,7 @@ const DOING: [prefix: RegExp, line: string][] = [
   [/^(write|delete|commit)_project_file/, 'Writing the code'],
   [/^check_/, 'Checking it'],
   [/library/, 'Working in the Library'],
-  [/^(read_skill|list_skills|list_nodes|get_node$)/, 'Looking up nodes'],
+  [/^(read_skill|list_skills|list_nodes|get_node$|install_nodes)/, 'Looking up nodes'],
   [/^(get|list|read)_(workflow|project)/, 'Reading the workflow'],
   [/^(get|list)_(run|test_run)/, 'Reading the run'],
   [/variables?$/, 'Reading the variables'],
@@ -24,6 +25,18 @@ const DOING: [prefix: RegExp, line: string][] = [
 export function doingLine(tool: string | null): string {
   if (tool === null) return 'Thinking'
   return DOING.find(([pattern]) => pattern.test(tool))?.[1] ?? 'Working'
+}
+
+/** What was done, a line each: tools in our words, and what the Assistant wrote; without repeats. */
+export function stepLines(steps: readonly AssistantStep[]): string[] {
+  return steps
+    .map((step) => ('tool' in step ? doingLine(step.tool) : step.text))
+    .filter((line, i, lines) => line !== lines[i - 1])
+}
+
+/** "Worked for 40 seconds", and from a minute on in whole minutes. */
+export function workedLine(seconds: number): string {
+  return `Worked for ${seconds < 60 ? plural(seconds, 'second') : plural(Math.floor(seconds / 60), 'minute')}`
 }
 
 /** "Added 5 nodes", "Added 1 node, changed 2", "Changed 1 file". */
@@ -58,7 +71,7 @@ export interface ActionWords {
   destructive?: boolean
 }
 
-export function actionWords({ kind, facts }: AssistantAction): ActionWords {
+export function actionWords({ kind, facts, result }: AssistantAction): ActionWords {
   const { name, isFunction, version, account, scheduled, versions, runs } = facts
   const noun = isFunction ? 'function' : 'workflow'
   switch (kind) {
@@ -121,6 +134,8 @@ export function actionWords({ kind, facts }: AssistantAction): ActionWords {
       }
     case 'variables':
       return variablesWords(name, facts.variables ?? [])
+    case 'install':
+      return installWords(name, facts.nodes ?? [], result?.failedNodes)
     case 'publish': {
       const what = `${name} ${facts.publishes ?? ''}`.trim()
       return {
@@ -163,6 +178,32 @@ function variablesWords(
   }
 }
 
+/** Up to this many nodes are named in the question itself. */
+const NODES_NAMED = 3
+
+/** Which marketplace nodes everyone in the organization gets, by name. */
+function installWords(
+  organization: string,
+  nodes: NonNullable<AssistantAction['facts']['nodes']>,
+  failed: readonly string[] | undefined,
+): ActionWords {
+  const names = AND.format(nodes.map(({ name }) => name))
+  const missing = nodes.filter(({ id }) => failed?.includes(id)).map(({ name }) => name)
+  const many = nodes.length > NODES_NAMED
+  const everyone = `Everyone in ${organization} can use ${nodes.length === 1 ? 'it' : 'them'}.`
+  return {
+    title: many
+      ? `Install ${nodes.length} nodes?`
+      : `Install the ${names} ${pluralNoun(nodes.length, 'node')}?`,
+    line: many ? `${names}. ${everyone}` : everyone,
+    button: 'Install',
+    working: `Installing ${names}`,
+    done: `Installed ${names}`,
+    cancelled: 'Not installed',
+    failed: `Couldn’t install ${missing.length > 0 ? AND.format(missing) : names}`,
+  }
+}
+
 function goesWithIt(versions: number, runs: number): string {
   const gone = [
     ...(versions > 0 ? [plural(versions, 'version')] : []),
@@ -185,9 +226,16 @@ export interface ProblemWords {
 /** Why an answer did not come, or not whole, and what to do about it. */
 export function problemWords(
   reason: Exclude<AssistantReason, 'stopped'>,
-  { status, changed }: { status: AssistantStatus | undefined; changed: boolean },
+  {
+    status,
+    providerName,
+    changed,
+  }: { status: AssistantStatus | undefined; providerName?: string; changed: boolean },
 ): ProblemWords {
-  const provider = status?.provider ?? 'The model’s provider'
+  // With several, which one answered back then isn't known.
+  const names = new Set(status?.models.map((model) => model.provider))
+  const only = names.size === 1 ? [...names][0] : undefined
+  const provider = providerName ?? only ?? 'The model’s provider'
   const canManage = status?.canManage ?? false
   const asked = status?.askName ?? 'An organization owner'
   const saved = changed ? 'Your draft is saved. ' : ''
@@ -233,10 +281,22 @@ export function problemWords(
       return canManage
         ? { title: 'No model is connected', fix: 'connect', button: 'Connect a model' }
         : { title: 'No model is connected', line: `${asked} needs to connect a model first.` }
+    case 'provider-off':
+      // Others are on: the next message goes to one of them.
+      if (status && !status.providersOff) {
+        return {
+          title: 'This provider was turned off',
+          line: 'Try again to use another provider.',
+          ...again,
+        }
+      }
+      return canManage
+        ? { title: 'No model provider is on', line: 'Turn one on in settings.', ...settings }
+        : { title: 'No model provider is on', line: `${asked} can turn one on.` }
     case 'off':
       return canManage
-        ? { title: 'The Assistant is off', line: 'Your chats are kept.', ...settings }
-        : { title: 'The Assistant was turned off', line: 'Your chats are kept.' }
+        ? { title: 'The Assistant is off', ...settings }
+        : { title: 'The Assistant was turned off' }
     case 'too-long':
       return {
         title: 'This chat is too long',
