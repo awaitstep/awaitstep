@@ -1,0 +1,247 @@
+/** A model someone connected, as a page may show it: its key is never part of it. */
+export interface AssistantModelRow {
+  provider: string
+  model: string
+  /** Set for a provider without an address of its own. */
+  address: string | null
+  hasKey: boolean
+  keySetByName: string | null
+  keySetAt: string | null
+  /** What an edit of it is guarded on. */
+  revision: string
+}
+
+/** The same with its key, to send a request with. */
+export interface AssistantModelSecrets {
+  provider: string
+  model: string
+  address: string | null
+  /** Null when it has none, or when it was saved under another encryption key. */
+  key: string | null
+  readable: boolean
+  revision: string
+}
+
+export interface AssistantModelWrite {
+  provider: string
+  model: string
+  address: string | null
+  /** A new key, null for none; left out, the stored one stays. */
+  key?: string | null
+  setBy: string
+  now: string
+  /** The new revision. */
+  revision: string
+  /** The revision the edit started from; null when there was no model. */
+  opened: string | null
+}
+
+export interface AssistantOrgSettings {
+  off: boolean
+  model: AssistantModelRow | null
+}
+
+/** Which model an organization's Assistant uses. */
+export interface AssistantSettingsStore {
+  get(organizationId: string): Promise<AssistantOrgSettings>
+  /** What answers a message: the switch, and the model with its key. */
+  forUse(organizationId: string): Promise<{ off: boolean; model: AssistantModelSecrets | null }>
+  /** False when the model changed since `opened`. */
+  saveModel(organizationId: string, write: AssistantModelWrite): Promise<boolean>
+  /** False when the model changed since `opened`. */
+  removeModel(organizationId: string, opened: string): Promise<boolean>
+  setOff(organizationId: string, off: boolean): Promise<void>
+}
+
+/** Whose conversations: every read and write of one is held to both. */
+export interface AssistantPerson {
+  organizationId: string
+  userId: string
+}
+
+export type AssistantTurnStatus = 'running' | 'done' | 'stopped' | 'failed'
+
+export interface NewAssistantTurn {
+  id: string
+  chatId: string
+  /** Makes the conversation with it, under this title. */
+  newChat?: { title: string }
+  text: string
+  /** JSON. */
+  place: string
+  workflowId: string | null
+  now: string
+  /** A running turn last heard before this is dead, and ended as `closed`. */
+  deadBefore: string
+}
+
+export interface AssistantRound {
+  /** JSON. */
+  content: string
+  nativeFor: string | null
+  native: string | null
+}
+
+export interface AssistantTurnRow {
+  id: string
+  text: string
+  status: AssistantTurnStatus
+  reason: string | null
+  place: string
+  heardAt: string
+  createdAt: string
+}
+
+export interface AssistantChatRow {
+  id: string
+  title: string
+  workflowId: string | null
+  /** Null when it is about none, or the workflow is gone. */
+  workflowName: string | null
+  updatedAt: string
+}
+
+export type AssistantUndoState = 'kept' | 'undone' | 'mixed'
+
+export interface AssistantChangeRow {
+  id: string
+  turnId: string
+  workflowId: string
+  workflowName: string
+  state: AssistantUndoState
+  /** The draft is still as this row left it, and has not been deployed since. */
+  current: boolean
+}
+
+export type AssistantActionKind = 'deploy' | 'run' | 'test' | 'take-down' | 'delete'
+export type AssistantActionStatus = 'waiting' | 'working' | 'done' | 'failed' | 'cancelled'
+
+export interface AssistantActionRow {
+  id: string
+  turnId: string
+  kind: AssistantActionKind
+  workflowId: string
+  /** JSON. */
+  facts: string
+  status: AssistantActionStatus
+  /** JSON. */
+  result: string | null
+  /** Waiting, but its time is up or the workflow changed since it was asked. */
+  stale: boolean
+  createdAt: string
+  pressedAt: string | null
+}
+
+export interface NewAssistantAction {
+  id: string
+  turnId: string
+  kind: AssistantActionKind
+  workflowId: string
+  input: string
+  facts: string
+  now: string
+  expiresAt: string
+}
+
+/** A conversation as its page shows it and the model is sent it, oldest first. */
+export interface AssistantChatContent {
+  chat: AssistantChatRow
+  turns: AssistantTurnRow[]
+  rounds: (AssistantRound & { turnId: string; seq: number })[]
+  changes: AssistantChangeRow[]
+  actions: AssistantActionRow[]
+}
+
+/** Conversations with the Assistant: private to the person who holds them. */
+export interface AssistantChatStore {
+  list(person: AssistantPerson, limit: number): Promise<AssistantChatRow[]>
+  get(person: AssistantPerson, chatId: string, now: string): Promise<AssistantChatContent | null>
+  delete(person: AssistantPerson, chatId: string): Promise<boolean>
+  /** `busy`: the conversation is still answering another message. */
+  begin(person: AssistantPerson, turn: NewAssistantTurn): Promise<'begun' | 'busy' | 'missing'>
+  /** False once the turn is no longer running: it was stopped. */
+  addRound(turnId: string, seq: number, round: AssistantRound, now: string): Promise<boolean>
+  /** Says the work goes on. False once the turn is no longer running. */
+  heard(turnId: string, now: string): Promise<boolean>
+  /** Ends a running turn; one that already ended stays as it was. */
+  end(
+    turnId: string,
+    status: Exclude<AssistantTurnStatus, 'running'>,
+    reason: string | null,
+    now: string,
+  ): Promise<void>
+  /** Ends whatever the conversation is answering. */
+  stop(person: AssistantPerson, chatId: string, now: string): Promise<boolean>
+  /** Which workflow the turn's conversation is now about. */
+  about(turnId: string, workflowId: string): Promise<void>
+}
+
+/** Things the Assistant asked for that wait for the person's press. */
+export interface AssistantActionStore {
+  /** False when the workflow is gone, or the turn ended. */
+  propose(action: NewAssistantAction): Promise<boolean>
+  /**
+   * The person's press: the action is theirs to carry out, once. Null when it
+   * is not waiting, its time is up, or the workflow changed since.
+   */
+  press(
+    person: AssistantPerson,
+    id: string,
+    now: string,
+  ): Promise<{ kind: AssistantActionKind; workflowId: string; input: string; facts: string } | null>
+  cancel(person: AssistantPerson, id: string, now: string): Promise<boolean>
+  settle(id: string, status: 'done' | 'failed', result: string): Promise<void>
+  get(person: AssistantPerson, id: string, now: string): Promise<AssistantActionRow | null>
+}
+
+/** A draft as an undo puts it back. */
+export interface KeptDraft {
+  version: {
+    id: string
+    version: number
+    ir: string
+    createdBy: string | null
+    createdAt: string
+    locked: number
+  } | null
+  files: {
+    id: string
+    path: string
+    source: string
+    hash: string
+    size: number
+    createdAt: string
+    updatedAt: string
+  }[]
+}
+
+export interface UndoRead {
+  workflowId: string
+  state: AssistantUndoState
+  content: KeptDraft
+  /** Which press the row's content is from: the write is guarded on it. */
+  claim: string | null
+  /** The draft it would replace. */
+  newest: { id: string; version: number } | null
+  /** Who saved the draft last, when it changed since. */
+  changedByName: string | null
+  current: boolean
+  deployed: boolean
+}
+
+/** Drafts kept from before the Assistant changed them. */
+export interface AssistantUndoStore {
+  read(person: AssistantPerson, id: string): Promise<UndoRead | null>
+  /**
+   * Swaps the draft with the kept one, in one unit. False when the draft
+   * changed, was deployed, or was put back by another press since `read`.
+   */
+  swap(
+    person: AssistantPerson,
+    id: string,
+    read: UndoRead,
+    follows: { uses: { slugs: string[]; nodeItemIds: string[] }; calls: string[] },
+    claim: string,
+    now: string,
+  ): Promise<boolean>
+}

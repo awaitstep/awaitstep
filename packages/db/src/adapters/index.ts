@@ -328,6 +328,10 @@ import { WorkspaceRunsAdapter } from './workspace-runs.js'
 import { WorkflowsAdapter } from './workflows.js'
 import { SharedWorkflowsAdapter } from './shared-workflows.js'
 import { CallTargetsAdapter } from './call-targets.js'
+import { AssistantActionsAdapter } from './assistant-actions.js'
+import { AssistantChatsAdapter } from './assistant-chats.js'
+import { AssistantSettingsAdapter } from './assistant-settings.js'
+import { AssistantUndoAdapter } from './assistant-undo.js'
 import { AuditAdapter } from './audit.js'
 import { NotificationsAdapter } from './notifications.js'
 import { NotificationChannelsAdapter } from './notification-channels.js'
@@ -429,6 +433,12 @@ export interface SchemaRef {
   libraryVersions?: unknown
   libraryUsages?: unknown
   deploymentLibraryVersions?: unknown
+  assistantSettings?: unknown
+  assistantChats?: unknown
+  assistantTurns?: unknown
+  assistantRounds?: unknown
+  assistantUndo?: unknown
+  assistantActions?: unknown
 }
 
 export interface DrizzleAdapterOptions {
@@ -461,6 +471,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _notifications: NotificationsAdapter
   readonly notificationChannels: NotificationChannelsAdapter
   readonly alerts: AlertsAdapter
+  readonly assistantSettings: AssistantSettingsAdapter
+  readonly assistantChats: AssistantChatsAdapter
+  readonly assistantActions: AssistantActionsAdapter
+  readonly assistantUndo: AssistantUndoAdapter
   private _versions: VersionsAdapter
   private _versionSaves: VersionSavesAdapter
   private _connections: ConnectionsAdapter
@@ -772,15 +786,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._dialect,
     )
     this._workflowFiles = new WorkflowFilesAdapter(db, schema.workflowFiles)
-    this._workflowFileWrites = new WorkflowFileWritesAdapter(
-      db,
-      {
-        workflows: schema.workflows,
-        workflowFiles: schema.workflowFiles,
-        deploymentConfigs: schema.deploymentConfigs,
-      },
-      this._dialect,
-    )
     this._testSessions = new TestSessionsAdapter(
       db,
       schema.testSessions,
@@ -893,6 +898,40 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       libraryRoles,
       this._dialect,
     )
+    const assistantTables = {
+      assistantSettings: schema.assistantSettings,
+      assistantChats: schema.assistantChats,
+      assistantTurns: schema.assistantTurns,
+      assistantRounds: schema.assistantRounds,
+      assistantUndo: schema.assistantUndo,
+      assistantActions: schema.assistantActions,
+      organization: schema.organization,
+      user: schema.user,
+      workflows: schema.workflows,
+      workflowVersions: schema.workflowVersions,
+      workflowFiles: schema.workflowFiles,
+      deployments: schema.deployments,
+    }
+    this.assistantSettings = new AssistantSettingsAdapter(db, assistantTables, options?.tokenCrypto)
+    this.assistantChats = new AssistantChatsAdapter(db, assistantTables, this._dialect)
+    this.assistantActions = new AssistantActionsAdapter(db, assistantTables, this._dialect)
+    this.assistantUndo = new AssistantUndoAdapter(
+      db,
+      assistantTables,
+      this._workflowCallTables,
+      this._libraryUsages,
+      this._dialect,
+    )
+    this._workflowFileWrites = new WorkflowFileWritesAdapter(
+      db,
+      {
+        workflows: schema.workflows,
+        workflowFiles: schema.workflowFiles,
+        deploymentConfigs: schema.deploymentConfigs,
+      },
+      this._dialect,
+      this.assistantUndo,
+    )
     this._versionSaves = new VersionSavesAdapter(
       db,
       {
@@ -905,6 +944,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._workflowFiles,
       this._libraryUsages,
       this._dialect,
+      this.assistantUndo,
     )
     this._libraryFileWrites = new LibraryFileWritesAdapter(
       db,

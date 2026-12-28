@@ -5,6 +5,7 @@ import type {
   WorkflowFileSummary,
   WorkflowFileWrite,
 } from '../types.js'
+import type { AssistantUndoAdapter, DraftKeeper } from './assistant-undo.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields, insertWhereQuery } from './insert-where.js'
 import { aliasedFrom, type Dialect } from './json-array.js'
@@ -34,16 +35,22 @@ export class WorkflowFileWritesAdapter {
     private db: AnyDb,
     private t: Tables,
     private dialect: Dialect,
+    private undo: AssistantUndoAdapter,
   ) {}
 
   /** The file as stored; null when a precondition or a cap refused it. */
   async write(write: WorkflowFileWrite): Promise<WorkflowFileSummary | null> {
     const now = new Date().toISOString()
-    const results = await atomicallyReturning<WorkflowFileSummary>(this.db, (tx) => [
-      ...this.hold(tx, write.file.workflowId),
-      this.writeStatement(tx, write, now),
-    ])
-    return results.at(-1)?.[0] ?? null
+    const { workflowId } = write.file
+    const keptId = crypto.randomUUID()
+    let at = 0
+    const results = await atomicallyReturning<WorkflowFileSummary>(this.db, (tx) => {
+      const kept = this.keeper(tx, write.keptFor, workflowId, keptId)
+      const first = [...this.hold(tx, workflowId), ...kept.before]
+      at = first.length
+      return [...first, this.writeStatement(tx, write, now), ...kept.after]
+    })
+    return results[at]?.[0] ?? null
   }
 
   /**
@@ -55,8 +62,11 @@ export class WorkflowFileWritesAdapter {
     const { workflows: w, workflowFiles: f } = this.t
     const { workflowId, path, expectedHash, retire } = removal
     const now = new Date().toISOString()
-    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+    const keptId = crypto.randomUUID()
+    let afterwards = 0
+    const statements = (tx: AnyDb, kept: DraftKeeper) => [
       ...this.hold(tx, workflowId),
+      ...kept.before,
       ...(retire && Object.keys(retire).length > 0
         ? [
             tx
@@ -81,8 +91,24 @@ export class WorkflowFileWritesAdapter {
           ),
         )
         .returning({ id: f.id }),
-    ])
-    return (results.at(-1)?.length ?? 0) > 0
+      ...kept.after,
+    ]
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => {
+      const kept = this.keeper(tx, removal.keptFor, workflowId, keptId)
+      afterwards = kept.after.length
+      return statements(tx, kept)
+    })
+    return (results.at(-1 - afterwards)?.length ?? 0) > 0
+  }
+
+  /** What keeps the draft for the Assistant's turn that writes; nothing for anyone else. */
+  private keeper(
+    tx: AnyDb,
+    turnId: string | undefined,
+    workflowId: string,
+    keptId: string,
+  ): DraftKeeper {
+    return turnId ? this.undo.keeper(tx, turnId, workflowId, keptId) : { before: [], after: [] }
   }
 
   /**

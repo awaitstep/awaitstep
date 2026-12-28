@@ -170,3 +170,16 @@ export const instanceNotificationDeliveries = pgTable(
     index('idx_instance_notification_deliveries_channel').on(table.channelId, table.createdAt),
   ],
 )
+
+// The model every organization's Assistant uses until it connects its own: one
+// row, id `instance`. The Assistant's own switch is with the feature switches.
+export const instanceAssistant = pgTable('instance_assistant', {
+  id: text('id').primaryKey(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  address: text('address'),
+  key: text('key'),
+  keySetBy: text('key_set_by').references(() => user.id, { onDelete: 'set null' }),
+  keySetAt: isoTimestamp('key_set_at').notNull(),
+  revision: text('revision').notNull(),
+})

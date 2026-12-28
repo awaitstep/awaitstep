@@ -169,6 +169,8 @@ export interface WorkflowFileWrite {
   mode: 'create' | 'put' | { replace: string }
   /** The project's caps, checked in the write's own statement: a file over either is not written. */
   limits: { maxFiles: number; maxTotalBytes: number }
+  /** The Assistant's turn that writes: the draft it first changes is kept, to undo it. */
+  keptFor?: string
 }
 
 export interface WorkflowFileRemoval {
@@ -177,6 +179,8 @@ export interface WorkflowFileRemoval {
   expectedHash?: string
   /** The workflow settings the file stood in for, cleared with it. */
   retire?: { triggerCode?: null; dependencies?: null }
+  /** As `WorkflowFileWrite.keptFor`. */
+  keptFor?: string
 }
 
 /** A handler conversion's writes, stored together or not at all. */
@@ -231,6 +235,8 @@ export interface VersionSave {
    * set of calls to other workflows; left out, the rows stay as they are.
    */
   calls?: string[]
+  /** The Assistant's turn that saves: the draft it first changes is kept, to undo it. */
+  keptFor?: string
 }
 
 export interface VersionSaveOutcome {
