@@ -43,6 +43,16 @@ interface Chunk {
   usage?: ChatUsage | null
 }
 
+/** For the reasoning of an answer that is no longer kept: one that wants it back takes no empty text. */
+const REASONING_GONE = '(Not kept.)'
+
+function withReasoning(message: object): object {
+  const { role, reasoning_content: reasoning } = message as Partial<AssistantMessage>
+  return role !== 'assistant' || reasoning
+    ? message
+    : { ...message, reasoning_content: REASONING_GONE }
+}
+
 function toMessages(message: ModelMessage): object[] {
   switch (message.role) {
     case 'user':
@@ -137,18 +147,19 @@ function isWhole(call: ToolCall): boolean {
   }
 }
 
-/** Asks what the answer used too, but for a service that won't be asked. */
+/**
+ * Asks what the answer used too, and sends an answer back as it came: without
+ * the first for a service that won't be asked, and with something for the
+ * reasoning that was let go for one that wants it back.
+ */
 async function ask(
   request: ModelRequest,
   fetch: typeof globalThis.fetch,
 ): Promise<ReadableStream<Uint8Array>> {
   const { target, signal } = request
+  const messages = request.messages.flatMap(toMessages)
   const body = {
     model: target.model,
-    messages: [
-      { role: 'system', content: request.system },
-      ...request.messages.flatMap(toMessages),
-    ],
     tools: request.tools.map((tool) => ({
       type: 'function',
       function: { name: tool.name, description: tool.description, parameters: tool.input },
@@ -156,17 +167,26 @@ async function ask(
     stream: true,
     ...cacheHints(request),
   }
-  const post = (sent: object) => postForEvents(target, '/chat/completions', sent, signal, fetch)
-  if (target.provider.countsUnasked) return post(body)
-  try {
-    return await post({ ...body, stream_options: { include_usage: true } })
-  } catch (error) {
-    const unknown =
-      error instanceof ModelError &&
-      error.problem === 'request' &&
-      /stream_options|include_usage/.test(error.message)
-    if (!unknown) throw error
-    return post(body)
+  const { countsUnasked, wantsReasoning } = target.provider
+  let counts = !countsUnasked
+  let reasoned = wantsReasoning === true
+  for (;;) {
+    const sent = {
+      ...body,
+      messages: [
+        { role: 'system', content: request.system },
+        ...(reasoned ? messages.map(withReasoning) : messages),
+      ],
+      ...(counts && { stream_options: { include_usage: true } }),
+    }
+    try {
+      return await postForEvents(target, '/chat/completions', sent, signal, fetch)
+    } catch (error) {
+      const why = error instanceof ModelError && error.problem === 'request' ? error.message : ''
+      if (counts && /stream_options|include_usage/.test(why)) counts = false
+      else if (!reasoned && why.includes('reasoning_content')) reasoned = true
+      else throw error
+    }
   }
 }
 
