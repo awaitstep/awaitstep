@@ -1,0 +1,2 @@
+ALTER TABLE "assistant_chats" ADD COLUMN "trimmed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_assistant_chats_idle" ON "assistant_chats" USING btree ("updated_at") WHERE not trimmed;

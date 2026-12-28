@@ -38,17 +38,7 @@ export interface RoundContent {
 }
 
 export function placeOf(turn: Pick<AssistantTurnRow, 'place'>): TurnPlace {
-  const place = JSON.parse(turn.place) as TurnPlace
-  // TODO before the first commit: notes of one name were only ever stored by a local build.
-  const old = place.note as unknown as { kind: string; name?: string } | null
-  if (!old?.name) return place
-  const secret = old.kind === 'secret-saved'
-  const note = {
-    kind: 'saved' as const,
-    secrets: secret ? [old.name] : [],
-    plain: secret ? [] : [old.name],
-  }
-  return { ...place, note }
+  return JSON.parse(turn.place) as TurnPlace
 }
 
 /** The words a note stands for, to the model and as the chat's title. */
@@ -108,13 +98,13 @@ export function modelMessages(
   let edited = false
   for (const turn of turns) {
     const rounds = stored.filter((round) => round.turnId === turn.id)
-    const shortened = rounds.some((round) => round.content === null)
+    const shortened = rounds.some((round) => !round.content)
     edited ||= shortened
     const text = userMessage(turn.text, placeOf(turn))
     messages.push({ role: 'user', text: shortened ? `${text}\n\n${LEFT_OUT}` : text })
     let answered = false
     for (const round of rounds) {
-      if (round.content === null) continue
+      if (!round.content) continue
       const { parts: wrote, answers: got } = JSON.parse(round.content) as RoundContent
       const said = wrote.filter((part) => part.type === 'call' || part.text.trim() !== '')
       if (said.length === 0) continue

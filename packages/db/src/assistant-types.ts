@@ -180,7 +180,7 @@ export interface AssistantRound {
 export interface AssistantRoundRow {
   turnId: string
   seq: number
-  /** JSON; null when it is left out to keep the conversation short. */
+  /** JSON; null when it is left out to keep the conversation short, empty once it was let go. */
   content: string | null
   nativeFor: string | null
   native: string | null
@@ -377,8 +377,16 @@ export interface AssistantChatStore {
    * newest long one always has it. That moves in large steps: each changes what a provider has cached.
    */
   rounds(person: AssistantPerson, chatId: string, max: number): Promise<AssistantRoundRow[]>
-  /** The rounds of one message, as `content` has them: in order. */
+  /** The rounds of one message, as `shown` has them: in order. */
   roundsOf(person: AssistantPerson, turnId: string): Promise<string[]>
+  /** Deletes what `rounds` left out: it is never sent again, and what a page shows of it stays. */
+  letGo(chatId: string, rounds: readonly { turnId: string; seq: number }[]): Promise<void>
+  /**
+   * The same for all that was looked up and done in chats nobody wrote in since
+   * `before`, and for whole chats about no workflow, which no page opens any
+   * more. At most `limit` of each at a time; how many went.
+   */
+  trim(before: string, limit: number): Promise<number>
   /** `busy`: the conversation is still answering another message. `many`: others of the person are. */
   begin(
     person: AssistantPerson,

@@ -63,11 +63,16 @@ export const assistantChats = sqliteTable(
     cachedTokens: integer('cached_tokens'),
     cacheWriteTokens: integer('cache_write_tokens'),
     outputTokens: integer('output_tokens'),
+    // What was looked up and done for its messages was let go, as nobody wrote in it for a while.
+    trimmed: integer('trimmed', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     index('idx_assistant_chats_person').on(table.organizationId, table.userId, table.updatedAt),
     index('idx_assistant_chats_user').on(table.userId),
     index('idx_assistant_chats_workflow').on(table.workflowId),
+    index('idx_assistant_chats_idle')
+      .on(table.updatedAt)
+      .where(sql`trimmed = 0`),
   ],
 )
 

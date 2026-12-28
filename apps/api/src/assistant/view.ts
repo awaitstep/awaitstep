@@ -17,7 +17,7 @@ import type {
   AssistantChatRow,
   AssistantProposalOfChat,
 } from '@awaitstep/db'
-import { placeOf, type RoundContent } from './conversation.js'
+import { placeOf } from './conversation.js'
 import type { StoredResult } from './press.js'
 import type { RoundShown } from './shown.js'
 import { DEAD_AFTER_MS } from './turn.js'
@@ -46,7 +46,7 @@ function shownResult(stored: string): AssistantActionResult {
 }
 
 /** What a chat is about, and where that is; null when it is gone, or not theirs to see. */
-export function aboutOf(chat: AssistantChatRow): AssistantChatWorkflow | null {
+function aboutOf(chat: AssistantChatRow): AssistantChatWorkflow | null {
   const { workflowId, workflowName, projectSlug, workspaceSlug } = chat
   if (!workflowId || !workflowName || !projectSlug || !workspaceSlug) return null
   return { id: workflowId, name: workflowName, project: projectSlug, workspace: workspaceSlug }
@@ -54,16 +54,7 @@ export function aboutOf(chat: AssistantChatRow): AssistantChatWorkflow | null {
 
 /** What a message's rounds did before the answer: the tools in order, and what was written between them. */
 export function stepsOf(rounds: readonly string[]): AssistantStep[] {
-  return rounds.flatMap((round) => {
-    const { parts, answers } = JSON.parse(round) as RoundContent
-    // The round without calls is the answer itself.
-    if (!answers) return []
-    return parts.flatMap((part): AssistantStep[] => {
-      if (part.type === 'call') return [{ tool: part.name }]
-      const text = part.text.trim()
-      return text ? [{ text }] : []
-    })
-  })
+  return rounds.flatMap((round) => (JSON.parse(round) as RoundShown).steps ?? [])
 }
 
 /** Where a workflow is, by name, on the chat's first change to it from outside it. */
@@ -89,7 +80,7 @@ function tokensOf({
 }
 
 /** What Steppy proposes, by name; one with nothing left to say is left out. */
-export function proposalViews(rows: readonly AssistantProposalOfChat[]): AssistantProposal[] {
+function proposalViews(rows: readonly AssistantProposalOfChat[]): AssistantProposal[] {
   return rows.flatMap((row) => {
     const changes = changesOf(row).map(({ at: _at, ...change }) => change)
     return changes.length > 0 ? [{ ...row, changes }] : []
