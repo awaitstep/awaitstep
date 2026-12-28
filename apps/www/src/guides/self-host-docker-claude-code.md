@@ -12,7 +12,7 @@ AwaitStep is an open source workflow builder that deploys to Cloudflare Workflow
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
-<!-- BEFORE THIS SHIPS: run all steps on stable 2.1.0 with a real domain and Cloudflare account, then add `updated` with that date. Pictures so far come from a build of dev. Step 2 describes the shorter first run (sc-873), so that has to be in the release too. -->
+<!-- QA, 2026-12-28, on 2.1.0 built from its tag: works up to the deploy. Not checked: the deploy and the run after it, a real domain and certificate, and the real Claude Code program (an agent with AwaitStep's own tools stood in for it). Add `updated` once those are done. -->
 
 ## What you need
 
@@ -45,7 +45,7 @@ echo 'LOG_EMAIL_LINKS=1' >> .env
 docker compose up -d
 ```
 
-Open your address, enter the same email address and click **Email me a sign-in link**. Then find the link:
+Open your address and click **Sign in**. Enter the same email address and click **Email me a sign-in link**. Then find the link:
 
 ```bash
 docker compose logs awaitstep | grep "Magic link"
@@ -55,7 +55,7 @@ Copy it without the quote mark at the end, and open it within 5 minutes. Then:
 
 1. Enter your name and a name for your organization.
 2. At **Set up this instance**, pick **Invited people only** unless anyone may join.
-3. Open **Your account → Sessions and sign-in** and click **Add a passkey**. You sign in with it from now on.
+3. Click your initials at the bottom left, open **Sessions and sign-in** and click **Add a passkey**. You sign in with it from now on.
 
 > **Careful: turn the log links off again.** Delete the `LOG_EMAIL_LINKS=1` line from `.env` and run `docker compose up -d`. Anyone who can read the log could use those links. If you lose the passkey, put the line back.
 
@@ -75,7 +75,7 @@ claude mcp add --transport http awaitstep https://workflows.example.com/api/mcp
 
 Start `claude`, type `/mcp`, choose **awaitstep** and authenticate. On the page that opens in your browser, change both choices:
 
-1. **Where it works:** the **Default** workspace, listed under **My project**.
+1. **Where it works:** the **Default** workspace, listed under **My project**. In our picture the project is called Guide.
 2. **What it may do:** **Full access**. With **Deploy & run**, Claude can't create workflows.
 
 ![The page Claude Code wants access to AwaitStep, with the Default workspace and Full access picked](/guides/claude-code-access.webp)
@@ -141,4 +141,5 @@ The workflow now runs on Cloudflare, not on your server. Its **Runs** tab shows 
 - **The address doesn't open.** Check your domain and ports 80 and 443, then run `docker compose logs caddy`.
 - **Claude Code can't sign in.** Run `docker compose logs awaitstep | grep "Agent apps"` to see why.
 - **Claude says a permission is missing.** Connect again from `/mcp` and make both choices from step 4.
+- **The first test says npm install timed out.** Your server downloads the test tools once and gives up after 60 seconds. Check its internet connection and try again.
 - **The deploy fails.** See [Deploy failures](https://docs.awaitstep.dev/troubleshooting/deploy-failures).

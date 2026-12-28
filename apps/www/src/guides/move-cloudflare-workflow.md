@@ -12,7 +12,7 @@ Your workflow still runs on Cloudflare Workflows. What changes is how you work o
 
 <!-- VIDEO: 60 to 90 second clip goes here -->
 
-<!-- BEFORE THIS SHIPS: the example is a simplified version of a real scraper that was moved. The generic version was built and checked on a local instance. It won't be deployed (Frank, 2026-12-27), so nothing here may say it was. The prompt in step 1 still has to be run on 2.1.0. -->
+<!-- The example is a simplified version of a real scraper that was moved. It won't be deployed (Frank, 2026-12-27), so nothing here may say it was. QA, 2026-12-28, on 2.1.0 built from its tag: works up to the deploy. Not checked: step 6, step 7 and the real Claude Code program. Add `updated` once those are done. -->
 
 ## What you need
 
@@ -82,17 +82,17 @@ Tell me what doesn't move.
 
 Claude gets its instructions for the move from AwaitStep. This is what your code turns into:
 
-| In your Worker                          | In AwaitStep                                           |
-| --------------------------------------- | ------------------------------------------------------ |
-| `step.do`                               | A **Step** node, with its retries and timeout          |
-| `step.sleep`, `step.sleepUntil`         | **Sleep**, **Sleep Until**                             |
-| `step.waitForEvent`                     | **Wait for Event**, with a path for the timeout        |
-| `if`, `for`, `Promise.all`, `try`       | **Branch**, **Loop**, **Parallel**, **Try / Catch**    |
-| Crons                                   | Schedules on the **Trigger** node                      |
-| `createBatch` in a `scheduled` handler  | `handlers/scheduled.ts`, which starts a run for each   |
-| Your own files, such as `src/scrape.ts` | A module in the **Library**                            |
-| KV, D1, R2, Browser, AI, Hyperdrive     | Bindings with the same names, using the same resources |
-| Variables and secrets                   | The workflow's variables. You type the secret values   |
+| In your Worker                          | In AwaitStep                                                                |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| `step.do`                               | A **Step** node, with its retries and timeout                               |
+| `step.sleep`, `step.sleepUntil`         | **Sleep**, **Sleep Until**                                                  |
+| `step.waitForEvent`                     | **Wait for Event**, with a path for the timeout                             |
+| `if`, `for`, `Promise.all`, `try`       | **Branch**, **Loop**, **Parallel**, **Try / Catch**                         |
+| Crons                                   | Schedules on the **Trigger** node                                           |
+| `createBatch` in a `scheduled` handler  | `handlers/scheduled.ts`, which starts a run for each                        |
+| Your own files, such as `src/scrape.ts` | A file in the workflow, or a **Library** module if several workflows use it |
+| KV, D1, R2, Browser, AI, Hyperdrive     | Bindings with the same names, using the same resources                      |
+| Variables and secrets                   | The workflow's variables. You type the secret values                        |
 
 ## 2. Compare the canvas with your code
 
@@ -100,10 +100,10 @@ Open the workflow in AwaitStep and click **Open editor**. This is our example:
 
 ![The scraper on the canvas: a trigger, scrape listings, a branch called anything new, fetch details, save listings and mark seen](/guides/listings-scraper-canvas.webp)
 
-Three things changed on the way:
+Three things are different from the old code:
 
 - **An early return is now a path.** `if (fresh.length === 0) return` became the branch **anything new?**. Its empty path ends the run.
-- **One step became two.** Saving and marking as seen were one step without retries. Now **mark seen** can be tried again without saving twice.
+- **We split one step.** Saving and marking as seen were one step without retries. Now **mark seen** can be tried again without saving twice. Our prompt keeps your steps as they are, so ask Claude if you want a split like this.
 - **The cron handler is a file.** `handlers/scheduled.ts` picks the pages that are due and starts a run for each.
 
 > **Check your inline steps.** A normal step reads earlier results through `inputs`, such as `inputs.fetch_details`. An inline step uses the name alone: `fetch_details`. The check doesn't always catch a mix-up. In our move, only the first full run did.
@@ -156,9 +156,9 @@ To read yours, open the **Code** view and click **Files**. Then open **Generated
 
 ## 4. Test it
 
-Click **Test workflow** in the editor. A test deploys nothing. KV, D1, R2 and queues are copies that start empty, but calls to other services are real.
+Click **Test workflow** in the editor, then **Run** in the panel that opens. A test deploys nothing. KV, D1, R2 and queues are copies that start empty, but calls to other services are real.
 
-> **Not everything works in a test.** Browser Rendering, Workers AI, Vectorize and service bindings don't. Hyperdrive needs a test database that you choose. Our scraper needs Browser Rendering in its first step, so it can only be tried with a real run, in step 6.
+> **Not everything works in a test.** Browser Rendering, Workers AI, Vectorize and service bindings don't. With Hyperdrive, **Test workflow** stays grey until you choose a test database. Our scraper needs Browser Rendering in its first step, so it can only be tried with a real run, in step 6.
 
 ## 5. Deploy it without its schedule
 
@@ -171,6 +171,8 @@ Then deploy it.
 ```
 
 The new workflow gets a Worker of its own, with a name that starts with `awaitstep-`. The old Worker keeps running.
+
+> **Was the schedule its only trigger?** A workflow can't be saved with nothing to start it, so Claude may turn on HTTP for now. That doesn't give it a public address.
 
 > **Careful: queues.** A queue has one consumer at a time. If your old Worker reads from one, remove it as the consumer before you deploy.
 
@@ -200,7 +202,7 @@ Do this in order, at a quiet time. No schedule? Start at point 4.
 - **Durable Objects** stay in the old Worker. Your workflow can call it through a service binding, so don't remove it.
 - **Large results.** A step can return about 1 MiB. Write anything larger to R2 or KV and return its key.
 - **Old runs and their history** stay with the old Worker.
-- **Retention per run.** Choose one setting for all runs under **Instance retention** on the Deploy page.
+- **Retention per run.** Set it for all runs at once, under **Instance retention** on the Deploy page. Successful and failed runs each have their own.
 
 ## If something goes wrong
 
