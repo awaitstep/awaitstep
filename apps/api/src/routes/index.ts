@@ -822,14 +822,10 @@ export function createRouter(
       createRateLimiter({ windowMs: 60_000, max, keyGenerator: userKey }),
     )
   }
-  for (const path of [
-    '/assistant/chats/:id',
-    '/assistant/settings/model',
-    '/assistant/settings/off',
-    '/assistant/undo/:id',
-  ]) {
-    router.on(['PUT', 'DELETE'], path, path.endsWith('/model') ? verifyLimit : writeLimit)
-  }
+  router.on(['PUT', 'DELETE'], '/assistant/settings/model', verifyLimit)
+  router.put('/assistant/settings/off', writeLimit)
+  router.put('/assistant/undo/:id', writeLimit)
+  router.delete('/assistant/chats/:id', writeLimit)
   router.post('/assistant/actions/:id/*', writeLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
