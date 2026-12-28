@@ -100,6 +100,29 @@ export const PAIR = {
   caption: 'The same workflow on the canvas and in workflow.ts.',
 }
 
+/** Steppy, the assistant. Every claim is in the docs' Assistant page. */
+export const STEPPY = {
+  title: 'Say what should happen. Steppy builds it.',
+  line: 'Steppy is AwaitStep’s assistant. Describe a workflow and watch it appear on the canvas.',
+  alt: 'Steppy’s chat beside the canvas. The message asks to send an invoice, wait a week and remind the customer. The four nodes Steppy added are marked New.',
+  points: [
+    {
+      title: 'Test, then deploy',
+      body: 'Steppy shows the button. Nothing runs or deploys until you press it.',
+    },
+    {
+      title: 'Keep or discard',
+      body: 'In a workflow you already have, you decide on each change before it is saved.',
+    },
+    {
+      title: 'Your own model',
+      body: 'Connect Anthropic, OpenAI, Google Gemini, DeepSeek or another OpenAI-compatible service.',
+    },
+  ],
+  more: 'Read about Steppy',
+  terminal: { line: 'Rather use your terminal?', link: 'Connect Claude Code' },
+}
+
 export const LOOP = {
   title: 'From a sketch to work that runs itself.',
   beats: [

@@ -89,6 +89,11 @@ curl -fsSL -o install.sh \\
           body: 'The first account owns the install. Instance settings say who can sign up, which email domains are allowed, who can create organizations and whether a second sign-in step is required.',
         },
         {
+          id: 'model',
+          title: 'Bring your own AI model.',
+          body: 'Steppy, the assistant, runs on a model you connect. The instance’s model can be on your own network. API keys are stored encrypted.',
+        },
+        {
           id: 'licence',
           title: 'Open source, AGPL-3.0.',
           body: 'AwaitStep is AGPL-3.0. The SDK, templates, node registry and agent skills are Apache-2.0, and the code AwaitStep generates for your workflows is yours to use under any terms.',

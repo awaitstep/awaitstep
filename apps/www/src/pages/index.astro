@@ -4,6 +4,7 @@ import '../styles/home.css'
 import Hero from '../components/home/Hero.astro'
 import StackStrip from '../components/home/StackStrip.astro'
 import CanvasCode from '../components/home/CanvasCode.astro'
+import Steppy from '../components/home/Steppy.astro'
 import HowItWorks from '../components/home/HowItWorks.astro'
 import Features from '../components/home/Features.astro'
 import Kinds from '../components/home/Kinds.astro'
@@ -25,6 +26,7 @@ const jsonLd = homeStructuredData(Astro.site ?? new URL('https://awaitstep.dev')
     </div>
     <div class="after-first frame">
       <CanvasCode />
+      <Steppy />
       <HowItWorks />
       <Features />
       <Kinds />
