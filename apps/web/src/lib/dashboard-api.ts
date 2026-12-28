@@ -1581,10 +1581,9 @@ export const dashboardApi = {
    * Ends the first-run screens with the person's name, their organization and
    * a project in it. A repeat makes nothing and answers where the first led.
    */
-  startOrganization(names: {
-    name: string
-    organizationName: string
-  }): Promise<{ place: { organization: string; project: string | null } | null }> {
+  startOrganization(names: { name: string; organizationName: string }): Promise<{
+    place: { organization: string; project: string | null; projectId?: string | null } | null
+  }> {
     return request('/account/onboarding/organization', {
       method: 'POST',
       body: JSON.stringify(names),

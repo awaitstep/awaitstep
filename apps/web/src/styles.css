@@ -17,6 +17,7 @@
 /* Shared with apps/www: Satoshi faces, font variables and base copy style. */
 @import '@awaitstep/theme/theme.css';
 @import './character.css';
+@import './steppy-welcome.css';
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant sidebar-collapsed (&:is(html[data-sidebar='collapsed'] *));

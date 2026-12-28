@@ -5,12 +5,15 @@ import { useAuthStore } from '../../stores/auth-store'
 import { useInstanceStore } from '../../stores/instance-store'
 import { AccountSteps } from './account-steps'
 import { GoTo } from './go-to'
-import { afterWelcome, welcomeScreen, type WelcomeNeeds } from './onboarding-steps'
+import { afterWelcome, startedProject, welcomeScreen, type WelcomeNeeds } from './onboarding-steps'
 import { SecurityStep } from './security-step'
+import { SteppyWelcome } from './steppy-welcome'
 
 interface WelcomePageProps {
   /** Where the person was heading before the screens took over. */
   next: string | undefined
+  /** The project they just started, as the address has it. */
+  project: string | undefined
   /** The person is in an organization already. */
   inOrganization: boolean
   /** What the install still asks of them. */
@@ -18,7 +21,7 @@ interface WelcomePageProps {
 }
 
 /** /welcome: whichever first-run screen is still to do, then onward. */
-export function WelcomePage({ next, inOrganization, needs }: WelcomePageProps) {
+export function WelcomePage({ next, project, inOrganization, needs }: WelcomePageProps) {
   const user = useAuthStore((s) => s.user)
   const sessions = useInstanceStore((s) => s.sessions)
   const Setup = setupNeededBy(useEnabledExtensions(), sessions)?.slots?.['welcome.setup']
@@ -31,11 +34,14 @@ export function WelcomePage({ next, inOrganization, needs }: WelcomePageProps) {
   }
 
   if (!user) return null
-  const screen = welcomeScreen(user, { ...needs, secondStep: needs.secondStep || securing })
+  const started = startedProject(project)
+  const secondStep = needs.secondStep || securing
+  const screen = welcomeScreen(user, { ...needs, secondStep }, started)
   if (screen === 'security') return <SecurityStep onDone={handleSecured} />
   if (screen === 'account') {
     return <AccountSteps user={user} inOrganization={inOrganization} next={next} needs={needs} />
   }
   if (screen === 'setup' && Setup) return <Setup next={next} />
+  if (screen === 'steppy' && started) return <SteppyWelcome user={user} project={started} />
   return <GoTo href={afterWelcome(next)} />
 }

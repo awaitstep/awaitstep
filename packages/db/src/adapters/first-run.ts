@@ -75,7 +75,11 @@ export class FirstRunAdapter {
     if ((organizations?.length ?? 0) > 0) {
       return {
         created: true,
-        place: { organization: data.organization.slug, project: data.project.slug },
+        place: {
+          organization: data.organization.slug,
+          project: data.project.slug,
+          projectId: data.project.id,
+        },
       }
     }
     return { created: false, place: await this.ownPlace(data.userId) }
@@ -95,7 +99,7 @@ export class FirstRunAdapter {
   private async ownPlace(userId: string): Promise<FirstPlaceSlugs | null> {
     const { organization: o, member: m, projects: p } = this.t
     const rows: FirstPlaceSlugs[] = await this.db
-      .select({ organization: o.slug, project: p.slug })
+      .select({ organization: o.slug, project: p.slug, projectId: p.id })
       .from(m)
       .innerJoin(o, eq(o.id, m.organizationId))
       .leftJoin(p, eq(p.organizationId, o.id))

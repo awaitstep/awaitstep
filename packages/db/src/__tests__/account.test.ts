@@ -134,7 +134,7 @@ describe.each([
       await newPerson('u-new')
       expect(await h.adapter.createFirstPlace(place('u-new', 1), LATER)).toEqual({
         created: true,
-        place: { organization: 'hal-1', project: 'my-project' },
+        place: { organization: 'hal-1', project: 'my-project', projectId: 'p-new-1' },
       })
 
       const [person] = await h.db.select().from(h.schema.user).where(eq(h.schema.user.id, 'u-new'))

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { welcomeGate, welcomeScreen } from '../../components/onboarding/onboarding-steps'
+import {
+  safeNext,
+  startedProject,
+  steppyPath,
+  welcomeGate,
+  welcomeScreen,
+} from '../../components/onboarding/onboarding-steps'
 import { leavePath } from '../../components/onboarding/invitation-answers'
 
 const DONE = { onboardedAt: '2026-12-27T10:00:00.000Z' }
@@ -20,6 +26,31 @@ describe('welcomeScreen', () => {
   ] as const)('shows %s', (_case, user, needs, screen) => {
     expect(welcomeScreen(user, needs)).toBe(screen)
   })
+
+  it('shows Steppy about a project just started, never before a required second step', () => {
+    const started = { org: 'acme', project: 'my-project' }
+    expect(welcomeScreen(DONE, {}, started)).toBe('steppy')
+    expect(welcomeScreen(DONE, { setup: true }, started)).toBe('steppy')
+    expect(welcomeScreen({}, {}, started)).toBe('account')
+    expect(welcomeScreen(DONE, { secondStep: true }, started)).toBe('security')
+  })
+})
+
+describe('safeNext', () => {
+  it('goes on to Steppy from another of the screens, and to nothing else of /welcome', () => {
+    const steppy = steppyPath({ org: 'acme', project: 'my-project' })
+    expect(safeNext(steppy)).toBe(steppy)
+    expect(safeNext('/welcome')).toBeUndefined()
+    expect(safeNext('/welcome?next=/acme')).toBeUndefined()
+    expect(safeNext(`${steppy}&next=//evil.test`)).toBeUndefined()
+  })
+
+  it.each(['acme', 'acme/', '/evil.test', '//evil.test/x', 'a/b/c', 'acme/..', 4])(
+    'takes no project from %s',
+    (value) => {
+      expect(startedProject(value)).toBeUndefined()
+    },
+  )
 })
 
 describe('welcomeGate', () => {

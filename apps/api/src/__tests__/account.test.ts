@@ -176,8 +176,15 @@ describe('POST /api/account/onboarding/organization', () => {
 
     const first = await start({ name: ' Hal Ito ', organizationName: 'Hal’s organization' })
     expect(first.status).toBe(201)
-    const place = { organization: 'hal-s-organization', project: 'my-project' }
-    expect(await first.json()).toEqual({ place })
+    const { place } = (await first.json()) as { place: { projectId: string } }
+    expect(place).toEqual({
+      organization: 'hal-s-organization',
+      project: 'my-project',
+      projectId: expect.any(String),
+    })
+    expect(projectCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: place.projectId }),
+    )
 
     const again = await start({ name: 'Someone', organizationName: 'Another' })
     expect(again.status).toBe(200)
