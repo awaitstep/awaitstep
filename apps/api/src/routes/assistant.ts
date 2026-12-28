@@ -409,6 +409,17 @@ export function createAssistantRoutes(
     if (begun === 'many') return c.json({ error: MANY }, 429)
     if (begun === 'missing') return c.json(NOT_FOUND, 404)
 
+    // Sent never again, so not kept either: a chat holds no more than one message may bring along.
+    const leftOut = rounds.filter(({ content }) => content === null)
+    if (leftOut.length > 0) {
+      void toItsEnd(
+        c,
+        store.assistantChats
+          .letGo(chatId, leftOut)
+          .catch((error: unknown) => log.warn('Old work was not let go', errorForLog(error))),
+      )
+    }
+
     const { target, own } = chosen
     const nativeFor = `${target.revision}:${target.model}:${runtime.setup}`
     const caller = { ...callerOf(c, c.get('projectId'), turnId), turnId }

@@ -1518,11 +1518,16 @@ export const assistantChats = pgTable(
     cachedTokens: bigint('cached_tokens', { mode: 'number' }),
     cacheWriteTokens: bigint('cache_write_tokens', { mode: 'number' }),
     outputTokens: bigint('output_tokens', { mode: 'number' }),
+    // What was looked up and done for its messages was let go, as nobody wrote in it for a while.
+    trimmed: boolean('trimmed').notNull().default(false),
   },
   (table) => [
     index('idx_assistant_chats_person').on(table.organizationId, table.userId, table.updatedAt),
     index('idx_assistant_chats_user').on(table.userId),
     index('idx_assistant_chats_workflow').on(table.workflowId),
+    index('idx_assistant_chats_idle')
+      .on(table.updatedAt)
+      .where(sql`not trimmed`),
   ],
 )
 

@@ -51,27 +51,34 @@ export function saidWhere(
   workflowId: string,
   namesakes: readonly AssistantNamesake[],
 ): boolean {
+  // Its own name may hold a place’s: “Sales report” says nothing of where it is.
+  const words = without(text, namesakes[0]?.name ?? '')
   const said = new Set(
     namesakes.flatMap(({ id, project, workspace }) => {
       const telling = [
         ...(namesakes.some((other) => other.project !== project) ? [project] : []),
         ...(namesakes.some((other) => other.workspace !== workspace) ? [workspace] : []),
       ]
-      return telling.some((place) => names(text, place)) ? [id] : []
+      return telling.some((place) => names(words, place)) ? [id] : []
     }),
   )
   return said.size === 1 && said.has(workflowId)
 }
 
+const wordsOf = (text: string) =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()} `
+
 /** `text` has `name` in it as words of its own. */
 function names(text: string, name: string): boolean {
-  const words = (s: string) =>
-    ` ${s
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, ' ')
-      .trim()} `
-  const wanted = words(name)
-  return wanted.trim() !== '' && words(text).includes(wanted)
+  const wanted = wordsOf(name)
+  return wanted.trim() !== '' && wordsOf(text).includes(wanted)
+}
+
+function without(text: string, name: string): string {
+  return name.trim() ? wordsOf(text).replaceAll(wordsOf(name), ' ') : text
 }
 
 /** What the model is told instead: every one of that name, and to ask. */

@@ -1,4 +1,4 @@
-import { aliasedTable, and, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm'
+import { aliasedTable, and, desc, eq, gte, isNull, lt, sql, type SQL } from 'drizzle-orm'
 import type {
   AssistantChangeRow,
   AssistantChatAbout,
@@ -29,6 +29,7 @@ import type { RoleFields } from './role-fields.js'
 import {
   aliasedFrom,
   fieldOf,
+  idList,
   jsonArrayOf,
   jsonArrayOfValues,
   readJsonArray,
@@ -320,14 +321,77 @@ export class AssistantChatsAdapter implements AssistantChatStore {
 
   async roundsOf(person: AssistantPerson, turnId: string): Promise<string[]> {
     const { assistantChats: c, assistantTurns: n, assistantRounds: r } = this.t
-    const rows: { content: string }[] = await this.db
-      .select({ content: r.content })
+    const rows: { shown: string }[] = await this.db
+      .select({ shown: r.shown })
       .from(r)
       .innerJoin(n, eq(n.id, r.turnId))
       .innerJoin(c, eq(c.id, n.chatId))
       .where(and(eq(r.turnId, turnId), this.owned(person)))
       .orderBy(r.seq)
-    return rows.map(({ content }) => content)
+    return rows.map(({ shown }) => shown)
+  }
+
+  async letGo(chatId: string, rounds: readonly { turnId: string; seq: number }[]): Promise<void> {
+    if (rounds.length === 0) return
+    const { assistantTurns: n, assistantRounds: r } = this.t
+    const turns = [...new Set(rounds.map(({ turnId }) => turnId))]
+    const each = rounds.map(({ turnId, seq }) => `${turnId}:${seq}`)
+    await this.db
+      .update(r)
+      .set({ content: '', nativeFor: null, native: null })
+      .where(
+        and(
+          sql`${r.turnId} in ${idList(this.dialect, turns)}`,
+          sql`${r.turnId} || ':' || ${r.seq} in ${idList(this.dialect, each)}`,
+          sql`exists (select 1 from ${n} where ${n.id} = ${r.turnId} and ${n.chatId} = ${chatId})`,
+        ),
+      )
+  }
+
+  async trim(before: string, limit: number): Promise<number> {
+    const { assistantChats: c, assistantTurns: n, assistantRounds: r } = this.t
+    // Written out as the index has it: a bound value would not match it.
+    const kept = this.dialect === 'pg' ? sql`not ${c.trimmed}` : sql`${c.trimmed} = 0`
+    const idle = and(kept, lt(c.updatedAt, before))
+    const [chats, unopened]: { id: string }[][] = await Promise.all([
+      this.db.select({ id: c.id }).from(c).where(idle).orderBy(c.updatedAt).limit(limit),
+      this.db
+        .select({ id: c.id })
+        .from(c)
+        .where(and(isNull(c.workflowId), lt(c.updatedAt, before)))
+        .limit(limit),
+    ])
+    if (chats!.length + unopened!.length === 0) return 0
+    const listed = (rows: { id: string }[]) =>
+      sql`${c.id} in ${idList(
+        this.dialect,
+        rows.map(({ id }) => id),
+      )}`
+    const [trimmed, gone] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      // Asked again in the unit: one written in meanwhile keeps its work.
+      tx
+        .update(c)
+        .set({ trimmed: true })
+        .where(and(listed(chats!), idle))
+        .returning({ id: c.id }),
+      tx
+        .delete(c)
+        .where(and(listed(unopened!), isNull(c.workflowId), lt(c.updatedAt, before)))
+        .returning({ id: c.id }),
+      tx
+        .update(r)
+        .set({
+          // A round with the answers of tools; the last one of a message is what was said.
+          content: sql`case when length(${r.content}) > ${sql.raw(String(SHORT))} and ${r.content} like '%"answers":[%' then '' else ${r.content} end`,
+          nativeFor: null,
+          native: null,
+        })
+        .where(
+          sql`${r.turnId} in (select ${n.id} from ${n} inner join ${c} on ${c.id} = ${n.chatId} where ${listed(chats!)} and ${c.trimmed})`,
+        )
+        .returning({ id: r.turnId }),
+    ])
+    return trimmed!.length + gone!.length
   }
 
   async begin(
@@ -380,7 +444,11 @@ export class AssistantChatsAdapter implements AssistantChatStore {
               // Held to the end of the unit: it is also what makes a second message wait for this one.
               tx
                 .update(c)
-                .set({ updatedAt: now, ...(turn.workflowId && { workflowId: turn.workflowId }) })
+                .set({
+                  updatedAt: now,
+                  trimmed: false,
+                  ...(turn.workflowId && { workflowId: turn.workflowId }),
+                })
                 .where(and(eq(c.id, chatId), this.owned(person)))
                 .returning({ id: c.id }),
             ]),

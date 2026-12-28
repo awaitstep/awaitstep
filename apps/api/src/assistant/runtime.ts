@@ -34,7 +34,7 @@ const LIMITS: AssistantLimits = {
   answersAtOnce: 3,
   toolAnswer: 120_000,
   roundAnswers: 300_000,
-  history: 400_000,
+  history: 240_000,
   actionWaits: 10 * 60_000,
   testWaits: 24 * 60 * 60_000,
 }

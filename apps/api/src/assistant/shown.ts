@@ -1,4 +1,4 @@
-import type { AssistantChangeList, AssistantVariableAsk } from '@awaitstep/ir'
+import type { AssistantChangeList, AssistantStep, AssistantVariableAsk } from '@awaitstep/ir'
 import type { AssistantTurnContent } from '@awaitstep/db'
 import type { AnswerPart, ToolAnswer } from './model/types.js'
 import { ASK_FOR_SECRET, ASK_FOR_VARIABLE } from './tools.js'
@@ -20,6 +20,8 @@ export interface RoundShown {
   needsAccount?: true
   /** The workflows of one name the person has to choose from. */
   which?: string[]
+  /** Its tools in order, and what was written between them. */
+  steps?: AssistantStep[]
 }
 
 /** A round with tool calls: what of them the page has something for. */
@@ -52,6 +54,11 @@ export function shownOfCalls(
       needsAccount: true,
     }),
     ...(which.length > 0 && { which: [...which] }),
+    steps: parts.flatMap((part): AssistantStep[] => {
+      if (part.type === 'call') return [{ tool: part.name }]
+      const text = part.text.trim()
+      return text ? [{ text }] : []
+    }),
   }
 }
 
