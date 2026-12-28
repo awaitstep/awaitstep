@@ -87,7 +87,7 @@ export async function decide(
     const part = partOf(delta, picked)
     const taken = pathTaken(saved, withDelta(saved, part))
     if (taken) {
-      const error = `Steppy’s change to “${taken.of}” removes the path “${taken.path}”, which now leads to “${taken.to}”. Discard the change, or connect “${taken.to}” elsewhere first.`
+      const error = `Steppy’s change to “${taken.of}” removes the path “${taken.path}”, but that path now leads to “${taken.to}”. Discard this change to keep the path.`
       return { ok: false, status: 422, error }
     }
     const { done, refused } = await save(db, callApi, workflowId, {
