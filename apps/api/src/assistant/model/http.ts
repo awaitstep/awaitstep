@@ -17,7 +17,7 @@ export function problemOf({ status, code = '', message }: Refusal): ModelProblem
   if (code === 'context_length_exceeded' || status === 413) return 'too-long'
   if (code === 'model_not_found' || status === 404) return 'model'
   if (status === 400 || status === 422) {
-    if (/api.?key/i.test(message) && /invalid|not valid/i.test(message)) return 'key'
+    if (/api.?key/i.test(message) && /\bvalid|invalid/i.test(message)) return 'key'
     if (/credit balance/i.test(message)) return 'credit'
     if (TOO_LONG.test(message)) return 'too-long'
     if (/tool|function.?call/i.test(message) && /support/i.test(message)) return 'no-tools'
