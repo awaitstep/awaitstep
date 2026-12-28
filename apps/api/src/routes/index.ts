@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import type { KeyAction, KeyResource } from '@awaitstep/ir'
 import { createMiddleware } from 'hono/factory'
 import type { AppEnv, AppExtension } from '../types.js'
@@ -67,6 +67,10 @@ import { notifications } from './notifications.js'
 import { rail } from './rail.js'
 import { releases } from './releases.js'
 import { deploy } from './deploy.js'
+import { createAssistantRoutes } from './assistant.js'
+import { createAssistantSettingsRoutes } from './assistant-settings.js'
+import type { AssistantRuntime } from '../assistant/runtime.js'
+import { requireFeature } from '../lib/feature-switches.js'
 import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
 import { itemDeploy } from './item-deploy.js'
@@ -169,6 +173,11 @@ export function createRouter(
     extensions?: readonly AppExtension[]
     /** Who the entry lets in; both by default. */
     acceptedAuth?: AcceptedAuth
+    /** Absent, no Assistant routes exist. */
+    assistant?: {
+      runtime: AssistantRuntime
+      fetchApp: (c: Context<AppEnv>, request: Request) => Promise<Response>
+    }
   },
 ) {
   const router = new Hono<AppEnv>()
@@ -236,6 +245,15 @@ export function createRouter(
   router.use('/notification-channels/*', requireOrganization)
   router.use('/notification-rules/*', requireSessionAuth)
   router.use('/notification-rules/*', requireOrganization)
+  // The Assistant answers a person; its own calls come in as a key would and
+  // are refused here, so it can never press its own buttons.
+  router.use('/assistant/*', requireSessionAuth)
+  router.use('/assistant/*', requireFeature('assistant'))
+  router.use('/assistant/*', async (c, next) =>
+    c.req.path.endsWith('/assistant/messages')
+      ? requireProject(c, next)
+      : requireOrganization(c, next),
+  )
   router.use('/releases/*', requireSessionAuth)
   router.use('/rail', requireSessionAuth)
   router.use('/access-requests/*', requireSessionAuth)
@@ -685,6 +703,8 @@ export function createRouter(
   router.delete('/projects/:id/connections/:connectionId', requireConfirmed)
   for (const [method, path] of CONFIRMED_CHANNEL_WRITES) router.on(method, path, requireConfirmed)
   router.post('/notification-channels/:id/test', confirmTypedTest)
+  router.put('/assistant/settings/model', requireConfirmed)
+  router.delete('/assistant/settings/model', requireConfirmed)
   router.post('/env-vars', requireConfirmed)
   router.patch('/env-vars/:id', requireConfirmed)
   router.delete('/env-vars/:id', requireConfirmed)
@@ -795,6 +815,22 @@ export function createRouter(
     keyGenerator: (c) => c.get('organizationId'),
   })
   router.on('POST', CHANNEL_TESTS, channelTestLimit)
+  if (options?.assistant) {
+    const { messagesPerMinute: max } = options.assistant.runtime.limits
+    router.post(
+      '/assistant/messages',
+      createRateLimiter({ windowMs: 60_000, max, keyGenerator: userKey }),
+    )
+  }
+  for (const path of [
+    '/assistant/chats/:id',
+    '/assistant/settings/model',
+    '/assistant/settings/off',
+    '/assistant/undo/:id',
+  ]) {
+    router.on(['PUT', 'DELETE'], path, path.endsWith('/model') ? verifyLimit : writeLimit)
+  }
+  router.post('/assistant/actions/:id/*', writeLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
   router.post('/connections', verifyLimit)
@@ -971,6 +1007,11 @@ export function createRouter(
   router.route('/account', account)
   router.route('/account', connectedApps)
   router.route('/orgs', orgLogo)
+  if (options?.assistant) {
+    const { runtime, fetchApp } = options.assistant
+    router.route('/assistant/settings', createAssistantSettingsRoutes(runtime))
+    router.route('/assistant', createAssistantRoutes(runtime, fetchApp))
+  }
   mountExtensions(router, options?.extensions ?? [])
 
   // Global deployments list (across all project's workflows)

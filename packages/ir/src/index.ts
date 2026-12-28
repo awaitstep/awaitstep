@@ -907,3 +907,24 @@ export {
   type AuditAlertKind,
   type AuditChange,
 } from './audit-alerts.js'
+export type {
+  AssistantAction,
+  AssistantActionFacts,
+  AssistantActionKind,
+  AssistantActionResult,
+  AssistantChangeList,
+  AssistantChat,
+  AssistantChatItem,
+  AssistantEvents,
+  AssistantModel,
+  AssistantNote,
+  AssistantProviderOption,
+  AssistantReason,
+  AssistantSecretAsk,
+  AssistantSettings,
+  AssistantStatus,
+  AssistantTurn,
+  AssistantTurnState,
+  AssistantUndo,
+} from './assistant.js'
+export { ASSISTANT_MESSAGE_MAX } from './assistant.js'

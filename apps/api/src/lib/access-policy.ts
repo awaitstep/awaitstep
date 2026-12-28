@@ -1,4 +1,5 @@
 import type { OssFeature, DeployLogging } from '@awaitstep/ir'
+import type { AssistantModelSecrets } from '@awaitstep/db'
 import type { AppExtension } from '../types.js'
 import { signInChallengeOf, type SignInChallenge } from './sign-in-challenge.js'
 
@@ -73,6 +74,8 @@ export interface ExtensionSettings {
    * Instance settings value, Cloud with the organization's plan.
    */
   nodeLimit?(organizationId: string): Promise<number | null>
+  /** The model that answers for organizations without one of their own, with its key; null for none. */
+  assistantModel?(): Promise<AssistantModelSecrets | null>
   /** Shown in `GET /api/instance` → `ext[<id>]`; no session, so nothing about people. */
   publicInfo?(): Promise<Record<string, unknown>>
 }
@@ -88,6 +91,8 @@ export interface AppPolicy {
   deployLogging(): Promise<DeployLogging | null>
   /** The extension's node limit for an organization, or null for the configured one. */
   nodeLimit(organizationId: string): Promise<number | null>
+  /** The extension's model for organizations without one of their own, or null. */
+  assistantModel(): Promise<AssistantModelSecrets | null>
 }
 
 /** The one extension's access policy: two would leave no single answer, so that is refused. */
@@ -120,6 +125,10 @@ export function appPolicyOf(extensions: readonly AppExtension[]): AppPolicy {
   if (nodeLimits.length > 1) {
     throw new Error('Only one extension may set the node limit')
   }
+  const assistantModels = settings.filter((s) => s.assistantModel)
+  if (assistantModels.length > 1) {
+    throw new Error('Only one extension may set the Assistant’s model')
+  }
   // The combined list, kept while every extension answers with the same list:
   // the caller caches by identity, so an unchanged answer is the same array.
   let combined: { from: readonly (readonly OssFeature[])[]; list: readonly OssFeature[] } | null =
@@ -147,6 +156,9 @@ export function appPolicyOf(extensions: readonly AppExtension[]): AppPolicy {
     },
     async nodeLimit(organizationId) {
       return (await nodeLimits[0]?.nodeLimit?.(organizationId)) ?? null
+    },
+    async assistantModel() {
+      return (await assistantModels[0]?.assistantModel?.()) ?? null
     },
   }
 }

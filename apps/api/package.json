@@ -35,6 +35,7 @@
     "wrangler": "^4.166.0"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0",
     "@awaitstep/codegen": "workspace:*",
     "@awaitstep/db": "workspace:*",
     "@awaitstep/email": "workspace:*",

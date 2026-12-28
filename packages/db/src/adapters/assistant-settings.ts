@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import type {
   AssistantModelRow,
   AssistantModelSecrets,
@@ -89,7 +89,7 @@ export async function modelColumns(
 export class AssistantSettingsAdapter implements AssistantSettingsStore {
   constructor(
     private db: AnyTable,
-    private t: { assistantSettings: AnyTable; organization: AnyTable; user: AnyTable },
+    private t: { assistantSettings: AnyTable; member: AnyTable; user: AnyTable },
     private crypto?: TokenCrypto,
   ) {}
 
@@ -148,6 +148,18 @@ export class AssistantSettingsAdapter implements AssistantSettingsStore {
       .insert(s)
       .values({ organizationId, off, revision: 'none' })
       .onConflictDoUpdate({ target: s.organizationId, set: { off } })
+  }
+
+  async ownerName(organizationId: string): Promise<string | null> {
+    const { member: m, user: u } = this.t
+    const rows = await this.db
+      .select({ name: u.name })
+      .from(m)
+      .innerJoin(u, eq(u.id, m.userId))
+      .where(and(eq(m.organizationId, organizationId), eq(m.role, 'owner'), ne(u.name, '')))
+      .orderBy(asc(m.createdAt), asc(u.id))
+      .limit(1)
+    return rows[0]?.name ?? null
   }
 
   /** "The model is still the one the edit was opened on", or there is still none. */

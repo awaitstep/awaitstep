@@ -273,12 +273,36 @@ export class AssistantChatsAdapter implements AssistantChatStore {
     status: Exclude<AssistantTurnStatus, 'running'>,
     reason: string | null,
     now: string,
+    last?: AssistantRound & { seq: number },
   ): Promise<void> {
-    const n = this.t.assistantTurns
-    await this.db
-      .update(n)
-      .set({ status, reason, heardAt: now })
-      .where(and(eq(n.id, turnId), eq(n.status, 'running')))
+    const { assistantTurns: n, assistantRounds: r } = this.t
+    const later = aliasedTable(n, 'etn')
+    await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      tx
+        .update(n)
+        .set({ status, reason, heardAt: now })
+        .where(and(eq(n.id, turnId), eq(n.status, 'running')))
+        .returning({ id: n.id }),
+      ...(last
+        ? [
+            tx
+              .insert(r)
+              .select(
+                tx
+                  .select(boundFields(r, { turnId, ...last }))
+                  .from(n)
+                  .where(
+                    and(
+                      eq(n.id, turnId),
+                      sql`not exists (select 1 from ${aliasedFrom(later)} where ${later.chatId} = ${n.chatId} and ${later.seq} > ${n}.seq)`,
+                    ),
+                  ),
+              )
+              .onConflictDoNothing({ target: [r.turnId, r.seq] })
+              .returning({ id: r.turnId }),
+          ]
+        : []),
+    ])
   }
 
   async stop(person: AssistantPerson, chatId: string, now: string): Promise<boolean> {

@@ -9,6 +9,8 @@ import { MCP_CALLS_PER_MINUTE, mcpChallenge, mcpRoute } from './mcp/server.js'
 import { createRateLimiter } from './middleware/rate-limit.js'
 import type { McpTool } from './mcp/tools/tool.js'
 import { withoutDpop } from './mcp/agent-sign-in.js'
+import { assistantCalls } from './lib/assistant-call.js'
+import { createAssistantRuntime, type AssistantOptions } from './assistant/runtime.js'
 import type { OAuthTokenVerifier } from './mcp/oauth-tokens.js'
 import { AGENTS_SWITCHED_OFF, featureOff } from './lib/feature-switches.js'
 import { HTTPException } from 'hono/http-exception'
@@ -89,6 +91,8 @@ export interface AppDeps {
     /** What an agent is told on connecting; `SERVER_INSTRUCTIONS` when absent. */
     instructions?: string
   }
+  /** Replaces parts of the Assistant: its providers, model client, tools, words, limits or stores. */
+  assistant?: AssistantOptions
   db: AppEnv['Variables']['db']
   auth: Auth
   logger?: Logger
@@ -274,6 +278,13 @@ export function createApp(deps: AppDeps) {
   )
   let warnedIgnoredForwarding = false
   let warnedMismatchedProof = false
+  app.use('*', async (c, next) => {
+    // Read here, before a middleware (the body limit) replaces the request.
+    const caller = assistantCalls.get(c.req.raw)
+    if (caller) c.set('assistant', caller)
+    await next()
+  })
+
   app.use('*', async (c, next) => {
     // A tool's in-process call is limited and logged as the request it serves.
     if (inProcessCallAddress.has(c.req.raw)) {
@@ -531,6 +542,10 @@ export function createApp(deps: AppDeps) {
       ...(oauthReturnPath && { oauthReturnPath }),
       extensions,
       acceptedAuth,
+      assistant: {
+        runtime: createAssistantRuntime(deps.db, deps.assistant),
+        fetchApp: async (c, request) => app.fetch(request, c.env),
+      },
     }),
   )
 

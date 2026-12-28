@@ -51,6 +51,8 @@ export interface AssistantSettingsStore {
   /** False when the model changed since `opened`. */
   removeModel(organizationId: string, opened: string): Promise<boolean>
   setOff(organizationId: string, off: boolean): Promise<void>
+  /** One owner's name, to say who can connect a model. */
+  ownerName(organizationId: string): Promise<string | null>
 }
 
 /** Whose conversations: every read and write of one is held to both. */
@@ -163,12 +165,16 @@ export interface AssistantChatStore {
   addRound(turnId: string, seq: number, round: AssistantRound, now: string): Promise<boolean>
   /** Says the work goes on. False once the turn is no longer running. */
   heard(turnId: string, now: string): Promise<boolean>
-  /** Ends a running turn; one that already ended stays as it was. */
+  /**
+   * Ends a running turn; one that already ended stays as it was. `last` is
+   * kept either way, unless the conversation went on without it.
+   */
   end(
     turnId: string,
     status: Exclude<AssistantTurnStatus, 'running'>,
     reason: string | null,
     now: string,
+    last?: AssistantRound & { seq: number },
   ): Promise<void>
   /** Ends whatever the conversation is answering. */
   stop(person: AssistantPerson, chatId: string, now: string): Promise<boolean>
@@ -231,6 +237,8 @@ export interface UndoRead {
 
 /** Drafts kept from before the Assistant changed them. */
 export interface AssistantUndoStore {
+  /** The drafts kept for one turn. */
+  ofTurn(turnId: string): Promise<{ id: string; workflowId: string; workflowName: string }[]>
   read(person: AssistantPerson, id: string): Promise<UndoRead | null>
   /**
    * Swaps the draft with the kept one, in one unit. False when the draft

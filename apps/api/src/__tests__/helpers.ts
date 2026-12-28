@@ -746,6 +746,38 @@ export function recordedRuns(workflowId: string): WorkflowRun[] {
 }
 
 const mockDb: DatabaseAdapter = {
+  // The Assistant: no model, no conversations (assistant*.test.ts uses a real database).
+  assistantSettings: {
+    get: async () => ({ off: false, model: null }),
+    forUse: async () => ({ off: false, model: null }),
+    saveModel: async () => true,
+    removeModel: async () => true,
+    setOff: async () => {},
+    ownerName: async () => null,
+  },
+  assistantChats: {
+    list: async () => [],
+    get: async () => null,
+    delete: async () => false,
+    begin: async () => 'missing',
+    addRound: async () => false,
+    heard: async () => false,
+    end: async () => {},
+    stop: async () => false,
+    about: async () => {},
+  },
+  assistantActions: {
+    propose: async () => false,
+    press: async () => null,
+    cancel: async () => false,
+    settle: async () => {},
+    get: async () => null,
+  },
+  assistantUndo: {
+    ofTurn: async () => [],
+    read: async () => null,
+    swap: async () => false,
+  },
   // Alerts: nobody has a channel (alerts.test.ts sends for real).
   notificationChannels: {
     list: async () => [],

@@ -4,7 +4,7 @@ import { SKILLS } from './pack.gen.js'
  * How the skills' REST calls map to this server's tools: the skills are
  * written for the HTTP API, and an agent here calls tools instead.
  */
-const REST_TO_TOOLS = [
+export const REST_TO_TOOLS = [
   'GET /projects, GET /workspaces → list_places, list_workspaces',
   'GET /nodes, GET /nodes/:id → list_nodes (built-in and installed nodes), get_node',
   'GET /marketplace (registry nodes not yet installed) → no tool: read_skill_file awaitstep-workflows references/registry-nodes.md',

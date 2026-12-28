@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import {
   INSTANCE_MIGRATIONS,
+  InstanceAssistant,
   InstanceNotifications,
   InstanceStore,
   instanceSchema,
@@ -40,6 +41,7 @@ export function createInstanceApp(
       migrate(db, { migrationsFolder: TRACK, migrationsTable: INSTANCE_MIGRATIONS.sqlite.table })
       const store = new InstanceStore(db, 'sqlite')
       const notifications = new InstanceNotifications(db, 'sqlite', app.tokenCrypto)
+      const assistant = new InstanceAssistant(db, 'sqlite', app.tokenCrypto)
       const rules = createInstanceRules(store, adapter, {
         alerts: notifications.alerts,
         ...options,
@@ -49,8 +51,8 @@ export function createInstanceApp(
         {
           id: INSTANCE_EXTENSION_ID,
           access: rules.access,
-          settings: rules.settings,
-          routes: instanceRoutes(store, rules, notifications),
+          settings: { ...rules.settings, assistantModel: () => assistant.forUse() },
+          routes: instanceRoutes(store, rules, notifications, assistant, app.assistant),
           alertStore: notifications.alerts,
         },
       ]

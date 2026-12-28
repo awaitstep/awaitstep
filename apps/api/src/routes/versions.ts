@@ -33,6 +33,7 @@ import { plannedFiles, triggerEntryWrites } from '../lib/trigger-entry-files.js'
 import { hasDeploySchedules, triggerNoticesFor } from '../lib/trigger-save-preview.js'
 import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
+import { keptForTurn } from '../lib/assistant-call.js'
 import { isSession } from '../middleware/auth.js'
 import { createLogger } from '../lib/logger.js'
 import { callWarnings } from '../lib/call-reach.js'
@@ -336,6 +337,7 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
         freshSeeds: toWorkflowFileRows(workflowId, freshSeeds),
         entrySwaps: entries.swaps,
         legacyTriggerCode: workflow.triggerCode,
+        ...keptForTurn(c),
       },
       reads,
     ),
@@ -414,6 +416,7 @@ versions.post('/:workflowId/versions/commit', async (c) => {
     workflowId: workflow.id,
     userId: c.get('userId'),
     legacyTriggerCode: workflow.triggerCode,
+    ...keptForTurn(c),
   })
   if ('error' in result) return c.json({ error: result.error }, result.status)
   return saveResponse(c, result)

@@ -49,6 +49,8 @@ export function createSqliteApp(
     | 'clientIpPolicy'
     | 'testSessionRunner'
     | 'alerts'
+    | 'assistant'
+    | 'publicFetch'
   > & {
     /** Encrypts what this database keeps secret; none by default. */
     tokenCrypto?: TokenCrypto

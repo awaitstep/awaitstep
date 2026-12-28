@@ -1,6 +1,6 @@
 import { createMiddleware } from 'hono/factory'
 import type { Context } from 'hono'
-import { parseKeyPermissions } from '@awaitstep/ir'
+import { parseKeyPermissions, presetPermissions } from '@awaitstep/ir'
 import type { WorkflowCustomNodeReach } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import type { Auth } from '../auth/config.js'
@@ -32,6 +32,9 @@ export function createAuthMiddleware(
   options: { recheck?: boolean } = {},
 ) {
   return createMiddleware<AppEnv>(async (c, next) => {
+    // The Assistant's own in-process call: it acts as the person it answers.
+    if (c.get('assistant')) return assistantAuth(c, next)
+
     // Try bearer token (API key) auth first
     const authHeader = c.req.header('Authorization')
     if (authHeader?.startsWith('Bearer ')) {
@@ -172,6 +175,38 @@ export function createAuthMiddleware(
     await next()
   })
 }
+
+/**
+ * A call the Assistant makes for a person: in one project, held to the routes
+ * a key may use and to the person's own roles, which the scope middleware
+ * reads as for any key. Someone removed from the organization meanwhile is
+ * refused from their next call on.
+ */
+const assistantAuth = createMiddleware<AppEnv>(async (c, next) => {
+  const { userId, organizationId, projectId } = c.get('assistant')!
+  const organization = await c.get('db').getOrganizationIfMember(userId, { id: organizationId })
+  if (!organization) return c.json({ error: 'Unauthorized' }, 401)
+  c.set('userId', userId)
+  c.set('organizationId', organizationId)
+  c.set('orgRole', parseOrgRole(organization.role))
+  c.set('projectRole', null)
+  c.set('workspaceRole', null)
+  c.set('user', null)
+  c.set('session', null)
+  c.set('apiKey', {
+    id: `assistant:${userId}`,
+    source: 'assistant',
+    name: 'Assistant',
+    display: 'Assistant',
+    level: 'project',
+    permissions: presetPermissions('project', 'full'),
+    projectScopes: [projectId],
+    workspaceScopes: [],
+    keyProjectId: null,
+    expiresAt: null,
+  })
+  return next()
+})
 
 /** Whether the caller is a person (a session), not a key. */
 export function isSession(c: Context<AppEnv>): boolean {

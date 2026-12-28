@@ -132,6 +132,17 @@ export class AssistantUndoAdapter implements AssistantUndoStore {
     }
   }
 
+  async ofTurn(
+    turnId: string,
+  ): Promise<{ id: string; workflowId: string; workflowName: string }[]> {
+    const { assistantUndo: k, workflows: w } = this.t
+    return this.db
+      .select({ id: k.id, workflowId: k.workflowId, workflowName: w.name })
+      .from(k)
+      .innerJoin(w, eq(w.id, k.workflowId))
+      .where(eq(k.turnId, turnId))
+  }
+
   async read(person: AssistantPerson, id: string): Promise<UndoRead | null> {
     const { assistantUndo: k, workflowVersions, user } = this.t
     const v = aliasedTable(workflowVersions, 'urv')
