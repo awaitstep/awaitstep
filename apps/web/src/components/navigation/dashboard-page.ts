@@ -78,6 +78,7 @@ const ORG_SETTINGS_LABEL: Record<OrgSettingsPage, string> = {
   general: 'General',
   members: 'Members',
   notifications: 'Notifications',
+  assistant: 'Assistant',
 }
 
 const PROJECT_PAGE_LABEL: Record<ProjectPage, string> = {
@@ -151,6 +152,7 @@ export function pageFeature(page: DashboardPage): OssFeature | null {
   if ((page.kind === 'org' || page.kind === 'project') && page.page === 'connections') {
     return 'connections.ui'
   }
+  if (page.kind === 'org-settings' && page.page === 'assistant') return 'assistant'
   return null
 }
 

@@ -5,6 +5,7 @@ import {
   orgSettingsPath,
   type OrgSettingsPage,
 } from '../../lib/dashboard-paths'
+import { useFeatureOn } from '../../lib/feature-switches'
 import { LinkTabs, type LinkTab } from '../ui/link-tabs'
 import { PageIntro } from '../shell/page-intro'
 import { useOrgScope } from './use-org-scope'
@@ -24,6 +25,7 @@ interface OrgSettingsIntroProps {
 export function OrgSettingsIntro({ org, section }: OrgSettingsIntroProps) {
   const extensions = useEnabledExtensions()
   const canManage = useOrgScope(org.slug)?.viewerCan.manageSettings.allowed ?? false
+  const assistantOn = useFeatureOn('assistant')
   const tabs: LinkTab[] = [
     { key: 'general', label: 'General', href: orgSettingsPath(org.slug, 'general') },
     { key: 'members', label: 'Members', href: orgSettingsPath(org.slug, 'members') },
@@ -36,6 +38,9 @@ export function OrgSettingsIntro({ org, section }: OrgSettingsIntroProps) {
             href: orgSettingsPath(org.slug, 'notifications'),
           },
         ]
+      : []),
+    ...(canManage && assistantOn
+      ? [{ key: 'assistant', label: 'Assistant', href: orgSettingsPath(org.slug, 'assistant') }]
       : []),
     ...extensions.flatMap((extension) =>
       (extension.slots?.['org.settings.tabs'] ?? []).map((tab) => ({
