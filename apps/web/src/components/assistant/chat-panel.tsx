@@ -97,7 +97,13 @@ export function ChatPanel({ chat, onOpenChat, onClose }: ChatPanelProps) {
               <ChatThread />
             </div>
           </div>
-          <div className="shrink-0 p-4 pt-2">
+          <div className="flex shrink-0 flex-col gap-2 p-4 pt-2">
+            {chat.heldBack && (
+              <p role="alert" className="px-1 text-xs text-status-error">
+                Not sent. The Assistant works on the saved workflow, so fix what blocks the save
+                first.
+              </p>
+            )}
             <MessageBox
               value={draft.text}
               onChange={draft.change}

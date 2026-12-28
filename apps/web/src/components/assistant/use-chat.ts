@@ -39,6 +39,8 @@ export interface ChatState {
   /** An answer is being written, here or in another tab, or a message is about to go. */
   working: boolean
   refused: RefusedMessage | null
+  /** The last message was kept back: what is open couldn't be saved. */
+  heldBack: boolean
   send: (text: string, note?: AssistantNote) => Promise<Sent>
   stop: () => void
   retryRead: () => void
@@ -61,6 +63,7 @@ export function useChat({
   const read = useAssistantChat(place.org, chatId, live !== null)
   const preparing = useRef(false)
   const [isPreparing, setIsPreparing] = useState(false)
+  const [notSaved, setNotSaved] = useState(false)
   const onPage = useRef(true)
   useEffect(() => {
     onPage.current = true
@@ -82,9 +85,13 @@ export function useChat({
     if (beforeSend) {
       // A second message meanwhile would begin a chat of its own.
       if (preparing.current) return 'held'
+      setNotSaved(false)
       setPreparing(true)
       const ready = await beforeSend().finally(() => setPreparing(false))
-      if (!ready) return 'held'
+      if (!ready) {
+        setNotSaved(true)
+        return 'held'
+      }
     }
     return useAssistantStore
       .getState()
@@ -110,6 +117,7 @@ export function useChat({
     live,
     working: isPreparing || live !== null || read.data?.turns.at(-1)?.state === 'running',
     refused,
+    heldBack: notSaved && unsaved,
     send,
     stop,
     retryRead,
