@@ -3,7 +3,6 @@ import type {
   AssistantChangeRow,
   AssistantChatAbout,
   AssistantChatContent,
-  AssistantChatListRow,
   AssistantChatRow,
   AssistantChatStore,
   AssistantPerson,
@@ -67,12 +66,12 @@ export class AssistantChatsAdapter implements AssistantChatStore {
   async list(
     person: AssistantPerson,
     page: PaginationParams,
-  ): Promise<PaginatedResult<AssistantChatListRow>> {
+  ): Promise<PaginatedResult<AssistantChatRow>> {
     const limit = clampLimit(page.limit)
     const after = page.cursor ? decodeCursor(page.cursor) : null
     const { assistantChats: c, workflows: w, workspaces: s, projects: p } = this.t
-    const rows: AssistantChatListRow[] = await this.db
-      .select({ ...this.chatFields(), projectSlug: p.slug, workspaceSlug: s.slug })
+    const rows: AssistantChatRow[] = await this.db
+      .select(this.chatFields())
       .from(c)
       .leftJoin(w, this.workflowSeen(person))
       .leftJoin(s, eq(s.id, w.workspaceId))
@@ -122,6 +121,8 @@ export class AssistantChatsAdapter implements AssistantChatStore {
       assistantUndo,
       assistantActions,
       workflows: w,
+      workspaces: s,
+      projects: p,
     } = this.t
     const { dialect } = this
     const turn = aliasedTable(assistantTurns, 'atn')
@@ -166,6 +167,8 @@ export class AssistantChatsAdapter implements AssistantChatStore {
       .from(c)
       .innerJoin(turn, eq(turn.chatId, c.id))
       .leftJoin(w, this.workflowSeen(person))
+      .leftJoin(s, eq(s.id, w.workspaceId))
+      .leftJoin(p, eq(p.id, w.projectId))
       .where(and(eq(c.id, chatId), this.owned(person)))
       .orderBy(turn.seq)
     if (rows.length === 0) return null
@@ -442,13 +445,15 @@ export class AssistantChatsAdapter implements AssistantChatStore {
   }
 
   private chatFields() {
-    const { assistantChats: c, workflows: w } = this.t
+    const { assistantChats: c, workflows: w, workspaces: s, projects: p } = this.t
     return {
       id: c.id,
       title: c.title,
       workflowId: c.workflowId,
       workflowName: w.name,
       updatedAt: c.updatedAt,
+      projectSlug: p.slug,
+      workspaceSlug: s.slug,
     }
   }
 

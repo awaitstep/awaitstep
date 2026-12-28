@@ -120,10 +120,7 @@ export interface AssistantChatRow {
   /** Null when it is about none, or the workflow is gone. */
   workflowName: string | null
   updatedAt: string
-}
-
-/** A chat in its person's list, with where its workflow is. */
-export interface AssistantChatListRow extends AssistantChatRow {
+  /** Where its workflow is. */
   projectSlug: string | null
   workspaceSlug: string | null
 }
@@ -187,18 +184,16 @@ export interface AssistantChatContent {
   turns: AssistantTurnContent[]
 }
 
-/** Conversations with the Assistant: private to the person who holds them. */
+/** Of an editor's page: the chat to open there, and whether there may be one. */
 export interface AssistantChatAbout {
   off: boolean
   chatId: string | null
 }
 
+/** Conversations with the Assistant: private to the person who holds them. */
 export interface AssistantChatStore {
   /** Newest first. */
-  list(
-    person: AssistantPerson,
-    page: PaginationParams,
-  ): Promise<PaginatedResult<AssistantChatListRow>>
+  list(person: AssistantPerson, page: PaginationParams): Promise<PaginatedResult<AssistantChatRow>>
   /** The person's newest chat about the workflow, and whether their organization has the Assistant off. */
   latestAbout(person: AssistantPerson, workflowId: string): Promise<AssistantChatAbout>
   get(person: AssistantPerson, chatId: string, now: string): Promise<AssistantChatContent | null>

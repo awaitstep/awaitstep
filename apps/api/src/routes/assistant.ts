@@ -29,7 +29,7 @@ import { chooseModel, type AssistantRuntime } from '../assistant/runtime.js'
 import { askedFor } from '../assistant/shown.js'
 import { DEAD_AFTER_MS, runTurn } from '../assistant/turn.js'
 import { WAITING_TOOLS } from '../assistant/tools.js'
-import { actionView, chatView } from '../assistant/view.js'
+import { aboutOf, actionView, chatView } from '../assistant/view.js'
 import { recordAudit } from '../lib/audit.js'
 import { workflowCalls } from '../lib/call-references.js'
 import { workflowLibraryUses } from '../lib/library-fold.js'
@@ -137,11 +137,12 @@ export function createAssistantRoutes(
       c.get('policy').assistantModel(),
       canManage ? null : store.assistantSettings.ownerName(organizationId),
     ])
-    const id = (model ?? instanceModel)?.provider
-    const provider = runtime.providers.find((p) => p.id === id)?.name ?? null
+    const answers = model ?? instanceModel
+    const provider = runtime.providers.find((p) => p.id === answers?.provider)?.name ?? null
     const body: AssistantStatus = {
       off,
       provider,
+      model: canManage && provider ? (answers?.model ?? null) : null,
       canManage,
       askName,
     }
@@ -150,22 +151,12 @@ export function createAssistantRoutes(
 
   assistant.get('/chats', zValidator('query', paginationQuerySchema), async (c) => {
     const page = await store.assistantChats.list(personOf(c), c.req.valid('query'))
-    const data = page.data.map(
-      ({ id, title, updatedAt, workflowId, workflowName, projectSlug, workspaceSlug }) => ({
-        id,
-        title,
-        updatedAt,
-        workflow:
-          workflowId && workflowName && projectSlug && workspaceSlug
-            ? {
-                id: workflowId,
-                name: workflowName,
-                project: projectSlug,
-                workspace: workspaceSlug,
-              }
-            : null,
-      }),
-    ) satisfies AssistantChatItem[]
+    const data: AssistantChatItem[] = page.data.map((chat) => ({
+      id: chat.id,
+      title: chat.title,
+      updatedAt: chat.updatedAt,
+      workflow: aboutOf(chat),
+    }))
     return c.json({ data, nextCursor: page.nextCursor })
   })
 
@@ -259,6 +250,7 @@ export function createAssistantRoutes(
       runtime,
       caller,
       context: contextFor(c, caller),
+      workspaceId: workspaceId ?? null,
       typed: typed && typedFor ? { name: typed, workflowId: typedFor } : null,
     }
     const policy = c.get('policy')

@@ -96,8 +96,8 @@ export function projectMembersAddPath(slugs: ProjectSlugs): string {
   return `${projectPagePath(slugs, 'members')}?${new URLSearchParams({ access: 'add' })}`
 }
 
-/** The project URL itself, which goes on to its Workspaces page. */
-export function projectPath(slugs: ProjectSlugs): string {
+/** What a project's own URLs start with. Links go to `projectWorkspacesPath`: an old project may have a slug a page took since. */
+function projectPath(slugs: ProjectSlugs): string {
   return `/${segment(slugs.org)}/${segment(slugs.project)}`
 }
 

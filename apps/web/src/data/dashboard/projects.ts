@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { FIRST_PROJECT_NAME, slugify } from '@awaitstep/ir'
+import { ApiError } from '../../lib/api-client'
 import { dashboardApi } from '../../lib/dashboard-api'
+import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import type {
   NewProjectInput,
   Project,
@@ -99,6 +102,36 @@ export function useCreateProject(org: string) {
     },
     onSuccess: () => invalidateAll(client, projectKeys(org)),
   })
+}
+
+/** How many addresses are tried: other people's projects, unseen here, may hold some. */
+const FIRST_PROJECT_TRIES = 5
+
+/**
+ * Makes the first project of someone who has none, for a message already
+ * typed. Its address is fixed, so a second tab is refused rather than making
+ * one more; only one held by a project they can't see moves on to the next.
+ */
+export function useCreateFirstProject(org: string) {
+  const client = useQueryClient()
+  return {
+    create: async (): Promise<WorkspaceSlugs> => {
+      const base = slugify(FIRST_PROJECT_NAME)
+      for (let attempt = 1; ; attempt++) {
+        const slug = attempt === 1 ? base : `${base}-${attempt}`
+        try {
+          const made = await dashboardApi.createProject(org, { name: FIRST_PROJECT_NAME, slug })
+          return { org, project: made.slug, workspace: made.defaultWorkspace.slug }
+        } catch (error) {
+          const taken = error instanceof ApiError && error.status === 409
+          if (!taken || attempt === FIRST_PROJECT_TRIES) throw error
+          if ((await dashboardApi.getLandingProject(org, [])).slug !== null) throw error
+        }
+      }
+    },
+    /** Reads the projects again: once the page that asked is left, as it goes with that. */
+    settle: () => invalidateAll(client, projectKeys(org)),
+  }
 }
 
 export function useUpdateProject(org: string, project: string) {

@@ -75,6 +75,7 @@ export function DashboardFrame({
     here,
     unread: markers?.unread ?? 0,
     whatsNew: markers?.whatsNew ?? false,
+    assistant: markers?.assistant ?? false,
   }
   const rail = railModel(scope.slugs.org, page ?? { kind: 'org', page: 'projects' }, overlays, {
     disabled,

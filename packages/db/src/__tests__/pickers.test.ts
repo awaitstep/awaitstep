@@ -112,6 +112,26 @@ describe.each([
     expect(await h.adapter.listConsentPlaces('org-globex', 'u-eve')).toEqual([])
   })
 
+  it('lets the Assistant build only in the workspaces the person edits', async () => {
+    // Eve only views Sales; Gus edits Ops.
+    expect(await h.adapter.listBuildPlaces('org-acme', 'u-eve')).toEqual([])
+    expect(await h.adapter.listBuildPlaces('org-acme', 'u-gus')).toEqual([
+      { slug: 'project-101', name: 'Project 101', workspaces: [{ slug: 'ops', name: 'Ops' }] },
+    ])
+    const [, whole] = await h.adapter.listBuildPlaces('org-acme', 'u-ama')
+    expect(whole!.workspaces.length).toBeGreaterThan(0)
+    expect(await h.adapter.listBuildPlaces('org-globex', 'u-gus')).toEqual([])
+    // The side menu has the Assistant for those who can, and for someone with no project yet.
+    const inMenu = async (user: string) =>
+      (await h.adapter.getRailMarkers(user, { id: 'org-acme' }, []))?.assistant
+    expect(await inMenu('u-gus')).toBe(true)
+    expect(await inMenu('u-eve')).toBe(false)
+    expect(await inMenu('u-fay')).toBe(true)
+    await h.adapter.assistantSettings.setOff('org-acme', true)
+    expect(await inMenu('u-gus')).toBe(false)
+    expect(await inMenu('u-fay')).toBe(false)
+  })
+
   it('lands in the first recent project the viewer still opens', async () => {
     const land = (viewer: string, recent: string[]) =>
       h.adapter.getLandingProject('org-acme', viewer, recent)

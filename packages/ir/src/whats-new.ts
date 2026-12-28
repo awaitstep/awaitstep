@@ -93,10 +93,12 @@ export interface ReleaseList {
   releases: ReleaseItem[]
 }
 
-/** `GET /rail`: what the rail's two markers show, and nothing behind them. */
+/** `GET /rail`: what the rail's markers show, and nothing behind them, and whether it has the Assistant. */
 export interface RailMarkers {
   /** Unread notifications in the organization. */
   unread: number
   /** Whether a release note has not been seen. */
   whatsNew: boolean
+  /** Whether the organization has the Assistant on, and the person somewhere to build with it. */
+  assistant: boolean
 }

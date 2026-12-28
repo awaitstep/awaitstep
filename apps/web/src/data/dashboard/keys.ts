@@ -33,6 +33,7 @@ export const dashKeys = {
   homeProjects: (org: string, search: string, recent: string[]) =>
     ['dash', 'projects', org, 'home', search, recent] as const,
   switcherProjects: (org: string) => ['dash', 'projects', org, 'switcher'] as const,
+  buildPlaces: (org: string) => ['dash', 'projects', org, 'build-places'] as const,
   projectOptions: (org: string) => ['dash', 'projects', org, 'options'] as const,
   invitePlaces: (org: string) => ['dash', 'projects', org, 'invite-places'] as const,
   landingProject: (org: string, recent: string[]) =>

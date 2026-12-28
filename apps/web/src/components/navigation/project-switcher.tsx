@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { LayoutGrid, Plus } from 'lucide-react'
 import { useSwitcherProjects } from '../../data/dashboard/pickers'
-import { orgPath, projectPath } from '../../lib/dashboard-paths'
+import { orgPath, projectWorkspacesPath } from '../../lib/dashboard-paths'
 import { ScopeSwitcher, type ScopeAction } from '../shell/scope-switcher'
 import { useGoTo } from './router-shell-link'
 import { recentWorkspaces } from './scope-memory'
@@ -41,7 +41,7 @@ export function ProjectSwitcher({
     onDone?.()
     // Already here: re-opening the project would drop you on its landing page.
     if (org.slug === here.org && slug === here.project) return
-    goTo(projectPath({ org: org.slug, project: slug }))
+    goTo(projectWorkspacesPath({ org: org.slug, project: slug }))
   }
 
   // The list is asked for on open, so the first open waits for it.

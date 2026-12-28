@@ -1,6 +1,9 @@
 import { useMemo } from 'react'
+import { useAssistantStatus } from '../../data/dashboard/assistant-chats'
 import { useHomeProjects, useOrgHomeSummary } from '../../data/dashboard/org-home'
 import { useOrgPlace } from '../../data/dashboard/place'
+import { useFeatureOn } from '../../lib/feature-switches'
+import { OrgFirstScreen } from '../assistant/org-first-screen'
 import { ListCardSkeleton, LoadingRegion, Bone } from '../ui/skeletons'
 import { LoadError } from '../ui/load-error'
 import { PageBody } from '../shell/page-intro'
@@ -40,10 +43,14 @@ function OrgHomeSkeleton() {
   )
 }
 
-/** `/{org}/projects`: the org home, or the welcome for an org with no project yet. */
+/** `/{org}/projects`: the org home, or for an org with no project yet the Assistant's first question, or the welcome where that is off. */
 export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePageProps) {
   const orgScope = useOrgPlace(org)
   const summary = useOrgHomeSummary(org)
+  const mayStart = orgScope?.viewerCan.createProject.allowed ?? false
+  const assistant = useAssistantStatus(org, {
+    enabled: useFeatureOn('assistant') && mayStart && summary.data?.projects === 0,
+  })
   // Read once: opening a project reorders them, and the page is left by then.
   const recent = useMemo(() => recentProjects(org), [org])
   // Its first page, asked for beside the summary rather than after it.
@@ -59,7 +66,6 @@ export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePagePro
 
   if (!orgScope) return null
   const orgInfo = { slug: org, name: orgScope.org.name, initial: orgScope.org.initial }
-  const canCreate = orgScope.viewerCan.createProject.allowed
 
   let page
   if (summary.isError) {
@@ -73,10 +79,15 @@ export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePagePro
         />
       </PageBody>
     )
-  } else if (!summary.data) {
+  } else if (!summary.data || assistant.isLoading) {
     page = <OrgHomeSkeleton />
   } else if (summary.data.projects === 0) {
-    page = <EmptyOrg org={orgInfo} />
+    page =
+      assistant.data && !assistant.data.off ? (
+        <OrgFirstScreen key={org} org={org} status={assistant.data} />
+      ) : (
+        <EmptyOrg org={orgInfo} />
+      )
   } else {
     page = (
       <OrgHome
@@ -84,7 +95,7 @@ export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePagePro
         org={orgInfo}
         summary={summary.data}
         recent={recent}
-        canCreateProject={canCreate}
+        canCreateProject={mayStart}
       />
     )
   }
@@ -92,7 +103,7 @@ export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePagePro
   return (
     <>
       {page}
-      {dialog === 'project' && canCreate && (
+      {dialog === 'project' && mayStart && (
         <NewProjectDialog
           open
           onOpenChange={handleDialogChange}

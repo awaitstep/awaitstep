@@ -1,6 +1,7 @@
 /** An org's own pages, each straight under it: `/{org}/{page}`. */
 export const ORG_PAGES = [
   'projects',
+  'assistant',
   'resources',
   'audit',
   'connections',

@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid'
-import { availableSlug, slugify, slugSiblingPrefix } from '@awaitstep/ir'
+import { availableSlug, FIRST_PROJECT_NAME, slugify, slugSiblingPrefix } from '@awaitstep/ir'
 import { isUniqueViolation, type DatabaseAdapter, type FirstPlaceResult } from '@awaitstep/db'
 import { organizationCreated, projectCreated } from './extension-hooks.js'
 
@@ -21,8 +21,6 @@ export type MakeFirstPlace = (
   db: DatabaseAdapter,
   request: FirstPlaceRequest,
 ) => Promise<FirstPlaceResult>
-
-const PROJECT_NAME = 'My project'
 
 /** How often a slug someone else took meanwhile is picked again. */
 const SLUG_TRIES = 5
@@ -46,8 +44,8 @@ export const makeFirstPlace: MakeFirstPlace = async (db, request) => {
         },
         project: {
           id: projectId,
-          name: PROJECT_NAME,
-          slug: slugify(PROJECT_NAME),
+          name: FIRST_PROJECT_NAME,
+          slug: slugify(FIRST_PROJECT_NAME),
           defaultWorkspaceId: nanoid(),
         },
       })

@@ -3,7 +3,12 @@ import { useLocation, useMatches, useNavigate, useSearch } from '@tanstack/react
 import { useViewer } from '../../data/dashboard/session'
 import { PlaceContext } from '../../data/dashboard/place'
 import { useScope } from '../../data/dashboard/workspaces'
-import { dashboardPath, orgPath, projectPath, withOverlay } from '../../lib/dashboard-paths'
+import {
+  dashboardPath,
+  orgPath,
+  projectWorkspacesPath,
+  withOverlay,
+} from '../../lib/dashboard-paths'
 import { useThemeStore } from '../../stores/theme-store'
 import type { NotFound, ScopeLookup, ScopeSlugs } from '../../types/dashboard/scope'
 import { LoadError } from '../ui/load-error'
@@ -178,7 +183,7 @@ export function ScopeNotFound({ notFound, slugs, path }: ScopeNotFoundProps) {
         ? {
             primary: {
               label: `Open ${notFound.parent.name}`,
-              href: projectPath({ org: slugs.org, project: notFound.parent.slug }),
+              href: projectWorkspacesPath({ org: slugs.org, project: notFound.parent.slug }),
             },
             secondary: backToProjects,
           }

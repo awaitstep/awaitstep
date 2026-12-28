@@ -376,6 +376,7 @@ export {
   isReservedSlug,
   isValidSlug,
   slugify,
+  FIRST_PROJECT_NAME,
   slugSiblingPrefix,
   type SlugLevel,
 } from './slugs.js'
@@ -766,6 +767,7 @@ export type {
   MoveOrgOption,
   OrgAdminOption,
   PersonOption,
+  BuildPlace,
   PlaceOption,
   ProjectCandidate,
   SwitcherOrg,
@@ -915,6 +917,7 @@ export type {
   AssistantChangeList,
   AssistantChat,
   AssistantChatItem,
+  AssistantChatWorkflow,
   AssistantEvents,
   AssistantModel,
   AssistantNote,

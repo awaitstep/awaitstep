@@ -2423,6 +2423,8 @@ export interface NotificationList {
 export interface RailMarkersRow {
   unread: number
   whatsNew: boolean
+  /** The Assistant isn't switched off, and has somewhere it can build for them. */
+  assistant: boolean
 }
 
 /** When someone last closed What's new, and the notes it showed them. */

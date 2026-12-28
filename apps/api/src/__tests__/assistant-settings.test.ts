@@ -95,6 +95,7 @@ describe('an organization’s model', () => {
     expect(await status('u-dan')).toEqual({
       off: false,
       provider: null,
+      model: null,
       canManage: false,
       askName: 'Ama Mensah',
     })
@@ -167,7 +168,8 @@ describe('the instance’s model', () => {
     expect(text).not.toContain(KEY)
 
     await settings('u-ben', '/model', anthropic)
-    expect(await status('u-dan')).toMatchObject({ provider: 'Anthropic' })
+    expect(await status('u-dan')).toMatchObject({ provider: 'Anthropic', model: null })
+    expect(await status('u-ben')).toMatchObject({ model: expect.stringContaining('claude') })
     expect(await (await settings('u-ben')).json()).toMatchObject({ instanceModel: true })
   })
 

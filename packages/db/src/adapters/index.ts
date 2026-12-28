@@ -32,6 +32,7 @@ import type {
   WorkspaceWelcomeRow,
 } from '../place-page-types.js'
 import type {
+  BuildPlaceRow,
   ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
@@ -663,6 +664,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         notifications: schema.notifications,
         releaseVisits: schema.releaseVisits,
         accessRequests: schema.accessRequests,
+        assistantSettings: schema.assistantSettings,
         apiKeys: schema.apiKeys,
         apiKeyProjects: schema.apiKeyProjects,
         apiKeyWorkspaces: schema.apiKeyWorkspaces,
@@ -1292,6 +1294,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
     return this._pickers.switcherProjects(organizationId, viewerId)
+  }
+  listBuildPlaces(organizationId: string, viewerId: string): Promise<BuildPlaceRow[]> {
+    return this._pickers.buildPlaces(organizationId, viewerId)
   }
   listConsentPlaces(organizationId: string, viewerId: string): Promise<ConsentPlaceRow[]> {
     return this._pickers.consentPlaces(organizationId, viewerId)

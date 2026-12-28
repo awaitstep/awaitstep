@@ -118,6 +118,14 @@ export class RoleFields {
     return sql`exists (select 1 from ${aliasedFrom(w)} inner join ${aliasedFrom(p)} on ${p.id} = ${w.projectId} where ${w.id} = ${workspaceId} and ${this.workspaceRoleOf(who, { organizationId: p.organizationId, projectId: p.id, workspaceId: w.id })} in ('editor', 'admin'))`
   }
 
+  /** Whether they may edit in any workspace of the organization, or of one project in it. */
+  editsIn(who: Who, organizationId: SQL | unknown, projectId?: SQL | unknown): SQL {
+    const w = aliasedTable(this.t.workspaces, 'rnw')
+    const p = aliasedTable(this.t.projects, 'rnp')
+    const one = projectId === undefined ? sql`` : sql` and ${p.id} = ${projectId}`
+    return sql`exists (select 1 from ${aliasedFrom(w)} inner join ${aliasedFrom(p)} on ${p.id} = ${w.projectId} where ${p.organizationId} = ${organizationId}${one} and ${this.workspaceRoleOf(who, { organizationId, projectId: p.id, workspaceId: w.id })} in ('editor', 'admin'))`
+  }
+
   /** Projects in the organization they can open. */
   visibleProjectCount(who: Who, organizationId: SQL | unknown): SQL<number> {
     const p = aliasedTable(this.t.projects, 'rcp')

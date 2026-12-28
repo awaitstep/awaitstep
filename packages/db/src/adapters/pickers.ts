@@ -1,5 +1,6 @@
 import { aliasedTable, and, asc, desc, eq, ne, sql, type SQL } from 'drizzle-orm'
 import type {
+  BuildPlaceRow,
   ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
@@ -103,6 +104,33 @@ export class PickersAdapter {
       .where(this.openProjects(p, organizationId, viewerId))
       .orderBy(desc(p.createdAt), desc(p.id))
     return rows.map((row: InvitePlaceRow & { workspaces: unknown }) => ({
+      ...row,
+      workspaces: readJsonArray(row.workspaces),
+    }))
+  }
+
+  async buildPlaces(organizationId: string, viewerId: string): Promise<BuildPlaceRow[]> {
+    const p = aliasedTable(this.t.projects, 'pkp')
+    const rows = await this.db
+      .select({
+        slug: p.slug,
+        name: p.name,
+        workspaces: this.workspacesOf(
+          p,
+          viewerId,
+          (w) => ({ slug: w.slug, name: w.name }),
+          (w) => this.fields.roles.workflowEditable(viewerId, w.id),
+        ),
+      })
+      .from(p)
+      .where(
+        and(
+          eq(p.organizationId, organizationId),
+          this.fields.roles.editsIn(viewerId, organizationId, p.id),
+        ),
+      )
+      .orderBy(desc(p.createdAt), desc(p.id))
+    return rows.map((row: BuildPlaceRow & { workspaces: unknown }) => ({
       ...row,
       workspaces: readJsonArray(row.workspaces),
     }))
@@ -399,15 +427,16 @@ export class PickersAdapter {
     })} is not null`
   }
 
-  /** A project's workspaces the viewer opens, oldest first, with the fields picked. */
+  /** A project's workspaces the viewer opens, or those `of` names, oldest first, with the fields picked. */
   private workspacesOf(
     p: AnyTable,
     viewerId: string,
     pick: (w: AnyTable) => Record<string, unknown>,
+    of: (w: AnyTable) => SQL = (w) => this.opens(p, w, viewerId),
   ): SQL {
     const w = aliasedTable(this.t.workspaces, 'pkw')
     const list = jsonArrayOf(this.dialect, pick(w), sql`${w.createdAt}, ${w.id}`)
-    const subquery = sql`(select ${list} from ${aliasedFrom(w)} where ${w.projectId} = ${p.id} and ${this.opens(p, w, viewerId)})`
+    const subquery = sql`(select ${list} from ${aliasedFrom(w)} where ${w.projectId} = ${p.id} and ${of(w)})`
     // Wrapped once, so its columns keep their qualifiers in a select with no joins.
     return sql`${subquery}`
   }

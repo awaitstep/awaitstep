@@ -23,6 +23,7 @@ import { Route as OauthSignInRouteImport } from './routes/oauth.sign-in'
 import { Route as AuthedOrgIndexRouteImport } from './routes/_authed/$org.index'
 import { Route as AuthedOrgProjectRouteImport } from './routes/_authed/$org.$project'
 import { Route as AuthedOrgApiKeysRouteImport } from './routes/_authed/$org.api-keys'
+import { Route as AuthedOrgAssistantRouteImport } from './routes/_authed/$org.assistant'
 import { Route as AuthedOrgAuditRouteImport } from './routes/_authed/$org.audit'
 import { Route as AuthedOrgConnectionsRouteImport } from './routes/_authed/$org.connections'
 import { Route as AuthedOrgInboxRouteImport } from './routes/_authed/$org.inbox'
@@ -150,6 +151,11 @@ const AuthedOrgProjectRoute = AuthedOrgProjectRouteImport.update({
 const AuthedOrgApiKeysRoute = AuthedOrgApiKeysRouteImport.update({
   id: '/api-keys',
   path: '/api-keys',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgAssistantRoute = AuthedOrgAssistantRouteImport.update({
+  id: '/assistant',
+  path: '/assistant',
   getParentRoute: () => AuthedOrgRoute,
 } as any)
 const AuthedOrgAuditRoute = AuthedOrgAuditRouteImport.update({
@@ -507,6 +513,7 @@ export interface FileRoutesByFullPath {
   '/oauth/sign-in': typeof OauthSignInRoute
   '/$org/$project': typeof AuthedOrgProjectRouteWithChildren
   '/$org/api-keys': typeof AuthedOrgApiKeysRoute
+  '/$org/assistant': typeof AuthedOrgAssistantRoute
   '/$org/audit': typeof AuthedOrgAuditRoute
   '/$org/connections': typeof AuthedOrgConnectionsRoute
   '/$org/inbox': typeof AuthedOrgInboxRoute
@@ -578,6 +585,7 @@ export interface FileRoutesByTo {
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/$org/api-keys': typeof AuthedOrgApiKeysRoute
+  '/$org/assistant': typeof AuthedOrgAssistantRoute
   '/$org/audit': typeof AuthedOrgAuditRoute
   '/$org/connections': typeof AuthedOrgConnectionsRoute
   '/$org/inbox': typeof AuthedOrgInboxRoute
@@ -652,6 +660,7 @@ export interface FileRoutesById {
   '/oauth/sign-in': typeof OauthSignInRoute
   '/_authed/$org/$project': typeof AuthedOrgProjectRouteWithChildren
   '/_authed/$org/api-keys': typeof AuthedOrgApiKeysRoute
+  '/_authed/$org/assistant': typeof AuthedOrgAssistantRoute
   '/_authed/$org/audit': typeof AuthedOrgAuditRoute
   '/_authed/$org/connections': typeof AuthedOrgConnectionsRoute
   '/_authed/$org/inbox': typeof AuthedOrgInboxRoute
@@ -728,6 +737,7 @@ export interface FileRouteTypes {
     | '/oauth/sign-in'
     | '/$org/$project'
     | '/$org/api-keys'
+    | '/$org/assistant'
     | '/$org/audit'
     | '/$org/connections'
     | '/$org/inbox'
@@ -799,6 +809,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/oauth/sign-in'
     | '/$org/api-keys'
+    | '/$org/assistant'
     | '/$org/audit'
     | '/$org/connections'
     | '/$org/inbox'
@@ -872,6 +883,7 @@ export interface FileRouteTypes {
     | '/oauth/sign-in'
     | '/_authed/$org/$project'
     | '/_authed/$org/api-keys'
+    | '/_authed/$org/assistant'
     | '/_authed/$org/audit'
     | '/_authed/$org/connections'
     | '/_authed/$org/inbox'
@@ -1042,6 +1054,13 @@ declare module '@tanstack/react-router' {
       path: '/api-keys'
       fullPath: '/$org/api-keys'
       preLoaderRoute: typeof AuthedOrgApiKeysRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/assistant': {
+      id: '/_authed/$org/assistant'
+      path: '/assistant'
+      fullPath: '/$org/assistant'
+      preLoaderRoute: typeof AuthedOrgAssistantRouteImport
       parentRoute: typeof AuthedOrgRoute
     }
     '/_authed/$org/audit': {
@@ -1600,6 +1619,7 @@ const AuthedOrgProjectRouteWithChildren =
 interface AuthedOrgRouteChildren {
   AuthedOrgProjectRoute: typeof AuthedOrgProjectRouteWithChildren
   AuthedOrgApiKeysRoute: typeof AuthedOrgApiKeysRoute
+  AuthedOrgAssistantRoute: typeof AuthedOrgAssistantRoute
   AuthedOrgAuditRoute: typeof AuthedOrgAuditRoute
   AuthedOrgConnectionsRoute: typeof AuthedOrgConnectionsRoute
   AuthedOrgInboxRoute: typeof AuthedOrgInboxRoute
@@ -1625,6 +1645,7 @@ interface AuthedOrgRouteChildren {
 const AuthedOrgRouteChildren: AuthedOrgRouteChildren = {
   AuthedOrgProjectRoute: AuthedOrgProjectRouteWithChildren,
   AuthedOrgApiKeysRoute: AuthedOrgApiKeysRoute,
+  AuthedOrgAssistantRoute: AuthedOrgAssistantRoute,
   AuthedOrgAuditRoute: AuthedOrgAuditRoute,
   AuthedOrgConnectionsRoute: AuthedOrgConnectionsRoute,
   AuthedOrgInboxRoute: AuthedOrgInboxRoute,

@@ -1118,7 +1118,7 @@ const mockDb: DatabaseAdapter = {
     return { data, nextCursor: null, counts, ...(byHour && { byHour }) }
   },
   async getRailMarkers() {
-    return { unread: 0, whatsNew: false }
+    return { unread: 0, whatsNew: false, assistant: false }
   },
   async orgHomeSummary() {
     return { projects: 0, deployed: 0, failing: { count: 0, first: null }, activity: [] }
@@ -2056,6 +2056,9 @@ const mockDb: DatabaseAdapter = {
   },
   async listConsentPlaces() {
     return notMocked('listConsentPlaces')
+  },
+  async listBuildPlaces() {
+    return notMocked('listBuildPlaces')
   },
   async listInvitePlaces() {
     return notMocked('listInvitePlaces')

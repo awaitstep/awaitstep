@@ -33,9 +33,27 @@ interface ModelDialogProps {
 export function ModelDialog(props: ModelDialogProps) {
   const providers = useAssistantProviders(props.home)
   if (providers.data) return <LoadedModelDialog {...props} providers={providers.data} />
+  return (
+    <UnreadyModelDialog
+      title={titleOf(props.model)}
+      error={providers.error}
+      failure="Couldn’t load the providers."
+      onClose={props.onClose}
+    />
+  )
+}
 
+interface UnreadyModelDialogProps {
+  title: string
+  error: Error | null
+  failure: string
+  onClose: () => void
+}
+
+/** The dialog while what it needs loads, or when that didn't. */
+export function UnreadyModelDialog({ title, error, failure, onClose }: UnreadyModelDialogProps) {
   function handleOpenChange(open: boolean) {
-    if (!open) props.onClose()
+    if (!open) onClose()
   }
 
   return (
@@ -43,17 +61,17 @@ export function ModelDialog(props: ModelDialogProps) {
       open
       size="sm"
       onOpenChange={handleOpenChange}
-      title={titleOf(props.model)}
+      title={title}
       actions={
-        <Button type="button" variant="outline" onClick={props.onClose}>
+        <Button type="button" variant="outline" onClick={onClose}>
           Close
         </Button>
       }
     >
-      {providers.error ? (
-        <Banner tone="warn">{failureLine(providers.error, 'Couldn’t load the providers.')}</Banner>
+      {error ? (
+        <Banner tone="warn">{failureLine(error, failure)}</Banner>
       ) : (
-        <LoadingRegion label="Loading providers">
+        <LoadingRegion label="Loading">
           <Bone className="h-10 w-full" />
           <Bone className="h-10 w-full" />
         </LoadingRegion>

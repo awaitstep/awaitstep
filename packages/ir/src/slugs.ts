@@ -35,6 +35,7 @@ export const RESERVED_SLUGS = {
   ],
   project: [
     'projects',
+    'assistant',
     'resources',
     'audit',
     'connections',
@@ -109,3 +110,6 @@ const SUFFIX_ROOM = 8
 export function slugSiblingPrefix(base: string): string {
   return base.slice(0, MAX_SLUG_LENGTH - SUFFIX_ROOM).replace(/-+$/, '')
 }
+
+/** The project made for someone who has none yet: at their first run, or with their first message. */
+export const FIRST_PROJECT_NAME = 'My project'
