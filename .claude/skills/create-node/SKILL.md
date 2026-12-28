@@ -99,6 +99,7 @@ nodes/<id>/
 
 - Export one default async function accepting `ctx`.
 - Read config from `ctx.config.<field>` and secrets from `ctx.env.<ENV_VAR>`.
+- To tell a field that was never set from an expression that gave nothing, use `'field' in ctx.config`.
 - Use Web APIs (`fetch`, `crypto`, `URL`); no `fs`, `path`, `process`, `Buffer`.
 - Throw on errors; never swallow them.
 - Do not call durable primitives (`step.do`, `step.sleep`, `step.waitForEvent`).

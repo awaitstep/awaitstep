@@ -23,8 +23,8 @@ import { PagedSection } from '../workspaces/paged-section'
 import { useProjectScope } from './use-project-scope'
 
 const WIDE_ROLE_LABEL: Record<ProjectWideRole, string> = {
-  owner: 'Owner · whole org',
-  'org-admin': 'Admin · whole org',
+  owner: 'Owner · whole organization',
+  'org-admin': 'Admin · whole organization',
   'project-admin': 'Project admin',
   'project-member': 'Project member',
 }

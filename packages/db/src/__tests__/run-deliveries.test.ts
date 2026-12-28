@@ -279,6 +279,16 @@ describe.each([
     expect(await runOf()).toMatchObject({ status: 'running', runRev: 4 })
   })
 
+  it('keeps when a run was paused while the tracker only says it still is', async () => {
+    await take({ status: 'running' })
+    await h.adapter.recordRunControl('r-new', 'paused', T + 2000)
+    const pausedAt = new Date(T + 2000).toISOString()
+    await take({ at: LATER, runRev: 2, status: 'paused', statusAt: T + 6000 })
+    expect(await runOf()).toMatchObject({ status: 'paused', runRev: 2, updatedAt: pausedAt })
+    await take({ at: LATER, runRev: 3, status: 'running', statusAt: T + 8000 })
+    expect(await runOf()).toMatchObject({ status: 'running', updatedAt: LATER })
+  })
+
   // On a real account Cloudflare still answered "paused" 170 ms after it took a resume: the page went from
   // running back to paused for two seconds.
   it('does not take a "paused" the platform still gave just after a press set the run going', async () => {

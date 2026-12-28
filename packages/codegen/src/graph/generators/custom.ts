@@ -1,5 +1,6 @@
 import {
   CUSTOM_NODE_RESERVED_FIELDS,
+  codeLines,
   compileExpression,
   configFields,
   scanExpressions,
@@ -8,6 +9,7 @@ import {
 import type {
   ConfigSchema,
   ExpressionNameResolver,
+  ExpressionSpan,
   RuntimeHints,
   StepConfig,
   WorkflowNode,
@@ -25,6 +27,7 @@ import { mentionsIdentifier } from '../../code-text.js'
 import { generateStepConfig } from './config.js'
 import { inlineCall } from './inline.js'
 import { DEFAULT_STEP_CONFIG } from './step.js'
+import { JSON_HELPER_NAMES, jsonHelpersFor } from './json-value-helpers.js'
 
 const TEMPLATE_HEAD = /export\s+default\s+async\s+function\b/
 
@@ -75,20 +78,22 @@ function templateFunctionSpan(source: string): TemplateFunctionSpan {
     )
   }
 
-  let depth = 1
-  let i = startIndex
-
-  while (i < source.length && depth > 0) {
-    if (source[i] === '{') depth++
-    else if (source[i] === '}') depth--
-    i++
-  }
-
-  if (depth !== 0) {
+  const bodyEnd = templateBodyEnd(source, startIndex)
+  if (bodyEnd === null) {
     throw new GenerateInputError('Unmatched braces in template function', 'provider')
   }
 
-  return { head: TEMPLATE_HEAD.exec(source)!.index, bodyStart: startIndex, bodyEnd: i - 1 }
+  return { head: TEMPLATE_HEAD.exec(source)!.index, bodyStart: startIndex, bodyEnd }
+}
+
+/** Where the body's closing `}` is, or null when its braces don't match. */
+function templateBodyEnd(source: string, bodyStart: number): number | null {
+  let depth = 1
+  for (let i = bodyStart; i < source.length; i++) {
+    if (source[i] === '{') depth++
+    else if (source[i] === '}' && --depth === 0) return i
+  }
+  return null
 }
 
 export function extractTemplateBody(source: string): string {
@@ -126,12 +131,8 @@ export class FieldExpression {
   }
 }
 
-const TEMPLATE_TEXT_ESCAPES = /[\\`]|\$\{/g
-// A built-in HTTP value may hold the user's own closed `${…}` around its
-// `{{…}}` spans, which the HTTP generator has always written as code: that
-// stays live (with `\` and a backtick escaped, as that generator does). An
-// unclosed `${` would break the template, so it stays text.
-const RAW_TEMPLATE_TEXT_ESCAPES = /\$\{[^{}]*\}|[\\`]|\$\{/g
+// A carriage return is escaped too: written as it is, a template string reads it as a line feed.
+const TEMPLATE_TEXT_ESCAPES = /[\\`\r]|\$\{/g
 
 /** A field's string with `{{…}}` spans as code: the value for one whole span, else a template string. */
 export function compileFieldExpressions(
@@ -143,46 +144,50 @@ export function compileFieldExpressions(
   if (spans.length === 1 && value.trim() === spans[0]!.raw) {
     return new FieldExpression(compileExpression(spans[0]!.ast, refFor))
   }
-  return templateString(value, spans, refFor, TEMPLATE_TEXT_ESCAPES)
+  return templateString(value, spans, refFor)
 }
 
 /**
  * A built-in field the runtime receives as text (an HTTP URL, header or query
  * value): every `{{…}}` span becomes `${…}` in a template string, so a whole
- * value is still a string. The compiled expression is written as is; only the
- * text around it is escaped. `rawInterpolation` keeps a `${…}` the user wrote
- * in that text live (the HTTP node documents it); otherwise it stays text.
+ * value is still a string. The compiled expression is written as is; the text
+ * around it is escaped, a typed `${…}` included.
  */
 export function compileInterpolatedField(
   value: string,
   refFor: ExpressionNameResolver,
-  { rawInterpolation }: { rawInterpolation: boolean },
 ): string | FieldExpression {
   const spans = scanExpressions(value)
   if (spans.length === 0) return value
-  const escapes = rawInterpolation ? RAW_TEMPLATE_TEXT_ESCAPES : TEMPLATE_TEXT_ESCAPES
-  return templateString(value, spans, refFor, escapes)
+  return templateString(value, spans, refFor)
 }
 
 function templateString(
   value: string,
   spans: ReturnType<typeof scanExpressions>,
   refFor: ExpressionNameResolver,
-  escapes: RegExp,
 ): FieldExpression {
-  const text = (part: string): string =>
-    part.replace(escapes, (m) =>
-      m.length > 2 && m.startsWith('${') ? m.replace(/[\\`]/g, (c) => `\\${c}`) : `\\${m}`,
-    )
-  let out = '`'
+  const parts: (string | ExpressionSpan)[] = []
   let cursor = 0
   for (const span of spans) {
-    out += text(value.slice(cursor, span.start))
-    out += `\${${compileExpression(span.ast, refFor)}}`
+    parts.push(value.slice(cursor, span.start), span)
     cursor = span.end
   }
-  out += text(value.slice(cursor)) + '`'
-  return new FieldExpression(out)
+  parts.push(value.slice(cursor))
+  return new FieldExpression(compileTextParts(parts, refFor))
+}
+
+/** Text and the expressions in it, as a template string. */
+export function compileTextParts(
+  parts: readonly (string | ExpressionSpan)[],
+  refFor: ExpressionNameResolver,
+): string {
+  const text = (part: string): string =>
+    part.replace(TEMPLATE_TEXT_ESCAPES, (m) => (m === '\r' ? '\\r' : `\\${m}`))
+  const body = parts.map((part) =>
+    typeof part === 'string' ? text(part) : `\${${compileExpression(part.ast, refFor)}}`,
+  )
+  return `\`${body.join('')}\``
 }
 
 export function toJsLiteral(value: unknown): string {
@@ -191,9 +196,6 @@ export function toJsLiteral(value: unknown): string {
   if (typeof value === 'string') {
     const envMatch = value.match(ENV_REF_BRACED) ?? value.match(ENV_REF_BARE)
     if (envMatch) return `env.${envMatch[1]}`
-    if (/\$\{.*?\}/.test(value)) {
-      return '`' + value.replace(/\\/g, '\\\\').replace(/`/g, '\\`') + '`'
-    }
     return JSON.stringify(value)
   }
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
@@ -202,11 +204,16 @@ export function toJsLiteral(value: unknown): string {
   }
   if (typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
-      .map(([k, v]) => `${JSON.stringify(k)}: ${toJsLiteral(v)}`)
+      .map(([k, v]) => `${objectKey(k)}: ${toJsLiteral(v)}`)
       .join(', ')
     return `{ ${entries} }`
   }
   return JSON.stringify(value)
+}
+
+/** `__proto__` written plainly in an object literal sets its prototype. */
+export function objectKey(key: string): string {
+  return key === '__proto__' ? '["__proto__"]' : JSON.stringify(key)
 }
 
 export function resolveCtxConfig(body: string, data: Record<string, unknown>): string {
@@ -306,6 +313,26 @@ function isTypeOnlyImport(statement: string): boolean {
   return members.length > 0 && members.every((member) => /^type\s/.test(member))
 }
 
+/**
+ * The lines that stand only in text inside the template's function: one that reads like an import
+ * is none. Read from the source as it is, before anything is cut from it.
+ */
+function linesOnlyInText(source: string): ReadonlySet<string> {
+  const text = new Set<string>()
+  const start = templateBodyStart(source)
+  const end = start === null ? null : templateBodyEnd(source, start)
+  if (start === null || end === null) return text
+  const elsewhere = new Set<string>()
+  let at = 0
+  for (const line of codeLines(source)) {
+    const inText = !line.isCode && at > start && at < end
+    ;(inText ? text : elsewhere).add(line.text.trim())
+    at += line.text.length + 1
+  }
+  for (const line of elsewhere) text.delete(line)
+  return text
+}
+
 export interface TemplateImports {
   /** The statements hoisted into the generated module. */
   kept: string[]
@@ -320,11 +347,14 @@ export interface TemplateImports {
  * bundled). A relative value import is refused: the template is hoisted
  * into a generated module, where `./x` names something else. The publish
  * check applies the same function, so what publishes also generates.
+ * A line of text in the function that reads like an import is judged too, as
+ * telling text from code has no parser behind it, but never hoisted.
  */
 export function templateImports(source: string): TemplateImports {
   const kept: string[] = []
   const problems = new Set<string>()
   const code = withoutComments(source)
+  const onlyText = linesOnlyInText(source)
   for (const call of code.matchAll(DYNAMIC_IMPORT)) {
     const specifier = call[2]
     if (specifier === undefined) {
@@ -348,7 +378,7 @@ export function templateImports(source: string): TemplateImports {
       problems.add(
         `"${specifier}": a node template can import npm packages and #modules/ only; move shared code into a module`,
       )
-    } else kept.push(statement)
+    } else if (!onlyText.has(statement.split('\n')[0]!)) kept.push(statement)
   }
   // Only line-start imports are hoisted; one after `;` or `}` would ride
   // along unjudged with the template's top-level code. An import line
@@ -537,7 +567,7 @@ export function generateCustomNodeModule(
   const imports = hoistableImports(templateSource, node)
   const topLevel = templateTopLevel(templateSource)
   const declared = [...imports, topLevel.before, topLevel.after].join('\n')
-  for (const local of [TEMPLATE_FUNCTION, FIELDS]) {
+  for (const local of [TEMPLATE_FUNCTION, FIELDS, ...JSON_HELPER_NAMES]) {
     if (declared.includes(local)) {
       throw new GenerateInputError(
         `Node "${node.name}" declares "${local}", which its module uses; rename it`,
@@ -585,11 +615,12 @@ export function generateCustomNodeModule(
       : '{ env }: { env: Record<string, any> }'
   const before = topLevel.before ? `${topLevel.before}\n\n` : ''
   const after = topLevel.after ? `\n${topLevel.after}\n` : ''
+  const helpers = jsonHelpersFor(fieldEntries)
   const moduleSource = `${importBlock}${before}/** The template of "${commentName}", as written. */
 async function ${TEMPLATE_FUNCTION}(${parameter}) {
 ${indent(body, 2)}
 }
-${after}
+${after}${helpers && `\n${helpers}\n`}
 /** Node "${commentName}": its fields, handed to its template. */
 export default async function ${varName}_step(${signature}) {
 ${destructure}  const ${FIELDS}: Record<string, unknown> = {
@@ -684,9 +715,11 @@ ${indent(run, 4)}
   const read = mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true)
   const hasReturn = /\breturn\b/.test(body)
   const prefix = hasReturn && read ? `const ${ctx.varName(node.id)} = ` : ''
-  const call = `${className}.execute(env, {
-${paramsEntries}
-})`
+  const helpers = jsonHelpersFor(paramsEntries)
+  const params = helpers
+    ? `(() => {\n${indent(helpers, 2)}\n  return {\n${paramsEntries}\n  };\n})()`
+    : `{\n${paramsEntries}\n}`
+  const call = `${className}.execute(env, ${params})`
 
   let stepCode: string
   if (mode === 'script') {

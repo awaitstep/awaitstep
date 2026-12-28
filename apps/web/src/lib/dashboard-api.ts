@@ -1,4 +1,15 @@
 import type {
+  AlertKind,
+  AlertRule,
+  AlertRuleOptions,
+  ChannelDetails,
+  ChannelFields,
+  ChannelKind,
+  ChannelList,
+  ChannelMessageRow,
+  ChannelRemoval,
+} from '@awaitstep/ir'
+import type {
   Allowed,
   OrgCapability,
   OrgRole,
@@ -47,6 +58,7 @@ import type {
   WorkspaceItemList,
   WorkspaceWelcome,
   AccountOption,
+  AccountRemoval,
   AddableAccount,
   DefaultAccount,
   DefaultAccountOption,
@@ -75,6 +87,7 @@ import {
   type RunSummary,
   type WorkflowSummary,
 } from './api-client'
+import type { ChannelHome } from './channel-home'
 import { apiPath } from './api-path'
 import type { ActivityItem } from '../types/dashboard/activity'
 
@@ -445,6 +458,12 @@ interface WorkspaceSlugs extends ProjectSlugs {
   workspace: string
 }
 
+export interface AlertRuleChange {
+  version: string | null
+  steps: string[][]
+  off: boolean
+}
+
 function query(params: object): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params) as [string, string | number | undefined][]) {
@@ -787,6 +806,110 @@ export const dashboardApi = {
     return request(apiPath`/invitations/${id}` + query({ org }), { method: 'DELETE' })
   },
 
+  // ── Notification channels: an organization's, or another home's of the same shape ──────────
+
+  listNotificationChannels(home: ChannelHome): Promise<ChannelList> {
+    return request(home.reads + '/notification-channels' + home.query)
+  },
+
+  /** The kinds of channel that can be added on this server. */
+  getChannelOptions(home: ChannelHome): Promise<{ kinds: ChannelKind[] }> {
+    return request(home.reads + '/notification-channels/options' + home.query)
+  },
+
+  getNotificationChannel(home: ChannelHome, id: string): Promise<ChannelDetails> {
+    return request(home.reads + apiPath`/notification-channels/${id}` + home.query)
+  },
+
+  listChannelMessages(home: ChannelHome, id: string): Promise<{ data: ChannelMessageRow[] }> {
+    return request(home.reads + apiPath`/notification-channels/${id}/messages` + home.query)
+  },
+
+  getChannelRemoval(home: ChannelHome, id: string): Promise<ChannelRemoval> {
+    return request(home.reads + apiPath`/notification-channels/${id}/removal` + home.query)
+  },
+
+  /** A webhook's signing secret comes back once. */
+  createNotificationChannel(
+    home: ChannelHome,
+    data: { kind: ChannelKind; name: string; fields: ChannelFields; failures: boolean },
+  ): Promise<{ id: string; signingSecret?: string }> {
+    return request(home.writes + '/notification-channels' + home.query, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /**
+   * `revision` is the channel's when it was opened, with a new name or fields. Comes back with a signing
+   * secret when the saved details could not be read, and the old one was lost with them.
+   */
+  updateNotificationChannel(
+    home: ChannelHome,
+    id: string,
+    data: { name?: string; enabled?: boolean; fields?: ChannelFields; revision?: number },
+  ): Promise<{ signingSecret: string } | undefined> {
+    return request(home.writes + apiPath`/notification-channels/${id}` + home.query, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  deleteNotificationChannel(home: ChannelHome, id: string): Promise<void> {
+    return request(home.writes + apiPath`/notification-channels/${id}` + home.query, {
+      method: 'DELETE',
+    })
+  },
+
+  /** Sends one message through what is typed; `error` says why it did not arrive. */
+  testNewChannel(
+    home: ChannelHome,
+    data: { kind: ChannelKind; fields: ChannelFields },
+  ): Promise<{ error: string | null }> {
+    return request(home.writes + '/notification-channels/test' + home.query, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /** The same through a saved channel, with `fields` typed over it when given. */
+  testChannel(
+    home: ChannelHome,
+    id: string,
+    data: { fields?: ChannelFields },
+  ): Promise<{ error: string | null }> {
+    return request(home.writes + apiPath`/notification-channels/${id}/test` + home.query, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /** A new signing secret, shown once; the old one stops at once. */
+  newChannelSecret(home: ChannelHome, id: string): Promise<{ signingSecret: string }> {
+    return request(home.writes + apiPath`/notification-channels/${id}/secret` + home.query, {
+      method: 'POST',
+    })
+  },
+
+  listAlertRules(home: ChannelHome): Promise<{ data: AlertRule[] }> {
+    return request(home.reads + '/notification-rules' + home.query)
+  },
+
+  getAlertRule(home: ChannelHome, kind: AlertKind): Promise<AlertRuleOptions> {
+    return request(home.reads + apiPath`/notification-rules/${kind}` + home.query)
+  },
+
+  /**
+   * Channel ids per step. With none the alert goes where the instance sends it,
+   * or nowhere when `off`. `version` is the alert's when it was opened.
+   */
+  saveAlertRule(home: ChannelHome, kind: AlertKind, rule: AlertRuleChange): Promise<void> {
+    return request(home.writes + apiPath`/notification-rules/${kind}` + home.query, {
+      method: 'PUT',
+      body: JSON.stringify(rule),
+    })
+  },
+
   listOrgKeys(org: string, cursor?: string): Promise<KeyTablePage> {
     return request('/org-page/keys' + query({ org, cursor }))
   },
@@ -827,6 +950,34 @@ export const dashboardApi = {
     },
   ): Promise<ApiCreatedKey> {
     return request(apiPath`/api-keys` + query(slugs), {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /** `seen` is the key as it was shown: one changed by someone else since is refused. */
+  editKey(
+    slugs: KeySlugs,
+    id: string,
+    data: {
+      permissions?: KeyPermissions
+      expiresAt?: string | null
+      seen: { permissions: KeyPermissions; expiresAt: string | null }
+    },
+  ): Promise<unknown> {
+    return request(apiPath`/api-keys/${id}` + query(slugs), {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /** The new secret comes back once, as `key`; the old one stops working. */
+  regenerateKey(
+    slugs: KeySlugs,
+    id: string,
+    data: { expiresAt?: string | null; seen: string },
+  ): Promise<ApiCreatedKey> {
+    return request(apiPath`/api-keys/${id}/regenerate` + query(slugs), {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -1018,9 +1169,9 @@ export const dashboardApi = {
     return request(apiPath`/projects/${projectId}/page/addable-accounts`)
   },
 
-  /** Removing an account: the workspaces set to it. */
-  listAccountWorkspaces(projectId: string, connectionId: string): Promise<{ data: string[] }> {
-    return request(apiPath`/projects/${projectId}/page/accounts/${connectionId}/workspaces`)
+  /** Removing an account: the workspaces set to it, and the workflows live on it. */
+  getAccountRemoval(projectId: string, connectionId: string): Promise<AccountRemoval> {
+    return request(apiPath`/projects/${projectId}/page/accounts/${connectionId}/removal`)
   },
 
   getDefaultAccount(projectId: string): Promise<DefaultAccount> {
@@ -1417,6 +1568,20 @@ export const dashboardApi = {
   /** The first-run screens (/welcome) are done; a repeat answers the first time's stamp. */
   completeOnboarding(): Promise<{ onboardedAt: string }> {
     return request('/account/onboarding/complete', { method: 'POST' })
+  },
+
+  /**
+   * Ends the first-run screens with the person's name, their organization and
+   * a project in it. A repeat makes nothing and answers where the first led.
+   */
+  startOrganization(names: {
+    name: string
+    organizationName: string
+  }): Promise<{ place: { organization: string; project: string | null } | null }> {
+    return request('/account/onboarding/organization', {
+      method: 'POST',
+      body: JSON.stringify(names),
+    })
   },
 
   /**

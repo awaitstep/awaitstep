@@ -112,7 +112,11 @@ describe('Create an API key', () => {
     const { dialog } = renderDialog({ start: 'project', api: asMember() })
     // The reason arrives once the viewer's project scope loads; both choices carry it.
     expect(
-      (await within(dialog).findAllByText('Only project admins and org owners can do this')).length,
+      (
+        await within(dialog).findAllByText(
+          'Only project admins and organization owners can do this',
+        )
+      ).length,
     ).toBeGreaterThan(0)
     expect(within(dialog).getByRole('radio', { name: /Project 101/ })).toBeDisabled()
     expect(within(dialog).getByRole('radio', { name: /Specific workspaces/ })).toBeDisabled()

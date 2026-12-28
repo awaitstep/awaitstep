@@ -102,6 +102,54 @@ describe('version routes', () => {
   })
 
   describe('POST /api/workflows/:workflowId/versions', () => {
+    describe('a ${…} typed in a text field', () => {
+      const withUrl = (irVersion: number, typed: string) => ({
+        ...validIR,
+        irVersion,
+        nodes: [
+          {
+            ...validIR.nodes[0]!,
+            type: 'http_request',
+            data: { method: 'GET', url: typed },
+          },
+        ],
+      })
+      const save = async (ir: object) => {
+        const res = await app.request(url('/api/workflows/wf-1/versions'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ir }),
+        })
+        const body = (await res.json()) as { id: string; ir: string; warnings?: unknown[] }
+        return { ...body, url: JSON.parse(body.ir).nodes[0].data.url as string }
+      }
+
+      it('is saved as text, and the save says it is sent as typed', async () => {
+        const saved = await save(withUrl(4, 'https://x/${env.HOST}'))
+        expect(saved.url).toBe('https://x/${env.HOST}')
+        expect(saved.warnings).toEqual([
+          {
+            nodeId: 'step-1',
+            nodeName: 'Hello',
+            message:
+              '“${env.HOST}” in “url” is sent as typed. To insert a value, write {{env.HOST}}.',
+          },
+        ])
+      })
+
+      it('from an older document becomes an expression, and saving that again changes nothing', async () => {
+        const saved = await save(withUrl(4, 'https://x/{{env.HOST}}'))
+        const old = JSON.parse(saved.ir.replace('{{env.HOST}}', '${env.HOST}'))
+        old.irVersion = 3
+        patchStoredVersion(saved.id, { ir: JSON.stringify(old) })
+        const again = await save(old)
+        expect(again.id).toBe(saved.id)
+        expect(again).not.toHaveProperty('warnings')
+        // Nothing was written: the stored row is still the older document.
+        expect(JSON.parse(storedVersion(saved.id)!.ir).irVersion).toBe(3)
+      })
+    })
+
     it('creates a version with IR only', async () => {
       const res = await app.request(url('/api/workflows/wf-1/versions'), {
         method: 'POST',
@@ -137,7 +185,7 @@ describe('version routes', () => {
           expect(res.status).toBe(400)
           const body = await res.json()
           expect(body.details).toEqual([
-            { path: 'kind', message: expect.stringContaining('cannot change') },
+            { path: 'kind', message: expect.stringContaining('can’t become a function') },
           ])
           expect((await mockDb.listVersionsByWorkflow('wf-kind')).data).toHaveLength(0)
         },
@@ -162,7 +210,7 @@ describe('version routes', () => {
         })
         expect(res.status).toBe(400)
         expect((await res.json()).details).toEqual([
-          { path: 'kind', message: expect.stringContaining('cannot change') },
+          { path: 'kind', message: expect.stringContaining('can’t become a function') },
         ])
         expect((await mockDb.listVersionsByWorkflow('wf-old')).data).toHaveLength(1)
       })
@@ -356,7 +404,7 @@ describe('version routes', () => {
             nodeId: 'call',
             nodeName: 'Call it',
             message:
-              'This calls "wf-far", which it cannot reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.',
+              'This calls "wf-far", which it can’t reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.',
           },
         ])
         // Saved again unchanged: still said.
@@ -492,6 +540,38 @@ describe('version routes', () => {
         })
         expect((await post({ ...validIR, trigger: http }, base)).ok).toBe(true)
         expect(await files()).toEqual({ 'handlers/fetch.ts': triggerFetchScaffold() })
+      })
+
+      describe('near the file limit', () => {
+        const addFiles = (count: number) =>
+          mockDb.upsertWorkflowFiles(
+            toWorkflowFileRows(
+              'wf-1',
+              Array.from({ length: count }, (_, i) => ({ path: `lib/f${i}.ts`, source: '//' })),
+            ),
+          )
+
+        it('saves when the entry files it adds and removes leave the count at the limit', async () => {
+          const first = await post({ ...validIR, trigger: scheduled })
+          const { graphHash: base } = (await first.json()) as { graphHash: string }
+          await mockDb.deleteWorkflowFile({ workflowId: 'wf-1', path: 'handlers/fetch.ts' })
+          await addFiles(99)
+          expect((await post({ ...validIR, trigger: http }, base)).ok).toBe(true)
+          const paths = Object.keys(await files())
+          expect(paths).toHaveLength(100)
+          expect(paths).toContain('handlers/fetch.ts')
+        })
+
+        it('refuses to add a file to a project already over it', async () => {
+          await addFiles(101)
+          const res = await post({ ...validIR, trigger: http })
+          expect(res.status).toBe(422)
+          expect(await res.json()).toMatchObject({
+            error: 'Invalid project files',
+            details: [{ message: 'Maximum 100 project files' }],
+          })
+          expect(Object.keys(await files())).toHaveLength(101)
+        })
       })
 
       describe('asking before the save', () => {
@@ -741,6 +821,19 @@ describe('version routes', () => {
       expect(body.files.map((f) => f.path)).toEqual([])
     })
 
+    it('refuses inline trigger code larger than a project file may be, and stores nothing', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: { ...validIR, runtime: { triggerCode: 'x'.repeat(512_001) } } }),
+      })
+      expect(res.status).toBe(422)
+      expect(await res.json()).toMatchObject({
+        details: [{ message: '"handlers.ts" exceeds 512000 bytes' }],
+      })
+      expect(await mockDb.listWorkflowFiles('wf-1')).toEqual([])
+    })
+
     it('treats re-posting a body-shaped document stored before steps were modules as unchanged', async () => {
       // Review round 1 (L9): the save normalised the posted document and then
       // compared it with the stored body form, so an idempotent retry of an
@@ -887,7 +980,7 @@ describe('version routes', () => {
         path: 'edges.a',
         nodeId: 'br',
         message:
-          'Paid’s arm leads straight into Ship, which another path also reaches. Add a step to that arm first.',
+          'Paid’s path leads straight into Ship, which another path also reaches. Add a node between them first.',
       })
     })
 
@@ -1153,7 +1246,9 @@ describe('version routes', () => {
           'Keep the 3 newest versions: they are what a bad deploy rolls back to',
         )
       }
-      expect((await (await remove('v-5')).json()).error).toBe('Cannot delete the active version')
+      expect((await (await remove('v-5')).json()).error).toBe(
+        'You can’t delete the current version.',
+      )
       expect(storedVersion('v-3')).not.toBeNull()
     })
 
@@ -1179,7 +1274,9 @@ describe('version routes', () => {
       // v-2 is older than the newest deploy, but still what conn-1 runs.
       const refused = await remove('v-2')
       expect(refused.status).toBe(400)
-      expect((await refused.json()).error).toBe('Cannot delete a deployed version')
+      expect((await refused.json()).error).toBe(
+        'You can’t delete a version that is live or being deployed.',
+      )
       await mockDb.createDeployment({
         id: 'dep-replace',
         workflowId: 'wf-1',
@@ -1536,7 +1633,7 @@ describe('version routes', () => {
         details: [
           {
             path: 'handlers/Fetch.ts',
-            message: expect.stringContaining('did you mean handlers/fetch.ts'),
+            message: expect.stringContaining('Did you mean handlers/fetch.ts'),
           },
         ],
       })

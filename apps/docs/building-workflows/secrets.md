@@ -1,8 +1,8 @@
 ---
-title: Secrets & Environment Variables
+title: Secrets and environment variables
 ---
 
-# Secrets & Environment Variables
+# Secrets and environment variables
 
 A deployed worker reads its variables from `env`. Only the workflow's own variables are injected into its worker. A variable set at a higher level reaches a workflow when the workflow links to it.
 

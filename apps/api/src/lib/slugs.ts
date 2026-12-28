@@ -10,7 +10,10 @@ function slugSchema(level: SlugLevel) {
     .string()
     .min(1)
     .max(MAX_SLUG_LENGTH)
-    .regex(SLUG_PATTERN, 'Slug must be lowercase letters, digits, and hyphens')
+    .regex(
+      SLUG_PATTERN,
+      'Use lowercase letters, digits and hyphens, with a letter or digit at each end.',
+    )
     .refine((slug) => !isReservedSlug(level, slug), {
       message: 'That URL is taken by a page. Pick another',
     })

@@ -76,7 +76,7 @@ export const runWorkflow = defineTool({
     ...placeInput,
     input: z.record(z.string(), z.unknown()).optional().describe('The run’s input (its params)'),
     account: idInput(
-      'Connection id to run on; else the account of the newest live deploy',
+      'Connection id to run on; else the newest live deploy on one of the project’s accounts',
     ).optional(),
   },
   effect: 'external',

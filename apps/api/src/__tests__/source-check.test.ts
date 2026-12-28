@@ -409,7 +409,7 @@ describe('POST /api/workflows/:workflowId/source/check', () => {
       })
       expect(res.status).toBe(422)
       expect((await res.json()).error).toBe(
-        'Invalid handler path "handlers/fetch.mjs": would be a second fetch handler beside "handlers/fetch.ts" — one file per entry',
+        'Invalid handler path "handlers/fetch.mjs": would be a second fetch handler beside "handlers/fetch.ts". Use one file per entry',
       )
     })
 

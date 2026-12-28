@@ -7,7 +7,7 @@ are not.
 ```ts
 interface ScriptIR {
   kind: 'script' // required, unlike a workflow
-  irVersion: 3
+  irVersion: 4
   metadata: { name: string; description?: string; version: number; createdAt: string; updatedAt: string }
   nodes: WorkflowNode[]
   edges: Edge[]

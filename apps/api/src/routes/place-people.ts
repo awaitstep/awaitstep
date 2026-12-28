@@ -56,7 +56,10 @@ async function projectRefusal(c: Context<AppEnv>, userId: string, access: Projec
   const orgRole = rows.orgRole === null ? null : parseOrgRole(rows.orgRole)
   if (orgRole === null) return c.json({ error: JOIN_FIRST }, 409)
   if (orgRole === 'owner' || orgRole === 'admin') {
-    return c.json({ error: `They’re an org ${orgRole}, so they already reach every project` }, 409)
+    return c.json(
+      { error: `They’re an organization ${orgRole}, so they already reach every project` },
+      409,
+    )
   }
   if (access.scope === 'project') {
     if (rows.projectGrant) return c.json({ error: 'Already in this project' }, 409)

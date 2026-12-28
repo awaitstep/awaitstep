@@ -26,6 +26,10 @@ export const NO_URL_FIX =
 /** Why a deployment can't be called: no URL, or only one the server won't call (a route's). */
 export const NOT_CALLABLE = `This deployment has no URL AwaitStep can call. ${NO_URL_FIX}`
 
+/** Why something live can't be started: its project uses none of the accounts it is live on. */
+export const DROPPED =
+  'It’s live only on an account this project no longer uses. Add the account again, or deploy to another.'
+
 /** Why a function can't be called again, or null when it can: HTTP off, or no URL to call it at. */
 export function callOffReason(off: { httpOff?: boolean; noUrl?: boolean }): string | null {
   if (off.httpOff) return 'HTTP is off on its Trigger node'

@@ -18,7 +18,7 @@ const node = (id: string, name: string, type = 'step') => ({
 })
 
 const saved: ArtifactIR = {
-  irVersion: 3,
+  irVersion: 4,
   metadata: { name: 'Orders', version: 1, createdAt: 't', updatedAt: 't' },
   nodes: [node('a', 'Fetch')],
   edges: [],

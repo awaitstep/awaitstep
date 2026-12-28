@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkflowTrigger } from '@awaitstep/ir'
 import { handlerModuleScaffold } from '../handlers.js'
-import { callsTrigger, triggerEntryChanges } from '../trigger-entries.js'
+import { callsTrigger, handlerScheduleProblem, triggerEntryChanges } from '../trigger-entries.js'
 import { triggerFetchScaffold, triggerScheduledScaffold } from '../trigger-module.js'
 
 const http: WorkflowTrigger = { inputs: [], http: { method: 'POST' } }
@@ -158,5 +158,46 @@ describe('callsTrigger', () => {
     callsTrigger(source)
     // A fraction of this on a laptop; a shared CI runner takes several times that.
     expect(performance.now() - started).toBeLessThan(5_000)
+  })
+})
+
+describe('handlerScheduleProblem', () => {
+  const supplied: WorkflowTrigger = {
+    inputs: [{ name: 'shopId', type: 'string' }],
+    schedules: ['0 8 * * *', { cron: '0 9 * * *', paramsFrom: 'handler' }],
+  }
+  const own = 'export default async ({ env }) => runTrigger(env, { shopId: "a" })'
+
+  it.each([
+    ['there is no scheduled handler', []],
+    [
+      'the handler still starts a run with the schedule’s own inputs',
+      [{ path: SCHEDULED, source: triggerScheduledScaffold().replace(/\n/g, '\r\n') }],
+    ],
+  ])('refuses a schedule left to its handler when %s', (_name, files) => {
+    expect(handlerScheduleProblem(supplied, files)?.path).toBe(SCHEDULED)
+  })
+
+  it('accepts the stock handler when no input is required: its runs start without any', () => {
+    const files = [{ path: SCHEDULED, source: triggerScheduledScaffold() }]
+    const optional = [{ name: 'shopId', type: 'string' as const, required: false }]
+    expect(handlerScheduleProblem({ ...supplied, inputs: optional }, files)).toBeNull()
+    expect(handlerScheduleProblem({ ...supplied, inputs: [] }, files)).toBeNull()
+  })
+
+  it('refuses the plain scaffold whatever the inputs: it starts no run', () => {
+    const files = [{ path: SCHEDULED, source: handlerModuleScaffold({ kind: 'scheduled' }) }]
+    expect(handlerScheduleProblem({ ...supplied, inputs: [] }, files)?.path).toBe(SCHEDULED)
+  })
+
+  it('asks a project still on handlers.ts to convert it first', () => {
+    const files = [{ path: 'handlers.ts', source: 'export default {}' }]
+    expect(handlerScheduleProblem(supplied, files)?.path).toBe('handlers.ts')
+  })
+
+  it('accepts a handler someone wrote, and schedules that carry their own inputs', () => {
+    expect(handlerScheduleProblem(supplied, [{ path: SCHEDULED, source: own }])).toBeNull()
+    expect(handlerScheduleProblem(scheduled, [])).toBeNull()
+    expect(handlerScheduleProblem(undefined, [])).toBeNull()
   })
 })

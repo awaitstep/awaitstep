@@ -38,14 +38,14 @@ export const RESERVED_TAB_IDS: readonly string[] = [RETRIES_TAB_ID, OUTPUT_TAB_I
 export const STEP_SETTINGS_FIELDS: Record<string, ConfigField> = {
   retryLimit: {
     type: 'number',
-    label: 'Retry Limit',
+    label: 'Retry limit',
     default: 2,
     placeholder: '2',
     validation: { min: 0, max: MAX_STEP_RETRIES },
   },
   retryDelay: {
     type: 'string',
-    label: 'Retry Delay',
+    label: 'Retry delay',
     default: '5 seconds',
     placeholder: '5 seconds',
     validation: { format: 'duration' },

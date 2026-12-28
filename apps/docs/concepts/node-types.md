@@ -1,4 +1,4 @@
-# Node Types
+# Node types
 
 AwaitStep ships 12 built-in nodes. In a workflow, a step node is wrapped in `flow.step()` by the compile pipeline, which gives it durable execution, automatic retries and stored output. A step marked **Inline** is not a step, and an HTTP node is wrapped too unless its **Durable** switch is off (in a function it is a plain request unless switched on). The generated module imports `#awaitstep/runtime` and is provider-neutral: even `sub_workflow` and `sub_script` call the runtime's platform adapter, which the provider implements over its own primitives.
 
@@ -52,11 +52,11 @@ The retry settings are emitted even when you leave them unset: `{ retries: { lim
 
 Route execution to one of several paths. Conditions are evaluated in order and the first truthy one wins.
 
-| Field      | Type   | Required | Description                                                                                          |
-| ---------- | ------ | -------- | ---------------------------------------------------------------------------------------------------- |
-| `branches` | `list` | yes      | Ordered arms, each with a `label` and a `condition`. An empty condition on the last arm is the else. |
+| Field      | Type   | Required | Description                                                                                            |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------ |
+| `branches` | `list` | yes      | Ordered paths, each with a `label` and a `condition`. An empty condition on the last path is the else. |
 
-Set the arms in the Branch node's settings. An outgoing edge's label only names which arm it leads to.
+Set the paths in the Branch node's settings. An outgoing edge's label only names which path it leads to.
 
 ```typescript
 if (Fetch_user.plan === 'paid') {
@@ -110,9 +110,9 @@ Repeat a set of steps with `forEach`, `while`, or a fixed count. Nested loops ar
 | `condition`  | `expression` | no       | none      | Continue condition (`while` only).                    |
 | `count`      | `number`     | no       | `5`       | Number of iterations (`times` only).                  |
 
-**Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a branch's arm or a try/catch too), or `null` when none did.
+**Output:** a list with one entry per pass. The entry is the value of the last node in the body that gave one back in that pass, or `null` when none did. Nodes in a path of a branch or a try/catch count too.
 
-In a workflow a loop with a step, sleep or wait in its body is plain code around them: each is a step of its own, never one inside another, and `flow.block` tells the run's page where the loop began and ended. A loop of inline code only is the same block with no step inside, and runs again when the run resumes. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
+In a workflow a loop with a step, sleep or wait in its body is plain code around them. Each is a step of its own, never one inside another. `flow.block` tells the run's page where the loop began and ended. A loop of inline code only is the same block with no step inside, and runs again when the run resumes. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
 
 ```typescript
 // forEach
@@ -239,7 +239,7 @@ if (typeof Wait_for_approval === 'symbol') {
 }
 ```
 
-To send the event, see [Built-in Nodes](../nodes/built-in.md#wait_for_event).
+To send the event, see [Built-in nodes](../nodes/built-in.md#wait-for-event).
 
 ---
 
@@ -265,11 +265,11 @@ Make an HTTP request.
 - A 2xx reply with a JSON content type is parsed JSON.
 - A 2xx reply with any other content type is the text of the body.
 - An empty body is `null`.
-- A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try/Catch to handle it; the catch path reads `inputs.error.status`.
+- A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try / Catch to handle it; the catch path reads `inputs.error.status`.
 
 By default an HTTP node is **durable**: the call is wrapped in a step. That buys retries, a timeout and, in a workflow, a result that survives a restart, so a resumed run doesn't send it again. The response must fit Cloudflare's 1 MiB limit for a step's result.
 
-The recorded response shows on the run's page and in the API, so keep tokens and personal data out of what the request returns. A failure is retried, so a request that isn't safe to send twice (a charge, a webhook) can go out again when its reply is lost: set **Retries** to 0, or send an idempotency key that stays the same on each attempt (from an earlier step, not `crypto.randomUUID()` in the request).
+The recorded response shows on the run's page and in the API, so keep tokens and personal data out of what the request returns. A failure is retried, so a request can go out again when its reply is lost. If it isn't safe to send twice (a charge, a webhook), set **Retries** to 0 or send an idempotency key. The key must stay the same on each attempt, so make it in an earlier step, not with `crypto.randomUUID()` in the request.
 
 The durable form:
 
@@ -295,7 +295,7 @@ const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
 )
 ```
 
-In a function the node is plain unless its **Durable** switch is on, as a function never resumes; the plain form is `await flow.http({ ... })` with no wrapper. A body that is a single object or array literal is sent as JSON with `Content-Type: application/json`; any other body is passed as written.
+In a function the node is plain unless its **Durable** switch is on, as a function never resumes. The plain form is `await flow.http({ ... })` with no wrapper. A body that is a single object or array literal is sent as JSON with `Content-Type: application/json`; any other body is passed as written.
 
 In a function, a node is part of the response only when its **Return this value** switch is on (or its name starts with `EXPORT_`). A step and an HTTP call start with it off; a sub-workflow and a sub-script start with it on.
 
@@ -337,7 +337,7 @@ const Onboard = await flow.awaitWorkflow('Onboard (sub)--await', Onboard__instan
 })
 ```
 
-The wait checks the child's status in a step, then sleeps: 5 seconds at first and twice as long each time, up to 5 minutes (longer for a wait of days, so a wait makes about 500 checks at most). When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`, with the child's error or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](./cloudflare-limits.md) and the sleeps don't: a child that ends within a minute costs about 5 steps, a wait of days up to about 500.
+The wait checks the child's status in a step, then sleeps. It sleeps 5 seconds at first and twice as long each time, up to 5 minutes. A wait of days sleeps longer, so a wait makes about 500 checks at most. When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`. The error is the child's own, or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](./cloudflare-limits.md) and the sleeps don't. A child that ends within a minute costs about 5 steps, a wait of days up to about 500.
 
 ---
 

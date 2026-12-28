@@ -7,8 +7,8 @@ import { toPerson } from './records'
 const WORKSPACE_ROLE_LABEL = { admin: 'Workspace admin', editor: 'Editor', viewer: 'Viewer' }
 
 function wideLabel(wide: NonNullable<ProjectCandidate['wide']>): string {
-  if (wide.orgRole === 'owner') return 'Org owner'
-  if (wide.orgRole === 'admin') return 'Org admin'
+  if (wide.orgRole === 'owner') return 'Organization owner'
+  if (wide.orgRole === 'admin') return 'Organization admin'
   return wide.projectRole === 'admin' ? 'Project admin' : 'Member'
 }
 

@@ -59,7 +59,7 @@ export function InstanceSetupStep({ next }: WelcomeSetupProps) {
         <AuthCard
           width="sm"
           title="Set up this instance"
-          lead="You own this install. You can change these later."
+          lead="You own this instance. You can change these later."
         >
           <form onSubmit={handleSubmit} className="flex flex-col gap-5.5">
             <SignupsField values={values} onChange={handleChange} />

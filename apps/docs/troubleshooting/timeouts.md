@@ -51,7 +51,7 @@ Only a timeout from the platform takes the on-timeout path. Any other error is t
 
 ## A workflow cannot wait as long as you need
 
-**Cause:** A sleep and a wait for an event can each last up to 365 days. [Cloudflare Limits](../concepts/cloudflare-limits.md) lists the limits that apply to a run.
+**Cause:** A sleep and a wait for an event can each last up to 365 days. [Cloudflare limits](../concepts/cloudflare-limits.md) lists the limits that apply to a run.
 
 **Fix:**
 

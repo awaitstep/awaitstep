@@ -17,10 +17,20 @@ export interface NodeGeneratorArgs {
   recurse(node: WorkflowNode, ir: WorkflowIR, ctx?: GenerationContext): string
 }
 
+/**
+ * Writes one node's code. `recurse` gives, and the function returns, code as it will stand.
+ * `held` is an optional faster form that takes and returns held code (`holdText`) instead, so
+ * nested containers don't look for the text in the same code at every level.
+ */
+export interface NodeGenerate {
+  (args: NodeGeneratorArgs): string
+  held?(args: NodeGeneratorArgs): string
+}
+
 /** One node type's code generator, registered in a {@link GeneratorRegistry}. */
 export interface NodeGenerator {
   type: string
-  generate(args: NodeGeneratorArgs): string
+  generate: NodeGenerate
 }
 
 /**

@@ -567,7 +567,7 @@ describe('project connections on the API', () => {
         connectionId: other!.id,
       })
       expect(res.status).toBe(404)
-      expect((await res.json()).error).toBe('This workflow isn’t deployed with that connection')
+      expect((await res.json()).error).toBe('This workflow isn’t deployed to that account')
     })
 
     it('keeps the org’s connection routes off a project’s own account', async () => {

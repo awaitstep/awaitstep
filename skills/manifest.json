@@ -4,7 +4,7 @@
   "description": "Agent skills for building and changing AwaitStep artifacts through the REST API.",
   "docs": "https://docs.awaitstep.dev/agents/",
   "api": {
-    "irVersion": 3
+    "irVersion": 4
   },
   "entry": "awaitstep/SKILL.md",
   "skills": [

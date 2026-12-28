@@ -12,13 +12,14 @@ type SelfHostEnv = Env & { INSTANCE_OWNER_EMAIL?: string }
 export default createWorker(
   {},
   {
-    withDatabase: ({ env, database, hasCloudflareOAuth }) => [
+    withDatabase: ({ env, database, hasCloudflareOAuth, tokenCrypto }) => [
       createSelfHostExtension({
         db: database.db,
         drizzle: database.drizzle,
         dialect: database.dialect,
         ownerEmails: (env as SelfHostEnv).INSTANCE_OWNER_EMAIL,
         hasCloudflareOAuth,
+        tokenCrypto,
       }),
     ],
   },

@@ -138,10 +138,10 @@ const YES: Allowed = { allowed: true }
 const no = (reason: string): Allowed => ({ allowed: false, reason })
 
 export const ACCESS_REASONS = {
-  orgAdmins: 'Only org owners and admins can do this',
-  orgOwners: 'Only org owners can do this',
+  orgAdmins: 'Only organization owners and admins can do this',
+  orgOwners: 'Only organization owners can do this',
   projectsLeft: (n: number) => (n === 1 ? '1 project still in it' : `${n} projects still in it`),
-  projectAdmins: 'Only project admins and org owners can do this',
+  projectAdmins: 'Only project admins and organization owners can do this',
   workspaceAdmins: 'Only this workspace’s admins can do this',
   needsEditor: 'Building, deploying and sharing need an Editor',
   // The ViewerWorkflows board's title on the disabled share switch.

@@ -53,7 +53,7 @@ export function TemplatePicker({ onDismiss }: { onDismiss: () => void }) {
       <div className="relative flex h-[min(80vh,46rem)] w-full flex-col max-w-3xl overflow-hidden rounded-md border border-border bg-card shadow-lg">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-6 py-4">
           <div>
-            <h2 className="text-base font-semibold text-foreground">New Workflow</h2>
+            <h2 className="text-base font-semibold text-foreground">New workflow</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Choose a template or start with a blank canvas.
             </p>

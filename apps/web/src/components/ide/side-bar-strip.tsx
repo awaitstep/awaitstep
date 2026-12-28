@@ -153,7 +153,7 @@ export function SideBarStrip({ tools, canEdit }: SideBarStripProps) {
         </div>
         {hasVersion && canEdit && (
           <StripButton
-            label="Add step"
+            label="Add node"
             onClick={handleAdd}
             className="border border-dashed border-border"
           >

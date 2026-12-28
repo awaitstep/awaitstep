@@ -8,6 +8,8 @@ import {
   blockChain,
   childContext,
   containerArms,
+  holdText,
+  indentHeld,
   loopBindings,
   moduleInputReads,
   stepLabel,
@@ -18,7 +20,8 @@ import { collectChain } from './branch.js'
 import { nodeYieldsValue } from '../export-plan.js'
 // STEP_CALL_RE is non-global: `.test` on a global regex advances `lastIndex`,
 // so a second loop in the same workflow could see no step calls at all.
-import { prepareContainerContext, indentCode, STEP_CALL_RE } from './container-utils.js'
+import { prepareContainerContext, STEP_CALL_RE } from './container-utils.js'
+import { plainContainer } from '../held-code.js'
 
 // Pre-compiled regex for step name suffixing (hot path in large workflows):
 // every step primitive's name, a wait's through `waitForEventOrTimeout` too.
@@ -29,7 +32,8 @@ function suffixStepNames(code: string, counterVar: string): string {
   return code.replace(STEP_NAME_RE, (_, call, name) => `${call}\`${name} [\${${counterVar}}]\``)
 }
 
-export function generateLoop(
+/** Takes and returns held code (`holdText`). */
+export function generateHeldLoop(
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
@@ -98,16 +102,16 @@ export function generateLoop(
   const suffixed = needsStepCounter ? suffixStepNames(rawBody, counterVar) : rawBody
   // The round's value is pushed in `finally`, so the round that hit a Break counts too.
   const roundBody = usesOutput
-    ? `let ${LOOP_ROUND_VAR} = null;\ntry {\n${indentCode(suffixed, 2)}\n} finally {\n  ${LOOP_RESULTS_VAR}.push(${LOOP_ROUND_VAR});\n}`
+    ? `let ${LOOP_ROUND_VAR} = null;\ntry {\n${indentHeld(suffixed, 2)}\n} finally {\n  ${LOOP_RESULTS_VAR}.push(${LOOP_ROUND_VAR});\n}`
     : suffixed
-  const indentedBody = indentCode(roundBody, 4)
+  const indentedBody = indentHeld(roundBody, 4)
   const hasBody = indentedBody.trim().length > 0
 
   const loopLines: string[] = []
 
   switch (loopType) {
     case 'forEach': {
-      const collection = String(node.data.collection ?? '[]')
+      const collection = holdText(String(node.data.collection ?? '[]'))
       // forEach already provides the item via destructuring. Only when the
       // body has step.METHOD calls, or a module reads `inputs.index`, do we
       // also need an iteration index — and then we get it from .entries()
@@ -122,7 +126,7 @@ export function generateLoop(
       break
     }
     case 'while': {
-      const condition = String(node.data.condition ?? '').trim()
+      const condition = holdText(String(node.data.condition ?? '').trim())
       const whileExpr = condition || 'true'
       const most = maxLoopIterations(node.data)
       // While loops have no inherent index. Only emit the counter when
@@ -135,7 +139,7 @@ export function generateLoop(
       loopLines.push(`  for (let ${LOOP_TURNS_VAR} = 1; ${whileExpr}; ${LOOP_TURNS_VAR}++) {`)
       loopLines.push(
         `    if (${LOOP_TURNS_VAR} > ${most}) throw Object.assign(new Error(${JSON.stringify(
-          `Loop "${node.name}" stopped after ${most} iterations. Its condition never became false; raise Most Iterations if it needs more.`,
+          `Loop "${node.name}" stopped after ${most} iterations. Its condition never became false; raise Most iterations if it needs more.`,
         )}), { name: "NonRetryableError" });`,
       )
       if (hasBody) loopLines.push(indentedBody)
@@ -175,3 +179,5 @@ export function generateLoop(
   // would be lost. Inline code runs again on a resume, as it does anywhere.
   return `${prefix}await flow.block("${stepLabel(node)}", async () => ${body});`
 }
+
+export const generateLoop = plainContainer(generateHeldLoop)

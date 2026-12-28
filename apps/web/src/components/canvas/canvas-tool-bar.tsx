@@ -76,8 +76,8 @@ export function CanvasToolBar({ isNew, readOnly, onOpenTemplatePicker }: CanvasT
           <CanvasToolButton
             id="add-step"
             icon={<Plus />}
-            label="Add step"
-            tooltip="Add a step (A)"
+            label="Add node"
+            tooltip="Add a node (A)"
             pressed={openTool === 'add-step'}
             onClick={handleTogglePalette}
           />

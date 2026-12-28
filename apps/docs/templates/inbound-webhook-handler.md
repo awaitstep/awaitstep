@@ -21,7 +21,7 @@ flowchart TD
 | Node               | Type   | What it does                                                                                                                                           |
 | ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `verify_signature` | Step   | Takes `rawBody` and `signature` from `event.payload`, checks a base64 HMAC-SHA256 of the body with `WEBHOOK_SECRET`, and returns `{ id, type, data }`. |
-| `route_event`      | Branch | Three arms: `user_created` when the type is `user.created`, `order_paid` when it is `order.paid`, and `other` as the else.                             |
+| `route_event`      | Branch | Three paths: `user_created` when the type is `user.created`, `order_paid` when it is `order.paid`, and `other` as the else.                            |
 | `handle_user`      | Step   | Holds a `// TODO:` to create the user in your app.                                                                                                     |
 | `handle_order`     | Step   | Holds a `// TODO:` to mark the order paid in your app.                                                                                                 |
 | `ignore_event`     | Step   | Returns `{ ignored: <type> }` for any other event.                                                                                                     |
@@ -33,7 +33,7 @@ flowchart TD
 - Change the check to match your provider's signing scheme. The template checks a base64 HMAC-SHA256 of the body. Stripe, for one, signs `timestamp.body` in hex and sends it in the `Stripe-Signature` header.
 - Reject old timestamps, so a captured request cannot be replayed. The step has a `// TODO:` for it.
 - Skip events you have already handled. The step has a `// TODO:` to store the event id.
-- Change the arm conditions in `route_event` to your own event types.
+- Change the path conditions in `route_event` to your own event types.
 - Fill in `handle_user` and `handle_order`.
 
 ## Variables
@@ -74,7 +74,7 @@ See [Triggers](../api/triggers.md). Self-hosted, the address is `<your address>/
 
 ## Generated code
 
-The generated workflow, trimmed. The branch is an `if` chain, and each arm is a step.
+The generated workflow, trimmed. The branch is an `if` chain, and each path is a step.
 
 ```typescript
 // awaitstep/workflow.ts

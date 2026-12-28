@@ -5,9 +5,11 @@ import {
   childContext,
   type GenerationContext,
 } from '../internal.js'
-import { prepareContainerContext, inlineChain } from './container-utils.js'
+import { prepareContainerContext, heldChain } from './container-utils.js'
+import { plainContainer } from '../held-code.js'
 
-export function generateTryCatch(
+/** Takes and returns held code (`holdText`). */
+export function generateHeldTryCatch(
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
@@ -24,23 +26,25 @@ export function generateTryCatch(
   // try block
   lines.push('try {')
   const tryTarget = findTarget('try')
-  if (tryTarget) lines.push(inlineChain(tryTarget, containers, generateNode, ir, 2))
+  if (tryTarget) lines.push(heldChain(tryTarget, containers, generateNode, ir, 2))
 
   // catch block: a step in it reads the caught error as `inputs.error`.
   lines.push(`} catch (${CATCH_ERROR_VAR}) {`)
   const catchTarget = findTarget('catch')
   if (catchTarget) {
     const catchCtx = childContext(ctx, CATCH_BINDINGS)
-    lines.push(inlineChain(catchTarget, containers, generateNode, ir, 2, catchCtx))
+    lines.push(heldChain(catchTarget, containers, generateNode, ir, 2, catchCtx))
   }
 
   // optional finally block
   const finallyTarget = findTarget('finally')
   if (finallyTarget) {
     lines.push('} finally {')
-    lines.push(inlineChain(finallyTarget, containers, generateNode, ir, 2))
+    lines.push(heldChain(finallyTarget, containers, generateNode, ir, 2))
   }
 
   lines.push('}')
   return lines.join('\n')
 }
+
+export const generateTryCatch = plainContainer(generateHeldTryCatch)

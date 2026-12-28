@@ -4,6 +4,7 @@ import { signReportToken } from '../lib/run-report-token.js'
 import {
   controlledAt,
   createTestApp,
+  dropFromProject,
   mockDb,
   resetStore,
   TEST_ORG_ID,
@@ -244,6 +245,28 @@ describe('run control', () => {
     expect(controlledAt('run-1')).toBeUndefined()
     expect(work).toEqual([])
   })
+
+  it.each(['pause', 'resume', 'terminate'])(
+    'refuses to %s a run on an account taken from the project, leaving it as it is',
+    async (action) => {
+      await mockDb.createRun({
+        id: 'run-1',
+        workflowId: 'wf-1',
+        versionId: 'v-1',
+        versionNumber: 1,
+        connectionId: 'conn-1',
+        instanceId: 'inst-1',
+        deployedName: 'awaitstep-wf-1',
+        status: 'running',
+      })
+      dropFromProject('conn-1')
+      const res = await post(app, action)
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toContain('isn’t one of the project’s any more')
+      expect(controlled.calls).toEqual([])
+      expect(storedRun('run-1')!.status).toBe('running')
+    },
+  )
 
   it('refuses an account that isn’t the organization’s', async () => {
     await mockDb.createConnection({

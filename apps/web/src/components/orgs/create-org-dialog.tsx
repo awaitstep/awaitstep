@@ -3,6 +3,7 @@ import { Building2, ShieldCheck } from 'lucide-react'
 import { slugify } from '@awaitstep/ir'
 import { useCreateOrg } from '../../data/dashboard/session'
 import { isReservedSlug, orgPath, shownOrgAddress } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
@@ -46,7 +47,7 @@ export function CreateOrgDialog({ open, onOpenChange }: CreateOrgDialogProps) {
 
   const error = reserved
     ? `“${slug}” is a page of AwaitStep. Pick another name.`
-    : createOrg.error?.message
+    : failureText(createOrg.error, 'Couldn’t create the organization.')
 
   return (
     <ModalDialog

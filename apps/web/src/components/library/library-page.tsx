@@ -117,7 +117,7 @@ export function LibraryPage({ place, placeName, projectName }: LibraryPageProps)
           caption={inWorkspace ? 'Editable here · bundled into what imports them' : 'Editable here'}
         >
           <LibraryTable
-            caption={`Scripts and nodes in ${placeName}`}
+            caption={`Library items in ${placeName}`}
             rows={own}
             empty={
               data.own.length === 0 ? `Nothing in ${placeName} yet.` : 'Nothing of this kind here.'
@@ -136,7 +136,7 @@ export function LibraryPage({ place, placeName, projectName }: LibraryPageProps)
               <span className="flex-1 text-xs text-muted-foreground">Read-only here</span>
             </div>
             <LibraryTable
-              caption={`Scripts and nodes from ${projectName}`}
+              caption={`Library items from ${projectName}`}
               rows={fromProject}
               empty={`Nothing in ${projectName}’s library yet.`}
               hrefOf={projectHref}
@@ -166,12 +166,12 @@ export function LibraryPage({ place, placeName, projectName }: LibraryPageProps)
         {/* One way in: new items are named in the IDE's tree, so New would only open it too. */}
         <ShellLink href={libraryCodePath(place)} className={buttonVariants({ size: 'sm' })}>
           <PanelLeft aria-hidden="true" />
-          Open IDE
+          Open in Code
         </ShellLink>
       </TopBarContent>
       <PageBody>
         <PageIntro
-          title="Scripts & nodes"
+          title="Library"
           description={
             inWorkspace
               ? 'Code this workspace owns, plus the project’s.'

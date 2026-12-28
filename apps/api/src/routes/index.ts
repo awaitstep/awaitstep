@@ -74,6 +74,14 @@ import { orgKeyPages, projectKeyPages, workspaceKeyPages } from './key-pages.js'
 import { orgAccountPages, projectAccountPages, workspaceAccountPages } from './account-pages.js'
 import { orgMemberPages, projectMemberPages, workspaceMemberPages } from './member-pages.js'
 import { orgPages } from './org-pages.js'
+import {
+  createNotificationChannelRoutes,
+  CHANNEL_TESTS,
+  CONFIRMED_CHANNEL_WRITES,
+  confirmTypedTest,
+  createNotificationPages,
+  createNotificationRuleRoutes,
+} from './notification-channels.js'
 import { orgMarketplacePages } from './marketplace-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
@@ -81,12 +89,14 @@ import { runPage } from './run-page.js'
 import { itemPage } from './item-page.js'
 import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
+import { keyChanges } from './key-changes.js'
 import { envVars } from './env-vars.js'
 import { projects } from './projects.js'
 import { nodeCatalog, nodes } from './nodes.js'
 import { marketplace } from './marketplace.js'
 import { localDevRoutes } from './local-dev.js'
 import { createInProcessLocalDevHost, type LocalDevHost } from '../lib/local-dev-host.js'
+import { testDatabases } from './test-databases.js'
 import { testSessions, workflowTestSessions } from './test-sessions.js'
 import { workspaces } from './workspaces.js'
 import { scope } from './scope.js'
@@ -138,6 +148,7 @@ const WORKFLOW_ITEM_PATHS = [
   '/workflows/:workflowId/deployments',
   '/workflows/:workflowId/deployments/:deploymentId/cancel',
   '/workflows/:workflowId/test-sessions',
+  '/workflows/:workflowId/test-databases/:binding',
 ] as const
 
 export function createRouter(
@@ -220,6 +231,11 @@ export function createRouter(
   // The Inbox and What's new are a person's (B8): no key reads or marks them.
   router.use('/notifications/*', requireSessionAuth)
   router.use('/notifications/*', requireOrganization)
+  // Where an organization's alerts go: credentials that no key reads or changes.
+  router.use('/notification-channels/*', requireSessionAuth)
+  router.use('/notification-channels/*', requireOrganization)
+  router.use('/notification-rules/*', requireSessionAuth)
+  router.use('/notification-rules/*', requireOrganization)
   router.use('/releases/*', requireSessionAuth)
   router.use('/rail', requireSessionAuth)
   router.use('/access-requests/*', requireSessionAuth)
@@ -331,6 +347,11 @@ export function createRouter(
   router.get('/org-page/people-options', requireOrgCan('manageSettings'))
   router.get('/org-page/invite-places', requireOrgCan('manageSettings'))
   router.get('/org-page/keys', requireOrgCan('manageSettings'))
+  // Notification channels are set up, tested and read by owners and admins.
+  router.get('/org-page/notification-channels/*', requireOrgCan('manageSettings'))
+  router.get('/org-page/notification-rules/*', requireOrgCan('manageSettings'))
+  router.use('/notification-channels/*', requireOrgCan('manageSettings'))
+  router.use('/notification-rules/*', requireOrgCan('manageSettings'))
   // An invitation's id is its link: listed to those who may act on it.
   router.get('/org-page/invitations', requireOrgCan('manageSettings'))
   router.get('/org-page/project-slug', requireOrgCan('createProject'))
@@ -339,7 +360,7 @@ export function createRouter(
     router.get(`/projects/:id/page/${dialog}`, requireProjectCan('manageSettings'))
   }
   router.get(
-    '/projects/:id/page/accounts/:connectionId/workspaces',
+    '/projects/:id/page/accounts/:connectionId/removal',
     requireProjectCan('manageSettings'),
   )
   router.get('/projects/:id/page/add-people', requireProjectCan('manageMembers'))
@@ -385,6 +406,7 @@ export function createRouter(
     // A test runs the saved code with the workspace's secrets, and its logs show
     // what that code prints: Editors only, as local dev. A key also needs `run`.
     '/workflows/:workflowId/test-sessions',
+    '/workflows/:workflowId/test-databases/:binding',
   ]) {
     router.use(path, requireWorkspaceCanWrite('edit'))
   }
@@ -635,6 +657,8 @@ export function createRouter(
   router.post('/account/export', requireConfirmedEachTime)
   router.post('/api-keys', requireConfirmed)
   router.post('/api-keys/oauth-grant', requireConfirmed)
+  router.patch('/api-keys/:id', requireConfirmed)
+  router.post('/api-keys/:id/regenerate', requireConfirmed)
   router.delete('/api-keys/:id', requireConfirmed)
   router.delete('/api-keys/:id/scope', requireConfirmed)
   router.put('/members/:userId/access', requireConfirmed)
@@ -659,6 +683,8 @@ export function createRouter(
   router.post('/projects/:id/connections/new', requireConfirmed)
   router.patch('/projects/:id/connections/:connectionId', requireConfirmed)
   router.delete('/projects/:id/connections/:connectionId', requireConfirmed)
+  for (const [method, path] of CONFIRMED_CHANNEL_WRITES) router.on(method, path, requireConfirmed)
+  router.post('/notification-channels/:id/test', confirmTypedTest)
   router.post('/env-vars', requireConfirmed)
   router.patch('/env-vars/:id', requireConfirmed)
   router.delete('/env-vars/:id', requireConfirmed)
@@ -713,6 +739,7 @@ export function createRouter(
   // Each try is one guess at a code; wrong ones also lock in the database.
   router.post('/account/confirm', confirmLimit)
   router.post('/account/onboarding/complete', writeLimit)
+  router.post('/account/onboarding/organization', writeLimit)
   router.post('/account/orgs/:orgId/leave', writeLimit)
   router.delete('/account/sessions', writeLimit)
   router.delete('/account/sessions/:id', writeLimit)
@@ -758,6 +785,16 @@ export function createRouter(
   router.post('/env-vars', writeLimit)
   router.patch('/env-vars/:id', writeLimit)
   router.delete('/env-vars/:id', writeLimit)
+  router.use('/workflows/:workflowId/test-databases/:binding', writeLimit)
+  router.use('/notification-channels/*', writeLimit)
+  router.use('/notification-rules/*', writeLimit)
+  // Each test calls an address someone typed: counted for the whole organization.
+  const channelTestLimit = createRateLimiter({
+    windowMs: 60_000,
+    max: 10,
+    keyGenerator: (c) => c.get('organizationId'),
+  })
+  router.on('POST', CHANNEL_TESTS, channelTestLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
   router.post('/connections', verifyLimit)
@@ -795,6 +832,8 @@ export function createRouter(
   router.post('/api-keys', apiKeyCreateLimit)
   // Approving an agent app makes a key too.
   router.post('/api-keys/oauth-grant', apiKeyCreateLimit)
+  router.post('/api-keys/:id/regenerate', apiKeyCreateLimit)
+  router.patch('/api-keys/:id', writeLimit)
   router.post('/library/items', writeLimit)
   router.post('/library/items/:id/duplicate', writeLimit)
   router.post('/library/items/:id/move', writeLimit)
@@ -882,9 +921,11 @@ export function createRouter(
   router.route('/run', externalRun)
   router.route('/workflows', runs)
   router.route('/workflows', workflowTestSessions)
+  router.route('/workflows', testDatabases)
   router.route('/', testSessions)
   router.route('/connections', createConnectionRoutes())
   router.route('/api-keys', apiKeys)
+  router.route('/api-keys', keyChanges)
   router.route('/env-vars', envVars)
   router.route('/projects', projects)
   router.route('/org-page', orgPages)
@@ -892,6 +933,9 @@ export function createRouter(
   router.route('/org-page', orgMemberPages)
   router.route('/org-page', orgAccountPages)
   router.route('/org-page', orgMarketplacePages)
+  router.route('/org-page', createNotificationPages())
+  router.route('/notification-channels', createNotificationChannelRoutes())
+  router.route('/notification-rules', createNotificationRuleRoutes())
   router.route('/projects', projectAccountPages)
   router.route('/workspaces', workspaceAccountPages)
   router.route('/projects', projectMemberPages)

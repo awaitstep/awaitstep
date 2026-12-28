@@ -7,6 +7,7 @@ import {
   triggerProblems,
   validateArtifact,
   validateInputs,
+  workflowTriggerSchema,
   type TriggerInput,
   type WorkflowTrigger,
 } from '../index.js'
@@ -268,6 +269,14 @@ describe('triggerProblems', () => {
       },
       'trigger.schedules.0.params.email',
     ],
+    [
+      'params on a schedule whose handler supplies them',
+      {
+        inputs: [{ name: 'email', type: 'string' }],
+        schedules: [{ cron: '0 9 * * *', params: { email: 'a@b.co' }, paramsFrom: 'handler' }],
+      },
+      'trigger.schedules.0.params',
+    ],
   ])('refuses %s', (_name, trigger, path) => {
     expect(triggerProblems(trigger).map((error) => error.path)).toContain(path)
   })
@@ -295,6 +304,17 @@ describe('triggerProblems', () => {
       expect(problems.map((problem) => problem.path)).toEqual(['trigger.inputs.0.name'])
     },
   )
+
+  it('asks no inputs of a schedule whose handler supplies them, and still asks them of the others', () => {
+    const trigger: WorkflowTrigger = {
+      inputs: [{ name: 'email', type: 'string' }],
+      schedules: [{ cron: '0 9 * * *', paramsFrom: 'handler' }, '0 10 * * *'],
+    }
+    expect(triggerProblems(trigger).map((error) => error.message)).toEqual([
+      'Schedule 2: its runs need "email"',
+    ])
+    expect(workflowTriggerSchema.parse(trigger)).toEqual(trigger)
+  })
 
   it('says which input a schedule leaves out of its params', () => {
     const problems = triggerProblems({

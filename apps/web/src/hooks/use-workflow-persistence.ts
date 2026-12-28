@@ -270,7 +270,7 @@ export function useWorkflowPersistence(opts: {
         // Without one the mutation's toast stayed quiet, so this says it.
         actionToast.error(failureLine(err, 'Couldn’t save the workflow'))
       }
-      setSaveError(failureLine(err, 'Failed to save workflow'))
+      setSaveError(failureLine(err, 'Couldn’t save the workflow'))
     },
   })
 
@@ -382,7 +382,7 @@ export function useWorkflowPersistence(opts: {
       return 'saved'
     } catch (err) {
       if (err instanceof VersionConflictError && isConflicted()) return 'conflict'
-      setSaveError(failureLine(err, 'Failed to save workflow'))
+      setSaveError(failureLine(err, 'Couldn’t save the workflow'))
       return 'failed'
     } finally {
       setIsAutoSaving(false)

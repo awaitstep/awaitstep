@@ -1,5 +1,5 @@
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Webhook order follow-up",
     "description": "Charge or skip an order from a webhook.",

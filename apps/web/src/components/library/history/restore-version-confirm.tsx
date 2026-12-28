@@ -39,7 +39,7 @@ export function RestoreVersionConfirm({
       description={
         restore.error ? (
           <span role="alert" className="text-status-error">
-            {failureLine(restore.error, 'Couldn’t restore it')}
+            {failureLine(restore.error, 'Couldn’t restore it.')}
           </span>
         ) : item.kind === 'module' ? (
           'Its code replaces your working copy as the next version. Unpublished changes there are lost.'

@@ -5,7 +5,7 @@ import type { AppEnv } from '../types.js'
 import { prepareWorkflow, isPrepareError } from '../lib/workflow-prepare.js'
 import type { LocalDevHost, LocalDevOwner } from '../lib/local-dev-host.js'
 
-const NO_SESSION = 'No active session — start local dev first'
+const NO_SESSION = 'No test is running. Start one first.'
 const UNSUPPORTED = 'Provider does not support local development'
 
 /**
@@ -111,7 +111,7 @@ export function localDevRoutes(host: LocalDevHost) {
     if (!owner) return c.json({ error: 'Not found' }, 404)
     const session = await asking(c, () => host.current(owner))
     if (session instanceof Response) return session
-    if (!session) return c.json({ error: 'No active session' }, 404)
+    if (!session) return c.json({ error: NO_SESSION }, 404)
     return c.json({
       status: 'running',
       mode: session.mode,
@@ -147,10 +147,7 @@ export function localDevRoutes(host: LocalDevHost) {
     } catch (err) {
       return (
         refused(c, err) ??
-        c.json(
-          { error: err instanceof Error ? err.message : 'Failed to trigger local workflow' },
-          502,
-        )
+        c.json({ error: err instanceof Error ? err.message : 'Couldn’t start the run.' }, 502)
       )
     }
   })
@@ -167,7 +164,10 @@ export function localDevRoutes(host: LocalDevHost) {
     } catch (err) {
       return (
         refused(c, err) ??
-        c.json({ error: err instanceof Error ? err.message : 'Failed to get instance status' }, 502)
+        c.json(
+          { error: err instanceof Error ? err.message : 'Couldn’t get the run’s status.' },
+          502,
+        )
       )
     }
   })

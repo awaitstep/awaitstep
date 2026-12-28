@@ -47,7 +47,7 @@ This page lists the endpoints an API key can call. Every path is under `/api`.
 
 Your instance serves it at `<your address>/api`. The examples use `http://localhost:8080/api`.
 
-The dashboard also uses endpoints that keys cannot reach: sign-in, the account, the Inbox, API key management, members and invitations, and the data behind each page. They are not part of the public API, can change with the screen, and are not listed here. A key that calls one gets `403` `{ "error": "This endpoint is not available to API keys" }`. A path that exists only for other methods answers `405`. A path nothing answers is `404`.
+The dashboard also uses endpoints that keys cannot reach: sign-in, the account, the Inbox, API key management, members and invites, and the data behind each page. They are not part of the public API, can change with the screen, and are not listed here. A key that calls one gets `403` `{ "error": "This endpoint is not available to API keys" }`. A path that exists only for other methods answers `405`. A path nothing answers is `404`.
 
 ## Authentication
 
@@ -73,7 +73,7 @@ A key is created at one **level** (organization, project or workspace) and carri
 - Run control is `workflows:run`. Reading runs and deployments is `runs:read`.
 - An organization key never reaches a workflow or any workspace route. A project or workspace key gets `403` on every `/projects/:id/...` route, so the project connection endpoints below take an organization key only.
 - A project or workspace key may read the connections, nodes and marketplace its workflows deploy with through its own `workflows:read` cell, and resolve variables through `variables:read`.
-- A key acts with the standing of whoever created it. It stops working (`401`) when its creator leaves the organization, has the key revoked, or can no longer open the key's project or workspace.
+- A key acts with the standing of whoever created it. It stops working (`401`) when it is revoked or its creator can no longer open its project or workspace. It is revoked for good when its creator leaves or is removed from the organization.
 
 ### Addressing
 
@@ -151,21 +151,20 @@ Create a workflow or function. Answers `201`.
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/workflows/:id</span> <span class="api-scope">workflows:write</span>
 
-Update `name`, `description`, `envVars`, `dependencies` or `deployConfig`. Changing `deployConfig` also takes `workflows:deploy`, since its route is deployed to accounts with no settings stored; the stored route sent back unchanged is fine.
+Update `name`, `description`, `envVars` or `deployConfig`. Changing `deployConfig` also takes `workflows:deploy`, since its route is deployed to accounts with no settings stored; the stored route sent back unchanged is fine.
 
 ```json
 {
   "name": "Updated name",
   "envVars": [{ "name": "REGION", "value": "eu", "isSecret": false }],
-  "envVarsBase": "…",
-  "dependencies": { "lodash": "^4.0.0" }
+  "envVarsBase": "…"
 }
 ```
 
 - `envVars` replaces the whole list. Names are capital letters, digits and underscores, and appear once. A name starting with `SECRET_` must have `isSecret: true`. A value is up to 10,000 characters.
 - Secrets read back as a mask. Send the mask unchanged, as a secret of the same name, to keep the stored value. A mask for any other name answers `400` and saves nothing.
 - `envVarsBase` is the `envVars` string exactly as you last read it. If the stored variables differ now, the call answers `409` and saves nothing.
-- `triggerCode` is the legacy way to set the HTTP entry. When the project has handler modules it is ignored. Edit `handlers/fetch.ts` instead (see [Project files](./project-files)).
+- `triggerCode` and `dependencies` are refused with `422`. Write `handlers/fetch.ts` and `package.json` instead (see [Project files](./project-files)). A workflow that still has older trigger code keeps deploying with it, and is converted first with `POST /workflows/:workflowId/project/convert-handlers`.
 
 ### <span class="api-method put">PUT</span> <span class="api-endpoint">/workflows/:id/share</span> <span class="api-scope">workflows:write</span>
 
@@ -185,7 +184,7 @@ A function is a workflow with `kind: "script"`. It uses the same routes and vers
 - **No run lifecycle.** A function has no steps, and `pause`, `resume` and `terminate` do not apply to a call.
 - **`kind` is fixed.** Set it when you create the function. `PATCH` with `kind` answers `422`, and saving or reverting to a document of the other kind answers `400 Invalid IR` on `kind`.
 - **HTTP entry.** The entry is `handlers/fetch.ts`. A new function has a Trigger node, and its `handlers/fetch.ts` calls the node, which answers `Response.json(graph)`, where `graph` holds the nodes marked **Return this value**. With HTTP off on the node, a function cannot be called.
-- **Calling it.** `POST /workflows/:id/trigger` answers `400` for a function: it is called, not triggered. Call it with [`POST /run/:workflowId`](./run) and a key, or send a request to its own URL. A call through `POST /run/:workflowId` is recorded as a run.
+- **Calling it.** `POST /workflows/:id/trigger` answers `400` for a function: it is called, not triggered. Call it with [`POST /run/:workflowId`](./run) and a key, or send a request to its own URL. Both are recorded as runs; for its own URL, AwaitStep needs a [public address](/installation/environment-variables).
 
 See [Compilation](/concepts/compilation#script-shape-kind-script) for the emitted Worker and [Triggers](./triggers#calling-a-function) for calling one.
 
@@ -212,7 +211,7 @@ Save an IR as a version. The IR is validated and stored. It is not compiled. See
 - While the latest version has never been deployed on any account, a changed IR replaces it in place and answers `200`. Once it has gone out, or while a deploy of it is running, a changed IR becomes the next version and answers `201`. An unchanged IR answers `200` and writes nothing.
 - The answer is the version row plus `graphHash`, and `warnings` when there are any.
 - With `baseGraphHash`, the save goes through only while the latest version's `graphHash` is the one you sent. Otherwise it answers `409` with `{ error, currentVersionId, currentGraphHash }` and writes nothing. Without it the last writer wins.
-- `400` `Invalid IR` with `details` when validation fails. `422` `Invalid project file path` when `runtime.files` holds a path the file rules refuse.
+- `400` `Invalid IR` with `details` when validation fails. `422` `Invalid project file path` when `runtime.files` holds a path the file rules refuse. `422` `Invalid project files` when a file the save would add goes over the file size, number or total limits.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/versions/commit</span> <span class="api-scope">workflows:write</span>
 
@@ -297,9 +296,9 @@ Deploy a version to an account.
 }
 ```
 
-`connectionId` is required. What goes out is always the files a version holds, so the version a deployment names is the code that went live. With no `versionId` the newest version goes out, and project file changes made since it was saved are saved into a version first, as `POST /workflows/:workflowId/versions/commit` does: over the newest while it never went out, else as the next version, which is the one deployed (`warnings` says so). They stay saved when the deploy is then refused or fails. Saving them takes `workflows:write` as well: a key with `workflows:deploy` alone gets the newest version as it was saved, and `warnings` says when files changed since. With a `versionId`, that version goes out as it was saved, entry files included; when it is the newest and files changed since, `warnings` says they are not in it.
+`connectionId` is required. What goes out is always the files a version holds, so the version a deployment names is the code that went live. With no `versionId` the newest version goes out. Project file changes made since it was saved are saved into a version first, as `POST /workflows/:workflowId/versions/commit` does. They go into the newest version if it never went out, else into the next one, which is then deployed (`warnings` says so). They stay saved when the deploy is then refused or fails. Saving them takes `workflows:write` as well: a key with `workflows:deploy` alone gets the newest version as it was saved, and `warnings` says when files changed since. With a `versionId`, that version goes out as it was saved, entry files included. When it is the newest and files changed since, `warnings` says they are not in it.
 
-`config` is optional and overrides the settings stored for that account, for this deploy only. Each setting it names replaces that setting, one it leaves out keeps its stored value, `null` sends a setting back to the default, and `bindings` merge by name. The stored settings stay as they were unless `saveConfig` is `true`. Then a successful deploy stores the settings it went out with, as the dashboard's Deploy page does. An invalid `config` answers `422` `{ "error": "Invalid deployment config" }` before anything deploys.
+`config` is optional and overrides the settings stored for that account, for this deploy only. A setting it names is replaced, and one it leaves out keeps its stored value. `null` sends a setting back to the default, and `bindings` merge by name. The stored settings stay as they were unless `saveConfig` is `true`. Then a successful deploy stores the settings it went out with, as the dashboard's Deploy page does. An invalid `config` answers `422` `{ "error": "Invalid deployment config" }` before anything deploys.
 
 | Status | Body                                                     | When                                                                                                             |
 | ------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -322,7 +321,7 @@ Ask a running deploy to stop. No body. Answers `202` `{ "status": "cancelling" }
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/takedown</span> <span class="api-scope">workflows:deploy</span>
 
-Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: a person unlocks it in the dashboard. `422` when the account's saved credentials can't be read: add its token again, or remove the deployment in the dashboard. Other accounts are not affected.
+Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed to that account. `400` when the version live on that account is locked: a person unlocks it in the dashboard. `422` when the account's saved credentials can't be read: add its token again, or remove the deployment in the dashboard. Other accounts are not affected.
 
 ---
 
@@ -338,7 +337,7 @@ Start a workflow, call a function, or send an event to a waiting run. This is th
 - **Call a function.** The answer is the function's own status, `Content-Type` and body, with the run's id in `X-AwaitStep-Run-Id`.
 - **Send an event.** Send `{ "action": "send-event", "instanceId", "type", "payload" }`. Answers `200` `{ "ok": true }`.
 
-It is served at `<your address>/api/run/<workflow-id>`. `?account=<connectionId>` picks the account. Without it, the account of the newest live deploy is used. The full request, every answer and the error statuses are on [Run endpoint](./run). A polling example is in [Triggers](./triggers).
+It is served at `<your address>/api/run/<workflow-id>`. `?account=<connectionId>` picks the account. Without it, the newest live deploy on one of the project's accounts is used. The full request, every answer and the error statuses are on [Run endpoint](./run). A polling example is in [Triggers](./triggers).
 
 ### <span class="api-method get">GET</span> <span class="api-endpoint">/run/:workflowId</span> <span class="api-scope">workflows:run</span>
 
@@ -398,13 +397,13 @@ Live run events as Server-Sent Events: `run` (status changed), `step` (a step mo
 
 Pause a run. `…/resume` resumes a paused run and `…/terminate` stops one. All three answer `{ "ok": true }`.
 
-| Status | When                                                        |
-| ------ | ----------------------------------------------------------- |
-| `404`  | The run is not found                                        |
-| `409`  | The run has already ended, or the provider no longer has it |
-| `400`  | The run has no account                                      |
-| `502`  | The provider refused the call or cannot be reached          |
-| `501`  | The provider has no run control                             |
+| Status | When                                                                                                |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| `404`  | The run is not found                                                                                |
+| `409`  | The run has already ended, the provider no longer has it, or its account was taken from the project |
+| `400`  | The run has no account                                                                              |
+| `502`  | The provider refused the call or cannot be reached                                                  |
+| `501`  | The provider has no run control                                                                     |
 
 ---
 
@@ -595,7 +594,7 @@ The accounts one project deploys to. These routes are under `/projects/:id`, so 
 | Endpoint                                                                                   | Scope                | Purpose                                                                                                  |
 | ------------------------------------------------------------------------------------------ | -------------------- | -------------------------------------------------------------------------------------------------------- |
 | <span class="api-method get">GET</span> `/projects/:id/connections`                        | `connections:read`   | The project's accounts and where each workspace deploys                                                  |
-| <span class="api-method get">GET</span> `/projects/:id/connections/available`              | `connections:read`   | The organization's accounts as Add connection lists them: added, available and restricted                |
+| <span class="api-method get">GET</span> `/projects/:id/connections/available`              | `connections:read`   | The organization's accounts as Add account lists them: added, available and restricted                   |
 | <span class="api-method get">GET</span> `/projects/:id/connections/summary`                | `connections:read`   | A summary of the project's accounts. `?workspaceId=` summarizes one workspace                            |
 | <span class="api-method post">POST</span> `/projects/:id/connections`                      | `connections:write`  | Add organization accounts: `{ "connectionIds": ["con_1"] }`. `201`. `400` when none could be added       |
 | <span class="api-method post">POST</span> `/projects/:id/connections/new`                  | `connections:write`  | Connect a new account the project owns: `{ name, accountId, token, makeDefault? }`. `201`                |

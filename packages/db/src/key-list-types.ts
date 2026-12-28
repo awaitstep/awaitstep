@@ -14,6 +14,8 @@ export interface KeyListRow {
   expiresAt: string | null
   lastUsedAt: string | null
   createdByName: string | null
+  /** Whether it is the viewer's own: a key acts with its creator's access. */
+  mine: boolean
   /** The live places it reaches: how many, and the first two by name. */
   reaches: { count: number; first: string[] }
 }
@@ -41,6 +43,7 @@ export type KeyListOf =
 
 export interface KeyListQuery extends PaginationParams {
   now: string
+  viewerId: string
   /** An organization admin reads every place a key reaches; anyone else only the one the list is for. */
   everyPlace: boolean
   /** Whether the viewer manages keys there: only then is a secret's last characters read. */

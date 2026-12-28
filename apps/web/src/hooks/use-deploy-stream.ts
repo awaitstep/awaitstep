@@ -119,6 +119,7 @@ export function useDeployStream({ workflowId, versionId }: UseDeployStreamOption
           throw new ApiError(
             body?.error ?? `Deploy request failed: ${response.status}`,
             response.status,
+            { hasReason: typeof body?.error === 'string' },
           )
         }
 

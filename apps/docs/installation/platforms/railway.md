@@ -44,7 +44,7 @@ WEB_PORT=3000
 TRUSTED_PROXY_HOPS=1
 INSTANCE_OWNER_EMAIL=you@example.com
 
-# Sign-in: Resend, an OAuth app, or LOG_EMAIL_LINKS=1 (see "Sign in" below)
+# Sign-in: Resend or a mail server (SMTP_*), an OAuth app, or LOG_EMAIL_LINKS=1 (see "Sign in" below)
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # GITHUB_CLIENT_ID=
@@ -80,14 +80,16 @@ Put the domain into `BETTER_AUTH_URL` if it differs from what you entered, and r
 
 ## Sign in
 
-Without Resend or an OAuth app, you can sign in on a new install with links printed to the log:
+On Railway, a mail server needs the Pro plan or above. Redeploy after an upgrade. On other plans, use Resend.
+
+Without email or an OAuth app, you can sign in on a new install with links printed to the log:
 
 1. Add `LOG_EMAIL_LINKS=1` to the variables and redeploy.
 2. Open your domain, enter the `INSTANCE_OWNER_EMAIL` address and click **Email me a sign-in link**.
 3. In the service's **Logs**, find the line starting `Magic link for`, and open its link. It works once and expires in 5 minutes.
-4. Remove `LOG_EMAIL_LINKS` and redeploy. Anyone who can read the logs can sign in with these links.
+4. Add a passkey under **Your account → Sessions and sign-in**. Remove `LOG_EMAIL_LINKS` and redeploy. Anyone who can read the logs can sign in with these links.
 
-Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](../instance-settings). By default anyone who can open the address can sign up.
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](../instance-settings). By default anyone who can open the address can sign up.
 
 ## Visitor addresses
 
@@ -95,9 +97,9 @@ AwaitStep rate-limits sign-ins and keeps addresses in the audit log. `TRUSTED_PR
 
 **Check:** sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address. If every sign-in shows the same address, which can happen when Railway routes through its CDN, try `TRUSTED_PROXY_HOPS=2`.
 
-Then check that a visitor can't pick their own address, with the six requests in [Visitor Addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused. If it isn't with `2`, go back to `1`.
+Then check that a visitor can't pick their own address, with the six requests in [Visitor addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused. If it isn't with `2`, go back to `1`.
 
-The setting trusts whoever connects to the service. Other services in the same Railway project can reach it directly on `*.railway.internal`, so don't run anything there you wouldn't trust to name its own address. Workflow code in test sessions runs on AwaitStep's own machine, and its requests are never counted this way. See [Visitor Addresses](../visitor-addresses#managed-platforms-trusted-proxy-hops-or-trusted-proxies).
+The setting trusts whoever connects to the service. Other services in the same Railway project can reach it directly on `*.railway.internal`, so don't run anything there you wouldn't trust to name its own address. Workflow code in test sessions runs on AwaitStep's own machine, and its requests are never counted this way. See [Visitor addresses](../visitor-addresses#managed-platforms-trusted-proxy-hops-or-trusted-proxies).
 
 ## Upgrades and backups
 

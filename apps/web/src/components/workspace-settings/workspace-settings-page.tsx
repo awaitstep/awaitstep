@@ -32,14 +32,14 @@ interface WorkspaceSettingsPageProps {
   slugs: WorkspaceSlugs
   tab: Tab
   onTabChange: (tab: Tab) => void
-  /** `?new=key`: Create an API key on the Access keys tab. */
+  /** `?new=key`: Create an API key on the API keys tab. */
   dialog?: string
   /** `?new=variable` / `?variable=NAME` on the Variables tab. */
   variableRequest?: VariableRequest | null
   onCloseDialog?: () => void
 }
 
-/** `/{org}/{project}/{workspace}/settings` (`Access`): General · Members · Access keys · Variables. */
+/** `/{org}/{project}/{workspace}/settings` (`Access`): General · Members · API keys · Variables. */
 export function WorkspaceSettingsPage({
   slugs,
   tab,
@@ -87,7 +87,7 @@ export function WorkspaceSettingsPage({
             Members
           </PillTab>
           <PillTab value="keys" count={counts.data?.keys}>
-            Access keys
+            API keys
           </PillTab>
           <PillTab value="variables" count={counts.data?.variables}>
             Variables

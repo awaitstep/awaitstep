@@ -1,13 +1,7 @@
-import {
-  createRootRoute,
-  Outlet,
-  HeadContent,
-  Scripts,
-  Link,
-  useMatches,
-} from '@tanstack/react-router'
+import { createRootRoute, Outlet, Scripts, Link, useMatches } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useThemeStore } from '../stores/theme-store'
+import { PageHead } from '../components/page-head'
 import { ThemeScript } from '../components/theme-script'
 import { QueryProvider } from '../lib/query-provider'
 import { showCarriedToast } from '../lib/action-toast'
@@ -69,7 +63,7 @@ function NotFound() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-4">
       <h1 className="text-6xl font-bold tracking-tight">404</h1>
-      <p className="text-muted-foreground">This page could not be found.</p>
+      <p className="text-muted-foreground">This page couldn’t be found.</p>
       <Link to="/" className="mt-3 text-sm text-primary-ink  -offset-4">
         Go home
       </Link>
@@ -81,7 +75,7 @@ function RootComponent() {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
-        <HeadContent />
+        <PageHead />
       </head>
       <body className="min-h-screen" suppressHydrationWarning>
         <ThemeScript />

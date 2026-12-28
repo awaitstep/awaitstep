@@ -5,7 +5,7 @@ import { WorkspaceLoadError } from './workspace-load-error'
 
 interface LoadedQueryProps<T> {
   query: UseQueryResult<T>
-  /** "variables": "Loading variables", then "We couldn’t load variables" if it fails. */
+  /** "variables": "Loading variables", then "Couldn’t load variables" if it fails. */
   what: string
   /** The tab opens with a filter bar: its placeholder leads the skeleton. */
   filters?: boolean

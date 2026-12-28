@@ -4,12 +4,18 @@
  * so a pathological input costs its length and no more.
  */
 
-import { maskNonCode } from '@awaitstep/ir'
+import {
+  identifierAt,
+  isWordChar,
+  maskNonCode,
+  matchingBracket,
+  skipWhitespace,
+} from '@awaitstep/ir'
 
 const EXPORT_DEFAULT_RE = /\bexport\s+default\b/
 
-/** Lives in `@awaitstep/ir`, whose save rules read code too; kept here for the scanners below. */
-export { maskNonCode }
+/** These live in `@awaitstep/ir`, which reads code too; kept here for the scanners below. */
+export { identifierAt, isWordChar, maskNonCode, matchingBracket, skipWhitespace }
 
 /**
  * Whether generated `code` declares `name` with `const` or `let` at the start
@@ -22,17 +28,6 @@ export function declaresBinding(code: string, name: string): boolean {
   return new RegExp(`^[ \\t]*(?:let|const)[ \\t]+${escaped}(?![\\w$])`, 'm').test(code)
 }
 
-export function isWordChar(char: string | undefined): boolean {
-  return char !== undefined && /[\w$]/.test(char)
-}
-
-/** The index of the first non-whitespace character at or after `from`. */
-export function skipWhitespace(text: string, from: number): number {
-  let i = from
-  while (i < text.length && /\s/.test(text[i]!)) i += 1
-  return i
-}
-
 /** Whether `word` sits at `at` as a whole word. */
 export function wordAt(text: string, at: number, word: string): boolean {
   return (
@@ -40,32 +35,9 @@ export function wordAt(text: string, at: number, word: string): boolean {
   )
 }
 
-/** The identifier starting at `from`, or an empty string. */
-export function identifierAt(text: string, from: number): string {
-  let i = from
-  if (!/[A-Za-z_$]/.test(text[i] ?? '')) return ''
-  while (isWordChar(text[i])) i += 1
-  return text.slice(from, i)
-}
-
 /** Every identifier-shaped word in `text`, once. */
 export function identifierWords(text: string): Set<string> {
   return new Set(text.match(/[A-Za-z_$][\w$]*/g) ?? [])
-}
-
-/** The index of the bracket closing the one at `open`, or -1. */
-export function matchingBracket(
-  text: string,
-  open: number,
-  opener: string,
-  closer: string,
-): number {
-  let depth = 0
-  for (let i = open; i < text.length; i++) {
-    if (text[i] === opener) depth += 1
-    else if (text[i] === closer && --depth === 0) return i
-  }
-  return -1
 }
 
 /** The default-exported function declaration's header, as offsets into the (masked) text. */

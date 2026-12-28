@@ -4,6 +4,7 @@ import { errorFieldOf } from '../../data/dashboard/errors'
 import { useDeleteOrg, useUpdateOrg } from '../../data/dashboard/org-settings'
 import { dashboardPath, orgSettingsPath, shownAddress } from '../../lib/dashboard-paths'
 import { readAsDataUrl, readLogo } from '../../lib/read-file'
+import { failureText, failureLine } from '../../lib/action-toast'
 import type { OrgScope } from '../../types/dashboard/scope'
 import { BlockedAction } from '../ui/blocked-action'
 import { Button } from '../ui/button'
@@ -80,7 +81,7 @@ function OrgGeneral({ slug, scope }: { slug: string; scope: OrgScope }) {
       const blob = await readLogo(file)
       setPickedLogo({ blob, preview: await readAsDataUrl(blob) })
     } catch (failure) {
-      setPickError(failure instanceof Error ? failure.message : 'We couldn’t read that file')
+      setPickError(failureLine(failure, 'Couldn’t read that file.'))
     }
   }
 
@@ -132,13 +133,13 @@ function OrgGeneral({ slug, scope }: { slug: string; scope: OrgScope }) {
 
   // Each error sits under the field it names; the rest under the name.
   const field = errorFieldOf(update.error)
-  const error = update.error?.message
+  const error = failureText(update.error, 'Couldn’t save the organization.')
   const slugError = field === 'slug' ? error : undefined
   const logoError = pickError ?? (field === 'logo' ? error : undefined)
   const nameError = field === 'slug' || field === 'logo' ? undefined : error
   const deleteReason = can.delete.allowed ? undefined : can.delete.reason
   const deleteDescription =
-    remove.error?.message ??
+    failureText(remove.error, 'Couldn’t delete the organization.') ??
     `This removes ${org.name} and everyone’s membership. It can’t be undone.`
 
   return (

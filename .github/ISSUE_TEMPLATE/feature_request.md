@@ -9,14 +9,14 @@ labels: enhancement
 
 What problem does this feature solve?
 
-## Proposed Solution
+## Proposed solution
 
 Describe the solution you'd like.
 
-## Alternatives Considered
+## Alternatives considered
 
 Any alternative solutions or features you've considered.
 
-## Additional Context
+## Additional context
 
 Any other context, screenshots, or examples.

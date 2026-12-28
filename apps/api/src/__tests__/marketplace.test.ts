@@ -389,7 +389,9 @@ describe('marketplace', () => {
       for (const path of ['/install', '/update', '/uninstall']) {
         const res = await post(path, { nodeId: 'test_node' })
         expect(res.status, path).toBe(403)
-        expect(await res.json()).toEqual({ error: 'Only org owners and admins can do this' })
+        expect(await res.json()).toEqual({
+          error: 'Only organization owners and admins can do this',
+        })
       }
       expect(await mockDb.getInstalledNodeVersion(TEST_ORG_ID, 'test_node')).not.toBeNull()
       // Reading stays open to members.

@@ -215,9 +215,9 @@ function armsRejoin(
   return false
 }
 
-/** "Into onTimeout" for an empty named arm, "New arm" for a fan-out, "After <block>" for its way on. */
+/** "Into onTimeout" for an empty named arm, "New path" for a fan-out, "After <block>" for its way on. */
 export function openArmLabel(node: Pick<WorkflowNode, 'name'>, label: string | null): string {
-  if (label === null) return `New arm of ${node.name}`
+  if (label === null) return `New path of ${node.name}`
   if (label === CONTINUE_LABEL) return `After ${node.name}`
   return `Into ${label}`
 }

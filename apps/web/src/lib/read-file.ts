@@ -83,7 +83,7 @@ function loadSvg(file: Blob): Promise<HTMLImageElement> {
     }
     image.onerror = () => {
       URL.revokeObjectURL(url)
-      reject(new Error('We couldn’t read that SVG'))
+      reject(new Error('Couldn’t read that SVG.'))
     }
     image.src = url
   })
@@ -91,7 +91,7 @@ function loadSvg(file: Blob): Promise<HTMLImageElement> {
 
 /** An SVG drawn at most `LOGO_SIZE_PX` on its longest side, as a PNG. */
 export async function svgToPng(file: Blob): Promise<Blob> {
-  if (!canDraw()) throw new Error('This browser can’t convert an SVG')
+  if (!canDraw()) throw new Error('This browser can’t convert an SVG.')
   const image = await loadSvg(file)
   // An SVG without its own size draws as a square.
   const width = image.naturalWidth || LOGO_SIZE_PX

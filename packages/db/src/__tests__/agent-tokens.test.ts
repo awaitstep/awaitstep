@@ -312,7 +312,7 @@ describe.each([
     it('marks agent apps in the keys tables and names who connected them on revoke', async () => {
       const page = await h.adapter.listKeyRows(
         { list: 'workspace', workspaceId: 'ws-sales' },
-        { now: NOW, everyPlace: true, withSuffix: false },
+        { now: NOW, viewerId: 'u-ben', everyPlace: true, withSuffix: false },
       )
       const source = Object.fromEntries(page.data.map((r) => [r.id, r.source]))
       expect(source['g-ben']).toBe('oauth')

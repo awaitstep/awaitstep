@@ -79,8 +79,20 @@ describe('a strict prepare', () => {
     const prepared = await prepareStoredIr({ ...validIR, kind: 'script' })
     expect(isPrepareError(prepared) && prepared.status).toBe(400)
     expect(isPrepareError(prepared) && prepared.details).toEqual([
-      { path: 'kind', message: expect.stringContaining('cannot change') },
+      { path: 'kind', message: expect.stringContaining('can’t become a function') },
     ])
+  })
+
+  it('refuses a schedule left to a handler that supplies no inputs: every tick would fail', async () => {
+    const prepared = await prepareStoredIr({
+      ...validIR,
+      trigger: {
+        inputs: [{ name: 'shopId', type: 'string' }],
+        schedules: [{ cron: '0 9 * * *', paramsFrom: 'handler' }],
+      },
+    })
+    expect(isPrepareError(prepared) && prepared.status).toBe(422)
+    expect(isPrepareError(prepared) && prepared.error).toContain('handlers/scheduled.ts')
   })
 
   it('refuses a node the provider cannot deploy as configured', async () => {
@@ -455,7 +467,7 @@ describe('a strict prepare', () => {
         status: 400,
         finding: true,
         error:
-          'This calls "wf-far", which it cannot reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.',
+          'This calls "wf-far", which it can’t reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.',
         diagnostics: [{ source: 'ir', nodeId: 'call' }],
       })
       await mockDb.setWorkflowShared('wf-far', other.id, TEST_USER_ID, true)

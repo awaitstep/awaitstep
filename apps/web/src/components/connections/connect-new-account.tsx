@@ -21,7 +21,7 @@ export function ConnectNewAccount({ link }: ConnectNewAccountProps) {
         </>
       ) : (
         <span className="text-sm text-muted-foreground">
-          An org owner or admin can connect another on the {link.label} page.
+          An organization owner or admin can connect another on the {link.label} page.
         </span>
       )}
     </div>

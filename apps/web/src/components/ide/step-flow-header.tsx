@@ -12,7 +12,7 @@ interface StepFlowHeaderProps {
   onKindChange: (kind: AddKind) => void
 }
 
-/** Add step's title, with what to add beside it: a new step or a custom node. */
+/** Add node's title, with what to add beside it: a new step or a custom node. */
 export function StepFlowHeader({ mode, onClose, onBack, kind, onKindChange }: StepFlowHeaderProps) {
   function handleKindChange(value: string) {
     onKindChange(value as AddKind)
@@ -33,7 +33,7 @@ export function StepFlowHeader({ mode, onClose, onBack, kind, onKindChange }: St
         </Button>
       )}
       <DialogTitle className="min-w-0 flex-1 truncate">
-        {mode === 'map' ? 'Where should it go?' : 'Add step'}
+        {mode === 'map' ? 'Where should it go?' : 'Add node'}
       </DialogTitle>
       {mode === 'fast' && (
         <SegmentedTabs value={kind} onValueChange={handleKindChange} aria-label="What to add">

@@ -104,7 +104,7 @@ export function createInProcessLocalDevHost(): LocalDevHost {
         return {
           ok: false,
           reason: 'failed',
-          message: err instanceof Error ? err.message : 'Failed to start local dev',
+          message: err instanceof Error ? err.message : 'Couldn’t start local dev',
           invalidInput: err instanceof GenerateInputError,
         }
       }

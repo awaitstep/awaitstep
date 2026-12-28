@@ -279,7 +279,7 @@ export function insertNode(
   } else {
     const outgoing = ir.edges.filter((edge) => edge.source === anchor!.id)
     if (placement.edgeId === undefined && isArmContainerType(anchor!.type)) {
-      return refuse(`Choose which arm of ${anchor!.name} the new ${noun} goes in.`)
+      return refuse(`Choose which path of ${anchor!.name} the new ${noun} goes in.`)
     }
     const matching =
       placement.edgeId === undefined ? [] : ir.edges.filter((edge) => edge.id === placement.edgeId)

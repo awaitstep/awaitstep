@@ -13,7 +13,7 @@ export const subScriptDefinition: NodeDefinition = {
   name: 'Call Function',
   version: '1.0.0',
   description:
-    'Sends a request to another function. A reply that isn’t 2xx fails it; put it in a Try/Catch to handle that. Its value is the reply’s body: parsed when JSON, text otherwise.',
+    'Sends a request to another function. A reply that isn’t 2xx fails it; put it in a Try / Catch to handle that. Its value is the reply’s body: parsed when JSON, text otherwise.',
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',

@@ -1,4 +1,5 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { auditAlerting } from '../lib/audit-alerts.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
 import { createSelfHostExtension } from '../self-host/index.js'
 import { migrateInstanceTables } from '../self-host/migrate-fs.js'
@@ -26,8 +27,9 @@ import { discardOwnerImages } from '../lib/images.js'
 import { clientIpPolicyFromEnv } from '../lib/client-ip.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
 import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
-import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
+import { ACCESS_REASONS, deleteBlockedReason, ownedOrganizationsProblem } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
+import { checkEmail, emailTransportFromEnv } from './serve-email.js'
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { devAuthSecret } from './dev-auth-secret.js'
@@ -44,6 +46,8 @@ import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
+import { startAlertLoop } from '../lib/alerts/index.js'
+import { notificationAlerts } from './serve-alerts.js'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { agentMcpDeps, agentOAuthProvider, agentSignInBlocked } from '../mcp/agent-sign-in.js'
 
@@ -102,7 +106,6 @@ async function start() {
   // trusted-origin checks. Any address but BETTER_AUTH_URL's makes sign-in
   // follow the request's host, which agent apps can't use.
   const corsOrigins = parseAppOrigins(process.env['CORS_ORIGIN'] ?? 'http://localhost:3000')
-  const resendApiKey = process.env['RESEND_API_KEY']
   const appName = process.env['APP_NAME']
   // The web app's origin, for invite links: the first CORS origin is the Vite dev server.
   const webUrl = (process.env['WEB_URL'] || corsOrigins[0]) ?? baseURL
@@ -113,13 +116,9 @@ async function start() {
     process.env['LOG_EMAIL_LINKS'],
     isDev && !(betterStackToken && betterStackEndpoint),
   )
-  const emailService: EmailService | null = resendApiKey
-    ? createEmailService({
-        apiKey: resendApiKey,
-        fromAddress: process.env['RESEND_FROM_EMAIL'],
-        appName,
-        appUrl: webUrl,
-      })
+  const transport = emailTransportFromEnv(process.env, (message) => logger.warn(message))
+  const emailService: EmailService | null = transport
+    ? createEmailService({ transport, appName, appUrl: webUrl })
     : null
   const magicLinks = createMagicLinkSender({
     service: emailService,
@@ -128,6 +127,7 @@ async function start() {
   })
   const sendMagicLink = magicLinks.send
   logger[magicLinks.notice.level](magicLinks.notice.message)
+  checkEmail(transport, logger)
   // A workspace that wraps this repo plugs its features in by linking the
   // extensions package; a plain clone is a self-hosted install, with its own
   // Instance settings — tables, routes and rules a wrapping build never gets.
@@ -145,6 +145,7 @@ async function start() {
           dialect: 'sqlite',
           ownerEmails: process.env['INSTANCE_OWNER_EMAIL'],
           hasCloudflareOAuth: Boolean(cloudflareOAuth),
+          tokenCrypto,
         }),
       ]
     : linked.extensions
@@ -161,6 +162,16 @@ async function start() {
   const oauthProvider = agentsBlocked
     ? undefined
     : agentOAuthProvider(db, baseURL, fetchClientMetadataResource)
+  const emails = createAppEmails({
+    webUrl,
+    service: emailService,
+    logLinks,
+    log: (message) => logger.warn(message),
+    // A link the flag asks to see is the point of its line: it is logged as is.
+    logLink: (message) => logger.warnAsIs(message),
+  })
+  const alerts = notificationAlerts(process.env, { emails, webUrl, extensions })
+  const auditing = auditAlerting(alerts)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
@@ -172,11 +183,14 @@ async function start() {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: (session) => recordSignIn(db, policy, session),
+    onSessionCreated: (session) => recordSignIn(db, policy, session, auditing),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data, auditing),
+    createOrganizationProblem: async (userId) =>
+      ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
-    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
+    giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event, auditing),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -205,7 +219,7 @@ async function start() {
 
   logger.info(`Image store: ${imageStore.kind}`)
 
-  const { disabled, oauthReturnPath } = linked
+  const { disabled, oauthReturnPath, makeFirstPlace } = linked
   if (!selfHosted) {
     logger.info(
       `Extensions from ${EXTENSIONS_PACKAGE}/api: ${extensions.map((e) => e.id).join(', ')}`,
@@ -234,14 +248,6 @@ async function start() {
 
   const testSessionLimits = testSessionLimitsFromEnv(process.env)
   const testSessionRunner = new NodeTestSessionRunner()
-  const emails = createAppEmails({
-    webUrl,
-    service: emailService,
-    logLinks,
-    log: (message) => logger.warn(message),
-    // A link the flag asks to see is the point of its line: it is logged as is.
-    logLink: (message) => logger.warnAsIs(message),
-  })
 
   const localDevHost = createInProcessLocalDevHost()
   const app = createApp({
@@ -272,11 +278,13 @@ async function start() {
     testSessionLimits,
     nodeLimit: nodeLimitFromEnv(process.env),
     emails,
+    alerts,
     publicFetch,
     imageStore,
     extensions,
     disabledFeatures: disabled,
     ...(oauthReturnPath && { oauthReturnPath }),
+    ...(makeFirstPlace && { makeFirstPlace }),
 
     connectionAddress: (c) => getConnInfo(c).remote.address,
     // The Vite dev server is not a trusted hop: in dev, SSR calls are keyed
@@ -288,11 +296,11 @@ async function start() {
 
   serve({ fetch: app.fetch, port })
 
-  const stopMaintenance = startMaintenanceLoop(
-    db,
-    imageStore,
-    maintenanceOptionsFromEnv(process.env),
-  )
+  const stopMaintenance = startMaintenanceLoop(db, imageStore, {
+    ...maintenanceOptionsFromEnv(process.env),
+    alerts,
+  })
+  const stopAlerts = startAlertLoop(db, alerts)
   // The dev entry reaps too: without it a session started here outlives its
   // window, keeps its port, and holds the developer's own concurrency slot.
   const stopTestSessionReaper = startTestSessionReaper(
@@ -313,6 +321,7 @@ async function start() {
   // `tsx watch` time to kill this process first, and leave them running.
   const shutdown = () => {
     stopMaintenance()
+    stopAlerts()
     stopTestSessionReaper()
     process.exit(0)
   }

@@ -77,8 +77,8 @@ describe('toJsLiteral', () => {
     expect(toJsLiteral('hello')).toBe('"hello"')
   })
 
-  it('uses template literals for strings with expressions', () => {
-    expect(toJsLiteral('${env.KEY}')).toBe('`${env.KEY}`')
+  it('writes a typed ${…} as text', () => {
+    expect(toJsLiteral('${env.KEY}')).toBe('"${env.KEY}"')
   })
 
   it('converts numbers, booleans and null/undefined', () => {
@@ -93,11 +93,9 @@ describe('toJsLiteral', () => {
     expect(toJsLiteral([1, 2])).toBe('[1, 2]')
   })
 
-  it('resolves env expressions in nested objects', () => {
-    expect(toJsLiteral({ token: '${env.TOKEN}' })).toBe('{ "token": `${env.TOKEN}` }')
-    expect(toJsLiteral({ nested: { key: '${env.KEY}' } })).toBe(
-      '{ "nested": { "key": `${env.KEY}` } }',
-    )
+  it('resolves env references in nested objects', () => {
+    expect(toJsLiteral({ token: '{{env.TOKEN}}' })).toBe('{ "token": env.TOKEN }')
+    expect(toJsLiteral({ nested: { key: '{{env.KEY}}' } })).toBe('{ "nested": { "key": env.KEY } }')
   })
 })
 

@@ -58,8 +58,8 @@ export function EdgeInsert({ edgeId, source, target, x, y }: EdgeInsertProps) {
           type="button"
           variant="ghost"
           size="icon"
-          aria-label={`Add a step after ${sourceName}`}
-          title="Add a step here"
+          aria-label={`Add a node after ${sourceName}`}
+          title="Add a node here"
           onClick={stopAtList}
           onDoubleClick={stopAtList}
           onKeyDown={stopLineKeys}
@@ -87,7 +87,7 @@ export function EdgeInsert({ edgeId, source, target, x, y }: EdgeInsertProps) {
           onPointerDown={stopAtList}
           onMouseDown={stopAtList}
         >
-          <NodeInsertList title={`Add a step after ${sourceName}`} onPick={handlePick} />
+          <NodeInsertList title={`Add a node after ${sourceName}`} onPick={handlePick} />
         </div>
       </PopoverContent>
     </Popover>

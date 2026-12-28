@@ -4,6 +4,7 @@ import { useOrgKeys, useRevokeOrgKey } from '../../data/dashboard/api-keys'
 import { NoAccessPanel } from '../access/parts/no-access-panel'
 import { useLandingProject, useOrgAdmins } from '../../data/dashboard/pickers'
 import { orgPath, projectPagePath, withNewDialog } from '../../lib/dashboard-paths'
+import { failureText, failureLine } from '../../lib/action-toast'
 import type { ApiKey } from '../../types/dashboard/api-keys'
 import { Banner } from '../ui/banner'
 import { buttonVariants } from '../ui/button'
@@ -18,6 +19,8 @@ import { KeyLevelCards } from '../keys/parts/key-level-cards'
 import { OverviewCard } from '../workspaces/parts/overview-card'
 import { useOrgScope } from './use-org-scope'
 import { CreateKeyDialog } from '../keys/create-key-dialog'
+import { KeyChangeDialog } from '../keys/key-change-dialog'
+import type { KeyChange } from '../keys/parts/key-row-actions'
 
 interface OrgKeysPageProps {
   org: string
@@ -29,7 +32,7 @@ interface OrgKeysPageProps {
 /** `/{org}/api-keys` (`KeysPage` at org level, the side menu's Access keys): keys for automating the org itself. */
 export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps) {
   const scope = useOrgScope(org)
-  // Org keys are owners' and admins' (the API refuses anyone else): nobody else asks for them.
+  // Organization keys are owners' and admins' (the API refuses anyone else): nobody else asks for them.
   const canSee = scope?.viewerCan.manageSettings.allowed ?? false
   const keys = useOrgKeys(org, { enabled: canSee })
   const admins = useOrgAdmins(org, { enabled: scope !== null && !canSee })
@@ -37,6 +40,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
   const project = useLandingProject(org, recentProjects(org), { enabled: canSee }).data
   const revoke = useRevokeOrgKey(org)
   const [revoking, setRevoking] = useState<ApiKey | null>(null)
+  const [changing, setChanging] = useState<KeyChange | null>(null)
 
   if (!scope) return null
   const canManage = scope.viewerCan.manageSettings.allowed
@@ -44,6 +48,10 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
   function handleRevoke(key: ApiKey) {
     revoke.reset()
     setRevoking(key)
+  }
+
+  function handleChangeClose() {
+    setChanging(null)
   }
 
   function handleRevokeOpenChange(open: boolean) {
@@ -66,7 +74,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
     : {}
   const revokeBody =
     revoking &&
-    (revoke.error?.message ??
+    (failureText(revoke.error, 'Couldn’t revoke the key.') ??
       `Anything using ${revoking.prefix} stops working immediately (last used: ${lastUsedLabel(revoking.lastUsedAt).toLowerCase()}). This can’t be undone.`)
 
   let body
@@ -85,12 +93,13 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
     body = (
       <KeySection
         query={keys}
-        caption={`Org keys for ${scope.org.name}`}
+        caption={`Organization keys for ${scope.org.name}`}
+        onChange={setChanging}
         onRevoke={onRevoke}
-        empty={`No org keys in ${scope.org.name} yet.`}
+        empty={`No organization keys in ${scope.org.name} yet.`}
       >
         {(table, { active }) => (
-          <OverviewCard title="Org keys" caption={`${active} active`}>
+          <OverviewCard title="Organization keys" caption={`${active} active`}>
             {table}
           </OverviewCard>
         )}
@@ -113,11 +122,13 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
       )}
       <PageBody>
         <PageIntro
-          title="Organization access keys"
+          title="Organization API keys"
           description="Organization keys manage the organization through the API."
         />
         <KeyLevelCards current="organization" links={links} />
-        {revoke.error && !revoking && <Banner tone="warn">{revoke.error.message}</Banner>}
+        {revoke.error && !revoking && (
+          <Banner tone="warn">{failureLine(revoke.error, 'Couldn’t revoke the key.')}</Banner>
+        )}
         {body}
       </PageBody>
       {createOpen && canManage && (
@@ -126,6 +137,9 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
           start="organization"
           onClose={onCloseCreate}
         />
+      )}
+      {changing && (
+        <KeyChangeDialog slugs={{ org }} change={changing} onClose={handleChangeClose} />
       )}
       {revoking && (
         <ConfirmDialog

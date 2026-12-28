@@ -16,13 +16,13 @@ Use Parallel for independent work that does not depend on each other's results. 
 
 1. Drag a **Parallel** node onto the canvas.
 2. Connect two or more paths from it. Each path starts at the first step you connect.
-3. To continue after the paths, connect the next node to the Parallel node's continue connection (labelled `then`).
+3. To continue after the paths, connect the next node to the Parallel node's continue connection (labeled `then`).
 
 With no connections the canvas shows an error. With one connection it warns you to connect at least two to run them at the same time.
 
 A path cannot lead straight into a step that another path, or something outside the block, also reaches. That is refused when you save.
 
-Paths may meet again at a step, which then runs after the Parallel, where the Parallel itself sits: at the top level, on every pass of a loop, or inside one path of a branch, a try/catch or another Parallel.
+Paths may meet again at a step, which then runs after the Parallel. It runs where the Parallel itself sits: at the top level, on every pass of a loop, or inside one path of a branch, a try/catch or another Parallel.
 
 The same holds for a block inside one of a Parallel's paths. Say a try/catch's try and catch paths both lead to a step: that step runs right after the try/catch, in the same path, before the Parallel ends. If that path failed before reaching it, it doesn't run.
 
@@ -73,7 +73,7 @@ Because a rejected path does not fail the node, check `status` before you use `v
 
 ## Taking the first result
 
-There is no Race node. Cloudflare's rules of Workflows ask for a race to be one step with plain code inside, so its winner is saved once and a replay gets the same one back. Put the arms' work in one **Step** node and use `Promise.race` in its code:
+There is no Race node. Cloudflare's rules of Workflows ask for a race to be one step with plain code inside. Its winner is then saved once, and a replay gets the same one back. Put the paths' work in one **Step** node and use `Promise.race` in its code:
 
 ```typescript
 // steps/fastest.ts
@@ -83,4 +83,4 @@ export default async function Fastest({ env, event, inputs, ctx }) {
 }
 ```
 
-The step's retries and timeout cover the whole race, and a retry runs every arm again. The arms that lose keep running until they finish or the step ends.
+The step's retries and timeout cover the whole race, and a retry runs every path again. The paths that lose keep running until they finish or the step ends.

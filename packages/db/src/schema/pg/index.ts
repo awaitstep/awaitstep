@@ -32,6 +32,7 @@ export { runReportKeys } from './run-report-keys.js'
 export { workflowRunSteps } from './run-steps.js'
 export { workflowFiles } from './workflow-files.js'
 export { testSessions } from './test-sessions.js'
+export { workflowTestDatabases } from './test-databases.js'
 export { deployments } from './deployments.js'
 export { apiKeys, apiKeyProjects, apiKeyWorkspaces } from './api-keys.js'
 export { envVars, envVarWorkspaces, envVarProjects } from './env-vars.js'
@@ -42,6 +43,13 @@ export { installedNodes } from './installed-nodes.js'
 export { deploymentConfigs } from './deployment-configs.js'
 export { auditEvents } from './audit.js'
 export { notifications, releaseVisits } from './notifications.js'
+export {
+  notificationChannels,
+  notificationRules,
+  notificationRuleVersions,
+  notificationMessages,
+  notificationDeliveries,
+} from './notification-channels.js'
 export { images } from './images.js'
 export {
   libraryItems,

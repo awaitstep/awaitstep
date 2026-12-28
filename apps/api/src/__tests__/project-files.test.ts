@@ -234,12 +234,8 @@ describe('project file routes', () => {
   })
 
   it('treats a project handlers.ts as the trigger code everywhere it is read', async () => {
-    await app.request(url('/api/workflows/wf-1'), {
-      method: 'PATCH',
-      headers: json,
-      body: JSON.stringify({
-        triggerCode: '@fetch function legacy(request, env) { return new Response("old") }',
-      }),
+    await mockDb.updateWorkflow('wf-1', {
+      triggerCode: '@fetch function legacy(request, env) { return new Response("old") }',
     })
     const handlers = '@fetch function handler(request, env) { return new Response("file") }'
     expect((await putFile(app, 'handlers.ts', handlers)).status).toBe(201)
@@ -294,11 +290,7 @@ describe('project file routes', () => {
   })
 
   it('deleting handlers.ts or package.json also retires the legacy setting', async () => {
-    await app.request(url('/api/workflows/wf-1'), {
-      method: 'PATCH',
-      headers: json,
-      body: JSON.stringify({ triggerCode: 'legacy', dependencies: { zod: '^4.0.0' } }),
-    })
+    await mockDb.updateWorkflow('wf-1', { triggerCode: 'legacy', dependencies: '{"zod":"^4.0.0"}' })
     await putFile(app, 'handlers.ts', '@fetch function handler() {}')
     await putFile(app, 'package.json', '{"dependencies":{"zod":"^4.0.0"}}')
 
@@ -358,11 +350,7 @@ describe('project file routes', () => {
     expect(annotation.status).toBe(422)
     expect((await annotation.json()).error).toMatch(/already uses handler modules/)
 
-    await app.request(url('/api/workflows/wf-1'), {
-      method: 'PATCH',
-      headers: json,
-      body: JSON.stringify({ triggerCode: '@fetch function legacy() {}' }),
-    })
+    await mockDb.updateWorkflow('wf-1', { triggerCode: '@fetch function legacy() {}' })
     const full = await (await app.request(url('/api/workflows/wf-1/full'))).json()
     expect(full.handlers).toEqual({ modules: true, consumedQueues: ['orders'] })
     // The legacy setting is not consulted once modules exist.
@@ -559,11 +547,7 @@ describe('project file routes', () => {
   })
 
   it('converts the legacy trigger-code setting when there is no file, and clears it', async () => {
-    await app.request(url('/api/workflows/wf-1'), {
-      method: 'PATCH',
-      headers: json,
-      body: JSON.stringify({ triggerCode: 'return new Response("legacy")' }),
-    })
+    await mockDb.updateWorkflow('wf-1', { triggerCode: 'return new Response("legacy")' })
     // A first handler module would silently retire the setting: refused.
     const premature = await putFile(
       app,
@@ -604,11 +588,7 @@ describe('project file routes', () => {
         size: 20,
       },
     ])
-    await app.request(url('/api/workflows/wf-1'), {
-      method: 'PATCH',
-      headers: json,
-      body: JSON.stringify({ triggerCode: 'return new Response("legacy")' }),
-    })
+    await mockDb.updateWorkflow('wf-1', { triggerCode: 'return new Response("legacy")' })
 
     const res = await app.request(url('/api/workflows/wf-1/project/convert-handlers'), {
       method: 'POST',

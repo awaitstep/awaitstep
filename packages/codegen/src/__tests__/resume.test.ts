@@ -74,7 +74,7 @@ describe('a run resumed after a sleep', () => {
       ({ id, type, name: id, version: '1.0.0', provider: 'cloudflare', position: { x: 0, y: 0 }, data }) // prettier-ignore
     const ir = {
       kind: 'workflow',
-      irVersion: 3,
+      irVersion: 4,
       metadata: { name: 'Checks', version: 1, createdAt: 't', updatedAt: 't' },
       entryNodeId: 'start',
       nodes: [

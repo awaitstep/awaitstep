@@ -11,6 +11,7 @@ import { TERMINAL_RUN_STATUSES } from '@awaitstep/db'
 import { runPageRecord, runStepExtrasRecord } from '../lib/run-records.js'
 import { runStreamRoute } from './run-stream-route.js'
 import { flushTracker } from '../lib/run-flush.js'
+import { ACCOUNT_DROPPED } from '../lib/run-start.js'
 import { createLogger } from '../lib/logger.js'
 
 const log = createLogger('runs')
@@ -154,6 +155,7 @@ function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
     )
     if (!target) return c.json({ error: 'Run not found' }, 404)
     if (!target.connectionId || !target.instanceId) return c.json({ error: 'No connection' }, 400)
+    if (target.dropped) return c.json({ error: ACCOUNT_DROPPED }, 409)
     const { connection } = target
     if (!connection) return c.json({ error: 'Connection not found' }, 404)
 

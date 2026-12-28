@@ -22,7 +22,7 @@ You edit the graph on the canvas or in Code. When you save, the IR is stored as 
 
 Before any code is generated, the server checks the IR:
 
-- **Schema and graph:** `validateIR` from `@awaitstep/ir` checks the schema, duplicate ids, edge ends, cycles, unreachable nodes, branch arms that lead straight into a join, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
+- **Schema and graph:** `validateIR` from `@awaitstep/ir` checks the schema, duplicate ids, edge ends, cycles, unreachable nodes, branch paths that lead straight into a join, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
 - **[Library](../nodes/library.md) modules and nodes:** the modules and custom nodes the workflow uses must resolve.
 - **Expressions:** every <code v-pre>{{nodeId.property}}</code> must be well formed and name a node that runs before the one using it.
 - **Provider:** every node must support the target provider, and the provider checks its own constraints.
@@ -50,7 +50,7 @@ In **workflow mode**, a step is wrapped in `flow.step()`, which gives it:
 - Configurable retry logic
 - Persistent output storage
 
-Not every node is a step. An Inline step and a non-durable HTTP node are not steps. Sleeps and waits use `flow.sleep`, `flow.sleepUntil` and `waitForEventOrTimeout`. A loop or parallel is no step itself: each step inside it is a step of its own, never one inside another, and `flow.block` marks where it began and ended for the run's page. A loop or parallel of inline code only is plain code too, so it uses no step.
+Not every node is a step. An Inline step and a non-durable HTTP node are not steps. Sleeps and waits use `flow.sleep`, `flow.sleepUntil` and `waitForEventOrTimeout`. A loop or parallel is no step itself. Each step inside it is a step of its own, never one inside another. `flow.block` marks where the loop or parallel began and ended for the run's page. A loop or parallel of inline code only is plain code too, so it uses no step.
 
 The generated workflow module imports `#awaitstep/runtime`. The provider entry implements a small `WorkflowHost` over the runtime's own primitive (a Cloudflare Workflows step on Cloudflare). Provider-scoped code, such as a KV namespace, a resource binding or a hand-written `cloudflare:*` import, marks the workflow as Cloudflare-only and is checked before a deploy. Sub-workflow and sub-script calls are not provider-scoped: they call the runtime's platform adapter, and the provider decides how the call is carried out.
 
@@ -141,11 +141,11 @@ const Fetch_user = await flow.step(
 )
 ```
 
-See [Node Types](./node-types.md#http-request) for what `flow.http` returns and when it throws.
+See [Node types](./node-types.md#http-request) for what `flow.http` returns and when it throws.
 
 ### Example: branch node
 
-A branch node holds its arms in `data.branches`. Each arm has a `label` and a `condition`, and an outgoing edge with the same `label` leads to the arm's nodes. An empty condition on the last arm is the else:
+A branch node holds its paths in `data.branches`. Each path has a `label` and a `condition`, and an outgoing edge with the same `label` leads to the path's nodes. An empty condition on the last path is the else:
 
 ```json
 {
@@ -189,7 +189,7 @@ During deploy, every code file in the bundle (`awaitstep/*.ts`, `steps/*.ts`, `n
 
 The compiled files, a generated `wrangler.json` and a `package.json` are written to a temporary directory (inside the Sandbox container on a Cloudflare Workers install). The `package.json` always carries the `#app/` import map. Dependencies come from your project's `package.json` and from the nodes the workflow uses. The deployer installs them, builds the bundle and uploads that build with `wrangler deploy`. Deploy progress is reported as `DeployStage` events.
 
-See [Deploy Pipeline](./deploy-pipeline.md) for the stage breakdown.
+See [Deploy pipeline](./deploy-pipeline.md) for the stage breakdown.
 
 ## Full generated worker shape
 

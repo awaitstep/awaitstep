@@ -78,7 +78,7 @@ describe('Remove from the Steps row menu', () => {
     const remove = await screen.findByRole('menuitem', { name: 'Remove…' })
     expect(remove).not.toHaveAttribute('aria-disabled')
     await user.click(remove)
-    expect(toastError).toHaveBeenCalledWith('Remove it on the canvas — its arms need placing.')
+    expect(toastError).toHaveBeenCalledWith('Remove it on the canvas: its paths need placing.')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(onRemove).not.toHaveBeenCalled()
   })

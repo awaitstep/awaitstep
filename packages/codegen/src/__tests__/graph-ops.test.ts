@@ -23,7 +23,7 @@ function node(
 function graph(nodes: WorkflowNode[], edges: Edge[], entryNodeId = nodes[0]?.id ?? ''): ArtifactIR {
   return {
     kind: 'workflow',
-    irVersion: 3,
+    irVersion: 4,
     metadata: {
       name: 'Test',
       version: 1,

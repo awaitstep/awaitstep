@@ -217,7 +217,7 @@ describe('cancelling from the Deploy page', () => {
 
   it('keeps deploying when the cancel is refused', async () => {
     const { hook, stream, fetchMock, running } = start(
-      json({ error: 'Already uploading to Cloudflare — it can’t be stopped now.' }, 409),
+      json({ error: 'It’s already uploading to Cloudflare, so it can’t be stopped now.' }, 409),
     )
     stream.send({ deploymentId: 'dep-1' })
     await waitFor(() => expect(hook.result.current.canCancel).toBe(true))

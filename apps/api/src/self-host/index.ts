@@ -3,8 +3,8 @@
 // this folder; core code never does, so a hosted service built from the same
 // app neither bundles, migrates nor calls any of it.
 
-import type { DatabaseAdapter } from '@awaitstep/db'
-import { InstanceStore } from '@awaitstep/db/self-host'
+import type { DatabaseAdapter, TokenCrypto } from '@awaitstep/db'
+import { InstanceNotifications, InstanceStore } from '@awaitstep/db/self-host'
 import { SELF_HOST_RELEASE_NOTES } from '@awaitstep/release-notes/self-host'
 import type { AppExtension } from '../types.js'
 import { createInstanceRules, parseOwnerEmails } from './rules.js'
@@ -24,6 +24,8 @@ export interface SelfHostOptions {
   ownerEmails?: string
   /** Whether the install has Cloudflare OAuth: pasted tokens can't be switched off without it. */
   hasCloudflareOAuth: boolean
+  /** What channels' secrets are encrypted with; without it none can be saved. */
+  tokenCrypto?: TokenCrypto
 }
 
 /**
@@ -32,15 +34,22 @@ export interface SelfHostOptions {
  */
 export function createSelfHostExtension(options: SelfHostOptions): AppExtension {
   const store = new InstanceStore(options.drizzle, options.dialect)
+  const notifications = new InstanceNotifications(
+    options.drizzle,
+    options.dialect,
+    options.tokenCrypto,
+  )
   const rules = createInstanceRules(store, options.db, {
     ownerEmails: parseOwnerEmails(options.ownerEmails),
     hasCloudflareOAuth: options.hasCloudflareOAuth,
+    alerts: notifications.alerts,
   })
   return {
     id: INSTANCE_EXTENSION_ID,
     releaseNotes: SELF_HOST_RELEASE_NOTES,
     access: rules.access,
     settings: rules.settings,
-    routes: instanceRoutes(store, rules),
+    alertStore: notifications.alerts,
+    routes: instanceRoutes(store, rules, notifications),
   }
 }

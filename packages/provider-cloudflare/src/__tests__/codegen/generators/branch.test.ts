@@ -132,6 +132,35 @@ describe('generateBranch', () => {
     expect(code).toContain('} else {')
   })
 
+  it('leaves out a last else with no steps, and keeps an empty else if that guards one', () => {
+    const last: WorkflowNode = {
+      id: 'c',
+      type: 'step',
+      name: 'Last',
+      position: { x: 0, y: 0 },
+      version: V,
+      provider: P,
+      data: { code: 'return "last";' },
+    }
+    const branches = [
+      { label: 'high', condition: 'state.score > 90' },
+      { label: 'mid', condition: 'state.score > 50' },
+      { label: 'low', condition: '' },
+    ]
+    const generate = (label: string) => {
+      const ir = makeIR(branches, [{ node: last, label }])
+      return generateBranch(ir.nodes[0]!, ir, ctx, generateNodeCode)
+    }
+
+    const onlyFirst = generate('high')
+    expect(onlyFirst).toContain('flow.step("Last (c)"')
+    expect(onlyFirst).not.toContain('} else {')
+
+    const onlyLast = generate('low')
+    expect(onlyLast).toContain('} else if (state.score > 50) {\n} else {')
+    expect(onlyLast).toContain('flow.step("Last (c)"')
+  })
+
   it('generates single condition without else', () => {
     const ir = makeIR(
       [{ label: 'yes', condition: 'state.enabled' }],

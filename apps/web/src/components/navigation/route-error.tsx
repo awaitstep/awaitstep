@@ -13,9 +13,9 @@ export function routeErrorDetail(error: unknown): string {
     error instanceof TypeError ||
     (error instanceof Error && /fetch failed/i.test(error.message))
   ) {
-    return 'We couldn’t reach the server. Check your connection, then try again.'
+    return 'Couldn’t reach the server. Check your connection and try again.'
   }
-  return 'Something unexpected went wrong. Nothing was changed.'
+  return 'Nothing was changed.'
 }
 
 /**
@@ -39,7 +39,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
     <div className="flex h-[100vh] w-full items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-[520px]">
         <LoadError
-          title="We couldn’t load this page"
+          title="Couldn’t load this page"
           detail={routeErrorDetail(error)}
           onRetry={handleRetry}
           retrying={retrying}

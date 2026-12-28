@@ -9,7 +9,7 @@ import { InvitePage } from '../components/invites/invite-page'
 export const Route = createFileRoute('/invite/$token')({
   ssr: false,
   validateSearch: validateDashboardSearch,
-  head: () => ({ meta: [{ title: 'Invitation · AwaitStep' }] }),
+  head: () => ({ meta: [{ title: 'Invite · AwaitStep' }] }),
   component: InviteRoute,
 })
 

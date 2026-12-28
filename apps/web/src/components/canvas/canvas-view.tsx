@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query'
 import { actionToast } from '../../lib/action-toast'
 import { NodePalette } from './node-palette'
 import { TemplatePicker } from './template-picker'
+import { useLoadTemplate } from './use-load-template'
+import { workflowTemplates } from '../../lib/workflow-templates'
 import { ClientOnly } from './client-only'
 import { CanvasSkeleton } from './canvas-skeleton'
 import { LoadingView } from '../ui/loading-view'
@@ -58,7 +60,8 @@ const LazyCanvas = lazy(() =>
 interface CanvasViewProps {
   workflowId: string
   versionParam?: string
-  template?: boolean
+  /** `true` opens the template picker; an id puts that template on an unsaved canvas. */
+  template?: boolean | string
   kindParam?: 'workflow' | 'script'
   /** The editor URL's `?node=`: opens with this node selected and centred, if the version has it. */
   nodeParam?: string
@@ -76,7 +79,9 @@ export function CanvasView({
 }: CanvasViewProps) {
   const api = useApi()
   // Functions never show the template picker — templates are workflow-shaped.
-  const [showTemplatePicker, setShowTemplatePicker] = useState(!!template && kindParam !== 'script')
+  const [showTemplatePicker, setShowTemplatePicker] = useState(
+    template === true && kindParam !== 'script',
+  )
   const [confirmAction, setConfirmAction] = useState<CanvasConfirmAction | null>(null)
 
   const ready = useApiReady()
@@ -135,7 +140,7 @@ export function CanvasView({
   })
 
   useEffect(() => {
-    if (workflowError) actionToast.error('Failed to load workflow')
+    if (workflowError) actionToast.error('Couldn’t load the workflow')
   }, [workflowError])
 
   // Derive state from query data
@@ -157,6 +162,11 @@ export function CanvasView({
   // The URL's node is applied by the first hydration that has the graph, not
   // by every refetch after it, so saving never re-selects what was deselected.
   const appliedNodeParam = useRef<string | undefined>(undefined)
+
+  // The template the URL names is put on the canvas once: later reads keep what became of it.
+  const startTemplate = workflowTemplates.find((t) => t.id === template)
+  const startedFromTemplate = useRef(false)
+  const loadTemplate = useLoadTemplate()
 
   // Hydrate store from server data
   useEffect(() => {
@@ -201,6 +211,10 @@ export function CanvasView({
       // even if it was hidden.
       if (selectNodeId && selected === selectNodeId) {
         useCanvasLayoutStore.getState().setInspectorOpen(true)
+      }
+      if (startTemplate && canPickTemplate && !isReadOnly && !startedFromTemplate.current) {
+        startedFromTemplate.current = true
+        loadTemplate(startTemplate)
       }
     }
     // Keyed on the version, not on `isReadOnly`: a role change mid-session must

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { entryWith, paramsFromText, readSchedule } from '../schedule-model'
+import {
+  entryWith,
+  leftToHandler,
+  paramsFromText,
+  readSchedule,
+  takenBack,
+} from '../schedule-model'
 
 const now = Date.parse('2026-11-24T10:30:00Z')
 
@@ -27,6 +33,42 @@ describe('entryWith', () => {
       params: { shift: 'day' },
     })
     expect(entryWith(withParams, { params: undefined })).toEqual(zoned)
+  })
+
+  it('keeps that the handler supplies the inputs through other edits', () => {
+    const supplied = entryWith(
+      { cron: '0 8 * * *', params: { shift: 'day' } },
+      { params: undefined, paramsFrom: 'handler' },
+    )
+    expect(supplied).toEqual({ cron: '0 8 * * *', paramsFrom: 'handler' })
+    expect(entryWith(supplied, { cron: '0 9 * * *' })).toEqual({
+      cron: '0 9 * * *',
+      paramsFrom: 'handler',
+    })
+    expect(entryWith(supplied, { paramsFrom: undefined })).toBe('0 8 * * *')
+  })
+})
+
+describe('leaving a schedule to its handler', () => {
+  const blank = { shopId: '' }
+
+  it('gives a schedule back the inputs it had, whatever else changed meanwhile', () => {
+    const left = leftToHandler({ cron: '0 8 * * *', params: { shopId: 'store-1' } })
+    expect(left).toEqual({ cron: '0 8 * * *', paramsFrom: 'handler' })
+    const edited = entryWith(entryWith(left, { cron: '0 9 * * *' }), {
+      timezone: 'Europe/Amsterdam',
+    })
+    expect(takenBack(edited, blank)).toEqual({
+      cron: '0 9 * * *',
+      timezone: 'Europe/Amsterdam',
+      params: { shopId: 'store-1' },
+    })
+  })
+
+  it('never gives a schedule the inputs of another', () => {
+    leftToHandler({ cron: '0 8 * * *', params: { shopId: 'store-1' } })
+    const other = leftToHandler('0 8 * * *')
+    expect(takenBack(other, blank)).toEqual({ cron: '0 8 * * *', params: blank })
   })
 })
 

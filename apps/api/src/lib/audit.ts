@@ -13,6 +13,7 @@ import {
 import type { AuditEventInsert, DatabaseAdapter } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import type { AccountEvent } from '../auth/config.js'
+import { auditAlertOptions, tellAudit, type AuditAlerting } from './audit-alerts.js'
 import { createLogger } from './logger.js'
 
 const log = createLogger('audit')
@@ -26,6 +27,12 @@ const KEY_LEVEL_LABEL: Record<KeyLevel, string> = {
   organization: 'Organization',
   project: 'Project',
   workspace: 'Workspace',
+}
+
+/** This request's way to the organization's channels. */
+export function auditAlertingOf(c: Context<AppEnv>): AuditAlerting {
+  const { links, shared = false } = c.get('alerts')
+  return { raise: c.get('raiseAlert'), links, shared }
 }
 
 /** One event to record. The scope defaults to the request's organization, at organization level. */
@@ -110,11 +117,13 @@ export async function recordAudit(c: Context<AppEnv>, ...records: AuditRecord[])
   await writeAuditRows(c, auditRows(c, records))
 }
 
-/** Writes rows already made; a failure is logged and never fails the request. */
+/** Writes rows already made and tells channels of them; a failure is logged and never fails the request. */
 export async function writeAuditRows(c: Context<AppEnv>, rows: AuditEventInsert[]): Promise<void> {
   try {
     if (rows.length === 0 || !(await c.get('policy').auditOn())) return
-    await c.get('db').insertAuditEvents(rows)
+    const db = c.get('db')
+    const alerting = auditAlertingOf(c)
+    await tellAudit(db, alerting, await db.insertAuditEvents(rows, auditAlertOptions(alerting)))
   } catch (err) {
     log.error('Failed to record audit events', {
       events: rows.map((r) => r.event),
@@ -132,20 +141,25 @@ export async function recordSignIn(
   db: DatabaseAdapter,
   audit: AuditSwitch,
   session: { id: string; userId: string; ipAddress?: string | null },
+  alerting?: AuditAlerting,
 ): Promise<void> {
   const ip = maskIp(session.ipAddress)
   const rendered = renderAuditEvent('signin', { name: '' }, { ip })
   try {
     if (!(await audit.auditOn())) return
-    await db.insertPersonAuditEvents({
-      idPrefix: `signin_${session.id}`,
-      userId: session.userId,
-      event: 'signin',
-      action: rendered.action,
-      detail: rendered.detail,
-      ip,
-      createdAt: new Date().toISOString(),
-    })
+    const rows = await db.insertPersonAuditEvents(
+      {
+        idPrefix: `signin_${session.id}`,
+        userId: session.userId,
+        event: 'signin',
+        action: rendered.action,
+        detail: rendered.detail,
+        ip,
+        createdAt: new Date().toISOString(),
+      },
+      auditAlertOptions(alerting),
+    )
+    if (alerting) await tellAudit(db, alerting, rows)
   } catch (err) {
     log.error('Failed to record a sign-in', {
       error: err instanceof Error ? err.message : String(err),
@@ -172,6 +186,7 @@ export async function recordOrganizationUpdate(
     organization: { id: string; name: string; slug: string }
     user: { id: string; name: string; email: string }
   },
+  alerting?: AuditAlerting,
 ): Promise<void> {
   const rendered = renderAuditEvent(
     'organization.update',
@@ -180,24 +195,28 @@ export async function recordOrganizationUpdate(
   )
   try {
     if (!(await audit.auditOn())) return
-    await db.insertAuditEvents([
-      {
-        id: nanoid(),
-        organizationId: data.organization.id,
-        projectId: null,
-        workspaceId: null,
-        level: 'organization',
-        event: 'organization.update',
-        ...rendered,
-        actorType: 'user',
-        actorId: data.user.id,
-        actorName: auditText(data.user.name || data.user.email),
-        actorEmail: data.user.email,
-        meta: JSON.stringify({ name: data.organization.name, slug: data.organization.slug }),
-        ip: null,
-        createdAt: new Date().toISOString(),
-      },
-    ])
+    const rows = await db.insertAuditEvents(
+      [
+        {
+          id: nanoid(),
+          organizationId: data.organization.id,
+          projectId: null,
+          workspaceId: null,
+          level: 'organization',
+          event: 'organization.update',
+          ...rendered,
+          actorType: 'user',
+          actorId: data.user.id,
+          actorName: auditText(data.user.name || data.user.email),
+          actorEmail: data.user.email,
+          meta: JSON.stringify({ name: data.organization.name, slug: data.organization.slug }),
+          ip: null,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      auditAlertOptions(alerting),
+    )
+    if (alerting) await tellAudit(db, alerting, rows)
   } catch (err) {
     log.error('Failed to record an organization update', {
       error: err instanceof Error ? err.message : String(err),
@@ -214,24 +233,29 @@ export async function recordAccountEvent(
   db: DatabaseAdapter,
   audit: AuditSwitch,
   event: AccountEvent,
+  alerting?: AuditAlerting,
 ): Promise<void> {
   const facts = { name: '', provider: event.provider }
   const ip = maskIp(event.ip)
   const rendered = renderAuditEvent(event.event, facts, { via: 'Dashboard', ip })
   try {
     if (!(await audit.auditOn())) return
-    await db.insertPersonAuditEvents({
-      idPrefix: `${event.event}_${nanoid()}`,
-      userId: event.userId,
-      event: event.event,
-      kind: rendered.kind,
-      action: rendered.action,
-      target: rendered.target,
-      detail: rendered.detail,
-      meta: JSON.stringify(event.provider ? { provider: event.provider } : {}),
-      ip,
-      createdAt: new Date().toISOString(),
-    })
+    const rows = await db.insertPersonAuditEvents(
+      {
+        idPrefix: `${event.event}_${nanoid()}`,
+        userId: event.userId,
+        event: event.event,
+        kind: rendered.kind,
+        action: rendered.action,
+        target: rendered.target,
+        detail: rendered.detail,
+        meta: JSON.stringify(event.provider ? { provider: event.provider } : {}),
+        ip,
+        createdAt: new Date().toISOString(),
+      },
+      auditAlertOptions(alerting),
+    )
+    if (alerting) await tellAudit(db, alerting, rows)
   } catch (err) {
     log.error('Failed to record an account change', {
       event: event.event,
@@ -250,18 +274,23 @@ export async function recordPersonAudit(
     if (!(await c.get('policy').auditOn())) return
     const ip = maskIp(c.get('clientIp'))
     const rendered = renderAuditEvent(event, facts, { via: 'Dashboard', ip })
-    await c.get('db').insertPersonAuditEvents({
-      idPrefix: `${event}_${nanoid()}`,
-      userId: c.get('userId'),
-      event,
-      kind: rendered.kind,
-      action: rendered.action,
-      target: rendered.target,
-      detail: rendered.detail,
-      meta: JSON.stringify(facts),
-      ip,
-      createdAt: new Date().toISOString(),
-    })
+    const db = c.get('db')
+    const rows = await db.insertPersonAuditEvents(
+      {
+        idPrefix: `${event}_${nanoid()}`,
+        userId: c.get('userId'),
+        event,
+        kind: rendered.kind,
+        action: rendered.action,
+        target: rendered.target,
+        detail: rendered.detail,
+        meta: JSON.stringify(facts),
+        ip,
+        createdAt: new Date().toISOString(),
+      },
+      auditAlertOptions(auditAlertingOf(c)),
+    )
+    await tellAudit(db, auditAlertingOf(c), rows)
   } catch (err) {
     log.error('Failed to record an account change', {
       event,

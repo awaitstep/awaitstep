@@ -1,6 +1,13 @@
 import { fallbackPosition } from '../../lib/hydrate-workflow'
 import { useEffect, useMemo } from 'react'
-import { ReactFlow, Background, BackgroundVariant, type NodeTypes } from '@xyflow/react'
+import {
+  Panel,
+  ReactFlow,
+  useReactFlow,
+  Background,
+  BackgroundVariant,
+  type NodeTypes,
+} from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { ItemNodes, WorkflowNode, Edge as IREdge } from '@awaitstep/ir'
 import { nodeTypes } from '../canvas/nodes'
@@ -10,6 +17,9 @@ import { LabeledEdge } from '../canvas/labeled-edge'
 import { toFlowType, type FlowNode } from '../../stores/workflow-store'
 import { useRunOverlayStore, type StepStatus } from '../../stores/run-overlay-store'
 import { NodeRegistryProvider } from '../../contexts/node-registry-context'
+import { Maximize, Minus, Plus } from 'lucide-react'
+import { ControlButton, ControlGroup } from '../canvas/canvas-control-button'
+import { TooltipProvider } from '../ui/tooltip'
 import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 
 const edgeTypes = { smoothstep: LabeledEdge }
@@ -101,13 +111,56 @@ export function RunCanvasPreview({
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
+        // A picture of the run: the steps open on the timeline.
+        nodesFocusable={false}
+        edgesFocusable={false}
         panOnDrag
-        zoomOnScroll
+        // The page scrolls past the canvas; the pinch and the buttons zoom.
+        zoomOnScroll={false}
+        preventScrolling={false}
+        minZoom={0.2}
         proOptions={{ hideAttribution: true }}
         className="!bg-editor"
       >
+        <Panel position="bottom-left">
+          <ZoomControls />
+        </Panel>
         <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="oklch(0.25 0 0)" />
       </ReactFlow>
     </NodeRegistryProvider>
+  )
+}
+
+const ZOOM_MS = 150
+
+function ZoomControls() {
+  const { zoomIn, zoomOut, fitView } = useReactFlow()
+
+  function handleZoomOut() {
+    void zoomOut({ duration: ZOOM_MS })
+  }
+
+  function handleZoomIn() {
+    void zoomIn({ duration: ZOOM_MS })
+  }
+
+  function handleFit() {
+    void fitView({ ...FIT_VIEW_OPTIONS, duration: ZOOM_MS })
+  }
+
+  return (
+    <TooltipProvider delayDuration={300}>
+      <ControlGroup>
+        <ControlButton label="Zoom out" onClick={handleZoomOut}>
+          <Minus />
+        </ControlButton>
+        <ControlButton label="Zoom in" onClick={handleZoomIn}>
+          <Plus />
+        </ControlButton>
+        <ControlButton label="Fit to screen" onClick={handleFit}>
+          <Maximize />
+        </ControlButton>
+      </ControlGroup>
+    </TooltipProvider>
   )
 }

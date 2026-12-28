@@ -58,7 +58,7 @@ export function parseEnvString(text: string): ParsedLine[] {
           name: rawName,
           value,
           isSecret,
-          error: 'Use uppercase letters, digits and underscores.',
+          error: 'Start with a letter, then use uppercase letters, digits and underscores.',
         }
       }
       return { name, value, isSecret, error: undefined }

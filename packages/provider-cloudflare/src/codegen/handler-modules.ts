@@ -9,7 +9,9 @@ import {
   compiledPathKey,
 } from '@awaitstep/ir'
 import {
+  dedent,
   handlerModuleScaffold,
+  indent,
   sanitizeIdentifier,
   withoutComments,
   type HandlerTarget,
@@ -241,15 +243,6 @@ function convertedBody(
   return contractPrelude(kind, body, declared) + dedent(body).trim()
 }
 
-function dedent(text: string): string {
-  const lines = text.split('\n')
-  const widths = lines
-    .filter((line) => line.trim() !== '')
-    .map((line) => /^[ \t]*/.exec(line)![0].length)
-  const width = widths.length > 0 ? Math.min(...widths) : 0
-  return lines.map((line) => line.slice(Math.min(width, line.length))).join('\n')
-}
-
 /** The parameter names of an annotation header, without types or defaults. */
 function parameterNames(params: string): string[] {
   return params
@@ -410,14 +403,6 @@ function moduleSource(imports: string[], params: string, returns: string, body: 
     `export default async function (${params}): ${returns} {\n${indent(body.trim(), 2)}\n}`,
   )
   return parts.join('\n\n') + '\n'
-}
-
-function indent(text: string, spaces: number): string {
-  const pad = ' '.repeat(spaces)
-  return text
-    .split('\n')
-    .map((line) => (line.length > 0 ? pad + line : line))
-    .join('\n')
 }
 
 /**

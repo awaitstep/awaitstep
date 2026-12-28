@@ -72,6 +72,19 @@ export function sessionSummary(
   return RUNNING_ON[session.runtime]
 }
 
+/**
+ * What a session says of the calls it can't make: it runs only its own code, so the workflows and
+ * functions these steps call don't run, whatever the step then shows. Null when there is nothing to say.
+ */
+export function callsNotRunLine(session: TestSession | null): string | null {
+  if (session?.status !== 'starting' && session?.status !== 'running') return null
+  const calls = session.callsNotRun
+  if (!calls) return null
+  const more = calls.count - calls.steps.length
+  const named = `${calls.steps.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+  return `Other workflows and functions don’t run in a test session. Steps that call one: ${named}.`
+}
+
 /** Where a running session runs, by runtime. `managed` has no machine to name: it runs as a deployment does. */
 const RUNNING_ON: Record<TestSession['runtime'], string> = {
   sandbox: 'Running on a container',
@@ -220,7 +233,7 @@ const REPORTED_STATUSES = new Set(['complete', 'errored', 'terminated', 'waiting
 
 /**
  * What a triggered workflow instance did, as a line of the session's output:
- * `Run complete` with its output under it, `Run errored` with the error (on
+ * `Run succeeded` with its output under it, `Run failed` with the error (on
  * stderr), or a pause the run is in. Null for a status not worth a line, or
  * one already shown (`previous`).
  */
@@ -239,13 +252,14 @@ export function instanceLine(
         : error
           ? [error.name, error.message].filter(Boolean).join(': ')
           : ''
-    return { timestamp, stream: 'stderr', text: detail ? `Run errored\n${detail}` : 'Run errored' }
+    return { timestamp, stream: 'stderr', text: detail ? `Run failed\n${detail}` : 'Run failed' }
   }
   const output = status === 'complete' ? formatBody(body.output) : ''
+  const head = status === 'complete' ? 'Run succeeded' : `Run ${status}`
   return {
     timestamp,
     stream: 'stdout',
-    text: output ? `Run ${status}\n${output}` : `Run ${status}`,
+    text: output ? `${head}\n${output}` : head,
   }
 }
 

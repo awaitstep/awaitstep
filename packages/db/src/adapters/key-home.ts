@@ -20,12 +20,13 @@ export interface KeyRef {
  * An UPDATE's key columns, named with their table: Drizzle writes them bare
  * there, and a bare `id` inside a subquery would bind to the subquery's own table.
  */
-export function updatedKey(table: AnyTable): KeyRef & { organizationId: SQL } {
+export function updatedKey(table: AnyTable): KeyRef & { organizationId: SQL; createdBy: SQL } {
   const name = sql.identifier(getTableName(table))
   return {
     id: sql`${name}."id"`,
     level: sql`${name}."level"`,
     organizationId: sql`${name}."organization_id"`,
+    createdBy: sql`${name}."created_by"`,
   }
 }
 

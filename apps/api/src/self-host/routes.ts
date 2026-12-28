@@ -20,10 +20,12 @@ import {
   type InstanceOwnerInvite,
   type ApiInstanceOwners,
   type ApiAddInstanceOwner,
+  OWNERS_ONLY,
   OWNER_INVITE_TTL_MS,
   type SelfHostSwitch,
 } from '@awaitstep/ir/self-host'
 import type {
+  InstanceNotifications,
   InstanceOwnerInviteRow,
   InstanceOwnerRow,
   InstanceSettingsRow,
@@ -44,7 +46,8 @@ import { requireConfirmed } from '../middleware/confirm.js'
 import { createRateLimiter } from '../middleware/rate-limit.js'
 import { createLogger } from '../lib/logger.js'
 import { appliedSwitches, type InstanceRules } from './rules.js'
-import { recordInstanceAudit } from './audit.js'
+import { recordInstanceAudit, type InstanceAuditEntry } from './audit.js'
+import { mountInstanceNotifications } from './notifications.js'
 
 const log = createLogger('instance-settings')
 
@@ -52,14 +55,13 @@ const log = createLogger('instance-settings')
 // only, instance owners only. Each statement checks the requester is an owner
 // in its own WHERE; a null answer is the refusal.
 
-export const OWNERS_ONLY = 'Only instance owners can do this'
 const NO_INVITE = 'No invite is open for that address'
 const NOT_AN_OWNER = 'That person isn’t an instance owner'
 const NEEDS_OAUTH =
   'Pasted API tokens are the only way to connect Cloudflare here. Set up Cloudflare OAuth first.'
 const OWN_SECOND_STEP_FIRST =
   'Add a passkey or an authenticator app to your own account first, in Account → Security.'
-const OFF_AT_STARTUP = 'Switched off in this install’s configuration'
+const OFF_AT_STARTUP = 'Switched off in this instance’s configuration'
 
 const NO_PROVIDERS = { github: false, google: false, emailLink: false }
 
@@ -71,12 +73,12 @@ const changeSchema = z
     requireSecondStep: z.boolean(),
     disabledFeatures: z.array(z.enum(SELF_HOST_SWITCHES)),
     auditLog: z.boolean(),
-    // Null goes back to the registry the install is configured with.
+    // Null goes back to the registry the instance is configured with.
     registryUrl: z
       .string()
       .max(MAX_REGISTRY_URL_LENGTH + 100)
       .nullable(),
-    // Null goes back to the limit the install is configured with.
+    // Null goes back to the limit the instance is configured with.
     nodeLimit: z.number().nullable(),
     setupDone: z.literal(true),
   })
@@ -181,7 +183,13 @@ async function mailOwnerInvite(c: Context<AppEnv>, invite: InstanceOwnerInvite):
 }
 
 /** The Instance settings routes, on the extension's router (`/api/ext/instance`). */
-export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
+export function instanceRoutes(
+  store: InstanceStore,
+  rules: InstanceRules,
+  notifications: InstanceNotifications,
+) {
+  const record = (entry: InstanceAuditEntry) =>
+    recordInstanceAudit(store, entry, notifications.alerts)
   return (router: Hono<AppEnv>): void => {
     const userKey = (c: { get: (key: 'userId') => string }): string => c.get('userId')
     const writeLimit = createRateLimiter({ windowMs: 60_000, max: 30, keyGenerator: userKey })
@@ -199,7 +207,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       router.on(method, path, requireConfirmed, writeLimit)
     }
 
-    // Whether the signed-in person owns the install: the account menu's entry.
+    // Whether the signed-in person owns the instance: the account menu's entry.
     router.get('/me', async (c) => {
       const body: ApiInstanceMe = { owner: await store.isOwnerId(c.get('userId')) }
       return c.json(body)
@@ -211,6 +219,8 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       const body: ApiInstanceOwnerMissing = { ownerMissing: await rules.ownerMissing() }
       return c.json(body)
     })
+
+    mountInstanceNotifications(router, store, notifications)
 
     router.get('/settings', async (c) => {
       const row = await store.getSettings(c.get('userId'))
@@ -224,7 +234,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       return c.json(featuresBody(c, row))
     })
 
-    // Platform settings → Cloudflare: what the Workers this install deploys
+    // Platform settings → Cloudflare: what the Workers this instance deploys
     // record unless their own deploy settings say. The page's own read.
     router.get('/platform', async (c) => {
       const row = await store.getSettings(c.get('userId'))
@@ -238,14 +248,14 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
     router.patch('/platform', zValidator('json', platformSchema), async (c) => {
       const userId = c.get('userId')
       const { logging } = c.req.valid('json').cloudflare
-      // The built-in values are stored as "the built-in default", so the install
+      // The built-in values are stored as "the built-in default", so the instance
       // follows it if a later release changes it.
       const row = await store.updateSettings(userId, {
         cloudflareObservability: isDefaultDeployLogging(logging) ? null : logging,
       })
       if (!row) return c.json({ error: OWNERS_ONLY }, 403)
       rules.clear()
-      await recordInstanceAudit(store, {
+      await record({
         userId,
         event: 'instance.update',
         facts: { name: '', change: `Deploy logging: ${describeDeployLogging(logging)}` },
@@ -297,7 +307,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
           : c.json({ error: OWNERS_ONLY }, 403)
       }
       rules.clear()
-      await recordInstanceAudit(store, {
+      await record({
         userId,
         event: 'instance.update',
         facts: {
@@ -331,7 +341,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       const added = await store.addOwner(userId, c.req.valid('json').email, OWNER_INVITE_TTL_MS)
       if (!added) return c.json({ error: OWNERS_ONLY }, 403)
       if ('owner' in added) {
-        await recordInstanceAudit(store, {
+        await record({
           userId,
           event: 'instance.owner_add',
           facts: { name: added.owner.name || someoneAt(added.owner.email) },
@@ -341,7 +351,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
         return c.json(body, 201)
       }
       const invite = inviteOf(added.invite)
-      await recordInstanceAudit(store, {
+      await record({
         userId,
         event: 'instance.owner_invite',
         facts: { name: someoneAt(invite.email) },
@@ -359,7 +369,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
           ? c.json({ error: NO_INVITE }, 404)
           : c.json({ error: OWNERS_ONLY }, 403)
       }
-      await recordInstanceAudit(store, {
+      await record({
         userId,
         event: 'instance.owner_invite_withdraw',
         facts: { name: someoneAt(email.toLowerCase()) },
@@ -373,7 +383,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       const targetId = c.req.param('userId')
       const removed = await store.removeOwner(userId, targetId)
       if (removed) {
-        await recordInstanceAudit(store, {
+        await record({
           userId,
           event: 'instance.owner_remove',
           facts: { name: removed.name || 'someone' },

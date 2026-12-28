@@ -78,7 +78,7 @@ describe('useRunAction', () => {
   it('triggers a running, up-to-date session with the remembered payload', () => {
     const s = state({ session: running })
     const { result } = setup(s, LIB)
-    expect(result.current.intent.label).toBe('Trigger session')
+    expect(result.current.intent.label).toBe('Run in session')
     act(() => result.current.run())
     expect(s.trigger).toHaveBeenCalledWith({ a: 1 })
     expect(useIdeLayoutStore.getState().dockTab).toBe('session')
@@ -88,7 +88,7 @@ describe('useRunAction', () => {
   it('starts and triggers with no session', () => {
     const s = state()
     const { result } = setup(s, LIB)
-    expect(result.current.intent.label).toBe('Start and trigger')
+    expect(result.current.intent.label).toBe('Start and run')
     act(() => result.current.run())
     expect(s.restartAndTrigger).toHaveBeenCalledWith({ a: 1 })
   })
@@ -96,7 +96,7 @@ describe('useRunAction', () => {
   it('restarts and triggers a session that is behind', () => {
     const s = state({ session: running, stale: { ...UP_TO_DATE, saved: 1, signature: 'x' } })
     const { result } = setup(s, LIB)
-    expect(result.current.intent.label).toBe('Restart and trigger')
+    expect(result.current.intent.label).toBe('Restart and run')
     act(() => result.current.run())
     expect(s.restartAndTrigger).toHaveBeenCalled()
   })
@@ -216,7 +216,7 @@ describe('useRunAction', () => {
   describe('triggerSession (Trigger button, palette)', () => {
     const behind = { ...UP_TO_DATE, saved: 1, signature: 's:a.ts:h2' }
 
-    it('asks about older code, as the Run does, and "Trigger anyway" remembers the choice', () => {
+    it('asks about older code, as the Run does, and "Run anyway" remembers the choice', () => {
       const s = state({ session: running, stale: behind })
       const { result } = setup(s, LIB)
       act(() => result.current.triggerSession())
@@ -224,7 +224,7 @@ describe('useRunAction', () => {
       expect(result.current.confirm).toMatchObject({
         open: true,
         title: 'This session is running older code',
-        secondaryLabel: 'Trigger anyway',
+        secondaryLabel: 'Run anyway',
       })
       act(() => result.current.confirm.onSecondary())
       expect(s.acceptStale).toHaveBeenCalledWith('s:a.ts:h2')

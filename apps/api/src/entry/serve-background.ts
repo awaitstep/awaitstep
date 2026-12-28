@@ -4,6 +4,9 @@ import {
   clearLeftNodeTestSessions,
 } from '@awaitstep/provider-cloudflare'
 import { createLogger } from '../lib/logger.js'
+import { startAlertLoop } from '../lib/alerts/index.js'
+import { notificationAlerts } from './serve-alerts.js'
+import { emailFromEnv } from './serve-email.js'
 import { maintenanceOptionsFromEnv, startMaintenanceLoop } from '../lib/maintenance.js'
 import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
 import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
@@ -21,7 +24,8 @@ import type { ServeSetup } from './serve-setup.js'
 
 /**
  * The background worker: the one place test sessions and local dev run, and
- * the loops that must run once (maintenance, the test-session reaper). It
+ * the loops that must run once (maintenance, due alerts, the test-session
+ * reaper). It
  * serves no port; request workers reach it through the main process.
  * Returns what stops it.
  */
@@ -57,11 +61,15 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
     localDevHost,
     ...(setup.refreshConnection && { refreshConnection: setup.refreshConnection }),
   })
-  const stopMaintenance = startMaintenanceLoop(
-    db,
-    imageStore,
-    maintenanceOptionsFromEnv(process.env),
-  )
+  const alerts = notificationAlerts(process.env, {
+    ...emailFromEnv(setup.baseURL, logger),
+    extensions: setup.extensions,
+  })
+  const stopMaintenance = startMaintenanceLoop(db, imageStore, {
+    ...maintenanceOptionsFromEnv(process.env),
+    alerts,
+  })
+  const stopAlerts = startAlertLoop(db, alerts)
   // Disposable workers cost nothing here, but they still hold ports and
   // directories; the same loop keeps them from outliving their window.
   const stopTestSessionReaper = startTestSessionReaper(
@@ -75,6 +83,7 @@ export async function startBackgroundWorker(port: IpcPort, setup: ServeSetup): P
 
   return () => {
     stopMaintenance()
+    stopAlerts()
     stopTestSessionReaper()
     // Main stops these too when this worker ends; here they also stop when
     // main is gone and cannot.

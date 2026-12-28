@@ -68,7 +68,8 @@ describe.each([
     query: { limit?: number; cursor?: string } = {},
     all = true,
     withSuffix = true,
-  ) => h.adapter.listKeyRows(of, { ...query, now: AT, everyPlace: all, withSuffix })
+    viewerId = 'u-ama',
+  ) => h.adapter.listKeyRows(of, { ...query, now: AT, viewerId, everyPlace: all, withSuffix })
   const ids = async (of: KeyListOf) => (await list(of)).data.map((row) => row.id).sort()
 
   describe('creating a scoped key', () => {
@@ -157,9 +158,17 @@ describe.each([
       expiresAt: LATER,
       lastUsedAt: null,
       createdByName: 'Ama Mensah',
+      mine: true,
       source: 'key',
       reaches: { count: 1, first: ['Sales'] },
     })
+  })
+
+  it('marks a key as the viewer’s own only for the person it acts for', async () => {
+    const of: KeyListOf = { list: 'workspace', workspaceId: 'ws-sales' }
+    expect((await list(of)).data.map((key) => key.mine)).toEqual([true, true])
+    const others = await list(of, {}, true, true, 'u-ben')
+    expect(others.data.map((key) => key.mine)).toEqual([false, false])
   })
 
   it('reads a secret’s last characters only for someone who manages keys there', async () => {

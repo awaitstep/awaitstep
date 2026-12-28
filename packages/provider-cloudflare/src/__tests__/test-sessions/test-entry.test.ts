@@ -1,3 +1,4 @@
+import { hiddenHosts } from '../../test-sessions/hidden-text.js'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -115,6 +116,8 @@ beforeAll(async () => {
     className: 'Flow',
     token,
     secretNames: ['API_TOKEN', 'SHORT'],
+    databaseNames: ['HYPERDRIVE'],
+    hiddenHosts: hiddenHosts({ HYPERDRIVE: 'postgres://app:pw@db.example.com/shop' }),
   })
   await writeFile(join(dir, 'entry.mjs'), source)
   await writeFile(join(dir, 'package.json'), '{"type":"module"}')
@@ -307,6 +310,29 @@ describe('the test entry', () => {
       [MAX_NAME, 'complete'],
     ])
     expect(steps[0]!.outputTruncated).toBe(true)
+  })
+
+  it('never prints a test database’s address or password', async () => {
+    const database = {
+      connectionString: 'postgres://app:p%40ss-7731-x@127.0.0.1:5432/shop',
+      password: 'p@ss-7731-x',
+    }
+    const { printed, steps } = await run(
+      async (flow) => {
+        await flow.step('Connect', async () => ({ at: database.connectionString }))
+        await flow.step('Log in', async () => `as app with ${database.password}`)
+        await flow.step('Parse', async () => new URL(database.connectionString).password)
+        await flow.step('Fail', async () => 'getaddrinfo ENOTFOUND db.example.com')
+      },
+      { env: { HYPERDRIVE: database } },
+    )
+    expect(steps.map((s) => s.output)).toEqual([
+      { at: '[secret]' },
+      'as app with [secret]',
+      '[secret]',
+      'getaddrinfo ENOTFOUND [secret]',
+    ])
+    expect(printed.join()).not.toMatch(/ss-7731|example\.com/)
   })
 
   it('never prints a secret of the session, raw or escaped, but leaves a short one', async () => {

@@ -202,7 +202,9 @@ function PlaceOption({ place, picked, onPick }: PlaceOptionProps) {
       </span>
       {refused ? (
         <span className="shrink-0 whitespace-nowrap rounded-full border border-border px-1.5 py-0.5 text-2xs text-muted-foreground">
-          {place.level === 'organization' ? 'Org admins only' : 'You can’t give access here'}
+          {place.level === 'organization'
+            ? 'Organization admins only'
+            : 'You can’t give access here'}
         </span>
       ) : (
         <Check

@@ -343,6 +343,109 @@ describe.each([
     })
   })
 
+  describe('one account connected twice', () => {
+    beforeEach(async () => {
+      for (const [id, accountId] of [
+        ['c-a', 'acct-one'],
+        ['c-again', 'acct-one'],
+        ['c-b', 'acct-two'],
+      ] as const) {
+        if (id === 'c-again') await account(id, 'Acme again')
+        await h.db
+          .update(h.schema.connections)
+          .set({ accountId })
+          .where(eq(h.schema.connections.id, id))
+      }
+      await deploy('d-a1', 'v-enrich-1', 'c-a', '2026-10-21T00:00:00.000Z')
+      await deploy('d-again2', 'v-enrich-2', 'c-again', '2026-10-22T00:00:00.000Z')
+      await deploy('d-b1', 'v-enrich-1', 'c-b', '2026-10-23T00:00:00.000Z')
+    })
+
+    const live = async () =>
+      Object.fromEntries(
+        (await h.adapter.listItemLiveAccounts('wf-enrich')).map((l) => [l.accountId, l.version]),
+      )
+    const takeDown = (connectionId: string, options?: { left?: boolean }) =>
+      h.adapter.takeDownDeploymentsOnConnection(
+        'wf-enrich',
+        connectionId,
+        '2026-11-01T00:00:00.000Z',
+        'u-ama',
+        options,
+      )
+
+    it('shows the newest deploy there on both connections, and marks only that one live', async () => {
+      expect(await live()).toEqual({ 'c-a': 2, 'c-again': 2, 'c-b': 1 })
+      const { data } = await h.adapter.listItemDeployments('wf-enrich')
+      expect(data.filter((d) => d.live).map((d) => d.id)).toEqual(['d-b1', 'd-again2'])
+    })
+
+    it('offers a run once, on the connection the live deploy went out through while the project uses it', async () => {
+      const offered = async (options?: { dropped?: boolean }) =>
+        (await h.adapter.listItemRunTargets('wf-enrich', options)).map((l) => l.accountId)
+      await h.db.insert(h.schema.projectConnections).values(
+        ['c-a', 'c-again', 'c-b'].map((connectionId) => ({
+          projectId: 'p-101',
+          connectionId,
+          createdAt: T0,
+        })),
+      )
+      expect((await h.adapter.listItemLiveAccounts('wf-enrich')).map((l) => l.accountId)).toEqual([
+        'c-b',
+        'c-again',
+        'c-a',
+      ])
+      expect(await offered()).toEqual(['c-b', 'c-again'])
+      // Asked for every connection, as for settings kept for each: none is left out.
+      expect(await offered({ dropped: true })).toEqual(['c-b', 'c-again', 'c-a'])
+      await h.db
+        .delete(h.schema.projectConnections)
+        .where(eq(h.schema.projectConnections.connectionId, 'c-again'))
+      expect(await offered()).toEqual(['c-b', 'c-a'])
+    })
+
+    it('starts what runs there through either connection, and compares its settings', async () => {
+      await h.db
+        .update(h.schema.deployments)
+        .set({ serviceUrl: 'https://two.example.com', configSnapshot: '{"two":2}' })
+        .where(eq(h.schema.deployments.id, 'd-again2'))
+      await h.db
+        .insert(h.schema.projectConnections)
+        .values({ projectId: 'p-101', connectionId: 'c-a', createdAt: T0 })
+      for (const id of ['c-a', 'c-again']) {
+        expect(
+          await h.adapter.getConnectionDeployedWith(id, 'org-acme', 'wf-enrich'),
+        ).toMatchObject({ id, deployedVersionNumber: 2, deploySettings: '{"two":2}' })
+        expect(await h.adapter.getLiveService(id, 'org-acme', 'wf-enrich')).toMatchObject({
+          connectionId: id,
+          versionNumber: 2,
+        })
+      }
+      expect(await h.adapter.getItemDeployAccount('wf-enrich', { asked: 'c-a' })).toMatchObject({
+        accountId: 'c-a',
+        liveConfig: '{"two":2}',
+      })
+    })
+
+    it('takes it down on both, leaving another account and nothing that holds a delete', async () => {
+      expect(await takeDown('c-again')).toBe(true)
+      expect(await live()).toEqual({ 'c-b': 1 })
+      expect((await h.adapter.getItemRemoval('wf-enrich', { userId: 'u-ama' }))?.deployed).toBe(
+        true,
+      )
+      await takeDown('c-b')
+      expect((await h.adapter.getItemRemoval('wf-enrich', { userId: 'u-ama' }))?.deployed).toBe(
+        false,
+      )
+    })
+
+    it('leaves the other connection able to take down a worker that was left running', async () => {
+      await takeDown('c-again', { left: true })
+      expect(await live()).toEqual({ 'c-a': 1, 'c-b': 1 })
+      expect(await h.adapter.getTakedownTarget('c-a', 'org-acme', 'wf-enrich')).not.toBeNull()
+    })
+  })
+
   describe('a locked live version', () => {
     async function lock(versionId: string, locked = 1) {
       await h.db

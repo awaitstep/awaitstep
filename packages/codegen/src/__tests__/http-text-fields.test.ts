@@ -27,7 +27,7 @@ function emittedUrl(data: Record<string, unknown>): string {
     resolveNodeExpressions(httpNode(data), (id) => id),
     ctx,
   )
-  const match = /flow\.http\(\{ url: (.*) \}\)/.exec(code)
+  const match = /flow\.http\(\{ url: (.*) \}\)/s.exec(code)
   if (!match) throw new Error(`no url in ${code}`)
   return match[1]!
 }
@@ -47,13 +47,17 @@ describe('expressions in HTTP text fields', () => {
     expect(evaluate({ id: 7 })).toBe('https://x/a`b\\c/7')
   })
 
-  it('keeps a hand-written ${…} live next to an expression', () => {
-    const resolved = resolveNodeExpressions(
-      httpNode({ headers: { Authorization: '${env.SCHEME} {{load.token}}' } }),
-      (id) => id,
-    )
-    const code = generateHttp(resolved, ctx)
-    expect(code).toContain('"Authorization": `${env.SCHEME} ${load.token}`')
+  it('sends a typed ${…} as typed, beside an expression and alone', () => {
+    const typed = 'a\r\n${load.a} `${b:-c}`'
+    for (const [text, sent] of [
+      [`${typed}/{{load.id}}`, `${typed}/7`],
+      [typed, typed],
+    ]) {
+      const evaluate = new Function('load', `return ${emittedUrl({ url: text })}`) as (
+        load: unknown,
+      ) => string
+      expect(evaluate({ a: 1, id: 7 })).toBe(sent)
+    }
   })
 
   it('keeps an unclosed ${ as text so the template stays valid JS', () => {

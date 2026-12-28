@@ -30,6 +30,32 @@ export interface TestSessionTarget extends LocalDevOptions {
   organizationId?: string
   projectId?: string
   userId?: string
+  /**
+   * The connection string of each binding's test database, by the binding's
+   * name, for the bindings the runner said need one ({@link TestDatabaseSupport}).
+   * They hold passwords: never in a log or an error.
+   */
+  testDatabases?: Record<string, string>
+}
+
+/**
+ * A binding a runner has no stand-in for, which a session can use only by
+ * connecting to a database the person names.
+ */
+export interface TestDatabaseNeed {
+  /** The binding's name in the workflow. */
+  name: string
+  kind: string
+}
+
+/** How a runner says which bindings need a {@link TestDatabaseNeed test database}, and what one may be. */
+export interface TestDatabaseSupport {
+  /** The binding kinds that take one, so an editor can offer it. */
+  readonly kinds: readonly string[]
+  /** The graph's bindings that need one before a session can start. */
+  needed(ir: unknown): TestDatabaseNeed[]
+  /** Why a connection string can't be used, in words that never repeat it; null when it can. */
+  problem(connection: string): string | null
 }
 
 /**
@@ -169,6 +195,20 @@ export interface TestSessionRunner {
    * not called for it.
    */
   readonly replaces?: boolean
+
+  /**
+   * Set when some bindings work in a session only through a test database.
+   * The API then refuses a start that misses one. A runner that has the real
+   * thing, or no such binding, leaves it out.
+   */
+  readonly testDatabases?: TestDatabaseSupport
+
+  /**
+   * `false` when a session runs only its own code, so another workflow or
+   * function it calls has nothing to run on. A session then names the steps
+   * that make such calls. A runner that does not say is taken to run them.
+   */
+  readonly runsCalls?: boolean
 
   /**
    * The runner's name for a session id: a container, a workspace, or any

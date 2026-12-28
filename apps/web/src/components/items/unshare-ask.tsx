@@ -51,7 +51,7 @@ export function useUnshareAsk() {
       setWaiting({
         item,
         callers: null,
-        error: failureLine(err, 'Couldn’t check who calls it'),
+        error: failureLine(err, 'Couldn’t check who calls it.'),
         unshare,
       })
     } finally {

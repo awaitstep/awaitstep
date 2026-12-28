@@ -17,7 +17,7 @@ export const BUILD: ProductPageCopy = {
         key: 'canvas',
         title: 'Design it',
         alt: 'The AwaitStep canvas: an abandoned-cart workflow that reads the cart, waits two hours for a purchase event, and either records the purchase or sends a reminder email.',
-        caption: 'A workflow on the canvas, with the Add step list open.',
+        caption: 'A workflow on the canvas, with the Add node list open.',
       },
       {
         key: 'canvasNode',
@@ -48,11 +48,11 @@ export const BUILD: ProductPageCopy = {
       points: [
         { title: 'Steps', body: 'Your own code, run as a durable step that retries on failure.' },
         {
-          title: 'Sleep and Sleep until',
+          title: 'Sleep and Sleep Until',
           body: 'Pause for seconds or up to a year, or until a set date and time.',
         },
         {
-          title: 'Wait for event',
+          title: 'Wait for Event',
           body: 'Hold until an event arrives, with its own path for the timeout.',
         },
         {
@@ -77,13 +77,13 @@ export const BUILD: ProductPageCopy = {
         {
           id: 'joins',
           title: 'Connect from any side.',
-          body: 'Join nodes on any side, and add the next node from the + on a free side. A step after a branch or a wait runs on every path, and an arm that skips straight to a shared step is caught before you save.',
+          body: 'Join nodes on any side, and add the next node from the + on a free side. A step after a branch or a wait runs on every path, and a path that skips straight to a shared step is caught before you save.',
         },
       ],
     },
     {
       id: 'code',
-      name: 'Code editor',
+      name: 'Code view',
       claim: 'Every step is a TypeScript module.',
       body: 'Open the Code view on any workflow. A step is a default-exported async function named after the step; earlier steps arrive as inputs, so data flows from step to step without glue code.',
       code: {
@@ -136,12 +136,12 @@ export const BUILD: ProductPageCopy = {
       id: 'library',
       name: 'Library',
       claim: 'Reuse your own nodes and scripts.',
-      body: 'Publish modules and custom nodes to your Library as versions. Published nodes show up in the Add step list next to the built-ins, and the Marketplace opens right over the canvas.',
+      body: 'Publish modules and custom nodes to your Library as versions. Published nodes show up in the Add node list next to the built-ins, and the Marketplace opens right over the canvas.',
       shot: {
         key: 'library',
-        title: 'Scripts and nodes',
-        alt: 'The Scripts and nodes page: a custom node and a module owned by the workspace, with their versions and how many workflows use them.',
-        caption: 'Scripts and nodes: what a workspace owns, and what its project shares.',
+        title: 'Library',
+        alt: 'The Library page: a custom node and a module owned by the workspace, with their versions and how many workflows use them.',
+        caption: 'Library: what a workspace owns, and what its project shares.',
       },
     },
     {
@@ -152,13 +152,13 @@ export const BUILD: ProductPageCopy = {
       shot: {
         key: 'templates',
         title: 'Templates',
-        alt: 'The New Workflow dialog: start from scratch, or pick a template from Billing, Onboarding, Accounts and data, Integrations and ops, and Commerce, such as Failed payment recovery and Trial ending.',
+        alt: 'The New workflow dialog: start from scratch, or pick a template from Billing, Onboarding, Accounts and data, Integrations and ops, and Commerce, such as Failed payment recovery and Trial ending.',
         caption: 'A new workflow: start from scratch, or from a template.',
       },
     },
   ],
   docs: [
-    { label: 'The canvas and Code mode', href: `${DOCS_URL}/concepts/canvas` },
+    { label: 'The canvas and the Code view', href: `${DOCS_URL}/concepts/canvas` },
     { label: 'Built-in nodes', href: `${DOCS_URL}/nodes/built-in` },
     { label: 'Branching', href: `${DOCS_URL}/building-workflows/branching` },
     { label: 'Sleeping and waiting', href: `${DOCS_URL}/building-workflows/sleeping` },

@@ -2,6 +2,7 @@ import { useId, useState, type SubmitEvent } from 'react'
 import { Cloud } from 'lucide-react'
 import { useAccountOptions } from '../../data/dashboard/project-connections'
 import type { ProjectSlugs } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import type { ProjectWorkspaceConnection } from '../../types/dashboard/project-connections'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
@@ -49,7 +50,7 @@ export function ChangeWorkspaceDialog({
   const formId = useId()
   const offered = useAccountOptions(slugs.org, slugs.project)
   const loading = !offered.data && !offered.isError
-  const loadError = offered.error?.message
+  const loadError = failureText(offered.error, 'Couldn’t load the accounts.')
   const connections = offered.data ?? []
   const [value, setValue] = useState(
     workspace.source === 'override' && workspace.connectionId

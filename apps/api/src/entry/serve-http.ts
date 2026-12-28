@@ -1,4 +1,5 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { auditAlerting } from '../lib/audit-alerts.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
@@ -20,10 +21,11 @@ import {
 import { createWebServer } from './web-server.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
 import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
-import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
+import { ACCESS_REASONS, deleteBlockedReason, ownedOrganizationsProblem } from '@awaitstep/ir'
 import { DEFAULT_REGISTRY_URL, withDashboardPolicy } from '@awaitstep/storage'
-import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
-import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
+import { createMagicLinkSender } from '../lib/magic-link-sender.js'
+import { checkEmail, emailFromEnv } from './serve-email.js'
+import { notificationAlerts } from './serve-alerts.js'
 import { runReportsAt } from '../lib/run-report-address.js'
 import { NodeWranglerDeployer } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
@@ -34,26 +36,6 @@ import { agentMcpDeps, agentOAuthProvider, agentSignInBlocked } from '../mcp/age
 import type { LocalDevHost } from '../lib/local-dev-host.js'
 import type { SharedLimits } from '../lib/shared-limit.js'
 import type { ServeSetup } from './serve-setup.js'
-
-function emailFromEnv(baseURL: string) {
-  // Where the web app is: invite links point there. The web server serves the
-  // API too, so it is one origin unless set apart.
-  const webUrl = process.env['WEB_URL'] || baseURL
-  const resendApiKey = process.env['RESEND_API_KEY']
-  const emailService: EmailService | null = resendApiKey
-    ? createEmailService({
-        apiKey: resendApiKey,
-        fromAddress: process.env['RESEND_FROM_EMAIL'],
-        appName: process.env['APP_NAME'],
-        appUrl: webUrl,
-      })
-    : null
-  return {
-    webUrl,
-    logLinks: logEmailLinksFromEnv(process.env['LOG_EMAIL_LINKS'], false),
-    emailService,
-  }
-}
 
 export interface HttpServerDeps {
   appRoot: string
@@ -78,18 +60,10 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
   const logger = createLogger('app')
 
   const appName = process.env['APP_NAME']
-  const { webUrl, logLinks, emailService } = emailFromEnv(baseURL)
+  const { webUrl, logLinks, emailService, emails } = emailFromEnv(baseURL, logger)
   const magicLinks = createMagicLinkSender({
     service: emailService,
     logLinks,
-    logLink: (message) => logger.warnAsIs(message),
-  })
-  const emails = createAppEmails({
-    webUrl,
-    service: emailService,
-    logLinks,
-    log: (message) => logger.warn(message),
-    // A link the flag asks to see is the point of its line: it is logged as is.
     logLink: (message) => logger.warnAsIs(message),
   })
 
@@ -99,6 +73,8 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
   const oauthProvider = agentsBlocked
     ? undefined
     : agentOAuthProvider(db, baseURL, fetchClientMetadataResource)
+  const alerts = notificationAlerts(process.env, { emails, webUrl, extensions })
+  const auditing = auditAlerting(alerts)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
@@ -109,11 +85,14 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: (session) => recordSignIn(db, policy, session),
+    onSessionCreated: (session) => recordSignIn(db, policy, session, auditing),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data, auditing),
+    createOrganizationProblem: async (userId) =>
+      ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
-    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
+    giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event, auditing),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -199,6 +178,7 @@ export async function startHttpServer(deps: HttpServerDeps): Promise<void> {
     testSessionLimits: testSessionLimitsFromEnv(process.env),
     nodeLimit: nodeLimitFromEnv(process.env),
     emails,
+    alerts,
     runReports: runReportsAt(
       { override: process.env['RUN_REPORT_URL'], publicUrl: baseURL },
       setup.tokenEncryptionKey,
@@ -254,9 +234,10 @@ export async function logServeNotices(appRoot: string, setup: ServeSetup): Promi
   const logger = createLogger('app')
   logger.info(`Database: ${process.env['DATABASE_URL'] ? 'postgres' : 'sqlite'}`)
   logger.info(`Image store: ${setup.imageStore.kind}`)
-  const { emailService, logLinks } = emailFromEnv(setup.baseURL)
+  const { emailService, logLinks, transport } = emailFromEnv(setup.baseURL, logger)
   const magicLinks = createMagicLinkSender({ service: emailService, logLinks, logLink: () => {} })
   logger[magicLinks.notice.level](magicLinks.notice.message)
+  checkEmail(transport, logger)
   const agentsBlocked = agentSignInBlocked(setup.baseURL)
   if (agentsBlocked) logger.warn(`Agent apps can't sign in: ${agentsBlocked}`)
   try {

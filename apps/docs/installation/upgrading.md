@@ -43,9 +43,9 @@ If you used the install script, the containers are named `awaitstep` and `awaits
 
 ## Upgrading from 1.x
 
-A 1.x install made by the old install script carries settings that 2.x no longer wants. Back up first (above), then, in the install folder:
+A 1.x instance made by the old install script carries settings that 2.x no longer wants. Back up first (above), then, in the install folder:
 
-1. **Remove the local dev route.** Delete `ENABLE_LOCAL_DEV=true` from `.env`, and the `handle /local-dev/* { … }` block from the `Caddyfile`. 2.x still honours the setting, but the dashboard no longer uses those routes, and they run workflow code on the server.
+1. **Remove the local dev route.** Delete `ENABLE_LOCAL_DEV=true` from `.env`, and the `handle /local-dev/* { … }` block from the `Caddyfile`. 2.x still honors the setting, but the dashboard no longer uses those routes. They run workflow code on the server.
 2. **Let Caddy name the visitor.** Add a secret to `.env`:
 
    ```bash
@@ -59,9 +59,9 @@ A 1.x install made by the old install script carries settings that 2.x no longer
    header_up X-AwaitStep-Client {client_ip}
    ```
 
-   See [Visitor Addresses](./visitor-addresses#your-own-proxy-trusted-proxy-secret) for why.
+   See [Visitor addresses](./visitor-addresses#your-own-proxy-trusted-proxy-secret) for why.
 
-3. **Name the owner.** Add `INSTANCE_OWNER_EMAIL=you@example.com` to `.env`. See [Instance Settings](./instance-settings#who-owns-the-install).
+3. **Name the owner.** Add `INSTANCE_OWNER_EMAIL=you@example.com` to `.env`. See [Instance settings](./instance-settings#who-owns-the-instance).
 4. **Pull and recreate**, as above, and check `/api/health`.
 
 The database changes between 1.x and 2.x run once at startup and can't be undone; going back to 1.x means restoring the backup.

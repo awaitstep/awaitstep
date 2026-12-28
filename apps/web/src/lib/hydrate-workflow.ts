@@ -1,5 +1,5 @@
 import { normalizeStepModules } from '@awaitstep/codegen'
-import { DEFAULT_TRIGGER, loadArtifact } from '@awaitstep/ir'
+import { DEFAULT_TRIGGER, loadArtifact, migrateArtifact } from '@awaitstep/ir'
 import type { ArtifactIR, WorkflowNode, WorkflowRuntime } from '@awaitstep/ir'
 import { secretDisplayName } from './env-var-parser'
 import type { WorkflowSummary, WorkflowVersion, WorkflowFull, VersionSummary } from './api-client'
@@ -186,7 +186,8 @@ export function buildWorkflowStoreState(
         irNodes = normalizeStepModules(loaded.value).nodes
         irEdges = loaded.value.edges
       } else {
-        const legacy = raw as {
+        // Converted all the same: the next save stores these nodes as a current document's.
+        const legacy = convertedOrRaw(raw) as {
           nodes?: WorkflowNode[]
           edges?: { id: string; source: string; target: string; label?: string }[]
         }
@@ -259,6 +260,14 @@ export function buildWorkflowStoreState(
   }
 
   return state
+}
+
+function convertedOrRaw(raw: unknown): unknown {
+  try {
+    return migrateArtifact(raw)
+  } catch {
+    return raw
+  }
 }
 
 /**

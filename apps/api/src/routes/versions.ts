@@ -28,13 +28,15 @@ import {
   withoutStaleProjectRuntime,
 } from '../lib/runtime-fold.js'
 import { projectWriteRuleErrors } from '../lib/project-write-rules.js'
-import { triggerEntryWrites } from '../lib/trigger-entry-files.js'
+import { newProjectFileProblems } from '../lib/source-check.js'
+import { plannedFiles, triggerEntryWrites } from '../lib/trigger-entry-files.js'
 import { hasDeploySchedules, triggerNoticesFor } from '../lib/trigger-save-preview.js'
 import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { isSession } from '../middleware/auth.js'
 import { createLogger } from '../lib/logger.js'
-import { callWarnings, type UnreachableCall } from '../lib/call-reach.js'
+import { callWarnings } from '../lib/call-reach.js'
+import { typedDollarWarnings, type SaveWarning } from '../lib/typed-dollar-warnings.js'
 import {
   VERSION_CHANGED,
   commitProjectFiles,
@@ -108,7 +110,7 @@ const NOTHING_STORED: Pick<ArtifactIR, 'runtime'> = {}
 function saveResponse(
   c: Context<AppEnv>,
   result: VersionSaveResult,
-  warnings: readonly UnreachableCall[] = [],
+  warnings: readonly SaveWarning[] = [],
   triggerNotices: readonly TriggerSaveNotice[] = [],
 ) {
   if (result.status === 409) {
@@ -305,6 +307,18 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   if (pathProblems.length > 0) {
     return c.json({ error: 'Invalid project file path', details: pathProblems }, 422)
   }
+  // Files a save adds meet the limits a `PUT /files` does: inline code was
+  // checked as a document only, never as the file it becomes.
+  if (newSeeds.length > 0) {
+    const problems = newProjectFileProblems(
+      storedFiles,
+      plannedFiles(storedFiles, entries.swaps, toWorkflowFileRows(workflowId, newSeeds)),
+      newSeeds.map((file) => file.path),
+    )
+    if (problems.length > 0) {
+      return c.json({ error: 'Invalid project files', details: problems }, 422)
+    }
+  }
 
   // Persist the schema-parsed value (unknown top-level keys stripped, as the
   // previous zValidator parse did); the save folds the project files in and
@@ -340,7 +354,8 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
       return []
     }),
   ])
-  return saveResponse(c, result, unreachable, triggerNotices)
+  const warnings = [...unreachable, ...typedDollarWarnings(ir)]
+  return saveResponse(c, result, warnings, triggerNotices)
 })
 
 /**
@@ -479,6 +494,7 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
       ? callWarnings(db, workflowId, c.get('organizationId'), revertedDoc)
       : Promise.resolve([]),
   ])
+  const warnings = [...unreachable, ...(revertedDoc ? typedDollarWarnings(revertedDoc) : [])]
   // A new row is always written, or the unit failed whole.
   const newVersion = saved.version!
   const audited = workflowAudit(c, workflowId)
@@ -492,7 +508,7 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
     {
       ...newVersion,
       graphHash: graphHash(newVersion.ir),
-      ...(unreachable.length > 0 && { warnings: unreachable }),
+      ...(warnings.length > 0 && { warnings }),
     },
     201,
   )
@@ -510,11 +526,11 @@ versions.delete('/:workflowId/versions/:versionId', async (c) => {
     if (!version) return c.json({ error: 'Not found' }, 404)
     if (version.locked) {
       return c.json(
-        { error: 'Version is locked — unlock it in the dashboard before deleting' },
+        { error: 'This version is locked. Unlock it in the dashboard before you delete it.' },
         400,
       )
     }
-    if (version.isCurrent) return c.json({ error: 'Cannot delete the active version' }, 400)
+    if (version.isCurrent) return c.json({ error: 'You can’t delete the current version.' }, 400)
     if (version.newerVersions < KEPT_VERSIONS) {
       return c.json(
         {
@@ -523,7 +539,8 @@ versions.delete('/:workflowId/versions/:versionId', async (c) => {
         400,
       )
     }
-    if (version.isLive) return c.json({ error: 'Cannot delete a deployed version' }, 400)
+    if (version.isLive)
+      return c.json({ error: 'You can’t delete a version that is live or being deployed.' }, 400)
     // Whatever held it let go between the two statements.
     return c.json({ error: CHANGED_WHILE_DELETING }, 409)
   }

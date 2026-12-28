@@ -4,6 +4,7 @@ import { SAVE_VERSION_FIRST, sessionCommands } from '../lib/ide/run-intent'
 import { sessionStatus } from '../lib/ide/status-bar'
 import { useIdeLayoutStore } from '../stores/ide-layout-store'
 import { useRunAction } from './use-run-action'
+import { useTestStartBlock } from './use-test-start-block'
 import { useTestSession } from './use-test-session'
 
 interface UseWorkspaceSessionOptions {
@@ -25,6 +26,8 @@ interface UseWorkspaceSessionOptions {
    * Run offers to save first while any is pending.
    */
   unsavedCount: number
+  /** The viewer may start sessions here. */
+  canEdit: boolean
 }
 
 type SessionActions = Pick<
@@ -46,6 +49,7 @@ export function useWorkspaceSession({
   activeFile,
   onSaveAll,
   unsavedCount,
+  canEdit,
 }: UseWorkspaceSessionOptions) {
   const testSession = useTestSession({
     workflowId,
@@ -67,6 +71,13 @@ export function useWorkspaceSession({
   const status = sessionStatus(testSession.session, testSession.stale, pending)
   const commands = sessionCommands(testSession.session, pending, hasVersion)
   // Why Run and the session commands are off, or null when they can work.
+  // Only a new session is held back: Run can still try the open step in the browser.
+  const startBlock = useTestStartBlock({
+    workflowId,
+    canStart: hasVersion && canEdit,
+    status: testSession.session?.status ?? null,
+    starting: testSession.starting,
+  })
   const blockedReason = hasVersion ? null : SAVE_VERSION_FIRST
 
   // Handlers behind a ref so the actions keep one identity: the command list
@@ -88,5 +99,14 @@ export function useWorkspaceSession({
     [],
   )
 
-  return { testSession, runAction, status, commands, blockedReason, hasVersion, actions }
+  return {
+    testSession,
+    runAction,
+    status,
+    commands,
+    blockedReason,
+    startBlock,
+    hasVersion,
+    actions,
+  }
 }

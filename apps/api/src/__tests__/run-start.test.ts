@@ -59,12 +59,12 @@ describe('startWorkflowRun', () => {
     expect(await startWorkflowRun(deps, { workflow: wf, connectionId: 'conn-x' }, read)).toEqual({
       ok: false,
       status: 404,
-      error: 'This workflow isn’t deployed with that connection',
+      error: 'This workflow isn’t deployed to that account',
     })
     expect(await startWorkflowRun(deps, { workflow: wf, connectionId: null }, read)).toEqual({
       ok: false,
       status: 404,
-      error: 'This workflow isn’t live on any account',
+      error: 'This workflow isn’t live on any of its project’s accounts',
     })
     expect(recordedRuns('wf-1')).toEqual([])
   })
@@ -114,7 +114,7 @@ describe('callFunctionRun', () => {
     expect(called).toEqual({
       ok: false,
       status: 404,
-      error: 'This function isn’t live on any account',
+      error: 'This function isn’t live on any of its project’s accounts',
     })
     expect(recordedRuns('fn-1')).toEqual([])
   })

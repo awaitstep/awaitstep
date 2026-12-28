@@ -29,7 +29,7 @@ describe('expressions in HTTP values', () => {
   it('interpolates a URL, a header value and a query value', () => {
     const ir: WorkflowIR = {
       kind: 'workflow',
-      irVersion: 3,
+      irVersion: 4,
       metadata: {
         name: 'http expressions',
         version: 1,
@@ -71,7 +71,7 @@ describe('expressions in HTTP values', () => {
   it('compiles an expression that sits only in a header or query value', () => {
     const ir: WorkflowIR = {
       kind: 'workflow',
-      irVersion: 3,
+      irVersion: 4,
       metadata: {
         name: 'header expressions',
         version: 1,

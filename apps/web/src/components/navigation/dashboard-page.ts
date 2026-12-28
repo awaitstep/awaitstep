@@ -67,8 +67,8 @@ const ORG_PAGE_LABEL: Record<OrgPage, string> = {
   resources: 'Resources',
   audit: 'Audit log',
   connections: 'Connections',
-  // The side menu and the breadcrumb say "Access keys" at the org level.
-  'api-keys': 'Access keys',
+  // The side menu and the breadcrumb say "API keys" at the org level.
+  'api-keys': 'API keys',
   inbox: 'Inbox',
   'whats-new': 'What’s new',
   integrations: 'Integrations',
@@ -77,15 +77,16 @@ const ORG_PAGE_LABEL: Record<OrgPage, string> = {
 const ORG_SETTINGS_LABEL: Record<OrgSettingsPage, string> = {
   general: 'General',
   members: 'Members',
+  notifications: 'Notifications',
 }
 
 const PROJECT_PAGE_LABEL: Record<ProjectPage, string> = {
   workspaces: 'Workspaces',
-  'scripts-nodes': 'Scripts & nodes',
+  'scripts-nodes': 'Library',
   shared: 'Workflows & functions',
   members: 'Members',
   connections: 'Connections',
-  'api-keys': 'Access keys',
+  'api-keys': 'API keys',
   variables: 'Variables',
   settings: 'Settings',
 }
@@ -94,7 +95,7 @@ const WORKSPACE_PAGE_LABEL: Record<WorkspacePage, string> = {
   overview: 'Overview',
   workflows: 'Workflows',
   functions: 'Functions',
-  'scripts-nodes': 'Scripts & nodes',
+  'scripts-nodes': 'Library',
   runs: 'Runs',
   settings: 'Workspace settings',
 }
@@ -128,7 +129,7 @@ export function pageLabel(page: DashboardPage): string {
     case 'account-extension':
       return page.page?.title ?? 'Page not found'
     case 'playground':
-      return 'API Playground'
+      return 'API playground'
     case 'editor':
       return 'Editor'
     case 'item':

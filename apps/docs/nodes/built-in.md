@@ -1,8 +1,8 @@
-# Built-in Nodes Reference
+# Built-in nodes reference
 
 All 12 built-in nodes are available in every AwaitStep workflow. The Trigger node, which the canvas draws above the first node, is not one of them. It sets how a run starts and is described in [Trigger node and handlers](../building-workflows/handlers.md). They cannot be removed or overridden. Their definitions declare four providers (`cloudflare`, `inngest`, `temporal` and `stepfunctions`), but Cloudflare is the only provider shipped.
 
-The generated code on this page is real generator output, trimmed to the lines that matter. A step's label is `Name (id)`, and its code is a module in `steps/<id>.ts`. See [Node Types](../concepts/node-types.md) for more on how each node compiles.
+The generated code on this page is real generator output, trimmed to the lines that matter. A step's label is `Name (id)`, and its code is a module in `steps/<id>.ts`. See [Node types](../concepts/node-types.md) for more on how each node compiles.
 
 ---
 
@@ -54,11 +54,11 @@ Conditional routing with several outgoing paths. Conditions are evaluated in ord
 
 **Config:**
 
-| Field      | Type   | Required | Description                                                                                          |
-| ---------- | ------ | -------- | ---------------------------------------------------------------------------------------------------- |
-| `branches` | `list` | yes      | Ordered arms, each with a `label` and a `condition`. An empty condition on the last arm is the else. |
+| Field      | Type   | Required | Description                                                                                            |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------ |
+| `branches` | `list` | yes      | Ordered paths, each with a `label` and a `condition`. An empty condition on the last path is the else. |
 
-Set the arms in the Branch node's settings. An outgoing edge's label names the arm it leads to.
+Set the paths in the Branch node's settings. An outgoing edge's label names the path it leads to.
 
 **Output:** none (routes to other nodes).
 
@@ -118,7 +118,7 @@ Repeat a set of steps using one of three loop modes. Nested loops are not suppor
 | `condition`  | `expression` | no       | none      | Continue condition for `while` mode.       |
 | `count`      | `number`     | no       | `5`       | Iteration count for `times` mode. Min: 1.  |
 
-**Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a branch's arm or a try/catch too), or `null` when none did.
+**Output:** a list with one entry per pass. The entry is the value of the last node in the body that gave one back in that pass, or `null` when none did. Nodes in a path of a branch or a try/catch count too.
 
 **Generated code (forEach):**
 
@@ -302,9 +302,9 @@ Make an HTTP API call.
 - A 2xx reply with a JSON content type is parsed JSON.
 - A 2xx reply with any other content type is the text of the body.
 - An empty body is `null`.
-- A reply that is not 2xx, or no reply, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try/Catch to handle it; the catch path reads `inputs.error.status`.
+- A reply that is not 2xx, or no reply, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try / Catch to handle it; the catch path reads `inputs.error.status`.
 
-**Generated code:** by default the node is **durable**: the call is wrapped in a step, so a resumed run gets its response back instead of sending it again. The recorded response shows on the run's page and in the API, so keep tokens and personal data out of what the request returns. A failure is retried, so a request that isn't safe to send twice (a charge, a webhook) can go out again when its reply is lost: set **Retries** to 0, or send an idempotency key that stays the same on each attempt (from an earlier step, not `crypto.randomUUID()` in the request).
+**Generated code:** by default the node is **durable**: the call is wrapped in a step, so a resumed run gets its response back instead of sending it again. The recorded response shows on the run's page and in the API, so keep tokens and personal data out of what the request returns. A failure is retried, so a request can go out again when its reply is lost. If it isn't safe to send twice (a charge, a webhook), set **Retries** to 0 or send an idempotency key. The key must stay the same on each attempt, so make it in an earlier step, not with `crypto.randomUUID()` in the request.
 
 The durable form:
 
@@ -352,7 +352,7 @@ Call another deployed workflow, optionally waiting for it to complete. The node 
 
 **Deployed on.** On AwaitStep you pick a workflow from your workspace, or one another workspace of the project shares. A deploy binds it as its newest successful deploy on the same account left it, and is refused with "`<name>` isn't deployed to `<account>`. Deploy it there first." when it isn't live there; a save warns with the same message. On Cloudflare you type the Worker's name (Workers & Pages), the workflow's name (Workflows) and the class the Worker exports. Where the instance's call rules are strict there is no Cloudflare side.
 
-**Inputs.** When the picked workflow's Trigger node declares inputs, the **Input** tab shows one row per input, with its type, a required mark and its default. Each row takes a literal or a `{{ }}` expression; literals are checked against the input's rules, and a required input left out or a name the workflow doesn't take is flagged. A save warns about these; a deploy is refused when the call leaves out an input the workflow's version live on that account requires. The called workflow checks what it is sent against its Trigger node and fills in defaults, as it does for every run; a run whose inputs break the rules fails before its first step. Switch to **Code** to write the whole input as one expression instead. A workflow that declares no inputs, or one on Cloudflare, keeps the one **Sent as** box: on Cloudflare the call sends that box, whatever the form held.
+**Inputs.** When the picked workflow's Trigger node declares inputs, the **Input** tab shows one row per input, with its type, a required mark and its default. Each row takes a literal or a `{{ }}` expression; literals are checked against the input's rules. A missing required input, or a name the workflow doesn't take, is flagged. A save warns about these; a deploy is refused when the call leaves out an input the workflow's version live on that account requires. The called workflow checks what it is sent against its Trigger node and fills in defaults, as it does for every run. A run whose inputs break the rules fails before its first step. Switch to **Code** to write the whole input as one expression instead. A workflow that declares no inputs, or one on Cloudflare, keeps the one **Sent as** box: on Cloudflare the call sends that box, whatever the form held.
 
 **Advanced.** `params.cf.binding` renames the variable the code calls it through (only to rename: the default never clashes). `params.cf.retention` is how long Cloudflare keeps its run records.
 
@@ -375,7 +375,7 @@ const Onboard = await flow.awaitWorkflow('Onboard (sub)--await', Onboard__instan
 })
 ```
 
-The wait checks the child's status in a step, then sleeps: 5 seconds at first and twice as long each time, up to 5 minutes (longer for a wait of days, so a wait makes about 500 checks at most). When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`, with the child's error or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](../concepts/cloudflare-limits.md) and the sleeps don't: a child that ends within a minute costs about 5 steps, a wait of days up to about 500.
+The wait checks the child's status in a step, then sleeps. It sleeps 5 seconds at first and twice as long each time, up to 5 minutes. A wait of days sleeps longer, so a wait makes about 500 checks at most. When the child completes, its output is the node's value. When it fails, or once **Give up after** has passed since the first check, the node fails in a step named `<label>--await [failed]`. The error is the child's own, or `Gave up after 5 minutes: the workflow it called is still running`. Each check counts toward [Cloudflare's step limit](../concepts/cloudflare-limits.md) and the sleeps don't. A child that ends within a minute costs about 5 steps, a wait of days up to about 500.
 
 The provider's platform adapter maps those calls to its own primitive. On Cloudflare, the generated entry implements them over the workflow and service bindings. <Badge type="warning" text="Cloudflare Only" />
 
@@ -383,7 +383,7 @@ The provider's platform adapter maps those calls to its own primitive. On Cloudf
 
 ## sub_script
 
-Call another deployed function (`kind: 'script'`). The node is called **Call Function** on the canvas. Its **Deployed on** switch works as Call Workflow's: pick a function on AwaitStep, or type a Worker's name on Cloudflare. Its **Inputs** work as Call Workflow's too, filling the JSON body, for a function whose trigger reads one; a function that reads its inputs from the query string takes them in the path.
+Call another deployed function (`kind: 'script'`). The node is called **Call Function** on the canvas. Its **Deployed on** switch works as Call Workflow's: pick a function on AwaitStep, or type a Worker's name on Cloudflare. Its **Inputs** work as Call Workflow's too, filling the JSON body, for a function whose trigger reads one. A function that reads its inputs from the query string takes them in the path.
 
 **Config:**
 

@@ -91,6 +91,46 @@ export function scoreLead(lead: Lead): number {
 }
 ```
 
+### Types in a module
+
+The editor checks a module in the Library on its own, without a workflow
+around it:
+
+- **Cloudflare's types are not there.** `KVNamespace`, `D1Database`, `Fetcher`
+  and `Env` read as "Cannot find name". Take a small interface with only what
+  the module calls:
+
+  ```ts
+  export interface JsonStore {
+    get<T>(key: string, type: 'json'): Promise<T | null>
+    put(key: string, value: string): Promise<void>
+  }
+  export interface TextModel {
+    run(model: string, inputs: Record<string, unknown>): Promise<unknown>
+  }
+  export interface BrowserBinding {
+    fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
+  }
+
+  export async function cachedScore(store: JsonStore, id: string): Promise<number | null> {
+    return store.get<number>(`score:${id}`, 'json')
+  }
+  ```
+
+  A step passes the binding as it is: `cachedScore(env.KV, id)`, and the same
+  for `env.AI` and `env.BROWSER`.
+
+- **There are no DOM types.** `document`, `window` and `HTMLElement` are
+  missing, also inside a browser page's `evaluate` callback. Type what the
+  callback reads yourself, or pass it as a string. `fetch`, `Request`,
+  `Response`, `URL` and `crypto` are there.
+- **`strict` is off**, so the editor does not report a possible `null`. Check
+  for it in the code.
+
+See the IDE skill's
+[type-checking reference](https://docs.awaitstep.dev/skills/awaitstep-ide/references/type-checking.md)
+for the full compiler options.
+
 Write files with a precondition:
 
 ```bash

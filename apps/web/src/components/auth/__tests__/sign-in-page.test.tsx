@@ -71,7 +71,7 @@ describe('SignInPage', () => {
 
   it('says the sign-in is to accept an invitation when it came from an invite', async () => {
     render(<SignInPage redirectPath="/invite/inv_sam" authMethods={ALL} />)
-    expect(screen.getByRole('heading', { name: 'Sign in to accept your invitation' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Sign in to accept your invite' })).toBeVisible()
     expect(screen.getByText(/Use the email address the invite was sent to/)).toBeVisible()
     expect(screen.getByText('New here? Signing in creates your account.')).toBeVisible()
     await userEvent.type(screen.getByRole('textbox', { name: /Work email/ }), 'daniel@acme.test')
@@ -81,7 +81,7 @@ describe('SignInPage', () => {
     )
     expect(
       await screen.findByText(
-        /If daniel@acme.test can sign in here, a link is on its way. Open it to accept your invitation./,
+        /If daniel@acme.test can sign in here, a link is on its way. Open it to accept your invite./,
       ),
     ).toBeVisible()
   })
@@ -103,7 +103,7 @@ describe('SignInPage', () => {
     auth.social.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     render(<SignInPage redirectPath={null} authMethods={ALL} />)
     await userEvent.click(screen.getByRole('button', { name: 'Continue with GitHub' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed. Please try again.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t sign you in. Try again.')
     expect(toast.error).toHaveBeenCalledWith(
       'Couldn’t sign you in',
       expect.objectContaining({ duration: 6000 }),
@@ -135,7 +135,7 @@ describe('SignInPage', () => {
     render(
       <SignInPage redirectPath="/invite/inv_sam" authMethods={ALL} errorCode="EXPIRED_TOKEN" />,
     )
-    expect(screen.getByRole('heading', { name: 'Sign in to accept your invitation' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Sign in to accept your invite' })).toBeVisible()
     await userEvent.type(screen.getByRole('textbox', { name: /Work email/ }), 'daniel@acme.test')
     await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
     expect(auth.magicLink).toHaveBeenCalledWith(

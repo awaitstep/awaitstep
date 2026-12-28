@@ -131,7 +131,7 @@ export const SANDBOX_NOT_STARTED = 'Sandbox container could not start'
  * is the usual reason, and one that passes by itself.
  */
 export const NO_SANDBOX_CONTAINER =
-  'No container could be started. The install may be at its container limit: try again in a moment.'
+  'No container could be started. The instance may be at its container limit: try again in a moment.'
 
 /** Whether a `start` failed because no container came up. Read from the message, as {@link isSandboxNotRunning}. */
 export function isSandboxNotStarted(error: unknown): boolean {

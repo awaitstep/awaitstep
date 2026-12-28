@@ -183,7 +183,7 @@ export function CanvasContextMenu({
             <>
               <MenuItem
                 icon={Plus}
-                label="Add step"
+                label="Add node"
                 shortcut="A"
                 onClick={() => handleAction('add')}
               />

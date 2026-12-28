@@ -1,8 +1,8 @@
 ---
-title: From Source
+title: From source
 ---
 
-# From Source
+# From source
 
 AwaitStep can run straight from a checkout of the repository on a Linux server, with no Docker: one Node.js process serves the dashboard and `/api` on port 3000. A process manager such as systemd keeps it running.
 
@@ -36,7 +36,7 @@ BETTER_AUTH_URL=https://workflows.example.com
 DATA_DIR=/var/lib/awaitstep
 INSTANCE_OWNER_EMAIL=you@example.com
 
-# Sign-in: Resend, an OAuth app, or LOG_EMAIL_LINKS=1 for the first sign-in
+# Sign-in: Resend or a mail server (SMTP_*), an OAuth app, or LOG_EMAIL_LINKS=1 for the first sign-in
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # LOG_EMAIL_LINKS=1
@@ -72,7 +72,7 @@ systemd (step 4) reads a comment after a value as part of the value.
 - `BETTER_AUTH_URL` is the address people open. Sign-in links and OAuth callbacks use it.
 - `INSTANCE_OWNER_EMAIL` makes you the instance owner when you sign in. Without it, the first account to sign in becomes the owner.
 
-Every variable is on the [Environment Variables](./environment-variables) page.
+Every variable is on the [Environment variables](./environment-variables) page.
 
 **Check:** this prints `2`, one for each 64-character key:
 
@@ -142,19 +142,19 @@ systemd reads `.env` itself, as root, before it starts AwaitStep as `awaitstep`,
 
 ## 5. Put it behind a proxy
 
-AwaitStep listens on 3000 and 8080 on every interface. Put a reverse proxy with TLS in front of port 3000, firewall both ports from the outside, and have the proxy prove itself with `TRUSTED_PROXY_SECRET` so rate limits see each visitor's address. See [Reverse Proxy](./reverse-proxy) and [Visitor Addresses](./visitor-addresses).
+AwaitStep listens on 3000 and 8080 on every interface. Put a reverse proxy with TLS in front of port 3000, and firewall both ports from the outside. Have the proxy prove itself with `TRUSTED_PROXY_SECRET`, so rate limits see each visitor's address. See [Reverse proxy](./reverse-proxy) and [Visitor addresses](./visitor-addresses).
 
 **Check:** `https://workflows.example.com/api/health` answers from outside, and neither `http://<server-ip>:3000` nor `http://<server-ip>:8080` answers.
 
 ## Sign in
 
-Without Resend or an OAuth app, set `LOG_EMAIL_LINKS=1`, restart, and request a sign-in link with the `INSTANCE_OWNER_EMAIL` address. The link is in the log: `journalctl -u awaitstep | grep "Magic link"`. It works once and expires in 5 minutes.
+Without email or an OAuth app, set `LOG_EMAIL_LINKS=1`, restart, and request a sign-in link with the `INSTANCE_OWNER_EMAIL` address. The link is in the log: `journalctl -u awaitstep | grep "Magic link"`. It works once and expires in 5 minutes.
 
 ::: warning Remove LOG_EMAIL_LINKS afterwards
-Remove the setting after your first sign-in and restart. Anyone who can read the log can sign in with these links.
+After your first sign-in, add a passkey under **Your account → Sessions and sign-in**. Then remove the setting and restart. Anyone who can read the log can sign in with these links.
 :::
 
-Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance settings](./instance-settings).
 
 ## Upgrading
 

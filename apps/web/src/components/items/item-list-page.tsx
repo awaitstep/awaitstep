@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Lock } from 'lucide-react'
 import { useSetShared, useWorkspaceItems } from '../../data/dashboard/items'
 import { itemPagePath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
+import { failureLine } from '../../lib/action-toast'
 import type { ItemFilter, ItemKind, WorkspaceItem } from '../../types/dashboard/items'
 import type { Allowed } from '../../types/dashboard/scope'
 import { Banner } from '../ui/banner'
@@ -157,7 +158,10 @@ export function ItemListPage({
         />
         {setShared.error && (
           <p role="alert" className="text-xs text-status-error">
-            {setShared.error.message}
+            {failureLine(
+              setShared.error,
+              setShared.variables?.shared ? 'Couldn’t share it.' : 'Couldn’t unshare it.',
+            )}
           </p>
         )}
         <p className="text-2xs leading-relaxed text-muted-foreground md:hidden">{phoneNote}</p>

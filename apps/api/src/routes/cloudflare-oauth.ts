@@ -143,7 +143,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
     grant: { credentials: { refreshToken?: string }; checkedAt: string; ownedBy?: string },
   ) => {
     if (!before || before.organizationId !== entry.orgId) {
-      throw new Error('The connection is no longer there')
+      throw new Error('The account is no longer there')
     }
     // As a pasted token: another account is refused, and one that can't be compared with what is stored
     // (credentials saved under another key, no account kept beside them) only while nothing is deployed.
@@ -164,7 +164,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
       throw new Error(
         move === 'unknown'
           ? 'The account it was deployed with can’t be told, and it is still deployed'
-          : 'The connection changed while signing in',
+          : 'The account changed while signing in',
       )
     }
     await revokePrevious(before, grant.credentials.refreshToken)
@@ -301,10 +301,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
         return c.json({ error: 'Not found' }, 404)
       }
       if (authKindOf(existing.credentials) !== 'oauth') {
-        return c.json(
-          { error: 'That connection uses an API token. Replace the token instead.' },
-          400,
-        )
+        return c.json({ error: 'That account uses an API token. Replace the token instead.' }, 400)
       }
       reconnect = existing.id
     }

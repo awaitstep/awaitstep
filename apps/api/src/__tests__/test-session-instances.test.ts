@@ -189,7 +189,7 @@ describe('test session instance routes', () => {
     runner.instanceStatus = async () => ({ status: 404, body: null })
     const missing = await app.request(url(`/api/test-sessions/${session.id}/instances/inst-9`))
     expect(missing.status).toBe(404)
-    expect(await missing.json()).toEqual({ error: 'No such instance in this test session' })
+    expect(await missing.json()).toEqual({ error: 'No such run in this test session' })
     loseTestSessionEdit(TEST_USER_ID)
     for (const path of ['instances/inst-1', 'logs']) {
       const cut = await app.request(url(`/api/test-sessions/${session.id}/${path}`))

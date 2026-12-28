@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStartAuthenticator, useTurnOnAuthenticator } from '../../data/dashboard/second-step'
 import { cleanCode, looksLikeCode } from './second-step-format'
+import { failureText } from '../../lib/action-toast'
 
 /**
  * Turning an authenticator app on, as both the first-run screens and Account
@@ -38,7 +39,7 @@ export function useAuthenticatorFlow() {
     changeCode,
     canSubmit: looksLikeCode(code),
     submitting: turnOn.isPending,
-    codeError: turnOn.error?.message,
+    codeError: failureText(turnOn.error, 'Couldn’t check the code. Try again.'),
     submit,
     saved,
     setSaved,

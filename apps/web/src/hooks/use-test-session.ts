@@ -228,10 +228,12 @@ export function useTestSession({
           if (response.status === 401) {
             // Signed out (here or in another tab): retrying only repeats the
             // refusal, and every retry would rewrite persisted state.
-            setStreamError(sessionId!, 'Your sign-in ended — sign in again')
+            setStreamError(sessionId!, 'Your sign-in ended. Sign in again.')
             return
           }
-          if (!response.ok) throw new Error(`Log stream failed (${response.status})`)
+          if (!response.ok) {
+            throw new ApiError('The log stream was refused', response.status, { hasReason: false })
+          }
 
           setStreamError(sessionId!, null)
           let final = false
@@ -284,7 +286,7 @@ export function useTestSession({
           attempt += 1
           // Say so: a stream that dies silently leaves the UI claiming the
           // session is healthy while nothing touches it and it gets reaped.
-          setStreamError(sessionId!, failureLine(err, 'Lost the log stream — retrying'))
+          setStreamError(sessionId!, failureLine(err, 'Lost the log stream. Retrying…'))
           await new Promise((resolve) => setTimeout(resolve, reconnectDelay(attempt)))
         }
       }
@@ -342,7 +344,7 @@ export function useTestSession({
       }
       // The reserved row the polling showed is settled now (failed or stopped).
       void refetchSession()
-      setActionError(failureLine(err, 'Could not start a test session'))
+      setActionError(failureLine(err, 'Couldn’t start the test session.'))
       actionToast.error(failureLine(err, 'Couldn’t start the test session'))
       return false
     } finally {
@@ -374,7 +376,7 @@ export function useTestSession({
         setSession(session ? { ...session, status: 'stopped', error: null } : null)
         actionToast.success('Test session stopped')
       } else {
-        setActionError(failureLine(err, 'Could not stop the test session'))
+        setActionError(failureLine(err, 'Couldn’t stop the test session.'))
         actionToast.error(failureLine(err, 'Couldn’t stop the test session'))
         await refetchSession()
       }
@@ -397,13 +399,13 @@ export function useTestSession({
         appendLocal(sessionId, [responseLine(result, Date.now())])
         const instanceId = triggeredInstanceId(result)
         if (instanceId) watchInstance(sessionId, instanceId)
-        actionToast.success('Workflow triggered')
+        actionToast.success('Run started')
       } catch (err) {
         if (err instanceof ApiError && (err.status === 410 || err.status === 404)) {
           await refetchSession()
         }
-        setActionError(failureLine(err, 'Could not reach the test session'))
-        actionToast.error(failureLine(err, 'Couldn’t trigger the workflow'))
+        setActionError(failureLine(err, 'Couldn’t reach the test session.'))
+        actionToast.error(failureLine(err, 'Couldn’t start the run'))
       } finally {
         triggeringRef.current = false
         setTriggering(false)
@@ -419,6 +421,14 @@ export function useTestSession({
     restartingRef.current = true
     try {
       if (sessionId) {
+        // Asked before the stop: a start that would be refused must not cost the session that works.
+        // A check that fails says nothing, and the start still answers for itself.
+        const check = await api.getItemTestStart(workflowId).catch(() => null)
+        if (check?.blocked) {
+          setActionError(check.blocked)
+          actionToast.error(check.blocked)
+          return false
+        }
         try {
           await api.stopTestSession(sessionId)
         } catch (err) {
@@ -433,7 +443,7 @@ export function useTestSession({
     } finally {
       restartingRef.current = false
     }
-  }, [api, sessionId, setSession, start])
+  }, [api, sessionId, workflowId, setSession, start])
 
   // A restart-and-trigger outlives neither the workspace nor a newer click.
   const aliveRef = useRef(true)
@@ -472,9 +482,9 @@ export function useTestSession({
               appendLocal(current.id, [responseLine(result, Date.now())])
               const instanceId = triggeredInstanceId(result)
               if (instanceId) watchInstance(current.id, instanceId)
-              actionToast.success('Workflow triggered')
+              actionToast.success('Run started')
             } catch (err) {
-              actionToast.error(failureLine(err, 'Couldn’t trigger the workflow'))
+              actionToast.error(failureLine(err, 'Couldn’t start the run'))
             } finally {
               triggeringRef.current = false
               setTriggering(false)
@@ -494,7 +504,7 @@ export function useTestSession({
           await new Promise((resolve) => setTimeout(resolve, STARTING_POLL_MS))
         }
         if (aliveRef.current) {
-          actionToast.error('The new test session didn’t start, so nothing was triggered')
+          actionToast.error('The new test session didn’t start, so nothing ran')
         }
       } finally {
         restartTriggerRef.current = false

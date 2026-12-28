@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",
-    "@cloudflare/workers-types": "^5.20261024.1",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.5",
     "@types/pg": "8.23.1",
@@ -58,6 +58,7 @@
     "hono": "^5.0.3",
     "hono-rate-limiter": "^0.5.4",
     "nanoid": "^6.0.2",
+    "nodemailer": "^11.4.0",
     "pg": "8.23.1",
     "resend": "^6.34.1",
     "undici": "^8.13.1",

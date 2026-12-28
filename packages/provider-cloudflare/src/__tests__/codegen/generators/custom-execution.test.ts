@@ -290,20 +290,6 @@ function shout(text: string) {
       ),
     ).toThrow('declares "$fields"')
   })
-
-  it('hands upstream values and container bindings the fields read to the template', async () => {
-    const placed = node({ greeting: '${item.name}' })
-    const ctx = createGenerationContext([placed], { emitModules: true })
-    const looped = { ...ctx, inContainer: true, blockInputs: { item: 'item' } }
-    generateCustomNodeModule(
-      placed,
-      'export default async function ({ config }) { return config.greeting }',
-      looped,
-      'workflow',
-    )
-    const source = ctx.files.find((f) => f.path.startsWith('nodes/'))!.source
-    expect(await runModule(source, { inputs: { item: { name: 'Ama' } } })).toBe('Ama')
-  })
 })
 
 describe('a custom node field that reads an earlier node', () => {

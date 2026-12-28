@@ -1,5 +1,5 @@
 import type { KeyLevel, KeyPermissions, KeyPreset } from '../../types/dashboard/api-keys'
-import { request } from '../../lib/api-client'
+import { ApiError, request } from '../../lib/api-client'
 
 /** What the person picked on the consent page: where the app works and what it may do. */
 export interface GrantChoice {
@@ -91,7 +91,11 @@ export async function answerConsent(accept: boolean): Promise<string> {
     message?: string
   } | null
   if (!res.ok || !body?.url) {
-    throw new Error(body?.error_description ?? body?.message ?? `Consent failed (${res.status})`)
+    const reason = body?.error_description ?? body?.message
+    // An answer without an address to go to is a failure whatever its status.
+    throw new ApiError(reason ?? 'The consent was not recorded', res.ok ? 500 : res.status, {
+      hasReason: Boolean(reason),
+    })
   }
   return body.url
 }

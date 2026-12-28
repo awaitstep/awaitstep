@@ -1,6 +1,6 @@
 /** The smallest complete workflow, as the `ir` guide page shows it: what an agent copies. */
 export const BUILD_IR = {
-  irVersion: 3,
+  irVersion: 4,
   metadata: {
     name: 'Order follow-up',
     description: 'Fetch an order and notify',

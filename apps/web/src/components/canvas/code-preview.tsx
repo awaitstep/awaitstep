@@ -86,7 +86,7 @@ export function CodePreview({ onClose }: CodePreviewProps) {
           <PreviewMessage
             icon={<Code2 className="mb-1 h-5 w-5 text-muted-foreground/30" />}
             title="Nothing to preview yet"
-            body="Add a step to the canvas to see the code it generates."
+            body="Add a node to the canvas to see the code it generates."
           />
         ) : source === null ? (
           <PreviewMessage

@@ -6,7 +6,7 @@ import type { RunInBackground } from '../types.js'
 import { errorForLog } from './log-error.js'
 import { createLogger } from './logger.js'
 import { deliveryRecord, type DeliverySource } from './run-delivery-rows.js'
-import { tellRunFailed } from './run-failure.js'
+import { tellRunFailed, type FailureAlerting } from './run-failure.js'
 import { createStepManifestCache } from './step-manifest-cache.js'
 
 const log = createLogger('run-reports')
@@ -38,6 +38,8 @@ export interface TakeDeliveryDeps {
   db: DatabaseAdapter
   emails: AppEmails | undefined
   runInBackground: RunInBackground
+  /** The organization's channels; absent, only the Inbox and email tell of a failure. */
+  alerting?: FailureAlerting
 }
 
 /**
@@ -64,7 +66,7 @@ export function trackerDelivery(given: unknown, now: number): RunDelivery | null
  * newer than what is stored. A run this moved to `errored` is told to its workflow's watchers, once.
  */
 export async function takeDelivery(
-  { db, emails, runInBackground }: TakeDeliveryDeps,
+  { db, emails, runInBackground, alerting }: TakeDeliveryDeps,
   claims: DeliverySource,
   delivery: RunDelivery,
   now = Date.now(),
@@ -75,7 +77,7 @@ export async function takeDelivery(
   if (!outcome.taken) return outcome
   if (outcome.becameErrored) {
     runInBackground(
-      tellFailed(db, claims, outcome.runId, delivery, emails).catch((err) =>
+      tellFailed(db, claims, outcome.runId, delivery, emails, alerting).catch((err) =>
         log.warn('A failed run was not told', { runId: outcome.runId, ...errorForLog(err) }),
       ),
     )
@@ -105,12 +107,13 @@ export type OwnDeliveryTaken = DeliveryTaken | { taken: false; why: 'malformed' 
  * nothing is left running behind it.
  */
 export async function takeOwnDeliveries(
-  { db, emails }: Pick<TakeDeliveryDeps, 'db' | 'emails'>,
+  { db, emails, alerting }: Pick<TakeDeliveryDeps, 'db' | 'emails' | 'alerting'>,
   deliveries: readonly OwnRunDelivery[],
   now = Date.now(),
 ): Promise<Array<OwnDeliveryTaken | null>> {
   const telling: Promise<unknown>[] = []
-  const deps = { db, emails, runInBackground: (work: Promise<unknown>) => void telling.push(work) }
+  const runInBackground = (work: Promise<unknown>) => void telling.push(work)
+  const deps = { db, emails, alerting, runInBackground }
   // One run's deliveries are written one after the other, in the order given: two of them written at once
   // would each find the run as it was before either, and a run that failed would be told twice. Different
   // runs' are written side by side.
@@ -138,6 +141,7 @@ async function tellFailed(
   runId: string,
   delivery: RunDelivery,
   emails: AppEmails | undefined,
+  alerting: FailureAlerting | undefined,
 ): Promise<void> {
   const failure = await db.getRunFailure(runId, claims.workflowId, claims.organizationId)
   if (!failure) return
@@ -148,11 +152,13 @@ async function tellFailed(
       place: failure.place,
       workflowId: claims.workflowId,
       workflowName: failure.workflowName,
+      runId,
       errorMessage: [delivery.error?.message, failedHere?.error?.message].find(
         (message) => typeof message === 'string' && message !== '',
       ),
     },
     failure.step,
     emails,
+    alerting,
   )
 }

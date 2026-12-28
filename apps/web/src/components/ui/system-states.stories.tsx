@@ -45,7 +45,7 @@ function RetryDemo({ startAttempts = 0 }: { startAttempts?: number }) {
   }
   return (
     <LoadError
-      title="We couldn't load workflows"
+      title="Couldn’t load workflows"
       detail={
         attempts === 0
           ? 'The server took too long to answer. Nothing was changed. Try again in a moment.'
@@ -66,7 +66,7 @@ export const LoadErrorAfterTwoTries: Story = { render: () => <RetryDemo startAtt
 export const LoadErrorRetrying: Story = {
   render: () => (
     <LoadError
-      title="We couldn't load workflows"
+      title="Couldn’t load workflows"
       detail="The server took too long to answer. Nothing was changed."
       onRetry={() => undefined}
       retrying
@@ -77,11 +77,7 @@ export const LoadErrorRetrying: Story = {
 
 export const LoadErrorMinimal: Story = {
   render: () => (
-    <LoadError
-      title="We couldn't load runs"
-      detail="Something went wrong on our side. Nothing was changed."
-      onRetry={() => undefined}
-    />
+    <LoadError title="Couldn’t load runs" detail="Nothing was changed." onRetry={() => undefined} />
   ),
 }
 

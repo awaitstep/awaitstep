@@ -17,7 +17,7 @@ export function assertStepPathsFree(ir: {
     const path = stepSourcePath(node.id)
     if (stored.has(path)) {
       throw new GenerateInputError(
-        `Project file "${path}" is where the module of step "${node.name}" goes — rename or delete the file`,
+        `Project file "${path}" is where the module of step "${node.name}" goes: rename or delete the file`,
         'provider',
       )
     }

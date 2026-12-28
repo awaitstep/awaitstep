@@ -166,7 +166,10 @@ function templateIssues(
     issues.push(error(path, 'template must export a default async function'))
   }
 
-  if (/ctx\.config(?!\.)/.test(template)) {
+  // `'name' in ctx.config` asks about one named field: whether it was set at all.
+  const presence =
+    /(['"])([A-Za-z_][A-Za-z0-9_]*)\1 in ctx\.config(?![\w$]|\s*(?:\.|\[|\(|\?\.|!(?!=)))/g
+  if (/ctx\.config(?!\.)/.test(template.replace(presence, ''))) {
     issues.push(error(path, 'template reads ctx.config as a whole; read named fields only'))
   }
   if (/ctx\.env(?!\.)/.test(template)) {
@@ -175,9 +178,10 @@ function templateIssues(
 
   const configFields = fieldsOf(definition)
   const configKeys = new Set(Object.keys(configFields))
-  const configRefs = unique(
-    [...template.matchAll(/ctx\.config\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]),
-  )
+  const configRefs = unique([
+    ...[...template.matchAll(/ctx\.config\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]),
+    ...[...template.matchAll(presence)].map((match) => match[2]),
+  ])
   for (const key of configRefs) {
     if (!configKeys.has(key)) {
       issues.push(error(path, `template reads ctx.config.${key}, which is not in configSchema`))

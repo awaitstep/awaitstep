@@ -1,9 +1,10 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { auditAlerting } from '../lib/audit-alerts.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
 import { appPolicyOf } from '../lib/access-policy.js'
 import { maintenanceOptionsFromEnv, runMaintenance } from '../lib/maintenance.js'
 import type { SharedLimit } from '../lib/shared-limit.js'
-import type { DrizzleDatabaseAdapter } from '@awaitstep/db'
+import type { DrizzleDatabaseAdapter, TokenCrypto } from '@awaitstep/db'
 import {
   workerDatabase,
   type WorkerDatabase,
@@ -12,7 +13,7 @@ import {
 import { organizationCreated, useExtensionHooks } from '../lib/extension-hooks.js'
 import { createApp, createAuth, type AppDeps } from '../index.js'
 import type { AppExtension, ExtensionsPackage } from '../types.js'
-import { checkExtensions } from '../lib/extensions.js'
+import { checkExtensions, extensionAlertStores } from '../lib/extensions.js'
 import { useExtensionProviders } from '../lib/provider-registry.js'
 import { checkOAuthReturnPath } from '../lib/oauth-return-path.js'
 import { accountProvidersOf, type AuthOptions } from '../auth/config.js'
@@ -27,9 +28,11 @@ import {
   ACCESS_REASONS,
   checkDisabledFeatures,
   deleteBlockedReason,
+  ownedOrganizationsProblem,
   type OssFeature,
 } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
+import { createResendTransport } from '../lib/email-transport.js'
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { checkPublicRunUrl } from '../lib/public-run-url.js'
@@ -39,6 +42,7 @@ import {
   type OwnDeliveryTaken,
   type OwnRunDelivery,
 } from '../lib/run-reports.js'
+import type { FailureAlerting } from '../lib/run-failure.js'
 import {
   settleRuns,
   tellFunctionsFailed,
@@ -54,6 +58,7 @@ import {
 } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { nodeLimitFromEnv } from '../lib/node-limit.js'
+import { createAlerts, createChannelSenders, type Alerts } from '../lib/alerts/index.js'
 import { reapTestSessions } from '../lib/test-sessions.js'
 import {
   containerInactivityMs,
@@ -187,8 +192,10 @@ function workerEmails(env: Env, baseURL: string, logger: ReturnType<typeof creat
   const webUrl = dashboardUrl(env, baseURL)
   const emailService: EmailService | null = env.RESEND_API_KEY
     ? createEmailService({
-        apiKey: env.RESEND_API_KEY,
-        fromAddress: env.RESEND_FROM_EMAIL,
+        transport: createResendTransport({
+          apiKey: env.RESEND_API_KEY,
+          fromAddress: env.RESEND_FROM_EMAIL,
+        }),
         appName: env.APP_NAME,
         appUrl: webUrl,
       })
@@ -240,12 +247,19 @@ export type DatabaseExtensions = (context: {
   env: Env
   database: WorkerDatabase
   hasCloudflareOAuth: boolean
+  /** What the database's secrets are encrypted with. */
+  tokenCrypto: TokenCrypto
 }) => readonly AppExtension[]
 
 export async function buildWorkerDeps(
   env: Env,
   baseURL: string,
-  plugged: { extensions?: readonly AppExtension[]; withDatabase?: DatabaseExtensions } = {},
+  plugged: {
+    extensions?: readonly AppExtension[]
+    withDatabase?: DatabaseExtensions
+    /** How alerts reach channels, in place of the default. */
+    alerts?: Alerts
+  } = {},
 ): Promise<{ deps: AppDeps; database: WorkerDatabase }> {
   const logger = createLogger('app')
 
@@ -276,8 +290,12 @@ export async function buildWorkerDeps(
 
   const extensions = [
     ...(plugged.extensions ?? []),
-    ...(plugged.withDatabase?.({ env, database, hasCloudflareOAuth: Boolean(cloudflareOAuth) }) ??
-      []),
+    ...(plugged.withDatabase?.({
+      env,
+      database,
+      hasCloudflareOAuth: Boolean(cloudflareOAuth),
+      tokenCrypto,
+    }) ?? []),
   ]
   const policy = appPolicyOf(extensions)
   const runInBackground = await workerWaitUntil()
@@ -292,6 +310,15 @@ export async function buildWorkerDeps(
   const oauthProvider = agentsBlocked
     ? undefined
     : agentOAuthProvider(db, baseURL, fetchClientMetadataByName)
+  const webUrl = dashboardUrl(env, baseURL)
+  const alerts =
+    plugged.alerts ??
+    createAlerts({
+      senders: createChannelSenders({ emails }),
+      webUrl,
+      stores: extensionAlertStores(extensions),
+    })
+  const auditing = auditAlerting(alerts, runInBackground)
   const authOptions: AuthOptions = {
     ...(oauthProvider && { oauthProvider }),
     accessPolicy: policy.access,
@@ -302,13 +329,16 @@ export async function buildWorkerDeps(
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: (session) => recordSignIn(db, policy, session),
+    onSessionCreated: (session) => recordSignIn(db, policy, session, auditing),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data, auditing),
+    createOrganizationProblem: async (userId) =>
+      ownedOrganizationsProblem(await db.countOwnedOrganizations(userId)),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
-    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
+    giveUpOwnership: async (userId) => deleteBlockedReason(await db.stepDownAsOwner(userId)),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event, auditing),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
-    webUrl: dashboardUrl(env, baseURL),
+    webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
     database: database.authDatabase,
     trustedOrigins: [...new Set([baseURL, ...parseAppOrigins(env.CORS_ORIGIN)])],
@@ -359,7 +389,7 @@ export async function buildWorkerDeps(
     // A Worker has no stub: only a real client in the environment turns the
     // OAuth routes on.
     cloudflareOAuth,
-    webUrl: env.WEB_URL || appOrigins[0] || baseURL,
+    webUrl,
     // Cloudflare's edge writes cf-connecting-ip on every request; the web
     // Worker forwards it across the service binding.
     clientIpPolicy: { mode: 'edge', header: 'cf-connecting-ip' },
@@ -371,6 +401,8 @@ export async function buildWorkerDeps(
     testSessionLimits,
     nodeLimit: nodeLimitFromEnv(env as unknown as Record<string, string | undefined>),
     emails,
+    // Left to the app when not brought, so it sends with the emails these deps end up with.
+    ...(plugged.alerts && { alerts }),
     // The public URL as configured, never the request's own: a token must not follow a Host header.
     runReports: runReportsAt(
       { override: env.RUN_REPORT_URL, publicUrl: env.BETTER_AUTH_URL },
@@ -423,6 +455,10 @@ function testSessionRunnerFor(env: Env, limits: TestSessionLimits): SandboxTestS
 
 /** The database for work no request started (the cron, a queue). */
 async function backgroundDatabase(env: Env): Promise<WorkerDatabase> {
+  return (await backgroundSetup(env)).database
+}
+
+async function backgroundSetup(env: Env) {
   const tokenCrypto = await createTokenCrypto(env.TOKEN_ENCRYPTION_KEY)
   const cloudflareOAuth = cloudflareOAuthFromEnv(
     env as unknown as Record<string, string | undefined>,
@@ -432,16 +468,35 @@ async function backgroundDatabase(env: Env): Promise<WorkerDatabase> {
       originConfigured: Boolean(env.BETTER_AUTH_URL || env.WEB_URL || env.CORS_ORIGIN),
     },
   )
-  return workerDatabase(env, {
+  const database = workerDatabase(env, {
     tokenCrypto,
     refreshConnection: createConnectionRefresh(cloudflareOAuth),
   })
+  return { env, database, tokenCrypto, hasCloudflareOAuth: Boolean(cloudflareOAuth) }
 }
 
 /** Mail for that work: none without a configured web origin, when links would be relative. */
 function backgroundEmails(env: Env) {
   const origin = cronWebOrigin(env)
   return origin ? workerEmails(env, origin, createLogger('cron')).emails : undefined
+}
+
+/** Alerts for that work: an entry with its own passes them in place of these. */
+function backgroundAlerts(env: Env, extensions: readonly AppExtension[] = []): Alerts {
+  return createAlerts({
+    senders: createChannelSenders({ emails: backgroundEmails(env) }),
+    webUrl: cronWebOrigin(env),
+    stores: extensionAlertStores(extensions),
+  })
+}
+
+/** How that work tells of a failure: the first try goes on after it, where the runtime allows. */
+async function backgroundAlerting(alerts: Alerts): Promise<FailureAlerting> {
+  const runInBackground = await workerWaitUntil()
+  return {
+    links: alerts.links,
+    raise: (db, alert) => alerts.raise(db, alert, runInBackground),
+  }
 }
 
 /**
@@ -452,11 +507,15 @@ function backgroundEmails(env: Env) {
 export async function settleRecordedRuns(
   env: Env,
   runs: readonly RecordedRun[],
+  alerts = backgroundAlerts(env),
 ): Promise<Array<string | null>> {
   const database = await backgroundDatabase(env)
   const emails = backgroundEmails(env)
+  const alerting = await backgroundAlerting(alerts)
   // A read that fails answers null for every run: each is worth handing over again.
-  return database.run(() => settleRuns(database.db, runs, emails).catch(() => runs.map(() => null)))
+  return database.run(() =>
+    settleRuns(database.db, runs, emails, alerting).catch(() => runs.map(() => null)),
+  )
 }
 
 /**
@@ -468,11 +527,13 @@ export async function settleRecordedRuns(
 export async function takeRunDeliveries(
   env: Env,
   deliveries: readonly OwnRunDelivery[],
+  alerts = backgroundAlerts(env),
 ): Promise<Array<OwnDeliveryTaken | null>> {
   if (deliveries.length === 0) return []
   const database = await backgroundDatabase(env)
   const emails = backgroundEmails(env)
-  return database.run(() => takeOwnDeliveries({ db: database.db, emails }, deliveries))
+  const alerting = await backgroundAlerting(alerts)
+  return database.run(() => takeOwnDeliveries({ db: database.db, emails, alerting }, deliveries))
 }
 
 export type { OwnDeliveryTaken, OwnRunDelivery }
@@ -482,12 +543,17 @@ export type { OwnDeliveryTaken, OwnRunDelivery }
  * counts calls instead of recording them (no run to settle). Never throws:
  * a notice not sent costs the caller nothing.
  */
-export async function tellCallsFailed(env: Env, calls: readonly FailedCall[]): Promise<void> {
+export async function tellCallsFailed(
+  env: Env,
+  calls: readonly FailedCall[],
+  alerts?: Alerts,
+): Promise<void> {
   if (calls.length === 0) return
   try {
     const database = await backgroundDatabase(env)
     const emails = backgroundEmails(env)
-    await database.run(() => tellFunctionsFailed(database.db, calls, emails))
+    const alerting = await backgroundAlerting(alerts ?? backgroundAlerts(env))
+    await database.run(() => tellFunctionsFailed(database.db, calls, emails, alerting))
   } catch (error) {
     // The calls are counted; their notice is the only thing lost.
     createLogger('queue').error('Failed calls could not be told', { error: String(error) })
@@ -514,6 +580,7 @@ export function workerAppOptions(options: WorkerOptions): {
   acceptedAuth?: ExtensionsPackage['acceptedAuth']
   publicRunUrl?: string
   testSessionRunner?: TestSessionRunner
+  makeFirstPlace?: ExtensionsPackage['makeFirstPlace']
 } {
   const extensions = options.extensions ?? []
   checkExtensions(extensions)
@@ -532,6 +599,7 @@ export function workerAppOptions(options: WorkerOptions): {
     ...(options.testSessionRunner !== undefined && {
       testSessionRunner: options.testSessionRunner,
     }),
+    ...(options.makeFirstPlace !== undefined && { makeFirstPlace: options.makeFirstPlace }),
   }
 }
 
@@ -551,7 +619,11 @@ export function publicRunUrlFrom(env: Pick<Env, 'PUBLIC_RUN_URL'>): { publicRunU
  */
 export function createWorker(
   options: WorkerOptions = {},
-  more: { withDatabase?: DatabaseExtensions } = {},
+  more: {
+    withDatabase?: DatabaseExtensions
+    /** How alerts reach channels, in requests and on the schedule, in place of the default. */
+    alerts?: (env: Env) => Alerts
+  } = {},
 ) {
   const { extensions, ...appOptions } = workerAppOptions(options)
   let cached: {
@@ -568,11 +640,16 @@ export function createWorker(
         const { deps, database } = await buildWorkerDeps(env, baseURL, {
           extensions,
           withDatabase: more.withDatabase,
+          ...(more.alerts && { alerts: more.alerts(env) }),
         })
         cached = {
           env,
           baseURL,
-          app: createApp({ ...deps, ...appOptions, ...publicRunUrlFrom(env) }),
+          app: createApp({
+            ...deps,
+            ...appOptions,
+            ...publicRunUrlFrom(env),
+          }),
           database,
         }
       }
@@ -587,11 +664,15 @@ export function createWorker(
       env: Env,
       ctx: ExecutionContext,
     ): Promise<void> {
-      const database = await backgroundDatabase(env)
+      const setup = await backgroundSetup(env)
+      const { database } = setup
       const db = database.db
       // Nothing in a Worker survives between requests, so the cron is where
       // expired sessions get stopped.
       const limits = resolveTestSessionLimits(testSessionLimitsOf(env))
+      const alerts =
+        more.alerts?.(env) ??
+        backgroundAlerts(env, [...(extensions ?? []), ...(more.withDatabase?.(setup) ?? [])])
       // allSettled, not all: one task rejecting would otherwise end the others'
       // waitUntil partway through, leaving sessions unreaped.
       ctx.waitUntil(
@@ -599,13 +680,15 @@ export function createWorker(
           Promise.allSettled([
             // The cron runs every minute; the purges and the expiry check need an hour.
             isTopOfHour(controller.scheduledTime)
-              ? runMaintenance(
-                  db,
-                  new Date(),
-                  workerImageStore(env, db),
-                  maintenanceOptionsFromEnv(env as unknown as Record<string, string | undefined>),
-                )
+              ? runMaintenance(db, new Date(), workerImageStore(env, db), {
+                  ...maintenanceOptionsFromEnv(
+                    env as unknown as Record<string, string | undefined>,
+                  ),
+                  alerts,
+                })
               : Promise.resolve(),
+            // Second tries, and what a request that was cut off had left.
+            alerts.sendDue(db),
             reapTestSessions({
               db,
               // The entry's own runner when it brings one: it is what started them.

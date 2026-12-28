@@ -2,11 +2,13 @@ import type { ReactNode } from 'react'
 import type { KeyTableQuery } from '../../data/dashboard/api-keys'
 import type { ApiKey } from '../../types/dashboard/api-keys'
 import { PagedSection } from '../workspaces/paged-section'
+import type { KeyChange } from './parts/key-row-actions'
 import { KeyTable } from './parts/key-table'
 
 interface KeySectionProps {
   query: KeyTableQuery
   caption: string
+  onChange?: (change: KeyChange) => void
   onRevoke?: (key: ApiKey) => void
   revokeLabel?: string
   inherited?: boolean

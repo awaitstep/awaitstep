@@ -77,7 +77,7 @@ export function placementMap(
     siblings.forEach((row, at) => {
       if (parentId !== null) {
         if (row.armStart) {
-          lines.push({ type: 'arm', key: `${row.nodeId}-arm`, label: row.arm ?? 'Branch', depth })
+          lines.push({ type: 'arm', key: `${row.nodeId}-arm`, label: row.arm ?? 'Path', depth })
         }
         slot(onEdge(parentId, row.nodeId, row.armStart ? row.arm : undefined), depth)
       }
@@ -111,7 +111,7 @@ export function placementMap(
   }
 
   function armName({ placement, label }: PlacementChoice): string {
-    if ('arm' in placement) return placement.arm ?? 'New branch'
+    if ('arm' in placement) return placement.arm ?? 'New path'
     const edge =
       'edgeId' in placement && placement.edgeId ? edgeById.get(placement.edgeId) : undefined
     return edge?.label ?? label

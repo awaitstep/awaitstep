@@ -120,7 +120,7 @@ function DeploymentDetails({
 
   return (
     <div className="flex flex-col gap-4">
-      <FailureLine error={query.error} general="Couldn’t load the rest of its details" />
+      <FailureLine error={query.error} general="Couldn’t load the rest of its details." />
       {d.status === 'failed' && detail?.error && (
         <pre className="m-0 whitespace-pre-wrap break-words rounded-lg border border-status-error/30 bg-background px-3 py-2.5 font-mono text-sm leading-relaxed text-status-error">
           {detail.error}

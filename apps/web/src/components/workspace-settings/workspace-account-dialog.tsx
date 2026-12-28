@@ -1,5 +1,6 @@
 import { useSetWorkspaceConnection } from '../../data/dashboard/project-connections'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import type { ProjectWorkspaceConnection } from '../../types/dashboard/project-connections'
 import { useConnectAccountLink } from '../connections/connect-account-link'
 import { useWorkspaceScope } from '../workspaces/use-workspace-scope'
@@ -28,7 +29,7 @@ export function WorkspaceAccountDialog({ slugs, workspace, onClose }: WorkspaceA
     <ChangeWorkspaceDialog
       slugs={slugs}
       workspace={workspace}
-      error={setWorkspace.error?.message}
+      error={failureText(setWorkspace.error, 'Couldn’t change where it deploys.')}
       pending={setWorkspace.isPending}
       connectLink={connectLink}
       onSubmit={handleSubmit}

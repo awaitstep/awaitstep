@@ -1,8 +1,8 @@
 ---
-title: Local Setup
+title: Local setup
 ---
 
-# Local Setup
+# Local setup
 
 This guide sets up the AwaitStep monorepo for development. You need no email service and no OAuth app to sign in.
 
@@ -33,11 +33,11 @@ TOKEN_ENCRYPTION_KEY=   # paste the output of: openssl rand -hex 32
 
 That is enough for development:
 
-- **Sign-in links** are printed in the terminal that runs `pnpm dev` when `RESEND_API_KEY` is empty. Set `LOG_EMAIL_LINKS=0` to stop that. When the log goes to BetterStack (`BETTERSTACK_SOURCE_TOKEN`), links stay out of it unless you set `LOG_EMAIL_LINKS=1`.
+- **Sign-in links** are printed in the terminal that runs `pnpm dev` when neither `RESEND_API_KEY` nor `SMTP_HOST` is set. Set `LOG_EMAIL_LINKS=0` to stop that. When the log goes to BetterStack (`BETTERSTACK_SOURCE_TOKEN`), links stay out of it unless you set `LOG_EMAIL_LINKS=1`.
 - **`BETTER_AUTH_SECRET`** stays commented out. Without it, `pnpm dev` makes one and keeps it in `apps/api/.dev-auth-secret` (gitignored), so you stay signed in across restarts.
 - **`BETTER_AUTH_URL`** stays `http://localhost:3000`, where the dashboard runs.
 
-To send real email, set `RESEND_API_KEY` and a `RESEND_FROM_EMAIL` on a domain you've verified with Resend. For GitHub or Google sign-in, fill in the OAuth client IDs and secrets.
+To send real email, set `RESEND_API_KEY` and a `RESEND_FROM_EMAIL` on a domain you've verified with Resend, or the `SMTP_*` variables. For GitHub or Google sign-in, fill in the OAuth client IDs and secrets.
 
 ## 3. Build
 

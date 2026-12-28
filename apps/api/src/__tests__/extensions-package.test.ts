@@ -125,10 +125,11 @@ describe('loadExtensionsPackage', () => {
       { extensions: [], oauthReturnPath: 42 },
       { extensions: [], database: 'sqlite' },
       { extensions: [], database: true },
+      { extensions: [], makeFirstPlace: {} },
     ]
     for (const exported of invalid) {
       await expect(loadExtensionsPackage(PACKAGE, loaderAt(LINKED, exported))).rejects.toThrow(
-        /must export \{ extensions: \[\.\.\.\], disabled\?: \[\.\.\.\], oauthReturnPath\?: '\/…', database\?: 'postgres' \}/,
+        /must export \{ extensions: \[\.\.\.\], disabled\?: \[\.\.\.\], oauthReturnPath\?: '\/…', database\?: 'postgres', makeFirstPlace\?: function \}/,
       )
     }
   })

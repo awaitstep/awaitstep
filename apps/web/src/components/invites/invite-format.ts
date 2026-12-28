@@ -16,7 +16,7 @@ const PLACE_ROLE: Record<string, { label: string; detail: string }> = {
 
 const ORG_ROLE: Record<Exclude<OrgRole, 'member'>, { label: string; detail: string }> = {
   admin: { label: 'Admin', detail: 'Every project, plus members, connections and resources' },
-  owner: { label: 'Owner', detail: 'Everything, including billing and deleting the org' },
+  owner: { label: 'Owner', detail: 'Everything, including billing and deleting the organization' },
 }
 
 /** "Editor · Build, run and deploy workflows": the role an invite gives, in words. */

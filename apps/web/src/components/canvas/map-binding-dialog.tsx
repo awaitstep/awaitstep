@@ -11,6 +11,7 @@ import {
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { FormField } from '../ui/form-field'
+import { failureLine } from '../../lib/action-toast'
 
 interface MapBindingDialogProps {
   open: boolean
@@ -61,7 +62,7 @@ export function MapBindingDialog({
       await onSave(value)
       handleOpenChange(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t save the mapping.')
+      setError(failureLine(err, 'Couldn’t save the mapping.'))
     } finally {
       setSaving(false)
     }

@@ -84,6 +84,8 @@ function sessionOnly(method: string, path: string): boolean {
   if (/^\/api\/(members\/:userId|invitations|me\/|access-requests|api-keys)/.test(path)) return true
   // A person's Inbox and What's new visit (B8).
   if (/^\/api\/(notifications|rail|releases)/.test(path)) return true
+  // Where an organization's alerts go: credentials, set up by its admins in the dashboard.
+  if (/^\/api\/notification-(channels|rules)/.test(path)) return true
   // Your account: the person's own rows (B10).
   if (/^\/api\/account(\/|$)/.test(path)) return true
   // Extension routes: no key mapping reaches them.
@@ -127,6 +129,8 @@ function sessionOnly(method: string, path: string): boolean {
   ) {
     return true
   }
+  // A database's password is typed in by a person, in the dashboard.
+  if (path === '/api/workflows/:workflowId/test-databases/:binding') return true
   // The run page's own stream; a key follows `…/stream`.
   if (path === '/api/workflows/:workflowId/runs/:runId/live') return true
   return path === '/api/projects/:id/move'
@@ -317,6 +321,7 @@ describe('mutation route guards', () => {
       !path.startsWith('/api/invitations') &&
       !path.startsWith('/api/access-requests') &&
       !path.startsWith('/api/notifications') &&
+      !path.startsWith('/api/notification-') &&
       !path.startsWith('/api/releases') &&
       !path.startsWith('/api/rail') &&
       !path.startsWith('/api/account') &&

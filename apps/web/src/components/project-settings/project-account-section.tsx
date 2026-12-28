@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useDefaultAccount } from '../../data/dashboard/project-connections'
 import type { ProjectSlugs } from '../../lib/dashboard-paths'
+import { failureLine } from '../../lib/action-toast'
 import { Button } from '../ui/button'
 import { Bone } from '../ui/skeletons'
 import { AccountSettingCard } from '../connections/account-setting-card'
@@ -38,7 +39,11 @@ export function ProjectAccountSection({
 
   let body
   if (summary.isError) {
-    body = <span className="text-status-error">{summary.error.message}</span>
+    body = (
+      <span className="text-status-error">
+        {failureLine(summary.error, 'Couldn’t load the account.')}
+      </span>
+    )
   } else if (!summary.data) {
     body = <Bone className="h-5 w-40 rounded" />
   } else if (current) {

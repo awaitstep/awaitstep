@@ -31,6 +31,19 @@ export function keyRoutes(api: FakeApiContext): RouteTable {
         key: `ask_${'Nw8kTq2zLm5xRb7cVd9fHj3kPq6sTu1wXy4zAb8c'}`,
       }
     },
+    'PATCH /api-keys/:id': (req: FakeRequest) => ({ id: req.params.id }),
+    // The same key with a new secret, shown once.
+    'POST /api-keys/:id/regenerate': (req: FakeRequest) => {
+      const key = seed().keys.find((k) => k.id === req.params.id)
+      if (!key) return apiError(404, 'Not found')
+      return {
+        id: key.id,
+        name: key.name,
+        level: key.level,
+        permissions: key.permissions,
+        key: `ask_${'Rg2kTq2zLm5xRb7cVd9fHj3kPq6sTu1wXy4zAb8c'}`,
+      }
+    },
     'GET /org-page/keys': (req: FakeRequest) => {
       const org = seed().orgs.find((o) => o.slug === req.query.org)
       return org ? orgKeys(seed(), org.id, api.now) : apiError(404, 'Not found')

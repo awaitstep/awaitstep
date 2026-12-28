@@ -2,7 +2,8 @@ import type { ValidationError } from '@awaitstep/ir'
 import type { Workflow } from '@awaitstep/db'
 
 /** A workflow or function's kind is set when it is created (or imported) and never changes. */
-export const KIND_LOCKED = 'kind is set when a workflow or function is created and cannot change'
+export const KIND_LOCKED =
+  'A workflow can’t become a function, or a function a workflow. Create a new one.'
 
 type ItemKind = NonNullable<Workflow['kind']>
 
@@ -23,5 +24,5 @@ export function kindMismatch(ir: { kind?: string }, itemKind: ItemKind): Validat
   const stored = itemKind === 'script' ? 'script' : 'workflow'
   if ((declared === 'script' ? 'script' : 'workflow') === stored) return []
   const noun = stored === 'script' ? 'a function' : 'a workflow'
-  return [{ path: 'kind', message: `This is ${noun}: ${KIND_LOCKED}` }]
+  return [{ path: 'kind', message: `This is ${noun}. ${KIND_LOCKED}` }]
 }

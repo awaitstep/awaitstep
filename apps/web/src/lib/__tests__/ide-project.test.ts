@@ -106,7 +106,7 @@ describe('newFileError', () => {
     expect(newFileError('config/env.js', existing)).toMatch(/would overwrite config\/env.ts/)
     expect(newFileError('notes', existing)).toMatch(/must end in/)
     expect(newFileError('handlers/util.ts', existing)).toBeNull()
-    expect(newFileError('handlers/Fetch.ts', existing)).toMatch(/did you mean/)
+    expect(newFileError('handlers/Fetch.ts', existing)).toMatch(/Did you mean/)
     expect(newFileError('handlers/fetch.ts', [...existing, 'handlers.ts'])).toMatch(/convert/)
   })
 })

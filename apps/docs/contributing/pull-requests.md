@@ -1,8 +1,8 @@
 ---
-title: Pull Requests
+title: Pull requests
 ---
 
-# Pull Requests
+# Pull requests
 
 ## Before you start
 
@@ -47,14 +47,14 @@ Use conventional commit prefixes:
 | `ci:`       | CI/CD changes                            |
 | `perf:`     | Performance improvement                  |
 
-Keep commits **atomic** — one logical change per commit. Do not mix unrelated changes.
+Keep commits **atomic**: one logical change per commit. Do not mix unrelated changes.
 
 ```bash
-# Good — separate logical changes
+# Good: separate logical changes
 git commit -m "feat: add a weather registry node"
 git commit -m "test: cover the weather registry node"
 
-# Bad — mixing unrelated changes
+# Bad: mixing unrelated changes
 git commit -m "add slack node and fix typo in README and update deps"
 ```
 
@@ -88,7 +88,7 @@ Run the same checks locally before you push:
 pnpm build && pnpm test:affected && pnpm lint && pnpm type-check
 ```
 
-`pnpm test:affected` runs the tests your changes reach. On a pull request to `dev`, CI runs the tests of every package you changed and of the packages that depend on them; on a pull request to `main` it runs the full suite. The pre-commit hook runs `pnpm format:check`, `pnpm lint` and `pnpm type-check`. If you change `skills/`, run `pnpm skills:check` too.
+`pnpm test:affected` runs the tests your changes reach. On a pull request to `dev`, CI runs the tests of every package you changed and of the packages that depend on them. On a pull request to `main` it runs the full suite. The pre-commit hook runs `pnpm format:check`, `pnpm lint` and `pnpm type-check`. If you change `skills/`, run `pnpm skills:check` too.
 
 ## Opening the PR
 
@@ -124,4 +124,4 @@ pnpm --filter @awaitstep/registry validate
 pnpm --filter @awaitstep/registry test
 ```
 
-See [Adding Nodes](./adding-nodes.md) for the full walkthrough.
+See [Adding nodes](./adding-nodes.md) for the full walkthrough.

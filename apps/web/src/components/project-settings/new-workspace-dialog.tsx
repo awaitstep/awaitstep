@@ -6,6 +6,7 @@ import { useCreateWorkspace } from '../../data/dashboard/workspaces'
 import { workspacePath, type ProjectSlugs } from '../../lib/dashboard-paths'
 import { plural } from '../../lib/plural'
 import { cn } from '../../lib/utils'
+import { failureText } from '../../lib/action-toast'
 import type { Person } from '../../types/dashboard/session'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -167,7 +168,11 @@ export function NewWorkspaceDialog({
       }
     >
       <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <FormField label="Name" error={create.error?.message} required>
+        <FormField
+          label="Name"
+          error={failureText(create.error, 'Couldn’t create the workspace.')}
+          required
+        >
           <Input
             value={name}
             onChange={(event) => handleNameChange(event.target.value)}

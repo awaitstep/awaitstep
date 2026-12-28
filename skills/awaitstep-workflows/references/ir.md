@@ -8,7 +8,7 @@ folded into the version on save.
 
 ```json
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Order follow-up",
     "description": "Fetch an order and notify",
@@ -51,7 +51,7 @@ folded into the version on save.
 ```ts
 interface WorkflowIR {
   kind?: 'workflow' // absent on legacy documents; 'script' for a Function
-  irVersion: 3
+  irVersion: 4
   metadata: {
     name: string
     description?: string
@@ -65,7 +65,9 @@ interface WorkflowIR {
   trigger?: {
     inputs: TriggerInput[] // what a run is sent; [] takes any body
     http?: { method: 'POST' | 'GET' | 'PUT' | 'PATCH' | 'DELETE' } // absent: no HTTP entry
-    schedules?: (string | { cron: string; timezone?: string; params?: unknown })[]
+    schedules?: (
+      string | { cron: string; timezone?: string; params?: unknown; paramsFrom?: 'handler' }
+    )[]
   }
   runtime?: {
     provider?: string
@@ -197,7 +199,7 @@ programmatic build, set the first node explicitly.
 
 ```json
 {
-  "ir": { "irVersion": 3, "metadata": {}, "nodes": [], "edges": [], "entryNodeId": "" },
+  "ir": { "irVersion": 4, "metadata": {}, "nodes": [], "edges": [], "entryNodeId": "" },
   "baseGraphHash": "…"
 }
 ```
@@ -209,10 +211,16 @@ programmatic build, set the first node explicitly.
 - A save whose latest version was never deployed overwrites it in place; once
   deployed, a save creates the next version.
 - The response is the version row plus `graphHash`.
-- The response may carry `warnings`, each `{ nodeId, nodeName, message }`: the
-  version is saved, but a deploy, a test session and a local run refuse it
-  until they are fixed. Today that is a call node naming a workflow or function
-  it cannot reach. Report them, and do not go on to deploy.
+- Send `irVersion: 4` with a graph you write. Post one you read back with the
+  `irVersion` it had: in an older one, a `${…}` in a text field ran as code, and
+  the save rewrites it to `{{…}}`.
+- The response may carry `warnings`, each `{ nodeId, nodeName, message }`. The
+  version is saved. There are two kinds:
+  - A call node names a workflow or function it cannot reach. A deploy, a test
+    session and a local run refuse it until it is fixed: report it, and do not
+    go on to deploy.
+  - A `${…}` typed in a text field “is sent as typed”. Fix it if you meant a
+    value (`{{…}}`); leave it if the text is meant.
 - `400` means the IR is invalid (`details` lists the paths). `409` means the
   graph moved; re-read and ask.
 
@@ -277,7 +285,12 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
   export of `#awaitstep/trigger` (and `handlers/scheduled.ts` calling
   `runTrigger` while there are schedules): add a token or signature check there.
 - `schedules` replace the deploy configuration's `cronTriggers` on every
-  deploy. Each schedule's `params` must pass the inputs.
+  deploy. Each schedule's `params` must pass the inputs, unless it has
+  `"paramsFrom": "handler"`: then it takes no `params`, and your
+  `handlers/scheduled.ts` gives each run its own. The same cron in the
+  same timezone can't be listed twice, whatever its `params`: to start several
+  runs from one schedule, see "One schedule, a run per item" in
+  `references/operate.md`.
 - The generated `awaitstep/trigger.ts` (read-only) exports `type Inputs`,
   `readInputs(request)`, `runTrigger(env, params)`, `runInputs(params)` and the
   default handler. Import `type Inputs` to type `event.payload` in a step: a

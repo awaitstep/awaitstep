@@ -23,7 +23,7 @@ export const Route = createFileRoute('/')({
       {
         name: 'description',
         content:
-          'Move long-running tasks out of your app. Draw them or write them in TypeScript, then test, deploy and watch every step run.',
+          'Move long-running tasks out of your app. Design them or write them in TypeScript, then test, deploy and watch every step run.',
       },
     ],
   }),

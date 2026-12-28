@@ -1,3 +1,4 @@
+import { createAlerts, createChannelSenders, type Alerts } from './lib/alerts/index.js'
 import { runReportRoutes } from './routes/run-reports.js'
 import { RUN_REPORTS_PATH, type RunReports } from './lib/run-reports.js'
 import type { SharedLimits } from './lib/shared-limit.js'
@@ -17,8 +18,9 @@ import { secureHeaders } from 'hono/secure-headers'
 import { logger as honoLogger } from 'hono/logger'
 import { requestId } from 'hono/request-id'
 import type { AppEmails, AppEnv, AppExtension, RunInBackground } from './types.js'
-import { checkExtensions } from './lib/extensions.js'
+import { checkExtensions, extensionAlertStores } from './lib/extensions.js'
 import { strictCallTargets, useExtensionProviders } from './lib/provider-registry.js'
+import { makeFirstPlace, type MakeFirstPlace } from './lib/first-place.js'
 import { useExtensionHooks } from './lib/extension-hooks.js'
 import type { Auth } from './auth/config.js'
 import type { Logger } from './lib/logger.js'
@@ -140,8 +142,19 @@ export interface AppDeps {
    * private addresses; absent, the runtime's own `fetch` is used.
    */
   publicFetch?: typeof fetch
+  /**
+   * How an organization's alerts reach its channels. Absent, they are sent
+   * from the app's database with `publicFetch` and `emails`. An entry with a
+   * schedule of its own passes the one that schedule sends with.
+   */
+  alerts?: Alerts
   /** Which ways in the instance turns on (`accountProvidersOf` the auth options). */
   accountProviders?: AccountProviders
+  /**
+   * Makes what a new person nobody invited starts in, at the end of the
+   * first-run screens. Absent, an organization with a project in it.
+   */
+  makeFirstPlace?: MakeFirstPlace
   /**
    * Where uploaded photos' and logos' bytes live. Absent, the database
    * holds them, in the image rows themselves.
@@ -199,6 +212,13 @@ const unheld: RunInBackground = (work) => void work.catch(() => {})
 const SIGN_IN_LINK_PATH = '/api/auth/sign-in/magic-link'
 
 export function createApp(deps: AppDeps) {
+  const alerts =
+    deps.alerts ??
+    createAlerts({
+      senders: createChannelSenders({ fetch: deps.publicFetch, emails: deps.emails }),
+      webUrl: deps.webUrl,
+      stores: extensionAlertStores(deps.extensions ?? []),
+    })
   const log = deps.logger ?? createLogger('app')
   // Resolved once: the overrides come from the environment, and clamping
   // them on every request would be work with one answer.
@@ -417,6 +437,7 @@ export function createApp(deps: AppDeps) {
     if (deps.remoteNodeRegistry) c.set('remoteNodeRegistry', deps.remoteNodeRegistry)
     if (deps.appName) c.set('appName', deps.appName)
     c.set('accountProviders', deps.accountProviders)
+    c.set('makeFirstPlace', deps.makeFirstPlace ?? makeFirstPlace)
     c.set('cloudflareOAuth', deps.cloudflareOAuth)
     if (deps.deployer) c.set('deployer', deps.deployer)
     if (deps.testSessionRunner) c.set('testSessionRunner', deps.testSessionRunner)
@@ -426,6 +447,8 @@ export function createApp(deps: AppDeps) {
     c.set('runReports', deps.runReports)
     c.set('runInBackground', deps.runInBackground ?? unheld)
     if (deps.publicFetch) c.set('publicFetch', deps.publicFetch)
+    c.set('alerts', alerts)
+    c.set('raiseAlert', (db, alert) => alerts.raise(db, alert, c.get('runInBackground')))
     c.set('imageStore', imageStore)
     c.set('oauthTokens', deps.mcp?.tokens)
     await next()

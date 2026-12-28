@@ -8,6 +8,7 @@ import {
   withNewDialog,
   type ProjectSlugs,
 } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import { Button, buttonVariants } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { ModalDialog } from '../ui/modal-dialog'
@@ -74,7 +75,7 @@ export function MoveProjectDialog({ slugs, projectName, onClose }: MoveProjectDi
   if (orgs.isError) {
     body = (
       <p role="alert" className="text-sm text-status-error">
-        We couldn’t load your organizations.
+        Couldn’t load your organizations.
       </p>
     )
   } else if (!orgs.data) {
@@ -96,7 +97,7 @@ export function MoveProjectDialog({ slugs, projectName, onClose }: MoveProjectDi
     )
   } else {
     body = (
-      <FormField label="Move to" error={move.error?.message}>
+      <FormField label="Move to" error={failureText(move.error, 'Couldn’t move the project.')}>
         <Select
           value={target.slug}
           onValueChange={handlePick}

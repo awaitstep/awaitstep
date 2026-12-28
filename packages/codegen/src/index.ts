@@ -54,6 +54,8 @@ export type {
   TestSessionRunner,
   TestSessionRuntime,
   TestSessionTarget,
+  TestDatabaseNeed,
+  TestDatabaseSupport,
   TestSessionHandle,
   StartedTestSessionHandle,
   TestSessionStart,
@@ -136,8 +138,13 @@ export { escName } from './var-names.js'
 export { computeVarNames, createGenerationContext, childContext } from './context.js'
 export type { GenerationContext, GenerationContextOptions } from './context.js'
 export { GeneratorRegistry } from './node-generator.js'
-export type { NodeGenerator, NodeGeneratorArgs, GeneratorLookup } from './node-generator.js'
-export { indent } from './format.js'
+export type {
+  NodeGenerate,
+  NodeGenerator,
+  NodeGeneratorArgs,
+  GeneratorLookup,
+} from './node-generator.js'
+export { dedent, holdText, indent, indentHeld, releaseText } from './format.js'
 export { contentHash, resolveStepNode, stepLabelBase } from './manifest.js'
 export type { StepManifest, StepManifestEntry, StepKind } from './manifest.js'
 export { stepLabel, sanitizeStepLabel, derivedStepLabel, maskStepLabels } from './naming.js'
@@ -157,6 +164,7 @@ export {
 } from './runtime.js'
 export {
   callsPlatform,
+  runsAnotherArtifact,
   checkRequirements,
   collectProviderImports,
   collectRuntimeRequirements,
@@ -281,6 +289,7 @@ export type { ExportPlanEntry } from './graph/export-plan.js'
 export { buildOutputConsumption } from './graph/consumption.js'
 export { graphModuleNames } from './graph/graph-module-names.js'
 export {
+  generateHeldNodeCode,
   generateNodeCode,
   collectEnvRefNames,
   envFieldName,
@@ -319,7 +328,6 @@ export {
 } from './graph/generators/custom.js'
 export {
   generatePromiseContainer,
-  indentCode,
   inlineChain,
   prepareContainerContext,
 } from './graph/generators/container-utils.js'
@@ -373,6 +381,7 @@ export type { TriggerModuleOptions } from './trigger-module.js'
 export type { HandlerTarget } from './handlers.js'
 export {
   callsTrigger,
+  handlerScheduleProblem,
   sameEntrySource,
   triggerEntryChanges,
   type EntryFileChange,

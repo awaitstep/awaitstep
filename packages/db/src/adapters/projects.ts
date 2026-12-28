@@ -29,6 +29,7 @@ import { atomically } from './atomic.js'
 import { aliasedFrom, readJsonArray, type Dialect } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import { holdingProjectRow } from './project-row.js'
+import { newProjectRows, type NewProject } from './project-rows.js'
 import { stillDeployed, stillDeployedCount } from './still-deployed.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -55,40 +56,9 @@ export class ProjectsAdapter {
    * Its creator becomes its admin in the same unit, unless they run the
    * organization and need no row.
    */
-  async create(data: {
-    id: string
-    organizationId: string
-    name: string
-    slug: string
-    description?: string
-    defaultWorkspaceId: string
-    createdBy?: string | null
-  }): Promise<{ project: Project; workspace: Workspace }> {
+  async create(data: NewProject): Promise<{ project: Project; workspace: Workspace }> {
     const now = new Date().toISOString()
-    const project: Project = {
-      id: data.id,
-      organizationId: data.organizationId,
-      name: data.name,
-      slug: data.slug,
-      description: data.description ?? null,
-      lockedBy: null,
-      lockedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    }
-    const workspace: Workspace = {
-      id: data.defaultWorkspaceId,
-      projectId: data.id,
-      name: 'Default',
-      slug: 'default',
-      description: null,
-      colour: 'green',
-      createdBy: data.createdBy ?? null,
-      lockedBy: null,
-      lockedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    }
+    const { project, workspace } = newProjectRows(data, now)
     const pm = this.t.projectMembers
     const m = aliasedTable(this.t.member, 'creator_member')
     await atomically(this.db, (tx) => [

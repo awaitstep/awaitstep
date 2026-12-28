@@ -598,7 +598,9 @@ describe('deploys in the audit log', () => {
       body: JSON.stringify({ connectionId: 'conn-1', forget: true }),
     })
     expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: 'Only project admins and org owners can do this' })
+    expect(await res.json()).toEqual({
+      error: 'Only project admins and organization owners can do this',
+    })
     expect(destroyed).toEqual([])
     expect((await mockDb.listLiveDeployments('wf-1')).map((l) => l.id)).toEqual(['conn-1'])
   })

@@ -1,29 +1,10 @@
 import { safeRedirectPath } from '../../lib/auth-redirect'
 
-// The first-run screens at /welcome, as data: a new account sees them once,
-// before the dashboard. The stepper and the page both read this list.
+// The first-run screens at /welcome: a new account sees them once, before the
+// dashboard. Which one shows follows from the account and what the install
+// asks, so the address only remembers where the person was heading.
 
 export const WELCOME_PATH = '/welcome'
-
-export const ONBOARDING_STEPS = [
-  { id: 'you', label: 'You' },
-  { id: 'security', label: 'Security' },
-  { id: 'invitations', label: 'Invitations' },
-] as const
-
-export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]['id']
-
-/**
- * A screen of /welcome: a step of the stepper, or `setup` — an extension's
- * first-run screen (`welcome.setup`), seen once after the account's own steps.
- */
-export type WelcomeStepId = OnboardingStepId | 'setup'
-
-/** The screen a `?step=` names; anything else is the first. */
-export function parseStep(value: unknown): WelcomeStepId {
-  if (value === 'setup') return 'setup'
-  return ONBOARDING_STEPS.find((step) => step.id === value)?.id ?? 'you'
-}
 
 /** What the install still asks of this person before the dashboard. */
 export interface WelcomeNeeds {
@@ -34,7 +15,6 @@ export interface WelcomeNeeds {
 }
 
 export interface WelcomeSearch {
-  step?: WelcomeStepId
   /** The app path the person was heading to before the screens took over. */
   next?: string
 }
@@ -52,15 +32,13 @@ export function safeNext(value: unknown): string | undefined {
 
 /** Keeps only /welcome's own params. */
 export function validateWelcomeSearch(search: Record<string, unknown>): WelcomeSearch {
-  const step = parseStep(search.step)
-  return { step: step === 'you' ? undefined : step, next: safeNext(search.next) }
+  return { next: safeNext(search.next) }
 }
 
 /**
  * Where the signed-in layout sends a page load: /welcome (remembering the
- * page asked for) while the account hasn't been through the screens, then
- * while the install asks for a second step or its owner's first-run setup;
- * else nowhere. Bare /dashboard is where the screens end anyway, so it isn't remembered.
+ * page asked for) while one of its screens is still to do, else nowhere.
+ * Bare /dashboard is where the screens end anyway, so it isn't remembered.
  */
 export function welcomeGate(
   user: { onboardedAt?: string | null },
@@ -68,45 +46,38 @@ export function welcomeGate(
   needs: WelcomeNeeds = {},
 ): WelcomeSearch | null {
   if (isWelcomePath(location.pathname)) return null
+  if (welcomeScreen(user, needs) === 'leave') return null
   const next = location.href === '/dashboard' ? undefined : safeNext(location.href)
-  const onward = next ? { next } : {}
-  if (!user.onboardedAt) return onward
-  if (needs.secondStep) return { step: 'security', ...onward }
-  if (needs.setup) return { step: 'setup', ...onward }
-  return null
+  return next ? { next } : {}
 }
 
 /**
- * The screen /welcome shows. Until the account is through: the name, then
- * Security once there is a name (leaving Security marks it through). After:
- * Security again if the install requires a second step they don't have, the
- * invitations step, the install's first-run setup for its owner, else on to
+ * The screen /welcome shows: the second step an install requires, before
+ * anything else (the API refuses the rest without it); then the account's own
+ * screens, once; then the install's first-run setup for its owner; else on to
  * where the person was heading.
  */
 export function welcomeScreen(
-  user: { onboardedAt?: string | null; name?: string | null },
-  step: WelcomeStepId,
+  user: { onboardedAt?: string | null },
   needs: WelcomeNeeds = {},
-): WelcomeStepId | 'leave' {
-  if (!user.onboardedAt) {
-    return step === 'security' && (user.name?.trim() ?? '') !== '' ? 'security' : 'you'
-  }
+): 'security' | 'account' | 'setup' | 'leave' {
   if (needs.secondStep) return 'security'
-  if (step === 'invitations') return 'invitations'
-  return step === 'setup' && needs.setup ? 'setup' : 'leave'
+  if (!user.onboardedAt) return 'account'
+  return needs.setup ? 'setup' : 'leave'
 }
 
-/**
- * Where a welcome screen goes on to: an extension's first-run screen if it
- * is still to do, else where the person was heading.
- */
-export function afterAccountSteps(next: string | undefined, needs: WelcomeNeeds): string {
-  if (!needs.setup) return afterWelcome(next)
-  const onward = safeNext(next)
-  return `${WELCOME_PATH}?step=setup${onward ? `&next=${encodeURIComponent(onward)}` : ''}`
+/** Where the account's screens go on to: an extension's first-run screen if it is still to do, else `path`. */
+export function afterAccountSteps(path: string, needs: WelcomeNeeds): string {
+  return needs.setup ? `${WELCOME_PATH}?next=${encodeURIComponent(path)}` : path
 }
 
 /** Where the screens end when nothing more specific is known. */
 export function afterWelcome(next: string | undefined): string {
   return safeNext(next) ?? '/dashboard'
+}
+
+/** "Ama’s organization", until the person types their own. */
+export function suggestedOrganizationName(name: string): string {
+  const first = name.trim().split(/\s+/)[0] ?? ''
+  return first === '' ? '' : `${first}’s organization`
 }

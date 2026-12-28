@@ -10,6 +10,7 @@ import {
   shownProjectAddress,
   withNewDialog,
 } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
@@ -95,7 +96,7 @@ export function NewProjectDialog({ open, onOpenChange, org, then }: NewProjectDi
         <FormField
           label="Project name"
           hint={urlHint}
-          error={createProject.error?.message}
+          error={failureText(createProject.error, 'Couldn’t create the project.')}
           required
         >
           <Input

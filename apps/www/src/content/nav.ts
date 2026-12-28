@@ -7,7 +7,11 @@ import { BUILD } from './product/build'
 import { PRODUCT_PAGES } from './product/menu'
 import { RUN } from './product/run'
 import { SELF_HOST } from './product/self-host'
+import { listGuides } from './guides'
 import { DOCS_URL, INSTALL_URL, LICENSE_URL, RELEASES_URL, REPO_URL } from './site'
+
+/** /guides is linked only once a guide is published, so the menu never opens an empty page. */
+const HAS_GUIDES = (await listGuides()).length > 0
 
 export type IconName =
   'build' | 'run' | 'api' | 'box' | 'server' | 'book' | 'bolt' | 'code' | 'agent' | 'log' | 'github'
@@ -90,6 +94,16 @@ export const NAV_MENUS: readonly NavMenu[] = [
             line: 'Your first workflow, from start to run',
             icon: 'bolt',
           },
+          ...(HAS_GUIDES
+            ? [
+                {
+                  label: 'Guides',
+                  href: '/guides',
+                  line: 'One task each, start to finish',
+                  icon: 'book' as const,
+                },
+              ]
+            : []),
           {
             label: 'API reference',
             href: `${DOCS_URL}/api/rest`,
@@ -152,6 +166,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'Docs', href: DOCS_URL },
       { label: 'Quickstart', href: `${DOCS_URL}/getting-started/quickstart` },
+      ...(HAS_GUIDES ? [{ label: 'Guides', href: '/guides' }] : []),
       { label: 'API reference', href: `${DOCS_URL}/api/rest` },
       { label: 'Agent skills', href: `${DOCS_URL}/agents/` },
       { label: 'Changelog', href: '/changelog' },

@@ -128,5 +128,5 @@ export function askDescription(
         : ''
   const files = unsaved === 1 ? '1 unsaved file' : `${unsaved} unsaved files`
   const save = unsaved > 0 ? ` Restarting saves ${files} first.` : ''
-  return `${why} Triggering now tests the old code.${save}`.trim()
+  return `${why} Running now tests the old code.${save}`.trim()
 }

@@ -212,10 +212,10 @@ export function hasHandlerModules(modules: ProjectHandlerModules): boolean {
 export function projectHandlersConflict(path: string, existing: Iterable<string>): string | null {
   const paths = [...existing]
   if (handlerEntry(path) && paths.includes(PROJECT_HANDLERS_PATH)) {
-    return `${PROJECT_HANDLERS_PATH} and ${PROJECT_HANDLERS_DIR} cannot coexist — convert ${PROJECT_HANDLERS_PATH} to handler modules or delete it first`
+    return `${PROJECT_HANDLERS_PATH} and ${PROJECT_HANDLERS_DIR} can’t both exist: convert ${PROJECT_HANDLERS_PATH} to handler modules or delete it first`
   }
   if (path === PROJECT_HANDLERS_PATH && paths.some((p) => handlerEntry(p))) {
-    return `${PROJECT_HANDLERS_PATH} and ${PROJECT_HANDLERS_DIR} cannot coexist — the project already uses handler modules`
+    return `${PROJECT_HANDLERS_PATH} and ${PROJECT_HANDLERS_DIR} can’t both exist: the project already uses handler modules`
   }
   return null
 }
@@ -232,12 +232,12 @@ export function handlerWriteError(path: string, existing: Iterable<string>): str
   const entry = handlerEntry(path)
   if (!entry) {
     if (path.startsWith(HANDLER_QUEUE_DIR)) {
-      return `is not a queue consumer — ${HANDLER_QUEUE_DIR}<queue-name>.ts needs a Cloudflare queue name (lowercase letters, digits and hyphens, 1–63 characters)`
+      return `isn’t a queue consumer: ${HANDLER_QUEUE_DIR}<queue-name>.ts needs a Cloudflare queue name (lowercase letters, digits and hyphens, 1–63 characters)`
     }
     const rest = path.slice(PROJECT_HANDLERS_DIR.length)
     const stem = stemOf(rest).toLowerCase()
     if (!rest.includes('/') && (stem === 'fetch' || stem === 'scheduled')) {
-      return `would never run — did you mean ${PROJECT_HANDLERS_DIR}${stem}.ts?`
+      return `would never run. Did you mean ${PROJECT_HANDLERS_DIR}${stem}.ts?`
     }
     return null
   }
@@ -246,7 +246,7 @@ export function handlerWriteError(path: string, existing: Iterable<string>): str
     if (other === path) continue
     const otherEntry = handlerEntry(other)
     if (otherEntry && entryKey(otherEntry) === key) {
-      return `would be a second ${key === 'fetch' || key === 'scheduled' ? key : `consumer for "${entry.kind === 'queue' ? entry.queue : key}"`} handler beside "${other}" — one file per entry`
+      return `would be a second ${key === 'fetch' || key === 'scheduled' ? key : `consumer for "${entry.kind === 'queue' ? entry.queue : key}"`} handler beside "${other}". Use one file per entry`
     }
   }
   return null
@@ -474,7 +474,7 @@ export function projectFilePathError(
   }
   const lower = segments.map((s) => s.toLowerCase())
   if (lower.includes('node_modules')) {
-    return 'cannot live under node_modules'
+    return 'can’t live under node_modules'
   }
   const name = lower[lower.length - 1]!
   if (LOCKFILES.has(name)) {
@@ -666,7 +666,7 @@ export function validatePackageManifest(source: string, path = 'package.json'): 
     }
   }
   if (raw['type'] !== undefined && raw['type'] !== 'module') {
-    errors.push({ path: `${path}.type`, message: 'Workers deploy as ES modules — use "module"' })
+    errors.push({ path: `${path}.type`, message: 'Workers deploy as ES modules: use "module"' })
   }
   return errors
 }
@@ -736,7 +736,7 @@ export function validateProjectFiles(
   if (handlersFile !== -1 && files.some((f) => handlerEntry(f.path))) {
     errors.push({
       path: `${path}[${handlersFile}].path`,
-      message: `${PROJECT_HANDLERS_PATH} and ${PROJECT_HANDLERS_DIR} cannot coexist`,
+      message: `${PROJECT_HANDLERS_PATH} and ${PROJECT_HANDLERS_DIR} can’t both exist`,
     })
   }
 

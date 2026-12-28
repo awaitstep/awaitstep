@@ -7,6 +7,7 @@ import { parseOrgRole } from '../lib/org-role.js'
 import { orgMemberRecord, personAccessRecord, projectMembersRecord } from '../lib/access-records.js'
 import { rolesOf, workspacePersonRecord } from '../lib/scope-records.js'
 import { recordAudit } from '../lib/audit.js'
+import { keysEnded } from '../lib/ended-keys.js'
 import type { AppEnv } from '../types.js'
 
 const projectRoleSchema = z.enum(['admin', 'member'])
@@ -141,7 +142,11 @@ members.delete('/:userId', async (c) => {
       ? c.json({ error: OWNERS_ONLY }, 403)
       : c.json({ error: KEEP_AN_OWNER }, 409)
   }
-  await recordAudit(c, { event: 'member.remove', facts: { name: removed.personName ?? userId } })
+  await recordAudit(
+    c,
+    { event: 'member.remove', facts: { name: removed.personName ?? userId } },
+    ...(await keysEnded(c, organizationId, removed.endedKeys, 'Its creator was removed')),
+  )
   return c.json({ ok: true })
 })
 

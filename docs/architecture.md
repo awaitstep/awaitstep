@@ -160,12 +160,12 @@ API tokens and secrets are encrypted at rest using AES-256-GCM via the Web Crypt
 The `TokenCrypto` interface is injected into the database adapter, keeping the
 encryption implementation decoupled from storage.
 
-## Environment Variables
+## Environment variables
 
 Two-tier model for managing secrets and configuration:
 
 - **Global vars** — stored in `env_vars` table, encrypted at rest, scoped per organization (optionally per project).
-  Managed via the Environment Variables page.
+  Managed via the Environment variables page.
 - **Workflow vars** — stored as JSON in `workflows.envVars` column.
   Each has a name and value. Values can be direct or reference globals via `{{global.env.NAME}}`.
 

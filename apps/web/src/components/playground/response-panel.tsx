@@ -65,7 +65,7 @@ export function ResponsePanel({ response }: { response: ResponseData }) {
       {/* Body */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border">
         <div className="flex shrink-0 items-center border-b border-border bg-muted/30 px-3 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Response Body</span>
+          <span className="text-xs font-medium text-muted-foreground">Response body</span>
         </div>
         <div className="min-h-0 flex-1">
           <Suspense

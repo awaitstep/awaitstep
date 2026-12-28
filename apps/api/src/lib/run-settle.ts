@@ -1,6 +1,6 @@
 import type { DatabaseAdapter, RunOutcome } from '@awaitstep/db'
 import type { AppEmails } from '../types.js'
-import { tellRunFailed } from './run-failure.js'
+import { tellRunFailed, type FailureAlerting } from './run-failure.js'
 import { failureMessage } from './run-record.js'
 
 export interface RecordedRun {
@@ -21,12 +21,15 @@ export async function settleRuns(
   db: DatabaseAdapter,
   refs: readonly RecordedRun[],
   emails?: AppEmails,
+  alerting?: FailureAlerting,
 ): Promise<Array<string | null>> {
   if (refs.length === 0) return []
   // Only a run of that organization's workflow is found.
   const outcomes = await db.getRunOutcomes(refs)
   return Promise.all(
-    outcomes.map((run, at) => (run ? settled(db, refs[at]!, run, emails).catch(() => null) : null)),
+    outcomes.map((run, at) =>
+      run ? settled(db, refs[at]!, run, emails, alerting).catch(() => null) : null,
+    ),
   )
 }
 
@@ -35,6 +38,7 @@ async function settled(
   ref: RecordedRun,
   run: RunOutcome,
   emails?: AppEmails,
+  alerting?: FailureAlerting,
 ): Promise<string> {
   const { place, workflowName, workflowKind } = run
   // By what the workflow is, not by the run's id: a run may be named anything.
@@ -46,10 +50,12 @@ async function settled(
         place,
         workflowId: ref.workflowId,
         workflowName,
+        runId: ref.runId,
         call: { errorMessage: failureMessage(run.error) },
       },
       null,
       emails,
+      alerting,
     )
   }
   return run.status
@@ -72,6 +78,7 @@ export async function tellFunctionsFailed(
   db: DatabaseAdapter,
   calls: readonly FailedCall[],
   emails?: AppEmails,
+  alerting?: FailureAlerting,
 ): Promise<void> {
   const newest = new Map<string, FailedCall>()
   for (const call of calls) newest.set(`${call.organizationId}/${call.workflowId}`, call)
@@ -93,6 +100,7 @@ export async function tellFunctionsFailed(
         },
         null,
         emails,
+        alerting,
       )
     }),
   )

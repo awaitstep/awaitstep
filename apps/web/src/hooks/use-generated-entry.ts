@@ -95,7 +95,7 @@ export function useGeneratedEntry(): GeneratedEntry {
       return {
         path: entryPath,
         source: null,
-        error: error instanceof Error ? error.message : 'The graph could not be generated.',
+        error: error instanceof Error ? error.message : 'The graph couldn’t be generated.',
       }
     }
   }, [

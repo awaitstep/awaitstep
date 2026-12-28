@@ -3,7 +3,7 @@ import { tookLabel } from '../../runs/run-format'
 import { cn } from '../../../lib/utils'
 import { runEndpoint } from '../../../lib/workflows/run-endpoint'
 import { CopyCommand } from '../../ui/copy-command'
-import { NOT_CALLABLE } from '../function-call'
+import { DROPPED, NOT_CALLABLE } from '../function-call'
 import { HourBars } from '../../workspaces/parts/hour-bars'
 import type { ItemLiveBand, ItemOverview } from '@awaitstep/ir'
 import { LibraryUpdates } from './library-updates'
@@ -11,6 +11,8 @@ import { LibraryUpdates } from './library-updates'
 interface StatusBandProps {
   /** The workflow or function: the API runs it at `/api/run/<id>`. */
   workflowId: string
+  /** Live only on accounts the project no longer uses: its curl would only be refused. */
+  dropped?: boolean
   /** A live function the API can't call (no URL it will call): its curl would only be refused. */
   notCallable?: boolean
   /** What is live on each account, newest first; empty while nothing is. */
@@ -38,6 +40,7 @@ const COLUMN = 'flex min-w-0 flex-col gap-2 px-5 py-4'
  */
 export function StatusBand({
   workflowId,
+  dropped,
   notCallable,
   live,
   latest,
@@ -47,6 +50,8 @@ export function StatusBand({
   libraryUpdates,
   redeployHref,
 }: StatusBandProps) {
+  const urlOff = notCallable ? NOT_CALLABLE : null
+  const offReason = dropped ? DROPPED : urlOff
   return (
     <section
       aria-label="Status"
@@ -67,8 +72,8 @@ export function StatusBand({
       {live.length > 0 && (
         <div className="flex flex-col gap-2 border-t border-border px-5 py-4">
           <span className={LABEL}>Run URL</span>
-          {notCallable ? (
-            <span className="text-xs text-muted-foreground">{NOT_CALLABLE}</span>
+          {offReason ? (
+            <span className="text-xs text-muted-foreground">{offReason}</span>
           ) : (
             <CopyCommand command={runEndpoint(workflowId)} label="run URL" full />
           )}

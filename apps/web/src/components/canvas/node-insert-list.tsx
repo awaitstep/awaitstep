@@ -33,10 +33,10 @@ export function NodeInsertList({ title, onPick }: NodeInsertListProps) {
           />
           <Input
             autoFocus
-            aria-label="Search steps"
+            aria-label="Search nodes"
             value={search}
             onChange={handleSearchChange}
-            placeholder="Search steps…"
+            placeholder="Search nodes…"
             className="h-8 pl-8 text-xs"
           />
         </div>

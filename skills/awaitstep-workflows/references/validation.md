@@ -31,7 +31,8 @@ Refused by Save **and** the Publish Check:
 - The trigger block's own rules: it needs `http` or a schedule; input names are
   identifiers, declared once, never `instanceId`; a required input has no
   `default`; a GET or DELETE trigger takes no object or list input; a schedule
-  is not listed twice and its `params` pass the inputs.
+  is not listed twice, and its `params` pass the inputs or it has
+  `"paramsFrom": "handler"` and no `params` (`references/operate.md`).
 
 Refused by the Publish Check (the editor):
 

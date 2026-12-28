@@ -162,8 +162,9 @@ to map it. A profile mistake (an unknown kind, an ID, a mismatched kind) is
 reported as a validation error before that.
 
 A test session needs no mapping. KV, D1, R2 and Queues are emulated locally;
-Workers AI, Vectorize, Analytics Engine, Hyperdrive, Browser, Service and
-sub-workflow bindings are not, so calls to them may fail. The session itself
+Workers AI, Vectorize, Analytics Engine, Browser, Service and sub-workflow
+bindings are not, so calls to them may fail. A Hyperdrive binding needs a test
+database, which only a person can set (`references/kinds.md`). The session itself
 prints no warnings (the local-dev route does). Do not deploy, take down or
 change a secret unless the user asks.
 

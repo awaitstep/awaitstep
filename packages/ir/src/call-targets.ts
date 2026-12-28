@@ -158,7 +158,7 @@ export function typedAwaitstepCallMessage(target: string): string {
 
 /** Said of a call the workflow may not make. */
 export function unreachableCallMessage(target: string): string {
-  return `This calls "${target}", which it cannot reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.`
+  return `This calls "${target}", which it can’t reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.`
 }
 
 /** Said of a picked id that is no workflow or function of the organization (deleted since). */

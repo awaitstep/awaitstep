@@ -88,7 +88,7 @@ function runsInline(node: SummaryNode): boolean {
  */
 export function stepSettings(node: SummaryNode, options?: StepSettingsOptions): StepSettings {
   if (runsInline(node)) {
-    return { retries: 'Not used — runs inline', timeout: 'Not used — runs inline' }
+    return { retries: 'Not used: runs inline', timeout: 'Not used: runs inline' }
   }
   const applied = appliedStepSettings(node, options?.runtime, options?.kind)
   const runsAsStep =
@@ -104,7 +104,7 @@ export function stepSettings(node: SummaryNode, options?: StepSettingsOptions): 
       }
     }
     return {
-      retries: applied.config?.retries ? describeRetries(applied.config) : 'None — runs once',
+      retries: applied.config?.retries ? describeRetries(applied.config) : 'None: runs once',
       timeout: hasTimeout(applied.config) ? describeTimeout(applied.config) : 'None',
     }
   }
@@ -121,14 +121,14 @@ function hasTimeout(config: StepConfig | undefined): boolean {
 
 /**
  * A short line for a node that is not a step, as the Steps list shows it:
- * "try/catch", "http GET", "sleep 10s", "branch · 2 arms". Non-steps have no
+ * "try/catch", "http GET", "sleep 10s", "branch · 2 paths". Non-steps have no
  * file of their own, so the list must not imply one.
  */
 export function nodeMeta(node: SummaryNode, options: NodeMetaOptions = {}): string | null {
   if (node.type === 'step') return stepMeta(node, options.kind ? { kind: options.kind } : undefined)
   if (!isBuiltinNodeType(node.type)) return templateNodeMeta(node, options.template)
   const arms = options.arms ?? 0
-  const armLine = arms > 0 ? `${arms} ${arms === 1 ? 'arm' : 'arms'}` : null
+  const armLine = arms > 0 ? `${arms} ${arms === 1 ? 'path' : 'paths'}` : null
   switch (node.type) {
     case 'try_catch':
       return 'try/catch'
@@ -275,7 +275,7 @@ export function summarizeNodeRun(rows: readonly RunStep[]): LastRunSummary | nul
   if (picked.status === 'errored') {
     return {
       tone: 'error',
-      headline: `Errored after ${count}`,
+      headline: `Failed after ${count}`,
       detail: null,
       error: picked.error ? firstLine(picked.error) : null,
       occurrences: rows.length,
@@ -296,7 +296,7 @@ export function summarizeNodeRun(rows: readonly RunStep[]): LastRunSummary | nul
       : null
   return {
     tone: 'ok',
-    headline: 'Complete',
+    headline: 'Succeeded',
     detail: ms === null ? count : `${formatDurationMs(ms)} · ${count}`,
     error: null,
     occurrences: rows.length,

@@ -39,7 +39,7 @@ export function nodeProblems(node: WorkflowNode, expectedFunctionName?: string):
   switch (node.type) {
     case 'step': {
       const code = String(node.data.code ?? '')
-      if (!code.trim()) add('code', 'Step code cannot be empty')
+      if (!code.trim()) add('code', 'Step code can’t be empty')
       const nested = nestedStepProblem(node)
       if (nested) add('code', nested)
       const moduleProblem =
@@ -69,7 +69,7 @@ export function nodeProblems(node: WorkflowNode, expectedFunctionName?: string):
     }
     case 'branch': {
       const branches = (node.data.branches ?? []) as BranchCondition[]
-      if (branches.length < 1) add('branches', 'At least 1 branch is required')
+      if (branches.length < 1) add('branches', 'At least 1 path is required')
       break
     }
     case 'loop': {

@@ -1,6 +1,14 @@
 import { configFields, type ConfigSchemaSource } from '../field-visibility.js'
 import { scanExpressions } from './parse.js'
-import { isExpressionMap } from './text-fields.js'
+import { isExpressionMap, textFieldsOf } from './text-fields.js'
+import { findCodeInBraces } from './typed-dollar.js'
+import { isBuiltinNodeType } from '../types.js'
+import {
+  expressionInText,
+  jsonProblemMessage,
+  readJsonText,
+  visitJsonStrings,
+} from './json-fields.js'
 import {
   validateExpressionRefs,
   type ExpressionValidationError,
@@ -113,6 +121,8 @@ export function valueExpressionProblems(
  */
 export const MAX_PROBLEMS_PER_VALUE = 20
 
+const EMPTY_FIELDS: ReadonlySet<string> = new Set()
+
 /** At most this many for one node, whatever its number of fields. */
 export const MAX_PROBLEMS_PER_NODE = 50
 
@@ -120,10 +130,9 @@ export const MAX_PROBLEMS_PER_NODE = 50
  * The problems in a node's fields: every string codegen reads expressions
  * from — each top-level string, the strings one level inside an array (a
  * branch's conditions), and a built-in text or value map's values (HTTP
- * headers, a call's inputs, when `type` names the node type) — so what is flagged is what would ship.
+ * headers, a call's inputs, when `type` names the node type), and a registry or custom node's
+ * lists and objects at any depth — so what is flagged is what would ship.
  */
-const EMPTY_FIELDS: ReadonlySet<string> = new Set()
-
 export function nodeExpressionProblems(
   data: Readonly<Record<string, unknown>>,
   scope: ExpressionScope,
@@ -131,11 +140,51 @@ export function nodeExpressionProblems(
   type?: string,
   /** Declared fields whose `showWhen` hides them: their values are not used, so not checked. */
   hiddenFields: ReadonlySet<string> = EMPTY_FIELDS,
+  /** A registry or custom node's JSON fields (`jsonFieldsOf`): text in one is read as JSON too. */
+  jsonFields: ReadonlySet<string> = EMPTY_FIELDS,
 ): FieldExpressionProblem[] {
   const problems: FieldExpressionProblem[] = []
-  const check = (field: string, value: string) => {
+  const template = type !== undefined && !isBuiltinNodeType(type)
+  const add = (problem: FieldExpressionProblem) => {
+    if (problems.length < MAX_PROBLEMS_PER_NODE) problems.push(problem)
+  }
+  const checkJsonText = (field: string, value: string) => {
+    const reading = readJsonText(value)
+    if (!reading) return
+    if (!reading.ok) {
+      const message = jsonProblemMessage(reading.reason, shown(reading.at.raw))
+      return add({ field, ...expressionInText(value, reading.at), message })
+    }
+    for (const span of reading.escaped) {
+      if (problems.length >= MAX_PROBLEMS_PER_NODE) return
+      for (const { message } of valueExpressionProblems(span.raw, scope, { code: true })) {
+        add({ field, ...expressionInText(value, span), message })
+      }
+    }
+  }
+  const checkNested = (field: string, value: object) => {
+    const whole = visitJsonStrings(value, (text, _path, isKey) => {
+      // A nested value is JSON whether or not the schema is known: other braces in it are text.
+      if (!isKey) return check(field, text, true)
+      if (problems.length >= MAX_PROBLEMS_PER_NODE || !text.includes('{{')) return
+      const span = scanExpressions(text)[0]
+      if (!span) return
+      const message = jsonProblemMessage('key', shown(span.raw))
+      add({ field, expression: span.raw, start: span.start, message })
+    })
+    if (!whole) {
+      add({ field, expression: '', start: 0, message: jsonProblemMessage('depth', '') })
+    }
+  }
+  const holdsText = (field: string) => template || textFieldsOf(type)?.fields.has(field) === true
+  const check = (field: string, value: string, json = false) => {
     if (problems.length >= MAX_PROBLEMS_PER_NODE) return
-    const code = CODE_FIELDS.has(field) || codeFields.has(field)
+    const found = holdsText(field) ? findCodeInBraces(value) : undefined
+    if (found) {
+      const message = `“${shown(found.code)}” is code, and a text field takes only a value. Work it out in a step before this one, and insert that step’s result.`
+      return add({ field, expression: found.raw, start: found.start, message })
+    }
+    const code = json || CODE_FIELDS.has(field) || codeFields.has(field)
     for (const problem of valueExpressionProblems(value, scope, { code })) {
       if (problems.length >= MAX_PROBLEMS_PER_NODE) return
       problems.push({ field, ...problem })
@@ -143,8 +192,12 @@ export function nodeExpressionProblems(
   }
   for (const [field, value] of Object.entries(data)) {
     if (hiddenFields.has(field)) continue
-    if (typeof value === 'string') check(field, value)
-    else if (Array.isArray(value)) {
+    if (typeof value === 'string') {
+      check(field, value)
+      if (template && jsonFields.has(field)) checkJsonText(field, value)
+    } else if (template) {
+      if (value !== null && typeof value === 'object') checkNested(field, value)
+    } else if (Array.isArray(value)) {
       for (const item of value) {
         if (typeof item === 'string') check(field, item)
         else if (item !== null && typeof item === 'object') {

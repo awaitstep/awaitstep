@@ -5,7 +5,7 @@ import { Tile } from './tile'
 import { useCopyStatus } from './use-copy-status'
 
 interface LoadErrorProps {
-  /** "We couldn't load workflows". */
+  /** "Couldn’t load workflows". */
   title: string
   /** What happened and what to do, e.g. "The server took too long to answer. Nothing was changed." */
   detail: string

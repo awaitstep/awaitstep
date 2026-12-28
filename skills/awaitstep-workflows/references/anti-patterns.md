@@ -7,21 +7,21 @@ what to build instead.
 
 ## Containers
 
-### Sleep or wait inside a loop
+### One long wait after another in a loop
 
 ```json
 { "type": "loop", "data": { "loopType": "forEach", ... } }   // body: send -> sleep 2 days
 ```
 
-A loop compiles to **one** `flow.step(...)`, and everything in the body is a
-nested step inside it, named `[0]`, `[1]`, ... Cloudflare's rules say to avoid
-nested steps, "particularly `step.sleep()` or `step.waitForEvent()` within a
-`step.do()`". A sleep there is not its own checkpoint, and a restart can replay
-the loop.
+Each step, sleep and wait in a loop's body is its own checkpoint, so this runs
+and resumes where it was. But the items wait for each other: with 30 items the
+last one goes out after two months, and one failed send stops the rest.
 
-**Instead:** put the pacing in top-level `sleep` nodes between sends; or send one
-due item per scheduled run with a cursor you own; or start a child per iteration
-and let it sleep at its own top level. A loop that does not sleep is fine.
+**Instead:** when the items do not depend on each other, start a child workflow
+per item and let it sleep, or send the items that are due from a schedule. When
+each round needs the last one (a chat, a reminder until someone answers), the
+wait belongs in the loop. Give it a way out, and count its steps: Cloudflare
+limits them per run.
 
 ### A container whose only purpose is sequencing
 
@@ -238,7 +238,7 @@ the node's fields cannot express, such as rounding a number for its text.
 ## Before you save
 
 0. Does any step read a node from another arm, or from inside an arm after the block? Only the container's own value (`parallel`) crosses.
-1. Does any loop body sleep, wait, or hold a side effect that cannot repeat?
+1. Does a loop make independent items wait for each other?
 2. Is every side effect its own step, and is it the last thing that step does?
 3. Is anything durable written as an `inline` step, or does one `return` or sit alone in a loop whose list is read?
 4. Does every call node either detach, or expect `undefined`, or call a Function?

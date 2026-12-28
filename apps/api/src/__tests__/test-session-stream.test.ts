@@ -110,7 +110,7 @@ describe('followTestSession', () => {
     await follow()
     expect(sent.at(-1)).toEqual({
       event: 'closed',
-      data: { final: false, reason: 'Stream expired — reconnect to continue' },
+      data: { final: false, reason: 'The stream expired. Reconnect to continue.' },
     })
   })
 

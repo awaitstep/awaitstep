@@ -1,33 +1,30 @@
+import { failureLine, failureText } from '../../lib/action-toast'
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import {
-  useAcceptInvites,
+  useAcceptPendingInvite,
   useDeclineInvite,
   useUndoDeclineInvite,
 } from '../../data/dashboard/invites'
 import type { PendingInvite } from '../../types/dashboard/invites'
 import { withKeptInvites } from '../invites/kept-invites'
-import { useGoTo } from '../navigation/router-shell-link'
 import { AuthCard } from '../ui/auth-card'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { ListCard, ListRow } from '../ui/list-card'
-import { Separator } from '../ui/separator'
-import { ShellLink } from '../ui/shell-link'
 import { Tile } from '../ui/tile'
-import { GoTo } from './go-to'
-import { useMayCreateOrg } from '../../extensions/sessions'
 import {
   allJoined,
   invitationsLead,
   invitationsTitle,
   inviteLine,
-  leavePath,
+  joinedInvites,
   markAnswered,
-  settleAccepts,
+  settleAccept,
   type AnsweredInvite,
+  type JoinedInvite,
 } from './invitation-answers'
-import { afterAccountSteps, type WelcomeNeeds } from './onboarding-steps'
+import { SignedInAs } from './signed-in-as'
 
 interface InvitationRowProps {
   invite: PendingInvite
@@ -57,10 +54,12 @@ function InvitationRow({
   const undo = useUndoDeclineInvite(invite.token)
   const busy = locked || decline.isPending || undo.isPending
   const answer = answered?.answer
-  const error = answered?.error ?? (decline.error ?? undo.error)?.message
+  const error =
+    answered?.error ??
+    failureText(decline.error, 'Couldn’t decline the invite.') ??
+    failureText(undo.error, 'Couldn’t undo the decline.')
   const canAnswer = accepting || answer === undefined || (answer === 'refused' && stillOpen)
-  const line =
-    answer === 'declined' ? `Declined. ${invite.invitedBy} was told.` : inviteLine(invite)
+  const line = answer === 'declined' ? 'Declined.' : inviteLine(invite)
 
   function handleAccept() {
     onAccept(invite)
@@ -123,10 +122,13 @@ interface InvitationsStepProps {
   /** The invites still open, as the API lists them. */
   invites: PendingInvite[]
   email: string
-  /** Where the person was heading before the screens took over. */
-  next: string | undefined
-  /** What comes after the account's steps (the owner's instance setup). */
-  needs?: WelcomeNeeds
+  /** The person may start their own organization instead. */
+  canCreate: boolean
+  /** The step was left and the next page isn't ready: its button stays loading. */
+  leaving: boolean
+  leaveError: Error | null
+  /** Left, with what was joined here. */
+  onDone: (joined: JoinedInvite[]) => void
 }
 
 /**
@@ -134,54 +136,39 @@ interface InvitationsStepProps {
  * this address, or start an organization instead. An answered invite stays
  * on the page; the list itself no longer has it, so the page keeps it here.
  */
-export function InvitationsStep({ invites, email, next, needs = {} }: InvitationsStepProps) {
-  const accept = useAcceptInvites()
-  const goTo = useGoTo()
-  const canCreate = useMayCreateOrg()
+export function InvitationsStep({
+  invites,
+  email,
+  canCreate,
+  leaving,
+  leaveError,
+  onDone,
+}: InvitationsStepProps) {
+  const accept = useAcceptPendingInvite()
   const [answered, setAnswered] = useState<AnsweredInvite[]>([])
   const rows = withKeptInvites(invites, answered)
-  // The owner's instance setup comes first, then the place joined or headed for.
-  const leaveTo = (list: AnsweredInvite[]) => afterAccountSteps(leavePath(list, next), needs)
   const answerFor = (token: string) => answered.find((a) => a.invite.token === token)
-  const open = rows.filter((row) => answerFor(row.token) === undefined)
   // One Accept at a time: a second `mutate` would drop the first one's answer.
-  const locked = accept.isPending
+  const locked = accept.isPending || leaving
 
   function unmark(token: string) {
     setAnswered((current) => current.filter((a) => a.invite.token !== token))
   }
 
   // Marked first, as a decline is: the refetch drops an accepted invite from the list.
-  function acceptThese(list: PendingInvite[]) {
-    if (locked || list.length === 0) return
-    const marked = markAnswered(answered, rows, list, 'accepted')
-    setAnswered((current) => markAnswered(current, rows, list, 'accepted'))
-    accept.mutate(
-      list.map((invite) => invite.token),
-      {
-        onSuccess: (outcomes) => {
-          setAnswered((current) => settleAccepts(current, outcomes))
-          const after = settleAccepts(marked, outcomes)
-          if (allJoined(rows, after)) goTo(leaveTo(after), { replace: true })
-        },
-        // The answers never arrived: each row is open again, saying so.
-        onError: () =>
-          setAnswered((current) =>
-            settleAccepts(
-              current,
-              list.map((invite) => ({ token: invite.token })),
-            ),
-          ),
-      },
-    )
-  }
-
   function handleAccept(invite: PendingInvite) {
-    acceptThese([invite])
-  }
-
-  function handleAcceptAll() {
-    acceptThese(open)
+    if (locked) return
+    const marked = markAnswered(answered, rows, [invite], 'accepted')
+    setAnswered(marked)
+    accept.mutate(invite.token, {
+      onSuccess: (outcome) => {
+        setAnswered((current) => settleAccept(current, outcome))
+        const after = settleAccept(marked, outcome)
+        if (allJoined(rows, after)) onDone(joinedInvites(after))
+      },
+      // The answer never arrived: the row is open again, saying so.
+      onError: () => setAnswered((current) => settleAccept(current, { token: invite.token })),
+    })
   }
 
   function handleDeclined(invite: PendingInvite) {
@@ -189,13 +176,12 @@ export function InvitationsStep({ invites, email, next, needs = {} }: Invitation
   }
 
   function handleContinue() {
-    goTo(leaveTo(answered), { replace: true })
+    onDone(joinedInvites(answered))
   }
 
-  // Nothing is waiting and nothing was answered here: the step has nothing to show.
-  if (rows.length === 0) return <GoTo href={leaveTo(answered)} />
-
-  const hasAnswered = answered.some((a) => a.answer !== 'refused')
+  const joinedAny = joinedInvites(answered).length > 0
+  const allDeclined = rows.every((row) => answerFor(row.token)?.answer === 'declined')
+  const instead = canCreate ? 'Create your own organization' : 'Skip for now'
 
   return (
     <AuthCard
@@ -203,14 +189,14 @@ export function InvitationsStep({ invites, email, next, needs = {} }: Invitation
       title={invitationsTitle(rows.length)}
       lead={invitationsLead(rows.length, email)}
     >
-      <ListCard label="Invitations">
+      <ListCard label="Invites">
         {rows.map((invite) => (
           <InvitationRow
             key={invite.token}
             invite={invite}
             answered={answerFor(invite.token)}
             stillOpen={invites.some((row) => row.token === invite.token)}
-            accepting={locked && (accept.variables?.includes(invite.token) ?? false)}
+            accepting={accept.isPending && accept.variables === invite.token}
             locked={locked}
             onAccept={handleAccept}
             onDeclined={handleDeclined}
@@ -218,42 +204,22 @@ export function InvitationsStep({ invites, email, next, needs = {} }: Invitation
           />
         ))}
       </ListCard>
-      {open.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="min-w-40 flex-1 text-xs text-muted-foreground">
-            Accept them all and switch between them any time.
-          </span>
-          <Button variant="outline" size="sm" onClick={handleAcceptAll} disabled={locked}>
-            Accept all
-          </Button>
-        </div>
+      {leaveError && (
+        <p role="alert" className="text-2xs text-status-error">
+          {failureLine(leaveError, 'Couldn’t continue. Try again.')}
+        </p>
       )}
       <Button
         className="w-full"
-        variant={hasAnswered ? 'default' : 'outline'}
+        variant={joinedAny ? 'default' : 'outline'}
         onClick={handleContinue}
+        loading={leaving}
         disabled={locked}
       >
-        {hasAnswered ? 'Continue' : 'Skip for now'}
+        {joinedAny || allDeclined ? 'Continue' : instead}
         <ArrowRight aria-hidden="true" />
       </Button>
-      {canCreate && (
-        <>
-          <Separator />
-          {/* A one-off row: a question beside its one action, outside any list. */}
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex min-w-40 flex-1 flex-col gap-0.5">
-              <span className="text-sm font-medium text-foreground">Here for something else?</span>
-              <span className="text-xs text-muted-foreground">
-                Start your own organization instead.
-              </span>
-            </span>
-            <Button asChild variant="outline" size="sm">
-              <ShellLink href="/dashboard?new=org">Create one</ShellLink>
-            </Button>
-          </div>
-        </>
-      )}
+      <SignedInAs email={email} />
     </AuthCard>
   )
 }

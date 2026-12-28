@@ -22,6 +22,7 @@ export {
   hasGrant,
   matchPreset,
   presetPermissions,
+  samePermissions,
   toggleGrant,
 } from '@awaitstep/ir'
 
@@ -50,7 +51,7 @@ const RESOURCE_LABEL: Record<KeyResource, string> = {
   workflows: 'Workflows & functions',
   runs: 'Runs',
   variables: 'Variables',
-  library: 'Scripts & nodes',
+  library: 'Library',
   audit: 'Audit log',
 }
 
@@ -59,19 +60,19 @@ const RESOURCE_HINT: Record<KeyLevel, Partial<Record<KeyResource, string>>> = {
     projects: 'Create, rename, delete projects',
     members: 'Who is in the organization',
     connections: 'Cloudflare accounts',
-    resources: 'Org nodes and variables',
+    resources: 'Organization nodes and variables',
     audit: 'Who changed what, read only',
   },
   project: {
     workspaces: 'Create, rename, delete',
-    workflows: 'In every workspace',
+    workflows: 'In every workspace. Write and Run together can read the Library code they use.',
     runs: 'History and logs',
     variables: 'Project values',
     library: 'Modules and custom nodes',
     members: 'Project and workspace access',
   },
   workspace: {
-    workflows: 'In this workspace only',
+    workflows: 'In this workspace. Write and Run together can read the Library code they use.',
     runs: 'History and logs',
     variables: 'This workspace’s own values',
     library: 'This workspace’s modules and nodes',

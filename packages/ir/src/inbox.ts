@@ -293,7 +293,7 @@ export const NOTIFICATION_EVENTS = {
       const when = expiresIn(meta.expiresAt, now)
       const then =
         when === 'has expired' ? 'Deploys to it have stopped.' : 'Deploys to it will stop.'
-      return `Cloudflare token for ${meta.connection ?? 'a connection'} ${when}. ${then}`
+      return `Cloudflare token for ${meta.connection ?? 'an account'} ${when}. ${then}`
     },
     link: connectionsLink,
     whereDetail: 'Connections',
@@ -303,8 +303,8 @@ export const NOTIFICATION_EVENTS = {
     needsAction: true,
     title: (meta) =>
       meta.authKind === 'oauth'
-        ? `Cloudflare connection ${meta.connection ?? 'a connection'} needs reconnecting. Deploys to it will fail.`
-        : `Cloudflare token for ${meta.connection ?? 'a connection'} no longer works. Deploys to it will fail.`,
+        ? `Cloudflare account ${meta.connection ?? 'in this organization'} needs reconnecting. Deploys to it will fail.`
+        : `Cloudflare token for ${meta.connection ?? 'an account'} no longer works. Deploys to it will fail.`,
     link: connectionsLink,
     whereDetail: 'Connections',
   },

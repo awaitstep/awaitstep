@@ -13,7 +13,6 @@ export interface ProjectGeneralRow {
 }
 
 export interface ProjectWelcomeRow {
-  createdAt: string
   cloudflareConnected: boolean
   orgVariables: number
   projectVariables: number

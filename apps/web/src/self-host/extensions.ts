@@ -2,8 +2,10 @@ import { ServerCog } from 'lucide-react'
 import { SIGN_IN_REFUSALS, readInstancePublicRules } from '@awaitstep/ir/self-host'
 import type { WebExtension } from '../extensions/types'
 import { AuditRecordingOff } from './components/audit-recording-off'
+import { ChannelNotice } from './components/channel-notice'
 import { InstanceFeaturesPage } from './components/instance-features-page'
 import { InstanceGeneralPage } from './components/instance-general-page'
+import { InstanceNotificationsPage } from './components/instance-notifications-page'
 import { InstanceOwnersPage } from './components/instance-owners-page'
 import { InstancePlatformPage } from './components/instance-platform-page'
 import { InstanceSetupStep } from './components/instance-setup-step'
@@ -24,6 +26,7 @@ const instance: WebExtension = {
     { path: '', title: TITLE, component: InstanceGeneralPage },
     { path: 'features', title: TITLE, component: InstanceFeaturesPage },
     { path: 'platform', title: TITLE, component: InstancePlatformPage },
+    { path: 'notifications', title: TITLE, component: InstanceNotificationsPage },
     { path: 'owners', title: TITLE, component: InstanceOwnersPage },
   ],
   session: readInstanceSession,
@@ -42,6 +45,7 @@ const instance: WebExtension = {
     'auth.refusals': SIGN_IN_REFUSALS,
     'audit.notice': AuditRecordingOff,
     'app.notice': OwnerMissingNotice,
+    'home.notice': ChannelNotice,
   },
 }
 

@@ -181,6 +181,7 @@ export {
   releaseClaimedPorts,
 } from './test-sessions/node-runner.js'
 export type { NodeTestSessionRunnerOptions } from './test-sessions/node-runner.js'
+export { hyperdriveTestDatabases } from './test-sessions/test-databases.js'
 export { logPageFromBuffers, logPageFromEntries } from './test-sessions/log-page.js'
 export {
   isStepLine,

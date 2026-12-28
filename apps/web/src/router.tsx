@@ -4,14 +4,24 @@ import { routeTree } from './routeTree.gen'
 import { RouteError } from './components/navigation/route-error'
 
 export function createRouter(nonce?: string) {
-  return createTanStackRouter({
+  const router = createTanStackRouter({
     routeTree,
     scrollRestoration: true,
     defaultErrorComponent: RouteError,
-    // Every script the router renders carries the page's CSP nonce. On the
-    // client the router reads it back from the page itself.
+    // Every script the router renders carries the page's CSP nonce.
     ssr: { nonce },
+    // The router looks for it in a meta tag that `PageHead` leaves out.
+    hydrate: () => {
+      router.options.ssr = { nonce: pageNonce() }
+    },
   })
+  return router
+}
+
+/** The nonce of the page's own scripts: a browser gives it to scripts and hides it from style rules. */
+function pageNonce(): string | undefined {
+  // A browser extension may have put a script without one first.
+  return [...document.scripts].find((script) => script.nonce)?.nonce
 }
 
 export async function getRouter() {

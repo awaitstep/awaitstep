@@ -19,8 +19,8 @@ import type { AppEnv } from '../types.js'
 // organization key never touches a workflow and a project key never manages
 // organization resources, whatever its grid says.
 
-export const ORG_KEY_ON_PROJECT = 'An organization-level API key cannot access project resources'
-export const PROJECT_KEY_ON_ORG = 'A project-scoped API key cannot manage organization resources'
+export const ORG_KEY_ON_PROJECT = 'An organization-level API key can’t access project resources'
+export const PROJECT_KEY_ON_ORG = 'A project-scoped API key can’t manage organization resources'
 export const KEYS_NOT_ALLOWED = 'This endpoint is not available to API keys'
 
 export type KeyCell = [KeyResource, KeyAction]
@@ -31,7 +31,7 @@ function refusal(level: KeyLevel, [resource, action]: KeyCell): string {
     if (level === 'project') return PROJECT_KEY_ON_ORG
     // A workspace key: the resource is a level above it (members, workspaces)
     // or the organization's; the refusal names the key, not another level.
-    return `A workspace-level API key cannot ${action === 'read' ? 'read' : 'manage'} ${resource}`
+    return `A workspace-level API key can’t ${action === 'read' ? 'read' : 'manage'} ${resource}`
   }
   return `API key lacks permission: ${resource}:${action}`
 }

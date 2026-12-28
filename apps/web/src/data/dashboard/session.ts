@@ -69,7 +69,7 @@ export function useCreateOrg() {
       })
       if (res.error || !res.data) {
         const field = /slug|url/i.test(res.error?.message ?? '') ? 'name' : undefined
-        throw authError(res.error, 'Could not create the organization', field)
+        throw authError(res.error, 'Couldn’t create the organization', field)
       }
       const store = useOrgStore.getState()
       const hadActive = store.organizations.some((o) => o.id === store.activeOrganizationId)

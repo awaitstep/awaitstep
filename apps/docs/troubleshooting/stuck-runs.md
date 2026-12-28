@@ -1,10 +1,10 @@
 ---
-title: Stuck Runs
+title: Stuck runs
 ---
 
-# Stuck Runs
+# Stuck runs
 
-The statuses used here are defined in [Run Lifecycle](../concepts/run-lifecycle.md#run-statuses).
+The statuses used here are defined in [Run lifecycle](../concepts/run-lifecycle.md#run-statuses).
 
 ## Run stays in `running` for a long time
 
@@ -32,7 +32,7 @@ The key needs `workflows:run`. A run that has already ended answers `409` `The r
 **Fix:** If the run is at a **Wait for Event** node and should not be waiting, check:
 
 1. The event was sent to the right instance. Use the run's `instanceId`, not its `runId`. `GET /workflows/<id>/runs/<runId>` returns both.
-2. The `type` you sent is exactly the **Event Type** set on the node.
+2. The `type` you sent is exactly the **Event type** set on the node.
 3. The send call succeeded. An unknown instance answers `404`.
 
 To send an event to a waiting run, call `POST /api/run/<workflowId>` with `action: "send-event"`. The key needs `workflows:run`:
@@ -84,7 +84,7 @@ A terminated run cannot be resumed.
 
 ## Run shows `lost` (Stopped reporting)
 
-**Cause:** The run went quiet and AwaitStep could not find out what became of it. The dashboard shows **Stopped reporting**. A run becomes `lost` when its code can no longer find out how it is, when nothing has been heard of it for 7 days while it was still open, or when nothing was ever heard of it and it was started more than an hour ago.
+**Cause:** The run went quiet and AwaitStep could not find out what became of it. The dashboard shows **Stopped reporting**. A run becomes `lost` when its code can no longer find out how it is. It also does when nothing has been heard of an open run for 7 days, or nothing at all within an hour of its start.
 
 In the last case the deployed workflow cannot reach AwaitStep, or it was deployed before deploys reported their runs.
 
@@ -96,7 +96,7 @@ In the last case the deployed workflow cannot reach AwaitStep, or it was deploye
 
 **Cause:** The `instanceId` in the body is already used by another run.
 
-**Fix:** Leave `instanceId` out, or send an unused one. See [Triggering Runs via API](../api/triggers.md).
+**Fix:** Leave `instanceId` out, or send an unused one. See [Triggering runs via API](../api/triggers.md).
 
 ---
 

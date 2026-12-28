@@ -57,7 +57,7 @@ describe('validateScript', () => {
       const result = validateScript(ir)
       expect(result.ok).toBe(false)
       if (!result.ok) {
-        expect(result.errors.some((e) => e.message.includes('durable runtime'))).toBe(true)
+        expect(result.errors.some((e) => e.message.includes('can’t run in a function'))).toBe(true)
       }
     },
   )

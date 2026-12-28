@@ -205,7 +205,7 @@ export function testSessionStartRefusal(
       status: 409,
       error:
         limits.maxConcurrentPerUser === 1
-          ? 'You already have a test session running — stop it before starting another'
+          ? 'You already have a test session running. Stop it before you start another.'
           : `You already have ${limits.maxConcurrentPerUser} test sessions running`,
     }
   }
@@ -213,17 +213,17 @@ export function testSessionStartRefusal(
     return {
       limit: 'capacity',
       status: 429,
-      error: 'All test session capacity is in use — try again in a few minutes',
+      error: 'Every test session is in use. Try again in a few minutes.',
     }
   }
   if (usage.createdInWindow >= limits.maxPerWindowPerProject) {
     return {
       limit: 'quota',
       status: 429,
-      error: 'This project has reached its test-session quota — try again later',
+      error: 'This project has used its test sessions for now. Try again later.',
     }
   }
   // Neither cap is full now, so the reservation lost a race — telling the
   // user their quota is spent would be a lie they cannot act on.
-  return { limit: 'race', status: 409, error: 'Could not start a test session — try again' }
+  return { limit: 'race', status: 409, error: 'Couldn’t start a test session. Try again.' }
 }

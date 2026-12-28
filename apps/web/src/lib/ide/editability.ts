@@ -19,7 +19,7 @@ export const VIEW_ONLY_MESSAGE = 'You can view this workflow but not edit it.'
 const EDITABLE: Editability = { readOnly: false, message: null }
 
 /** Why a Library module's file is read-only in a workflow. */
-export const LIBRARY_FILE_MESSAGE = 'From Scripts & nodes. Change it there and publish.'
+export const LIBRARY_FILE_MESSAGE = 'From the Library. Change it there and publish.'
 
 /** Why an older version cannot be edited; shown whichever file is open. */
 export const OLDER_VERSION_MESSAGE = 'Older versions are read-only. Open the latest to edit.'

@@ -4,7 +4,7 @@ title: Database
 
 # Database
 
-AwaitStep stores all application data — users, projects, workflows, and connections — in a relational database: SQLite by default, or PostgreSQL.
+AwaitStep stores all application data (users, projects, workflows and connections) in a relational database: SQLite by default, or PostgreSQL.
 
 ## Choose one
 
@@ -37,7 +37,7 @@ DATABASE_URL=postgresql://user:password@host:5432/awaitstep
 If you use Neon or another serverless Postgres provider, prefer a pooled connection string to avoid connection exhaustion.
 :::
 
-Pick before you start: there is no tool to move an install from SQLite to PostgreSQL later.
+Pick before you start: there is no tool to move an instance from SQLite to PostgreSQL later.
 
 Either way, run one AwaitStep process. Rate limits and the instance settings cache live in each process, so more than one replica gives each its own limits.
 
@@ -47,7 +47,7 @@ On Workers the database is D1, Cloudflare's SQLite, or your PostgreSQL through H
 
 ## Migrations
 
-Database migrations run automatically on startup. You do not need to run any migration commands manually. If a migration fails, the container will exit with a non-zero code — check the logs for details.
+Database migrations run automatically on startup. You do not need to run any migration commands manually. If a migration fails, the container will exit with a non-zero code. Check the logs for details.
 
 ## Backups
 
@@ -76,7 +76,7 @@ docker compose start awaitstep
 
 :::
 
-**SQLite:** SQLite runs in WAL mode, so the data lives in three files in `/app/data`: `awaitstep.db`, `awaitstep.db-wal` and `awaitstep.db-shm`. A backup needs all three. Copying only `awaitstep.db` while AwaitStep runs can miss recent changes. The image has no SQLite command-line tool, so the command above stops AwaitStep, copies the whole volume with a throwaway container, then starts it again (the volume name is under [Data persistence](./docker-compose#data-persistence)). It leaves `awaitstep-<date>.tgz` in the current folder, readable by its owner only (on Linux the owner is root, so use `sudo` to move it).
+**SQLite:** SQLite runs in WAL mode, so the data lives in three files in `/app/data`: `awaitstep.db`, `awaitstep.db-wal` and `awaitstep.db-shm`. A backup needs all three. Copying only `awaitstep.db` while AwaitStep runs can miss recent changes. The image has no SQLite command-line tool, so the command above copies the whole volume. It stops AwaitStep, makes the copy with a throwaway container, then starts AwaitStep again (the volume name is under [Data persistence](./docker-compose#data-persistence)). It leaves `awaitstep-<date>.tgz` in the current folder, readable by its owner only (on Linux the owner is root, so use `sudo` to move it).
 
 **PostgreSQL:** the database is outside the AwaitStep volume, so back it up where it runs. The `umask` makes the dump readable by its owner only.
 

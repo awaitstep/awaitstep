@@ -29,6 +29,16 @@ describe('extractImports', () => {
     expect(extractImports(code)).toEqual({ imports: [], body: code })
   })
 
+  it.each([
+    ['a template literal', 'const p = `Fix this:\nimport x from "y"\nimport the rest`'],
+    ['a continued string', 'const p = \'Fix this:\\\nimport x from "y"\''],
+    ['a comment', '/*\nimport x from "y"\nimport "./z"\n*/'],
+  ])('leaves a line of %s that reads like an import where it is', (_, text) => {
+    const { imports, body } = extractImports(`import a from 'a'\n${text}\nimport b from 'b'`)
+    expect(imports).toEqual(["import a from 'a'", "import b from 'b'"])
+    expect(body).toBe(text)
+  })
+
   it('restores an unterminated import to the body instead of dropping it', () => {
     const code = 'import {\n  a,'
     const { imports, body } = extractImports(code)

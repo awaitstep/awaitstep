@@ -93,7 +93,7 @@ export function useTestInstance(session: TestSession | null): TestInstanceState 
       appendLocal(sessionId, [responseLine(result, Date.now())])
       refollowInstance(sessionId, selectedId)
     } catch (err) {
-      actionToast.error(failureLine(err, 'Couldn’t terminate the instance'))
+      actionToast.error(failureLine(err, 'Couldn’t terminate the run'))
     } finally {
       terminatingRef.current = false
       setTerminating(false)

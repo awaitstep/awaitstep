@@ -3,6 +3,7 @@ import { ArrowRightLeft, Info } from 'lucide-react'
 import type { MoveItem } from '@awaitstep/ir'
 import { useMoveItems, useMoveTargets, useMoveWorkflows } from '../../data/dashboard/items'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { CheckboxCard } from '../ui/choice-card'
@@ -113,7 +114,7 @@ export function MoveWorkflowsDialog({
           <FormField
             label="Move to"
             hint={`Lists workspaces in ${projectName}.`}
-            error={move.error?.message}
+            error={failureText(move.error, 'Couldn’t move the workflows.')}
           >
             <Select
               value={target}

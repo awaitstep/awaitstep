@@ -77,7 +77,7 @@ export type PanelModel =
       projectHref: string
     }
   | {
-      /** A project's own pages: Workspaces, Library, Workflows & functions, Members, Access keys, Variables, Settings. */
+      /** A project's own pages: Workspaces, Library, Workflows & functions, Members, API keys, Variables, Settings. */
       mode: 'project'
       items: NavItem[]
       activeKey: string
@@ -145,7 +145,7 @@ export function railModel(
           },
         ]
       : []),
-    { key: 'api-keys', href: orgPath(org, 'api-keys'), icon: KeyRound, label: 'Access keys' },
+    { key: 'api-keys', href: orgPath(org, 'api-keys'), icon: KeyRound, label: 'API keys' },
     // Integrations (when an extension draws it), then extensions' org pages: before Settings.
     ...railPrimaryEntries(org, extensions),
     { key: 'settings', href: orgSettingsPath(org), icon: Settings, label: 'Settings' },

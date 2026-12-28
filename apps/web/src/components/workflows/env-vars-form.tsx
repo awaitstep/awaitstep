@@ -122,7 +122,7 @@ export function EnvVarsForm({
       onDone()
     },
     onError: (err) => {
-      setServerError(failureLine(err, 'Couldn’t save the variables'))
+      setServerError(failureLine(err, 'Couldn’t save the variables.'))
       // Refused for someone else's change: once this draft is discarded, theirs is what shows.
       void queryClient.invalidateQueries({ queryKey: itemPageKeys.envVars(workflowId) })
     },

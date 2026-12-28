@@ -12,7 +12,7 @@ import type { InputProblem } from '@awaitstep/ir'
 import type { AppEmails, AppEnv } from '../types.js'
 import type { AppNodeRegistry } from './node-registry.js'
 import type { RunReports } from './run-reports.js'
-import { tellRunFailed } from './run-failure.js'
+import { tellRunFailed, type FailureAlerting } from './run-failure.js'
 import { createLogger } from './logger.js'
 
 const log = createLogger('run-record')
@@ -23,6 +23,13 @@ const log = createLogger('run-record')
 /** The most a run's payload, or a call's body, may carry. */
 export const MAX_RUN_PAYLOAD_BYTES = 102_400 // 100 KB
 
+export const PARAMS_TOO_LARGE = `Trigger params must be under ${MAX_RUN_PAYLOAD_BYTES / 1024} KB`
+
+/** The size of a value sent as JSON. */
+export function jsonBytes(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value) ?? '').byteLength
+}
+
 /** What starting a run needs of the request it came in on. */
 export interface RunStartDeps {
   db: DatabaseAdapter
@@ -31,10 +38,17 @@ export interface RunStartDeps {
   trigger: RunTrigger
   nodeRegistry?: AppNodeRegistry
   emails?: AppEmails
+  /** The organization's channels, their first try made after the response. */
+  alerting?: FailureAlerting
   /** The fetch for a deployment's own URL (the entry's: it refuses private addresses). */
   publicFetch?: typeof fetch
   /** Where deploys report their runs: a call made from here says so, signed with its secret. */
   runReports?: RunReports
+}
+
+/** This request's way to the organization's channels. */
+export function failureAlerting(c: Context<AppEnv>): FailureAlerting {
+  return { raise: c.get('raiseAlert'), links: c.get('alerts').links }
 }
 
 export function runStartDeps(c: Context<AppEnv>): RunStartDeps {
@@ -44,6 +58,7 @@ export function runStartDeps(c: Context<AppEnv>): RunStartDeps {
     trigger: c.get('apiKey') ? 'api' : 'dashboard',
     nodeRegistry: c.get('nodeRegistry'),
     emails: c.get('emails'),
+    alerting: failureAlerting(c),
     publicFetch: c.get('publicFetch'),
     runReports: c.get('runReports'),
   }
@@ -238,10 +253,12 @@ async function tellCallFailed(
       place: target.place,
       workflowId: workflow.id,
       workflowName: workflow.name,
+      runId: run.id,
       call: { errorMessage: failureMessage(run.error) },
     },
     null,
     deps.emails,
+    deps.alerting,
   ).catch((error: unknown) => {
     log.error('Couldn’t tell watchers of a failed call', {
       runId: run.id,

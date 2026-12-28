@@ -56,7 +56,7 @@ function getStepDetail(node: FlowNode): { status: SimulationStepStatus; detail: 
     case 'loop':
       return { status: 'executed', detail: `Loop (${ir.data.loopType}): ${ir.name}` }
     case 'try_catch':
-      return { status: 'executed', detail: `Try/Catch: ${ir.name}` }
+      return { status: 'executed', detail: `Try / Catch: ${ir.name}` }
     case 'break':
       return { status: 'executed', detail: `Exit: ${ir.name}` }
     case 'sub_workflow':

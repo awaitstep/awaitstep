@@ -6,6 +6,7 @@ import * as pg from './schema/pg.js'
 import * as sqlite from './schema/sqlite.js'
 
 export { InstanceStore } from './store.js'
+export { INSTANCE_CHANNELS, InstanceNotifications } from './notifications.js'
 export type {
   InstanceDeployLoggingRow,
   InstanceSettingsRow,

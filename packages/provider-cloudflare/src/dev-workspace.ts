@@ -27,6 +27,7 @@ import {
   testEntrySource,
   testScriptEntrySource,
 } from './test-sessions/test-entry.js'
+import { hiddenHosts } from './test-sessions/hidden-text.js'
 
 const INSTALL_TIMEOUT_MS = 60_000
 const SECRET_FILE_MODE = 0o600
@@ -36,6 +37,8 @@ const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
 export interface TestWorkspace {
   /** The session's random token (`stepToken`): its step marker, and the key to terminate. */
   token: string
+  /** The database each Hyperdrive binding connects to, by its name. They hold passwords. */
+  testDatabases?: Record<string, string>
 }
 
 export interface DevWorkspaceFile {
@@ -97,6 +100,8 @@ export async function buildDevWorkspaceFiles(
       entry: compiled.entry,
       token: test.token,
       secretNames: Object.keys(options.secrets ?? {}),
+      databaseNames: Object.keys(test.testDatabases ?? {}),
+      hiddenHosts: hiddenHosts(test.testDatabases),
     }
     files.push({ path: TEST_LOG_PATH, content: TEST_LOG_SOURCE })
     files.push({
@@ -108,8 +113,10 @@ export async function buildDevWorkspaceFiles(
     })
   }
 
+  const testDatabases = test?.testDatabases
   files.push({
     path: 'wrangler.json',
+    ...(testDatabases && { secret: true }),
     content: generateWranglerConfig({
       kind: options.kind,
       workerName: workerName(options.workflowId),
@@ -127,6 +134,7 @@ export async function buildDevWorkspaceFiles(
       subWorkflowBindings: subWorkflowBindings.length > 0 ? subWorkflowBindings : undefined,
       subScriptBindings: subScriptBindings.length > 0 ? subScriptBindings : undefined,
       localDev: true,
+      ...(testDatabases && { localDatabases: testDatabases }),
     }),
   })
 

@@ -43,7 +43,7 @@ export type RemoveNodeResult<T extends GraphShape = ArtifactIR> =
 /** The selectors a wait keeps besides its edges: the node each arm starts at. */
 const WAIT_SELECTORS = ['onEventNode', 'onTimeoutNode'] as const
 
-const ARMS_REASON = 'Remove it on the canvas — its arms need placing.'
+const ARMS_REASON = 'Remove it on the canvas: its paths need placing.'
 
 function opensArms(type: string): boolean {
   return CONTAINER_TYPES.has(type) || type === 'wait_for_event'
@@ -90,7 +90,7 @@ function blockerFor(ir: GraphShape, index: GraphIndex, node: WorkflowNode): stri
   if (outgoing.length > 1 || outgoing.some((edge) => edge.label !== undefined)) return ARMS_REASON
   if (ir.nodes.length === 1) return 'A workflow needs at least one node. Add another first.'
   if (ir.entryNodeId === node.id && outgoing.length === 0) {
-    return 'The workflow would have no start. Add a step after it first.'
+    return 'The workflow would have no start. Add a node after it first.'
   }
   return null
 }

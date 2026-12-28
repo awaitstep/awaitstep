@@ -10,6 +10,7 @@ import { ApiError } from '../../lib/api-client'
 import { handleSignOut } from '../../lib/auth-client'
 import { signInPath } from '../../lib/auth-redirect'
 import { invitePath } from '../../lib/dashboard-paths'
+import { failureText } from '../../lib/action-toast'
 import { landingPath } from './invite-format'
 import { LoadError } from '../ui/load-error'
 import { Bone, LoadingRegion } from '../ui/skeletons'
@@ -74,7 +75,9 @@ export function InvitePage({ token }: InvitePageProps) {
   }
 
   const busy = accept.isPending || decline.isPending || undo.isPending
-  const answerError = (accept.error ?? decline.error)?.message
+  const answerError =
+    failureText(accept.error, 'Couldn’t accept the invite.') ??
+    failureText(decline.error, 'Couldn’t decline the invite.')
 
   let card
   if (signedOut) {
@@ -87,7 +90,7 @@ export function InvitePage({ token }: InvitePageProps) {
   } else if (invite.isError) {
     card = (
       <LoadError
-        title="We couldn’t open this invite"
+        title="Couldn’t open this invite"
         detail="Nothing was changed. Try again in a moment."
         onRetry={handleRetry}
         retrying={invite.isFetching}
@@ -121,7 +124,7 @@ export function InvitePage({ token }: InvitePageProps) {
           <DeclinedInvite
             invite={view.invite}
             busy={busy}
-            error={undo.error?.message}
+            error={failureText(undo.error, 'Couldn’t undo the decline.')}
             onUndo={handleUndo}
           />
         )
@@ -141,7 +144,7 @@ export function InvitePage({ token }: InvitePageProps) {
             invite={view.invite}
             asked={view.askedForNew}
             busy={ask.isPending}
-            error={ask.error?.message}
+            error={failureText(ask.error, 'Couldn’t ask for a new invite.')}
             onAsk={handleAsk}
           />
         )

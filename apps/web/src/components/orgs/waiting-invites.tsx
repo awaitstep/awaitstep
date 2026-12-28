@@ -1,3 +1,4 @@
+import { failureText } from '../../lib/action-toast'
 import { useId, useState } from 'react'
 import { useDeclineInvite, useUndoDeclineInvite } from '../../data/dashboard/invites'
 import type { PendingInvite } from '../../types/dashboard/invites'
@@ -31,7 +32,11 @@ function InviteAnswers({ invite, declined, onDeclined, onUndone }: InviteAnswers
       invite={invite}
       declined={declined}
       busy={decline.isPending || undo.isPending}
-      error={(decline.error ?? undo.error)?.message ?? null}
+      error={
+        failureText(decline.error, 'Couldn’t decline the invite.') ??
+        failureText(undo.error, 'Couldn’t undo the decline.') ??
+        null
+      }
       onDecline={handleDecline}
       onUndo={handleUndo}
     />

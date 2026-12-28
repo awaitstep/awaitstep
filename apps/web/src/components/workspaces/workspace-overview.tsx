@@ -218,7 +218,7 @@ export function WorkspaceOverview({
           <OverviewEmpty
             icon={Play}
             title="No runs yet"
-            body={'Runs appear here once a webhook, a schedule or Run triggers a workflow.'}
+            body={'Runs appear here once a webhook, a schedule or Run starts a workflow.'}
             action={{ label: 'Deploy a workflow', href: workflowsHref }}
           />
         ) : (
@@ -271,7 +271,7 @@ export function WorkspaceOverview({
           caption={nothingShared ? undefined : `${shared.out.length} out · ${shared.in.length} in`}
           action={
             <ShellLink href={libraryHref} className="text-xs font-medium text-status-success">
-              {nothingShared ? 'Scripts & nodes' : 'See all'}
+              {nothingShared ? 'Library' : 'See all'}
             </ShellLink>
           }
         >

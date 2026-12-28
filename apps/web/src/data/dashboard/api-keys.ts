@@ -4,13 +4,25 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
 import type { KeyTablePage } from '@awaitstep/ir'
-import { dashboardApi } from '../../lib/dashboard-api'
-import type { CreatedKey, NewKeyInput } from '../../types/dashboard/api-keys'
+import { dashboardApi, type KeySlugs } from '../../lib/dashboard-api'
+import type {
+  CreatedKey,
+  KeyEditInput,
+  KeyRegenerateInput,
+  NewKeyInput,
+} from '../../types/dashboard/api-keys'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
-import { toCreateKeyRequest, toCreatedKey, toKeyTable, toWorkspaceKeyCount } from './api/keys'
+import {
+  expiresAtOf,
+  toCreateKeyRequest,
+  toCreatedKey,
+  toKeyTable,
+  toWorkspaceKeyCount,
+} from './api/keys'
 import { dashKeys, invalidateAll } from './keys'
 import { useProjectId } from './projects'
 import { useWorkspaceId } from './workspaces'
@@ -176,6 +188,20 @@ export function useRevokeOrgKey(org: string) {
   })
 }
 
+/**
+ * A key can be listed on several pages of its org, so all of them follow a
+ * change to one. Nothing waits for them: a new secret shows as soon as it is there.
+ */
+function refreshOrgKeys(client: QueryClient, org: string): void {
+  void invalidateAll(client, [
+    dashKeys.inOrg('keys', org),
+    dashKeys.inOrg('setup', org),
+    dashKeys.orgKeys(org),
+    dashKeys.inOrg('settings-counts', org),
+    dashKeys.connectedApps(),
+  ])
+}
+
 /** Create an API key at any level; the new key shows on its level's page. */
 export function useCreateKey(org: string) {
   const client = useQueryClient()
@@ -185,13 +211,38 @@ export function useCreateKey(org: string) {
       const { slugs, body } = toCreateKeyRequest(org, input)
       return dashboardApi.createKey(slugs, body).then(toCreatedKey)
     },
-    onSuccess: () =>
-      invalidateAll(client, [
-        dashKeys.inOrg('keys', org),
-        dashKeys.inOrg('setup', org),
-        dashKeys.orgKeys(org),
-        dashKeys.inOrg('settings-counts', org),
-        dashKeys.connectedApps(),
-      ]),
+    onSuccess: () => refreshOrgKeys(client, org),
+  })
+}
+
+/** Changes when a key expires and what it may do, at the place that manages it. */
+export function useEditKey(slugs: KeySlugs) {
+  const client = useQueryClient()
+  return useMutation({
+    meta: { toast: { success: 'Key saved', error: 'Couldn’t save the key' } },
+    mutationFn: async ({ key, expires, permissions }: KeyEditInput): Promise<void> => {
+      await dashboardApi.editKey(slugs, key.id, {
+        permissions,
+        expiresAt: expires && expiresAtOf(expires),
+        seen: { permissions: key.permissions, expiresAt: key.expiresAt },
+      })
+    },
+    onSuccess: () => refreshOrgKeys(client, slugs.org),
+  })
+}
+
+/** Gives a key a new secret, at the place that manages it; the old one stops working. */
+export function useRegenerateKey(slugs: KeySlugs) {
+  const client = useQueryClient()
+  return useMutation({
+    meta: { toast: { success: 'Key regenerated', error: 'Couldn’t regenerate the key' } },
+    mutationFn: ({ key, expires }: KeyRegenerateInput): Promise<CreatedKey> =>
+      dashboardApi
+        .regenerateKey(slugs, key.id, {
+          expiresAt: expires && expiresAtOf(expires),
+          seen: key.prefix,
+        })
+        .then(toCreatedKey),
+    onSuccess: () => refreshOrgKeys(client, slugs.org),
   })
 }

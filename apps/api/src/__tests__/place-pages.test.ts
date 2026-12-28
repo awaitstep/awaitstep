@@ -9,10 +9,7 @@ const keys = (value: unknown) => Object.keys(value as Record<string, unknown>).s
 const PROJECT: [string, string[]][] = [
   ['general', ['description', 'updatedAt', 'workflows', 'workspaces']],
   ['general/removal', ['workspaces']],
-  [
-    'welcome',
-    ['cloudflareConnected', 'createdAt', 'hasTeammates', 'orgVariables', 'projectVariables'],
-  ],
+  ['welcome', ['cloudflareConnected', 'hasTeammates', 'orgVariables', 'projectVariables']],
   ['new-workspace', ['admins', 'projectKeys', 'variables']],
   ['members/whole', ['data', 'nextCursor']],
   ['members/workspaces', ['data', 'nextCursor']],
@@ -24,7 +21,7 @@ const PROJECT: [string, string[]][] = [
   ['account-options', ['data']],
   ['default-account-options', ['data']],
   ['addable-accounts', ['data']],
-  ['accounts/c-none/workspaces', ['data']],
+  ['accounts/c-none/removal', ['live', 'workspaces']],
   ['default-account', ['account']],
 ]
 const WORKSPACE: [string, string[]][] = [

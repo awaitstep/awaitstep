@@ -119,7 +119,7 @@ export function VersionHistoryDialog({
   if (versions.isError) {
     body = (
       <p role="alert" className="px-4 py-3 text-xs text-status-error">
-        {failureLine(versions.error, 'Couldn’t load the versions')}
+        {failureLine(versions.error, 'Couldn’t load the versions.')}
       </p>
     )
   } else if (!versions.data || !selected) {

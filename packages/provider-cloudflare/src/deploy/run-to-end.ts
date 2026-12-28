@@ -165,7 +165,7 @@ export function runToEnd(
       finish(() =>
         reject(
           failure(
-            `${label} could not start${code ? ` (${code})` : ''}`,
+            `${label} couldn’t start${code ? ` (${code})` : ''}`,
             stdout,
             stderr,
             null,

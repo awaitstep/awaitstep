@@ -1,7 +1,10 @@
 import { create } from 'zustand'
 import { LONG_TOAST_MS, type ActionToastOptions } from './action-toast'
 
-/** What a save said of the version it wrote: saved, but a deploy or a test would refuse it. */
+/**
+ * What a save said of the version it wrote: saved, but a deploy or a test would refuse it, or it
+ * may not do what was meant.
+ */
 export interface SaveWarning {
   nodeId: string
   nodeName: string

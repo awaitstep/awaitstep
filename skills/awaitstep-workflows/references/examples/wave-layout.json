@@ -1,5 +1,5 @@
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Wave order digest",
     "description": "Two groups, load and report, each a column; the second starts at the top again, one column right.",

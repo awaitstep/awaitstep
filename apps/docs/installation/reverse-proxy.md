@@ -1,18 +1,18 @@
 ---
-title: Reverse Proxy
+title: Reverse proxy
 ---
 
-# Reverse Proxy
+# Reverse proxy
 
 A reverse proxy gives AwaitStep your domain and TLS, so people use one address, and tells it who each visitor is. The compose file on [Docker Compose](./docker-compose) already has Caddy doing this for `http://localhost:8080`.
 
 ## One port or two
 
-AwaitStep listens on two ports. Port `3000` serves the dashboard and answers `/api` itself, in the same process, so it is enough on its own. Port `8080` is the API alone, for proxies that send `/api` there. [Environment Variables](./environment-variables#address-and-ports) has a diagram of both ports.
+AwaitStep listens on two ports. Port `3000` serves the dashboard and answers `/api` itself, in the same process, so it is enough on its own. Port `8080` is the API alone, for proxies that send `/api` there. [Environment variables](./environment-variables#address-and-ports) has a diagram of both ports.
 
 The examples below send `/api/*` to `8080` and everything else to `3000`. Both name the AwaitStep service `awaitstep`, as the compose file does, so they work when the proxy runs in the same compose project. For a proxy outside Docker, publish the ports on the loopback address (`127.0.0.1:8080:8080` and `127.0.0.1:3000:3000`) and use `localhost` instead of `awaitstep`.
 
-Both send two headers that prove the proxy may name the client: `X-AwaitStep-Proxy`, the `TRUSTED_PROXY_SECRET` from AwaitStep's `.env`, and `X-AwaitStep-Client`, the visitor's address. See [Visitor Addresses](./visitor-addresses).
+Both send two headers that prove the proxy may name the client: `X-AwaitStep-Proxy`, the `TRUSTED_PROXY_SECRET` from AwaitStep's `.env`, and `X-AwaitStep-Client`, the visitor's address. See [Visitor addresses](./visitor-addresses).
 
 ## Configure the proxy
 
@@ -165,11 +165,11 @@ Test sessions need no proxy route: AwaitStep reaches them inside the container.
 
 ## Moved to Visitor Addresses
 
-These sections now live on [Visitor Addresses](./visitor-addresses):
+These sections now live on [Visitor addresses](./visitor-addresses):
 
-- <a id="client-addresses-and-rate-limits"></a>Client addresses and rate limits → [Visitor Addresses](./visitor-addresses#how-awaitstep-learns-the-address)
-- <a id="check-that-visitors-can-t-pick-their-own-address"></a>Check that visitors can't pick their own address → [Visitor Addresses](./visitor-addresses#check-that-visitors-can-t-pick-their-own-address)
-- <a id="docker-desktop"></a>Docker Desktop → [Visitor Addresses](./visitor-addresses#docker-desktop)
-- <a id="ipv6"></a>IPv6 → [Visitor Addresses](./visitor-addresses#ipv6)
-- <a id="behind-cloudflare"></a>Behind Cloudflare → [Visitor Addresses](./visitor-addresses#behind-cloudflare)
-- <a id="cloudflare-tunnel"></a>Cloudflare Tunnel → [Visitor Addresses](./visitor-addresses#cloudflare-tunnel)
+- <a id="client-addresses-and-rate-limits"></a>Client addresses and rate limits → [Visitor addresses](./visitor-addresses#how-awaitstep-learns-the-address)
+- <a id="check-that-visitors-can-t-pick-their-own-address"></a>Check that visitors can't pick their own address → [Visitor addresses](./visitor-addresses#check-that-visitors-can-t-pick-their-own-address)
+- <a id="docker-desktop"></a>Docker Desktop → [Visitor addresses](./visitor-addresses#docker-desktop)
+- <a id="ipv6"></a>IPv6 → [Visitor addresses](./visitor-addresses#ipv6)
+- <a id="behind-cloudflare"></a>Behind Cloudflare → [Visitor addresses](./visitor-addresses#behind-cloudflare)
+- <a id="cloudflare-tunnel"></a>Cloudflare Tunnel → [Visitor addresses](./visitor-addresses#cloudflare-tunnel)

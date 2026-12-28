@@ -89,7 +89,7 @@ describe('call warnings', () => {
       'another project’s workflow name',
       { scriptName: 'billing', workflowName: 'awaitstep-wf-far' },
       'awaitstep-wf-far',
-      'which it cannot reach',
+      'which it can’t reach',
     ],
   ])('warns when the Cloudflare side types %s', async (_, names, named, said) => {
     await h.seed.workflow('wf-far', 'p-202', 'ws-202', 'Far Flow')

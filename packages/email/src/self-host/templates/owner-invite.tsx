@@ -4,7 +4,7 @@ import { Actions, Headline, Lead, Note, PrimaryButton, Raw } from '../../compone
 
 interface OwnerInviteEmailProps {
   url: string
-  /** The inviter's initials and "… invited you to own this install", markup built by the renderer. */
+  /** The inviter's initials and "… invited you to own this instance", markup built by the renderer. */
   personHtml: string
   headline: string
   leadLine: string
@@ -15,7 +15,7 @@ interface OwnerInviteEmailProps {
   appUrl?: string
 }
 
-/** An instance owner invited this address to own the install too. */
+/** An instance owner invited this address to own the instance too. */
 export function OwnerInviteEmail({
   url,
   personHtml,
@@ -49,7 +49,7 @@ OwnerInviteEmail.PreviewProps = {
   url: 'https://flows.northwind.test/sign-in',
   personHtml: personLine(
     'Daniel Mensah',
-    `${strong('Daniel Mensah')} invited you to own this install`,
+    `${strong('Daniel Mensah')} invited you to own this instance`,
   ),
   headline: 'Daniel Mensah invited you to own AwaitStep',
   leadLine: 'Sign in as ama@northwind.test to become an instance owner.',

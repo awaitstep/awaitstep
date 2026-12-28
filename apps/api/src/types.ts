@@ -1,9 +1,13 @@
+import type { SendOutcome } from './lib/email-transport.js'
+import type { Alerts, RaiseAlert } from './lib/alerts/index.js'
 import type { RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
 import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
+import type { MakeFirstPlace } from './lib/first-place.js'
 import type { SignInChallenge } from './lib/sign-in-challenge.js'
 import type { OssFeature, ReleaseNote } from '@awaitstep/ir'
 import type {
+  AlertStore,
   DatabaseAdapter,
   Workflow,
   WorkflowScope,
@@ -147,6 +151,16 @@ export interface AppEmails {
     to: string,
     render: (brand: { appName?: string; appUrl?: string }) => Promise<RenderedEmail>,
   ): Promise<boolean>
+  /**
+   * The same email to each address on its own, as one request: all are taken
+   * or none is. `refused` when trying again can't help. Absent where there is
+   * no mail service.
+   */
+  sendRenderedEach?(
+    to: readonly string[],
+    render: (brand: { appName?: string; appUrl?: string }) => Promise<RenderedEmail>,
+    options: { idempotencyKey: string },
+  ): Promise<SendOutcome>
 }
 
 /** A rendered email: what `@awaitstep/email`'s renderers return. */
@@ -161,6 +175,8 @@ export interface AppEnv {
     db: DatabaseAdapter
     userId: string
     organizationId: string
+    /** Set by requireOrganization, for a session. */
+    organization: { name: string; slug: string } | undefined
     projectId: string
     /** Set by requireProject when the request names a workspace, and by requireWorkspace. */
     workspaceId: string | undefined
@@ -227,6 +243,8 @@ export interface AppEnv {
     appName: string | undefined
     /** Which ways in the instance turns on, for Your account (B10). */
     accountProviders: AccountProviders | undefined
+    /** Makes what a new person nobody invited starts in. */
+    makeFirstPlace: MakeFirstPlace
     deployer: WranglerDeployer | undefined
     testSessionRunner: TestSessionRunner | undefined
     testSessionLimits: TestSessionLimits
@@ -235,6 +253,10 @@ export interface AppEnv {
     emails: AppEmails | undefined
     /** The fetch for a deployment's own URL (the entry's; it refuses private addresses). */
     publicFetch: typeof fetch | undefined
+    /** The organization's alerts: its channels, and how they are sent to. */
+    alerts: Alerts
+    /** Tells an organization's channels of something, its first try after the response. */
+    raiseAlert: RaiseAlert
     /** Where a deploy reports its runs; undefined when deploys of this install report nothing. */
     runReports: RunReports | undefined
     runInBackground: RunInBackground
@@ -311,6 +333,11 @@ export interface AppExtension {
    * without the extension never has them. Ids are never reused or renamed.
    */
   releaseNotes?: readonly ReleaseNote[]
+  /**
+   * Alerts for channels shared by every organization, beside each one's own.
+   * The entry passes them to `createAlerts` as its `stores`.
+   */
+  alertStore?: AlertStore
   /** What the extension changes while the app runs; see {@link ExtensionSettings}. */
   settings?: ExtensionSettings
 }
@@ -336,15 +363,15 @@ export interface ExtensionHooks {
     userId: string
   }) => Promise<void>
   /**
-   * A key, or one of its scopes, was revoked: whatever remembers what the key
-   * may do should forget it. Keys the revoked one created stop working with
+   * A key, or one of its scopes, was revoked, or what it may do, its expiry or
+   * its secret changed: whatever remembers what the key may do should forget it. Keys the revoked one created stop working with
    * it and are not named here.
    */
   apiKeyRevoked?: (event: {
     db: DatabaseAdapter
     organizationId: string
     keyId: string
-    /** The stored hash of the key, as `Authorization: Bearer` values are matched. */
+    /** The stored hash of the key, as `Authorization: Bearer` values are matched: the old one, when the secret changed. */
     keyHash: string
   }) => Promise<void>
 }
@@ -372,6 +399,8 @@ export interface ExtensionsPackage {
    * `wrangler dev` on the host whatever is set here.
    */
   testSessionRunner?: TestSessionRunner
+  /** Makes what a new person nobody invited starts in, in place of an organization with a project. */
+  makeFirstPlace?: MakeFirstPlace
 }
 
 /** Keeps work going past the response it began in (a Worker's `waitUntil`); on Node nothing cuts it off. */

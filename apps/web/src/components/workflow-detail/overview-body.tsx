@@ -58,6 +58,7 @@ export function OverviewBody() {
       {!loading && overview && (
         <StatusBand
           workflowId={workflowId}
+          dropped={overview.dropped}
           notCallable={overview.notCallable}
           live={overview.live}
           latest={overview.latest}

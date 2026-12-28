@@ -8,15 +8,19 @@ import { InheritedMark } from '../../ui/scoped-section'
 import { Tile } from '../../ui/tile'
 import { expiryLabel, lastUsedLabel } from './key-format'
 import { describeGrants } from './key-permissions'
+import { KeyReaches } from './key-reaches'
+import { KeyRowActions, type KeyChange } from './key-row-actions'
 
 const CHIPS_SHOWN = 2
 
 interface KeyTableProps {
   caption: string
   keys: ApiKey[]
+  /** With it, `onRevoke` too: keys managed here get Edit and Regenerate, and Revoke in a menu. */
+  onChange?: (change: KeyChange) => void
   /** Without it the table is read-only: no Revoke, no menu. */
   onRevoke?: (key: ApiKey) => void
-  /** The revoke button's label — "Revoke" for the whole key, "Revoke access" for one scope's slice. */
+  /** The revoke button's label where there is no menu: "Revoke access" for one scope's slice. */
   revokeLabel?: string
   /** Keys from a parent scope: the last column reads "Inherited" (workspace settings). */
   inherited?: boolean
@@ -42,30 +46,11 @@ function Permissions({ apiKey }: { apiKey: ApiKey }) {
   )
 }
 
-/** The places a key reaches: "Organization", or its live project/workspace chips with a +N overflow. */
-function Reaches({ apiKey }: { apiKey: ApiKey }) {
-  if (apiKey.level === 'organization') {
-    return <span className="text-xs text-muted-foreground">Organization</span>
-  }
-  const { count, first } = apiKey.reaches
-  const hidden = count - first.length
-  if (count === 0) return <span className="text-2xs text-muted-foreground">—</span>
-  return (
-    <span className="flex flex-wrap gap-1.5">
-      {first.map((place) => (
-        <Badge key={place} className="font-normal">
-          {place}
-        </Badge>
-      ))}
-      {hidden > 0 && <Badge className="font-normal text-muted-foreground">+{hidden}</Badge>}
-    </span>
-  )
-}
-
 /** A level's API keys (`KeysPage`): name and prefix (or an agent app's mark), permissions, who made it, use and expiry. */
 export function KeyTable({
   caption,
   keys,
+  onChange,
   onRevoke,
   revokeLabel = 'Revoke',
   inherited = false,
@@ -99,7 +84,7 @@ export function KeyTable({
         </span>
       ),
     },
-    { id: 'reaches', header: 'Reaches', cell: (key) => <Reaches apiKey={key} /> },
+    { id: 'reaches', header: 'Reaches', cell: (key) => <KeyReaches apiKey={key} /> },
     { id: 'permissions', header: 'Permissions', cell: (key) => <Permissions apiKey={key} /> },
     {
       id: 'by',
@@ -137,12 +122,15 @@ export function KeyTable({
     columns.push({
       id: 'actions',
       header: 'Actions',
-      width: '130px',
-      cell: (key) => (
-        <Button type="button" variant="outline" size="sm" onClick={() => onRevoke(key)}>
-          {revokeLabel}
-        </Button>
-      ),
+      width: '140px',
+      cell: (key) =>
+        onChange ? (
+          <KeyRowActions apiKey={key} onChange={onChange} onRevoke={onRevoke} now={now} />
+        ) : (
+          <Button type="button" variant="outline" size="sm" onClick={() => onRevoke(key)}>
+            {revokeLabel}
+          </Button>
+        ),
     })
   }
   return (

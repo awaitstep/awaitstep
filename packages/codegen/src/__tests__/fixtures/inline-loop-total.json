@@ -1,6 +1,6 @@
 {
   "kind": "workflow",
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Monthly invoice digest",
     "version": 1,

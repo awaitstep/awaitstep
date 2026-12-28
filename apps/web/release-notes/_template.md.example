@@ -23,7 +23,7 @@
 # tag:       new | improved | fixed
 # date:      when it shipped (the commit that completed it), with a zone, e.g. 2026-11-01T12:00:00.000Z
 # link:      an org page (projects, resources, audit, connections, api-keys, inbox, whats-new)
-#            or settings/general, settings/members; linkLabel goes with it
+#            or settings/general, settings/members, settings/notifications; linkLabel goes with it
 # image:     a .webp in apps/web/public/whats-new/ (about 1600 px wide, under 200 KB,
 #            no real names, emails or keys in frame); imageAlt says what it shows
 # The file name (without .md) is the note's id: never rename it once shipped.

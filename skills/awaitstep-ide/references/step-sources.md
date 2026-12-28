@@ -1,6 +1,6 @@
 # `steps/<id>.ts` is the graph
 
-Code mode shows each step node as a file under `steps/`, named after the node.
+The Code view shows each step node as a file under `steps/`, named after the node.
 It looks like a project file and is not one.
 
 ## What it is

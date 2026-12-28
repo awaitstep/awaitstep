@@ -68,7 +68,7 @@ export interface DeployContext {
 /** The 409 of a deploy whose version was saved again, locked or deleted while it was starting. */
 export const DEPLOY_OVERTAKEN = 'This workflow changed while the deploy was starting. Deploy again.'
 
-const VERSION_LOCKED = 'Version is locked — unlock it in the dashboard before deploying'
+const VERSION_LOCKED = 'This version is locked. Unlock it in the dashboard before you deploy.'
 
 export interface DeployPrepareError {
   error: string
@@ -131,7 +131,7 @@ export async function prepareDeploy(
     namesNewest ? db.listWorkflowFiles(input.workflow.id) : null,
   ])
   if (!workflow) return { error: 'Workflow not found', status: 404 }
-  // Only new deploys are held to the project's list: takedown and run controls are not.
+  // Deploys, runs and run controls are held to the project's list; takedown is not.
   if (!found) {
     return { error: 'Connection not found', status: 404 }
   }
@@ -139,7 +139,7 @@ export async function prepareDeploy(
   if (found.liveLocked) {
     return {
       error:
-        'The version deployed on this account is locked — unlock it in the dashboard before deploying',
+        'The version deployed on this account is locked. Unlock it in the dashboard before you deploy.',
       status: 400,
     }
   }

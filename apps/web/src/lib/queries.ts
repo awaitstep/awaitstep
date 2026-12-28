@@ -190,6 +190,11 @@ export function createQueries(client: ApiClient) {
           queryKey: itemPageKeys.bindings(workflowId),
           queryFn: () => client.getItemBindings(workflowId),
         }),
+      testStart: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.testStart(workflowId),
+          queryFn: () => client.getItemTestStart(workflowId),
+        }),
       profileBindings: (workflowId: string) =>
         queryOptions({
           queryKey: profileBindingsKey(workflowId),

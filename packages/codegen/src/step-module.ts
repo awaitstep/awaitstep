@@ -6,7 +6,7 @@ import { generationLimitProblems } from './generation-limits.js'
 import { inlineStepNames } from './inline-declarations.js'
 import { blockBindingsOf } from './block-bindings.js'
 import { isExportedNode } from './sanitize.js'
-import { indent } from './format.js'
+import { dedent, indent } from './format.js'
 import {
   defaultFunctionHeader,
   identifierWords,
@@ -337,15 +337,6 @@ export function stepBodyFromModule(
   return (imports.length > 0 ? imports.join('\n') + '\n\n' : '') + body.trim() + '\n'
 }
 
-function dedent(text: string): string {
-  const lines = text.split('\n')
-  const widths = lines
-    .filter((line) => line.trim() !== '')
-    .map((line) => /^[ \t]*/.exec(line)![0].length)
-  const width = widths.length > 0 ? Math.min(...widths) : 0
-  return lines.map((line) => line.slice(Math.min(width, line.length))).join('\n')
-}
-
 /**
  * What stops this step from saving, in the step's own words, or null: code
  * longer than {@link MAX_STEP_CODE_LENGTH}, a module whose default function
@@ -392,7 +383,7 @@ export function nestedStepProblem(node: Pick<WorkflowNode, 'type' | 'data'>): st
     STEP_PARAMETER_RE.test(masked) ||
     imports.some((line) => identifierWords(maskNonCode(line)).has('step'))
   if (own) return null
-  return `\`step.${call[1]}\` cannot be called from a step’s code: a step does not start another step. Move it into its own node.`
+  return `\`step.${call[1]}\` can’t be called from a step’s code: a step does not start another step. Move it into its own node.`
 }
 
 /** `stepModuleProblem` and `nestedStepProblem` over a graph, as validation errors with the node's id. */

@@ -1,7 +1,10 @@
 import {
   HANDLER_FETCH_PATH,
   HANDLER_SCHEDULED_PATH,
+  handlerSuppliesParams,
+  PROJECT_HANDLERS_PATH,
   projectHandlerModules,
+  validateInputs,
   type WorkflowTrigger,
 } from '@awaitstep/ir'
 import { handlerModuleScaffold, type HandlerTarget } from './handlers.js'
@@ -164,4 +167,41 @@ export function triggerEntryChanges(input: {
   if (fetchIsOurs) swap(HANDLER_FETCH_PATH, triggerFetchScaffold(), defaultFetch, true)
   if (scheduledIsOurs) swap(HANDLER_SCHEDULED_PATH, triggerScheduledScaffold(), null, false)
   return changes
+}
+
+/**
+ * Why a schedule that leaves its inputs to the handler cannot run, or null:
+ * no `handlers/scheduled.ts`, or one still holding a stock text. The Trigger
+ * node's starts each run with the schedule's own (absent) params, which is
+ * enough only when no input is required; the plain one starts nothing.
+ */
+export function handlerScheduleProblem(
+  trigger: WorkflowTrigger | undefined,
+  files: readonly { path: string; source: string }[],
+): { path: string; message: string } | null {
+  if (!trigger?.schedules?.some(handlerSuppliesParams)) return null
+  const path = projectHandlerModules(files).scheduled
+  if (path === undefined) {
+    // The two can't coexist, so adding the module would be refused.
+    if (files.some((file) => file.path === PROJECT_HANDLERS_PATH)) {
+      return {
+        path: PROJECT_HANDLERS_PATH,
+        message: `A schedule takes its inputs from the handler, which needs ${HANDLER_SCHEDULED_PATH}. Convert ${PROJECT_HANDLERS_PATH} to handler modules first, or give the schedule its inputs.`,
+      }
+    }
+    return {
+      path: HANDLER_SCHEDULED_PATH,
+      message: `A schedule takes its inputs from the handler, but there is no ${HANDLER_SCHEDULED_PATH}. Add one that starts each run, or give the schedule its inputs.`,
+    }
+  }
+  const source = files.find((file) => file.path === path)?.source ?? ''
+  const startsNothing = sameEntrySource(source, handlerModuleScaffold({ kind: 'scheduled' }))
+  const startsWithoutInputs =
+    sameEntrySource(source, triggerScheduledScaffold()) &&
+    !validateInputs(trigger.inputs, undefined).ok
+  if (!startsNothing && !startsWithoutInputs) return null
+  return {
+    path,
+    message: `A schedule takes its inputs from the handler, but ${path} doesn't supply any yet. Call runTrigger(env, { … }) there with each run's inputs, or give the schedule its inputs.`,
+  }
 }

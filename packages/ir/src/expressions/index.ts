@@ -26,7 +26,16 @@ export {
   textFieldsOf,
 } from './text-fields.js'
 export type { TextFields } from './text-fields.js'
+export { typedDollarNotice } from './typed-dollar.js'
 export type { FoundExpression } from './find.js'
+export {
+  JsonExpression,
+  jsonFieldsOf,
+  jsonProblemMessage,
+  readJsonText,
+  MAX_JSON_DEPTH,
+} from './json-fields.js'
+export type { JsonPath, JsonTextReading } from './json-fields.js'
 export {
   INPUTS_REF,
   RESERVED_EXPRESSION_REFS,

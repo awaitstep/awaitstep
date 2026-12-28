@@ -7,6 +7,7 @@ import {
 } from '../../lib/dashboard-paths'
 import { LinkTabs, type LinkTab } from '../ui/link-tabs'
 import { PageIntro } from '../shell/page-intro'
+import { useOrgScope } from './use-org-scope'
 
 interface OrgSettingsIntroProps {
   org: { slug: string; name: string }
@@ -22,9 +23,20 @@ interface OrgSettingsIntroProps {
  */
 export function OrgSettingsIntro({ org, section }: OrgSettingsIntroProps) {
   const extensions = useEnabledExtensions()
+  const canManage = useOrgScope(org.slug)?.viewerCan.manageSettings.allowed ?? false
   const tabs: LinkTab[] = [
     { key: 'general', label: 'General', href: orgSettingsPath(org.slug, 'general') },
     { key: 'members', label: 'Members', href: orgSettingsPath(org.slug, 'members') },
+    // Its owners' and admins': the API refuses anyone else.
+    ...(canManage
+      ? [
+          {
+            key: 'notifications',
+            label: 'Notifications',
+            href: orgSettingsPath(org.slug, 'notifications'),
+          },
+        ]
+      : []),
     ...extensions.flatMap((extension) =>
       (extension.slots?.['org.settings.tabs'] ?? []).map((tab) => ({
         key: extensionPageKey(extension.id, tab.path),
@@ -35,7 +47,14 @@ export function OrgSettingsIntro({ org, section }: OrgSettingsIntroProps) {
   ]
   return (
     <div className="flex flex-col gap-6">
-      <PageIntro title="Settings" description="Your organization’s details and members." />
+      <PageIntro
+        title="Settings"
+        description={
+          canManage
+            ? 'Your organization’s details, members and alerts.'
+            : 'Your organization’s details and members.'
+        }
+      />
       <LinkTabs label="Settings sections" tabs={tabs} activeKey={section} />
     </div>
   )

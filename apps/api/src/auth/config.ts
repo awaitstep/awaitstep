@@ -8,6 +8,12 @@ import { cimd } from '@better-auth/cimd'
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider'
 import { CLIENT_IP_HEADER } from '../lib/client-ip.js'
 import { AGENT_ACCESS_TOKEN_SECONDS, AGENT_GRANT_LIFETIME_MS } from '../lib/agent-grants.js'
+import {
+  MAX_PERSON_NAME,
+  cleanName,
+  organizationNameProblem,
+  personNameProblem,
+} from '../lib/names.js'
 import { orgSlugProblem } from '../lib/slugs.js'
 import {
   describeUserAgent,
@@ -19,13 +25,13 @@ import {
   SIGN_IN_CHALLENGE_HEADER,
   SECOND_STEP_SETUP_MESSAGE,
   SECOND_STEP_SETUP_REQUIRED,
-  stripUnsafeText,
   type AccountProviders,
   type ChallengedSignIn,
 } from '@awaitstep/ir'
 import { isProviderImageUrl } from '@awaitstep/storage'
 import { createLogger } from '../lib/logger.js'
 import type { AccessPolicy } from '../lib/access-policy.js'
+import type { SendOptions } from '../lib/email-transport.js'
 import type { MagicLinkMail } from '../types.js'
 import type { SharedLimit } from '../lib/shared-limit.js'
 import { createBudget } from '../middleware/rate-limit.js'
@@ -160,7 +166,7 @@ export interface AuthOptions {
   ) => Promise<{ ways: ConfirmWays | null; signInAgain: boolean }>
   github?: { clientId: string; clientSecret: string }
   google?: { clientId: string; clientSecret: string }
-  sendMagicLink?: (data: MagicLinkMail) => Promise<void>
+  sendMagicLink?: (data: MagicLinkMail, options?: SendOptions) => Promise<void>
   /**
    * Counts the sign-in links one caller has had sent to one email address across every copy of the app;
    * absent, each copy counts on its own (`SIGN_IN_LINKS_PER_ADDRESS`).
@@ -207,10 +213,21 @@ export interface AuthOptions {
     user: { id: string; name: string; email: string }
   }) => Promise<void>
   /**
+   * Why this person may not create another organization (they own too many), or null. The first run
+   * makes one only for someone in none and doesn't ask this: a rule for it belongs on `accessPolicy`.
+   */
+  createOrganizationProblem?: (userId: string) => Promise<string | null>
+  /**
    * Why this person may not delete their account right now (the orgs they
    * own alone), or null. Read by the deletion hook; without it anyone may.
    */
   deleteUserProblem?: (userId: string) => Promise<string | null>
+  /**
+   * Gives up what must never be left without someone (an organization's ownership), once nothing else
+   * stops the deletion: null when done, or why it can't be, with nothing changed. Its check is in its
+   * write, where `deleteUserProblem` can be out of date by the time the account goes.
+   */
+  giveUpOwnership?: (userId: string) => Promise<string | null>
   /**
    * The person's own account changed — a provider connected or disconnected,
    * the account about to be deleted — for the audit log (B10). Deletion is
@@ -251,12 +268,13 @@ export interface AccountEvent {
   ip?: string | null
 }
 
-/** Longest name a person may choose. */
-export const MAX_PERSON_NAME = 255
-
-/** A person's name as stored: no controls or direction overrides, trimmed. */
-function personName(name: string): string {
-  return stripUnsafeText(name).trim()
+/** An organization's name as stored, or a refusal: it stands in invitations and other people's lists. */
+function organizationName(value: unknown): string {
+  if (typeof value !== 'string') throw new APIError('BAD_REQUEST', { message: 'A name is text' })
+  const name = cleanName(value)
+  const problem = organizationNameProblem(name)
+  if (problem) throw new APIError('BAD_REQUEST', { message: problem })
+  return name
 }
 
 function refuseBadOrgSlug(slug: unknown): void {
@@ -460,16 +478,16 @@ export function createAuth(options: AuthOptions) {
                 const asked = signInAsked(ctx?.request)
                 const caller =
                   (ctx?.request?.headers ?? ctx?.headers)?.get(CLIENT_IP_HEADER) ?? null
+                const failed = (err: unknown) =>
+                  authLog.error('Failed to send a sign-in link', {
+                    error: err instanceof Error ? err.message : String(err),
+                  })
                 ctx!.context.runInBackground(
                   (async () => {
                     if (await options.accessPolicy?.emailLinkWithheld(data.email)) return
                     if (!(await mayMailLink(data.email, caller))) return
-                    await options.sendMagicLink!({ ...data, ...asked })
-                  })().catch((err: unknown) => {
-                    authLog.error('Failed to send a sign-in link', {
-                      error: err instanceof Error ? err.message : String(err),
-                    })
-                  }),
+                    await options.sendMagicLink!({ ...data, ...asked }, { onLate: failed })
+                  })().catch(failed),
                 )
               },
             }),
@@ -503,10 +521,17 @@ export function createAuth(options: AuthOptions) {
         // comes back as better-auth's "slug already taken".
         organizationHooks: {
           beforeCreateOrganization: async ({ organization, user }) => {
-            const problem = await options.accessPolicy?.createOrganizationProblem(user)
+            // Checked before better-auth's own insert, which can't carry a guard: creates sent
+            // at the same moment can end a few over a limit, no more than the rate limit allows.
+            const [policy, own] = await Promise.all([
+              options.accessPolicy?.createOrganizationProblem(user),
+              options.createOrganizationProblem?.(user.id),
+            ])
+            const problem = policy ?? own
             if (problem) throw new APIError('FORBIDDEN', { message: problem })
             refuseBadOrgSlug(organization.slug)
             refuseImageValue(organization.logo, 'logo', LOGO_ROUTE)
+            return { data: { name: organizationName(organization.name) } }
           },
           afterCreateOrganization: async ({ organization, user }) => {
             await options.onOrganizationCreated?.({
@@ -517,6 +542,8 @@ export function createAuth(options: AuthOptions) {
           beforeUpdateOrganization: async ({ organization }) => {
             if (organization.slug !== undefined) refuseBadOrgSlug(organization.slug)
             refuseImageValue(organization.logo, 'logo', LOGO_ROUTE)
+            if (organization.name === undefined) return
+            return { data: { name: organizationName(organization.name) } }
           },
           afterUpdateOrganization: async ({ organization, user }) => {
             if (!organization) return
@@ -763,7 +790,7 @@ export function createAuth(options: AuthOptions) {
             options.deleteUserProblem?.(user.id),
             options.accessPolicy?.deleteUserProblem(user.id),
           ])
-          const problem = own ?? policy
+          const problem = own ?? policy ?? (await options.giveUpOwnership?.(user.id))
           if (problem) throw new APIError('CONFLICT', { message: problem })
           await options.onAccountEvent?.({
             event: 'account.delete',
@@ -793,7 +820,7 @@ export function createAuth(options: AuthOptions) {
             return {
               data: {
                 ...user,
-                name: personName(user.name ?? '').slice(0, MAX_PERSON_NAME),
+                name: cleanName(user.name ?? '').slice(0, MAX_PERSON_NAME),
                 image:
                   typeof user.image === 'string' && isProviderImageUrl(user.image)
                     ? user.image
@@ -814,14 +841,9 @@ export function createAuth(options: AuthOptions) {
             if (typeof user.name !== 'string') {
               throw new APIError('BAD_REQUEST', { message: 'A name is text' })
             }
-            const name = personName(user.name)
-            if (name === '')
-              throw new APIError('BAD_REQUEST', { message: "Your name can't be empty" })
-            if (name.length > MAX_PERSON_NAME) {
-              throw new APIError('BAD_REQUEST', {
-                message: `Names are at most ${MAX_PERSON_NAME} characters`,
-              })
-            }
+            const name = cleanName(user.name)
+            const problem = personNameProblem(name)
+            if (problem) throw new APIError('BAD_REQUEST', { message: problem })
             return { data: { ...user, name } }
           },
         },

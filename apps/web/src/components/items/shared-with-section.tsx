@@ -34,7 +34,7 @@ export function SharedWithSection({ slugs, workspaceName }: SharedWithSectionPro
   if (shared.isError && !shared.data) {
     return (
       <LoadError
-        title={`We couldn’t load what’s shared with ${workspaceName}`}
+        title={`Couldn’t load what’s shared with ${workspaceName}`}
         detail="Your own list is above."
         onRetry={handleRetry}
         retrying={shared.isFetching}

@@ -138,9 +138,7 @@ export function validateBundle(bundle: GeneratedBundle): GeneratedBundle {
         `Step sources are a view of the IR, not bundle files: "${file.path}"`,
       )
     } else if (isReservedToolchainPath(file.path)) {
-      throw new GenerateInputError(
-        `Reserved toolchain filename in bundle: "${file.path}" — rename the file`,
-      )
+      throw new GenerateInputError(`"${file.path}" is a reserved file name. Rename the file`)
     }
     const outPath = isCode ? compiledPathKey(file.path) : file.path.toLowerCase()
     if (rewritten.has(outPath)) {

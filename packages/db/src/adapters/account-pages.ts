@@ -1,6 +1,7 @@
 import { aliasedTable, and, asc, desc, eq, gt, or, sql, type SQL } from 'drizzle-orm'
 import type {
   AccountOptionRow,
+  AccountRemovalRow,
   DefaultAccountOptionRow,
   ProjectAccountRow,
   ProjectAccountsPage,
@@ -18,6 +19,8 @@ import { servesProject } from './connection-reach.js'
 import {
   aliasedFrom,
   fieldOf,
+  jsonArrayOf,
+  jsonArrayOfValues,
   jsonObjectOf,
   readJsonArray,
   readJsonObject,
@@ -30,6 +33,9 @@ import type { RoleFields } from './role-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
+
+/** How many workflows removing an account names. */
+const LIVE_NAMED = 3
 
 type ReadAccount = Omit<
   ProjectAccountRow,
@@ -244,25 +250,41 @@ export class AccountPagesAdapter {
     return rows.map((row) => ({ ...row, attached: row.attached === 1 }))
   }
 
-  async accountWorkspaces(
+  async accountRemoval(
     projectId: string,
     connectionId: string,
     viewerId: string,
-  ): Promise<string[]> {
+  ): Promise<AccountRemovalRow> {
     const p = aliasedTable(this.t.projects, 'awp')
     const w = aliasedTable(this.t.workspaces, 'aww')
-    const rows: { name: string }[] = await this.db
-      .select({ name: w.name })
-      .from(w)
-      .innerJoin(p, eq(p.id, w.projectId))
-      .where(
-        and(
-          eq(p.id, projectId),
-          sql`${this.fields.overrideOf(w.id, p)} = ${connectionId}`,
-          this.fields.workspaceVisible(viewerId, w, p),
+    const wf = aliasedTable(this.t.workflows, 'awf')
+    const d = aliasedTable(this.t.deployments, 'awd')
+    const visible = this.fields.workspaceVisible(viewerId, w, p)
+    const live = sql`from ${aliasedFrom(wf)} inner join ${aliasedFrom(w)} on ${w.id} = ${wf.workspaceId} where ${wf.projectId} = ${p.id} and exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id} and ${d.connectionId} = ${connectionId} and ${d.status} = 'success')`
+    const first = sql`select ${wf.id} as id, ${wf.name} as name, ${w.slug} as slug ${live} and ${visible} order by ${wf.name}, ${wf.id} limit ${LIVE_NAMED}`
+    const named = jsonArrayOf(
+      this.dialect,
+      { id: sql`x.id`, name: sql`x.name`, workspaceSlug: sql`x.slug` },
+      sql`x.name, x.id`,
+    )
+    const rows: { workspaces: unknown; count: number; first: unknown }[] = await this.db
+      .select({
+        workspaces: fieldOf(
+          sql`(select ${jsonArrayOfValues(this.dialect, w.name, sql`${w.name}, ${w.id}`)} from ${aliasedFrom(w)} where ${w.projectId} = ${p.id} and ${this.fields.overrideOf(w.id, p)} = ${connectionId} and ${visible})`,
         ),
-      )
-      .orderBy(asc(w.name), asc(w.id))
-    return rows.map((row) => row.name)
+        count: sql<number>`(select count(*) ${live})`.mapWith(Number),
+        first: fieldOf(sql`(select ${named} from (${first}) x)`),
+      })
+      .from(p)
+      .where(eq(p.id, projectId))
+      .limit(1)
+    const row = rows[0]
+    return {
+      workspaces: readJsonArray<string>(row?.workspaces),
+      live: {
+        count: row?.count ?? 0,
+        first: readJsonArray<AccountRemovalRow['live']['first'][number]>(row?.first),
+      },
+    }
   }
 }

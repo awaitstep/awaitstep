@@ -1,5 +1,5 @@
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Order settlement",
     "description": "Receipt, ops ping, then wait for the shipment.",

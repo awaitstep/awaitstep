@@ -31,6 +31,7 @@ import { isUniqueViolation } from '../db-errors.js'
 import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields, insertWhereQuery } from './insert-where.js'
 import { aliasedFrom, type Dialect } from './json-array.js'
+import { sameNamedAccount } from './live-lock.js'
 import { joinsNewestOf } from './newest-per-parent.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
@@ -613,10 +614,17 @@ export class DeploymentsAdapter {
     connectionId: string,
     before: string,
     takenDownBy: string | null,
+    options: { left?: boolean } = {},
   ): Promise<boolean> {
     const k = this.reportKeys
     const t = this.table
-    const held = this.heldBy(eq(t.workflowId, workflowId), eq(t.connectionId, connectionId))
+    const held = this.heldBy(eq(t.workflowId, workflowId), eq(t.connectionId, k.connectionId))
+    // Every connection to that account: they all reached the one Worker that is gone now. One that was
+    // left running is still there for the others to take down.
+    const named = aliasedTable(this.connections, 'tdn')
+    const sibling = aliasedTable(this.connections, 'tds')
+    const others = options.left ? sql`` : sql` or ${sameNamedAccount('tds', 'tdn')}`
+    const reaching = sql`(select ${sibling.id} from ${aliasedFrom(sibling)} inner join ${aliasedFrom(named)} on ${named.id} = ${connectionId} where ${sibling.id} = ${named.id}${others})`
     const [updated] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
       tx
         .update(this.table)
@@ -624,7 +632,7 @@ export class DeploymentsAdapter {
         .where(
           and(
             eq(this.table.workflowId, workflowId),
-            eq(this.table.connectionId, connectionId),
+            sql`${this.table.connectionId} in ${reaching}`,
             eq(this.table.status, 'success'),
             lte(this.table.createdAt, before),
           ),
@@ -636,7 +644,7 @@ export class DeploymentsAdapter {
         .where(
           and(
             eq(k.workflowId, workflowId),
-            eq(k.connectionId, connectionId),
+            sql`${k.connectionId} in ${reaching}`,
             lte(k.createdAt, before),
             notExists(held),
           ),

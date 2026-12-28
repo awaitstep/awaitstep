@@ -44,7 +44,7 @@ export const BranchNode = memo(function BranchNode({ data, selected }: NodeProps
   return (
     <NodeBase label={node.name} nodeType={node.type} selected={selected}>
       <span className="font-mono">
-        {branches.length} branch{branches.length !== 1 ? 'es' : ''}
+        {branches.length} path{branches.length !== 1 ? 's' : ''}
       </span>
     </NodeBase>
   )

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { XCircle } from 'lucide-react'
 import { useWorkflowLinks } from '../../lib/workflows/detail-links'
+import { failureLine } from '../../lib/action-toast'
 import { DeployPage } from '../deploy/deploy-page'
 import { RouterShellLink } from '../navigation/router-shell-link'
 import { Badge } from '../ui/badge'
@@ -75,7 +76,7 @@ export function DeployBody({
       <EmptyState
         icon={XCircle}
         title="Couldn’t load Deploy"
-        description={deploy.error.message}
+        description={failureLine(deploy.error, 'Try again.')}
         action={
           <Button variant="outline" size="sm" onClick={handleRetry}>
             Try again

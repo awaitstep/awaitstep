@@ -19,7 +19,7 @@ function step(id: string, name: string): WorkflowNode {
 function workflow(nodes: WorkflowNode[], edges: WorkflowIR['edges']): WorkflowIR {
   return {
     kind: 'workflow',
-    irVersion: 3,
+    irVersion: 4,
     metadata: { name: 'w', version: 1, createdAt: 't', updatedAt: 't' },
     nodes,
     edges,

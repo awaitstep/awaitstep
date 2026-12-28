@@ -37,6 +37,7 @@ import { useGoTo } from '../navigation/router-shell-link'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { AddWorkspacePeopleDialog } from './add-people-dialog'
 import { grantCounts } from '../../lib/workspace-roles'
+import { failureText, failureLine } from '../../lib/action-toast'
 import { WORKSPACE_ROLES, WORKSPACE_ROLE_LABEL, inheritedRoleLabel } from './workspace-roles'
 
 interface MembersTabProps {
@@ -159,7 +160,12 @@ export function MembersTab({ slugs, scope, org, projectName }: MembersTabProps) 
   }
 
   const removeTitle = removing ? `Remove ${removing.person.name} from ${workspace.name}?` : ''
-  const removeBody = remove.error?.message ?? (removing && removeText(removing))
+  const removeBody =
+    failureText(
+      remove.error,
+      remove.variables?.leaving ? 'Couldn’t leave the workspace.' : 'Couldn’t remove the member.',
+    ) ??
+    (removing && removeText(removing))
 
   return (
     <>
@@ -171,7 +177,9 @@ export function MembersTab({ slugs, scope, org, projectName }: MembersTabProps) 
           </Button>
         </TopBarContent>
       )}
-      {setRole.error && <Banner tone="warn">{setRole.error.message}</Banner>}
+      {setRole.error && (
+        <Banner tone="warn">{failureLine(setRole.error, 'Couldn’t change the role.')}</Banner>
+      )}
       <PagedSection query={own} what="members">
         {(rows, more) => (
           <ScopedSection

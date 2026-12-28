@@ -83,4 +83,4 @@ A row marked **Taken down** has **Redeploy** instead of **Roll back**. It deploy
 
 Taking a workflow down from an account keeps its history. The account's rows stay in History marked **Taken down**. See [Take a deploy down](./deploy.md#take-a-deploy-down).
 
-For the deploy itself, see [Deploy](./deploy.md). For what a deploy does inside, see [Deploy Pipeline](../concepts/deploy-pipeline.md).
+For the deploy itself, see [Deploy](./deploy.md). For what a deploy does inside, see [Deploy pipeline](../concepts/deploy-pipeline.md).

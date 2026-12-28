@@ -20,9 +20,11 @@ export interface ItemHead {
   live: { versionId: string | null; version: number | null; locked: boolean } | null
   /** Live, and every account runs a locked version: nothing can replace one. */
   deployBlocked: boolean
-  /** A function's only: live, and on every account the live version's Trigger node has HTTP off, so no call is answered. */
+  /** Live, but only on accounts its project no longer uses: it can be taken down there, not started. */
+  dropped: boolean
+  /** A function's only: live, and on every account its project uses the live version's Trigger node has HTTP off, so no call is answered. */
   httpOff?: boolean
-  /** A function's only: live, and no account it is live on has a URL to call it at (no workers.dev, no route). */
+  /** A function's only: live, and no account of its project's it is live on has a URL to call it at (no workers.dev, no route). */
   noUrl?: boolean
   /** Changes whenever the head would; a tab's answer carries it to show the head is out of date. */
   stamp: string
@@ -67,6 +69,8 @@ export interface ItemLibraryUpdate {
 export interface ItemOverview {
   /** Newest first. */
   live: ItemLiveBand[]
+  /** Live, but only on accounts its project no longer uses: a call to its run URL is refused. */
+  dropped: boolean
   /** The newest live deploy can't be called (a function with no URL the API will call). */
   notCallable: boolean
   /** The newest saved version, for the not-deployed line. */
@@ -276,6 +280,22 @@ export interface ItemBindings {
   consumedQueues: string[]
   /** The project uses handler modules, so there is no trigger code to convert. */
   handlerModules: boolean
+  /**
+   * Bindings that test sessions reach through a database set here: the kinds
+   * that take one, and the names that have one, never its address. `elsewhere`
+   * holds the ones only project files or Library code use, which the canvas
+   * can't find by itself. Null where test sessions need none.
+   */
+  testDatabases: {
+    kinds: string[]
+    set: string[]
+    elsewhere: { name: string; kind: string }[]
+  } | null
+}
+
+/** Why the editor's Test button is off for the workflow as saved; null when a session can start. */
+export interface ItemTestStart {
+  blocked: string | null
 }
 
 /** A binding the provider's own project file declares (`providers/cloudflare.ts`), for the Bindings panel. */

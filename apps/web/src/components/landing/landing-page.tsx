@@ -47,7 +47,7 @@ export function LandingPage() {
             durable <span className="text-[var(--color-accent)]">workflows</span>.
           </h1>
           <p className="mt-6 max-w-[34ch] text-lg leading-relaxed text-[var(--color-ink-2)]">
-            Draw them or code them in TypeScript, then deploy and watch every step run.
+            Design them or write them in TypeScript, then deploy and watch every step run.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button asChild size="lg">

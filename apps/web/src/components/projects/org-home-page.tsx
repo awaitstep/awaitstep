@@ -66,7 +66,7 @@ export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePagePro
     page = (
       <PageBody>
         <LoadError
-          title="We couldn’t load your projects"
+          title="Couldn’t load your projects"
           detail="Nothing was changed. Your deployed workflows keep running."
           onRetry={handleRetry}
           retrying={summary.isFetching}

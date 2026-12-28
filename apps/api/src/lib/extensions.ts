@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import type { AlertStore } from '@awaitstep/db'
 import { isExtensionId } from '@awaitstep/ir'
 import type { AppEnv, AppExtension } from '../types.js'
 
@@ -27,4 +28,9 @@ export function mountExtensions(router: Hono<AppEnv>, extensions: readonly AppEx
     extension.routes(sub)
     router.route(`/ext/${extension.id}`, sub)
   }
+}
+
+/** What the extensions add to `createAlerts`' `stores`. */
+export function extensionAlertStores(extensions: readonly AppExtension[]): AlertStore[] {
+  return extensions.flatMap(({ alertStore }) => (alertStore ? [alertStore] : []))
 }

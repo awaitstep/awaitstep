@@ -1,6 +1,6 @@
 # Verify from the IDE
 
-Code mode has one extra state to settle — live project files versus the version
+The Code view has one extra state to settle — live project files versus the version
 they belong to — before the usual check, test and deploy.
 
 ## 1. Finish the writes

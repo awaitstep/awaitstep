@@ -38,6 +38,9 @@ interface Tables {
   passkey: AnyTable
   organization: AnyTable
   auditEvents: AnyTable
+  deployments: AnyTable
+  instanceNotificationRules: AnyTable
+  instanceNotificationChannels: AnyTable
 }
 
 /** The settings row's id: there is one per install. */
@@ -89,6 +92,9 @@ function tablesFor(dialect: Dialect): Tables {
     passkey: core.passkey,
     organization: core.organization,
     auditEvents: core.auditEvents,
+    deployments: core.deployments,
+    instanceNotificationRules: own.instanceNotificationRules,
+    instanceNotificationChannels: own.instanceNotificationChannels,
   }
 }
 
@@ -624,38 +630,68 @@ export class InstanceStore {
   }
 
   /**
-   * An instance owner's change (or a new owner), one row per organization on
-   * the install, in one statement: an owner's change reaches every tenant.
+   * Whether a failure in an organization with no channel of its own reaches
+   * nobody but the Inbox: something is deployed, and no switched-on instance
+   * channel gets failed runs. False to anyone who is not an owner.
    */
-  async insertAuditEvents(entry: PersonAuditInsert): Promise<void> {
+  async failuresUnheard(userId: string): Promise<boolean> {
+    const s = this.t.instanceSettings
+    const d = aliasedTable(this.t.deployments, 'inst_live')
+    const r = aliasedTable(this.t.instanceNotificationRules, 'inst_rule')
+    const c = aliasedTable(this.t.instanceNotificationChannels, 'inst_channel')
+    const rows: { id: string }[] = await this.db
+      .select({ id: s.id })
+      .from(s)
+      .where(
+        and(
+          eq(s.id, ROW),
+          this.isOwner(userId),
+          sql`exists (select 1 from ${aliasedFrom(d)} where ${d.status} = 'success' and ${d.takenDownAt} is null)`,
+          sql`not exists (select 1 from ${aliasedFrom(r)} inner join ${aliasedFrom(c)} on ${c.id} = ${r.channelId} and ${c.enabled} where ${r.kind} = 'run.failed')`,
+        ),
+      )
+    return rows.length > 0
+  }
+
+  /**
+   * An instance owner's change (or a new owner), one row per organization on
+   * the install, in one statement: an owner's change reaches every tenant. The
+   * name the rows give them; null when there is no organization yet.
+   */
+  async insertAuditEvents(entry: PersonAuditInsert): Promise<string | null> {
     const o = this.t.organization
     const u = this.t.user
-    await this.db.insert(this.t.auditEvents).select(
-      this.db
-        .select({
-          id: sql<string>`${entry.idPrefix} || '_' || ${o.id}`.as('id'),
-          organizationId: o.id,
-          projectId: sql<null>`null`.as('project_id'),
-          workspaceId: sql<null>`null`.as('workspace_id'),
-          level: sql<string>`'organization'`.as('level'),
-          kind: sql<string>`${entry.kind ?? 'auth'}`.as('kind'),
-          event: sql<string>`${entry.event}`.as('event'),
-          actorType: sql<string>`'user'`.as('actor_type'),
-          actorId: sql<string>`${entry.userId}`.as('actor_id'),
-          // As every row's: names are theirs to choose, so a bounded copy.
-          actorName: sql<string>`substr(${u.name}, 1, ${sql.raw(String(ACTOR_NAME_MAX))})`.as(
-            'actor_name',
-          ),
-          actorEmail: sql<null>`null`.as('actor_email'),
-          action: sql<string>`${entry.action}`.as('action'),
-          target: entry.target === undefined ? o.name : sql<string>`${entry.target}`.as('target'),
-          detail: sql<string>`${entry.detail}`.as('detail'),
-          meta: sql<string>`${entry.meta ?? '{}'}`.as('meta'),
-          ip: sql<string | null>`${entry.ip}`.as('ip'),
-          createdAt: sql<string>`${entry.createdAt}`.as('created_at'),
-        })
-        .from(o)
-        .innerJoin(u, eq(u.id, entry.userId)),
-    )
+    const e = this.t.auditEvents
+    const rows: { actorName: string }[] = await this.db
+      .insert(e)
+      .select(
+        this.db
+          .select({
+            id: sql<string>`${entry.idPrefix} || '_' || ${o.id}`.as('id'),
+            organizationId: o.id,
+            projectId: sql<null>`null`.as('project_id'),
+            workspaceId: sql<null>`null`.as('workspace_id'),
+            level: sql<string>`'organization'`.as('level'),
+            kind: sql<string>`${entry.kind ?? 'auth'}`.as('kind'),
+            event: sql<string>`${entry.event}`.as('event'),
+            actorType: sql<string>`'user'`.as('actor_type'),
+            actorId: sql<string>`${entry.userId}`.as('actor_id'),
+            // As every row's: names are theirs to choose, so a bounded copy.
+            actorName: sql<string>`substr(${u.name}, 1, ${sql.raw(String(ACTOR_NAME_MAX))})`.as(
+              'actor_name',
+            ),
+            actorEmail: sql<null>`null`.as('actor_email'),
+            action: sql<string>`${entry.action}`.as('action'),
+            target: entry.target === undefined ? o.name : sql<string>`${entry.target}`.as('target'),
+            detail: sql<string>`${entry.detail}`.as('detail'),
+            meta: sql<string>`${entry.meta ?? '{}'}`.as('meta'),
+            ip: sql<string | null>`${entry.ip}`.as('ip'),
+            createdAt: sql<string>`${entry.createdAt}`.as('created_at'),
+          })
+          .from(o)
+          .innerJoin(u, eq(u.id, entry.userId)),
+      )
+      .returning({ actorName: e.actorName })
+    return rows[0]?.actorName ?? null
   }
 }

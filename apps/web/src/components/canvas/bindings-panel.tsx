@@ -55,6 +55,7 @@ import { useSwitchView } from '../../hooks/use-switch-view'
 import { useApi, useQueries } from '../../contexts/api-client-context'
 import { useProviderCapabilities } from '../../hooks/use-provider-capabilities'
 import { AddBindingDialog } from './add-binding-dialog'
+import { BindingTestDatabase } from './binding-test-database'
 import { MapBindingDialog } from './map-binding-dialog'
 import { Button } from '../ui/button'
 import { CanvasToolButton } from './canvas-tool-button'
@@ -197,6 +198,7 @@ export function BindingsPanel() {
   const consumedQueues = onAccount?.consumedQueues ?? []
   const connectionId = onAccount?.account?.id ?? null
   const connectionName = onAccount?.account?.name ?? 'this connection'
+  const elsewhere = onAccount?.testDatabases?.elsewhere
   const mappings = (onAccount?.resources ?? {}) as Record<string, SavedResource>
 
   const supportedKinds = useMemo(
@@ -264,8 +266,14 @@ export function BindingsPanel() {
         ...(declaredResource && { declaredResource }),
       })
     }
+    // Only the server sees these: a session can't start before they have a database, so they need a row.
+    for (const binding of elsewhere ?? []) {
+      const key = `${binding.kind}:${binding.name}`
+      if (rows.has(key) || !isClientBindingType(binding.kind)) continue
+      rows.set(key, { name: binding.name, type: binding.kind, source: 'files' })
+    }
     return [...rows.values()]
-  }, [irNodes, profileBindings, runtimeResources, supportedKinds, triggerCode])
+  }, [elsewhere, irNodes, profileBindings, runtimeResources, supportedKinds, triggerCode])
 
   // A consumer is a handler module (handlers/queue/<name>.ts) — the file
   // is the declaration. A project still on the annotation model (a stored
@@ -423,7 +431,9 @@ export function BindingsPanel() {
           <div className="flex items-center justify-between gap-2 border-b border-border/60 py-2 pl-3 pr-2">
             <span className="flex flex-col gap-0.5">
               <span className="text-xs font-semibold text-foreground">Bindings</span>
-              <span className="text-2xs text-muted-foreground">Emulated in test runs</span>
+              <span className="text-2xs text-muted-foreground">
+                Tests emulate KV, D1, R2 and queues.
+              </span>
             </span>
             {!readOnly && (
               <Button
@@ -472,87 +482,98 @@ export function BindingsPanel() {
                         return (
                           <li
                             key={binding.name}
-                            className="flex items-center gap-2 px-3 py-1.5 hover:bg-muted/30"
+                            className="flex flex-col gap-1 px-3 py-1.5 hover:bg-muted/30"
                           >
-                            <div className="min-w-0 flex-1 pl-[18px]">
-                              <p className="truncate font-mono text-xs text-foreground">
-                                {binding.name}
-                              </p>
-                              {(BINDING_SOURCE_LABELS[binding.source] || note) && (
-                                <p className="truncate text-2xs text-muted-foreground">
-                                  {[BINDING_SOURCE_LABELS[binding.source], note]
-                                    .filter(Boolean)
-                                    .join(' · ')}
+                            <div className="flex items-center gap-2">
+                              <div className="min-w-0 flex-1 pl-[18px]">
+                                <p className="truncate font-mono text-xs text-foreground">
+                                  {binding.name}
                                 </p>
-                              )}
-                            </div>
-                            {mappable && connectionId && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setMapTarget(binding)}
-                                disabled={readOnly}
-                                title={
-                                  mapped
-                                    ? `${mapFieldLabel(binding.type)} on ${connectionName}: ${setValue}`
-                                    : `Which resource ${binding.name} uses on ${connectionName}`
-                                }
-                                className={cn(
-                                  'h-6 shrink-0 gap-1 rounded-full px-2 text-2xs',
-                                  mapped
-                                    ? 'text-muted-foreground hover:text-foreground'
-                                    : 'border-primary-ink/40 text-primary-ink hover:bg-primary-ink/10 hover:text-primary-ink',
+                                {(BINDING_SOURCE_LABELS[binding.source] || note) && (
+                                  <p className="truncate text-2xs text-muted-foreground">
+                                    {[BINDING_SOURCE_LABELS[binding.source], note]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </p>
                                 )}
-                              >
-                                {mapped && (
-                                  <span
-                                    aria-hidden="true"
-                                    className="h-1.5 w-1.5 rounded-full bg-status-success"
-                                  />
-                                )}
-                                <span className={cn(mapped && 'max-w-28 truncate font-mono')}>
-                                  {mapped
-                                    ? setValue
-                                    : takesResourceName(binding.type)
-                                      ? 'Set name'
-                                      : 'Set ID'}
-                                </span>
-                              </Button>
-                            )}
-                            {isQueue &&
-                              supportsQueue &&
-                              (alreadyConsumed ? (
-                                <span className="shrink-0 text-2xs text-muted-foreground">
-                                  Consumed
-                                </span>
-                              ) : (
+                              </div>
+                              {mappable && connectionId && (
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => handleConsumeClick(binding)}
-                                  disabled={!canConsume}
-                                  className="h-6 shrink-0 gap-1 rounded-full px-2 text-2xs text-muted-foreground hover:text-foreground"
+                                  onClick={() => setMapTarget(binding)}
+                                  disabled={readOnly}
                                   title={
-                                    canConsume
-                                      ? `Create ${HANDLER_QUEUE_DIR}${queue}.ts`
-                                      : readOnly
-                                        ? 'Read-only'
-                                        : 'Save the workflow first'
+                                    mapped
+                                      ? `${mapFieldLabel(binding.type)} on ${connectionName}: ${setValue}`
+                                      : `Which resource ${binding.name} uses on ${connectionName}`
                                   }
+                                  className={cn(
+                                    'h-6 shrink-0 gap-1 rounded-full px-2 text-2xs',
+                                    mapped
+                                      ? 'text-muted-foreground hover:text-foreground'
+                                      : 'border-primary-ink/40 text-primary-ink hover:bg-primary-ink/10 hover:text-primary-ink',
+                                  )}
                                 >
-                                  <Plus className="h-3 w-3" />
-                                  Consume
+                                  {mapped && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="h-1.5 w-1.5 rounded-full bg-status-success"
+                                    />
+                                  )}
+                                  <span className={cn(mapped && 'max-w-28 truncate font-mono')}>
+                                    {mapped
+                                      ? setValue
+                                      : takesResourceName(binding.type)
+                                        ? 'Set name'
+                                        : 'Set ID'}
+                                  </span>
                                 </Button>
-                              ))}
-                            <BindingRowButton
-                              binding={binding}
-                              readOnly={readOnly}
-                              canOpenCode={saved}
-                              onRemove={handleRemove}
-                              onEditProfile={handleEditProfile}
-                            />
+                              )}
+                              {isQueue &&
+                                supportsQueue &&
+                                (alreadyConsumed ? (
+                                  <span className="shrink-0 text-2xs text-muted-foreground">
+                                    Consumed
+                                  </span>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleConsumeClick(binding)}
+                                    disabled={!canConsume}
+                                    className="h-6 shrink-0 gap-1 rounded-full px-2 text-2xs text-muted-foreground hover:text-foreground"
+                                    title={
+                                      canConsume
+                                        ? `Create ${HANDLER_QUEUE_DIR}${queue}.ts`
+                                        : readOnly
+                                          ? 'Read-only'
+                                          : 'Save the workflow first'
+                                    }
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    Consume
+                                  </Button>
+                                ))}
+                              <BindingRowButton
+                                binding={binding}
+                                readOnly={readOnly}
+                                canOpenCode={saved}
+                                onRemove={handleRemove}
+                                onEditProfile={handleEditProfile}
+                              />
+                            </div>
+                            {workflowId &&
+                              onAccount?.testDatabases?.kinds.includes(binding.type) && (
+                                <BindingTestDatabase
+                                  workflowId={workflowId}
+                                  bindingName={binding.name}
+                                  isSet={onAccount.testDatabases.set.includes(binding.name)}
+                                  readOnly={readOnly}
+                                />
+                              )}
                           </li>
                         )
                       })}

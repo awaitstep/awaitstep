@@ -146,7 +146,7 @@ const usageSync: WorkflowTemplate = {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          Authorization: 'Bearer ${env.STRIPE_SECRET_KEY}',
+          Authorization: 'Bearer {{env.STRIPE_SECRET_KEY}}',
         },
         // Encoded, so an "&" or "=" in a value can't add a form field.
         body: "new URLSearchParams({ event_name: 'api_requests', identifier: record.id, 'payload[stripe_customer_id]': record.customerId, 'payload[value]': String(record.quantity) }).toString()",

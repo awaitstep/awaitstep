@@ -15,7 +15,7 @@ const BAR: Record<StepRowState, string> = {
 }
 
 /** The selected row's left accent, in its state's colour. */
-const ACCENT: Record<StepRowState, string> = {
+export const ACCENT: Record<StepRowState, string> = {
   done: 'shadow-[inset_2px_0_0_var(--color-status-success)]',
   failed: 'shadow-[inset_2px_0_0_var(--color-status-error)]',
   waiting: 'shadow-[inset_2px_0_0_var(--color-status-info)]',
@@ -74,21 +74,28 @@ export function StateMark({ state }: { state: StepRowState }) {
   )
 }
 
-function Bar({
+export function Bar({
   state,
   startOffsetMs,
   durationMs,
   spanMs,
+  className,
 }: {
   state: StepRowState
   startOffsetMs: number
   durationMs: number
   spanMs: number
+  className?: string
 }) {
   const left = (startOffsetMs / spanMs) * 100
   const width = Math.max((durationMs / spanMs) * 100, 0.75)
   return (
-    <span className="relative h-2 min-w-[60px] flex-1 overflow-hidden rounded-full bg-muted/40">
+    <span
+      className={cn(
+        'relative h-2 min-w-[60px] flex-1 overflow-hidden rounded-full bg-muted/40',
+        className,
+      )}
+    >
       <span
         className={cn('absolute inset-y-0 rounded-full', BAR[state])}
         style={{ left: `${left}%`, width: `${width}%` }}

@@ -15,6 +15,16 @@ export interface ScheduleDetails {
   timezone?: string
   /** The payload of each run the schedule starts, or the body of each call. */
   params?: unknown
+  /**
+   * `handler`: the project's scheduled handler gives each run its inputs, so
+   * the entry carries no params and none are asked for.
+   */
+  paramsFrom?: 'handler'
+}
+
+/** Whether the scheduled handler, not the entry, gives each run its inputs. */
+export function handlerSuppliesParams(entry: ScheduleEntry): boolean {
+  return typeof entry !== 'string' && entry.paramsFrom === 'handler'
 }
 
 /** An entry with nothing left to default. */

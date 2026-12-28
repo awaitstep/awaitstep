@@ -89,6 +89,11 @@ export interface WranglerWorkflowConfig {
   }>
   localDev?: boolean
   /**
+   * Read with `localDev` only: the connection string each Hyperdrive binding connects to directly, by its
+   * name. `wrangler dev` refuses to start for a binding without one.
+   */
+  localDatabases?: Record<string, string>
+  /**
    * The Worker carries the run tracker (the bundle's `runTracker`): its Durable Object class is bound, and
    * created by a migration whose tag never changes, so a second deploy changes nothing. Generator-owned.
    */
@@ -248,6 +253,9 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
             hyperdriveBindings.push({
               binding: b.name,
               id: `local-${b.name.toLowerCase()}`,
+              ...(config.localDatabases?.[b.name] !== undefined && {
+                localConnectionString: config.localDatabases[b.name],
+              }),
             })
           } else {
             hyperdriveBindings.push({

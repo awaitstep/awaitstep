@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useWorkspaceAccount } from '../../data/dashboard/project-connections'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
+import { failureLine } from '../../lib/action-toast'
 import { Button } from '../ui/button'
 import { Bone } from '../ui/skeletons'
 import { AccountSettingCard } from '../connections/account-setting-card'
@@ -35,7 +36,11 @@ export function WorkspaceAccountRow({ slugs }: WorkspaceAccountRowProps) {
 
   let body
   if (summary.isError) {
-    body = <span className="text-status-error">{summary.error.message}</span>
+    body = (
+      <span className="text-status-error">
+        {failureLine(summary.error, 'Couldn’t load the account.')}
+      </span>
+    )
   } else if (!current) {
     body = <Bone className="h-5 w-40 rounded" />
   } else {

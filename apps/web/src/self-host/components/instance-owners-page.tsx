@@ -7,6 +7,7 @@ import {
   useRemoveOwnerInvite,
 } from '../data'
 import { formatDate } from '../../lib/time'
+import { failureText } from '../../lib/action-toast'
 import { PageBody } from '../../components/shell/page-intro'
 import { Avatar } from '../../components/ui/avatar'
 import { Badge } from '../../components/ui/badge'
@@ -86,7 +87,7 @@ function OwnersList({ owners, invites }: OwnersListProps) {
         onOpenChange={handleOpenChange}
         title={removing?.you ? 'Stop being an instance owner?' : `Remove ${removing?.name ?? ''}?`}
         description={
-          remove.error?.message ??
+          failureText(remove.error, 'Couldn’t remove the owner.') ??
           (removing?.you
             ? 'You’ll lose this page. Another owner can add you back.'
             : 'They keep their account and lose instance settings.')

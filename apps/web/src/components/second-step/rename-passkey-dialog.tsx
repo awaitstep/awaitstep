@@ -5,6 +5,7 @@ import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
 import { ModalDialog } from '../ui/modal-dialog'
+import { failureText } from '../../lib/action-toast'
 
 interface RenamePasskeyDialogProps {
   passkey: AccountPasskey
@@ -78,7 +79,7 @@ export function RenamePasskeyDialog({ passkey, onRenamed }: RenamePasskeyDialogP
         <FormField
           label="Name"
           hint="For you, to tell your passkeys apart."
-          error={rename.error?.message}
+          error={failureText(rename.error, 'Couldn’t rename the passkey.')}
         >
           <Input value={name} onChange={handleName} maxLength={60} autoFocus />
         </FormField>

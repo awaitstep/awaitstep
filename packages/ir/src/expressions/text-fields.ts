@@ -2,17 +2,12 @@
 export interface TextFields {
   /** Fields whose string, or whose map's string values, the runtime receives as text. */
   fields: ReadonlySet<string>
-  /**
-   * The generator also takes a hand-written, closed `${…}` in these strings as
-   * code (the HTTP node documents it). Otherwise a typed `${` stays text.
-   */
-  rawInterpolation: boolean
 }
 
 /**
  * Built-in fields whose strings the runtime receives as text, not code: an
  * HTTP URL, header and query values, a sub-script's URL and headers. A
- * `{{…}}` there becomes `${…}` in a template string. A map field (headers,
+ * `{{…}}` there becomes `${…}` in a template string; a typed `${…}` is text. A map field (headers,
  * query params) is read one level deep: each string value is a text field.
  *
  * This is the one list the expression surface is judged by: the resolver
@@ -21,8 +16,8 @@ export interface TextFields {
  * tracked like a URL one. A field missing here is not walked as a map.
  */
 export const BUILTIN_TEXT_FIELDS: Readonly<Record<string, TextFields>> = {
-  http_request: { fields: new Set(['url', 'headers', 'queryParams']), rawInterpolation: true },
-  sub_script: { fields: new Set(['url', 'headers']), rawInterpolation: false },
+  http_request: { fields: new Set(['url', 'headers', 'queryParams']) },
+  sub_script: { fields: new Set(['url', 'headers']) },
 }
 
 /** The node type's text fields, or undefined when it has none. */

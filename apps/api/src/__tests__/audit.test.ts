@@ -266,9 +266,9 @@ describe('audit log', () => {
           'member.access',
           'changed the access of',
           'Fay Lund',
-          'Org role: Member · 1 project · Dashboard',
+          'Organization role: Member · 1 project · Dashboard',
         ],
-        ['invitation.cancel', 'cancelled the invitation for', 'sam@acme.test', 'Dashboard'],
+        ['invitation.cancel', 'cancelled the invite for', 'sam@acme.test', 'Dashboard'],
         ['invitation.create', 'invited', 'sam@acme.test', 'Role: Member · Dashboard'],
       ])
     })

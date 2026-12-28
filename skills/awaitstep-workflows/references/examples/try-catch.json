@@ -1,5 +1,5 @@
 {
-  "irVersion": 3,
+  "irVersion": 4,
   "metadata": {
     "name": "Charged with a guard",
     "description": "Charge with a retry guard and a fallback.",

@@ -69,7 +69,7 @@ function targetInput() {
 }
 
 async function openCustom(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Add step' }))
+  await user.click(screen.getByRole('button', { name: 'Add node' }))
   await user.click(screen.getByRole('tab', { name: 'Custom node' }))
 }
 
@@ -113,7 +113,7 @@ describe('Add → Custom node', () => {
 
   it('offers no Add to someone who cannot edit', () => {
     setup(false)
-    expect(screen.getByRole('button', { name: 'Add step' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add node' })).toBeDisabled()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -187,7 +187,7 @@ describe('Add → Custom node on a branch arm', () => {
     const user = userEvent.setup()
     const { onCreateStep } = setup()
     await user.click(screen.getByRole('button', { name: 'Step actions for Paid?' }))
-    await user.hover(screen.getByRole('menuitem', { name: 'Add to a branch' }))
+    await user.hover(screen.getByRole('menuitem', { name: 'Add to a path' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Into paid' }))
     expect(screen.getByText('In paid, before Ship order')).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Custom node' }))
@@ -211,9 +211,9 @@ describe('Add → picking a branch on the map', () => {
     loadGraph()
     const user = userEvent.setup()
     const { onCreateStep } = setup()
-    await user.click(screen.getByRole('button', { name: 'Add step' }))
+    await user.click(screen.getByRole('button', { name: 'Add node' }))
     await user.type(screen.getByRole('textbox', { name: 'Step name' }), 'Thank them')
-    await user.click(screen.getByRole('button', { name: 'Put it in a branch' }))
+    await user.click(screen.getByRole('button', { name: 'Put it on a path' }))
     await user.click(screen.getByRole('button', { name: 'Add here: In late, before Wait 2 days' }))
     expect(screen.getByRole('textbox', { name: 'Step name' })).toHaveValue('Thank them')
     expect(screen.getByText('In late, before Wait 2 days')).toBeInTheDocument()

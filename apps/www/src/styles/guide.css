@@ -1,0 +1,429 @@
+/* /guides and a guide's page, as drawn in the design's Guides page: the list is the changelog's
+ * rows with a picture on the right; a guide is rows with each part's heading on the left and its
+ * content on the right (the markup comes from src/lib/guide-layout.ts). */
+/* ---- /guides: the changelog's rows (log__*), with a picture on the right ---- */
+.page-fill {
+  min-height: 100svh;
+} /* on <main>: the footer never rides up */
+.guides-log .log__item {
+  grid-template-columns: 9rem 1.5rem minmax(0, 1fr) 20rem;
+  --mark: var(--color-accent);
+  position: relative;
+}
+.guides-log .log__item:hover {
+  background: color-mix(in oklab, var(--color-ink) 2.5%, transparent);
+}
+.guides-log .log__item:first-child .log__mark::after {
+  background: var(--color-paper);
+  box-shadow: none;
+}
+.guides-log .log__item:hover .log__mark::after {
+  background: var(--mark);
+}
+.guides-log .log__steps {
+  padding-top: 0.2em;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.guides-log .log__title {
+  font-size: var(--text-panel);
+  letter-spacing: var(--tracking-display);
+  line-height: 1.1;
+  max-width: 22ch;
+}
+.guides-log .log__title a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+} /* the whole row is the link */
+.guides-log .log__title a:focus-visible {
+  outline: 0;
+}
+.guides-log .log__title a:focus-visible::after {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+}
+.guides-log .log__body {
+  max-width: 52ch;
+}
+.guides-log .log__thumb {
+  grid-column: 4;
+  grid-row: 1;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--app-bg);
+}
+
+/* ---- a guide: each part is a rail-to-rail row, its heading on the left, its content on the right ---- */
+.gd {
+  --gd-side: 17rem;
+  --gd-gap: var(--space-2xl);
+}
+.gd__head h1 {
+  max-width: 17ch;
+  font-size: clamp(2.25rem, 3vw + 1rem, 3.75rem);
+}
+.gd__crumb {
+  margin-bottom: var(--space-md);
+  font-size: var(--text-sm);
+}
+.gd__crumb a {
+  color: var(--color-muted);
+}
+.gd__head .lead {
+  margin-top: var(--space-md);
+  max-width: 52ch;
+}
+.gd__dates {
+  margin-top: var(--space-md);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.frame .gd__part {
+  padding-block: var(--space-2xl);
+  scroll-margin-top: calc(
+    -1 * var(--space-lg)
+  ); /* the page already pads jumps by the nav and a gap */
+}
+.gd__row {
+  display: grid;
+  grid-template-columns: var(--gd-side) minmax(0, 1fr);
+  gap: var(--space-lg) var(--gd-gap);
+  align-items: start;
+}
+.gd__row > .gd__main {
+  grid-column: 2;
+}
+.gd__side {
+  position: sticky;
+  top: calc(68px + var(--space-lg));
+}
+.gd__num {
+  display: block;
+  margin-bottom: var(--space-xs);
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.gd .gd__side h2 {
+  margin: 0;
+  font-size: var(--text-panel);
+  line-height: 1.12;
+  max-width: 16ch;
+}
+.gd__main {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.gd .gd__main > * {
+  margin: 0;
+  min-width: 0;
+}
+.gd__main h3 {
+  margin-top: var(--space-md) !important;
+}
+.gd__main p,
+.gd__main li {
+  max-width: 62ch;
+  color: var(--color-ink-2);
+  line-height: 1.65;
+}
+.gd__main strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.gd__main :is(p, li, td) a {
+  color: var(--color-accent-text);
+}
+.gd__main :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--color-paper-3);
+  font-size: 0.875em;
+}
+
+/* lists: a rule between the lines */
+.gd__main ul,
+.gd__main ol {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  counter-reset: n;
+}
+.gd__main li {
+  position: relative;
+  max-width: none;
+  padding: var(--space-sm) 0 var(--space-sm) var(--space-xl);
+  border-top: 1px solid var(--color-rule);
+}
+.gd__main li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.gd__main li:last-child {
+  padding-bottom: 0;
+}
+.gd__main ol > li::before {
+  counter-increment: n;
+  content: counter(n);
+  position: absolute;
+  left: 0;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.gd__main ul > li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  translate: 0 0.7em;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--color-muted);
+}
+
+/* code: a panel with a name on top; a prompt to paste is marked in lime */
+.gd__code {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-code);
+  overflow: hidden;
+}
+.gd__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 var(--space-xs) 0 var(--space-md);
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--card-ground);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+.gd__copy {
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.gd__copy:hover {
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+}
+.gd__code pre {
+  margin: 0;
+  padding: var(--space-md);
+  overflow-x: auto;
+  /* commands and payloads wrap, so nothing is out of sight; code (ts) keeps its lines and scrolls */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline-offset: -2px;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.gd__code--ts pre {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.gd__code--prompt {
+  border-color: color-mix(in oklab, var(--color-accent) 35%, var(--color-rule));
+}
+.gd__code--prompt .gd__bar {
+  color: var(--color-accent-text);
+}
+.gd__code--prompt pre {
+  white-space: pre-wrap;
+  font-size: 0.9375rem;
+}
+
+/* pictures sit on the canvas's dots: landscape files 1200px and wider run across both columns, others show at half their pixel size */
+.gd__shot {
+  display: grid;
+  justify-items: center;
+  padding: var(--space-lg);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(oklch(0.27 0 0) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--app-bg);
+}
+.gd__shot > a {
+  display: block;
+  width: 100%;
+  margin-inline: auto;
+}
+.gd__shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border-radius: 8px;
+}
+.gd__shot--wide {
+  grid-column: 1 / -1;
+}
+.gd__shot--wide img {
+  width: 100%;
+}
+
+.gd__table {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  overflow-x: auto;
+}
+.gd__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+.gd__table :is(th, td) {
+  padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--color-rule);
+  text-align: left;
+  vertical-align: top;
+  color: var(--color-ink-2);
+}
+.gd__table th {
+  border-top: 0;
+  background: var(--card-ground);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+.gd__table td:first-child {
+  width: 42%;
+}
+
+.gd__note {
+  padding: var(--space-md) var(--space-lg);
+  border-left: 2px solid var(--color-muted);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  background: var(--card-ground);
+}
+.gd__note--careful {
+  border-left-color: var(--warn);
+  background: color-mix(in oklab, var(--warn) 8%, var(--color-paper));
+}
+.gd__note--careful strong:first-child {
+  color: var(--warn);
+}
+
+.frame .gd__nextrow {
+  padding-block: 0;
+}
+.gd__next {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2xl);
+  padding-block: var(--space-xl) !important;
+}
+.gd__next span {
+  width: var(--gd-side);
+  flex: none;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.gd__next a {
+  font-size: var(--text-panel);
+  font-weight: 600;
+  letter-spacing: var(--tracking-display);
+  text-decoration: none;
+}
+.gd__next a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent-text);
+}
+
+@media (max-width: 60rem) {
+  .guides-log .log__item {
+    grid-template-columns: 9rem 1.5rem minmax(0, 1fr);
+  }
+  .guides-log .log__thumb {
+    grid-column: 3;
+    grid-row: 2;
+    max-width: 28rem;
+  }
+  .gd__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gd__side {
+    position: static;
+  }
+  .gd__side:not(:has(h2)) {
+    display: none;
+  }
+  .gd__row > .gd__main {
+    grid-column: 1;
+  }
+  .gd .gd__side h2 {
+    max-width: none;
+  }
+}
+@media (min-width: 40rem) {
+  /* short inline code (a name, a payload) stays on one line; on a phone it may wrap */
+  .gd__main :not(pre) > code {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 40rem) {
+  .guides-log .log__item {
+    grid-template-columns: 1rem minmax(0, 1fr);
+  }
+  .guides-log .log__steps {
+    grid-column: 2;
+    grid-row: 1;
+    padding-top: 0;
+  }
+  .guides-log .log__item .log__mark {
+    grid-row: 1 / span 3;
+  }
+  .guides-log .log__thumb {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .frame .gd__part {
+    padding-block: var(--space-xl);
+  }
+  .gd__shot {
+    padding: var(--space-sm);
+  }
+  .gd__next {
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+  /* a table row becomes a pair: the name, then what it turns into */
+  .gd__table thead {
+    display: none;
+  }
+  .gd__table :is(table, tbody, tr, td) {
+    display: block;
+  }
+  .gd__table tr {
+    padding: var(--space-sm) var(--space-md);
+    border-top: 1px solid var(--color-rule);
+  }
+  .gd__table tr:first-child {
+    border-top: 0;
+  }
+  .gd .gd__table td {
+    width: auto;
+    padding: 2px 0;
+    border: 0;
+  }
+  .gd__table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+  }
+}

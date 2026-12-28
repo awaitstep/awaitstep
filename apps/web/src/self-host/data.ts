@@ -4,6 +4,7 @@ import type { DeployLogging } from '@awaitstep/ir'
 import type {
   ApiAddInstanceOwner,
   ApiInstanceFeatures,
+  ApiInstanceNotice,
   ApiInstanceOwnerMissing,
   ApiInstanceOwners,
   ApiInstancePlatform,
@@ -12,6 +13,7 @@ import type {
 } from '@awaitstep/ir/self-host'
 import { request } from '../lib/api-client'
 import { apiPath } from '../lib/api-path'
+import type { ChannelHome } from '../lib/channel-home'
 import { INSTANCE_EXTENSION_ID } from './extension-id'
 
 // Instance settings of a self-hosted install, on the extension's own API
@@ -26,6 +28,7 @@ const keys = {
   features: () => ['ext', INSTANCE_EXTENSION_ID, 'features'] as const,
   owners: () => ['ext', INSTANCE_EXTENSION_ID, 'owners'] as const,
   platform: () => ['ext', INSTANCE_EXTENSION_ID, 'platform'] as const,
+  channelNotice: () => ['ext', INSTANCE_EXTENSION_ID, 'channel-notice'] as const,
   ownerMissing: () => ['ext', INSTANCE_EXTENSION_ID, 'owner-missing'] as const,
 }
 
@@ -59,6 +62,28 @@ export function useInstanceOwnerMissing() {
   })
 }
 
+/** The instance's own channels, for the shared Notifications page. */
+export const INSTANCE_CHANNELS: ChannelHome = {
+  // A colon is in no organization's slug, which its own channels are kept under.
+  key: `ext:${INSTANCE_EXTENSION_ID}`,
+  name: 'This instance',
+  reads: `${base}/page`,
+  writes: base,
+  query: '',
+  followsDefaults: false,
+}
+
+/** The dashboard home's hint to add a default channel; asked by instance owners alone. */
+export function useChannelNotice({ enabled }: { enabled: boolean }) {
+  return useQuery({
+    queryKey: keys.channelNotice(),
+    queryFn: () => request<ApiInstanceNotice>(`${base}/channel-notice`),
+    enabled,
+    // Adding a channel is the way out of it.
+    staleTime: 0,
+  })
+}
+
 export function useInstanceOwners() {
   return useQuery({
     queryKey: keys.owners(),
@@ -77,7 +102,7 @@ export function useUpdateInstanceSettings(
   const client = useQueryClient()
   const router = useRouter()
   return useMutation({
-    meta: { toast: { success: toast.success, error: 'Couldn’t save instance settings' } },
+    meta: { toast: { success: toast.success, error: 'Couldn’t save the instance settings' } },
     mutationFn: (change: InstanceSettingsChange) =>
       request<{ ok: true }>(`${base}/settings`, { method: 'PATCH', body: JSON.stringify(change) }),
     onSuccess: async () => {
@@ -95,7 +120,7 @@ export function useUpdateInstancePlatform() {
   const client = useQueryClient()
   return useMutation({
     meta: {
-      toast: { success: 'Platform settings saved', error: 'Couldn’t save platform settings' },
+      toast: { success: 'Platform settings saved', error: 'Couldn’t save the platform settings' },
     },
     mutationFn: (logging: DeployLogging) =>
       request<{ ok: true }>(`${base}/platform`, {

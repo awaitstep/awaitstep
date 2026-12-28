@@ -67,7 +67,7 @@ describe('validateBundle hardening', () => {
   it('rejects toolchain names on assets and anything but the root allowlist for config/meta', () => {
     expect(() =>
       validateBundle(bundleOf({ path: 'config/package.json', source: '{}', role: 'asset' })),
-    ).toThrow(/Reserved toolchain filename/)
+    ).toThrow(/is a reserved file name/)
     for (const [path, role] of [
       ['config/package.json', 'meta'],
       ['node_modules/x.json', 'config'],

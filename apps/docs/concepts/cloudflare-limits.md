@@ -1,4 +1,4 @@
-# Cloudflare Limits
+# Cloudflare limits
 
 Workflows deployed by AwaitStep run on Cloudflare Workflows, so Cloudflare's limits apply to them. Cloudflare changes these limits from time to time. This page lists the ones that matter most when you design a workflow, and checks them against [Cloudflare's Workflows limits page](https://developers.cloudflare.com/workflows/reference/limits/). Check that page for the current values and for anything not listed here.
 
@@ -23,7 +23,7 @@ CPU time per step is the Workers CPU limit. See [Cloudflare's Workers limits](ht
 
 ## Steps
 
-Every `flow.step` becomes one Cloudflare step. A step node is one step. A Loop or Parallel with steps inside is no step itself: each body or arm step counts, so a loop over N items takes about N steps. A Loop or Parallel of inline code only takes no step. Cloudflare does not count sleeps (`sleep` and `sleep_until`) toward the step limit. A Call Workflow node that waits for its child takes one step to start it and one per status check: about 6 for a child that ends within a minute, up to about 500 for a wait of days.
+Every `flow.step` becomes one Cloudflare step. A step node is one step. A Loop or Parallel with steps inside is no step itself: each body or path step counts, so a loop over N items takes about N steps. A Loop or Parallel of inline code only takes no step. Cloudflare does not count sleeps (`sleep` and `sleep_until`) toward the step limit. A Call Workflow node that waits for its child takes one step to start it and one per status check. That is about 6 for a child that ends within a minute, up to about 500 for a wait of days.
 
 To process a long list without using a step for each item, do the work for a batch of items inside one step. Step code is a module, so it can loop and use `Promise.all` itself:
 
@@ -66,7 +66,7 @@ export default async function Save_document({ env, event, inputs, ctx }) {
 }
 ```
 
-`env.BUCKET` is detected as an R2 binding. See [Deploy Pipeline](./deploy-pipeline.md#binding-detection).
+`env.BUCKET` is detected as an R2 binding. See [Deploy pipeline](./deploy-pipeline.md#binding-detection).
 
 ## Concurrency
 

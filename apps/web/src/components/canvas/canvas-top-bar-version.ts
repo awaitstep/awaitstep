@@ -1,6 +1,6 @@
 import type { TopBarVersion } from '../workflows/unified-top-bar'
 
-export const BLANK_DEPLOY_REASON = 'Add a step first'
+export const BLANK_DEPLOY_REASON = 'Add a node first'
 
 export function canvasTopBarVersion(args: {
   isNew: boolean

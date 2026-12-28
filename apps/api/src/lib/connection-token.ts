@@ -6,6 +6,7 @@ import type { AppEnv } from '../types.js'
 import { createLogger } from './logger.js'
 import { resolveProvider } from './provider-resolver.js'
 import { providerIds } from './provider-registry.js'
+import type { Alerts } from './alerts/index.js'
 import { noticeGroup, sendNotice } from './notify.js'
 import { abandonVerifyGate, closeVerifyGate, openVerifyGate } from './verify-lockout.js'
 
@@ -115,6 +116,7 @@ export async function checkCredentialsGated(
 export async function recheckConnectionTokens(
   db: DatabaseAdapter,
   now = new Date(),
+  alerts?: Alerts,
 ): Promise<number> {
   const checkedAt = now.toISOString()
   const dueSince = new Date(now.getTime() - TOKEN_RECHECK_MS).toISOString()
@@ -126,7 +128,7 @@ export async function recheckConnectionTokens(
     // Each row on its own: one failing write never costs the others their check.
     const results = await Promise.all(
       due.map((connection) =>
-        recheckOne(db, provider, connection, checkedAt, now).catch((err: unknown) => {
+        recheckOne(db, provider, connection, checkedAt, now, alerts).catch((err: unknown) => {
           log.error('Token re-check failed', {
             connectionId: connection.id,
             error: err instanceof Error ? err.message : String(err),
@@ -146,6 +148,7 @@ async function recheckOne(
   connection: Connection,
   checkedAt: string,
   now: Date,
+  alerts: Alerts | undefined,
 ): Promise<boolean> {
   // Health only: the account was checked when the token was saved.
   const inspection = await provider.inspectCredentials!(parseCredentials(connection.credentials), {
@@ -159,21 +162,35 @@ async function recheckOne(
   })
   if (!written) return false
   if (inspection.status === 'invalid' && connection.tokenStatus !== 'invalid') {
+    const authKind =
+      parseCredentials(connection.credentials).authKind === 'oauth' ? 'oauth' : 'api-token'
+    const groupKey = noticeGroup.tokenInvalid(connection.id, checkedAt)
     await sendNotice(
       db,
       {
         event: 'connection.token_invalid',
         organizationId: written.organizationId,
-        groupKey: noticeGroup.tokenInvalid(connection.id, checkedAt),
+        groupKey,
         meta: {
           connection: connection.name,
-          authKind:
-            parseCredentials(connection.credentials).authKind === 'oauth' ? 'oauth' : 'api-token',
+          authKind,
         },
         recipients: { connectionKeepers: { connectionId: connection.id } },
       },
       now,
     )
+    const { organizationSlug: orgSlug, projectSlug, projectName } = written
+    await alerts?.raise(db, {
+      kind: 'connection.token_invalid',
+      organizationId: written.organizationId,
+      groupKey,
+      facts: {
+        account: connection.name,
+        authKind,
+        project: projectName ?? undefined,
+        url: alerts.links.connections({ orgSlug, projectSlug }),
+      },
+    })
   }
   return true
 }

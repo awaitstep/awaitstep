@@ -2,6 +2,7 @@ import { isInstanceId } from '@awaitstep/codegen'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { SETTLED_READS, instanceStatusWord } from '../../lib/test-session-stream.js'
+import type { CallsNotRun } from '../../lib/test-session-manifest.js'
 import { apiPath, apiResult, defineTool, idInput, placeInput, type CallApi } from './tool.js'
 
 const workflowId = idInput('Workflow id')
@@ -24,6 +25,16 @@ const STILL_RUNNING =
   'Still running. Check it again with get_test_run, passing logsAfter to skip the logs you have.'
 const WAITING =
   'The run is waiting (a sleep, or a Wait for Event step this connection can’t send to). Check it later with get_test_run.'
+
+/** Why a call's step can't be believed: the session runs only its own code. */
+function callsPart(calls: CallsNotRun | null | undefined): Record<string, unknown> {
+  if (!calls) return {}
+  const more = calls.count - calls.steps.length
+  const named = `${calls.steps.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+  return {
+    callsNotRun: `Other workflows and functions don’t run in a test session, even if a step that calls one shows as complete. Steps that call one: ${named}.`,
+  }
+}
 
 interface Place {
   projectId?: string
@@ -101,7 +112,7 @@ export async function followTestRun(
   callApi: CallApi,
   place: Place,
   ids: { sessionId: string; instanceId: string },
-  until: { deadline: number; logsAfter?: string },
+  until: { deadline: number; logsAfter?: string; callsNotRun?: CallsNotRun | null },
   clock: TestClock = realClock,
 ): Promise<CallToolResult> {
   const path = apiPath('/api/test-sessions/:sessionId/instances/:instanceId', ids, place)
@@ -131,6 +142,7 @@ export async function followTestRun(
       done,
       ...(error && { error }),
       ...(note && { note }),
+      ...callsPart(until.callsNotRun),
       run: read?.instance ?? null,
       ...logsPart(logs),
     },
@@ -178,7 +190,10 @@ export async function testOnce(
     },
   )
   if (!startRes.ok) return apiResult(startRes)
-  const sessionId = ((await startRes.json()) as { session: { id: string } }).session.id
+  const { session } = (await startRes.json()) as {
+    session: { id: string; callsNotRun?: CallsNotRun | null }
+  }
+  const sessionId = session.id
 
   // Where the session's logs are now: this run's start from there, not with earlier runs'.
   const before = await readLogs(callApi, args, sessionId, undefined, 'end')
@@ -199,13 +214,17 @@ export async function testOnce(
     isInstanceId(instanceId)
   if (!started) {
     const logs = await readLogs(callApi, args, sessionId, logsAfter)
-    return answer({ sessionId, response, ...logsPart(logs) })
+    return answer({ sessionId, response, ...callsPart(session.callsNotRun), ...logsPart(logs) })
   }
   return followTestRun(
     callApi,
     args,
     { sessionId, instanceId: instanceId as string },
-    { deadline, ...(logsAfter !== undefined && { logsAfter }) },
+    {
+      deadline,
+      callsNotRun: session.callsNotRun ?? null,
+      ...(logsAfter !== undefined && { logsAfter }),
+    },
     clock,
   )
 }

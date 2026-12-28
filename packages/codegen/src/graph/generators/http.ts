@@ -92,15 +92,7 @@ function toJsLiteral(value: unknown): string {
   if (value instanceof FieldExpression) return value.code
   if (value === null || value === undefined) return 'null'
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  if (typeof value === 'string') {
-    const hasExpression = /\$\{.*?\}/.test(value)
-    const hasNewline = /\r?\n/.test(value)
-    if (hasExpression || hasNewline) {
-      const escaped = value.replace(/\\/g, '\\\\').replace(/`/g, '\\`')
-      return '`' + escaped + '`'
-    }
-    return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
-  }
+  if (typeof value === 'string') return JSON.stringify(value)
   if (Array.isArray(value)) {
     return `[${value.map((v) => toJsLiteral(v)).join(', ')}]`
   }

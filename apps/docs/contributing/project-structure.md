@@ -1,8 +1,8 @@
 ---
-title: Project Structure
+title: Project structure
 ---
 
-# Project Structure
+# Project structure
 
 AwaitStep is a pnpm monorepo. The directories of the workspace:
 
@@ -79,7 +79,7 @@ The IR package defines the Workflow IR types and the logic that works on them:
 
 ## packages/codegen
 
-Defines the `WorkflowProvider` interface (`src/provider.ts`), the `CodeGenerator` contract (`src/code-generator.ts`) and the provider-neutral code generation for the graph (`src/graph/`). Provider packages implement the interfaces. See [Adding Providers](./adding-providers.md).
+Defines the `WorkflowProvider` interface (`src/provider.ts`), the `CodeGenerator` contract (`src/code-generator.ts`) and the provider-neutral code generation for the graph (`src/graph/`). Provider packages implement the interfaces. See [Adding providers](./adding-providers.md).
 
 ## packages/provider-cloudflare
 
@@ -118,7 +118,7 @@ registry/nodes/weather/
 
 A local node for one instance lives in `nodes/<id>/` as `node.json` and `template.ts`. The `nodes/` directory also holds the generated `nodes.local.json` and `registry.json`.
 
-See [Adding Nodes](./adding-nodes.md) for how to create a node.
+See [Adding nodes](./adding-nodes.md) for how to create a node.
 
 ## Dependency rules
 

@@ -2,6 +2,7 @@ import { useProjectShared, useUnshareItem } from '../../data/dashboard/items'
 import { itemPagePath, type ProjectSlugs } from '../../lib/dashboard-paths'
 import { cn } from '../../lib/utils'
 import { timeAgoOrDay } from '../../lib/time'
+import { failureLine } from '../../lib/action-toast'
 import type { SharedItem } from '../../types/dashboard/items'
 import { Banner } from '../ui/banner'
 import { BlockedAction } from '../ui/blocked-action'
@@ -161,7 +162,9 @@ export function SharedLibraryPage({ slugs }: SharedLibraryPageProps) {
   } else {
     body = (
       <>
-        {unshare.error && <Banner tone="warn">{unshare.error.message}</Banner>}
+        {unshare.error && (
+          <Banner tone="warn">{failureLine(unshare.error, 'Couldn’t unshare it.')}</Banner>
+        )}
         <OverviewCard
           title="Shared by workspaces"
           caption="Workflows and functions that workspaces have shared."
