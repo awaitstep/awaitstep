@@ -1,9 +1,10 @@
 // Generates the string module the provider packages embed into a bundle as
 // `awaitstep/runtime.ts`. The source is read from this package so the emitted
 // module and the authoring surface cannot drift.
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { writeGenerated } from './write-generated.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -23,4 +24,4 @@ export const RUNTIME_MODULE_SOURCE = ${JSON.stringify(source)}
 /** The run tracker's modules by file name, as they sit in \`run-tracker/\` beside the runtime. */
 export const RUN_TRACKER_MODULE_SOURCES: Readonly<Record<string, string>> = ${JSON.stringify(tracker)}
 `
-await writeFile(join(root, 'src', 'runtime-source.ts'), output, 'utf8')
+await writeGenerated(join(root, 'src', 'runtime-source.ts'), output)
