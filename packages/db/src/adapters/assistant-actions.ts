@@ -1,3 +1,4 @@
+import { hasWaiting } from './assistant-proposals.js'
 import { aliasedTable, and, eq, gt, sql, type SQL } from 'drizzle-orm'
 import type {
   AssistantActionRow,
@@ -60,6 +61,7 @@ export class AssistantActionsAdapter implements AssistantActionStore {
     private t: UndoTables &
       ShippedTables & {
         assistantActions: AnyTable
+        assistantProposals: AnyTable
         assistantSettings: AnyTable
         projects: AnyTable
       },
@@ -109,6 +111,7 @@ export class AssistantActionsAdapter implements AssistantActionStore {
 
   async press(person: AssistantPerson, id: string, now: string): Promise<PressedAction | null> {
     const { assistantActions: a, assistantSettings: o, workflows: w, projects: p } = this.t
+    const proposal = aliasedTable(this.t.assistantProposals, 'pap')
     const item = aliasedTable(this.t.libraryItems, 'pit')
     const settings = aliasedTable(o, 'pso')
     const about = aliasedTable(w, 'pwf')
@@ -122,6 +125,8 @@ export class AssistantActionsAdapter implements AssistantActionStore {
           gt(a.expiresAt, now),
           sql`${a}.stamp = ${actionStamp(this.dialect, this.t, sql`${a}.kind`, sql`${a}.target_id`)}`,
           sql`not exists (select 1 from ${aliasedFrom(settings)} where ${settings.organizationId} = ${person.organizationId} and ${settings.off})`,
+          // They take what is saved: changes that still wait for the person come first.
+          sql`(${a}.kind not in ('deploy', 'run') or not exists (select 1 from ${aliasedFrom(proposal)} where ${proposal.workflowId} = ${a}.target_id and ${proposal.userId} = ${person.userId} and ${hasWaiting(proposal.changes)}))`,
         ),
       )
       .returning({

@@ -34,6 +34,15 @@ export function jsonObjectOf(dialect: Dialect, fields: Record<string, SQL | unkn
 }
 
 /**
+ * Stored JSON text as Postgres can unpack it: a NUL or half an emoji, which
+ * people's code may hold, fails the statement as soon as anything beside it
+ * is read. Both are only ever written as escapes, and read as `\ufffd` here.
+ */
+export function jsonWhole(text: SQL): SQL {
+  return sql`regexp_replace(${text}, ${String.raw`\\u(0000|[dD][89a-fA-F][0-9a-fA-F]{2})`}, ${String.raw`\\ufffd`}, 'g')::json`
+}
+
+/**
  * A list of ids as one bound JSON parameter unpacked in SQL — `x in
  * ${idList(dialect, ids)}` — so a long list never meets D1's cap of 100
  * parameters per statement. An empty list matches nothing.

@@ -23,6 +23,11 @@ const crypto: TokenCrypto = {
   decrypt: async (sealed) => atob(sealed.slice('sealed:'.length)),
   digest: async (input) => input,
 }
+/** What a round that used tools holds, this long. */
+const work = (length: number) => {
+  const of = (text: string) => JSON.stringify({ parts: [], answers: [{ text }] })
+  return of('x'.repeat(length - of('').length))
+}
 const NO_FOLLOWS = { uses: { slugs: [], nodeItemIds: [] }, calls: [] }
 
 describe.each([
@@ -273,7 +278,7 @@ describe.each([
 
     it('come back without their oldest long rounds, which moves in steps', async () => {
       await started()
-      const long = { ...round, content: JSON.stringify('x'.repeat(9_998)), native: '[]' }
+      const long = { ...round, content: work(10_000), native: '[]' }
       const kept = async (count: number) => {
         await h.adapter.assistantChats.addRound('t1', count, long, NOW)
         const rounds = await h.adapter.assistantChats.rounds(ama, 'c1', 40_000)
@@ -286,9 +291,20 @@ describe.each([
       expect(seen.slice(2)).toEqual(['1111', '10011', '100111', '1000011', '10000111'])
     })
 
+    it('never leave out what was said, however long', async () => {
+      await started()
+      const said = { ...round, content: JSON.stringify({ parts: ['x'.repeat(50_000)] }) }
+      const looked = { ...round, content: work(50_000) }
+      for (const [seq, of] of [looked, said, looked].entries()) {
+        await h.adapter.assistantChats.addRound('t1', seq, of, NOW)
+      }
+      const rounds = await h.adapter.assistantChats.rounds(ama, 'c1', 40_000)
+      expect(rounds.map(({ content }) => content !== null)).toEqual([false, true, true])
+    })
+
     it('give up what was left out, and nothing of another chat', async () => {
       await started()
-      const long = { ...round, content: 'x'.repeat(50_000), native: '[]' }
+      const long = { ...round, content: work(50_000), native: '[]' }
       for (const seq of [0, 1]) await h.adapter.assistantChats.addRound('t1', seq, long, NOW)
       const rounds = async () =>
         (await h.adapter.assistantChats.rounds(ama, 'c1', 40_000)).map(
@@ -304,7 +320,7 @@ describe.each([
 
     it('always hold the newest long part, or an answer that goes on starts over', async () => {
       await started()
-      const long = { ...round, content: 'x'.repeat(50_000) }
+      const long = { ...round, content: work(50_000) }
       await h.adapter.assistantChats.addRound('t1', 0, long, NOW)
       await h.adapter.assistantChats.addRound('t1', 1, long, NOW)
       await h.adapter.assistantChats.addRound('t1', 2, round, NOW)
@@ -448,6 +464,18 @@ describe.each([
       expect(await read(ama, 'lead')).toEqual(['node:n2'])
       expect(await read({ organizationId: 'org-globex', userId: 'u-cleo' })).toEqual([])
     })
+
+    it('has the nodes of a workflow whose code holds a NUL or half an emoji', async () => {
+      const nodes = [
+        { id: 'n1', name: 'Get leads', type: 'step', data: { code: '\u0000 \ud83d \\u0000 😀' } },
+      ]
+      await save(JSON.stringify({ nodes }))
+      const found = await h.adapter.assistantMentions.nodes(ama, 'wf-sync', {
+        search: '',
+        limit: 20,
+      })
+      expect(found).toMatchObject([{ id: 'n1', name: 'Get leads' }])
+    })
   })
 
   describe('changes that wait for the person', () => {
@@ -465,6 +493,30 @@ describe.each([
     })
     const write = (over: object = {}) => h.adapter.assistantProposals.write(proposal(over) as never)
     const read = (userId = 'u-ama') => h.adapter.assistantProposals.read(userId, 'wf-sync', null)
+
+    it.each([
+      ['deploy', false],
+      ['run', false],
+      ['test', true],
+    ] as const)('come before a press of %s: carried out is %s', async (kind, pressed) => {
+      await started()
+      await h.adapter.assistantActions.propose({
+        id: 'a1',
+        turnId: 't1',
+        kind,
+        targetId: 'wf-sync',
+        input: '{}',
+        facts: '{}',
+        now: NOW,
+        expiresAt: EXPIRES,
+      })
+      await write({ userId: 'u-ben' })
+      await write()
+      const press = () => h.adapter.assistantActions.press(ama, 'a1', LATER)
+      expect((await press()) !== null).toBe(pressed)
+      await write({ revision: 'r2', opened: 'r1', changes: '[{"id":"node:n1","state":"kept"}]' })
+      expect((await press()) !== null).toBe(!pressed)
+    })
 
     it('are one person’s, and leave the workflow as it is', async () => {
       const before = await draft()
