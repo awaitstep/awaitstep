@@ -82,6 +82,6 @@ One message can take up to 25 rounds of work. Then the Assistant pauses, and you
 
 It answers in up to 3 of your chats at once, and takes up to 20 messages a minute from you. There is no daily limit, so set a spending limit with your provider, above all when one key serves every organization.
 
-Undo doesn't cover modules and custom nodes in the Library. The chat says so when it changed one.
+Undo doesn't cover modules and custom nodes in the Library. The chat says so when it changed one. A variable you let a workflow use stays too: remove it under **Variables** on its canvas.
 
 To let your own agent app build in AwaitStep instead, [connect it over MCP](/agents/connect).
