@@ -908,6 +908,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       member: schema.member,
       user: schema.user,
       workflows: schema.workflows,
+      workspaces: schema.workspaces,
+      projects: schema.projects,
       workflowVersions: schema.workflowVersions,
       workflowFiles: schema.workflowFiles,
       deployments: schema.deployments,

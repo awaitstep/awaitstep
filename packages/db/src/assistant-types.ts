@@ -103,6 +103,12 @@ export interface AssistantChatRow {
   updatedAt: string
 }
 
+/** A chat in its person's list, with where its workflow is. */
+export interface AssistantChatListRow extends AssistantChatRow {
+  projectSlug: string | null
+  workspaceSlug: string | null
+}
+
 export type AssistantUndoState = 'kept' | 'undone' | 'mixed'
 
 export interface AssistantChangeRow {
@@ -156,7 +162,9 @@ export interface AssistantChatContent {
 
 /** Conversations with the Assistant: private to the person who holds them. */
 export interface AssistantChatStore {
-  list(person: AssistantPerson, limit: number): Promise<AssistantChatRow[]>
+  list(person: AssistantPerson, limit: number): Promise<AssistantChatListRow[]>
+  /** The person's newest chat about the workflow. */
+  latestAbout(person: AssistantPerson, workflowId: string): Promise<string | null>
   get(person: AssistantPerson, chatId: string, now: string): Promise<AssistantChatContent | null>
   delete(person: AssistantPerson, chatId: string): Promise<boolean>
   /** `busy`: the conversation is still answering another message. */

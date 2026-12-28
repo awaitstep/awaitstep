@@ -92,9 +92,27 @@ export function chatView(content: AssistantChatContent, now: number): AssistantC
             const passed = view.status === 'waiting' && index < content.turns.length - 1
             return passed ? { ...view, status: 'cancelled' as const } : view
           }),
+        needsAccount: calls.some(
+          (call) => call.name === 'list_deploy_targets' && listsNone(answerOf(rounds, call.id)),
+        ),
         secrets: secrets.filter((ask, i) => secrets.findIndex((s) => s.name === ask.name) === i),
       }
     }),
+  }
+}
+
+function answerOf(rounds: readonly RoundContent[], callId: string): string | undefined {
+  return rounds.flatMap((round) => round.answers ?? []).find((a) => a.id === callId)?.text
+}
+
+/** Whether a tool's answer is a list with nothing in it. */
+function listsNone(text: string | undefined): boolean {
+  try {
+    const body: unknown = JSON.parse(text ?? '')
+    const list = Array.isArray(body) ? body : (body as { data?: unknown } | null)?.data
+    return Array.isArray(list) && list.length === 0
+  } catch {
+    return false
   }
 }
 
