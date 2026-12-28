@@ -1,4 +1,9 @@
-import type { AssistantEvents, AssistantReason, AssistantTurnState } from '@awaitstep/ir'
+import type {
+  AssistantChangeList,
+  AssistantEvents,
+  AssistantReason,
+  AssistantTurnState,
+} from '@awaitstep/ir'
 import type { AssistantChatStore } from '@awaitstep/db'
 import type { RoundContent } from './conversation.js'
 import {
@@ -8,9 +13,10 @@ import {
   type ModelProblem,
   type ToolAnswer,
 } from './model/types.js'
-import type { ToolCall, ToolRun } from './run-tool.js'
+import { cut, type ToolCall, type ToolRun } from './run-tool.js'
+import { shownOfCalls, shownOfLast } from './shown.js'
 
-/** How often a working turn says it is still there; also how soon it notices a Stop pressed elsewhere. */
+/** How often a working turn says it is still there; also how soon a Stop ends an answer being written. */
 const HEARD_EVERY_MS = 5_000
 /** A turn not heard for this long is dead: its server stopped. */
 export const DEAD_AFTER_MS = 60_000
@@ -22,6 +28,8 @@ export interface TurnWork {
   /** What an answer is stored under, to send it back as written. */
   nativeFor: string
   rounds: number
+  /** The most characters one round's answers of tools may hold together: a round is one row. */
+  answersMax: number
   store: Pick<AssistantChatStore, 'addRound' | 'heard' | 'end' | 'about'>
   ask(
     messages: readonly ModelMessage[],
@@ -30,7 +38,7 @@ export interface TurnWork {
   ): Promise<ModelAnswer>
   runTool(call: ToolCall): Promise<ToolRun>
   /** What the turn changed, read once it has ended. */
-  changes(): Promise<RoundContent['changes']>
+  changes(): Promise<AssistantChangeList[]>
   /** Aborted when nobody listens any more. */
   gone: AbortSignal
   emit<E extends keyof AssistantEvents>(event: E, data: AssistantEvents[E]): void
@@ -96,6 +104,7 @@ export async function runTurn(work: TurnWork): Promise<void> {
         seq++,
         {
           content: JSON.stringify({ parts: reply.parts, answers } satisfies RoundContent),
+          shown: JSON.stringify(shownOfCalls(reply.parts, answers)),
           nativeFor: work.nativeFor,
           native: JSON.stringify(reply.native),
         },
@@ -115,14 +124,18 @@ export async function runTurn(work: TurnWork): Promise<void> {
   /** One after the other: a save and the check of it depend on that order. */
   async function runCalls(calls: readonly ToolCall[]): Promise<ToolAnswer[]> {
     const answers: ToolAnswer[] = []
+    let room = work.answersMax
     for (const call of calls) {
+      // A Stop is pressed on another request: asked for here, not first at the next beat.
+      if (!signal.aborted && !(await store.heard(turnId, now()))) stop.abort()
       if (signal.aborted) {
         answers.push({ id: call.id, name: call.name, text: NOT_RUN, isError: true })
         continue
       }
       work.emit('doing', { tool: call.name })
       const { answer, workflowId } = await work.runTool(call)
-      answers.push(answer)
+      answers.push({ ...answer, text: cut(answer.text, room) })
+      room = Math.max(0, room - answer.text.length)
       if (workflowId) {
         await store.about(turnId, workflowId)
         work.emit('workflow', { id: workflowId })
@@ -151,10 +164,10 @@ export async function runTurn(work: TurnWork): Promise<void> {
       return undefined
     })
     const { parts, native } = outcome.last
-    const content: RoundContent = { parts, ...(changes?.length && { changes }) }
     await store.end(turnId, outcome.state, outcome.reason, now(), {
       seq,
-      content: JSON.stringify(content),
+      content: JSON.stringify({ parts } satisfies RoundContent),
+      shown: JSON.stringify(shownOfLast(parts, changes)),
       nativeFor: native ? work.nativeFor : null,
       native: native ? JSON.stringify(native) : null,
     })

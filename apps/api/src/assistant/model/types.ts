@@ -33,7 +33,13 @@ export interface ToolAnswer {
 export type ModelMessage =
   | { role: 'user'; text: string }
   /** `native`: the same answer as the provider wrote it, sent back as it came when there. */
-  | { role: 'assistant'; parts: AnswerPart[]; native?: unknown }
+  | {
+      role: 'assistant'
+      parts: AnswerPart[]
+      native?: unknown
+      /** Something before it is not as it was when this was written. */
+      edited?: boolean
+    }
   | { role: 'tools'; answers: ToolAnswer[] }
 
 export interface ModelRequest {

@@ -20,11 +20,14 @@ const NEEDS: Record<AssistantActionKind, WorkspaceCapability> = {
 
 export interface ActionInput {
   id: string
+  projectId?: string
+  workspaceId?: string
   connectionId?: string
   versionId?: string
 }
 
-type Facts = { facts: AssistantActionFacts } | { refused: string }
+/** `input`: what the call is pinned to, so what the card says is what happens. */
+type Facts = { facts: AssistantActionFacts; input?: Partial<ActionInput> } | { refused: string }
 
 /**
  * The workflow, when this person may do `needs` to it right now, with their
@@ -88,6 +91,7 @@ export async function actionFacts(
           account: account.name,
           scheduled: triggerSchedulesFromIr(version.ir).length > 0,
         },
+        input: { versionId: version.id },
       }
     }
     case 'take-down': {

@@ -1,5 +1,10 @@
-import type { AssistantActionFacts, AssistantChangeList, AssistantNote } from '@awaitstep/ir'
-import type { AssistantActionRow, AssistantChatContent, AssistantTurnRow } from '@awaitstep/db'
+import type { AssistantActionFacts, AssistantNote } from '@awaitstep/ir'
+import type {
+  AssistantActionRow,
+  AssistantChatContent,
+  AssistantRoundRow,
+  AssistantTurnRow,
+} from '@awaitstep/db'
 import type { AnswerPart, ModelMessage, ToolAnswer } from './model/types.js'
 
 /** Where a message was sent from, and what the person did since the last one. Kept with it, so it reads the same each time. */
@@ -16,8 +21,6 @@ export interface TurnPlace {
 export interface RoundContent {
   parts: AnswerPart[]
   answers?: ToolAnswer[]
-  /** On a turn's last round: what the turn changed. */
-  changes?: AssistantChangeList[]
 }
 
 export function placeOf(turn: Pick<AssistantTurnRow, 'place'>): TurnPlace {
@@ -51,23 +54,84 @@ function closing(turn: Pick<AssistantTurnRow, 'status' | 'reason'>): string {
   return '(This answer was cut off here.)'
 }
 
-/** The conversation so far, as a model is sent it. Its own words go back as it wrote them only to the setup that wrote them. */
-export function modelMessages(content: AssistantChatContent, nativeFor: string): ModelMessage[] {
+/** In place of a tool's answer from too long ago. */
+const LEFT_OUT = '(Left out to keep this conversation short. Call the tool again if you need it.)'
+
+/**
+ * How many characters of the tools' answers, oldest first, are left out. It
+ * moves in large steps: each move changes what a provider has cached.
+ */
+function tooMuch(rounds: readonly { answers?: ToolAnswer[] }[], max: number): number {
+  const held = rounds.flatMap((r) => r.answers ?? []).reduce((n, a) => n + a.text.length, 0)
+  const step = max / 2
+  return held <= max ? 0 : Math.ceil((held - max) / step) * step
+}
+
+/** Ids every provider takes back: one refuses all but nine letters or digits. */
+function idsOfOurOwn() {
+  let made = 0
+  return (parts: AnswerPart[], answers: ToolAnswer[] | undefined) => {
+    const ids = new Map<string, string>()
+    const own = parts.map((part): AnswerPart => {
+      if (part.type !== 'call') return part
+      const id = `c${String(++made).padStart(8, '0')}`
+      ids.set(part.id, id)
+      return { ...part, id }
+    })
+    return { parts: own, answers: answers?.map((a) => ({ ...a, id: ids.get(a.id) ?? a.id })) }
+  }
+}
+
+/**
+ * The conversation so far, as a model is sent it: at most `max` characters of
+ * its tools' answers. Its own words go back as it wrote them only to the
+ * setup that wrote them.
+ */
+export function modelMessages(
+  turns: readonly AssistantTurnRow[],
+  stored: readonly AssistantRoundRow[],
+  nativeFor: string,
+  max: number,
+): ModelMessage[] {
   const messages: ModelMessage[] = []
-  for (const turn of content.turns) {
+  const rounds = stored.map((round) => ({
+    ...round,
+    ...(JSON.parse(round.content) as RoundContent),
+  }))
+  const withOwnIds = idsOfOurOwn()
+  const leaveOut = tooMuch(rounds, max)
+  let leftOut = 0
+  let edited = false as boolean
+  const shorten = (answer: ToolAnswer): ToolAnswer => {
+    if (leftOut >= leaveOut) return answer
+    leftOut += answer.text.length
+    if (answer.text.length <= LEFT_OUT.length) return answer
+    edited = true
+    return { ...answer, text: LEFT_OUT }
+  }
+  for (const turn of turns) {
     messages.push({ role: 'user', text: userMessage(turn.text, placeOf(turn)) })
     let answered = false
-    for (const round of content.rounds) {
+    for (const round of rounds) {
       if (round.turnId !== turn.id) continue
-      const { parts, answers } = JSON.parse(round.content) as RoundContent
-      answered = !answers
-      if (!answers && parts.length === 0) {
+      const said = round.parts.filter((part) => part.type === 'call' || part.text.trim() !== '')
+      answered = !round.answers
+      if (!round.answers && said.length === 0) {
         messages.push({ role: 'assistant', parts: [{ type: 'text', text: closing(turn) }] })
         continue
       }
-      const native = round.native && round.nativeFor === nativeFor ? JSON.parse(round.native) : null
-      messages.push({ role: 'assistant', parts, ...(native && { native }) })
-      if (answers) messages.push({ role: 'tools', answers })
+      const native =
+        round.native && round.nativeFor === nativeFor ? (JSON.parse(round.native) as object) : null
+      const { parts, answers } = native
+        ? { parts: said, answers: round.answers }
+        : withOwnIds(said, round.answers)
+      messages.push({
+        role: 'assistant',
+        parts,
+        ...(native && { native }),
+        ...(edited && { edited }),
+      })
+      if (answers) messages.push({ role: 'tools', answers: answers.map(shorten) })
     }
     if (!answered) {
       messages.push({ role: 'assistant', parts: [{ type: 'text', text: closing(turn) }] })
@@ -88,26 +152,24 @@ const DID: Record<AssistantActionRow['kind'], [asked: string, done: string]> = {
 export function sinceLast(content: AssistantChatContent): string[] {
   const last = content.turns.at(-1)
   if (!last) return []
-  const actions = content.actions
-    .filter((action) => action.turnId === last.id)
-    .map((action) => {
-      const { workflowName } = JSON.parse(action.facts) as AssistantActionFacts
-      const [asked, done] = DID[action.kind]
-      switch (action.status) {
-        case 'done':
-          return `${workflowName} was ${done}. Result: ${(action.result ?? '').slice(0, 4000)}`
-        case 'failed':
-          return `The person pressed ${asked} for ${workflowName}, and it failed: ${(action.result ?? '').slice(0, 4000)}`
-        case 'working':
-          return `${asked} for ${workflowName} was pressed and is still going.`
-        case 'cancelled':
-          return `The person said no to ${asked} for ${workflowName}.`
-        default:
-          return `The person did not press ${asked} for ${workflowName}; that button no longer counts.`
-      }
-    })
-  const undone = content.changes
-    .filter((change) => change.turnId === last.id && change.state === 'undone')
+  const actions = last.actions.map((action) => {
+    const { workflowName } = JSON.parse(action.facts) as AssistantActionFacts
+    const [asked, done] = DID[action.kind]
+    switch (action.status) {
+      case 'done':
+        return `${workflowName} was ${done}. Result: ${(action.result ?? '').slice(0, 4000)}`
+      case 'failed':
+        return `The person pressed ${asked} for ${workflowName}, and it failed: ${(action.result ?? '').slice(0, 4000)}`
+      case 'working':
+        return `${asked} for ${workflowName} was pressed and is still going.`
+      case 'cancelled':
+        return `The person said no to ${asked} for ${workflowName}.`
+      default:
+        return `The person did not press ${asked} for ${workflowName}; that button no longer counts.`
+    }
+  })
+  const undone = last.changes
+    .filter((change) => change.state === 'undone')
     .map((change) => `The person undid your last changes to ${change.workflowName}.`)
   return [...actions, ...undone]
 }

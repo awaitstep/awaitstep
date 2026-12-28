@@ -29,6 +29,7 @@ CREATE TABLE "assistant_rounds" (
 	"content" text NOT NULL,
 	"native_for" text,
 	"native" text,
+	"shown" text NOT NULL,
 	CONSTRAINT "assistant_rounds_turn_id_seq_pk" PRIMARY KEY("turn_id","seq")
 );
 --> statement-breakpoint

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AssistantAction, AssistantChat } from '@awaitstep/ir'
 import { assistantApi } from '../../lib/assistant/api'
 import { ApiError } from '../../lib/api-client'
@@ -7,6 +7,7 @@ import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { testSessionKey } from '../../hooks/use-test-session'
 import { refreshWorkflow } from '../../stores/assistant-store'
 import { dashKeys } from './keys'
+import { pagedList } from './paged-list'
 import { variableKeys } from './variables'
 
 /** How often a chat is read while something in it goes on that this tab doesn't stream. */
@@ -44,10 +45,13 @@ function isGoing(chat: AssistantChat | undefined): boolean {
 
 /** Your chats, read as they are opened. */
 export function useAssistantChats(org: string) {
-  return useQuery({
-    queryKey: dashKeys.assistantPart(org, 'chats'),
-    queryFn: () => assistantApi.chats(org).then((res) => res.data),
-  })
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.assistantPart(org, 'chats'),
+      fetchPage: (cursor) => assistantApi.chats(org, cursor),
+      toItem: (chat) => chat,
+    }),
+  )
 }
 
 /** The viewer's newest chat about a workflow, or null. */
@@ -126,7 +130,7 @@ export function useSetUndone(org: string, chatId: string) {
     // The chat shows why.
     meta: { toast: { success: null, error: () => null } },
     mutationFn: async ({ undo, undone }: UndoPress) => {
-      for (const { id } of undo) await assistantApi.setUndone(org, id, undone)
+      for (const change of undo) await assistantApi.setUndone(org, change, undone)
     },
     onSettled: (_data, _error, { undo }) =>
       Promise.all([

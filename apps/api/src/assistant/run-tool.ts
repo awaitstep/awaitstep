@@ -74,11 +74,15 @@ export async function runToolCall(runner: ToolRunner, call: ToolCall): Promise<T
 
 /** Puts what the model asked for in front of the person; answers why it can't be asked. */
 async function propose(
-  { db, runtime, caller }: ToolRunner,
+  { db, runtime, caller, context }: ToolRunner,
   tool: McpTool,
   input: ActionInput,
 ): Promise<string | null> {
   const kind = WAITING_TOOLS[tool.name]!
+  if (kind === 'deploy' && !input.versionId) {
+    const refused = await keepFiles(context, input)
+    if (refused) return refused
+  }
   const read = await actionFacts(db, caller, kind, input)
   if ('refused' in read) return read.refused
   const now = Date.now()
@@ -87,12 +91,27 @@ async function propose(
     turnId: caller.turnId,
     kind,
     workflowId: input.id,
-    input: JSON.stringify(input),
+    input: JSON.stringify({ ...input, ...read.input }),
     facts: JSON.stringify(read.facts),
     now: new Date(now).toISOString(),
     expiresAt: new Date(now + runtime.limits.actionWaits).toISOString(),
   })
   return asked ? null : 'Not found'
+}
+
+/**
+ * A deploy saves file changes into a version first, which may be a new one:
+ * done before asking, so the card names the version that goes out. Someone who
+ * may not save, or a workflow without a version, is left to what the card reads.
+ */
+async function keepFiles(context: ToolContext, input: ActionInput): Promise<string | null> {
+  const res = await context.callApi(
+    apiPath('/api/workflows/:id/versions/commit', { id: input.id }, input),
+    { method: 'POST', body: {} },
+  )
+  if (res.ok || res.status === 403 || res.status === 404) return null
+  const { error } = (await res.json().catch(() => ({}))) as { error?: string }
+  return error ?? 'Its files couldn’t be saved into a version.'
 }
 
 async function hasVersion(runner: ToolRunner, args: Record<string, unknown>): Promise<boolean> {
@@ -111,6 +130,7 @@ function changedWorkflow(
   return CHANGES_WORKFLOW.has(tool) ? String(args['id'] ?? args['workflowId']) : undefined
 }
 
-function cut(text: string, max: number): string {
+/** `text`, or its first `max` characters and a word that it goes on. */
+export function cut(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n… (cut: ${text.length} characters)`
 }

@@ -1,3 +1,5 @@
+import type { PaginatedResult, PaginationParams } from './pagination.js'
+
 /** A model someone connected, as a page may show it: its key is never part of it. */
 export interface AssistantModelRow {
   provider: string
@@ -82,6 +84,14 @@ export interface AssistantRound {
   content: string
   nativeFor: string | null
   native: string | null
+  /** What the page shows of it: JSON. */
+  shown: string
+}
+
+/** A stored round as the model is sent it again. */
+export interface AssistantRoundRow extends Omit<AssistantRound, 'shown'> {
+  turnId: string
+  seq: number
 }
 
 export interface AssistantTurnRow {
@@ -151,25 +161,39 @@ export interface NewAssistantAction {
   expiresAt: string
 }
 
-/** A conversation as its page shows it and the model is sent it, oldest first. */
-export interface AssistantChatContent {
-  chat: AssistantChatRow
-  turns: AssistantTurnRow[]
-  rounds: (AssistantRound & { turnId: string; seq: number })[]
+/** A message with all its page shows of it. */
+export interface AssistantTurnContent extends AssistantTurnRow {
+  /** Its rounds' `shown`, in order. */
+  shown: string[]
   changes: AssistantChangeRow[]
   actions: AssistantActionRow[]
 }
 
+/** A conversation as its page shows it, oldest first. */
+export interface AssistantChatContent {
+  chat: AssistantChatRow
+  turns: AssistantTurnContent[]
+}
+
 /** Conversations with the Assistant: private to the person who holds them. */
 export interface AssistantChatStore {
-  list(person: AssistantPerson, limit: number): Promise<AssistantChatListRow[]>
+  /** Newest first. */
+  list(
+    person: AssistantPerson,
+    page: PaginationParams,
+  ): Promise<PaginatedResult<AssistantChatListRow>>
   /** The person's newest chat about the workflow. */
   latestAbout(person: AssistantPerson, workflowId: string): Promise<string | null>
   get(person: AssistantPerson, chatId: string, now: string): Promise<AssistantChatContent | null>
+  /** What was said and done in it, as the model is sent it again: in order. */
+  rounds(person: AssistantPerson, chatId: string): Promise<AssistantRoundRow[]>
   delete(person: AssistantPerson, chatId: string): Promise<boolean>
   /** `busy`: the conversation is still answering another message. */
   begin(person: AssistantPerson, turn: NewAssistantTurn): Promise<'begun' | 'busy' | 'missing'>
-  /** False once the turn is no longer running: it was stopped. */
+  /**
+   * False once the turn is no longer running: it was stopped. What it had
+   * done by then is still kept, unless the conversation went on without it.
+   */
   addRound(turnId: string, seq: number, round: AssistantRound, now: string): Promise<boolean>
   /** Says the work goes on. False once the turn is no longer running. */
   heard(turnId: string, now: string): Promise<boolean>
@@ -190,19 +214,23 @@ export interface AssistantChatStore {
   about(turnId: string, workflowId: string): Promise<void>
 }
 
+export interface PressedAction {
+  kind: AssistantActionKind
+  /** The workflow's project; null when it is no longer in the organization. */
+  projectId: string | null
+  input: string
+}
+
 /** Things the Assistant asked for that wait for the person's press. */
 export interface AssistantActionStore {
   /** False when the workflow is gone, or the turn ended. */
   propose(action: NewAssistantAction): Promise<boolean>
   /**
    * The person's press: the action is theirs to carry out, once. Null when it
-   * is not waiting, its time is up, or the workflow changed since.
+   * is not waiting, its time is up, the workflow changed since, the
+   * conversation went on, or the Assistant was turned off.
    */
-  press(
-    person: AssistantPerson,
-    id: string,
-    now: string,
-  ): Promise<{ kind: AssistantActionKind; workflowId: string; input: string; facts: string } | null>
+  press(person: AssistantPerson, id: string, now: string): Promise<PressedAction | null>
   cancel(person: AssistantPerson, id: string, now: string): Promise<boolean>
   settle(id: string, status: 'done' | 'failed', result: string): Promise<void>
   get(person: AssistantPerson, id: string, now: string): Promise<AssistantActionRow | null>
@@ -240,7 +268,8 @@ export interface UndoRead {
   /** Who saved the draft last, when it changed since. */
   changedByName: string | null
   current: boolean
-  deployed: boolean
+  /** Its version went out or was locked since, or is not the only one made since. */
+  held: boolean
 }
 
 /** Drafts kept from before the Assistant changed them. */

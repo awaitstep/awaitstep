@@ -63,7 +63,7 @@ Don't paste a key or token in the chat. When a workflow needs one, the Assistant
 
 ## Your chats
 
-Other members can't read your chats. The list shows your 50 newest. They are kept until you delete them, or until your account or the organization is deleted.
+Other members can't read your chats. Chats are kept until you delete them, or until your account or the organization is deleted.
 
 Keep the tab open while it works: closing it stops the answer. What it finished is saved.
 

@@ -67,6 +67,9 @@ async function read(user: string, chatId: string): Promise<AssistantChat> {
   return (await res.json()) as AssistantChat
 }
 
+const undo = (user: string, id: string, undone: boolean) =>
+  post(user, `/undo/${id}`, { undone, workflowId: 'wf-sales' }, 'PUT')
+
 const post = (user: string, path: string, body: unknown = {}, method = 'POST') =>
   h.app.request(`/api/assistant${path}?org=acme`, h.as(user, h.json(body, method)))
 
@@ -88,7 +91,7 @@ beforeEach(async () => {
     tokenCrypto: await createTokenCrypto('ab'.repeat(32)),
     nodeRegistry: buildNodeRegistry({ definitions: [...bundledNodeDefinitions], templates: {} }),
     assistant: {
-      limits: { rounds: 3 },
+      limits: { rounds: 3, history: 3_000 },
       client: async (request) => {
         asked.push({ ...request, messages: [...request.messages] })
         const step = script.shift()
@@ -146,6 +149,60 @@ describe('a chat', () => {
       state: 'failed',
       reason: 'limit',
     })
+  })
+
+  it('remembers what a stopped answer did, and does nothing more', async () => {
+    let chatId = ''
+    script = [
+      async () => {
+        const row = await h.adapter.assistantChats.latestAbout(
+          { organizationId: 'org-acme', userId: 'u-dan' },
+          'wf-sales',
+        )
+        chatId = row!
+        return { parts: [call('create_workflow', { name: 'One' }), stopping], stop: 'calls' }
+      },
+      says('Went on'),
+    ]
+    // The second call finds the turn stopped: Stop lands while the first one runs.
+    const stopping = call('create_workflow', { name: 'Two' })
+    const create = h.adapter.createWorkflow.bind(h.adapter)
+    h.adapter.createWorkflow = async (...args) => {
+      const made = await create(...args)
+      expect((await post('u-dan', `/chats/${chatId}/stop`)).status).toBe(204)
+      return made
+    }
+    await send('u-dan', { text: 'Make two', workflowId: 'wf-sales' })
+    expect(asked).toHaveLength(1)
+    expect((await read('u-dan', chatId)).turns[0]).toMatchObject({ state: 'stopped' })
+    const names = await h.db.select({ name: h.schema.workflows.name }).from(h.schema.workflows)
+    expect(names.map((row) => row.name)).toContain('One')
+    expect(names.map((row) => row.name)).not.toContain('Two')
+
+    await send('u-dan', { text: '', note: { kind: 'continue' }, chatId })
+    const [, , answers] = asked.at(-1)!.messages
+    expect(answers).toMatchObject({
+      role: 'tools',
+      answers: [
+        { name: 'create_workflow', text: expect.stringContaining('One'), isError: false },
+        { name: 'create_workflow', isError: true },
+      ],
+    })
+  })
+
+  it('leaves out the oldest answers of its tools when they are too long together', async () => {
+    script = [calls(call('list_nodes', {})), says('Read')]
+    const { chatId } = await send('u-dan', { text: 'One' })
+    for (const text of ['Two', 'Three']) {
+      script = [calls(call('list_nodes', {})), says('Read')]
+      await send('u-dan', { text, chatId })
+    }
+    const sent = asked.at(-2)!.messages
+    const lengths = sent.flatMap((m) =>
+      m.role === 'tools' ? m.answers.map((a) => a.text.length) : [],
+    )
+    expect(lengths[0]).toBeLessThan(200)
+    expect(lengths[1]).toBeGreaterThan(2_000)
   })
 
   it.each(['key', 'credit', 'busy', 'cut', 'too-long'] as const)(
@@ -303,6 +360,51 @@ describe('what needs a yes', () => {
     expect(await exists()).toBe(true)
   })
 
+  it('names the version that goes out, with the files written since the last save', async () => {
+    const at = { createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }
+    await h.db.insert(h.schema.connections).values({
+      ...at,
+      id: 'c-prod',
+      organizationId: 'org-acme',
+      createdBy: 'u-ama',
+      provider: 'cloudflare',
+      name: 'Production',
+      credentials: '{}',
+    })
+    await h.db
+      .insert(h.schema.projectConnections)
+      .values({ projectId: 'p-101', connectionId: 'c-prod', isDefault: true, ...at })
+    const file = { id: 'wf-sales', path: 'lib/tax.ts', source: 'export const TAX = 21\n' }
+    script = [
+      calls(call('save_workflow', { id: 'wf-sales', ir: ir('Saved') })),
+      calls(call('write_project_file', file)),
+      calls(call('deploy_workflow', { id: 'wf-sales', connectionId: 'c-prod' })),
+      says('Press Deploy'),
+    ]
+    const { chatId } = await send('u-dan', { text: 'Deploy it' })
+    const [action] = (await read('u-dan', chatId)).turns[0]!.actions
+    expect(action).toMatchObject({
+      kind: 'deploy',
+      status: 'waiting',
+      facts: { version: 1, account: 'Production' },
+    })
+    const [stored] = await h.db.select().from(h.schema.assistantActions)
+    const { versionId } = JSON.parse(stored!.input) as { versionId: string }
+    const version = await h.adapter.getWorkflowVersion('wf-sales', versionId)
+    expect(JSON.stringify(version)).toContain('TAX = 21')
+  })
+
+  it('no longer counts once the conversation went on', async () => {
+    const { chatId, action } = await askDelete()
+    script = [says('Sure')]
+    await send('u-dan', { text: 'Never mind', chatId })
+    expect((await read('u-dan', chatId)).turns[0]!.actions[0]).toMatchObject({
+      status: 'cancelled',
+    })
+    expect((await post('u-dan', `/actions/${action.id}/confirm`)).status).toBe(409)
+    expect(await exists()).toBe(true)
+  })
+
   it('is not asked of someone who may not do it, and is checked again at the press', async () => {
     script = [calls(call('delete_workflow', { id: 'wf-sales' })), says('No')]
     const { chatId } = await send('u-eve', { text: 'Delete it' })
@@ -351,7 +453,7 @@ describe('the person’s chats', () => {
       ],
     })
     expect(await get('u-dan', '/workflows/wf-sales/chat')).toEqual({ chatId })
-    expect(await get('u-ama', '/chats')).toEqual({ data: [] })
+    expect(await get('u-ama', '/chats')).toEqual({ data: [], nextCursor: null })
     expect(await get('u-ama', '/workflows/wf-sales/chat')).toEqual({ chatId: null })
   })
 })
@@ -375,15 +477,13 @@ describe('undo', () => {
   it('says what changed, takes it back, and puts it back again', async () => {
     const turn = await build('Three days')
     expect(turn.changes).toMatchObject([{ added: [{ id: 'wait', name: 'Three days' }] }])
-    const [undo] = turn.undo
-    expect(undo).toMatchObject({ undone: false, current: true })
-    expect((await post('u-ama', `/undo/${undo!.id}`, { undone: true }, 'PUT')).status).toBe(404)
-    const both = await Promise.all(
-      [1, 2].map(() => post('u-dan', `/undo/${undo!.id}`, { undone: true }, 'PUT')),
-    )
+    const [kept] = turn.undo
+    expect(kept).toMatchObject({ undone: false, current: true })
+    expect((await undo('u-ama', kept!.id, true)).status).toBe(404)
+    const both = await Promise.all([1, 2].map(() => undo('u-dan', kept!.id, true)))
     expect(both.some((r) => r.status === 200)).toBe(true)
     expect(await graph()).toBeNull()
-    expect((await post('u-dan', `/undo/${undo!.id}`, { undone: false }, 'PUT')).status).toBe(200)
+    expect((await undo('u-dan', kept!.id, false)).status).toBe(200)
     expect(await graph()).toBe('Three days')
   })
 
@@ -394,7 +494,7 @@ describe('undo', () => {
       h.as('u-ama', h.json({ ir: ir('Theirs') })),
     )
     expect(saved.ok).toBe(true)
-    const res = await post('u-dan', `/undo/${turn.undo[0]!.id}`, { undone: true }, 'PUT')
+    const res = await undo('u-dan', turn.undo[0]!.id, true)
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({
       error: 'Ama Mensah changed this workflow after your message.',

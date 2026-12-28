@@ -83,10 +83,17 @@ function draftDeployed(t: DraftTables, workflowId: SQL | string): SQL {
   return sql`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = (select ${v.id} from ${aliasedFrom(v)} where ${v.workflowId} = ${workflowId} order by ${v.version} desc limit 1) and ${keepsItsVersion(d)})`
 }
 
+/** The draft's version is locked: nobody changes or deletes it. */
+function draftLocked(t: DraftTables, workflowId: SQL | string): SQL {
+  const v = aliasedTable(t.workflowVersions, 'dlv')
+  return sql`coalesce((select ${v.locked} from ${aliasedFrom(v)} where ${v.workflowId} = ${workflowId} order by ${v.version} desc limit 1), 0) <> 0`
+}
+
 /**
  * Putting `content` (a kept draft) in the newest version's place would change
- * a version that went out. One that comes after it, such as the version a
- * message had started, is added and changes nothing that shipped.
+ * a version that went out or was locked, or leave one behind that was made in
+ * between. One that comes after it, such as the version a message had
+ * started, is added and changes nothing that shipped.
  */
 export function draftHeld(
   dialect: Dialect,
@@ -97,7 +104,9 @@ export function draftHeld(
   const v = aliasedTable(t.workflowVersions, 'dhv')
   const kept =
     dialect === 'pg'
-      ? sql`(${content}::json->'version'->>'version')::int`
-      : sql`json_extract(${content}, '$.version.version')`
-  return sql`(${draftDeployed(t, workflowId)} and coalesce(${kept}, 0) <= (select max(${v.version}) from ${aliasedFrom(v)} where ${v.workflowId} = ${workflowId}))`
+      ? sql`coalesce((${content}::json->'version'->>'version')::int, 0)`
+      : sql`coalesce(json_extract(${content}, '$.version.version'), 0)`
+  const newer = (than: SQL) =>
+    sql`(select count(*) from ${aliasedFrom(v)} where ${v.workflowId} = ${workflowId} and ${v.version} ${than} ${kept})`
+  return sql`((${newer(sql`>=`)} > 0 and (${draftDeployed(t, workflowId)} or ${draftLocked(t, workflowId)})) or ${newer(sql`>`)} > 1)`
 }

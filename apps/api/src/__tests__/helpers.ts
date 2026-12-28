@@ -756,8 +756,9 @@ const mockDb: DatabaseAdapter = {
     ownerName: async () => null,
   },
   assistantChats: {
-    list: async () => [],
+    list: async () => ({ data: [], nextCursor: null }),
     get: async () => null,
+    rounds: async () => [],
     delete: async () => false,
     begin: async () => 'missing',
     addRound: async () => false,

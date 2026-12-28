@@ -1540,6 +1540,8 @@ export const assistantRounds = pgTable(
     // The provider's own form of an answer, only for the same model again: which one, and JSON.
     nativeFor: text('native_for'),
     native: text('native'),
+    // What its page shows of it, JSON: a page never reads the tools' answers.
+    shown: text('shown').notNull(),
   },
   (table) => [primaryKey({ columns: [table.turnId, table.seq] })],
 )

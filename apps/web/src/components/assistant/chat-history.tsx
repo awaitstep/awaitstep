@@ -11,6 +11,7 @@ import { timeAgoOrDay } from '../../lib/time'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { LoadError } from '../ui/load-error'
+import { LoadMoreButton } from '../ui/load-more-button'
 import { Bone, LoadingRegion } from '../ui/skeletons'
 
 interface ChatHistoryProps {
@@ -30,6 +31,10 @@ export function ChatHistory({ org, onPick, onDeleted }: ChatHistoryProps) {
     void chats.refetch()
   }
 
+  function handleMore() {
+    void chats.fetchNextPage()
+  }
+
   function handleClose() {
     setDeleting(null)
   }
@@ -39,7 +44,7 @@ export function ChatHistory({ org, onPick, onDeleted }: ChatHistoryProps) {
     remove.mutate(id, { onSuccess: () => onDeleted(id), onSettled: handleClose })
   }
 
-  if (chats.isError) {
+  if (chats.isError && !chats.data) {
     return (
       <LoadError
         title="Couldn’t load your chats"
@@ -69,6 +74,11 @@ export function ChatHistory({ org, onPick, onDeleted }: ChatHistoryProps) {
           ))}
         </ul>
       )}
+      <LoadMoreButton
+        hasMore={chats.hasNextPage}
+        loading={chats.isFetchingNextPage}
+        onClick={handleMore}
+      />
       <p className="pt-5 text-xs text-muted-foreground">
         Other members can’t see your chats.{provider && ` ${provider} answers them.`}
       </p>

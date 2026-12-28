@@ -70,21 +70,51 @@ function toMessages(message: ModelMessage): object[] {
   }
 }
 
-/** Adds a chunk's piece of a tool call to the one it continues. */
-function addCall(calls: ToolCall[], piece: NonNullable<ChunkDelta['tool_calls']>[number]): void {
-  const { index, function: fn, ...rest } = piece
-  // Some services number no calls, or send a whole one at once under a new id.
-  const at = index ?? (piece.id && calls.some((c) => c.id !== piece.id) ? calls.length : 0)
-  let call = calls[at]
-  if (!call || (piece.id && call.id && call.id !== piece.id && fn?.name)) {
-    call = { id: '', type: 'function', function: { name: '', arguments: '' } }
-    calls.push(call)
+type CallPiece = NonNullable<ChunkDelta['tool_calls']>[number]
+
+/**
+ * Puts the pieces of tool calls together. Not every service numbers its
+ * calls, gives each an id or uses a number once: a piece then starts a call
+ * when it brings an id or a name of its own, and otherwise goes on with the last.
+ */
+function callCollector() {
+  const calls: ToolCall[] = []
+  const numbered = new Map<number, ToolCall>()
+
+  function continued({ index, id, function: fn }: CallPiece): ToolCall | undefined {
+    const known = id ? calls.find((call) => call.id === id) : undefined
+    if (known) return known
+    const last = index === undefined ? calls.at(-1) : numbered.get(index)
+    if (!last || (id && last.id)) return undefined
+    return fn?.name && last.function.name && isWhole(last) ? undefined : last
   }
-  for (const [name, value] of Object.entries(rest)) {
-    if (value !== undefined && value !== null && value !== '') call[name] = value
+
+  function add(piece: CallPiece): void {
+    let call = continued(piece)
+    if (!call) {
+      call = { id: '', type: 'function', function: { name: '', arguments: '' } }
+      calls.push(call)
+    }
+    const { index, function: fn, ...rest } = piece
+    if (index !== undefined) numbered.set(index, call)
+    for (const [name, value] of Object.entries(rest)) {
+      if (value !== undefined && value !== null && value !== '') call[name] = value
+    }
+    call.function.name ||= fn?.name ?? ''
+    call.function.arguments += fn?.arguments ?? ''
   }
-  call.function.name += fn?.name ?? ''
-  call.function.arguments += fn?.arguments ?? ''
+
+  return { calls, add }
+}
+
+/** Its arguments are all there. */
+function isWhole(call: ToolCall): boolean {
+  try {
+    JSON.parse(call.function.arguments || '{}')
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** A service that follows OpenAI's Chat Completions. */
@@ -110,7 +140,7 @@ export const openaiChatClient: ModelClient = async (request, fetch) => {
   let text = ''
   let reasoning = ''
   const details: unknown[] = []
-  const calls: ToolCall[] = []
+  const { calls, add } = callCollector()
   let finish: string | null = null
   for await (const data of eventData(stream)) {
     if (data === '[DONE]') break
@@ -136,7 +166,7 @@ export const openaiChatClient: ModelClient = async (request, fetch) => {
     }
     reasoning += delta?.reasoning_content ?? ''
     details.push(...(delta?.reasoning_details ?? []))
-    for (const piece of delta?.tool_calls ?? []) addCall(calls, piece)
+    for (const piece of delta?.tool_calls ?? []) add(piece)
     finish = choice?.finish_reason ?? finish
   }
   if (finish === null || finish === 'error' || finish === 'aborted') {

@@ -1,16 +1,16 @@
-import { and, eq, gt, sql, type SQL } from 'drizzle-orm'
+import { aliasedTable, and, eq, gt, sql, type SQL } from 'drizzle-orm'
 import type {
-  AssistantActionKind,
   AssistantActionRow,
   AssistantActionStore,
   AssistantPerson,
   NewAssistantAction,
+  PressedAction,
 } from '../assistant-types.js'
 import { atomicallyReturning } from './atomic.js'
 import { turnOf, type UndoTables } from './assistant-undo.js'
 import { draftStamp, type DraftTables } from './draft-stamp.js'
 import { boundFields } from './insert-where.js'
-import { fieldOf, isoText, type Dialect } from './json-array.js'
+import { aliasedFrom, fieldOf, isoText, type Dialect } from './json-array.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -41,7 +41,11 @@ export function readActionRow(row: Record<string, unknown>): AssistantActionRow 
 export class AssistantActionsAdapter implements AssistantActionStore {
   constructor(
     private db: AnyTable,
-    private t: UndoTables & { assistantActions: AnyTable },
+    private t: UndoTables & {
+      assistantActions: AnyTable
+      assistantSettings: AnyTable
+      projects: AnyTable
+    },
     private dialect: Dialect,
   ) {}
 
@@ -77,17 +81,11 @@ export class AssistantActionsAdapter implements AssistantActionStore {
     return results[1]!.length > 0
   }
 
-  async press(
-    person: AssistantPerson,
-    id: string,
-    now: string,
-  ): Promise<{
-    kind: AssistantActionKind
-    workflowId: string
-    input: string
-    facts: string
-  } | null> {
-    const a = this.t.assistantActions
+  async press(person: AssistantPerson, id: string, now: string): Promise<PressedAction | null> {
+    const { assistantActions: a, assistantSettings: o, workflows: w, projects: p } = this.t
+    const settings = aliasedTable(o, 'pso')
+    const about = aliasedTable(w, 'pwf')
+    const project = aliasedTable(p, 'ppr')
     const rows = await this.db
       .update(a)
       .set({ status: 'working', pressedAt: now })
@@ -96,9 +94,18 @@ export class AssistantActionsAdapter implements AssistantActionStore {
           this.waiting(person, id),
           gt(a.expiresAt, now),
           sql`${a}.stamp = ${draftStamp(this.dialect, this.t, sql`${a}.workflow_id`)}`,
+          sql`not exists (select 1 from ${aliasedFrom(settings)} where ${settings.organizationId} = ${person.organizationId} and ${settings.off})`,
         ),
       )
-      .returning({ kind: a.kind, workflowId: a.workflowId, input: a.input, facts: a.facts })
+      .returning({
+        kind: a.kind,
+        input: a.input,
+        projectId: fieldOf(
+          sql<
+            string | null
+          >`(select ${about.projectId} from ${aliasedFrom(about)} inner join ${aliasedFrom(project)} on ${project.id} = ${about.projectId} where ${about.id} = ${a}.workflow_id and ${project.organizationId} = ${person.organizationId})`,
+        ),
+      })
     return rows[0] ?? null
   }
 
@@ -136,8 +143,16 @@ export class AssistantActionsAdapter implements AssistantActionStore {
     return rows[0] ? readActionRow(rows[0]) : null
   }
 
+  /** Only the newest message's buttons count: a page left open may still show an older one. */
   private waiting(person: AssistantPerson, id: string): SQL {
-    const a = this.t.assistantActions
-    return and(eq(a.id, id), eq(a.status, 'waiting'), turnOf(this.t, person, sql`${a}.turn_id`))!
+    const { assistantActions: a, assistantTurns } = this.t
+    const turn = aliasedTable(assistantTurns, 'wtn')
+    const later = aliasedTable(assistantTurns, 'wln')
+    return and(
+      eq(a.id, id),
+      eq(a.status, 'waiting'),
+      turnOf(this.t, person, sql`${a}.turn_id`),
+      sql`not exists (select 1 from ${aliasedFrom(turn)} inner join ${aliasedFrom(later)} on ${later.chatId} = ${turn.chatId} and ${later.seq} > ${turn.seq} where ${turn.id} = ${a}.turn_id)`,
+    )!
   }
 }
