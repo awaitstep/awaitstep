@@ -82,6 +82,38 @@ export const BUILD: ProductPageCopy = {
       ],
     },
     {
+      id: 'assistant',
+      name: 'AI assistant',
+      claim: 'Tell Steppy, AwaitStep’s assistant, what should happen, and it builds the workflow.',
+      body: 'Its chat opens on the canvas and in the Code view, and it runs on a model you connect. Prefer your terminal? Connect Claude Code over MCP.',
+      shot: {
+        key: 'steppy',
+        title: 'AI assistant',
+        alt: 'The AwaitStep canvas with a payment reminder of four nodes, each marked New, beside the chat with Steppy that built it.',
+        caption: 'One message in the chat, and the workflow it became.',
+      },
+      points: [
+        { title: 'Watch it build', body: 'The workflow appears on the canvas while Steppy works.' },
+        {
+          title: 'Point at things',
+          body: 'Type @ for a workflow, function or module, and # for a node.',
+        },
+        {
+          title: 'Keep or discard',
+          body: 'In a workflow that already has nodes, you decide on each change before it is saved.',
+        },
+        {
+          title: 'Test first',
+          body: 'A test deploys nothing, but its calls to other services are real.',
+        },
+        { title: 'Your rights', body: 'Steppy can only open and change what you can.' },
+        {
+          title: 'Your model',
+          body: 'Use an API key from Anthropic, OpenAI, Google Gemini, DeepSeek or another OpenAI-compatible service.',
+        },
+      ],
+    },
+    {
       id: 'code',
       name: 'Code view',
       claim: 'Every step is a TypeScript module.',
@@ -129,32 +161,6 @@ export const BUILD: ProductPageCopy = {
           id: 'handlers',
           title: 'Your own handlers.',
           body: 'HTTP, queue and schedule handlers are files you own, so your own checks run before a workflow starts.',
-        },
-      ],
-    },
-    {
-      id: 'assistant',
-      name: 'AI assistant',
-      claim: 'Tell Steppy, AwaitStep’s assistant, what should happen, and it builds the workflow.',
-      body: 'Its chat opens on the canvas and in the Code view, and it runs on a model you connect. Prefer your terminal? Connect Claude Code over MCP.',
-      points: [
-        { title: 'Watch it build', body: 'The workflow appears on the canvas while Steppy works.' },
-        {
-          title: 'Point at things',
-          body: 'Type @ for a workflow, function or module, and # for a node.',
-        },
-        {
-          title: 'Keep or discard',
-          body: 'In a workflow that already has nodes, you decide on each change before it is saved.',
-        },
-        {
-          title: 'Test first',
-          body: 'A test deploys nothing, but its calls to other services are real.',
-        },
-        { title: 'Your rights', body: 'Steppy can only open and change what you can.' },
-        {
-          title: 'Your model',
-          body: 'Use an API key from Anthropic, OpenAI, Google Gemini, DeepSeek or another OpenAI-compatible service.',
         },
       ],
     },
