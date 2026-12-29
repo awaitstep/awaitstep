@@ -1,3 +1,4 @@
+import type { AssistantProposedDraft } from '@awaitstep/ir'
 import { X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Problem, ProblemGroups } from '../../lib/ide/problems'
@@ -26,6 +27,8 @@ interface BottomDockProps {
    * stream and threw away the logs.
    */
   testSession: TestSessionState
+  /** Steppy's changes while they show over the workflow: a session may run them. */
+  proposed: AssistantProposedDraft | null
   /** False for a workflow nobody has saved on the canvas: a session and a quick test have nothing to run. */
   hasVersion: boolean
   /** Saves every unsaved file; resolves to how many were written. */
@@ -43,6 +46,7 @@ export function BottomDock({
   groups,
   savedAt,
   testSession,
+  proposed,
   hasVersion,
   activeFile,
   onSaveAll,
@@ -112,6 +116,7 @@ export function BottomDock({
         {dockTab === 'session' && hasVersion && (
           <TestSessionPanel
             session={testSession}
+            proposed={proposed}
             onSaveAll={onSaveAll}
             onTrigger={onTrigger}
             kind={kind}

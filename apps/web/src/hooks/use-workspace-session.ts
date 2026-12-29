@@ -5,6 +5,7 @@ import { sessionStatus } from '../lib/ide/status-bar'
 import { useIdeLayoutStore } from '../stores/ide-layout-store'
 import { useRunAction } from './use-run-action'
 import { useTestStartBlock } from './use-test-start-block'
+import type { AskedTest } from './use-steppy-test'
 import { useTestSession } from './use-test-session'
 
 interface UseWorkspaceSessionOptions {
@@ -28,6 +29,10 @@ interface UseWorkspaceSessionOptions {
   unsavedCount: number
   /** The viewer may start sessions here. */
   canEdit: boolean
+  /** Changes of Steppy wait: a session may run them, so it is not judged by what is saved. */
+  undecided: boolean
+  /** Steppy is starting a test. */
+  asked: AskedTest | null
 }
 
 type SessionActions = Pick<
@@ -50,15 +55,18 @@ export function useWorkspaceSession({
   onSaveAll,
   unsavedCount,
   canEdit,
+  undecided,
+  asked,
 }: UseWorkspaceSessionOptions) {
   const testSession = useTestSession({
     workflowId,
     versionId: currentVersionId,
     viewingOlder: historical,
     // An older version's hashes are a snapshot's, not the live project's.
-    currentHashes: historical ? null : storedHashes,
+    currentHashes: historical || undecided ? null : storedHashes,
     unsavedCount,
-    graphHash: historical ? null : graphHash,
+    graphHash: historical || undecided ? null : graphHash,
+    asked,
   })
   const hasVersion = currentVersionId !== null
   const runAction = useRunAction({ workflowId, hasVersion, testSession, activeFile, onSaveAll })

@@ -61,6 +61,8 @@ export interface UnifiedTopBarProps {
   /** Canvas | Code. Hidden for a workflow that has no row yet. */
   showViewSwitch?: boolean
   onSelectView: (view: EditorView) => void
+  /** Why the other view can't be opened now. */
+  viewOffReason?: string
   /** Controls enabled extensions add (`EditorExtensions`), before the save status. */
   extensions?: ReactNode
   /** Test workflow, in Code; the canvas floats its own. */
@@ -96,6 +98,7 @@ export function UnifiedTopBar({
   deployBadge,
   showViewSwitch = true,
   onSelectView,
+  viewOffReason,
   extensions,
   test,
   saveStatus,
@@ -170,7 +173,9 @@ export function UnifiedTopBar({
         </div>
 
         <div data-zone="switch" className="flex justify-center">
-          {showViewSwitch && <ViewSwitch current={surface} onSelect={onSelectView} />}
+          {showViewSwitch && (
+            <ViewSwitch current={surface} onSelect={onSelectView} offReason={viewOffReason} />
+          )}
         </div>
 
         <div

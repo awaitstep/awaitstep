@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import type { AssistantProposedDraft } from '@awaitstep/ir'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Send, Square, X } from 'lucide-react'
 import type { TestSession } from '../../lib/api-client'
@@ -47,21 +48,36 @@ const STATUS_VARIANT: Record<string, BadgeProps['variant']> = {
 
 /**
  * The graph the session runs. The editor already holds it, unless it was
- * saved again since: then that version's is read.
+ * saved again since: then that version's is read. A session with Steppy's
+ * undecided changes runs those: no version has them.
  */
-function useSessionGraph(session: TestSession): WorkflowGraph | null {
+function useSessionGraph(
+  session: TestSession,
+  proposed: AssistantProposedDraft | null,
+): WorkflowGraph | null {
   const api = useApi()
   const queryClient = useQueryClient()
   const { workflowId, versionId } = session
   const graphHash = session.graphHash ?? null
+  const laid = useMemo(
+    () =>
+      proposed && graphHash && graphHash !== proposed.graphHash
+        ? (JSON.parse(proposed.ir) as WorkflowGraph)
+        : null,
+    [proposed, graphHash],
+  )
   const { data } = useQuery({
     // A save onto an undeployed version keeps its id: the graph's hash tells the saves apart.
     queryKey: ['session-graph', workflowId, versionId, graphHash],
     queryFn: async () => {
+      if (laid) return laid
       const held = queryClient
         .getQueriesData<HeldWorkflow>({ queryKey: ['workflow-full', workflowId] })
         .map(([, full]) => full)
-        .find((full) => full?.version?.id === versionId && full?.graphHash === graphHash)
+        .find((full) =>
+          // The same graph, also as the version it was kept in.
+          graphHash ? full?.graphHash === graphHash : full?.version?.id === versionId,
+        )
       const graph = held?.version
         ? JSON.parse(held.version.ir)
         : await api.getItemGraph(workflowId ?? '', versionId ?? '')
@@ -70,7 +86,7 @@ function useSessionGraph(session: TestSession): WorkflowGraph | null {
     enabled: Boolean(workflowId && versionId),
     staleTime: Infinity,
   })
-  return data ?? null
+  return laid ?? data ?? null
 }
 
 /**
@@ -80,14 +96,20 @@ function useSessionGraph(session: TestSession): WorkflowGraph | null {
  */
 export function InstancePane({
   session,
+  proposed,
+  starting,
   onClose,
 }: {
   session: TestSession
+  /** Steppy's changes while they wait: the session may run them. */
+  proposed: AssistantProposedDraft | null
+  /** A run was asked for and hasn't answered yet. */
+  starting: boolean
   /** Shown when the pane opens over Output in a narrow dock. */
   onClose?: () => void
 }) {
   const state = useTestInstance(session)
-  const graph = useSessionGraph(session)
+  const graph = useSessionGraph(session, proposed)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -117,7 +139,9 @@ export function InstancePane({
         ) : (
           <div className="mx-auto flex h-full max-w-64 flex-col justify-center gap-3 text-center">
             <p className="text-xs text-muted-foreground">
-              Press Run to start the workflow and watch each step here.
+              {starting
+                ? 'The run is starting. Its steps show here in a moment.'
+                : 'Press Run to start the workflow and watch each step here.'}
             </p>
             <div className="flex">
               <InstancePicker state={state} />

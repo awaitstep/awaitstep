@@ -54,6 +54,7 @@ import { useAutoSave } from '../../hooks/use-auto-save'
 import { exportWorkflowFile } from '../../lib/export-workflow'
 import { useApi, useApiReady } from '../../contexts/api-client-context'
 import { canSaveCanvas } from '../../lib/canvas/save-gate'
+import { useHeldView } from '../../hooks/use-steppy-test'
 import { useEditorAccess, useItemSlugs } from '../../contexts/editor-scope-context'
 
 const LazyReactFlowProvider = lazy(() =>
@@ -165,7 +166,8 @@ export function CanvasView({
   const location = useLocation()
   const navigate = useNavigate()
   const assistant = useEditorChat({ workflowId, isNew, chatParam })
-  const { building } = assistant
+  const { building, testing } = assistant
+  useHeldView(workflowId, 'canvas', testing)
   // Steppy's changes show over what is saved until they are decided; the
   // person's own unsaved edits stay on screen instead.
   const proposed = isOlderVersion || isDirty ? null : assistant.proposed
@@ -175,7 +177,9 @@ export function CanvasView({
     [fullData, proposed],
   )
   const chatInCorner = assistant.open && !assistant.beside
-  const isReadOnly = isOlderVersion || !access.canEdit || building || reviewing
+  // While Steppy builds or tests, or its changes wait, the canvas only shows.
+  const held = building || testing || reviewing
+  const isReadOnly = isOlderVersion || !access.canEdit || held
   const { hasActiveDeployment, currentVersion, deployedVersion, hasUndeployedChanges } =
     deriveDeploymentState(fullData)
   const canPickTemplate = offersTemplates({ isNew, kindParam, fullData })
@@ -267,12 +271,12 @@ export function CanvasView({
     reloads,
   ])
 
-  // While the Assistant builds or its changes wait, the canvas shows its work and takes no edits:
+  // While Steppy builds or tests, or its changes wait, the canvas shows its work and takes no edits:
   // this person's own screen only, never a lock for others.
   useEffect(() => {
     useWorkflowStore.setState({ readOnly: isReadOnly })
-    if (building || reviewing) useCanvasLayoutStore.getState().closeToolPanels()
-  }, [building, reviewing])
+    if (held) useCanvasLayoutStore.getState().closeToolPanels()
+  }, [building, testing, reviewing])
 
   // Persistence (save + deploy)
   const {
@@ -398,6 +402,9 @@ export function CanvasView({
         viewingOlder={isOlderVersion}
         isDirty={isDirty}
         viewOnlyReason={access.canEdit ? null : (access.reason ?? 'View only')}
+        undecided={assistant.waiting || reviewing}
+        proposed={proposed}
+        asked={assistant.asked}
         onSave={saveNow}
         kind={fullData.workflow?.kind === 'script' ? 'script' : 'workflow'}
       >
@@ -440,6 +447,7 @@ export function CanvasView({
                   readOnlyVersion={readOnlyVersion}
                   viewOnlyReason={access.reason ?? undefined}
                   building={building}
+                  testing={testing}
                   reviewing={reviewing}
                   toReview={assistant.waiting ? { onOpen: assistant.onOpen } : undefined}
                   versionParam={versionParam}
@@ -485,7 +493,7 @@ export function CanvasView({
                       <CanvasToolBar
                         isNew={isNew}
                         readOnly={isOlderVersion || !access.canEdit}
-                        building={building || reviewing}
+                        building={held}
                         onOpenTemplatePicker={
                           canPickTemplate ? handleOpenTemplatePicker : undefined
                         }
@@ -493,8 +501,7 @@ export function CanvasView({
                     </div>
                     {/* Test workflow floats at the bottom centre. */}
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center pb-4 max-[900px]:pb-16 [&>*]:pointer-events-auto">
-                      {/* With the chat at the side the graph needs the room. */}
-                      {!testRun.dock && !assistant.beside && (
+                      {!testRun.dock && (
                         <CanvasTestBar testRun={testRun.toggle} empty={nodeCount === 0} />
                       )}
                     </div>

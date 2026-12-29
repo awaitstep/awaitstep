@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import type { AssistantProposedDraft } from '@awaitstep/ir'
 import { Activity } from 'lucide-react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import type { Layout, LayoutChangedMeta } from 'react-resizable-panels'
@@ -21,6 +22,7 @@ import { TriggerPayload } from './trigger-payload'
  */
 export function TestSessionPanel({
   session: state,
+  proposed = null,
   onSaveAll,
   onTrigger,
   unsavedLine: unsavedWords,
@@ -29,6 +31,8 @@ export function TestSessionPanel({
   headerAction,
 }: {
   session: TestSessionState
+  /** Steppy's changes while they wait: a session may run them. */
+  proposed?: AssistantProposedDraft | null
   onSaveAll: () => Promise<number>
   /** Triggers with the current payload; asks first when the session is behind. */
   onTrigger: () => void
@@ -99,7 +103,12 @@ export function TestSessionPanel({
         </div>
       )}
       {kind === 'workflow' && session ? (
-        <WorkflowPanes state={state} onTrigger={onTrigger} clearedBefore={clearedBefore} />
+        <WorkflowPanes
+          state={state}
+          proposed={proposed}
+          onTrigger={onTrigger}
+          clearedBefore={clearedBefore}
+        />
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:divide-x md:divide-y-0">
           <TriggerPayload state={state} onTrigger={onTrigger} />
@@ -118,10 +127,12 @@ const SEPARATOR = 'w-px bg-border transition-colors hover:bg-primary/50'
 /** What is sent, what happened, and the raw output, left to right; resizable, the sizes kept per browser. */
 function WorkflowPanes({
   state,
+  proposed,
   onTrigger,
   clearedBefore,
 }: {
   state: TestSessionState
+  proposed: AssistantProposedDraft | null
   onTrigger: () => void
   clearedBefore: number
 }) {
@@ -129,7 +140,12 @@ function WorkflowPanes({
   const [measure, width] = useElementWidth()
   const [initialLayout] = useState(() => useIdeLayoutStore.getState().layouts[LAYOUT_KEY])
   const setLayout = useIdeLayoutStore((s) => s.setLayout)
-  const [instanceOpen, setInstanceOpen] = useState(false)
+  // A run that waits is there to be sent its event, until the person picks a side.
+  const waits = useTestSessionStore(
+    (s) => sessionView(s.views, session.id).instance?.status === 'waiting',
+  )
+  const [picked, setInstanceOpen] = useState<boolean | null>(null)
+  const instanceOpen = picked ?? waits
   const narrow = width !== null && width < INSTANCE_PANE_MIN_DOCK_PX
 
   function handleLayoutChanged(layout: Layout, meta: LayoutChangedMeta) {
@@ -169,7 +185,16 @@ function WorkflowPanes({
       {narrow ? (
         <div className="grid h-full min-h-0 grid-cols-1 divide-y divide-border md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:divide-x md:divide-y-0">
           <TriggerPayload state={state} onTrigger={onTrigger} />
-          {instanceOpen ? <InstancePane session={session} onClose={handleCloseInstance} /> : output}
+          {instanceOpen ? (
+            <InstancePane
+              session={session}
+              proposed={proposed}
+              starting={state.triggering}
+              onClose={handleCloseInstance}
+            />
+          ) : (
+            output
+          )}
         </div>
       ) : (
         <Group
@@ -183,7 +208,7 @@ function WorkflowPanes({
           </Panel>
           <Separator className={SEPARATOR} />
           <Panel id="instance" defaultSize="35" minSize={280}>
-            <InstancePane session={session} />
+            <InstancePane session={session} proposed={proposed} starting={state.triggering} />
           </Panel>
           <Separator className={SEPARATOR} />
           <Panel id="output" defaultSize="40" minSize={240}>

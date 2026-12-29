@@ -6,6 +6,9 @@ import { stepSources, type StepSources } from '../ide/node-source'
 export const DECIDE_TO_EDIT = 'To edit, keep or discard Steppy’s changes first.'
 export const DECIDE_FIRST = 'Keep or discard Steppy’s changes first.'
 
+/** Why nothing can be edited, and the view not switched, while Steppy tests the workflow. */
+export const TESTING_REASON = 'Steppy is testing'
+
 /** A proposed file has no saved text of its own: it is only ever shown. */
 const PROPOSED_HASH = 'proposed'
 

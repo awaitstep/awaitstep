@@ -45,7 +45,6 @@ const NO_MODULES: readonly BundledLibraryModule[] = []
 const NO_FILE_OPS: readonly PendingFileOp[] = []
 const PENDING_GENERATED_MESSAGE =
   'Generated from the graph, with your unsaved changes. Save to keep them.'
-const BUILDING_MESSAGE = 'Steppy is building.'
 const NO_STEPS: StepSources = {
   files: [],
   byNode: new Map(),
@@ -62,8 +61,8 @@ const NO_STEPS: StepSources = {
 export function useWorkspaceData(
   workflowId: string,
   versionParam: string | undefined,
-  /** The Assistant is changing the workflow: its files wait. */
-  building = false,
+  /** What Steppy does with the workflow now, for which its files wait. */
+  busyMessage: string | null = null,
   /** Steppy's changes, shown over the workflow until they are decided. */
   proposal: AssistantProposedDraft | null = null,
 ) {
@@ -332,8 +331,8 @@ export function useWorkspaceData(
     if (proposed && mayEdit && owner !== 'generated' && owner !== 'library') {
       return { readOnly: true, message: DECIDE_TO_EDIT }
     }
-    if (building && canEdit && owner !== 'generated' && owner !== 'library') {
-      return { readOnly: true, message: BUILDING_MESSAGE }
+    if (busyMessage && canEdit && owner !== 'generated' && owner !== 'library') {
+      return { readOnly: true, message: busyMessage }
     }
     return fileEditability(owner, workspace ?? { readOnly: true, message: null })
   }

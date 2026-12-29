@@ -7,7 +7,7 @@ import { UnifiedTopBar, type TopBarToggle, type TopBarVersion } from '../workflo
 import type { EditorView } from '../workflows/view-switch'
 import { useWorkflowLinks } from '../../lib/workflows/detail-links'
 import { readOnlyReason } from '../../lib/workflows/read-only-reason'
-import { DECIDE_FIRST } from '../../lib/assistant/lay-proposal'
+import { DECIDE_FIRST, TESTING_REASON } from '../../lib/assistant/lay-proposal'
 import { ReviewLink } from '../assistant/review-link'
 import { EditorExtensions } from '../../extensions/editor-extensions'
 
@@ -26,6 +26,8 @@ interface IdeHeaderProps {
   /** Files with unsaved changes; Save all shows while there are some. */
   dirtyCount: number
   canEdit: boolean
+  /** Steppy tests the workflow: the view stays until that ends. */
+  testing: boolean
   /** Steppy's changes show over the workflow: they are decided before anything is edited. */
   reviewing?: boolean
   /** Changes of Steppy wait; opens the chat they wait in. */
@@ -52,6 +54,7 @@ export function IdeHeader({
   deployState,
   dirtyCount,
   canEdit,
+  testing,
   reviewing = false,
   toReview,
   viewOnlyReason,
@@ -88,6 +91,7 @@ export function IdeHeader({
         : { kind: 'blank' }
 
   function deployTitle() {
+    if (testing) return TESTING_REASON
     if (reviewing) return DECIDE_FIRST
     if (!canEdit || historicalVersion !== undefined)
       return readOnlyReason({ viewOnlyReason, olderVersion: historicalVersion !== undefined })
@@ -104,6 +108,7 @@ export function IdeHeader({
       version={topBarVersion}
       deployBadge={badge ? withHref(badge, links.deployments) : null}
       onSelectView={handleSelectView}
+      viewOffReason={testing ? TESTING_REASON : undefined}
       accessBadge={viewOnlyReason ? { label: 'View only', title: viewOnlyReason } : undefined}
       extensions={
         <EditorExtensions
@@ -145,7 +150,7 @@ export function IdeHeader({
       }
       deploy={{
         onClick: onDeploy,
-        disabled: !canEdit || version === undefined || historicalVersion !== undefined,
+        disabled: !canEdit || testing || version === undefined || historicalVersion !== undefined,
         title: deployTitle(),
       }}
     />
