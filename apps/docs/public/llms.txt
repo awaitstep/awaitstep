@@ -1,6 +1,6 @@
 # AwaitStep
 
-> AwaitStep is a self-hosted visual workflow builder that compiles a node graph into portable TypeScript and deploys it to Cloudflare. It has durable Workflows, single-invocation Functions, a reusable Library of modules and custom nodes, and a browser IDE over the same project files. This file is the entry point for AI agents.
+> AwaitStep is open-source workflow automation for Cloudflare that you host yourself. It compiles a node graph into TypeScript you can read and deploys it to your own Cloudflare account. It has durable Workflows, single-invocation Functions, a reusable Library of modules and custom nodes, and a browser IDE over the same project files. This file is the entry point for AI agents.
 
 ## Agent skills
 
