@@ -1,0 +1,277 @@
+{
+  "id": "calendly",
+  "name": "Calendly",
+  "category": "Scheduling",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/calendly/icon.svg",
+  "tags": ["calendly", "scheduling", "bookings", "meetings", "calendar"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "request": {
+      "label": "Request",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "List Bookings",
+          "options": ["List Event Types", "List Bookings", "Cancel Booking"],
+          "description": "List the kinds of meeting you offer, list what is booked, or cancel a booking."
+        },
+        "scope": {
+          "type": "select",
+          "label": "Whose",
+          "default": "Mine",
+          "options": ["Mine", "My organization"],
+          "description": "Yours, or everyone's in your organization (an admin's token).",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Event Types", "List Bookings"]
+          }
+        },
+        "booking": {
+          "type": "string",
+          "label": "Booking",
+          "required": true,
+          "description": "The booking to cancel: its uri or uuid, from List Bookings.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Cancel Booking"]
+          }
+        },
+        "reason": {
+          "type": "textarea",
+          "label": "Reason",
+          "description": "Why it is cancelled. The invitee sees it.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Cancel Booking"]
+          }
+        }
+      }
+    },
+    "filters": {
+      "label": "Filters",
+      "fields": {
+        "active": {
+          "type": "select",
+          "label": "Show",
+          "default": "All",
+          "options": ["All", "Active", "Inactive"],
+          "description": "All event types, or only those switched on or off.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Event Types"]
+          }
+        },
+        "status": {
+          "type": "select",
+          "label": "Status",
+          "default": "Any",
+          "options": ["Any", "active", "canceled"],
+          "description": "Only bookings that still stand, or only cancelled ones.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "minStartTime": {
+          "type": "string",
+          "label": "Starts after",
+          "placeholder": "2026-01-31T00:00:00Z",
+          "description": "Only bookings starting at or after this time.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "maxStartTime": {
+          "type": "string",
+          "label": "Starts before",
+          "placeholder": "2026-02-07T00:00:00Z",
+          "description": "Only bookings starting before this time.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "inviteeEmail": {
+          "type": "string",
+          "label": "Invitee email",
+          "placeholder": "ada@example.com",
+          "description": "Only bookings made by this person.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "sort": {
+          "type": "select",
+          "label": "Order",
+          "default": "Earliest first",
+          "options": ["Earliest first", "Latest first"],
+          "description": "Which bookings come first.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Bookings"]
+          }
+        },
+        "count": {
+          "type": "number",
+          "label": "Results",
+          "default": 20,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "How many to return, up to 100.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Event Types", "List Bookings"]
+          }
+        },
+        "pageToken": {
+          "type": "string",
+          "label": "Page token",
+          "description": "For the next page: nextPageToken from the step before.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Event Types", "List Bookings"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiToken": {
+          "type": "secret",
+          "label": "Access token",
+          "required": true,
+          "envVarName": "CALENDLY_API_TOKEN",
+          "description": "A Calendly personal access token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "eventTypes": {
+      "type": "array",
+      "description": "The kinds of meeting offered (List Event Types)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "description": "Its address at Calendly"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The end of its booking link"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether it can be booked"
+          },
+          "duration": {
+            "type": "number",
+            "description": "Minutes",
+            "nullable": true
+          },
+          "schedulingUrl": {
+            "type": "string",
+            "description": "The link people book it with"
+          },
+          "kind": {
+            "type": "string",
+            "description": "solo or group"
+          }
+        }
+      }
+    },
+    "bookings": {
+      "type": "array",
+      "description": "The bookings found (List Bookings)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "description": "Its address at Calendly"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Its id, for Cancel Booking"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name"
+          },
+          "status": {
+            "type": "string",
+            "description": "active or canceled"
+          },
+          "startTime": {
+            "type": "string",
+            "description": "When it starts"
+          },
+          "endTime": {
+            "type": "string",
+            "description": "When it ends"
+          },
+          "eventType": {
+            "type": "string",
+            "description": "The address of its event type"
+          },
+          "location": {
+            "type": "object",
+            "description": "Where it happens",
+            "nullable": true,
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "The kind of place, such as physical or zoom_conference"
+              },
+              "location": {
+                "type": "string",
+                "description": "The place, when it is one"
+              },
+              "joinUrl": {
+                "type": "string",
+                "description": "The link to join, when it is a call"
+              }
+            }
+          }
+        }
+      }
+    },
+    "count": {
+      "type": "number",
+      "description": "How many came back"
+    },
+    "nextPageToken": {
+      "type": "string",
+      "description": "The token for the next page, when there is one",
+      "nullable": true
+    },
+    "canceledBy": {
+      "type": "string",
+      "description": "Who cancelled the booking (Cancel Booking)"
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of the service's answer"
+    }
+  },
+  "providers": ["cloudflare"],
+  "version": "1.0.0",
+  "description": "List the meetings you offer and what is booked on Calendly, or cancel a booking",
+  "docsUrl": "https://developer.calendly.com/api-docs",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}
