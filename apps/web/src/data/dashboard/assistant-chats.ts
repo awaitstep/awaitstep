@@ -1,4 +1,10 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useIsMutating,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import type { AssistantAction, AssistantChat } from '@awaitstep/ir'
 import { assistantApi } from '../../lib/assistant/api'
 import { testSessionKey } from '../../hooks/use-test-session'
@@ -172,6 +178,22 @@ export function usePressing(chatId: string): boolean {
       predicate: ({ state }) => (state.variables as ActionPress | undefined)?.yes === true,
     }) > 0
   )
+}
+
+/** When a test of this workflow was pressed that hasn't answered yet; null without one. */
+export function usePressedTest(chatId: string | null, workflowId: string): number | null {
+  const pressed = useMutationState({
+    filters: {
+      mutationKey: pressKey(chatId ?? ''),
+      status: 'pending',
+      predicate: ({ state }) => {
+        const { action, yes } = (state.variables ?? {}) as Partial<ActionPress>
+        return yes === true && action?.kind === 'test' && action.workflowId === workflowId
+      },
+    },
+    select: ({ state }) => state.submittedAt,
+  })
+  return pressed.at(-1) ?? null
 }
 
 /** Takes back what a message changed, or puts it back again. */

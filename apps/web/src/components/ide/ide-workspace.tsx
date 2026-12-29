@@ -4,6 +4,7 @@ import { useBlocker } from '@tanstack/react-router'
 import type { AssistantProposedChange } from '@awaitstep/ir'
 import { actionToast, failureText } from '../../lib/action-toast'
 import { createDraftUndo } from '../../lib/ide/draft-undo'
+import { TESTING_REASON } from '../../lib/assistant/lay-proposal'
 import { fileLabels } from '../../lib/ide/step-labels'
 import { isOverlayToggle } from '../../lib/dashboard-paths'
 import { useQueries } from '../../contexts/api-client-context'
@@ -14,6 +15,7 @@ import { useSearchActions } from '../../hooks/use-search-actions'
 import { useSwitchView } from '../../hooks/use-switch-view'
 import { missingNode as findMissingNode, type MissingNode } from '../../lib/ide/missing-node'
 import { useWorkspaceActions } from '../../hooks/use-workspace-actions'
+import { useHeldView } from '../../hooks/use-steppy-test'
 import { useWorkspaceData } from '../../hooks/use-workspace-data'
 import { useWorkspaceDraftSync, useWorkspaceLifecycle } from '../../hooks/use-workspace-lifecycle'
 import { useWorkspaceSession } from '../../hooks/use-workspace-session'
@@ -39,6 +41,9 @@ interface IdeWorkspaceProps {
 
 /** Below this the editor, explorer and dock cannot all be usable at once. */
 const MIN_WORKSPACE_WIDTH = 960
+
+const BUILDING_MESSAGE = 'Steppy is building.'
+const TESTING_MESSAGE = `${TESTING_REASON}.`
 
 export function IdeWorkspace({
   workflowId,
@@ -70,12 +75,13 @@ export function IdeWorkspace({
 function Workspace({ workflowId, versionParam, fileParam, chatParam }: IdeWorkspaceProps) {
   const queries = useQueries()
   const assistant = useEditorChat({ workflowId, chatParam })
+  useHeldView(workflowId, 'ide', assistant.testing)
   // What the person left unsaved comes back first: it goes before Steppy's changes.
   const [draftsBack, setDraftsBack] = useState(false)
   const data = useWorkspaceData(
     workflowId,
     versionParam,
-    assistant.building,
+    assistant.building ? BUILDING_MESSAGE : assistant.testing ? TESTING_MESSAGE : null,
     draftsBack ? assistant.proposed : null,
   )
   const { fullQuery, sourceQuery, fullData, source, baseline, files, unsavedCount } = data
@@ -203,8 +209,9 @@ function Workspace({ workflowId, versionParam, fileParam, chatParam }: IdeWorksp
     activeFile,
     onSaveAll: projectFiles.saveAll,
     unsavedCount,
-    // A test here runs what is saved, whatever Steppy proposes.
     canEdit: data.mayEdit,
+    undecided: assistant.waiting,
+    asked: assistant.asked,
   })
 
   const handlers = useWorkspaceActions({
@@ -314,6 +321,7 @@ function Workspace({ workflowId, versionParam, fileParam, chatParam }: IdeWorksp
           // one read-only the moment anything creates a newer one.
           linkVersion={data.isHistorical ? versionParam : undefined}
           initialLayouts={initialLayouts}
+          testing={assistant.testing}
           toReview={assistant.waiting ? { onOpen: assistant.onOpen } : undefined}
           assistant={
             <EditorAssistant

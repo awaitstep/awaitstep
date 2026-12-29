@@ -12,7 +12,7 @@ import type { useWorkspaceActions } from '../../hooks/use-workspace-actions'
 import type { WorkspaceData } from '../../hooks/use-workspace-data'
 import { HANDLER_SCHEDULED_PATH } from '@awaitstep/ir'
 import { scheduleMissing } from '../../lib/ide/schedule-gap'
-import { testRunToggle } from '../../lib/workflows/test-run-toggle'
+import { testRunIsLive, testRunToggle } from '../../lib/workflows/test-run-toggle'
 import { fetchHandlerSkipped } from '../../lib/ide/fetch-skipped'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import type { ProjectFilesController } from '../../hooks/use-project-files'
@@ -72,6 +72,8 @@ interface WorkspaceLayoutProps {
   linkVersion: string | undefined
   /** Panel sizes as saved when the workspace mounted; the groups read them once. */
   initialLayouts: ReturnType<typeof useIdeLayoutStore.getState>['layouts']
+  /** Steppy tests the workflow: nothing is edited or deployed until that ends. */
+  testing: boolean
   /** Changes of Steppy wait; opens the chat they wait in. */
   toReview?: { onOpen: (() => void) | null }
   /** The Assistant's button and chat, in the row of the panes. */
@@ -97,6 +99,7 @@ export function WorkspaceLayout({
   activeFile,
   linkVersion,
   initialLayouts,
+  testing,
   toReview,
   assistant,
   dialogs,
@@ -200,7 +203,7 @@ export function WorkspaceLayout({
   const openDeploy = useDeployDialogStore((s) => s.openDeploy)
 
   async function handleDeploy() {
-    if (!canEdit || !version) return
+    if (!canEdit || testing || !version) return
     if (unsavedCount > 0) {
       const saved = await projectFiles.saveAll()
       if (saved < unsavedCount) return
@@ -215,12 +218,14 @@ export function WorkspaceLayout({
   }
 
   const sessionShown = useIdeLayoutStore((s) => s.dockOpen && s.dockTab === 'session')
+  const testLive = testRunIsLive(testSession.session?.status ?? null, testSession.starting)
+  const testHeld = toReview && !testLive ? DECIDE_FIRST : session.startBlock
   const testRun = testRunToggle({
     status: testSession.session?.status ?? null,
     starting: testSession.starting,
     open: sessionShown,
     blockedReason: data.mayEdit
-      ? (session.blockedReason ?? session.startBlock)
+      ? (session.blockedReason ?? testHeld)
       : (access.reason ?? 'View only'),
     onStart: sessionActions.startSession,
     onToggle: handleToggleTestRun,
@@ -260,6 +265,7 @@ export function WorkspaceLayout({
         deployState={deployState}
         dirtyCount={unsavedCount}
         canEdit={canEdit}
+        testing={testing}
         reviewing={data.proposed !== null}
         toReview={toReview}
         {...(access.reason && { viewOnlyReason: access.reason })}
@@ -362,6 +368,7 @@ export function WorkspaceLayout({
                       groups={problemGroups}
                       savedAt={savedAt}
                       testSession={testSession}
+                      proposed={data.proposed}
                       hasVersion={session.hasVersion}
                       activeFile={activeFile}
                       onSaveAll={projectFiles.saveAll}

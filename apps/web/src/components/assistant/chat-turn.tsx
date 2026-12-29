@@ -9,10 +9,12 @@ import { useAnswerAction, usePressing, useSetUndone } from '../../data/dashboard
 import { useDecisions } from '../../data/dashboard/assistant-proposals'
 import { useTestStatus } from '../../hooks/use-followed-test'
 import { failureLine } from '../../lib/action-toast'
+import { followedTest } from '../../lib/assistant/followed-test'
 import { goesOnAfter } from '../../lib/assistant/goes-on'
 import { answerMood } from '../../lib/assistant/mood'
 import { TESTS_PROPOSAL } from '../../lib/assistant/proposal-words'
 import { keptOf, waitingOf } from '../../lib/assistant/proposals'
+import { showTestPanel } from '../../lib/assistant/show-test-panel'
 import { actionWords, savedLine, stoppedLine } from '../../lib/assistant/words'
 import { projectPagePath, withNewDialog } from '../../lib/dashboard-paths'
 import { Button } from '../ui/button'
@@ -30,7 +32,7 @@ import { CodeTags } from './code-tags'
 import { MentionText } from './mention-text'
 import { DecideAll, ProposedChanges } from './proposed-changes'
 import { SentInput } from './sent-input'
-import { followedTest, TestOutcome } from './test-outcome'
+import { TestOutcome } from './test-outcome'
 import { useThisChat } from './use-chat'
 import { WorkBubble, WorkedFor } from './work-steps'
 
@@ -85,7 +87,7 @@ export function ChatTurn({ turn, latest, decides, asks, proposals, justWritten }
   const press = useAnswerAction(place.org, chatId)
   const setUndone = useSetUndone(place.org, chatId)
   const pressing = usePressing(chatId)
-  const testStatus = useTestStatus(followedTest(test, latest, chat))
+  const testStatus = useTestStatus(followedTest(test, latest, workflowId))
   const decisions = useDecisions(place.org, chatId, chat.saveFirst)
   const proposed = new Set(proposals.map((proposal) => proposal.workflowId))
   const undecided = proposals.some((proposal) => waitingOf(proposal).length > 0)
@@ -225,10 +227,11 @@ function WayOn({
   kept: ReturnType<typeof keptOf>
   onContinue: () => void
 }) {
-  const { working } = useThisChat()
+  const { working, workflowId, onCanvas } = useThisChat()
   const test = turn.actions.filter((action) => action.kind === 'test').at(-1)
 
   function handleTest() {
+    if (test!.workflowId === workflowId) showTestPanel(onCanvas)
     press.mutate({ action: test!, yes: true })
   }
 

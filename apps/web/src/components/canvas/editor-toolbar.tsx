@@ -5,7 +5,7 @@ import { useWorkflowLinks } from '../../lib/workflows/detail-links'
 import { deployBadge } from '../../lib/workflows/deploy-badge'
 import { isMacPlatform } from '../../lib/platform'
 import { SaveStatusIndicator } from './save-status-indicator'
-import { DECIDE_FIRST, DECIDE_TO_EDIT } from '../../lib/assistant/lay-proposal'
+import { DECIDE_FIRST, DECIDE_TO_EDIT, TESTING_REASON } from '../../lib/assistant/lay-proposal'
 import { ReviewLink } from '../assistant/review-link'
 import { EditorExtensions } from '../../extensions/editor-extensions'
 import { readOnlyReason } from '../../lib/workflows/read-only-reason'
@@ -44,6 +44,8 @@ export interface EditorToolbarProps {
   viewOnlyReason?: string
   /** The Assistant is changing the workflow: nothing here can be saved or deployed meanwhile. */
   building?: boolean
+  /** Steppy tests the workflow: nothing is edited, and the view stays, until that ends. */
+  testing?: boolean
   /** Steppy's changes show over the workflow: they are decided before anything is edited. */
   reviewing?: boolean
   /** Changes of Steppy wait; opens the chat they wait in. */
@@ -76,6 +78,7 @@ export function EditorToolbar({
   readOnlyVersion,
   viewOnlyReason,
   building = false,
+  testing = false,
   reviewing = false,
   toReview,
   versionParam,
@@ -84,7 +87,7 @@ export function EditorToolbar({
   const links = useWorkflowLinks(workflowId)
   const isMac = isMacPlatform()
   const saveHint = isMac ? '⌘S' : 'Ctrl+S'
-  const viewOnly = !!readOnly && !building && !reviewing && !!viewOnlyReason
+  const viewOnly = !!readOnly && !building && !testing && !reviewing && !!viewOnlyReason
   // ?version= is carried only while actually viewing an older version. On
   // an editable canvas it names the version that is current *right now*,
   // which a save immediately supersedes — carrying it would land
@@ -104,12 +107,14 @@ export function EditorToolbar({
   const blank = nodeCount === 0 && (isNew || currentVersion === 0)
   const reason = building
     ? BUILDING_REASON
-    : reviewing
-      ? DECIDE_FIRST
-      : readOnlyReason({ viewOnlyReason, olderVersion })
+    : testing
+      ? TESTING_REASON
+      : reviewing
+        ? DECIDE_FIRST
+        : readOnlyReason({ viewOnlyReason, olderVersion })
 
   function saveTitle() {
-    if (reviewing && !building) return DECIDE_TO_EDIT
+    if (reviewing && !building && !testing) return DECIDE_TO_EDIT
     if (readOnly) return reason
     if (saveConflict) return 'Reload to continue'
     if (isSaving) return 'Saving…'
@@ -149,6 +154,7 @@ export function EditorToolbar({
       // losing the graph.
       showViewSwitch={!isNew}
       onSelectView={handleSelectView}
+      viewOffReason={testing ? TESTING_REASON : undefined}
       accessBadge={viewOnly ? { label: 'View only', title: viewOnlyReason } : undefined}
       extensions={
         <EditorExtensions slot="canvas.toolbar" workflowId={workflowId} canEdit={!readOnly} />

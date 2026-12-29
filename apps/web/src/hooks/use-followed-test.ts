@@ -2,6 +2,8 @@ import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Edge as IREdge } from '@awaitstep/ir'
 import { useApi } from '../contexts/api-client-context'
+import { runStatus } from '../lib/assistant/followed-test'
+import { isFinalInstanceStatus } from '../lib/ide/session-log'
 import { runStepOf } from '../lib/ide/test-instance'
 import { graphShapeOf, mapRunStepsToNodeStatuses } from '../lib/run-steps'
 import { useCanvasLayoutStore } from '../stores/canvas-layout-store'
@@ -9,16 +11,13 @@ import { useRunOverlayStore } from '../stores/run-overlay-store'
 import { sessionView, useTestSessionStore } from '../stores/test-session-store'
 import { useWorkflowStore } from '../stores/workflow-store'
 import { useIrNodes } from './use-ir-nodes'
-import { useTestInstance } from './use-test-instance'
 import { testSessionKey } from './use-test-session'
 
 interface FollowedTest {
-  /** Null while its session is not the one open: nothing more is known of it here. */
+  /** Null while its session is not the one running: nothing more comes of it here. */
   status: string | null
   /** The event it waits for. */
   waitsFor: string | null
-  sendEvent: () => Promise<boolean>
-  sending: boolean
 }
 
 /** Of a followed test, only how it stands: as `useFollowedTest`, which reads it, has it. */
@@ -29,19 +28,21 @@ export function useTestStatus(
     queryKey: testSessionKey(test?.workflowId ?? ''),
     enabled: false,
   })
-  const known = useTestSessionStore((s) =>
-    test
-      ? sessionView(s.views, test.sessionId).instances.find(({ id }) => id === test.instanceId)
-      : undefined,
-  )
   const running = test !== null && session?.id === test.sessionId && session.status === 'running'
-  return known?.view?.status ?? (running ? 'running' : null)
+  // Only the word: the session's log lines must not draw the page again.
+  return useTestSessionStore((s) => {
+    if (!test) return null
+    const { instanceId, sessionId } = test
+    const { instance: streamed, instances } = sessionView(s.views, sessionId)
+    const seen = instances.find(({ id }) => id === instanceId)?.view?.status
+    return runStatus({ instanceId, seen, sessionRuns: running, streamed })
+  })
 }
 
 /**
- * One test run, followed on the canvas it belongs to: the session's own
- * stream (`useTestSession`, which the canvas keeps) says how it goes, and the
- * nodes wear it.
+ * One test run, followed in the editor it belongs to: the session's own
+ * stream (`useTestSession`, which the editor keeps) says how it goes, the Test
+ * panel shows it, and the nodes wear it until it ends.
  */
 export function useFollowedTest({
   workflowId,
@@ -58,8 +59,7 @@ export function useFollowedTest({
     queryFn: () => api.getTestSession(workflowId).then((r) => r.session),
     retry: false,
   })
-  const ours = session?.id === sessionId ? session : null
-  const running = ours?.status === 'running'
+  const running = session?.id === sessionId && session.status === 'running'
   const selectInstance = useTestSessionStore((s) => s.selectInstance)
   // The stream reads one run at a time: this one, from when it is shown.
   useEffect(() => {
@@ -70,12 +70,15 @@ export function useFollowedTest({
     sessionView(s.views, sessionId).instances.find((known) => known.id === instanceId),
   )
   const view = instance?.view
-  const status = view?.status ?? (running ? 'running' : null)
+  const streamed = useTestSessionStore((s) => sessionView(s.views, sessionId).instance)
+  const status = runStatus({ instanceId, seen: view?.status, sessionRuns: running, streamed })
+  const goesOn = status !== null && !isFinalInstanceStatus(status)
 
   const irNodes = useIrNodes()
   const edges = useWorkflowStore((s) => s.edges)
   const statuses = useMemo(() => {
-    if (!view?.steps) return null
+    // Ended, or cut short: the canvas is the person's again.
+    if (!goesOn || !view?.steps) return null
     const graph = {
       nodes: irNodes,
       edges: edges.map((e): IREdge => ({
@@ -91,7 +94,7 @@ export function useFollowedTest({
       view.status ?? 'running',
       graphShapeOf(graph),
     )
-  }, [view, irNodes, edges])
+  }, [goesOn, view, irNodes, edges])
 
   const lastRunShown = useCanvasLayoutStore((s) => s.openTool === 'last-run')
   const setOverlay = useRunOverlayStore((s) => s.setOverlay)
@@ -102,7 +105,6 @@ export function useFollowedTest({
     return clearOverlay
   }, [statuses, lastRunShown, setOverlay, clearOverlay])
 
-  const state = useTestInstance(ours)
   const waits = (going: string) =>
     irNodes.find(
       (node) =>
@@ -112,12 +114,7 @@ export function useFollowedTest({
     )
   const waiting = waits('paused') ?? waits('running')
   const eventType = waiting && (waiting.data as { eventType?: unknown }).eventType
-  const waitsFor = running && typeof eventType === 'string' && eventType ? eventType : null
+  const waitsFor = typeof eventType === 'string' && eventType ? eventType : null
 
-  return {
-    status,
-    waitsFor,
-    sendEvent: () => (waitsFor ? state.sendEvent(waitsFor, {}) : Promise.resolve(false)),
-    sending: state.sending,
-  }
+  return { status, waitsFor }
 }

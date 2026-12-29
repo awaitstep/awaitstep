@@ -1,17 +1,18 @@
 import type { AssistantAction, AssistantTurn } from '@awaitstep/ir'
 import type { ReactNode } from 'react'
+import { followedTest } from '../../lib/assistant/followed-test'
 import type { keptOf } from '../../lib/assistant/proposals'
 import { Button } from '../ui/button'
 import { ChatLine } from './chat-line'
 import { FollowedTest } from './followed-test'
 import { NextStep, type SetUndone } from './next-step'
 import { ProblemCard } from './problem-card'
-import { useThisChat, type ChatState } from './use-chat'
+import { useThisChat } from './use-chat'
 
 interface TestOutcomeProps {
   turn: AssistantTurn
   action: AssistantAction
-  /** The newest message: its test is the one the canvas shows. */
+  /** The newest message: its test is the one the editor shows. */
   latest: boolean
   setUndone: SetUndone
   /** The buttons for changes that still wait, with one more beside them; null without any. */
@@ -20,21 +21,10 @@ interface TestOutcomeProps {
   kept: ReturnType<typeof keptOf>
 }
 
-/** The newest message's test, on the canvas it runs on: it can be followed there. */
-export function followedTest(
-  action: AssistantAction | undefined,
-  latest: boolean,
-  { workflowId, onCanvas }: Pick<ChatState, 'workflowId' | 'onCanvas'>,
-) {
-  const test = action?.result?.test
-  if (!latest || !onCanvas || !workflowId || action?.workflowId !== workflowId) return null
-  return test?.instanceId ? { workflowId, ...test, instanceId: test.instanceId } : null
-}
-
-/** How a test went, or goes: on the canvas's page it is followed to its end. */
+/** How a test went, or goes: in the workflow's editor it is followed to its end. */
 export function TestOutcome(props: TestOutcomeProps) {
   const { action, latest, decide } = props
-  const test = followedTest(action, latest, useThisChat())
+  const test = followedTest(action, latest, useThisChat().workflowId)
   const settled = <SettledTest {...props} />
   if (!test) return settled
   return (

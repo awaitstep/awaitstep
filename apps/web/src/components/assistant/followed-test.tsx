@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { useFollowedTest } from '../../hooks/use-followed-test'
-import { Button } from '../ui/button'
 import { ChatLine } from './chat-line'
 
 interface FollowedTestProps {
@@ -16,31 +15,18 @@ interface FollowedTestProps {
   children: (passed: boolean) => ReactNode
 }
 
-/** A test run beside its canvas: its steps show on the nodes, and an event it waits for can be sent. */
+/** A test run beside its workflow: the Test panel has its steps, and sends it an event it waits for. */
 export function FollowedTest({ children, ended, settled, below, ...test }: FollowedTestProps) {
-  const { status, waitsFor, sendEvent, sending } = useFollowedTest(test)
-
-  function handleSend() {
-    void sendEvent()
-  }
+  const { status, waitsFor } = useFollowedTest(test)
 
   if (ended || status === null) return settled
   if (status === 'complete') return children(true)
   if (status === 'errored' || status === 'terminated') return children(false)
-  if (waitsFor === null) {
-    return (
-      <>
-        <ChatLine mark="working">Testing</ChatLine>
-        {below}
-      </>
-    )
-  }
   return (
     <>
-      <ChatLine mark="working">Waiting for {waitsFor}</ChatLine>
-      <Button type="button" size="xs" className="self-start" onClick={handleSend} loading={sending}>
-        Send test event
-      </Button>
+      <ChatLine mark="working">
+        {waitsFor === null ? 'Testing' : `Waiting for ${waitsFor}. Send it in the Test panel.`}
+      </ChatLine>
       {below}
     </>
   )

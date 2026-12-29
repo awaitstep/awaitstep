@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import type { AssistantProposedDraft } from '@awaitstep/ir'
 import { useEditorAccess, useItemSlugs } from '../../contexts/editor-scope-context'
-import { useChatAbout } from '../../data/dashboard/assistant-chats'
+import { useAssistantChat, useChatAbout } from '../../data/dashboard/assistant-chats'
 import { useProposedDraft } from '../../data/dashboard/assistant-proposals'
 import { dashKeys } from '../../data/dashboard/keys'
+import { useSteppyTest, type AskedTest } from '../../hooks/use-steppy-test'
 import { useFeatureOn } from '../../lib/feature-switches'
 import type { EditorSearch } from '../../lib/workflows/surfaces'
 import { chatAbout, useAssistantStore } from '../../stores/assistant-store'
@@ -24,6 +25,10 @@ export interface EditorChat {
   latest: string | null
   /** The Assistant is changing this workflow: here it only shows. */
   building: boolean
+  /** Its test of this workflow goes on, while the chat is open: here it only shows. */
+  testing: boolean
+  /** That test was asked for and hasn't answered yet. */
+  asked: AskedTest | null
   /** Changes of Steppy wait for this person's Keep or Discard. */
   waiting: boolean
   /** The workflow with those laid over it, while the chat is open: what the page shows. */
@@ -67,6 +72,12 @@ export function useEditorChat({
   const laysOver = open && canEdit && (waiting || building)
   const proposed = useProposedDraft(org, workflowId, graphHash, laysOver && graphHash !== null)
 
+  const chatId = !open || chatParam === NEW_CHAT ? null : chatParam
+  const live = useAssistantStore((s) => chatId !== null && s.answers[chatId] !== undefined)
+  // The read the chat itself makes.
+  const chat = useAssistantChat(org, chatId, live).data
+  const { testing, asked } = useSteppyTest(live ? undefined : chat, chatId, workflowId)
+
   function show(chat: string | undefined) {
     void navigate({
       to: '.',
@@ -97,6 +108,8 @@ export function useEditorChat({
     chatId: chatParam === undefined || chatParam === NEW_CHAT ? null : chatParam,
     latest,
     building,
+    testing,
+    asked,
     waiting,
     proposed,
     onOpen: canOpen ? handleOpen : null,

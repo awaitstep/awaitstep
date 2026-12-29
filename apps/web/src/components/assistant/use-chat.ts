@@ -26,7 +26,7 @@ interface ChatOptions {
   workflowId?: string
   /** The run of it whose page is open. */
   runId?: string
-  /** That workflow's canvas is on the page: a test shows on it. */
+  /** That workflow's canvas is on the page, not its code. */
   onCanvas?: boolean
   /** What is open has changes that aren't saved: they count as somebody else's. */
   unsaved?: boolean
