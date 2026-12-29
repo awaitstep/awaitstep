@@ -65,6 +65,13 @@ const LazyCanvas = lazy(() =>
   import('./workflow-canvas').then((m) => ({ default: m.WorkflowCanvas })),
 )
 
+/** The chat in the corner, clear of the canvas tools, unless that leaves too little to chat in. */
+const UNDER_TOOLS_CLASS =
+  'md:bottom-[72px] md:right-4 md:h-[min(560px,max(100%_-_284px,min(360px,100%_-_88px)))]'
+/** With the Test panel open there is no height for both: it stands left of the tools, one column or two. */
+const BESIDE_TOOLS_CLASS =
+  'md:bottom-[72px] md:right-[100px] md:h-[min(560px,100%_-_88px)] md:[@media(max-height:820px)]:right-[162px]'
+
 interface CanvasViewProps {
   workflowId: string
   versionParam?: string
@@ -519,7 +526,10 @@ export function CanvasView({
                       className={cn(
                         'pointer-events-none absolute bottom-[60px] right-4 top-4 z-10 flex flex-col items-end justify-end gap-3 max-[900px]:bottom-[108px] max-[460px]:bottom-[152px] [&>*]:pointer-events-auto',
                         // Beside the chat in the corner, or over it where there is no room.
-                        chatInCorner && 'min-[1100px]:right-[432px] md:max-[1100px]:z-[35]',
+                        chatInCorner &&
+                          (testRun.dock
+                            ? 'min-[1180px]:right-[574px] md:max-[1180px]:z-[35]'
+                            : 'min-[1100px]:right-[432px] md:max-[1100px]:z-[35]'),
                       )}
                     >
                       <SimulationPanel />
@@ -536,8 +546,7 @@ export function CanvasView({
                     onSave={saveNow}
                     // Above the canvas's own buttons, under what they open.
                     buttonClassName="bottom-[72px] right-4 z-[5] max-[460px]:bottom-[152px]"
-                    // Clear of the canvas tools, unless that leaves too little to chat in.
-                    cornerClassName="md:bottom-[72px] md:right-4 md:h-[min(560px,max(100%_-_284px,min(360px,100%_-_88px)))]"
+                    cornerClassName={testRun.dock ? BESIDE_TOOLS_CLASS : UNDER_TOOLS_CLASS}
                   />
                 </div>
                 {testRun.dock}
