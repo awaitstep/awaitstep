@@ -9,7 +9,7 @@ import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
 export const META = {
   title: 'AwaitStep: the open-source visual builder for durable workflows',
   description:
-    'Build durable workflows on a canvas or in TypeScript and run them on your Cloudflare account. Failed steps retry, and you get an alert when a run fails.',
+    'Open-source workflow automation for Cloudflare. Build durable workflows on a canvas, in TypeScript or with an AI assistant. Failed steps retry on their own.',
 }
 
 /** Steppy is the assistant (`STEPPY` below); the AI steps in the stories are AI model nodes. */
