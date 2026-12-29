@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.0](https://github.com/awaitstep/awaitstep/compare/v2.1.0...v2.2.0) (2026-12-29)
+
+Built from the beta releases: [2.2.0-beta.0](https://github.com/awaitstep/awaitstep/releases/tag/v2.2.0-beta.0).
+
 ## [2.2.0-beta.0](https://github.com/awaitstep/awaitstep/compare/v2.1.0...v2.2.0-beta.0) (2026-12-29)
 
 
