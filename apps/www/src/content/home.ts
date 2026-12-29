@@ -1,7 +1,7 @@
 /**
  * Links and copy for the home page. Every claim maps to the website facts register in the
- * AwaitStep reference or a v2 release note. The message is provider neutral; Cloudflare is named
- * only where it is the option today: where workflows deploy, and the FAQ on which clouds it runs on.
+ * AwaitStep reference or a v2 release note. The headline names Cloudflare, where workflows deploy
+ * today; the FAQ says which clouds it runs on.
  */
 
 import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
@@ -9,15 +9,15 @@ import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
 export const META = {
   title: 'AwaitStep: the open-source visual builder for durable workflows',
   description:
-    'Design durable workflows on an open-source canvas, write TypeScript where you need it, and deploy to your Cloudflare account. Failed steps retry on their own.',
+    'Build durable workflows on a canvas or in TypeScript and run them on your Cloudflare account. Failed steps retry, and you get an alert when a run fails.',
 }
 
-/** Names no AI agents until they ship: the AI steps in the stories are AI model nodes. */
+/** Steppy is the assistant (`STEPPY` below); the AI steps in the stories are AI model nodes. */
 export const HERO = {
-  title: 'Durable workflows,',
+  title: 'Open-source workflow',
   /** The headline's second line. */
-  titleSecond: 'by design.',
-  line: 'Design the steps once. AwaitStep waits for days, retries what fails and picks up right where it stopped.',
+  titleSecond: 'automation for Cloudflare',
+  line: 'Design it, write it, or ask Steppy. Every step is TypeScript you can read, deployed to your own Cloudflare account.',
   storiesSummary:
     'Four examples play in turn: a refund, a late payment, a new lead and a weekly report. In each, an AI step does part of the work, and the workflow waits as long as it needs to. When a step fails, it is tried again.',
 }
@@ -184,7 +184,7 @@ export const FEATURES = {
   },
   alerts: {
     title: 'Failures find you',
-    body: 'A failed run lands in your inbox and your email.',
+    body: 'A failed run reaches your inbox and email, or your team’s Slack.',
   },
 }
 

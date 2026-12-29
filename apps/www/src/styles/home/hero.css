@@ -121,12 +121,14 @@
   line-height: 1.04;
   text-wrap: nowrap;
 }
-/* On a phone the headline scales with the screen, so each of its two lines stays on one; with
-   larger text it wraps rather than run off the sides. */
+/* On a phone the headline scales with the screen and wraps where it fits best. */
 @media (max-width: 40rem) {
   .hero h1 {
     text-wrap: balance;
-    font-size: clamp(1.75rem, 9.6vw, 2.75rem);
+    font-size: clamp(1.75rem, 8.8vw, 2.75rem);
+  }
+  .hero h1 br {
+    display: none;
   }
 }
 .hero .lead {
