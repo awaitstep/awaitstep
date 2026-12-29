@@ -13,7 +13,7 @@ export function llmsText(site: URL, guides: readonly Guide[]): string {
   return [
     '# AwaitStep',
     '',
-    `> ${HERO.title} ${HERO.titleSecond} ${META.description}`,
+    `> ${HERO.title} ${HERO.titleSecond}. ${META.description}`,
     '',
     '## Pages',
     '',
