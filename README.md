@@ -1,10 +1,11 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="AwaitStep: Durable workflows made easy. The canvas, the Code view and a finished run" width="100%" />
+<img src="docs/images/banner.png" alt="AwaitStep: open-source workflow automation for Cloudflare. Design it, write it, or ask Steppy." width="100%" />
 
-**AwaitStep is an open-source, self-hosted builder for durable workflows.**
+**AwaitStep is open-source workflow automation for Cloudflare that you host yourself.**
 
-Design a workflow on a canvas or write it in TypeScript, then deploy it to your Cloudflare account.
+Design a durable workflow on a canvas, write it in TypeScript, or ask Steppy, AwaitStep's assistant.
+Then deploy it to your own Cloudflare account.
 AwaitStep retries steps that fail, shows every run, and lets you read all the code it generates.
 
 [![Stable](https://img.shields.io/github/v/release/awaitstep/awaitstep?display_name=tag&label=stable)](https://github.com/awaitstep/awaitstep/releases/latest)
@@ -57,7 +58,7 @@ Lay out steps, branches, loops, parallel paths and waits as a graph. Add the nex
 - 12 built-in nodes, plus more than 60 integrations ready to drop in
 - Your own modules and custom nodes, kept in the Library
 - Start from a template, or import a workflow
-- Or tell Steppy, the assistant, what should happen. It builds the workflow with an AI model you connect
+- Or tell Steppy what should happen. It builds the workflow with an AI model you connect
 
 </td>
 <td width="60%">

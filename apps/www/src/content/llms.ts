@@ -13,11 +13,11 @@ export function llmsText(site: URL, guides: readonly Guide[]): string {
   return [
     '# AwaitStep',
     '',
-    `> ${HERO.title} ${HERO.titleSecond}. ${META.description}`,
+    `> ${HERO.title} ${HERO.titleSecond}. ${HERO.line}`,
     '',
     '## Pages',
     '',
-    `- [Home](${page('/')}): ${HERO.line}`,
+    `- [Home](${page('/')}): ${META.description}`,
     ...ALL_PRODUCT_PAGES.map((p) => `- [${p.name}](${page(p.path)}): ${p.description}`),
     `- [Changelog](${page('/changelog')}): ${CHANGELOG_PAGE.description}`,
     '',

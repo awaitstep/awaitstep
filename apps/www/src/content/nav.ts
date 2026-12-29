@@ -184,4 +184,4 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
 ]
 
 /** The line under the footer's wordmark. */
-export const FOOTER_LINE = 'Durable workflows you design on a canvas or write in TypeScript.'
+export const FOOTER_LINE = 'Open-source workflow automation for Cloudflare.'
