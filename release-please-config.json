@@ -8,7 +8,7 @@
       "include-component-in-tag": false,
       "versioning": "prerelease",
       "prerelease": true,
-      "prerelease-type": "beta",
+      "prerelease-type": "beta.0",
       "exclude-paths": ["apps/www", "apps/docs"],
       "extra-files": [
         "apps/api/package.json",
