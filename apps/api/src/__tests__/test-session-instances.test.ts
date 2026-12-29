@@ -11,7 +11,7 @@ import {
 } from './helpers.js'
 import { TestSessionRefusal } from '@awaitstep/codegen'
 import { graphHash } from '../lib/graph-hash.js'
-import { sessionManifest } from '../lib/test-session-manifest.js'
+import { sessionManifest, waitsForEventIn } from '../lib/test-session-manifest.js'
 
 const stepIR = {
   metadata: {
@@ -250,6 +250,20 @@ describe('test session instance routes', () => {
       })
       expect(res.status).toBe(400)
       expect(runner.events).toHaveLength(0)
+    })
+
+    it('sends to a wait the session was built with, also when no saved version has it', async () => {
+      const session = await startSession(app, stepIR)
+      patchTestSession(session.id, {
+        files: JSON.stringify(
+          sessionManifest([], graphHash(JSON.stringify(waitIR)), null, waitsForEventIn(waitIR)),
+        ),
+      })
+      const res = await post(app, `/api/test-sessions/${session.id}/instances/inst-1/events`, {
+        type: 'approval',
+      })
+      expect(res.status).toBe(200)
+      expect(runner.events).toHaveLength(1)
     })
 
     it('refuses a session built before a wait was saved onto its version, which its worker would run', async () => {

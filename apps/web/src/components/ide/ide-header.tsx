@@ -136,14 +136,16 @@ export function IdeHeader({
         </>
       }
       save={
-        canEdit && (saving || dirtyCount > 0)
+        (canEdit || (testing && !reviewing)) && (saving || dirtyCount > 0)
           ? {
               label: 'Save all',
               saving,
-              disabled: saving,
+              disabled: saving || testing,
               title: saving
                 ? 'Saving…'
-                : `Save all changes (${hint('saveAll')}). ${hint('save')} saves the open file.`,
+                : testing
+                  ? TESTING_REASON
+                  : `Save all changes (${hint('saveAll')}). ${hint('save')} saves the open file.`,
               onClick: onSave,
             }
           : undefined

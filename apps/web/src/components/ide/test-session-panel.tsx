@@ -7,8 +7,11 @@ import type { TestSessionState } from '../../hooks/use-test-session'
 import { useElementWidth } from '../../hooks/use-element-width'
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { InstancePane } from './instance-pane'
+import { TESTING_REASON } from '../../lib/assistant/lay-proposal'
 import { callsNotRunLine } from '../../lib/ide/session-log'
 import { describeSavedChanges, describeUnsaved } from '../../lib/ide/session-staleness'
+import { waitsForEvent } from '../../lib/ide/test-instance'
+import { useHeldViewStore } from '../../stores/held-view-store'
 import { useTestSessionStore, sessionView } from '../../stores/test-session-store'
 import { OutputPanel } from './output-panel'
 import { SessionHeader } from './session-header'
@@ -48,6 +51,10 @@ export function TestSessionPanel({
   const { session, stale, actionError, logs, restart } = state
   const clearedBefore = useTestSessionStore(
     (s) => sessionView(s.views, session?.id ?? null).clearedBefore,
+  )
+  // Steppy's test holds the workflow: nothing in it is saved meanwhile.
+  const testing = useHeldViewStore(
+    (s) => session !== null && s.held?.workflowId === session.workflowId,
   )
   // Said only of a running session: a stopped one is not "behind" anything.
   const running = session?.status === 'running'
@@ -93,6 +100,7 @@ export function TestSessionPanel({
               text={unsavedLine}
               action="Save and restart"
               onAction={handleSaveAndRestart}
+              offReason={testing ? TESTING_REASON : undefined}
             />
           )}
           {actionError && (
@@ -141,9 +149,10 @@ function WorkflowPanes({
   const [initialLayout] = useState(() => useIdeLayoutStore.getState().layouts[LAYOUT_KEY])
   const setLayout = useIdeLayoutStore((s) => s.setLayout)
   // A run that waits is there to be sent its event, until the person picks a side.
-  const waits = useTestSessionStore(
-    (s) => sessionView(s.views, session.id).instance?.status === 'waiting',
-  )
+  const waits = useTestSessionStore((s) => {
+    const { instance, instances } = sessionView(s.views, session.id)
+    return waitsForEvent(instances.find(({ id }) => id === instance?.id)?.view)
+  })
   const [picked, setInstanceOpen] = useState<boolean | null>(null)
   const instanceOpen = picked ?? waits
   const narrow = width !== null && width < INSTANCE_PANE_MIN_DOCK_PX

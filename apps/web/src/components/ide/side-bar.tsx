@@ -60,7 +60,11 @@ export function SideBar({ explorer, steps, files, tools, onEscape }: SideBarProp
           variant="secondary"
           size="sm"
           onClick={tools.onVariables}
-          title={`Environment variables (${formatShortcut(IDE_SHORTCUTS.envVars, isMac)})`}
+          disabled={tools.variablesOff !== undefined}
+          title={
+            tools.variablesOff ??
+            `Environment variables (${formatShortcut(IDE_SHORTCUTS.envVars, isMac)})`
+          }
           className="min-w-0 flex-1 px-2"
           {...{ [VARIABLES_BUTTON]: '' }}
         >

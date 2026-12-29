@@ -13,17 +13,34 @@ describe('a session’s stored manifest', () => {
       files: { 'src/a.ts': 'h1' },
       graphHash: 'g1',
       callsNotRun: null,
+      waitsForEvent: false,
+    })
+  })
+
+  it('keeps that its graph waits for an event, apart from the files', () => {
+    const stored = JSON.stringify(sessionManifest([{ path: 'a.ts', hash: 'h' }], 'g1', null, true))
+    expect(readSessionManifest(stored)).toMatchObject({
+      files: { 'a.ts': 'h' },
+      waitsForEvent: true,
     })
   })
 
   it.each([
-    ['nothing stored', null, { files: null, graphHash: null, callsNotRun: null }],
-    ['bad JSON', '{', { files: null, graphHash: null, callsNotRun: null }],
-    ['not an object', '[1]', { files: null, graphHash: null, callsNotRun: null }],
+    [
+      'nothing stored',
+      null,
+      { files: null, graphHash: null, callsNotRun: null, waitsForEvent: false },
+    ],
+    ['bad JSON', '{', { files: null, graphHash: null, callsNotRun: null, waitsForEvent: false }],
+    [
+      'not an object',
+      '[1]',
+      { files: null, graphHash: null, callsNotRun: null, waitsForEvent: false },
+    ],
     [
       'stored before the graph was kept',
       '{"src/a.ts":"h1"}',
-      { files: { 'src/a.ts': 'h1' }, graphHash: null, callsNotRun: null },
+      { files: { 'src/a.ts': 'h1' }, graphHash: null, callsNotRun: null, waitsForEvent: false },
     ],
   ])('reads %s', (_name, stored, expected) => {
     expect(readSessionManifest(stored)).toEqual(expected)
@@ -49,7 +66,7 @@ describe('a session’s stored manifest', () => {
     const calls = callsNotRunIn({ nodes })
     expect(calls).toEqual({ steps: ['Step 0', 'Step 2', 'Step 3'], count: 4 })
     const read = readSessionManifest(JSON.stringify(sessionManifest([], 'g1', calls)))
-    expect(read).toEqual({ files: {}, graphHash: 'g1', callsNotRun: calls })
+    expect(read).toEqual({ files: {}, graphHash: 'g1', callsNotRun: calls, waitsForEvent: false })
     expect(callsNotRunIn({ nodes: nodes.slice(1, 2) })).toBeNull()
   })
 })

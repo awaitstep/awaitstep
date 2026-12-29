@@ -8,6 +8,7 @@ import type { WorkflowFull, WorkflowSource } from '../../lib/api-client'
 import { reviewOrder } from '../../lib/ide/review'
 import { deriveDeploymentState } from '../../lib/hydrate-workflow'
 import { filePathOfTab } from '../../lib/ide/tabs'
+import { useDockHeight } from '../../hooks/use-dock-height'
 import type { useWorkspaceActions } from '../../hooks/use-workspace-actions'
 import type { WorkspaceData } from '../../hooks/use-workspace-data'
 import { HANDLER_SCHEDULED_PATH } from '@awaitstep/ir'
@@ -22,7 +23,7 @@ import { useIdeLayoutStore, type IdeLayoutKey } from '../../stores/ide-layout-st
 import { useIdeStore } from '../../stores/ide-store'
 import { useDeployDialogStore } from '../../stores/deploy-dialog-store'
 import { useIdeShortcuts } from '../../hooks/use-ide-shortcuts'
-import { DECIDE_FIRST } from '../../lib/assistant/lay-proposal'
+import { DECIDE_FIRST, TESTING_REASON } from '../../lib/assistant/lay-proposal'
 import { exportWorkflowFile } from '../../lib/export-workflow'
 import { DeployDialogHost } from '../deploy/deploy-dialog'
 import { EnvVarsDialog } from '../workflows/env-vars-dialog'
@@ -106,6 +107,7 @@ export function WorkspaceLayout({
 }: WorkspaceLayoutProps) {
   const access = useEditorAccess()
   const [envOpen, setEnvOpen] = useState(false)
+  const [rowRef, dockRef] = useDockHeight()
   const isEmpty = useWorkflowStore((s) => s.nodes.length === 0)
   // The Trigger node as Code shows it: the saved version with pending edits.
   const trigger = useWorkflowStore((s) => s.trigger)
@@ -233,6 +235,7 @@ export function WorkspaceLayout({
 
   // Variables belong to the workflow: a Viewer can look, and an older version has them too.
   function handleVariables() {
+    if (testing) return
     setEnvOpen(true)
   }
 
@@ -240,6 +243,7 @@ export function WorkspaceLayout({
 
   const tools: SideBarTools = {
     onVariables: handleVariables,
+    ...(testing && { variablesOff: TESTING_REASON }),
     onExport: exportWorkflowFile,
     canExport: !isEmpty && data.proposed === null,
     // The export is the saved workflow: the graph and its saved files.
@@ -275,7 +279,7 @@ export function WorkspaceLayout({
         onDeploy={handleDeploy}
         onReview={handleReview}
       />
-      <div className="relative flex min-h-0 flex-1">
+      <div ref={rowRef} className="relative flex min-h-0 flex-1">
         {!explorerOpen && <SideBarStrip tools={tools} canEdit={canEdit} />}
         <Group
           orientation="horizontal"
@@ -363,18 +367,20 @@ export function WorkspaceLayout({
                 <>
                   <Separator className="h-px bg-border transition-colors hover:bg-primary/50" />
                   <Panel id="dock" defaultSize="38" minSize={120} maxSize="70">
-                    <BottomDock
-                      workflowId={workflowId}
-                      groups={problemGroups}
-                      savedAt={savedAt}
-                      testSession={testSession}
-                      proposed={data.proposed}
-                      hasVersion={session.hasVersion}
-                      activeFile={activeFile}
-                      onSaveAll={projectFiles.saveAll}
-                      onTrigger={sessionActions.triggerSession}
-                      kind={fullData.workflow.kind === 'script' ? 'script' : 'workflow'}
-                    />
+                    <div ref={dockRef} className="h-full">
+                      <BottomDock
+                        workflowId={workflowId}
+                        groups={problemGroups}
+                        savedAt={savedAt}
+                        testSession={testSession}
+                        proposed={data.proposed}
+                        hasVersion={session.hasVersion}
+                        activeFile={activeFile}
+                        onSaveAll={projectFiles.saveAll}
+                        onTrigger={sessionActions.triggerSession}
+                        kind={fullData.workflow.kind === 'script' ? 'script' : 'workflow'}
+                      />
+                    </div>
                   </Panel>
                 </>
               )}
