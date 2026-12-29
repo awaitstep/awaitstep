@@ -20,7 +20,8 @@ export default withMermaid(
         ],
       },
     },
-    description: 'Self-hosted visual workflow builder for Cloudflare Workflows',
+    description:
+      'Open-source workflow automation for Cloudflare: install it, build workflows and run them.',
     cleanUrls: true,
     head: [
       ['link', { rel: 'icon', href: '/favicon.ico' }],
