@@ -134,7 +134,7 @@ jobs:
             case "$state" in CLEAN | UNSTABLE | HAS_HOOKS) break ;; esac
             sleep 2
           done
-          gh pr merge "$PR_URL" --merge
+          gh pr merge "$PR_URL" --squash
           echo "merged=true" >> "$GITHUB_OUTPUT"
 
   # A merge made with GITHUB_TOKEN starts no workflows, so the website, which lists the nodes from
