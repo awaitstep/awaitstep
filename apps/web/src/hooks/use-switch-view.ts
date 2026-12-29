@@ -22,7 +22,7 @@ export function useSwitchView(workflowId: string) {
     async (view: WorkspaceSurface, extra?: Omit<EditorSearch, 'view'>) => {
       const { held } = useHeldViewStore.getState()
       if (held?.workflowId === workflowId && held.view !== view) {
-        actionToast.info(TESTING_REASON)
+        actionToast.info(`${TESTING_REASON}. You can switch views when it’s done.`)
         return
       }
       await navigate({

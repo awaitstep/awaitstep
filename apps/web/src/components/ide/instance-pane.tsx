@@ -140,7 +140,7 @@ export function InstancePane({
           <div className="mx-auto flex h-full max-w-64 flex-col justify-center gap-3 text-center">
             <p className="text-xs text-muted-foreground">
               {starting
-                ? 'The run is starting. Its steps show here in a moment.'
+                ? 'The run is starting. Its steps will show here.'
                 : 'Press Run to start the workflow and watch each step here.'}
             </p>
             <div className="flex">
