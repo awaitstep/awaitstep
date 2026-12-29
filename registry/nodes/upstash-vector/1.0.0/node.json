@@ -1,0 +1,205 @@
+{
+  "id": "upstash-vector",
+  "name": "Upstash Vector",
+  "category": "Database",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/upstash-vector/icon.svg",
+  "tags": ["upstash", "vector", "embeddings", "search", "agent", "memory"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "request": {
+      "label": "Request",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Query",
+          "options": ["Upsert", "Query", "Fetch", "Delete"],
+          "description": "Add or replace vectors, find the nearest to one, fetch by id, or delete by id."
+        },
+        "namespace": {
+          "type": "string",
+          "label": "Namespace",
+          "description": "The namespace to work in. Empty uses the default one."
+        },
+        "vectors": {
+          "type": "json",
+          "label": "Vectors",
+          "required": true,
+          "placeholder": "[{ \"id\": \"doc-1\", \"values\": [0.1, 0.2], \"metadata\": { \"text\": \"…\" } }]",
+          "description": "A list of { id, values, metadata }; values is the embedding, usually from an expression. Ids are text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Upsert"]
+          }
+        },
+        "vector": {
+          "type": "json",
+          "label": "Vector",
+          "required": true,
+          "placeholder": "{{embed.result}}",
+          "description": "The embedding to find the nearest vectors to: a list of numbers.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query"]
+          }
+        },
+        "ids": {
+          "type": "json",
+          "label": "Ids",
+          "required": true,
+          "placeholder": "[\"doc-1\"]",
+          "description": "The ids to fetch (up to 100) or delete (up to 1,000): a list, or one id on its own. Ids are text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Fetch", "Delete"]
+          }
+        }
+      }
+    },
+    "options": {
+      "label": "Options",
+      "fields": {
+        "topK": {
+          "type": "number",
+          "label": "Results",
+          "default": 5,
+          "validation": {
+            "min": 1,
+            "max": 1000
+          },
+          "description": "How many of the nearest vectors to return, up to 1,000.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query"]
+          }
+        },
+        "filter": {
+          "type": "string",
+          "label": "Filter",
+          "placeholder": "genre = 'news' AND year > 2024",
+          "description": "Only vectors whose metadata matches, in Upstash's filter language.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query"]
+          }
+        },
+        "includeMetadata": {
+          "type": "boolean",
+          "label": "Include metadata",
+          "default": true,
+          "description": "Return each match's metadata.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query"]
+          }
+        },
+        "includeValues": {
+          "type": "boolean",
+          "label": "Include values",
+          "default": false,
+          "description": "Return each vector's numbers too. They are large: a step's output has a size limit.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query", "Fetch"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "restUrl": {
+          "type": "secret",
+          "label": "REST URL",
+          "required": true,
+          "envVarName": "UPSTASH_VECTOR_REST_URL",
+          "description": "The index's REST URL from the Upstash console. Your token is sent there."
+        },
+        "restToken": {
+          "type": "secret",
+          "label": "REST token",
+          "required": true,
+          "envVarName": "UPSTASH_VECTOR_REST_TOKEN",
+          "description": "Upstash Vector REST token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "matches": {
+      "type": "array",
+      "description": "The nearest vectors, nearest first (Query)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The vector's id"
+          },
+          "score": {
+            "type": "number",
+            "nullable": true,
+            "description": "How near it is"
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true,
+            "description": "What was stored with it"
+          },
+          "values": {
+            "type": "array",
+            "nullable": true,
+            "description": "Its numbers, when Include values is on",
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "vectors": {
+      "type": "array",
+      "description": "The vectors found by id (Fetch)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The vector's id"
+          },
+          "values": {
+            "type": "array",
+            "nullable": true,
+            "description": "Its numbers, when Include values is on",
+            "items": {
+              "type": "number"
+            }
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true,
+            "description": "What was stored with it"
+          }
+        }
+      }
+    },
+    "count": {
+      "type": "number",
+      "description": "How many vectors were sent to be added, matched, found, or asked to be deleted"
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of Upstash Vector's answer"
+    }
+  },
+  "providers": ["cloudflare"],
+  "version": "1.0.0",
+  "description": "Store embeddings in an Upstash Vector index and find the nearest by meaning",
+  "docsUrl": "https://upstash.com/docs/vector/api/endpoints/query",
+  "runtime": {
+    "defaultRetries": 3,
+    "defaultTimeout": "30 seconds"
+  }
+}

@@ -1,0 +1,258 @@
+{
+  "id": "ai-model",
+  "name": "AI Model",
+  "category": "AI",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/ai-model/icon.svg",
+  "tags": ["ai", "llm", "chat", "agent", "tools", "json"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "message": {
+      "label": "Message",
+      "fields": {
+        "modelProvider": {
+          "type": "select",
+          "label": "Provider",
+          "required": true,
+          "default": "OpenAI",
+          "options": [
+            "OpenAI",
+            "Anthropic",
+            "Google Gemini",
+            "DeepSeek",
+            "OpenRouter",
+            "Groq",
+            "Mistral",
+            "Other (OpenAI-compatible)"
+          ],
+          "description": "Who runs the model. Every other setting and every output stays the same."
+        },
+        "model": {
+          "type": "string",
+          "label": "Model",
+          "required": true,
+          "placeholder": "The model's id, as the provider names it",
+          "description": "The model's id at the chosen provider."
+        },
+        "systemPrompt": {
+          "type": "textarea",
+          "label": "Instructions",
+          "description": "What the model is and how it should answer."
+        },
+        "userMessage": {
+          "type": "textarea",
+          "label": "Message",
+          "description": "The new message. Leave empty when the conversation already ends with one, or with a tool's result."
+        },
+        "messages": {
+          "type": "json",
+          "label": "Conversation so far",
+          "description": "Earlier turns your workflow stored, oldest first: a list of { role, content } with role user, assistant or tool. One expression, such as {{load_chat.history}}."
+        }
+      }
+    },
+    "answer": {
+      "label": "Answer",
+      "fields": {
+        "tools": {
+          "type": "json",
+          "label": "Tools",
+          "description": "Tools the model may ask for: a list of { name, description, parameters }, parameters as a JSON Schema. The calls it asks for come back in toolCalls."
+        },
+        "jsonSchema": {
+          "type": "json",
+          "label": "JSON schema",
+          "description": "The shape the answer must have. The parsed answer comes back in data."
+        },
+        "strictSchema": {
+          "type": "boolean",
+          "label": "Strict schema",
+          "default": true,
+          "description": "Asks the provider to hold the answer to the schema. Turn off for a model that cannot: the schema is then followed on a best effort."
+        },
+        "temperature": {
+          "type": "number",
+          "label": "Temperature",
+          "description": "How varied the answer is. Leave empty for the model's own setting."
+        },
+        "maxTokens": {
+          "type": "number",
+          "label": "Max tokens",
+          "description": "The longest answer allowed, in tokens. Anthropic needs one: 4096 when left empty."
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "baseUrl": {
+          "type": "secret",
+          "label": "Address",
+          "required": true,
+          "envVarName": "AI_MODEL_BASE_URL",
+          "description": "The service's address, up to and including /v1, such as https://example.com/v1. Your key is sent there: https only, or http for localhost.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["Other (OpenAI-compatible)"]
+          }
+        },
+        "openaiApiKey": {
+          "type": "secret",
+          "label": "OpenAI API key",
+          "required": true,
+          "envVarName": "OPENAI_API_KEY",
+          "description": "OpenAI API key.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["OpenAI"]
+          }
+        },
+        "anthropicApiKey": {
+          "type": "secret",
+          "label": "Anthropic API key",
+          "required": true,
+          "envVarName": "ANTHROPIC_API_KEY",
+          "description": "Anthropic API key.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["Anthropic"]
+          }
+        },
+        "geminiApiKey": {
+          "type": "secret",
+          "label": "Gemini API key",
+          "required": true,
+          "envVarName": "GOOGLE_GEMINI_API_KEY",
+          "description": "Google Gemini API key.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["Google Gemini"]
+          }
+        },
+        "deepseekApiKey": {
+          "type": "secret",
+          "label": "DeepSeek API key",
+          "required": true,
+          "envVarName": "DEEPSEEK_API_KEY",
+          "description": "DeepSeek API key.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["DeepSeek"]
+          }
+        },
+        "openrouterApiKey": {
+          "type": "secret",
+          "label": "OpenRouter API key",
+          "required": true,
+          "envVarName": "OPENROUTER_API_KEY",
+          "description": "OpenRouter API key.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["OpenRouter"]
+          }
+        },
+        "groqApiKey": {
+          "type": "secret",
+          "label": "Groq API key",
+          "required": true,
+          "envVarName": "GROQ_API_KEY",
+          "description": "Groq API key.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["Groq"]
+          }
+        },
+        "mistralApiKey": {
+          "type": "secret",
+          "label": "Mistral API key",
+          "required": true,
+          "envVarName": "MISTRAL_API_KEY",
+          "description": "Mistral API key.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["Mistral"]
+          }
+        },
+        "otherApiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "AI_MODEL_API_KEY",
+          "description": "The service's key. Set any value when it asks for none.",
+          "showWhen": {
+            "field": "modelProvider",
+            "in": ["Other (OpenAI-compatible)"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "text": {
+      "type": "string",
+      "description": "The model's reply as text"
+    },
+    "message": {
+      "type": "object",
+      "description": "The model's turn, ready to add to the conversation"
+    },
+    "toolCalls": {
+      "type": "array",
+      "description": "The tools the model asked for; empty when it asked for none",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The call's id, sent back with its result"
+          },
+          "name": {
+            "type": "string",
+            "description": "The tool's name"
+          },
+          "arguments": {
+            "type": "object",
+            "description": "The inputs the model gave the tool"
+          }
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "nullable": true,
+      "description": "The answer parsed as JSON, when a JSON schema was given"
+    },
+    "finishReason": {
+      "type": "string",
+      "description": "How the reply ended: stop, tool_calls, length, content_filter or other"
+    },
+    "usage": {
+      "type": "object",
+      "description": "Tokens read and written",
+      "properties": {
+        "inputTokens": {
+          "type": "number",
+          "nullable": true,
+          "description": "Tokens sent"
+        },
+        "outputTokens": {
+          "type": "number",
+          "nullable": true,
+          "description": "Tokens answered"
+        }
+      }
+    },
+    "raw": {
+      "type": "object",
+      "description": "The provider's full answer"
+    }
+  },
+  "providers": ["cloudflare"],
+  "version": "1.0.0",
+  "description": "Chat with any model provider: conversations, tools and JSON answers in one shape",
+  "docsUrl": "https://docs.awaitstep.dev/nodes/ai-model",
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "60 seconds"
+  }
+}

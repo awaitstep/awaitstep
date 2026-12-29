@@ -1,0 +1,308 @@
+{
+  "id": "gitlab",
+  "name": "GitLab",
+  "category": "Utilities",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/gitlab/icon.svg",
+  "tags": ["gitlab", "issues", "merge-requests", "pipelines", "ci"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "project": {
+      "label": "Project",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "default": "Create Issue",
+          "options": ["Create Issue", "Comment On Issue", "List Merge Requests", "Start Pipeline"],
+          "description": "Open an issue, comment on one, list merge requests, or start a pipeline."
+        },
+        "project": {
+          "type": "string",
+          "label": "Project",
+          "required": true,
+          "placeholder": "my-group/my-project",
+          "description": "The project's id (a number) or its path."
+        }
+      }
+    },
+    "details": {
+      "label": "Details",
+      "fields": {
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "required": true,
+          "description": "The issue's title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "description": {
+          "type": "textarea",
+          "label": "Description",
+          "description": "The issue's text. Markdown works.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "labels": {
+          "type": "string",
+          "label": "Labels",
+          "placeholder": "bug,urgent",
+          "description": "Labels, with commas between them, or a list.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "List Merge Requests"]
+          }
+        },
+        "dueDate": {
+          "type": "string",
+          "label": "Due date",
+          "placeholder": "2026-01-31",
+          "description": "When the issue is due, written YYYY-MM-DD.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "confidential": {
+          "type": "boolean",
+          "label": "Confidential",
+          "default": false,
+          "description": "Hide the issue from people outside the project.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "issueIid": {
+          "type": "number",
+          "label": "Issue",
+          "required": true,
+          "validation": {
+            "min": 1
+          },
+          "description": "The issue's number within the project (the one in its address).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Comment On Issue"]
+          }
+        },
+        "body": {
+          "type": "textarea",
+          "label": "Comment",
+          "required": true,
+          "description": "The comment. Markdown works.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Comment On Issue"]
+          }
+        },
+        "state": {
+          "type": "select",
+          "label": "State",
+          "default": "opened",
+          "options": ["opened", "closed", "merged", "locked", "all"],
+          "description": "Which merge requests to list.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Merge Requests"]
+          }
+        },
+        "targetBranch": {
+          "type": "string",
+          "label": "Target branch",
+          "placeholder": "main",
+          "description": "Only merge requests going into this branch.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Merge Requests"]
+          }
+        },
+        "perPage": {
+          "type": "number",
+          "label": "Per page",
+          "default": 20,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "How many to return, up to 100.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Merge Requests"]
+          }
+        },
+        "page": {
+          "type": "number",
+          "label": "Page",
+          "default": 1,
+          "validation": {
+            "min": 1
+          },
+          "description": "Which page of the list, from 1. The next one is nextPage from the step before.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Merge Requests"]
+          }
+        },
+        "ref": {
+          "type": "string",
+          "label": "Branch or tag",
+          "required": true,
+          "placeholder": "main",
+          "description": "What to run the pipeline on.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Start Pipeline"]
+          }
+        },
+        "variables": {
+          "type": "json",
+          "label": "Variables",
+          "placeholder": "{ \"DEPLOY_ENV\": \"staging\" }",
+          "description": "Variables for this run, as an object of names and values.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Start Pipeline"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "token": {
+          "type": "secret",
+          "label": "Access token",
+          "required": true,
+          "envVarName": "GITLAB_TOKEN",
+          "description": "A personal, project or group access token with the api scope."
+        },
+        "url": {
+          "type": "secret",
+          "label": "GitLab address",
+          "required": false,
+          "envVarName": "GITLAB_URL",
+          "description": "Only for your own GitLab: its address, such as https://gitlab.example.com. Empty uses gitlab.com."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "number",
+      "description": "The id of the issue, comment or pipeline",
+      "nullable": true
+    },
+    "iid": {
+      "type": "number",
+      "description": "Its number within the project (for a comment, the issue it is on)",
+      "nullable": true
+    },
+    "title": {
+      "type": "string",
+      "description": "The issue's title (Create Issue)"
+    },
+    "state": {
+      "type": "string",
+      "description": "The issue's state, or the pipeline's status"
+    },
+    "url": {
+      "type": "string",
+      "description": "Its address on GitLab"
+    },
+    "ref": {
+      "type": "string",
+      "description": "The branch or tag the pipeline runs on (Start Pipeline)"
+    },
+    "sha": {
+      "type": "string",
+      "description": "The commit the pipeline runs on (Start Pipeline)"
+    },
+    "mergeRequests": {
+      "type": "array",
+      "description": "The merge requests found (List Merge Requests)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "The merge request's id"
+          },
+          "iid": {
+            "type": "number",
+            "description": "Its number within the project"
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title"
+          },
+          "state": {
+            "type": "string",
+            "description": "opened, closed, merged or locked"
+          },
+          "url": {
+            "type": "string",
+            "description": "Its address on GitLab"
+          },
+          "sourceBranch": {
+            "type": "string",
+            "description": "The branch it comes from"
+          },
+          "targetBranch": {
+            "type": "string",
+            "description": "The branch it goes into"
+          },
+          "author": {
+            "type": "string",
+            "description": "The author's username"
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "Whether it is a draft"
+          },
+          "labels": {
+            "type": "array",
+            "description": "Its labels",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was opened"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When it last changed"
+          }
+        }
+      }
+    },
+    "count": {
+      "type": "number",
+      "description": "How many merge requests came back"
+    },
+    "nextPage": {
+      "type": "number",
+      "description": "The next page to ask for, when there is one (List Merge Requests)",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "The rest of the service's answer"
+    }
+  },
+  "providers": ["cloudflare"],
+  "version": "1.0.0",
+  "description": "Open an issue, comment on one, list merge requests or start a pipeline on GitLab",
+  "docsUrl": "https://docs.gitlab.com/api/rest/",
+  "runtime": {
+    "defaultRetries": 2
+  }
+}
