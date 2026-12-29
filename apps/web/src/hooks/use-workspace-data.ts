@@ -65,6 +65,8 @@ export function useWorkspaceData(
   busyMessage: string | null = null,
   /** Steppy's changes, shown over the workflow until they are decided. */
   proposal: AssistantProposedDraft | null = null,
+  /** Said while Steppy tests the workflow: until it is done nothing in it is changed or saved. */
+  testingMessage: string | null = null,
 ) {
   const queries = useQueries()
   const ready = useApiReady()
@@ -328,6 +330,9 @@ export function useWorkspaceData(
     if (owner === 'generated' && !proposed && pendingCode?.changed.has(path)) {
       return { readOnly: true, message: PENDING_GENERATED_MESSAGE }
     }
+    if (testingMessage && mayEdit && owner !== 'generated' && owner !== 'library') {
+      return { readOnly: true, message: testingMessage }
+    }
     if (proposed && mayEdit && owner !== 'generated' && owner !== 'library') {
       return { readOnly: true, message: DECIDE_TO_EDIT }
     }
@@ -336,6 +341,8 @@ export function useWorkspaceData(
     }
     return fileEditability(owner, workspace ?? { readOnly: true, message: null })
   }
+
+  const heldBy = testingMessage ?? (proposed ? DECIDE_TO_EDIT : null)
 
   return {
     /** Step file → its node. */
@@ -358,8 +365,8 @@ export function useWorkspaceData(
     readOnlyVersion,
     storedFiles,
     storedHashes,
-    workspace: proposed && mayEdit ? { readOnly: true, message: DECIDE_TO_EDIT } : workspace,
-    canEdit,
+    workspace: heldBy && mayEdit ? { readOnly: true, message: heldBy } : workspace,
+    canEdit: canEdit && testingMessage === null,
     mayEdit,
     /** Steppy's changes, while the workspace shows them. */
     proposed,

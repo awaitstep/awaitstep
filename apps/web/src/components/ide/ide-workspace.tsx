@@ -44,6 +44,9 @@ const MIN_WORKSPACE_WIDTH = 960
 
 const BUILDING_MESSAGE = 'Steppy is building.'
 const TESTING_MESSAGE = `${TESTING_REASON}.`
+/** The chat sits over what the code editor itself opens, and clear of the dock unless too little is left. */
+const CORNER_CLASS =
+  'md:[--chat-bottom:min(var(--dock-height,0px)_+_20px,100%_-_300px)] md:bottom-[var(--chat-bottom)] md:right-5 md:z-[60] md:h-[min(560px,100%_-_var(--chat-bottom)_-_20px)]'
 
 export function IdeWorkspace({
   workflowId,
@@ -81,8 +84,9 @@ function Workspace({ workflowId, versionParam, fileParam, chatParam }: IdeWorksp
   const data = useWorkspaceData(
     workflowId,
     versionParam,
-    assistant.building ? BUILDING_MESSAGE : assistant.testing ? TESTING_MESSAGE : null,
+    assistant.building ? BUILDING_MESSAGE : null,
     draftsBack ? assistant.proposed : null,
+    assistant.testing ? TESTING_MESSAGE : null,
   )
   const { fullQuery, sourceQuery, fullData, source, baseline, files, unsavedCount } = data
   const activePath = useIdeStore((s) => s.activePath)
@@ -330,9 +334,8 @@ function Workspace({ workflowId, versionParam, fileParam, chatParam }: IdeWorksp
               unsaved={hasUnsaved}
               onSave={handleSaveForChat}
               onShow={handleShowChange}
-              buttonClassName="bottom-5 right-5 z-20"
-              // Over what the code editor itself opens.
-              cornerClassName="md:bottom-5 md:right-5 md:z-[60] md:h-[min(560px,100%_-_40px)]"
+              buttonClassName="bottom-[calc(var(--dock-height,0px)+20px)] right-5 z-20"
+              cornerClassName={CORNER_CLASS}
             />
           }
           dialogs={
