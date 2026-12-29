@@ -9,6 +9,7 @@ import {
   MAX_PROJECT_FILE_BYTES,
   projectFilePathError,
   validateArtifact,
+  withNameStyle,
   triggerSizeProblem,
   workflowTriggerSchema,
   migrateArtifact,
@@ -33,6 +34,7 @@ import { plannedFiles, triggerEntryWrites } from '../lib/trigger-entry-files.js'
 import { hasDeploySchedules, triggerNoticesFor } from '../lib/trigger-save-preview.js'
 import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
+import { keptForTurn } from '../lib/assistant-call.js'
 import { isSession } from '../middleware/auth.js'
 import { createLogger } from '../lib/logger.js'
 import { callWarnings } from '../lib/call-reach.js'
@@ -104,7 +106,7 @@ const lockVersionSchema = z.object({
 export const UNLOCK_BY_PERSON = 'Only a person can unlock a version. Unlock it in the dashboard.'
 
 /** What a stored row that cannot be read vouches for: nothing. */
-const NOTHING_STORED: Pick<ArtifactIR, 'runtime'> = {}
+const NOTHING_STORED: Pick<ArtifactIR, 'runtime' | 'nameStyle'> = {}
 
 /** A save's answer: the version row with its graph hash, or the 409 with the current one. */
 function saveResponse(
@@ -187,7 +189,14 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // A step's code is a module. A body (statements) is still accepted and
   // wrapped here, so a version is stored in module form from its next save;
   // a module must export the function the worker imports, named after the step.
-  const savedIr = normalizeStepModules(validation.value)
+  // How its code writes names comes first: the checks below read by those names. A document that
+  // doesn't say keeps what the latest version does, and a first version gets lowercase names.
+  const styleReads =
+    scoped && !validation.value.nameStyle ? await readForSave(db, workflowId) : null
+  const styleBefore = styleReads?.latest
+    ? (storedDocument(styleReads.latest.ir) ?? NOTHING_STORED)
+    : null
+  const savedIr = normalizeStepModules(withNameStyle(validation.value, styleBefore))
   const moduleProblems = stepModuleProblems(savedIr)
   if (moduleProblems.length > 0) {
     return c.json({ error: 'Invalid IR', details: moduleProblems }, 400)
@@ -208,7 +217,7 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // What it calls out of its reach, or not deployed where it is, is said with
   // the save, not refused: a deploy, a test session and a local run refuse it.
   const [reads, unreachable, workflow, nodeLimit] = await Promise.all([
-    readForSave(db, workflowId),
+    styleReads ?? readForSave(db, workflowId),
     callWarnings(db, workflowId, c.get('organizationId'), savedIr),
     wideWorkflow(c),
     nodeLimitFor(c),
@@ -323,7 +332,7 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // Persist the schema-parsed value (unknown top-level keys stripped, as the
   // previous zValidator parse did); the save folds the project files in and
   // writes the seeds only when it writes the version. What it does to how
-  // runs start is said with it, for callers that saw no dialog (API keys).
+  // runs start is said with it, for callers that saw no dialog (access keys).
   const [result, triggerNotices] = await Promise.all([
     persistVersion(
       db,
@@ -336,6 +345,7 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
         freshSeeds: toWorkflowFileRows(workflowId, freshSeeds),
         entrySwaps: entries.swaps,
         legacyTriggerCode: workflow.triggerCode,
+        ...keptForTurn(c),
       },
       reads,
     ),
@@ -414,6 +424,7 @@ versions.post('/:workflowId/versions/commit', async (c) => {
     workflowId: workflow.id,
     userId: c.get('userId'),
     legacyTriggerCode: workflow.triggerCode,
+    ...keptForTurn(c),
   })
   if ('error' in result) return c.json({ error: result.error }, result.status)
   return saveResponse(c, result)

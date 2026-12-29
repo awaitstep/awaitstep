@@ -30,7 +30,7 @@ interface KeysTabProps {
   scope: WorkspaceScope
   orgName: string
   projectName: string
-  /** `?tab=keys&new=key` opens Create an API key for this workspace. */
+  /** `?tab=keys&new=key` opens Create an access key for this workspace. */
   createOpen: boolean
   onCloseCreate: () => void
 }
@@ -38,7 +38,7 @@ interface KeysTabProps {
 type Revoking = { key: ApiKey; kind: 'whole' | 'scope' }
 
 /**
- * Workspace settings → API keys (`Access`): the keys that live only here, the
+ * Workspace settings → access keys (`Access`): the keys that live only here, the
  * shared keys that reach several workspaces (each revocable just for this one),
  * and the project keys that work in every workspace.
  */

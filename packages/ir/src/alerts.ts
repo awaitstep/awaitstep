@@ -43,11 +43,11 @@ export const FAILURE_ALERTS: readonly AlertKind[] = ['run.failed', 'call.failed'
 export const ALERT_LABEL: Record<AlertKind, string> = {
   'run.failed': 'A workflow run fails',
   'call.failed': 'A function call fails',
-  'api_key.expiring': 'An API key is about to expire',
+  'api_key.expiring': 'An access key is about to expire',
   'connection.token_expiring': 'A Cloudflare token is about to expire',
   'connection.token_invalid': 'A Cloudflare connection stops working',
   'audit.danger': 'A project, workspace or workflow is deleted or taken down',
-  'audit.key': 'An API key, connection or variable changes',
+  'audit.key': 'An access key, connection or variable changes',
   'audit.access': 'Someone’s access or an organization setting changes',
   'audit.deploy': 'A workflow or function is deployed',
   'audit.auth': 'Someone signs in or changes how they sign in',
@@ -88,7 +88,7 @@ export interface AlertFacts extends Partial<AuditAlertFacts> {
   step?: string
   error?: string
   runId?: string
-  /** An API key's name. */
+  /** An access key's name. */
   key?: string
   /** A Cloudflare account's name. */
   account?: string
@@ -213,7 +213,7 @@ export function alertMessage(event: AlertEvent, facts: AlertFacts, now: Date): A
       return failed(facts, `A call to ${facts.workflow ?? 'a function'} failed`, 'See call')
     case 'api_key.expiring':
       return expiring(facts, now, {
-        subject: `API key “${facts.key ?? 'Unnamed'}”`,
+        subject: `Access key “${facts.key ?? 'Unnamed'}”`,
         ahead: 'Anything that uses it will stop working then.',
         past: 'Anything that uses it has stopped working.',
         linkLabel: 'Review key',

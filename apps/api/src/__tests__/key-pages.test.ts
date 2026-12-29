@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
-// The API keys pages' tables on a real database: who reads each, and what a row carries.
+// The access keys pages' tables on a real database: who reads each, and what a row carries.
 
 const ROW = [
   'createdByName',
@@ -19,7 +19,7 @@ const ROW = [
 ]
 const keys = (value: unknown) => Object.keys(value as Record<string, unknown>).sort()
 
-describe('the API keys pages', () => {
+describe('the access keys pages', () => {
   let h: SqliteApp
 
   beforeEach(async () => {
@@ -80,7 +80,7 @@ describe('the API keys pages', () => {
     }
   })
 
-  it('answers no API key', async () => {
+  it('answers no access key', async () => {
     const init = await h.seed.key(
       'k-all',
       'u-ama',

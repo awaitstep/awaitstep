@@ -37,7 +37,7 @@ export interface AuditChange {
 
 /** What one action did, as far as one group of the log goes. */
 export interface AuditAlertFacts {
-  /** A person's or an API key's name. */
+  /** A person's or an access key's name. */
   actor: string
   actorType: AuditActorType
   /** The first of them, up to `MAX_ALERT_CHANGES`. */

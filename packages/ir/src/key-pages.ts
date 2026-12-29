@@ -1,6 +1,6 @@
 import type { KeyLevel, KeyPermissions } from './key-permissions.js'
 
-/** A row of an API keys table, on an organization's, a project's or a workspace's page. */
+/** A row of an access keys table, on an organization's, a project's or a workspace's page. */
 export interface KeyTableRow {
   id: string
   level: KeyLevel

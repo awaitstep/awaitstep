@@ -130,7 +130,7 @@ const RESULT_GROUPS: ResultGroup[] = ['yours', 'library', 'generated']
 
 const GROUP_LABEL: Record<ResultGroup, string> = {
   yours: 'Your files',
-  library: 'Script and node files, read-only',
+  library: 'Module and node files, read-only',
   generated: 'Generated files, read-only',
 }
 

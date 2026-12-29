@@ -135,7 +135,7 @@ function nameLimits(ir: WorkflowIR): Limit[] {
 
 /** {@link generationLimits} as validation problems, for save, Check and deploy. */
 export function generationLimitProblems(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'> & { kind?: string },
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'> & { kind?: string },
 ): ValidationError[] {
   return generationLimits(ir as WorkflowIR).map(({ node, path, message }) =>
     node

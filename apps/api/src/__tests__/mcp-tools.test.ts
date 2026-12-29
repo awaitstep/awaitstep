@@ -366,7 +366,7 @@ describe('nodes and skills', () => {
     expect(page.text).toContain('entryNodeId')
     // A file read on its own still says not to ask for a key: the skills' setup pages do.
     expect(page.text.startsWith(FILE_NOTE)).toBe(true)
-    expect(OVER_THIS_CONNECTION).toContain('Never ask the person for an API key')
+    expect(OVER_THIS_CONNECTION).toContain('Never ask the person for an access key')
   })
 
   it('serves only the pack’s own files', async () => {

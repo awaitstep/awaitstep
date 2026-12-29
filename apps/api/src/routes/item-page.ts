@@ -20,7 +20,7 @@ import type { AppEnv } from '../types.js'
 
 // What a workflow's or function's own page reads, one route per section and
 // one statement each. Session only, and the workflow is the caller's to open
-// (the router): the shapes change with the page, so no API key is mapped here.
+// (the router): the shapes change with the page, so no access key is mapped here.
 
 export const itemPage = new Hono<AppEnv>()
 

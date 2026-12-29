@@ -90,7 +90,7 @@ runs.get('/:workflowId/runs/:runId/steps/:stepId', async (c) => {
   return c.json(runStepExtrasRecord(extras))
 })
 
-/** That a run moved, as it does: the stream API keys and other clients follow. */
+/** That a run moved, as it does: the stream access keys and other clients follow. */
 runs.get('/:workflowId/runs/:runId/stream', runStreamRoute('signals'))
 
 /** The run page's own: no key mapping, so it can change with the page. */

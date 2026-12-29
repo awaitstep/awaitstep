@@ -9,7 +9,7 @@ export { ORG_PAGES, ORG_SETTINGS_PAGES, type OrgPage, type OrgSettingsPage }
 
 /**
  * Where an org-wide link may point: a Settings section, or Connections and
- * API keys, which were Settings sections until they got their own rail items.
+ * access keys, which were Settings sections until they got their own rail items.
  * Inbox links and release notes name these; `orgDestinationPath` resolves them.
  */
 export type OrgDestination = OrgSettingsPage | 'connections' | 'api-keys'
@@ -96,8 +96,8 @@ export function projectMembersAddPath(slugs: ProjectSlugs): string {
   return `${projectPagePath(slugs, 'members')}?${new URLSearchParams({ access: 'add' })}`
 }
 
-/** The project URL itself, which goes on to its Workspaces page. */
-export function projectPath(slugs: ProjectSlugs): string {
+/** What a project's own URLs start with. Links go to `projectWorkspacesPath`: an old project may have a slug a page took since. */
+function projectPath(slugs: ProjectSlugs): string {
   return `/${segment(slugs.org)}/${segment(slugs.project)}`
 }
 
@@ -258,14 +258,14 @@ function comparableSearch(search: unknown): string {
   if (!search || typeof search !== 'object') return ''
   return JSON.stringify(
     Object.entries(search as Record<string, unknown>)
-      .filter(([key]) => key !== 'open')
+      .filter(([key]) => key !== 'open' && key !== 'chat')
       .sort(([a], [b]) => a.localeCompare(b)),
   )
 }
 
 /**
- * Whether two locations differ only by `?open=`. Opening or closing an overlay
- * stays on the page, so the editor's unsaved-changes blocker lets it through:
+ * Whether two locations differ only by `?open=` or `?chat=`. Opening or closing
+ * an overlay, or the Assistant's panel, stays on the page, so the editor's unsaved-changes blocker lets it through:
  * the graph is still there when the overlay closes.
  */
 export function isOverlayToggle(

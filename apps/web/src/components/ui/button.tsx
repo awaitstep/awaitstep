@@ -20,6 +20,9 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-9 px-4 py-2',
+        /** In the chat. A finger needs the room it has elsewhere, so a phone keeps it. */
+        xs: 'h-9 px-4 md:h-7 md:px-2.5 md:text-xs md:[&_svg]:size-3.5',
+        'icon-xs': 'size-9 md:size-6.5 md:[&_svg]:size-3.5',
         sm: 'h-8 px-3 text-xs',
         lg: 'h-10 px-6',
         icon: 'h-9 w-9',

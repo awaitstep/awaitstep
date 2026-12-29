@@ -159,7 +159,7 @@ workflowTestSessions.post(
       return c.json(
         {
           error:
-            'An API key can’t stop other test sessions; stop one with DELETE /test-sessions/:id',
+            'An access key can’t stop other test sessions; stop one with DELETE /test-sessions/:id',
         },
         403,
       )
@@ -399,13 +399,16 @@ testSessions.get(
 
 /**
  * Whether the session's build has a Wait for Event step to send to. The
- * version's graph is the build's only while it is the graph the session was
- * built from: a save onto an undeployed version keeps the id.
+ * session says so itself: it may run changes no version has. Where it doesn't,
+ * its version's graph is the build's only while it is the graph the session
+ * was built from: a save onto an undeployed version keeps the id.
  */
 async function waitsForEvents(
   context: TestSessionDeps,
   session: TestSession,
 ): Promise<'yes' | 'no' | 'behind'> {
+  const built = readSessionManifest(session.files)
+  if (built.waitsForEvent) return 'yes'
   // A session whose workflow is gone has no version left either: they go together.
   if (!session.versionId || !session.workflowId) return 'no'
   const version = await context.db.getWorkflowVersion(session.workflowId, session.versionId)
@@ -418,8 +421,7 @@ async function waitsForEvents(
     return 'no'
   }
   if (!waits) return 'no'
-  const builtFrom = readSessionManifest(session.files).graphHash
-  return builtFrom === null || builtFrom === graphHash(version.ir) ? 'yes' : 'behind'
+  return built.graphHash === null || built.graphHash === graphHash(version.ir) ? 'yes' : 'behind'
 }
 
 /** The runner's answer for one instance: its 404 is ours to say, the rest passes through. */

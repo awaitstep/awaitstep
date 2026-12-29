@@ -1,0 +1,175 @@
+/* ---- Steppy: the character, then the editor it built a workflow in ---- */
+.steppy .bk {
+  margin-bottom: var(--space-md);
+}
+.steppy__stage {
+  --tint: var(--tone-lime);
+  display: grid;
+  gap: var(--space-md);
+  margin: 0 calc(-1 * var(--rail-pad));
+  padding: var(--space-2xl) var(--rail-pad) var(--space-lg);
+  border: 1px solid var(--color-rule);
+  border-bottom: 0;
+  background:
+    radial-gradient(
+      70% 80% at 50% 100%,
+      color-mix(in oklab, var(--tint) 18%, transparent),
+      transparent 70%
+    ),
+    var(--card-ground);
+}
+.steppy__stage img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.steppy__stage figcaption {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+/* Its figure, as the app draws it: it breathes, blinks and waves. */
+.bk {
+  overflow: visible;
+  display: block;
+}
+.bk * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.bk .all {
+  transform-origin: 50% 100%;
+  animation: bk-breathe 3.6s ease-in-out infinite;
+}
+.bk .lid {
+  animation: bk-blink 5.2s infinite;
+}
+.bk .handL,
+.bk .handR {
+  transform-box: view-box;
+}
+.bk .handL {
+  transform-origin: 17px 54px;
+  animation: bk-swayL 3.6s ease-in-out infinite;
+}
+.bk .handR {
+  transform-origin: 83px 54px;
+  animation: bk-swayR 3.6s ease-in-out -0.9s infinite;
+}
+@keyframes bk-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025, 0.97);
+  }
+}
+@keyframes bk-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.06);
+  }
+}
+@keyframes bk-swayL {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(24deg);
+  }
+}
+@keyframes bk-swayR {
+  0%,
+  100% {
+    transform: rotate(6deg);
+  }
+  50% {
+    transform: rotate(-24deg);
+  }
+}
+.bk.hi .all {
+  animation: bk-hop 4.8s ease-in-out infinite;
+}
+.bk.hi .handL {
+  animation: bk-waveL 4.8s ease-in-out infinite;
+}
+.bk.hi .handR {
+  animation: bk-waveR 4.8s ease-in-out infinite;
+}
+@keyframes bk-hop {
+  0%,
+  52%,
+  72%,
+  100% {
+    transform: none;
+  }
+  55% {
+    transform: scale(1.07, 0.9);
+  }
+  61% {
+    transform: translateY(-12px) scale(0.96, 1.05);
+  }
+  67% {
+    transform: scale(1.06, 0.93);
+  }
+}
+@keyframes bk-waveL {
+  0%,
+  8%,
+  56%,
+  100% {
+    transform: rotate(0);
+  }
+  14%,
+  26%,
+  38% {
+    transform: rotate(96deg);
+  }
+  20%,
+  32%,
+  44% {
+    transform: rotate(54deg);
+  }
+  61% {
+    transform: rotate(98deg);
+  }
+  70% {
+    transform: rotate(-8deg);
+  }
+}
+@keyframes bk-waveR {
+  0%,
+  8%,
+  56%,
+  100% {
+    transform: rotate(0);
+  }
+  14%,
+  26%,
+  38% {
+    transform: rotate(-54deg);
+  }
+  20%,
+  32%,
+  44% {
+    transform: rotate(-96deg);
+  }
+  61% {
+    transform: rotate(-98deg);
+  }
+  70% {
+    transform: rotate(8deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

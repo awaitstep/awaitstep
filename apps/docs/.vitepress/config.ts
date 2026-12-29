@@ -20,7 +20,8 @@ export default withMermaid(
         ],
       },
     },
-    description: 'Self-hosted visual workflow builder for Cloudflare Workflows',
+    description:
+      'Open-source workflow automation for Cloudflare: install it, build workflows and run them.',
     cleanUrls: true,
     head: [
       ['link', { rel: 'icon', href: '/favicon.ico' }],
@@ -192,7 +193,7 @@ export default withMermaid(
           text: 'API reference',
           items: [
             { text: 'REST API', link: '/api/rest' },
-            { text: 'API keys', link: '/api/keys' },
+            { text: 'Access keys', link: '/api/keys' },
             { text: 'Run endpoint', link: '/api/run' },
             { text: 'Project files', link: '/api/project-files' },
             { text: 'Functions', link: '/api/rest#functions' },
@@ -204,6 +205,7 @@ export default withMermaid(
         {
           text: 'For AI agents',
           items: [
+            { text: 'Assistant', link: '/agents/assistant' },
             { text: 'Agent skills', link: '/agents/' },
             { text: 'Connect an agent app', link: '/agents/connect' },
           ],

@@ -10,7 +10,12 @@ import {
   type TestSessionStart,
 } from '@awaitstep/codegen'
 import { sessionSchedulesOf } from './test-session-schedules.js'
-import { callsNotRunIn, readSessionManifest, sessionManifest } from './test-session-manifest.js'
+import {
+  callsNotRunIn,
+  waitsForEventIn,
+  readSessionManifest,
+  sessionManifest,
+} from './test-session-manifest.js'
 import { splitEnvVars } from '@awaitstep/codegen'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
@@ -40,7 +45,7 @@ export interface StartTestSessionInput extends TestSessionDeps {
   /**
    * Stop the user's other sessions that are in the way of this one, rather
    * than refusing. The dashboard's Start asks for this; the route refuses it
-   * from an API key, whose maker's sessions may sit beyond the key's scope.
+   * from an access key, whose maker's sessions may sit beyond the key's scope.
    */
   stopOthers?: boolean
 }
@@ -368,6 +373,7 @@ export async function startTestSession(
         prepared.projectFileRows,
         prepared.graphHash,
         runner.runsCalls === false ? callsNotRunIn(prepared.ir) : null,
+        waitsForEventIn(prepared.ir),
       ),
       sourceHash,
       schedules: sessionSchedulesOf(prepared.ir.trigger?.schedules),

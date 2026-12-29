@@ -199,7 +199,7 @@ export function TriggerDialog({
         </FormField>
 
         {connections && connections.length > 0 && (
-          <FormField label="From another system" hint="POST with an API key that can run it.">
+          <FormField label="From another system" hint="POST with an access key that can run it.">
             <CopyCommand command={curl} label="curl command" />
           </FormField>
         )}

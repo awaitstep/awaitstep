@@ -8,6 +8,7 @@ import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { useRunOverlayStore, type StepStatus } from '../../stores/run-overlay-store'
 import { useShallow } from 'zustand/react/shallow'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { AssistantMarkChip, useAssistantMark } from './assistant-marks'
 import { NodeHandles } from './node-handles'
 import { NodeSettingsButton } from './node-settings-button'
 import { NodeToolbar } from './node-toolbar'
@@ -104,6 +105,7 @@ export function NodeBase({
   const stepStatus =
     nodeId && Object.hasOwn(nodeStatuses, nodeId) ? nodeStatuses[nodeId] : undefined
   const runStatus = overlayActive ? stepStatus : undefined
+  const mark = useAssistantMark(nodeId)
   const statusChip = runStatus ? STATUS_CHIP[runStatus] : undefined
   const StatusMark = runStatus ? STATUS_MARK[runStatus] : undefined
   const validationIssue = useNodeIssue(nodeId)
@@ -165,6 +167,8 @@ export function NodeBase({
                 />
               </span>
             </span>
+          ) : mark && !badge ? (
+            <AssistantMarkChip mark={mark} className="absolute -right-3 -top-2 px-1.5 py-px" />
           ) : (
             badge && (
               <span
@@ -240,6 +244,8 @@ export function NodeBase({
             {runStatus === 'running' && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
             {statusChip.text}
           </span>
+        ) : mark ? (
+          <AssistantMarkChip mark={mark} />
         ) : (
           chip && (
             <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-2xs text-muted-foreground">

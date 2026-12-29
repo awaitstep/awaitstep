@@ -11,7 +11,13 @@ import {
   type OnEdgesChange,
   type Connection,
 } from '@xyflow/react'
-import { DEFAULT_TRIGGER, isBuiltinNodeType, withoutWaitArmTo } from '@awaitstep/ir'
+import {
+  DEFAULT_TRIGGER,
+  isBuiltinNodeType,
+  withoutWaitArmTo,
+  type NameStyle,
+  type NamedNodes,
+} from '@awaitstep/ir'
 import type {
   ResourceDeclaration,
   WorkflowNode,
@@ -146,11 +152,16 @@ export type FlowNode = Node<WorkflowNodeData>
  * paste moves other steps' `_2` suffixes, and a clone exports its source's
  * name. The same array when nothing changes.
  */
-function withFollowedFunctionNames(previous: FlowNode[], next: FlowNode[]): FlowNode[] {
+function withFollowedFunctionNames(
+  previous: FlowNode[],
+  next: FlowNode[],
+  nameStyle: NameStyle,
+): FlowNode[] {
   const nextIr = next.map((n) => n.data.irNode)
   const renamed = followStepFunctionNames(
     previous.map((n) => n.data.irNode),
     nextIr,
+    nameStyle,
   )
   if (renamed === nextIr) return next
   return next.map((n, i) =>
@@ -173,6 +184,8 @@ export interface DeployConfig {
 const getInitialWorkflowState = () => ({
   workflowId: null,
   kind: 'workflow' as 'workflow' | 'script',
+  // A new workflow's code writes names in lowercase; a loaded one keeps its own way.
+  nameStyle: 'lowercase' as NameStyle,
   metadata: {
     name: 'Untitled workflow',
     version: 1,
@@ -210,6 +223,8 @@ interface WorkflowState {
   graphHash: string | null
   /** `'workflow'` (default) or `'script'`. Drives codegen shape and UI affordances. */
   kind: 'workflow' | 'script'
+  /** How the generated code writes the nodes' names (`send_to_slack`, or as typed). */
+  nameStyle: NameStyle
   metadata: WorkflowMetadata
   nodes: FlowNode[]
   edges: Edge[]
@@ -323,7 +338,7 @@ function createDefaultNode(
   type: NodeType,
   position: { x: number; y: number },
   registry: NodeRegistry | undefined,
-  siblings: readonly WorkflowNode[],
+  siblings: NamedNodes,
 ): WorkflowNode {
   const id = nanoid()
   const base = { id, type, position, name: `New ${type}`, version: '1.0.0' }
@@ -332,7 +347,7 @@ function createDefaultNode(
     case 'step': {
       // The module is named as the worker will import it: the name decoded,
       // deduplicated against the nodes already there.
-      const varName = computeVarNames([...siblings, base]).get(id)!
+      const varName = computeVarNames({ ...siblings, nodes: [...siblings.nodes, base] }).get(id)!
       return { ...base, data: { code: stepModuleTemplate(varName) } }
     }
     case 'sleep':
@@ -616,7 +631,10 @@ export const useWorkflowStore = create<WorkflowState>()(
         const selectedNodeId = removedIds.has(get().selectedNodeId ?? '') ? null : undefined
         const applied = applyNodeChanges(changes, get().nodes)
         set({
-          nodes: removedIds.size > 0 ? withFollowedFunctionNames(get().nodes, applied) : applied,
+          nodes:
+            removedIds.size > 0
+              ? withFollowedFunctionNames(get().nodes, applied, get().nameStyle)
+              : applied,
           ...(hasDirtyChange && { isDirty: true }),
           ...(selectedNodeId === null && { selectedNodeId: null }),
         })
@@ -701,12 +719,10 @@ export const useWorkflowStore = create<WorkflowState>()(
           { width: NODE_WIDTH, height: NODE_HEIGHT },
           nodes.filter((n) => n.id !== nodeId).map(nodeBox),
         )
-        const irNode = createDefaultNode(
-          type,
-          position,
-          registry,
-          nodes.map((n) => n.data.irNode),
-        )
+        const irNode = createDefaultNode(type, position, registry, {
+          nodes: nodes.map((n) => n.data.irNode),
+          nameStyle: get().nameStyle,
+        })
         const flowNode: FlowNode = {
           id: irNode.id,
           type: toFlowType(irNode.type),
@@ -762,12 +778,10 @@ export const useWorkflowStore = create<WorkflowState>()(
       addNode: (type, at, registry) => {
         if (get().readOnly) return
         const position = snapped(at)
-        const irNode = createDefaultNode(
-          type,
-          position,
-          registry,
-          get().nodes.map((n) => n.data.irNode),
-        )
+        const irNode = createDefaultNode(type, position, registry, {
+          nodes: get().nodes.map((n) => n.data.irNode),
+          nameStyle: get().nameStyle,
+        })
         const flowNode: FlowNode = {
           id: irNode.id,
           type: toFlowType(irNode.type),
@@ -786,12 +800,10 @@ export const useWorkflowStore = create<WorkflowState>()(
         const position = dropped ? snapped(dropped) : room?.position
         if (!position) return
 
-        const irNode = createDefaultNode(
-          type,
-          position,
-          registry,
-          get().nodes.map((n) => n.data.irNode),
-        )
+        const irNode = createDefaultNode(type, position, registry, {
+          nodes: get().nodes.map((n) => n.data.irNode),
+          nameStyle: get().nameStyle,
+        })
         const flowNode: FlowNode = {
           id: irNode.id,
           type: toFlowType(irNode.type),
@@ -902,7 +914,7 @@ export const useWorkflowStore = create<WorkflowState>()(
         const renamed = nodes.map((n) =>
           n.id === nodeId ? { ...n, data: { ...n.data, irNode: { ...n.data.irNode, name } } } : n,
         )
-        set({ nodes: withFollowedFunctionNames(nodes, renamed), isDirty: true })
+        set({ nodes: withFollowedFunctionNames(nodes, renamed, get().nameStyle), isDirty: true })
       },
 
       updateNodeField: (nodeId, fieldId, value) => {
@@ -939,7 +951,7 @@ export const useWorkflowStore = create<WorkflowState>()(
             return cleared === n.data.irNode ? n : { ...n, data: { ...n.data, irNode: cleared } }
           })
         set({
-          nodes: withFollowedFunctionNames(get().nodes, remaining),
+          nodes: withFollowedFunctionNames(get().nodes, remaining, get().nameStyle),
           edges: get().edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
           selectedNodeId: get().selectedNodeId === nodeId ? null : get().selectedNodeId,
           isDirty: true,
@@ -962,10 +974,14 @@ export const useWorkflowStore = create<WorkflowState>()(
         const cloned = instantiateClones(payload, { x: PASTE_STEP, y: PASTE_STEP })
         const newIds = cloned.nodes.map((n) => n.id)
         set({
-          nodes: withFollowedFunctionNames(nodes, [
-            ...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
-            ...cloned.nodes.map((n) => ({ ...n, selected: true })),
-          ]),
+          nodes: withFollowedFunctionNames(
+            nodes,
+            [
+              ...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
+              ...cloned.nodes.map((n) => ({ ...n, selected: true })),
+            ],
+            get().nameStyle,
+          ),
           edges: [...edges, ...cloned.edges],
           selectedNodeId: newIds[0] ?? null,
           selectedEdgeId: null,
@@ -1029,10 +1045,14 @@ export const useWorkflowStore = create<WorkflowState>()(
         const newIds = cloned.nodes.map((n) => n.id)
         const { nodes, edges } = get()
         set({
-          nodes: withFollowedFunctionNames(nodes, [
-            ...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
-            ...cloned.nodes.map((n) => ({ ...n, selected: true })),
-          ]),
+          nodes: withFollowedFunctionNames(
+            nodes,
+            [
+              ...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
+              ...cloned.nodes.map((n) => ({ ...n, selected: true })),
+            ],
+            get().nameStyle,
+          ),
           edges: [...edges, ...cloned.edges],
           selectedNodeId: newIds[0] ?? null,
           selectedEdgeId: null,
@@ -1103,7 +1123,7 @@ export const useWorkflowStore = create<WorkflowState>()(
       },
 
       runValidation: (nodeRegistry?: NodeRegistry) => {
-        const { metadata, nodes, edges, workflowEnvVars, kind, trigger } = get()
+        const { metadata, nodes, edges, workflowEnvVars, kind, trigger, nameStyle } = get()
         const settings = { workflowEnvVars }
         const result = validateWorkflowForPublish(
           metadata,
@@ -1113,6 +1133,7 @@ export const useWorkflowStore = create<WorkflowState>()(
           settings,
           kind,
           trigger,
+          nameStyle,
         )
         set({ validationResult: result, simulationResult: null })
         return result

@@ -25,6 +25,7 @@ import {
   type SelfHostSwitch,
 } from '@awaitstep/ir/self-host'
 import type {
+  InstanceAssistant,
   InstanceNotifications,
   InstanceOwnerInviteRow,
   InstanceOwnerRow,
@@ -48,6 +49,7 @@ import { createLogger } from '../lib/logger.js'
 import { appliedSwitches, type InstanceRules } from './rules.js'
 import { recordInstanceAudit, type InstanceAuditEntry } from './audit.js'
 import { mountInstanceNotifications } from './notifications.js'
+import { mountInstanceAssistant, type InstanceAssistantOptions } from './assistant.js'
 
 const log = createLogger('instance-settings')
 
@@ -187,6 +189,8 @@ export function instanceRoutes(
   store: InstanceStore,
   rules: InstanceRules,
   notifications: InstanceNotifications,
+  assistant: InstanceAssistant,
+  assistantOptions?: InstanceAssistantOptions,
 ) {
   const record = (entry: InstanceAuditEntry) =>
     recordInstanceAudit(store, entry, notifications.alerts)
@@ -221,6 +225,7 @@ export function instanceRoutes(
     })
 
     mountInstanceNotifications(router, store, notifications)
+    mountInstanceAssistant(router, store, assistant, notifications.alerts, assistantOptions)
 
     router.get('/settings', async (c) => {
       const row = await store.getSettings(c.get('userId'))

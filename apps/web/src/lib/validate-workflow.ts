@@ -1,5 +1,5 @@
 import type { Edge } from '@xyflow/react'
-import type { WorkflowMetadata, BranchCondition } from '@awaitstep/ir'
+import type { WorkflowMetadata, BranchCondition, NameStyle } from '@awaitstep/ir'
 import {
   callTargetProblems,
   configFields,
@@ -146,6 +146,7 @@ export function validateWorkflowForPublish(
   settings?: WorkflowSettings,
   kind: 'workflow' | 'script' = 'workflow',
   trigger?: WorkflowTrigger | null,
+  nameStyle: NameStyle = 'typed',
 ): PublishValidationResult {
   const issues: PublishIssue[] = []
 
@@ -242,7 +243,7 @@ export function validateWorkflowForPublish(
   }
 
   // ── Expression validation setup: what the generated code has in scope at each node ──
-  const onScreen = graphOnScreen(nodes, edges, kind)
+  const onScreen = graphOnScreen(nodes, edges, kind, nameStyle)
   const scopes = expressionScopes(onScreen.nodes, onScreen.edges, onScreen)
 
   // ── Per-node ──

@@ -532,7 +532,7 @@ describe('reading a workflow’s source', () => {
 
   const REFUSED_WORKSPACE_KEY =
     'A workspace key can’t read this workflow’s source: it uses 1 Library item from the project'
-  const LACKS_LIBRARY_READ = 'API key lacks permission: library:read'
+  const LACKS_LIBRARY_READ = 'Access key lacks permission: library:read'
 
   /** What the saved version uses from the Library; `nothing` saves no version at all. */
   type Uses = 'module' | 'node' | 'unpublished module' | 'nothing'

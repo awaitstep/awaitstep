@@ -22,6 +22,7 @@ import {
   type SessionLogLine,
 } from '../stores/test-session-store'
 import { useApi } from '../contexts/api-client-context'
+import type { AskedTest } from './use-steppy-test'
 import { pathSegment } from '../lib/api-path'
 
 /** A session still starting is worth re-reading; a settled one is not. */
@@ -45,6 +46,8 @@ interface UseTestSessionOptions {
   unsavedCount?: number
   /** The saved graph's hash now; null when unknown or an older version is shown. */
   graphHash?: string | null
+  /** Steppy is starting a session and a run in it: it shows here as one started here would. */
+  asked?: AskedTest | null
 }
 
 export interface TestSessionState {
@@ -104,6 +107,7 @@ export function useTestSession({
   currentHashes = NO_HASHES,
   unsavedCount = 0,
   graphHash = null,
+  asked = null,
 }: UseTestSessionOptions): TestSessionState {
   const api = useApi()
   const queryClient = useQueryClient()
@@ -125,7 +129,7 @@ export function useTestSession({
     // server reserves the session (and so its id, which Cancel needs) as soon
     // as the files are built, and only a read shows it.
     refetchInterval: (query) =>
-      starting || query.state.data?.status === 'starting' ? STARTING_POLL_MS : false,
+      starting || asked || query.state.data?.status === 'starting' ? STARTING_POLL_MS : false,
     retry: false,
   })
 
@@ -535,11 +539,11 @@ export function useTestSession({
     payload,
     payloadError,
     setPayloadError,
-    startRequestedAt,
+    startRequestedAt: startRequestedAt ?? asked?.since ?? null,
     viewingOlder,
-    starting,
+    starting: starting || (asked !== null && session?.status !== 'running'),
     stopping,
-    triggering,
+    triggering: triggering || asked !== null,
     stale: sessionStaleness({
       session,
       versionId: versionId ?? null,

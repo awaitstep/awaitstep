@@ -1,5 +1,6 @@
 import { GENERATED_NAMES } from './generated-names.js'
 import { JS_RESERVED_WORDS } from './identifiers.js'
+import type { NameStyle } from './types.js'
 
 export function sanitizeIdentifier(name: string): string {
   return name
@@ -175,11 +176,39 @@ export const RESERVED_VAR_NAMES: ReadonlySet<string> = new Set([
   'Date',
 ])
 
+/** Nodes to name, with how their document writes names. */
+export interface NamedNodes {
+  nodes: readonly { id: string; name: string }[]
+  nameStyle?: NameStyle | undefined
+}
+
+/** A name typed as one word of code, such as `fetchOrder`. */
+const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/
+
+function styled(name: string, style: NameStyle | undefined): string {
+  return style !== 'lowercase' || CAMEL_CASE.test(name) ? name : name.toLowerCase()
+}
+
+/**
+ * `ir` as a save stores it, with how its code writes names settled once: what it asks for, else
+ * what the version `before` it does, else lowercase for a first version. A stored document holds
+ * `lowercase` or nothing, so one from before the field stays as it is.
+ */
+export function withNameStyle<T extends { nameStyle?: NameStyle }>(
+  ir: T,
+  before: { nameStyle?: unknown } | null,
+): T {
+  const { nameStyle, ...rest } = ir
+  const style = nameStyle ?? (before ? before.nameStyle : 'lowercase')
+  return (style === 'lowercase' ? { ...rest, nameStyle: 'lowercase' } : rest) as T
+}
+
 /**
  * Build a map from node ID to a unique, human-readable variable name
- * derived from the node's name (not its ID).
+ * derived from the node's name (not its ID). A bare list of nodes is named as typed.
  */
-export function buildVarNameMap(nodes: { id: string; name: string }[]): Map<string, string> {
+export function buildVarNameMap(of: NamedNodes | NamedNodes['nodes']): Map<string, string> {
+  const { nodes, nameStyle } = 'nodes' in of ? of : { nodes: of, nameStyle: undefined }
   const map = new Map<string, string>()
   const used = new Set<string>()
   // Where each base's suffix search resumes: a document with thousands of
@@ -189,8 +218,8 @@ export function buildVarNameMap(nodes: { id: string; name: string }[]): Map<stri
   for (const node of nodes) {
     // Drop the `EXPORT_` marker (if any) before sanitizing — the prefix is a
     // marker, not part of the identifier.
-    let base = sanitizeIdentifier(stripExportPrefix(node.name))
-    if (!base) base = sanitizeIdentifier(node.id)
+    let base = styled(sanitizeIdentifier(stripExportPrefix(node.name)), nameStyle)
+    if (!base) base = styled(sanitizeIdentifier(node.id), nameStyle)
     if (RESERVED_VAR_NAMES.has(base)) base = `${base}_node`
 
     // Unique against every name handed out so far — not a per-base count,

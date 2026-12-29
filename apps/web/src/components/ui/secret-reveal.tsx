@@ -8,7 +8,7 @@ import { useCopyStatus } from './use-copy-status'
 const COPY_FAILED = 'Couldn’t copy. Select the key and copy it yourself.'
 
 interface SecretRevealProps {
-  /** "Your API key". */
+  /** "Your access key". */
   label: string
   value: string
   /** Why to copy it now, e.g. "This is the only time AwaitStep shows the full key." */
@@ -27,7 +27,7 @@ function selectAll(event: FocusEvent<HTMLInputElement>) {
   event.currentTarget.select()
 }
 
-/** A value shown once, such as a new API key, with Copy and a warning to store it. */
+/** A value shown once, such as a new access key, with Copy and a warning to store it. */
 export function SecretReveal({ label, value, warning, onCopied, children }: SecretRevealProps) {
   const inputId = useId()
   const { status, copy } = useCopyStatus(value)

@@ -48,7 +48,7 @@ export function mcpChallenge(
   return async (c, next) => {
     await next()
     if (c.res.status !== 401) return
-    // The key middleware's "use an API key" would send an agent app the wrong way.
+    // The key middleware's "use an access key" would send an agent app the wrong way.
     if (!c.req.header('authorization')) c.res = c.json({ error: MCP_SIGN_IN }, 401)
     c.res.headers.set('WWW-Authenticate', await challenge(c.req.url))
   }
@@ -63,8 +63,8 @@ export const BATCH_REFUSED = 'Send one message per request; batches aren’t sup
 /** Tool calls one agent app may make a minute: each is one or a few API calls. */
 export const MCP_CALLS_PER_MINUTE = 120
 
-/** Agent apps sign in; an API key is not an agent app's token. */
-export const NOT_AN_AGENT_TOKEN = 'Connect through the agent app’s sign-in, not an API key'
+/** Agent apps sign in; an access key is not an agent app's token. */
+export const NOT_AN_AGENT_TOKEN = 'Connect through the agent app’s sign-in, not an access key'
 
 /**
  * `POST /api/mcp`, once the request's token was judged like any key's (see

@@ -18,6 +18,20 @@ project file or a chat message.
 So a step that reads `env.WEATHER_API_KEY` needs a workflow variable named
 `WEATHER_API_KEY`, usually holding `{{global.env.WEATHER_API_KEY}}`.
 
+## Secret or plain, and its name
+
+- **Secret**: a value that gives access. A key, token, password, signing
+  secret, a webhook address anyone may post to, a database address with a
+  password in it.
+- **Plain**: an id, address, channel, name or setting.
+- **`SECRET_` is not part of a name.** In the dashboard's list a person types
+  `SECRET_SLACK_BOT_TOKEN` to have a value encrypted; the variable is
+  `SLACK_BOT_TOKEN`, and code reads `env.SLACK_BOT_TOKEN`. Over the API,
+  `isSecret: true` says it instead. A registry node reads exactly the name in
+  its Env column.
+- Only a variable already stored with the prefix (its name reads
+  `SECRET_…` in `GET /workflows/:id`) is read as `env.SECRET_…`.
+
 ## What is checked
 
 - A custom or marketplace node's `secret` field names an `envVarName`. That

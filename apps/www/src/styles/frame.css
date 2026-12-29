@@ -92,7 +92,7 @@
   }
 }
 /* Sections that end on a rail-to-rail panel stop at it: the next section's rule closes the panel. */
-.frame .section:is(.pair, .features, .kinds, .changes, .section--panel) {
+.frame .section:is(.pair, .steppy, .features, .kinds, .changes, .section--panel) {
   padding-bottom: 0;
 }
 .head--split {

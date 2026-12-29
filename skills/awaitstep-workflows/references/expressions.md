@@ -13,6 +13,8 @@ canvas resolves it at code-generation time.
 {{nodeId.property ?? "fallback"}}
 {{inputs.name}}
 {{inputs.name.nested.property}}
+{{event.payload.field}}
+{{env.NAME}}
 ```
 
 - `nodeId` is the **node id** (or its generated variable name; the validator
@@ -20,6 +22,9 @@ canvas resolves it at code-generation time.
 - `inputs.name` is a value by its **name** where the node runs (see Scope).
   It is the only way a field reads what an inline step declares: an inline
   step has no value of its own, so `{{inline_step.message}}` reads nothing.
+- `event.payload.field` is what the run was started with, and `env.NAME` an
+  ordinary variable of the workflow (a channel id, an address), so neither needs
+  a step to pass it on. A secret never goes in a field this way.
 - The path is property access, `[n]` for an array index, `["key"]` for a key
   that is not an identifier.
 - `?? literal` supplies a default when the value is `null` or `undefined`;

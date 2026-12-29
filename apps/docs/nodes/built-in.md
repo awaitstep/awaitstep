@@ -33,16 +33,16 @@ await flow.step(
   'Send (send)',
   { retries: { limit: 5, delay: '10 seconds', backoff: 'linear' }, timeout: '30 seconds' },
   async (ctx) => {
-    await $Send(stepArgs({ env, event, inputs: { Get_user }, ctx }))
+    await $send(stepArgs({ env, event, inputs: { get_user }, ctx }))
   },
 )
 ```
 
 ```typescript
 // steps/send.ts
-export default async function Send({ env, event, inputs, ctx }) {
-  const { Get_user } = inputs
-  return inputs.Get_user.id
+export default async function send({ env, event, inputs, ctx }) {
+  const { get_user } = inputs
+  return inputs.get_user.id
 }
 ```
 
@@ -65,7 +65,7 @@ Set the paths in the Branch node's settings. An outgoing edge's label names the 
 **Generated code:**
 
 ```typescript
-if (Fetch_user.plan === 'paid') {
+if (fetch_user.plan === 'paid') {
   // "Paid" arm nodes
 } else {
   // "Other" arm nodes
@@ -85,16 +85,16 @@ Run several paths at once. Execution resumes after every path has finished. A pa
 **Generated code:** each step in a path is a step of its own; `flow.block` tells the run's page where the fan-out began and ended. Paths of inline code only are the same block with no step inside, and run again when the run resumes.
 
 ```typescript
-const Fan_out = await flow.block('Fan out (c)', async () => {
+const fan_out = await flow.block('Fan out (c)', async () => {
   return await Promise.allSettled(
     [
       async () => {
-        const Notify_Slack = await flow.step('Notify Slack (a)' /* ... */)
-        return Notify_Slack
+        const notify_slack = await flow.step('Notify Slack (a)' /* ... */)
+        return notify_slack
       },
       async () => {
-        const Send_email = await flow.step('Send email (b)' /* ... */)
-        return Send_email
+        const send_email = await flow.step('Send email (b)' /* ... */)
+        return send_email
       },
     ].map((fn) => fn()),
   )
@@ -123,7 +123,7 @@ Repeat a set of steps using one of three loop modes. Nested loops are not suppor
 **Generated code (forEach):**
 
 ```typescript
-const Each_order = await flow.block('Each order (lp)', async () => {
+const each_order = await flow.block('Each order (lp)', async () => {
   const _results = []
   for (const [_loop_i, item] of Get.orders.entries()) {
     let _round = null
@@ -131,7 +131,7 @@ const Each_order = await flow.block('Each order (lp)', async () => {
       const Process = await flow.step(
         `Process (body) [${_loop_i}]`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        (ctx) => $Process(stepArgs({ env, event, inputs: { item }, ctx })),
+        (ctx) => $process(stepArgs({ env, event, inputs: { item }, ctx })),
       )
       if (Process !== undefined) _round = Process
     } finally {
@@ -181,7 +181,7 @@ try {
   const Handle = await flow.step(
     'Handle (handle)',
     { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-    (ctx) => $Handle(stepArgs({ env, event, inputs: { error: err }, ctx })),
+    (ctx) => $handle(stepArgs({ env, event, inputs: { error: err }, ctx })),
   )
 } finally {
   const Cleanup = await flow.step('Cleanup (clean)' /* ... */)
@@ -265,11 +265,11 @@ imports `sendEvent` or `getInstance`: then your handler receives it.
 **Generated code:** the helper `waitForEventOrTimeout` returns a symbol on a timeout instead of rejecting, so the timeout path is a plain `if`.
 
 ```typescript
-const Wait_for_approval = await waitForEventOrTimeout(flow, 'Wait for approval (wait)', {
+const wait_for_approval = await waitForEventOrTimeout(flow, 'Wait for approval (wait)', {
   type: 'approval',
   timeout: '24 hours',
 })
-if (typeof Wait_for_approval === 'symbol') {
+if (typeof wait_for_approval === 'symbol') {
   // on-timeout path
 } else {
   // on-event path
@@ -309,7 +309,7 @@ Make an HTTP API call.
 The durable form:
 
 ```typescript
-const Fetch_user = await flow.step(
+const fetch_user = await flow.step(
   'Fetch user (h)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
   async () =>
@@ -325,7 +325,7 @@ const Fetch_user = await flow.step(
 With **Durable** off the node is a plain request with no retries and no timeout. In a workflow it is recorded as an inline call, so it runs again whenever the run's code does:
 
 ```typescript
-const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+const fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
   flow.http({ url: 'https://api.example.com/users/1' }),
 )
 ```

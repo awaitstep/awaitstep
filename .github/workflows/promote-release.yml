@@ -341,7 +341,7 @@ jobs:
             case "$state" in "$head CLEAN" | "$head UNSTABLE" | "$head HAS_HOOKS") break ;; esac
             sleep 2
           done
-          if ! gh pr merge "$url" --merge --match-head-commit "$head"; then
+          if ! gh pr merge "$url" --squash --match-head-commit "$head"; then
             echo "::error::v$STABLE is published, but $url did not merge. Re-run the failed jobs of this run to finish."
             exit 1
           fi

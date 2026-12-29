@@ -372,7 +372,7 @@ describe('DeployPage progress', () => {
     expect(card).toHaveTextContent('Deployed just now · 38s')
     // The API runs it with a key (D-8); the deploy's own URL isn't the way in.
     expect(within(card).getByText(/^https?:\/\/.*\/api\/run\/wf-1$/)).toBeVisible()
-    expect(card).toHaveTextContent('POST with an API key that can run it.')
+    expect(card).toHaveTextContent('POST with an access key that can run it.')
     expect(card).not.toHaveTextContent('workers.dev')
     expect(card).toHaveTextContent('Answers with the run it started.')
     expect(

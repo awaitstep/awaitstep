@@ -14,6 +14,7 @@ import type {
 import { request } from '../lib/api-client'
 import { apiPath } from '../lib/api-path'
 import type { ChannelHome } from '../lib/channel-home'
+import type { ModelHome } from '../lib/assistant/model-home'
 import { INSTANCE_EXTENSION_ID } from './extension-id'
 
 // Instance settings of a self-hosted install, on the extension's own API
@@ -71,6 +72,15 @@ export const INSTANCE_CHANNELS: ChannelHome = {
   writes: base,
   query: '',
   followsDefaults: false,
+}
+
+/** The model for organizations without their own, in the shared Assistant settings. */
+export const INSTANCE_MODEL: ModelHome = {
+  key: `ext:${INSTANCE_EXTENSION_ID}`,
+  path: `${base}/assistant`,
+  query: '',
+  privateAddress: true,
+  everyone: true,
 }
 
 /** The dashboard home's hint to add a default channel; asked by instance owners alone. */

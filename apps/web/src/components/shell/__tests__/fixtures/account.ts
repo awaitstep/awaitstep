@@ -3,7 +3,7 @@ import {
   Keyboard,
   LogOut,
   Moon,
-  Sparkles,
+  Gift,
   SquareTerminal,
   UserRound,
   Shield,
@@ -35,7 +35,7 @@ export const ACCOUNT_GROUPS: AccountMenuItem[][] = [
 ]
 
 export const PHONE_GROUP: AccountMenuItem[] = [
-  { key: 'whats-new', label: 'What’s new', href: '/acme/whats-new', icon: Sparkles },
+  { key: 'whats-new', label: 'What’s new', href: '/acme/whats-new', icon: Gift },
   { key: 'api', label: 'API', href: '/api-playground', icon: SquareTerminal },
   {
     key: 'docs',

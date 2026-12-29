@@ -34,7 +34,7 @@ const SWIPE: Record<NonNullable<ToasterProps['position']>, ('right' | 'top')[]> 
 
 interface ToasterProps {
   theme: 'light' | 'dark'
-  /** Top centre on the canvas, where the bottom right holds its controls. */
+  /** Top centre where the bottom right is taken: on the canvas, and under the Assistant's open chat. */
   position?: 'bottom-right' | 'top-center'
 }
 

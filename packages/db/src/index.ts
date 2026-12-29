@@ -426,6 +426,7 @@ export type {
 export type { HomeProjectRow, HomeProjectsQuery, OrgHomeReads } from './org-home-types.js'
 export type {
   FacesRow,
+  BuildPlaceRow,
   ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
@@ -466,3 +467,4 @@ export type {
   NotificationChannelUpdate,
 } from './notification-channel-types.js'
 export { NoEncryptionKeyError } from './adapters/notification-channels.js'
+export type * from './assistant-types.js'

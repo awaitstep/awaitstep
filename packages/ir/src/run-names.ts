@@ -4,6 +4,7 @@ import { maskNonCode } from './code-mask.js'
 import { isIdentifierName } from './identifiers.js'
 import { inlineStepNames } from './inline-declarations.js'
 import type { WorkflowNode } from './types.js'
+import type { NameStyle } from './types.js'
 import { buildVarNameMap } from './var-names.js'
 
 /** The names code written where a node runs can read. */
@@ -51,15 +52,17 @@ const GENERATED_NAMES = new Set(['flow', '_loop_turns', '_results', '_round', '_
 export function runNamesOf(
   rawNodes: readonly unknown[],
   rawEdges: unknown,
+  nameStyle?: NameStyle,
 ): (nodeId: string, inGraph: boolean) => RunNames {
   const nodes = rawNodes.flatMap((node): Node[] =>
     isObject(node) && typeof node.id === 'string'
       ? [{ ...node, id: node.id, data: isObject(node.data) ? node.data : {} }]
       : [],
   )
-  const varNames = buildVarNameMap(
-    nodes.map(({ id, name }) => ({ id, name: typeof name === 'string' ? name : '' })),
-  )
+  const varNames = buildVarNameMap({
+    nodes: nodes.map(({ id, name }) => ({ id, name: typeof name === 'string' ? name : '' })),
+    nameStyle,
+  })
   const steps = new Set(varNames.values())
   const next = new Map<string, Edge[]>()
   const before = new Map<string, Edge[]>()

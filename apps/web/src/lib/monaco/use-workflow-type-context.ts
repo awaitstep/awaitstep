@@ -26,9 +26,10 @@ import {
  */
 export function useWorkflowTypeContext(): void {
   const monaco = useMonaco()
-  const { kind, workflowEnvVars, runtimeResources } = useWorkflowStore(
+  const { kind, nameStyle, workflowEnvVars, runtimeResources } = useWorkflowStore(
     useShallow((s) => ({
       kind: s.kind,
+      nameStyle: s.nameStyle,
       workflowEnvVars: s.workflowEnvVars,
       runtimeResources: s.runtimeResources,
     })),
@@ -65,10 +66,10 @@ export function useWorkflowTypeContext(): void {
       ...(edge.label ? { label: String(edge.label) } : {}),
     }))
     return bareScopeNames(
-      { nodes: irNodes, edges: irEdges, entryNodeId: findEntryNodeId(irNodes, irEdges) },
+      { nodes: irNodes, edges: irEdges, entryNodeId: findEntryNodeId(irNodes, irEdges), nameStyle },
       (id) => drafts.get(id),
     )
-  }, [irNodes, edges, drafts])
+  }, [irNodes, edges, drafts, nameStyle])
   const reassignableNames = useMemo(
     () => reassignableScopeNames(irNodes, (id) => drafts.get(id)),
     [irNodes, drafts],
@@ -91,6 +92,7 @@ export function useWorkflowTypeContext(): void {
       buildWorkflowContextDts({
         kind: kind === 'script' ? 'script' : 'workflow',
         nodes: irNodes.map((n) => ({ id: n.id, name: n.name, type: n.type })),
+        nameStyle,
         scopeNames,
         reassignableNames,
         // The names code reads: without the editor's `SECRET_` marker.
@@ -101,6 +103,7 @@ export function useWorkflowTypeContext(): void {
       }),
     [
       kind,
+      nameStyle,
       irNodes,
       scopeNames,
       reassignableNames,

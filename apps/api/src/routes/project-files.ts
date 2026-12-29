@@ -41,6 +41,7 @@ import { resolveProvider } from '../lib/provider-resolver.js'
 import { accountDeploymentConfig } from '../lib/stored-deploy-config.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
+import { keptForTurn } from '../lib/assistant-call.js'
 
 // Character cap only guards the parser; the exact UTF-8 byte cap is applied
 // below so the limit agents see in GET /project is the one enforced.
@@ -203,6 +204,7 @@ projectFiles.put('/:workflowId/files/:path{.+}', zValidator('json', putFileSchem
     file: { id: nanoid(), workflowId: workflow.id, path, source, hash: contentHash(source), size },
     mode: mustCreate ? 'create' : expected === null ? 'put' : { replace: expected },
     limits: { maxFiles: MAX_PROJECT_FILES, maxTotalBytes: MAX_PROJECT_TOTAL_BYTES },
+    ...keptForTurn(c),
   })
   if (!saved) {
     // One look at what is stored now says which rule refused it.
@@ -450,6 +452,7 @@ projectFiles.delete('/:workflowId/files/:path{.+}', async (c) => {
     path,
     ...(expected !== null && expected !== '*' && { expectedHash: expected }),
     ...(retire && { retire }),
+    ...keptForTurn(c),
   })
   if (removed) return c.body(null, 204)
 

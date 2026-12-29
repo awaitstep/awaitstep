@@ -1,3 +1,4 @@
+import { useWorkflowStore } from '../../stores/workflow-store'
 import { useState, type MouseEvent } from 'react'
 import { FlaskConical, Maximize2, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { removalBlocker } from '@awaitstep/codegen'
@@ -77,7 +78,12 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
   }
 
   function handleRemove() {
-    const graph = { nodes: [...nodes.values()], edges: [...edges], entryNodeId: entryNodeId ?? '' }
+    const graph = {
+      nodes: [...nodes.values()],
+      edges: [...edges],
+      entryNodeId: entryNodeId ?? '',
+      nameStyle: useWorkflowStore.getState().nameStyle,
+    }
     requestNodeRemoval(nodeId, removalBlocker(graph, nodeId))
   }
 

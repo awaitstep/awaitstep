@@ -112,6 +112,26 @@ describe.each([
     expect(await h.adapter.listConsentPlaces('org-globex', 'u-eve')).toEqual([])
   })
 
+  it('lets the Assistant build only in the workspaces the person edits', async () => {
+    const places = (org: string, user: string) => h.adapter.listBuildPlaces(org, user)
+    // Eve only views Sales; Gus edits Ops; Fay has no project yet.
+    expect(await places('org-acme', 'u-eve')).toEqual([])
+    expect(await places('org-acme', 'u-gus')).toEqual([
+      { slug: 'project-101', name: 'Project 101', workspaces: [{ slug: 'ops', name: 'Ops' }] },
+    ])
+    expect((await places('org-acme', 'u-ama'))[1]!.workspaces.length).toBeGreaterThan(0)
+    expect(await places('org-globex', 'u-gus')).toEqual([])
+    // Its button shows for those who can, and for Fay, whose first message makes a project.
+    const hasButton = async (user: string) =>
+      (await h.adapter.getRailMarkers(user, { id: 'org-acme' }, []))?.assistant
+    expect(await hasButton('u-gus')).toBe(true)
+    expect(await hasButton('u-eve')).toBe(false)
+    expect(await hasButton('u-fay')).toBe(true)
+    await h.adapter.assistantSettings.setOff('org-acme', true)
+    expect(await hasButton('u-gus')).toBe(false)
+    expect(await hasButton('u-fay')).toBe(false)
+  })
+
   it('lands in the first recent project the viewer still opens', async () => {
     const land = (viewer: string, recent: string[]) =>
       h.adapter.getLandingProject('org-acme', viewer, recent)

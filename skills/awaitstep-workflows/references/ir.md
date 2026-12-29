@@ -21,7 +21,7 @@ folded into the version on save.
     {
       "id": "fetch_order",
       "type": "step",
-      "name": "fetch_order",
+      "name": "Fetch order",
       "position": { "x": 0, "y": 0 },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -32,7 +32,7 @@ folded into the version on save.
     {
       "id": "notify",
       "type": "http_request",
-      "name": "Notify",
+      "name": "Notify customer",
       "position": { "x": 0, "y": 180 },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -52,6 +52,7 @@ folded into the version on save.
 interface WorkflowIR {
   kind?: 'workflow' // absent on legacy documents; 'script' for a Function
   irVersion: 4
+  nameStyle?: 'lowercase' // how code writes node names; leave it as you read it
   metadata: {
     name: string
     description?: string
@@ -83,6 +84,10 @@ interface WorkflowIR {
 }
 ```
 
+`nameStyle: "lowercase"` means `Fetch order` is `fetch_order` in code. The first save
+sets it. An older document without it keeps the case, `Fetch_order`; a save that
+leaves the field out changes nothing.
+
 A Function adds `"kind": "script"`. Both kinds are described by the same node
 graph; the wrapper and the allowed nodes differ (see `awaitstep-functions`).
 
@@ -97,7 +102,7 @@ graph; the wrapper and the allowed nodes differ (see `awaitstep-functions`).
 interface WorkflowNode {
   id: string // unique, stable, snake_case is easiest to read
   type: string // builtin id, a registry node id, or "custom:<itemId>"
-  name: string // human label; the generated variable name comes from this
+  name: string // plain words for people, e.g. "Get Slack messages"; the generated variable name comes from this
   position?: { x: number; y: number }
   version: string // node definition version, e.g. "1.0.0"
   provider?: string // "cloudflare"
@@ -337,7 +342,7 @@ dropped on save. Use the files API in `awaitstep-ide`.
 ## Programmatic builds
 
 1. `GET /nodes` and `GET /workflows/:id/custom-nodes` for the catalog.
-2. Build nodes with ids and names you can predict, and positions that read.
+2. Build nodes with ids you can predict, names for people, and positions that read.
 3. Build edges, then `entryNodeId`.
 4. Save, then `POST /source/check`.
 5. On `400`, read every `details[].path` and fix it; on `409`, re-read.

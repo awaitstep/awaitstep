@@ -4,7 +4,7 @@
  */
 const TITLE = 'AwaitStep'
 const DESCRIPTION =
-  'Build and run durable workflows. Design them or write them in TypeScript. AwaitStep retries what fails and shows every step.'
+  'Open-source workflow automation for Cloudflare. Design it, write it, or ask Steppy.'
 const IMAGE = 'https://awaitstep.dev/og/home.png'
 
 export const SHARE_CARD_META = [
@@ -16,7 +16,10 @@ export const SHARE_CARD_META = [
   { property: 'og:image', content: IMAGE },
   { property: 'og:image:width', content: '1200' },
   { property: 'og:image:height', content: '630' },
-  { property: 'og:image:alt', content: 'AwaitStep: Build & Run durable workflows' },
+  {
+    property: 'og:image:alt',
+    content: 'AwaitStep: open-source workflow automation for Cloudflare',
+  },
   { name: 'twitter:card', content: 'summary_large_image' },
   { name: 'twitter:title', content: TITLE },
   { name: 'twitter:description', content: DESCRIPTION },

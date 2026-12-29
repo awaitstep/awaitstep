@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Order settlement",
     "description": "Receipt, ops ping, then wait for the shipment.",
@@ -12,7 +13,7 @@
     {
       "id": "order_paid",
       "type": "step",
-      "name": "order_paid",
+      "name": "Order paid",
       "position": {
         "x": 0,
         "y": 0
@@ -26,7 +27,7 @@
     {
       "id": "settle",
       "type": "parallel",
-      "name": "settle",
+      "name": "Settle order",
       "position": {
         "x": 380,
         "y": 0
@@ -38,7 +39,7 @@
     {
       "id": "issue_receipt",
       "type": "http_request",
-      "name": "issue_receipt",
+      "name": "Issue receipt",
       "position": {
         "x": 250,
         "y": 180
@@ -55,7 +56,7 @@
     {
       "id": "notify_ops",
       "type": "slack",
-      "name": "notify_ops",
+      "name": "Notify operations",
       "position": {
         "x": 510,
         "y": 180
@@ -71,7 +72,7 @@
     {
       "id": "await_shipment",
       "type": "wait_for_event",
-      "name": "await_shipment",
+      "name": "Await shipment",
       "position": {
         "x": 380,
         "y": 360
@@ -88,7 +89,7 @@
     {
       "id": "confirm_shipped",
       "type": "step",
-      "name": "confirm_shipped",
+      "name": "Confirm shipped",
       "position": {
         "x": 250,
         "y": 540
@@ -102,7 +103,7 @@
     {
       "id": "flag_delayed",
       "type": "step",
-      "name": "flag_delayed",
+      "name": "Flag delayed",
       "position": {
         "x": 510,
         "y": 540
@@ -116,7 +117,7 @@
     {
       "id": "close_order",
       "type": "step",
-      "name": "close_order",
+      "name": "Close order",
       "position": {
         "x": 760,
         "y": 360

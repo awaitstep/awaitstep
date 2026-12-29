@@ -6,6 +6,7 @@ import type {
   WorkflowFileSwap,
   WorkflowVersion,
 } from '../types.js'
+import type { AssistantUndoAdapter } from './assistant-undo.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import { aliasedFrom, type Dialect } from './json-array.js'
@@ -51,6 +52,7 @@ export class VersionSavesAdapter {
     private files: WorkflowFilesAdapter,
     private usages: LibraryUsagesAdapter,
     private dialect: Dialect,
+    private undo: AssistantUndoAdapter,
   ) {}
 
   async save(save: VersionSave): Promise<VersionSaveOutcome> {
@@ -74,8 +76,9 @@ export class VersionSavesAdapter {
     const now = new Date().toISOString()
     // What each statement of the unit is; the same on every call of `build`.
     let kinds: StatementKind[] = []
+    const keptId = crypto.randomUUID()
     const results = await atomicallyReturning<Record<string, unknown>>(this.db, (tx) => {
-      const statements = this.statements(tx, save, now)
+      const statements = this.withDraftKept(tx, save, keptId, this.statements(tx, save, now))
       kinds = statements.map((statement) => statement.kind)
       return statements.map((statement) => statement.query)
     })
@@ -85,6 +88,25 @@ export class VersionSavesAdapter {
       version: this.versionWritten(save, now, rowsOf('version')[0]),
       filesWritten: rowsOf('file').length,
     }
+  }
+
+  /** A save by the Assistant, with the draft it replaces kept around it: after the row is held. */
+  private withDraftKept(
+    tx: AnyTable,
+    save: VersionSave,
+    keptId: string,
+    statements: Statement[],
+  ): Statement[] {
+    if (!save.keptFor) return statements
+    const { before, after } = this.undo.keeper(tx, save.keptFor, save.workflowId, keptId)
+    const kept = (query: unknown): Statement => ({ kind: 'kept', query })
+    const held = statements[0]?.kind === 'hold' ? 1 : 0
+    return [
+      ...statements.slice(0, held),
+      ...before.map(kept),
+      ...statements.slice(held),
+      ...after.map(kept),
+    ]
   }
 
   /** The version row as this save left it; null when its write matched nothing, or it wrote none. */
@@ -268,7 +290,7 @@ export class VersionSavesAdapter {
   }
 }
 
-type StatementKind = 'hold' | 'version' | 'pointer' | 'cleared' | 'file' | 'uses' | 'calls'
+type StatementKind = 'hold' | 'version' | 'pointer' | 'cleared' | 'file' | 'uses' | 'calls' | 'kept'
 
 interface Statement {
   kind: StatementKind

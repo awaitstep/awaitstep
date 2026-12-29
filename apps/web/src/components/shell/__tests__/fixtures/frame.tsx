@@ -13,7 +13,7 @@ import {
   Library,
   Settings,
   Share2,
-  Sparkles,
+  Gift,
   SquareTerminal,
   Users,
   Workflow,
@@ -41,7 +41,7 @@ export const railSecondary: RailEntry[] = [
   {
     key: 'whats-new',
     href: `${ORG}/whats-new`,
-    icon: Sparkles,
+    icon: Gift,
     label: "What's new",
     badge: { kind: 'dot', description: '2 updates since your last visit' },
   },

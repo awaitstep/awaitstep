@@ -32,6 +32,7 @@ import type {
   WorkspaceWelcomeRow,
 } from '../place-page-types.js'
 import type {
+  BuildPlaceRow,
   ConsentPlaceRow,
   InvitePlaceRow,
   MenuWorkspaceRow,
@@ -328,6 +329,13 @@ import { WorkspaceRunsAdapter } from './workspace-runs.js'
 import { WorkflowsAdapter } from './workflows.js'
 import { SharedWorkflowsAdapter } from './shared-workflows.js'
 import { CallTargetsAdapter } from './call-targets.js'
+import { AssistantActionsAdapter } from './assistant-actions.js'
+import { AssistantChatsAdapter } from './assistant-chats.js'
+import { AssistantMentionsAdapter } from './assistant-mentions.js'
+import { AssistantProposalsAdapter } from './assistant-proposals.js'
+import { AssistantSettingsAdapter } from './assistant-settings.js'
+import { AssistantUndoAdapter } from './assistant-undo.js'
+import { AssistantUsageAdapter } from './assistant-usage.js'
 import { AuditAdapter } from './audit.js'
 import { NotificationsAdapter } from './notifications.js'
 import { NotificationChannelsAdapter } from './notification-channels.js'
@@ -429,6 +437,15 @@ export interface SchemaRef {
   libraryVersions?: unknown
   libraryUsages?: unknown
   deploymentLibraryVersions?: unknown
+  assistantSettings?: unknown
+  assistantModels?: unknown
+  assistantChats?: unknown
+  assistantTurns?: unknown
+  assistantRounds?: unknown
+  assistantUndo?: unknown
+  assistantProposals?: unknown
+  assistantUsage?: unknown
+  assistantActions?: unknown
 }
 
 export interface DrizzleAdapterOptions {
@@ -461,6 +478,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _notifications: NotificationsAdapter
   readonly notificationChannels: NotificationChannelsAdapter
   readonly alerts: AlertsAdapter
+  readonly assistantSettings: AssistantSettingsAdapter
+  readonly assistantChats: AssistantChatsAdapter
+  readonly assistantActions: AssistantActionsAdapter
+  readonly assistantUndo: AssistantUndoAdapter
+  readonly assistantProposals: AssistantProposalsAdapter
+  readonly assistantMentions: AssistantMentionsAdapter
+  readonly assistantUsage: AssistantUsageAdapter
   private _versions: VersionsAdapter
   private _versionSaves: VersionSavesAdapter
   private _connections: ConnectionsAdapter
@@ -649,6 +673,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         notifications: schema.notifications,
         releaseVisits: schema.releaseVisits,
         accessRequests: schema.accessRequests,
+        assistantSettings: schema.assistantSettings,
         apiKeys: schema.apiKeys,
         apiKeyProjects: schema.apiKeyProjects,
         apiKeyWorkspaces: schema.apiKeyWorkspaces,
@@ -772,15 +797,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._dialect,
     )
     this._workflowFiles = new WorkflowFilesAdapter(db, schema.workflowFiles)
-    this._workflowFileWrites = new WorkflowFileWritesAdapter(
-      db,
-      {
-        workflows: schema.workflows,
-        workflowFiles: schema.workflowFiles,
-        deploymentConfigs: schema.deploymentConfigs,
-      },
-      this._dialect,
-    )
     this._testSessions = new TestSessionsAdapter(
       db,
       schema.testSessions,
@@ -893,6 +909,64 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       libraryRoles,
       this._dialect,
     )
+    const assistantTables = {
+      organization: schema.organization,
+      session: schema.session,
+      assistantSettings: schema.assistantSettings,
+      assistantModels: schema.assistantModels,
+      assistantChats: schema.assistantChats,
+      assistantTurns: schema.assistantTurns,
+      assistantRounds: schema.assistantRounds,
+      assistantUndo: schema.assistantUndo,
+      assistantProposals: schema.assistantProposals,
+      assistantUsage: schema.assistantUsage,
+      assistantActions: schema.assistantActions,
+      member: schema.member,
+      user: schema.user,
+      workflows: schema.workflows,
+      workspaces: schema.workspaces,
+      projects: schema.projects,
+      workflowVersions: schema.workflowVersions,
+      workflowFiles: schema.workflowFiles,
+      deployments: schema.deployments,
+      deploymentConfigs: schema.deploymentConfigs,
+      libraryItems: schema.libraryItems,
+      libraryItemFiles: schema.libraryItemFiles,
+      libraryVersions: schema.libraryVersions,
+      libraryUsages: schema.libraryUsages,
+    }
+    this.assistantSettings = new AssistantSettingsAdapter(db, assistantTables, options?.tokenCrypto)
+    this.assistantChats = new AssistantChatsAdapter(
+      db,
+      assistantTables,
+      new RoleFields(tables),
+      this._dialect,
+    )
+    this.assistantActions = new AssistantActionsAdapter(db, assistantTables, this._dialect)
+    this.assistantUndo = new AssistantUndoAdapter(
+      db,
+      assistantTables,
+      this._workflowCallTables,
+      this._libraryUsages,
+      this._dialect,
+    )
+    this.assistantProposals = new AssistantProposalsAdapter(
+      db,
+      assistantTables,
+      new RoleFields(tables),
+    )
+    this.assistantMentions = new AssistantMentionsAdapter(db, new RoleFields(tables), this._dialect)
+    this.assistantUsage = new AssistantUsageAdapter(db, assistantTables)
+    this._workflowFileWrites = new WorkflowFileWritesAdapter(
+      db,
+      {
+        workflows: schema.workflows,
+        workflowFiles: schema.workflowFiles,
+        deploymentConfigs: schema.deploymentConfigs,
+      },
+      this._dialect,
+      this.assistantUndo,
+    )
     this._versionSaves = new VersionSavesAdapter(
       db,
       {
@@ -905,6 +979,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._workflowFiles,
       this._libraryUsages,
       this._dialect,
+      this.assistantUndo,
     )
     this._libraryFileWrites = new LibraryFileWritesAdapter(
       db,
@@ -1240,6 +1315,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
     return this._pickers.switcherProjects(organizationId, viewerId)
+  }
+  listBuildPlaces(organizationId: string, viewerId: string): Promise<BuildPlaceRow[]> {
+    return this._pickers.buildPlaces(organizationId, viewerId)
   }
   listConsentPlaces(organizationId: string, viewerId: string): Promise<ConsentPlaceRow[]> {
     return this._pickers.consentPlaces(organizationId, viewerId)

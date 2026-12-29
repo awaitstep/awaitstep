@@ -17,7 +17,7 @@ import { libraryReachOf } from '../middleware/auth.js'
 import type { AppEnv } from '../types.js'
 
 // The nodes an item's editor draws, offers and generates with, and what its
-// Code view polls. Session only, like the rest of the item's page: no API key
+// Code view polls. Session only, like the rest of the item's page: no access key
 // is mapped here (`/nodes` and `/custom-nodes` are theirs).
 
 export const itemNodes = new Hono<AppEnv>()

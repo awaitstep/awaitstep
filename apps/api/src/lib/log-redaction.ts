@@ -50,7 +50,7 @@ const TEXT_RULES: Rule[] = [
   ],
   // `Bearer …` (any case) / `Basic …` / `Token …` with a value that looks like one (8+ token characters).
   [/\b([Bb]earer|BEARER|Basic|Token)[ \t]{1,4}[A-Za-z0-9+/=._~-]{8,4096}/g, '$1 [redacted]'],
-  // AwaitStep API keys (8+ characters after the prefix: `ask_again` is a word).
+  // AwaitStep access keys (8+ characters after the prefix: `ask_again` is a word).
   [/\bask_[A-Za-z0-9_-]{8,256}/g, 'ask_[redacted]'],
   // JWTs: three base64url parts, the first a JSON header.
   [/\beyJ[A-Za-z0-9_-]{1,2048}\.[A-Za-z0-9_-]{1,8192}\.[A-Za-z0-9_-]{1,2048}/g, '[jwt]'],

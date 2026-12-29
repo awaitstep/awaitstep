@@ -143,7 +143,7 @@ export interface WorkflowCallers {
 }
 
 /**
- * Who reads the callers: a person, or an API key as its creator. A caller is
+ * Who reads the callers: a person, or an access key as its creator. A caller is
  * named only in a workspace they can open and, for a workspace key, one of
  * the key's own (`workspaceIds`).
  */

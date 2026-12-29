@@ -68,7 +68,7 @@ A step's code receives `env` as a parameter of its module:
 
 ```typescript
 // steps/charge_card.ts
-export default async function Charge_card({ env, event, inputs, ctx }) {
+export default async function charge_card({ env, event, inputs, ctx }) {
   const res = await fetch('https://api.stripe.com/v1/charges', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },

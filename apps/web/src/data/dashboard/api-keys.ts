@@ -44,7 +44,7 @@ function keyTable(
 
 export type KeyTableQuery = ReturnType<typeof useOrgKeys>
 
-/** Project → API keys: the project's own keys, or the organization's that reach it. */
+/** Project → access keys: the project's own keys, or the organization's that reach it. */
 export function useProjectKeys(org: string, project: string, table: 'own' | 'reaching') {
   const projectId = useProjectId(org, project)
   return useInfiniteQuery(
@@ -56,7 +56,7 @@ export function useProjectKeys(org: string, project: string, table: 'own' | 'rea
   )
 }
 
-/** Project → API keys: how many keys each workspace has. */
+/** Project → access keys: how many keys each workspace has. */
 export function useWorkspaceKeyCounts(org: string, project: string) {
   const projectId = useProjectId(org, project)
   return useQuery({
@@ -110,7 +110,7 @@ export function useRevokeProjectKeyScope(org: string, project: string) {
   })
 }
 
-/** Workspace settings → API keys: its own, those shared with it, or the project's. */
+/** Workspace settings → access keys: its own, those shared with it, or the project's. */
 export function useWorkspaceKeys(slugs: Required<ScopeSlugs>, table: 'own' | 'shared' | 'project') {
   const workspaceId = useWorkspaceId(slugs)
   return useInfiniteQuery(
@@ -159,7 +159,7 @@ export function useRevokeWorkspaceKeyScope(slugs: Required<ScopeSlugs>) {
 }
 
 /**
- * The organization's API keys (owners and admins). `enabled: false` for
+ * The organization's access keys (owners and admins). `enabled: false` for
  * someone who may not see them: the API refuses them (403).
  */
 export function useOrgKeys(org: string, { enabled = true }: { enabled?: boolean } = {}) {
@@ -202,7 +202,7 @@ function refreshOrgKeys(client: QueryClient, org: string): void {
   ])
 }
 
-/** Create an API key at any level; the new key shows on its level's page. */
+/** Create an access key at any level; the new key shows on its level's page. */
 export function useCreateKey(org: string) {
   const client = useQueryClient()
   return useMutation({

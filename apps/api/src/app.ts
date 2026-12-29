@@ -9,6 +9,8 @@ import { MCP_CALLS_PER_MINUTE, mcpChallenge, mcpRoute } from './mcp/server.js'
 import { createRateLimiter } from './middleware/rate-limit.js'
 import type { McpTool } from './mcp/tools/tool.js'
 import { withoutDpop } from './mcp/agent-sign-in.js'
+import { assistantCalls } from './lib/assistant-call.js'
+import { createAssistantRuntime, type AssistantOptions } from './assistant/runtime.js'
 import type { OAuthTokenVerifier } from './mcp/oauth-tokens.js'
 import { AGENTS_SWITCHED_OFF, featureOff } from './lib/feature-switches.js'
 import { HTTPException } from 'hono/http-exception'
@@ -89,6 +91,8 @@ export interface AppDeps {
     /** What an agent is told on connecting; `SERVER_INSTRUCTIONS` when absent. */
     instructions?: string
   }
+  /** Replaces parts of the Assistant: its providers, model client, tools, words, limits or stores. */
+  assistant?: AssistantOptions
   db: AppEnv['Variables']['db']
   auth: Auth
   logger?: Logger
@@ -184,7 +188,7 @@ export interface AppDeps {
    */
   oauthReturnPath?: string
   /**
-   * Who this entry lets in: people with a session, API keys, or both (the
+   * Who this entry lets in: people with a session, access keys, or both (the
    * default). A sessions-only entry refuses a key; a keys-only entry has no
    * sign-in routes and refuses a session.
    */
@@ -274,6 +278,13 @@ export function createApp(deps: AppDeps) {
   )
   let warnedIgnoredForwarding = false
   let warnedMismatchedProof = false
+  app.use('*', async (c, next) => {
+    // Read here, before a middleware (the body limit) replaces the request.
+    const caller = assistantCalls.get(c.req.raw)
+    if (caller) c.set('assistant', caller)
+    await next()
+  })
+
   app.use('*', async (c, next) => {
     // A tool's in-process call is limited and logged as the request it serves.
     if (inProcessCallAddress.has(c.req.raw)) {
@@ -427,8 +438,10 @@ export function createApp(deps: AppDeps) {
   }
 
   // DB + node registry + app config context
+  const assistantRuntime = createAssistantRuntime(deps.db, deps.assistant)
   app.use('/api/*', async (c, next) => {
-    c.set('db', deps.db)
+    const assistant = c.get('assistant')
+    c.set('db', assistant ? assistantRuntime.draftView(deps.db, assistant) : deps.db)
     c.set('releaseNotes', releaseNotes)
     c.set('disabledFeatures', await disabledNow())
     c.set('startupDisabledFeatures', disabledFeatures)
@@ -531,6 +544,10 @@ export function createApp(deps: AppDeps) {
       ...(oauthReturnPath && { oauthReturnPath }),
       extensions,
       acceptedAuth,
+      assistant: {
+        runtime: assistantRuntime,
+        fetchApp: async (c, request) => app.fetch(request, c.env),
+      },
     }),
   )
 

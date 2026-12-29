@@ -25,11 +25,11 @@ export interface NotificationMeta {
   /** The failure was a call to a function, not a workflow run. */
   call?: boolean
   version?: number
-  /** An API key's name. */
+  /** An access key's name. */
   name?: string
   /** A Cloudflare connection's name. */
   connection?: string
-  /** When an API key or a connection's token expires (ISO). */
+  /** When an access key or a connection's token expires (ISO). */
   expiresAt?: string
   /** A connection's credential kind: a token is replaced, an OAuth grant reconnected. */
   authKind?: 'api-token' | 'oauth'
@@ -283,7 +283,7 @@ export const NOTIFICATION_EVENTS = {
     kind: 'expiry',
     needsAction: true,
     title: (meta, _record, now) =>
-      `API key “${meta.name ?? 'Unnamed'}” ${expiresIn(meta.expiresAt, now)}`,
+      `Access key “${meta.name ?? 'Unnamed'}” ${expiresIn(meta.expiresAt, now)}`,
     link: keyLink,
   },
   'connection.token_expiring': {

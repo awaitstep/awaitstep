@@ -70,7 +70,7 @@ describe('who reaches instance settings', () => {
     expect(await h.store.isOnlyOwner('u-ama')).toBe(true)
   })
 
-  it('refuses an API key, even its owner’s', async () => {
+  it('refuses an access key, even its owner’s', async () => {
     const h = await install()
     const key = await h.seed.key('k-org', 'u-ama', { level: 'organization' }, {})
     const statuses = await callAll(h, (init) => ({ ...init, ...key }))
@@ -592,7 +592,7 @@ describe('an instance that requires a second step', () => {
     expect((await h.app.request('/api/projects', h.as('u-ben'))).status).not.toBe(403)
   })
 
-  it('never asks an API key', async () => {
+  it('never asks an access key', async () => {
     const h = await required()
     const key = await h.seed.key(
       'k-org',

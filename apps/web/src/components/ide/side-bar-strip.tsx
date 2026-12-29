@@ -163,7 +163,11 @@ export function SideBarStrip({ tools, canEdit }: SideBarStripProps) {
         <div className="mt-auto flex shrink-0 flex-col gap-1 py-2">
           <StripButton
             label="Variables"
-            tip={`Environment variables (${formatShortcut(IDE_SHORTCUTS.envVars, isMac)})`}
+            tip={
+              tools.variablesOff ??
+              `Environment variables (${formatShortcut(IDE_SHORTCUTS.envVars, isMac)})`
+            }
+            off={tools.variablesOff !== undefined}
             onClick={tools.onVariables}
             {...{ [VARIABLES_BUTTON]: '' }}
           >

@@ -19,7 +19,7 @@ reference of every endpoint.
 
 ## Permissions
 
-An API key carries a grid of permissions, and a missing cell is the first
+An access key carries a grid of permissions, and a missing cell is the first
 thing to go wrong. Project files are workflow work, so every call here needs
 a cell of the `workflows` resource, on a project key or a workspace key
 (an organization key never reaches a workflow):

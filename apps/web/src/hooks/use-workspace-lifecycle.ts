@@ -34,6 +34,8 @@ interface DraftSyncInput {
  * Keeps drafts in step with the outside world: files another writer changed
  * while this is open, and the browser's stored copy of unsaved edits.
  *
+ * Answers whether the stored copy is back on screen (`useDraftPersistence`).
+ *
  * Effect cleanups run in declaration order on unmount, and the session reset
  * in `useWorkspaceLifecycle` must come after these, so call this first.
  */
@@ -45,7 +47,7 @@ export function useWorkspaceDraftSync({
   canEdit,
   baseline,
   storedFiles,
-}: DraftSyncInput): void {
+}: DraftSyncInput): boolean {
   // Notices files another writer changed (a teammate, an agent) and versions
   // the canvas saved while this is open.
   useOutsideChanges({
@@ -55,7 +57,7 @@ export function useWorkspaceDraftSync({
     stored: storedFiles,
   })
 
-  useDraftPersistence({
+  return useDraftPersistence({
     workflowId,
     enabled: canEdit,
     baseline: loaded ? baseline : null,

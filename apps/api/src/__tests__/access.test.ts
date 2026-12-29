@@ -298,7 +298,7 @@ describe('what each role is refused', () => {
   })
 })
 
-describe('API keys act with their creator’s standing', () => {
+describe('Access keys act with their creator’s standing', () => {
   let h: SqliteApp
   beforeEach(async () => {
     h = createSqliteApp()
@@ -708,7 +708,7 @@ describe('API keys act with their creator’s standing', () => {
       // whatever its grid — the level rule, not the cell, answers.
       const onProject = await h.app.request('/api/members?project=project-101', asOrg)
       expect(onProject.status).toBe(403)
-      expect((await onProject.json()).error).toMatch(/organization-level API key can’t access/)
+      expect((await onProject.json()).error).toMatch(/organization-level access key can’t access/)
       expect((await h.app.request('/api/workspaces/ws-sales/members', asOrg)).status).toBe(403)
       const asProject = await h.seed.key(
         'k-proj-m',
@@ -728,9 +728,11 @@ describe('API keys act with their creator’s standing', () => {
       )
       const refused = await h.app.request('/api/members', asSales)
       expect(refused.status).toBe(403)
-      expect((await refused.json()).error).toBe('A workspace-level API key can’t read members')
+      expect((await refused.json()).error).toBe('A workspace-level access key can’t read members')
       const refusedToo = await h.app.request('/api/workspaces/ws-sales/members', asSales)
-      expect((await refusedToo.json()).error).toBe('A workspace-level API key can’t read members')
+      expect((await refusedToo.json()).error).toBe(
+        'A workspace-level access key can’t read members',
+      )
     })
 
     it('stops a workspace key when its creator can no longer open that workspace', async () => {
@@ -798,7 +800,9 @@ describe('API keys act with their creator’s standing', () => {
         body: JSON.stringify({ workflowIds: ['wf-sales'], targetWorkspaceId: 'ws-ops' }),
       })
       expect(move.status).toBe(403)
-      expect((await move.json()).error).toMatch(/workspace-level API key can’t manage workspaces/)
+      expect((await move.json()).error).toMatch(
+        /workspace-level access key can’t manage workspaces/,
+      )
       expect(
         (
           await h.app.request('/api/workspaces/ws-sales', {
@@ -1179,7 +1183,7 @@ describe('variables at three levels', () => {
       body: JSON.stringify({ name: 'X', value: 'x' }),
     })
     expect(readOnly.status).toBe(403)
-    expect((await readOnly.json()).error).toBe('API key lacks permission: variables:write')
+    expect((await readOnly.json()).error).toBe('Access key lacks permission: variables:write')
   })
 
   it('keeps a project’s variables, its workspaces’ included, when the project moves to another organization', async () => {

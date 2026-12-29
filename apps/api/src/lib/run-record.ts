@@ -55,7 +55,7 @@ export function runStartDeps(c: Context<AppEnv>): RunStartDeps {
   return {
     db: c.get('db'),
     organizationId: c.get('organizationId'),
-    trigger: c.get('apiKey') ? 'api' : 'dashboard',
+    trigger: c.get('apiKey') && !c.get('assistant') ? 'api' : 'dashboard',
     nodeRegistry: c.get('nodeRegistry'),
     emails: c.get('emails'),
     alerting: failureAlerting(c),

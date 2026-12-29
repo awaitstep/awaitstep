@@ -16,13 +16,18 @@ interface WorkflowEditorProps {
 
 /** The workflow editor, on its Canvas or Code view, whichever route opened it. */
 export function WorkflowEditor({ workflowId, search }: WorkflowEditorProps) {
-  const { view, version, file, node, template, kind, open } = search
+  const { view, version, file, node, template, kind, open, chat } = search
   return (
     <NodeRegistryProvider workflowId={workflowId} versionParam={version} placedOnly>
       {view === 'ide' ? (
         <ClientOnly fallback={<IdeSkeleton />}>
           <Suspense fallback={<IdeSkeleton />}>
-            <LazyIdeWorkspace workflowId={workflowId} versionParam={version} fileParam={file} />
+            <LazyIdeWorkspace
+              workflowId={workflowId}
+              versionParam={version}
+              fileParam={file}
+              chatParam={chat}
+            />
           </Suspense>
         </ClientOnly>
       ) : (
@@ -33,6 +38,7 @@ export function WorkflowEditor({ workflowId, search }: WorkflowEditorProps) {
           kindParam={kind}
           nodeParam={node}
           marketplaceOpen={open === 'marketplace'}
+          chatParam={chat}
         />
       )}
     </NodeRegistryProvider>

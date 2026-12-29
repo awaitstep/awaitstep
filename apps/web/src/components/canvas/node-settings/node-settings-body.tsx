@@ -105,7 +105,7 @@ export function NodeSettingsBody({
   // What this node's body can read and the names its value travels under —
   // from the same graph codegen will read. Keyed on the signature above.
   const scope = useMemo(() => {
-    const { metadata, workflowEnvVars, runtimeResources, runtimeProvider } =
+    const { metadata, workflowEnvVars, runtimeResources, runtimeProvider, nameStyle } =
       useWorkflowStore.getState()
     return stepScope(
       buildIRFromState({
@@ -113,6 +113,7 @@ export function NodeSettingsBody({
         workflowEnvVars,
         runtimeResources,
         runtimeProvider,
+        nameStyle,
         // A step's scope is the graph's; the Trigger node adds nothing to it.
         trigger: null,
         nodes: asFlowNodes(irNodes),

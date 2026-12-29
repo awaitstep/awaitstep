@@ -1,3 +1,4 @@
+import { useWorkflowStore } from '../../stores/workflow-store'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { computeVarNames, sanitizeIdentifier } from '@awaitstep/codegen'
 import type { StepPlacement } from '@awaitstep/codegen'
@@ -177,14 +178,18 @@ export function StepFlowDialog({
     resetDraft,
   ])
 
+  const nameStyle = useWorkflowStore((s) => s.nameStyle)
   const previewName = useMemo(() => {
     if (!open) return null
     const trimmed = name.trim()
     if (trimmed === '' || sanitizeIdentifier(trimmed) === '') return null
     let placeholder = '__new_step__'
     while (nodes.has(placeholder)) placeholder += '_'
-    return computeVarNames([...nodes.values(), { id: placeholder, name: trimmed }]).get(placeholder)
-  }, [open, name, nodes])
+    return computeVarNames({
+      nodes: [...nodes.values(), { id: placeholder, name: trimmed }],
+      nameStyle,
+    }).get(placeholder)
+  }, [open, name, nodes, nameStyle])
 
   const newStepId = uniqueStepId(name, nodes, takenStepIds)
   // What the file shows as once made (`stepFileLabels`), which can differ from its id.
@@ -200,16 +205,31 @@ export function StepFlowDialog({
       draft.kind === 'custom' && picked
         ? fieldExpressionErrors(
             draft.fields,
-            scopeForNewNode({ nodes: nodes.values(), edges, entryNodeId, kind }, activePlacement, {
-              id: NEW_NODE_ID,
-              name,
-              type: picked.id,
-              data: draft.fields,
-            }),
+            scopeForNewNode(
+              { nodes: nodes.values(), edges, entryNodeId, kind, nameStyle },
+              activePlacement,
+              {
+                id: NEW_NODE_ID,
+                name,
+                type: picked.id,
+                data: draft.fields,
+              },
+            ),
             picked.configSchema,
           )
         : {},
-    [draft.kind, draft.fields, picked, nodes, edges, entryNodeId, kind, activePlacement, name],
+    [
+      draft.kind,
+      draft.fields,
+      picked,
+      nodes,
+      edges,
+      entryNodeId,
+      kind,
+      nameStyle,
+      activePlacement,
+      name,
+    ],
   )
   const badLabels = Object.keys(expressionErrors).map(
     (fieldId) => pickedFields[fieldId]?.label ?? fieldId,

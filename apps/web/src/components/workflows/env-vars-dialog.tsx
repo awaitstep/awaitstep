@@ -1,9 +1,13 @@
 import { useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog'
+import type { AskedVariables } from '../../lib/workflows/env-vars'
 import { EnvVarsForm } from './env-vars-form'
 
 interface EnvVarsDialogProps {
   workflowId: string
+  title?: string
+  /** Names listed with the rest, for the person to give a value. */
+  asked?: AskedVariables
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Hands focus back to what opened it. */
@@ -15,7 +19,14 @@ interface EnvVarsDialogProps {
  * workflow's page (the canvas shows them in a card of its own). They belong to the workflow, not to a version, so
  * this saves them on its own: no canvas Save, no Save all.
  */
-export function EnvVarsDialog({ workflowId, open, onOpenChange, returnFocus }: EnvVarsDialogProps) {
+export function EnvVarsDialog({
+  workflowId,
+  title = 'Environment variables',
+  asked,
+  open,
+  onOpenChange,
+  returnFocus,
+}: EnvVarsDialogProps) {
   const [edited, setEdited] = useState(false)
 
   function handleCloseAutoFocus(event: Event) {
@@ -46,10 +57,15 @@ export function EnvVarsDialog({ workflowId, open, onOpenChange, returnFocus }: E
         onInteractOutside={handleInteractOutside}
       >
         <DialogHeader>
-          <DialogTitle>Environment variables</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>Names starting with SECRET_ are encrypted.</DialogDescription>
         </DialogHeader>
-        <EnvVarsForm workflowId={workflowId} onDone={handleDone} onEditedChange={setEdited} />
+        <EnvVarsForm
+          workflowId={workflowId}
+          asked={asked}
+          onDone={handleDone}
+          onEditedChange={setEdited}
+        />
       </DialogContent>
     </Dialog>
   )

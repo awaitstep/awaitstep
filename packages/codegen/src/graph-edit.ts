@@ -207,7 +207,7 @@ export function insertNode(
     return refuse('That step is not in this version any more.')
   }
 
-  const names = computeVarNames([...ir.nodes, { id: newStep.id, name }])
+  const names = computeVarNames({ ...ir, nodes: [...ir.nodes, { id: newStep.id, name }] })
   const varName = names.get(newStep.id)!
   if (varName === '') {
     return refuse(`This ${noun}’s name needs at least one letter or digit.`)

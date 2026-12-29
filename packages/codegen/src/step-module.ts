@@ -1,4 +1,4 @@
-import type { ValidationError, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
+import type { NameStyle, ValidationError, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { extractImports } from './imports.js'
 import { computeVarNames } from './context.js'
 import { containerArms, upstreamScopeOf } from './dag.js'
@@ -89,7 +89,8 @@ function declaredNames(masked: string): Set<string> {
  * as a whole word and does not declare itself. `bindings` is the enclosing
  * container's `inputs` key → the name the inline form bound (`item`,
  * `index: _loop_i`, `error: err`); it wins over an upstream step of the same
- * name, as the nearer scope did. A body that declares one of the module's own
+ * name, as the nearer scope did. `typedNames` is what a name would be as typed, where that
+ * differs: a body written so (`Get_order`) reads the same step, unless it imports that name. A body that declares one of the module's own
  * parameter names runs nested, so the declaration cannot clash with it. Code
  * already in module form is returned as it is.
  */
@@ -98,12 +99,14 @@ export function normalizeStepModule(
   varName: string,
   upstreamNames: Iterable<string>,
   bindings: Readonly<Record<string, string>> = {},
+  typedNames: ReadonlyMap<string, string> = new Map(),
 ): string {
   if (isStepModule(code)) return withoutStepParameter(code)
   const { imports, body } = extractImports(code)
   const masked = maskNonCode(body)
   const words = identifierWords(masked)
   const declared = declaredNames(masked)
+  const imported = identifierWords(maskNonCode(imports.join('\n')))
   const reads = (name: string): boolean => words.has(name) && !declared.has(name)
   const entries: string[] = []
   const taken = new Set<string>()
@@ -113,6 +116,11 @@ export function normalizeStepModule(
     if (reads(lexical)) entries.push(key === lexical ? key : `${key}: ${lexical}`)
   }
   for (const name of upstreamNames) {
+    const typed = typedNames.get(name)
+    if (typed !== undefined && !taken.has(typed) && !imported.has(typed) && reads(typed)) {
+      taken.add(typed)
+      entries.push(`${name}: ${typed}`)
+    }
     if (taken.has(name) || !reads(name)) continue
     // A name listed twice is destructured once: `{ user, user }` does not parse.
     taken.add(name)
@@ -158,6 +166,7 @@ export function normalizeStepModules<
     edges?: WorkflowIR['edges']
     entryNodeId?: string
     kind?: string
+    nameStyle?: NameStyle | undefined
   },
 >(ir: T): T {
   const bodies = new Set(
@@ -174,11 +183,12 @@ export function normalizeStepModules<
   // Each body is wrapped with every name it could read: on a graph past the generator's limits
   // (too many names, nodes or levels) that is the slow walk they keep out. Such a graph is
   // refused wherever it is judged, so it is left as it is.
-  const graph = { nodes: ir.nodes, edges: ir.edges ?? [], entryNodeId: ir.entryNodeId ?? '' }
+  const graph = { ...ir, edges: ir.edges ?? [], entryNodeId: ir.entryNodeId ?? '' }
   if (generationLimitProblems(graph).length > 0) return ir
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   const upstream = upstreamOrEveryone(ir, readableNames(ir.nodes, names))
   const bindings = bindingsOrNone(ir)
+  const typed = ir.nameStyle === 'lowercase' ? typedNamesOf(ir.nodes, names) : undefined
   const nodes = ir.nodes.map((node) => {
     if (!bodies.has(node.id)) return node
     const code = normalizeStepModule(
@@ -186,10 +196,24 @@ export function normalizeStepModules<
       names.get(node.id)!,
       upstream(node.id),
       bindings(node.id),
+      typed,
     )
     return { ...node, data: { ...node.data, code } }
   })
   return { ...ir, nodes }
+}
+
+/** The steps' names as typed, by the names code has for them, but for those that are another step's. */
+function typedNamesOf(
+  nodes: readonly WorkflowNode[],
+  names: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const used = new Set(names.values())
+  return new Map(
+    [...computeVarNames(nodes)].flatMap(([id, typed]) =>
+      used.has(typed) ? [] : [[names.get(id)!, typed] as const],
+    ),
+  )
 }
 
 /**
@@ -270,9 +294,10 @@ export function renameStepFunction(code: string, from: string, to: string): stri
 export function followStepFunctionNames(
   previous: readonly WorkflowNode[],
   next: readonly WorkflowNode[],
+  nameStyle?: NameStyle,
 ): readonly WorkflowNode[] {
-  const before = computeVarNames([...previous])
-  const after = computeVarNames([...next])
+  const before = computeVarNames({ nodes: previous, nameStyle })
+  const after = computeVarNames({ nodes: next, nameStyle })
   let changed = false
   const nodes = next.map((node) => {
     if (node.type !== 'step' || node.data.inline === true) return node
@@ -387,8 +412,11 @@ export function nestedStepProblem(node: Pick<WorkflowNode, 'type' | 'data'>): st
 }
 
 /** `stepModuleProblem` and `nestedStepProblem` over a graph, as validation errors with the node's id. */
-export function stepModuleProblems(ir: { nodes: WorkflowNode[] }): ValidationError[] {
-  const names = computeVarNames(ir.nodes)
+export function stepModuleProblems(ir: {
+  nodes: WorkflowNode[]
+  nameStyle?: NameStyle | undefined
+}): ValidationError[] {
+  const names = computeVarNames(ir)
   const problems: ValidationError[] = []
   for (const node of ir.nodes) {
     const message = stepModuleProblem(node, names.get(node.id)!) ?? nestedStepProblem(node)

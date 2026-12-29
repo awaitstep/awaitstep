@@ -60,11 +60,11 @@ Set three paths in the node's panel: **When the event arrives**, **When the wait
 ### Generated code
 
 ```typescript
-const Wait_approval = await waitForEventOrTimeout(flow, 'Wait approval (w)', {
+const wait_approval = await waitForEventOrTimeout(flow, 'Wait approval (w)', {
   type: 'approval-decision',
   timeout: '72 hours',
 })
-if (typeof Wait_approval === 'symbol') {
+if (typeof wait_approval === 'symbol') {
   // the on-timeout path
 } else {
   // the on-event path
@@ -73,18 +73,18 @@ if (typeof Wait_approval === 'symbol') {
 
 The wait does not throw when it times out. The helper returns a symbol instead, and the on-timeout path runs. Any other error is thrown as it came.
 
-When an event arrives, the node's value is the event, and `payload` is what was sent. A step on the on-event path reads it as `inputs.Wait_approval.payload`:
+When an event arrives, the node's value is the event, and `payload` is what was sent. A step on the on-event path reads it as `inputs.wait_approval.payload`:
 
 ```typescript
 // steps/approved.ts
-export default async function Approved({ env, event, inputs, ctx }) {
-  return inputs.Wait_approval.payload.approved
+export default async function approved({ env, event, inputs, ctx }) {
+  return inputs.wait_approval.payload.approved
 }
 ```
 
 ### Sending events to a waiting run
 
-With an API key, send the event with `POST /api/run/:workflowId`, using `action: "send-event"`. See [Run endpoint](../api/run.md#send-an-event). The key needs `workflows:run`.
+With an access key, send the event with `POST /api/run/:workflowId`, using `action: "send-event"`. See [Run endpoint](../api/run.md#send-an-event). The key needs `workflows:run`.
 
 ```bash
 curl -X POST http://localhost:8080/api/run/wf_abc123 \
@@ -100,7 +100,7 @@ curl -X POST http://localhost:8080/api/run/wf_abc123 \
 
 `instanceId` is the run's `instanceId`, which the call that started the run returned. `type` is the node's Event type. The call answers `200` `{ "ok": true }`, or `404` if the instance is not found. No run is recorded for the event.
 
-From your own code, such as `handlers/fetch.ts`, call `sendEvent` from `#awaitstep/workflow`. The dashboard's trigger endpoint, `POST /api/workflows/:id/trigger`, takes a session only and answers `403` to an API key.
+From your own code, such as `handlers/fetch.ts`, call `sendEvent` from `#awaitstep/workflow`. The dashboard's trigger endpoint, `POST /api/workflows/:id/trigger`, takes a session only and answers `403` to an access key.
 
 ### After the wait
 

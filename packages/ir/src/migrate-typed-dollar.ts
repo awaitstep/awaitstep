@@ -4,7 +4,7 @@ import { codeInBraces, scanDollarBraces } from './expressions/typed-dollar.js'
 import { MAX_GRAPH_EDGES, MAX_GRAPH_NODES } from './graph-size.js'
 import { JS_RESERVED_WORDS } from './identifiers.js'
 import { runNamesOf, type RunNames } from './run-names.js'
-import { isBuiltinNodeType } from './types.js'
+import { isBuiltinNodeType, type NameStyle } from './types.js'
 
 type Doc = Record<string, unknown>
 
@@ -22,7 +22,11 @@ const isObject = (value: unknown): value is Doc =>
  *
  * `raw` may be anything a stored document holds.
  */
-export function migrateTypedDollar(nodes: readonly unknown[], edges: unknown): unknown[] {
+export function migrateTypedDollar(
+  nodes: readonly unknown[],
+  edges: unknown,
+  nameStyle?: NameStyle,
+): unknown[] {
   // Refused by size right after this: not worth reading.
   if (nodes.length > MAX_GRAPH_NODES) return [...nodes]
   if (Array.isArray(edges) && edges.length > MAX_GRAPH_EDGES) return [...nodes]
@@ -37,7 +41,7 @@ export function migrateTypedDollar(nodes: readonly unknown[], edges: unknown): u
     let names: RunNames | undefined
     const rewrite = (text: string): string => {
       if (!text.includes('${')) return text
-      namesAt ??= runNamesOf(nodes, edges)
+      namesAt ??= runNamesOf(nodes, edges, nameStyle)
       names ??= namesAt(nodeId, http)
       return rewriteText(text, http, names)
     }

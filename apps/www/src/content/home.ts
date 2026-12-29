@@ -1,7 +1,7 @@
 /**
  * Links and copy for the home page. Every claim maps to the website facts register in the
- * AwaitStep reference or a v2 release note. The message is provider neutral; Cloudflare is named
- * only where it is the option today: where workflows deploy, and the FAQ on which clouds it runs on.
+ * AwaitStep reference or a v2 release note. The headline names Cloudflare, where workflows deploy
+ * today; the FAQ says which clouds it runs on.
  */
 
 import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
@@ -9,15 +9,15 @@ import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
 export const META = {
   title: 'AwaitStep: the open-source visual builder for durable workflows',
   description:
-    'Design durable workflows on an open-source canvas, write TypeScript where you need it, and deploy to your Cloudflare account. Failed steps retry on their own.',
+    'Open-source workflow automation for Cloudflare. Build durable workflows on a canvas, in TypeScript or with an AI assistant. Failed steps retry on their own.',
 }
 
-/** Names no AI agents until they ship: the AI steps in the stories are AI model nodes. */
+/** Steppy is the assistant (`STEPPY` below); the AI steps in the stories are AI model nodes. */
 export const HERO = {
-  title: 'Durable workflows,',
+  title: 'Open-source workflow',
   /** The headline's second line. */
-  titleSecond: 'by design.',
-  line: 'Design the steps once. AwaitStep waits for days, retries what fails and picks up right where it stopped.',
+  titleSecond: 'automation for Cloudflare',
+  line: 'Design it, write it, or ask Steppy. Every step is TypeScript you can read, deployed to your own Cloudflare account.',
   storiesSummary:
     'Four examples play in turn: a refund, a late payment, a new lead and a weekly report. In each, an AI step does part of the work, and the workflow waits as long as it needs to. When a step fails, it is tried again.',
 }
@@ -100,6 +100,14 @@ export const PAIR = {
   caption: 'The same workflow on the canvas and in workflow.ts.',
 }
 
+/** Steppy, the assistant. Every claim is in the docs' Assistant page. */
+export const STEPPY = {
+  title: 'Say it, and Steppy builds it.',
+  line: 'Steppy, AwaitStep’s assistant, builds the workflow on the canvas while you watch. It runs on a model you connect.',
+  alt: 'The AwaitStep canvas with a payment reminder of four nodes, each marked New, beside the chat with Steppy that built it.',
+  caption: 'One message in the chat, and the workflow it became.',
+}
+
 export const LOOP = {
   title: 'From a sketch to work that runs itself.',
   beats: [
@@ -176,7 +184,7 @@ export const FEATURES = {
   },
   alerts: {
     title: 'Failures find you',
-    body: 'A failed run lands in your inbox and your email.',
+    body: 'A failed run reaches your inbox and email, or your team’s Slack.',
   },
 }
 
@@ -199,7 +207,7 @@ export const KINDS = {
       'Your own routes',
       'Steps that retry, inside a request',
       'Choose what it returns',
-      'Call it with an API key',
+      'Call it with an access key',
     ],
   },
   more: 'Start from a template, or reuse your own scripts and custom nodes from the Library.',
@@ -214,7 +222,7 @@ export const TEAMS = {
       body: 'Admin, editor and viewer roles, invites and an audit log.',
     },
     {
-      title: 'API keys scoped to the work',
+      title: 'Access keys scoped to the work',
       body: 'One workspace, or several at once. Start runs from your own systems.',
     },
     {
@@ -285,7 +293,7 @@ export const FAQ: readonly FaqEntry[] = [
   {
     id: 'agents',
     q: 'Can my coding agent build with it?',
-    a: 'Yes. Connect it over MCP and sign in, or install the skill pack and give it a project API key.',
+    a: 'Yes. Connect it over MCP and sign in, or install the skill pack and give it a project access key.',
   },
 ]
 

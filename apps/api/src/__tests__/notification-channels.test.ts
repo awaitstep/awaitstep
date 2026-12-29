@@ -101,23 +101,26 @@ describe('who may use notification channels', () => {
     ['PUT', '/notification-rules/run.failed', { version: null, steps: [] }],
   ]
 
-  it.each(paths)('%s %s is refused to a member and to an API key', async (method, path, body) => {
-    const { h, call, sent } = await acme()
-    expect((await call(method, path, body, 'u-dan')).status).toBe(403)
-    const key = await h.seed.key(
-      'k-all',
-      'u-ama',
-      { level: 'organization' },
-      { connections: ['read', 'write'], members: ['read'], keys: ['read', 'write'] },
-    )
-    const res = await h.app.request(`/api${path}`, {
-      ...key,
-      method,
-      ...(body !== undefined && { body: JSON.stringify(body) }),
-    })
-    expect([401, 403]).toContain(res.status)
-    expect(sent).toHaveLength(0)
-  })
+  it.each(paths)(
+    '%s %s is refused to a member and to an access key',
+    async (method, path, body) => {
+      const { h, call, sent } = await acme()
+      expect((await call(method, path, body, 'u-dan')).status).toBe(403)
+      const key = await h.seed.key(
+        'k-all',
+        'u-ama',
+        { level: 'organization' },
+        { connections: ['read', 'write'], members: ['read'], keys: ['read', 'write'] },
+      )
+      const res = await h.app.request(`/api${path}`, {
+        ...key,
+        method,
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      })
+      expect([401, 403]).toContain(res.status)
+      expect(sent).toHaveLength(0)
+    },
+  )
 
   it('keeps one organization’s channels from another’s admins', async () => {
     const { h, call, add } = await acme()

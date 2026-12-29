@@ -1,5 +1,6 @@
 import { createRootRoute, Outlet, Scripts, Link, useMatches } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { useAssistantDockStore } from '../stores/assistant-dock-store'
 import { useThemeStore } from '../stores/theme-store'
 import { PageHead } from '../components/page-head'
 import { ThemeScript } from '../components/theme-script'
@@ -44,7 +45,10 @@ export const Route = createRootRoute({
 function ClientToaster() {
   const [mounted, setMounted] = useState(false)
   const theme = useThemeStore((s) => s.theme)
-  const onCanvas = isCanvasRoute(useMatches())
+  const matches = useMatches()
+  const onCanvas = isCanvasRoute(matches)
+  const dockOpen = useAssistantDockStore((s) => s.open)
+  const chatOpen = dockOpen || matches.some((m) => 'chat' in m.search && m.search.chat)
   useEffect(() => setMounted(true), [])
   // After the Toaster has mounted: a toast an action left for this page (signing out reloads).
   useEffect(() => {
@@ -54,7 +58,7 @@ function ClientToaster() {
   return (
     <Toaster
       theme={theme === 'light' ? 'light' : 'dark'}
-      position={onCanvas ? 'top-center' : 'bottom-right'}
+      position={onCanvas || chatOpen ? 'top-center' : 'bottom-right'}
     />
   )
 }

@@ -257,13 +257,13 @@ describe('Add → Custom node with an expression', () => {
     expect(insert).toBeDisabled()
 
     // Placed after "Sample step", "Next" runs after it.
-    fireEvent.change(targetInput(), { target: { value: '{{Next.team}}' } })
+    fireEvent.change(targetInput(), { target: { value: '{{next.team}}' } })
     expect(
-      await screen.findByText('“Next” runs after this node. Use a step that runs before it.'),
+      await screen.findByText('“next” runs after this node. Use a step that runs before it.'),
     ).toBeInTheDocument()
     expect(insert).toBeDisabled()
 
-    fireEvent.change(targetInput(), { target: { value: '{{Sample_step.team}}' } })
+    fireEvent.change(targetInput(), { target: { value: '{{sample_step.team}}' } })
     await waitFor(() => expect(insert).toBeEnabled())
     expect(screen.queryByText(/runs after this node/)).toBeNull()
     await user.click(insert)

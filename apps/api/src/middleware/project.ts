@@ -19,7 +19,7 @@ import { ORG_KEY_ON_PROJECT, PROJECT_KEY_ON_ORG } from './key-permissions.js'
 // `project`, `workspace`), or off the path (`/projects/:id`,
 // `/workspaces/:id`). Either way one read resolves the rows, the caller's
 // membership rows and whether they may open the place, and a row they may
-// not open answers exactly like one that does not exist. For an API key the
+// not open answers exactly like one that does not exist. For an access key the
 // caller is the key's creator, whose standing the key acts with; the key's
 // project pin — and a workspace key's workspace pin — is checked against
 // what was found, and a workspace key naming another workspace is told
@@ -33,7 +33,7 @@ export function workspaceParam(c: Context<AppEnv>): WorkspaceInProjectRef | unde
   return slug ? { slug } : undefined
 }
 
-// The one membership check for organization context. API key auth already
+// The one membership check for organization context. Access key auth already
 // set organizationId — a project key's comes off its project, an
 // organization key carries its own. A session names one, and it is always
 // membership-checked; `optional` only decides whether naming none is allowed.
@@ -73,8 +73,8 @@ export function sessionProjectRef(c: Context<AppEnv>): ProjectRef | null {
   return org && project ? { org, slug: project } : null
 }
 
-const SEVERAL_PROJECTS = 'This API key reaches several projects; name one with ?projectId'
-const SEVERAL_WORKSPACES = 'This API key reaches several workspaces; name one with ?workspaceId'
+const SEVERAL_PROJECTS = 'This access key reaches several projects; name one with ?projectId'
+const SEVERAL_WORKSPACES = 'This access key reaches several workspaces; name one with ?workspaceId'
 
 /** Why a key's request names no place it can be resolved in. */
 export interface KeyAddressRefusal {
@@ -212,6 +212,7 @@ export const requireProjectParam = createMiddleware<AppEnv>(async (c, next) => {
   c.set('projectId', found.project.id)
   c.set('organizationId', found.project.organizationId)
   c.set('projectName', found.project.name)
+  c.set('projectSlug', found.project.slug)
   applyGrantRows(c, found, false)
   await next()
 })

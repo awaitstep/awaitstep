@@ -151,7 +151,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
   const workflowId = sanitizeIdentifier(ir.metadata.name)
 
   const sorted = topologicalSort(ir)
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   const varNameFor = (nodeId: string): string => names.get(nodeId) || sanitizeIdentifier(nodeId)
   const upstream = upstreamVarNames(ir, boundVarNames(ir, names), () => false)
   const inlineTargets = collectBranchInlineTargets(ir)
@@ -167,7 +167,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
   // built only when something reads it.
   const consumption = buildOutputConsumption(resolvedIR, varNameFor, upstream)
 
-  const ctx = createGenerationContext(ir.nodes, {
+  const ctx = createGenerationContext(ir, {
     emitModules: true,
     upstream,
     readsOutput: (nodeId) => consumption.isConsumed(nodeId),
@@ -385,12 +385,12 @@ function generateFunction(
   ir = normalizeStepModules(ir)
   const irAsWorkflow = ir as unknown as WorkflowIR
   const sorted = topologicalSort(irAsWorkflow)
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   const plan = exportPlan(irAsWorkflow)
   const upstream = upstreamVarNames(irAsWorkflow, boundVarNames(ir, names), (node) =>
     plan.has(node.id),
   )
-  const ctx = createGenerationContext(ir.nodes, {
+  const ctx = createGenerationContext(ir, {
     emitModules: true,
     upstream,
   })

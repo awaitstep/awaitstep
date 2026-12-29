@@ -4,7 +4,7 @@ import { ArrowRightLeft, Trash2 } from 'lucide-react'
 import { useSetLock } from '../../data/dashboard/locks'
 import { useDeleteWorkspace, useUpdateWorkspace } from '../../data/dashboard/workspaces'
 import {
-  projectPath,
+  projectWorkspacesPath,
   projectPagePath,
   workspacePath,
   type WorkspaceSlugs,
@@ -135,7 +135,7 @@ export function GeneralTab({ slugs, scope, general, projectName }: GeneralTabPro
 
   function handleDelete() {
     // The project lands in a workspace that still exists.
-    remove.mutate(undefined, { onSuccess: () => goTo(projectPath(slugs)) })
+    remove.mutate(undefined, { onSuccess: () => goTo(projectWorkspacesPath(slugs)) })
   }
 
   const own = workspace.lock.own

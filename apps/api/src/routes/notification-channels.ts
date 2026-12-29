@@ -48,7 +48,7 @@ import type { AppEnv } from '../types.js'
 
 // Notification channels, in the dashboard: an organization's, for its owners
 // and admins, or another set for whoever mounts these with a home of its own.
-// No API key is mapped here. A secret is written, never answered,
+// No access key is mapped here. A secret is written, never answered,
 // but for a webhook's signing secret in the one answer that makes it.
 
 const LAST_MESSAGES = 10

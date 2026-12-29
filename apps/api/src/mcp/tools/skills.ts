@@ -13,6 +13,16 @@ function skillNamed(name: string): PackSkill {
   return skill
 }
 
+/** A skill's entry page, and at its end the files read_skill_file reads. */
+export function skillPage(name: string): string {
+  const skill = skillNamed(name)
+  const others = Object.keys(skill.files).filter((path) => path !== ENTRY_FILE)
+  const index = others.length
+    ? `\n\n---\nFiles in ${skill.name} (read_skill_file):\n${others.map((p) => `- ${p}`).join('\n')}\n`
+    : ''
+  return `${skill.files[ENTRY_FILE] ?? ''}${index}`
+}
+
 export const listSkills = defineTool({
   name: 'list_skills',
   description:
@@ -31,12 +41,7 @@ export const readSkill = defineTool({
   input: { name: z.enum(SKILL_NAMES).describe('A skill name from the list') },
   effect: 'read',
   async run(args) {
-    const skill = skillNamed(args.name)
-    const others = Object.keys(skill.files).filter((path) => path !== ENTRY_FILE)
-    const index = others.length
-      ? `\n\n---\nFiles in ${skill.name} (read_skill_file):\n${others.map((p) => `- ${p}`).join('\n')}\n`
-      : ''
-    return textResult(`${OVER_THIS_CONNECTION}\n\n---\n\n${skill.files[ENTRY_FILE] ?? ''}${index}`)
+    return textResult(`${OVER_THIS_CONNECTION}\n\n---\n\n${skillPage(args.name)}`)
   },
 })
 

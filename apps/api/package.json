@@ -17,6 +17,7 @@
     "d1:migrate": "wrangler d1 migrations apply DB --remote && wrangler d1 migrations apply INSTANCE_DB --remote",
     "d1:migrate:local": "wrangler d1 migrations apply DB --local && wrangler d1 migrations apply INSTANCE_DB --local",
     "test": "vitest run --passWithNoTests",
+    "check:assistant-models": "tsx src/scripts/check-assistant-models.ts",
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.dev.json",
     "lint": "eslint src/"
   },
@@ -35,6 +36,7 @@
     "wrangler": "^4.166.0"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0",
     "@awaitstep/codegen": "workspace:*",
     "@awaitstep/db": "workspace:*",
     "@awaitstep/email": "workspace:*",

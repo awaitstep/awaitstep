@@ -1,10 +1,11 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="AwaitStep: Durable workflows made easy. The canvas, the Code view and a finished run" width="100%" />
+<img src="docs/images/banner.png" alt="AwaitStep: open-source workflow automation for Cloudflare. Design it, write it, or ask Steppy." width="100%" />
 
-**AwaitStep is an open-source, self-hosted builder for durable workflows.**
+**AwaitStep is open-source workflow automation for Cloudflare that you host yourself.**
 
-Design a workflow on a canvas or write it in TypeScript, then deploy it to your Cloudflare account.
+Design a durable workflow on a canvas, write it in TypeScript, or ask Steppy, AwaitStep's assistant.
+Then deploy it to your own Cloudflare account.
 AwaitStep retries steps that fail, shows every run, and lets you read all the code it generates.
 
 [![Stable](https://img.shields.io/github/v/release/awaitstep/awaitstep?display_name=tag&label=stable)](https://github.com/awaitstep/awaitstep/releases/latest)
@@ -57,6 +58,7 @@ Lay out steps, branches, loops, parallel paths and waits as a graph. Add the nex
 - 12 built-in nodes, plus more than 60 integrations ready to drop in
 - Your own modules and custom nodes, kept in the Library
 - Start from a template, or import a workflow
+- Or tell Steppy what should happen. It builds the workflow with an AI model you connect
 
 </td>
 <td width="60%">
@@ -100,7 +102,7 @@ The canvas and the Code view edit the same workflow. Each step is a TypeScript f
 
 Every deploy is a version. See which version is live on each account, roll back, or take a workflow down from one account.
 
-- A Run URL to start runs with an API key
+- A Run URL to start runs with an access key
 - Version history and deployments per account
 - Recent runs on the overview
 
@@ -144,7 +146,7 @@ Each run has its own page: the path it took, every step with its attempts and ti
 | --------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | What it is      | Background work that survives restarts and picks up where it stopped                                         | A request in, a response out                                              |
 | What you get    | Retries with backoff, sleeps up to a year, waits for events with a timeout path, parallel paths, try / catch | Your own routes, steps that retry inside a request, a response you choose |
-| How you call it | Its Run URL, the REST API, or another workflow                                                               | Its own URL, with an API key                                              |
+| How you call it | Its Run URL, the REST API, or another workflow                                                               | Its own URL, with an access key                                           |
 
 ### Building blocks
 
@@ -162,7 +164,7 @@ Add your own nodes and integrations from the Library on top.
 ### Built for teams, and their agents
 
 - **Organizations, projects and workspaces:** admin, editor and viewer roles, invites and an audit log.
-- **API keys with limits:** give a key one workspace or several, and start runs from your own systems. Try the endpoints in the API playground.
+- **Access keys with limits:** give a key one workspace or several, and start runs from your own systems. Try the endpoints in the API playground.
 - **Your coding agent:** install the skills, give it a project key and describe the job.
 
 The [agent skills](https://docs.awaitstep.dev/agents/) teach Claude Code, Cursor, Codex and other coding agents to build with AwaitStep. They cover workflows, Functions, modules and custom nodes.

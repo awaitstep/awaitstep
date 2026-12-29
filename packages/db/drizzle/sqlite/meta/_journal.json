@@ -512,6 +512,62 @@
       "when": 1798329568345,
       "tag": "0072_notification_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1798418053698,
+      "tag": "0073_assistant",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1798458175790,
+      "tag": "0074_assistant_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1798459500000,
+      "tag": "0075_assistant_model_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1798463100000,
+      "tag": "0076_assistant_model_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "6",
+      "when": 1798465635536,
+      "tag": "0077_assistant_model_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1798466855803,
+      "tag": "0078_assistant_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1798467754529,
+      "tag": "0079_assistant_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "6",
+      "when": 1798477722574,
+      "tag": "0080_assistant_idle_chats",
+      "breakpoints": true
     }
   ]
 }

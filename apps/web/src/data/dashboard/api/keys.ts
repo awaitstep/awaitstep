@@ -16,7 +16,7 @@ import type {
   WorkspaceColour,
 } from '@awaitstep/ir'
 
-// API key rows → what the keys pages render: the "ask_xxxxxxxx…a71d" display
+// Access key rows → what the keys pages render: the "ask_xxxxxxxx…a71d" display
 // from the stored prefix and suffix.
 
 const HOUR_MS = 3_600_000

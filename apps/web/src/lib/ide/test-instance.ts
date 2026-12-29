@@ -3,7 +3,7 @@ import type { TestRunStep } from '@awaitstep/codegen'
 import type { RunStep, RunStepExtras } from '../api-client'
 import { buildStepList, type StepListEntry } from '../run-step-list'
 import { buildRunTimeline, graphShapeOf, isTerminalRunStatus } from '../run-steps'
-import { parseTriggerPayload, type InstanceStatusBody } from './session-log'
+import { isFinalInstanceStatus, parseTriggerPayload, type InstanceStatusBody } from './session-log'
 
 /** What the stream last said of one instance: its status, and its steps where the runner keeps them. */
 export interface InstanceView extends InstanceStatusBody {
@@ -124,6 +124,18 @@ export function instanceStepList(
     types: shape?.types ?? new Map(),
   })
   return { entries, spanMs: timeline.spanMs }
+}
+
+/**
+ * The run waits to be sent an event. Its status alone doesn't say so
+ * everywhere: a local session's run is `running` while it waits.
+ */
+export function waitsForEvent(view: InstanceView | undefined): boolean {
+  if (!view || isFinalInstanceStatus(view.status)) return false
+  if (view.status === 'waiting') return true
+  return (view.steps ?? []).some(
+    ({ kind, status }) => kind === 'waitForEvent' && (status === 'waiting' || status === 'running'),
+  )
 }
 
 /** The event types the workflow's Wait for Event steps wait for, as the send form suggests them. */

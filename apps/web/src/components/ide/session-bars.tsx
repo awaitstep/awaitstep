@@ -8,10 +8,13 @@ export function SessionNotice({
   text,
   action,
   onAction,
+  offReason,
 }: {
   text: string
   action?: string
   onAction?: () => void
+  /** Why that can't be done now, when it can't. */
+  offReason?: string
 }) {
   return (
     <div
@@ -21,7 +24,14 @@ export function SessionNotice({
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-status-warning" />
       <span className="min-w-0 flex-1 break-words">{text}</span>
       {action && (
-        <Button size="sm" variant="outline" onClick={onAction} className="h-6 px-2 text-xs">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onAction}
+          disabled={offReason !== undefined}
+          title={offReason}
+          className="h-6 px-2 text-xs"
+        >
           {action}
         </Button>
       )}

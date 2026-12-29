@@ -43,12 +43,12 @@ const PAGE_PADDING = 'px-6 md:px-8'
  * The padded column under the top bar, on every dashboard page. It stops at
  * `--page-max-width` (styles.css, `page-width`), left-aligned, as the boards do;
  * only `header` runs the full width. The room at the end lets the last row scroll
- * clear of the floating theme button.
+ * clear of the Assistant's round button.
  */
 export function PageBody({ header, children }: PageBodyProps) {
   if (!hasContent(header)) {
     return (
-      <div className={cn('page-width flex flex-col gap-8 pb-8 pt-8 md:pb-16', PAGE_PADDING)}>
+      <div className={cn('page-width flex flex-col gap-8 pb-20 pt-8 md:pb-24', PAGE_PADDING)}>
         {children}
       </div>
     )
@@ -56,7 +56,7 @@ export function PageBody({ header, children }: PageBodyProps) {
   return (
     <div className="flex flex-col">
       <div className={cn('pt-8', PAGE_PADDING)}>{header}</div>
-      <div className={cn('page-width flex flex-col gap-8 pb-8 pt-8 md:pb-16', PAGE_PADDING)}>
+      <div className={cn('page-width flex flex-col gap-8 pb-20 pt-8 md:pb-24', PAGE_PADDING)}>
         {children}
       </div>
     </div>

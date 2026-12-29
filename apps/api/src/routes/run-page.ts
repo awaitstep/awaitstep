@@ -8,7 +8,7 @@ import type { AppEnv } from '../types.js'
 import { offeredNodes } from './item-nodes.js'
 
 // A run's own page (26a–26c). Session only, like the rest of the item's page:
-// no API key is mapped here (`/workflows/:id/runs/…` is theirs), so these can
+// no access key is mapped here (`/workflows/:id/runs/…` is theirs), so these can
 // change with the page.
 
 export const runPage = new Hono<AppEnv>()

@@ -80,7 +80,7 @@ function withInline(nodeId: string, current: NodeSettings, inline: boolean): Nod
   // Unset rather than false, as the canvas stores it.
   if (inline) data.inline = true
   else delete data.inline
-  const { nodes, edges, kind } = useWorkflowStore.getState()
+  const { nodes, edges, kind, nameStyle } = useWorkflowStore.getState()
   const irNodes = nodes.map((n) => (n.id === nodeId ? { ...n.data.irNode, data } : n.data.irNode))
   const irEdges = edges.map((e) => ({
     id: e.id,
@@ -93,16 +93,19 @@ function withInline(nodeId: string, current: NodeSettings, inline: boolean): Nod
     edges: irEdges,
     entryNodeId: findEntryNodeId(irNodes, irEdges),
     kind,
+    nameStyle,
   }
   return { ...current, data: { ...data, code: stepCodeForInline(graph, nodeId, inline) } }
 }
 
 /** The steps whose code a rename would rewrite and whose file has unsaved typing, by name. */
 function renamedStepsWithDrafts(nodeId: string, name: string): string[] {
-  const before = useWorkflowStore.getState().nodes.map((n) => n.data.irNode)
+  const { nodes, nameStyle } = useWorkflowStore.getState()
+  const before = nodes.map((n) => n.data.irNode)
   const after = followStepFunctionNames(
     before,
     before.map((n) => (n.id === nodeId ? { ...n, name } : n)),
+    nameStyle,
   )
   const drafts = useIdeStore.getState().drafts
   return after.flatMap((node, index) =>

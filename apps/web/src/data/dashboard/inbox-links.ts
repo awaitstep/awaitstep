@@ -22,7 +22,7 @@ export function notificationHref(org: string, to: NotificationTarget): string {
     case 'project-settings':
       return projectPagePath({ org, project: to.project }, to.page)
     case 'org-settings':
-      // Connections and API keys left Settings for their own pages: stored links follow.
+      // Connections and access keys left Settings for their own pages: stored links follow.
       return orgDestinationPath(org, to.page)
     case 'project-connections':
       return projectPagePath({ org, project: to.project }, 'connections')

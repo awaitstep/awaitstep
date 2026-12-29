@@ -1,7 +1,13 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { availableSlug, isOrgAdmin, slugify, slugSiblingPrefix } from '@awaitstep/ir'
-import type { HomeProject, InvitePlace, PlaceOption, SwitcherProject } from '@awaitstep/ir'
+import type {
+  BuildPlace,
+  HomeProject,
+  InvitePlace,
+  PlaceOption,
+  SwitcherProject,
+} from '@awaitstep/ir'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { orgAdminOption, personOption } from '../lib/picker-records.js'
 import { forSession } from '../lib/scope-records.js'
@@ -9,7 +15,7 @@ import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
 // What an organization's pages and their dialogs read, one route per use.
-// Session only, addressed as `?org=`: no API key is mapped here, so these
+// Session only, addressed as `?org=`: no access key is mapped here, so these
 // follow the pages.
 
 export const orgPages = new Hono<AppEnv>()
@@ -52,6 +58,14 @@ orgPages.get('/project-switcher', async (c) => {
   return c.json({ data })
 })
 
+/** The Assistant's chat over a page: where to build. */
+orgPages.get('/build-places', async (c) => {
+  const data: BuildPlace[] = await c
+    .get('db')
+    .listBuildPlaces(c.get('organizationId'), c.get('userId'))
+  return c.json({ data })
+})
+
 orgPages.get('/invite-places', async (c) => {
   const data: InvitePlace[] = await c
     .get('db')
@@ -61,7 +75,7 @@ orgPages.get('/invite-places', async (c) => {
 
 const landingQuerySchema = z.object({ recent: recentSchema })
 
-/** The project the API keys page links to. */
+/** The project the access keys page links to. */
 orgPages.get('/landing-project', zValidator('query', landingQuerySchema), async (c) => {
   const slug = await c
     .get('db')
@@ -69,7 +83,7 @@ orgPages.get('/landing-project', zValidator('query', landingQuerySchema), async 
   return c.json({ slug })
 })
 
-export const slugQuerySchema = z.object({ name: z.string().max(200) })
+export const slugQuerySchema = z.object({ name: z.string().max(255) })
 
 /** The slug a new project named `name` would get. */
 orgPages.get('/project-slug', zValidator('query', slugQuerySchema), async (c) => {

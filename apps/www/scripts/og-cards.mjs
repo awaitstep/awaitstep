@@ -1,8 +1,7 @@
 /**
  * Renders the site's share cards (public/og/<name>.png, 1200x630) as text cards: the wordmark,
- * the page's name (the home card: the hero's two lines) and one line, over the canvas dot grid.
- * The README banner (docs/images/banner.png) is not one of these: it is the promo picture made
- * with the product video.
+ * the page's name and one line, over the canvas dot grid. The home card (public/og/home.png) is
+ * not one of these: it is the same banner as the README's (docs/images/banner.png).
  *
  *   BROWSER=/path/to/chrome node apps/www/scripts/og-cards.mjs
  */
@@ -16,14 +15,9 @@ if (!process.env.BROWSER) {
 }
 
 const CARDS = [
-  [
-    'home',
-    'Build &amp; run<br>durable <em>workflows</em>.',
-    'Design them on a canvas or write them in TypeScript. Open source.',
-  ],
   ['build', 'Build', 'Design it on a canvas. Write it in TypeScript.'],
   ['run', 'Deploy and run', 'Ship, roll back, and see every step of every run.'],
-  ['api', 'API and agents', 'Scoped API keys, a REST API and agent skills.'],
+  ['api', 'API and agents', 'Scoped access keys, a REST API and agent skills.'],
   ['self-host', 'Self-host', 'Open source, on your own server.'],
 ]
 
@@ -40,7 +34,6 @@ body { position: relative; width: 1200px; height: 630px; overflow: hidden; backg
 .mark { position: absolute; left: 80px; top: 78px; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 650; letter-spacing: -0.02em; }
 .mark svg { width: 56px; height: 27px; fill: #e1ff41; }
 h1 { position: absolute; left: 80px; top: 205px; font-size: 96px; font-weight: 600; line-height: 1.05; letter-spacing: -0.035em; }
-h1 em { font-style: normal; color: #e1ff41; }
 p { position: absolute; left: 80px; bottom: 80px; color: #bdbdbd; font-size: 28px; }
 </style></head><body><div class="grid"></div>
 <div class="mark"><svg viewBox="0 0 80 38"><rect width="52" height="10" rx="2"/><rect x="14" y="14" width="52" height="10" rx="2" opacity=".62"/><rect x="28" y="28" width="52" height="10" rx="2" opacity=".32"/></svg>AwaitStep</div>

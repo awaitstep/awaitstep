@@ -238,7 +238,7 @@ describe('test session routes', () => {
       const first = (await (await start(app)).json()) as { session: { id: string } }
       await secondWorkflow()
 
-      // An API key acts as its maker: it must not end their open session unasked.
+      // An access key acts as its maker: it must not end their open session unasked.
       const refused = await app.request(url('/api/workflows/wf-2/test-sessions'), {
         method: 'POST',
       })

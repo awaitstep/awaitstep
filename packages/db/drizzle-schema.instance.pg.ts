@@ -171,3 +171,19 @@ export const instanceNotificationDeliveries = pgTable(
     index('idx_instance_notification_deliveries_channel').on(table.channelId, table.createdAt),
   ],
 )
+
+// The model every organization's Assistant uses until it connects its own: one
+// row, id `instance`. The Assistant's own switch is with the feature switches.
+export const instanceAssistant = pgTable('instance_assistant', {
+  id: text('id').primaryKey(),
+  provider: text('provider').notNull(),
+  // A JSON array of names; the first answers unless another is picked.
+  models: text('models').notNull(),
+  address: text('address'),
+  key: text('key'),
+  keySetBy: text('key_set_by').references(() => user.id, { onDelete: 'set null' }),
+  keySetAt: timestamp('key_set_at', { mode: 'string' }).notNull(),
+  revision: text('revision').notNull(),
+  // Connected, but not to be used: its key and models are kept.
+  off: boolean('off').notNull().default(false),
+})

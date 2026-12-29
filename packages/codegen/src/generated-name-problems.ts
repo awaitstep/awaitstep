@@ -41,10 +41,10 @@ const JOIN_NAME = /^\$\$(?:join|left)_/
  *   generated import.
  */
 export function generatedNameProblems(
-  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'> & { kind?: string },
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'> & { kind?: string },
 ): ValidationError[] {
   const problems: ValidationError[] = []
-  const varNames = computeVarNames(ir.nodes)
+  const varNames = computeVarNames(ir)
   const bound = boundVarNames(ir, varNames)
   const arms = containerArms(ir as WorkflowIR)
   const nodes = new Map(ir.nodes.map((node) => [node.id, node]))
@@ -127,7 +127,7 @@ export function generatedNameProblems(
 
 const isInline = (node: WorkflowNode): boolean => node.type === 'step' && node.data.inline === true
 
-type Graph = Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>
+type Graph = Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>
 
 /**
  * A name an inline step declares that another node already binds where the

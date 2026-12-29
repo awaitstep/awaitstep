@@ -32,13 +32,13 @@ describe('renderAuditEvent', () => {
       renderAuditEvent(
         'workflow.deploy',
         { name: 'Lead enrichment', version: 12 },
-        { via: 'Project API key …a71d' },
+        { via: 'Project access key …a71d' },
       ),
     ).toEqual({
       kind: 'deploy',
       action: 'deployed',
       target: 'Lead enrichment v12',
-      detail: 'Project API key …a71d',
+      detail: 'Project access key …a71d',
     })
   })
 

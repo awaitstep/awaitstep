@@ -49,6 +49,8 @@ export function createSqliteApp(
     | 'clientIpPolicy'
     | 'testSessionRunner'
     | 'alerts'
+    | 'assistant'
+    | 'publicFetch'
   > & {
     /** Encrypts what this database keeps secret; none by default. */
     tokenCrypto?: TokenCrypto
@@ -158,6 +160,17 @@ export function createSqliteApp(
         twoFactorEnabled,
         createdAt,
         updatedAt: createdAt,
+      })
+    },
+    /** The person's session as the database keeps it: what ends once they are signed out. */
+    async session(userId: string) {
+      await db.insert(sqliteSchema.session).values({
+        id: `session-${userId}`,
+        userId,
+        token: `made-up-token-${userId}`,
+        createdAt: T0,
+        updatedAt: T0,
+        expiresAt: '2099-01-01T00:00:00.000Z',
       })
     },
     async org(id: string, name: string, slug: string) {

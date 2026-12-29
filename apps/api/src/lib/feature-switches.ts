@@ -8,6 +8,7 @@ export const AGENTS_SWITCHED_OFF = 'This instance doesn’t let agent apps sign 
 /** What a request to a switched-off feature is told. Only features with routes of their own have one. */
 const SWITCHED_OFF_REASONS = {
   agents: AGENTS_SWITCHED_OFF,
+  assistant: 'The Assistant was turned off on this instance.',
   'connections.ownAccounts': 'This instance doesn’t connect Cloudflare accounts of your own.',
   'connections.apiTokens':
     'This instance connects Cloudflare accounts through OAuth only. Pasted API tokens aren’t accepted.',

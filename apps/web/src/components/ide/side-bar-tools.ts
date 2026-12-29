@@ -1,6 +1,8 @@
 /** What the side bar offers under its views, folded or not. */
 export interface SideBarTools {
   onVariables: () => void
+  /** Why Variables is off, when it is. */
+  variablesOff?: string
   onExport: () => void
   canExport: boolean
   /** What Export writes, or why it is off. */

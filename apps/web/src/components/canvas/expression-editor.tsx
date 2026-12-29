@@ -89,20 +89,23 @@ export function ExpressionEditor({
   const monacoRef = useRef<Monaco | null>(null)
 
   const irNodes = useIrNodes()
-  const { edges, kind } = useWorkflowStore(useShallow((s) => ({ edges: s.edges, kind: s.kind })))
+  const { edges, kind, nameStyle } = useWorkflowStore(
+    useShallow((s) => ({ edges: s.edges, kind: s.kind, nameStyle: s.nameStyle })),
+  )
   const { registry } = useNodeRegistry()
 
   const ctx = useMemo<ExpressionEditorContext>(() => {
     // What the check holds a field to, so completions, underlines and the panel agree.
-    const scope = scopesOnScreen(irNodes, edges, kind).scopeOf(nodeId)
+    const scope = scopesOnScreen(irNodes, edges, kind, nameStyle).scopeOf(nodeId)
     return {
       nodeId,
+      nameStyle,
       nodes: irNodes.map((n) => ({ id: n.id, name: n.name, type: n.type })),
       upstream: scope.upstream,
       ...(scope.inputNames && { inputNames: scope.inputNames }),
       resolveDefinition: (nodeType) => registry.get(nodeType),
     }
-  }, [irNodes, edges, kind, nodeId, registry])
+  }, [irNodes, edges, kind, nameStyle, nodeId, registry])
   const ctxRef = useRef(ctx)
   ctxRef.current = ctx
 

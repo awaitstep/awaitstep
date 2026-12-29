@@ -1,0 +1,1 @@
+ALTER TABLE "assistant_models" ADD COLUMN "off" boolean DEFAULT false NOT NULL;

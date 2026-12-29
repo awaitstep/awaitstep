@@ -20,7 +20,7 @@ export function requestNodeRemoval(nodeId: string, blocker: string | null): void
 
 /** Why Code can't remove `nodeId` from the graph the workspace shows now, or null. */
 export function currentRemovalBlocker(nodeId: string): string | null {
-  const { nodes, edges } = useWorkflowStore.getState()
+  const { nodes, edges, nameStyle } = useWorkflowStore.getState()
   const graphEdges = edges.map((edge) => ({
     id: edge.id,
     source: edge.source,
@@ -32,6 +32,7 @@ export function currentRemovalBlocker(nodeId: string): string | null {
       nodes: nodes.map((node) => node.data.irNode as WorkflowNode),
       edges: graphEdges,
       entryNodeId: findEntryNodeId(nodes, graphEdges),
+      nameStyle,
     },
     nodeId,
   )

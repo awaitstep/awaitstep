@@ -220,8 +220,8 @@ Key routes are listed below. See [api-reference.md](api-reference.md) for the co
 | `POST /api/connections/verify-token`                | Verify credentials                       |
 | `GET/POST/PATCH/DELETE /api/env-vars`               | Variables at a level                     |
 | `GET /api/env-vars/resolved`                        | A project's or workspace's resolved view |
-| `GET/POST /api/api-keys`                            | Generate / list API keys                 |
-| `DELETE /api/api-keys/:id`                          | Revoke API key                           |
+| `GET/POST /api/api-keys`                            | Generate / list access keys              |
+| `DELETE /api/api-keys/:id`                          | Revoke access key                        |
 | `GET /api/nodes`                                    | Custom node definitions                  |
 | `GET /api/nodes/templates`                          | Node templates                           |
 | `GET /api/resources/...`                            | KV, D1, R2 resources                     |
@@ -240,6 +240,6 @@ Drizzle ORM with runtime-selected database: PostgreSQL when `DATABASE_URL` is se
 | `workflow_runs`     | Workflow execution instances                 |
 | `env_vars`          | Global environment variables (encrypted)     |
 | `connections`       | Provider credentials (encrypted)             |
-| `api_keys`          | Scoped API keys (project-scoped)             |
+| `api_keys`          | Scoped access keys (project-scoped)          |
 | `installed_nodes`   | Marketplace node bundles (org-scoped)        |
 | `auth_*`            | better-auth session/user/organization tables |

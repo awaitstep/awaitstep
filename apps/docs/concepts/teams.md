@@ -15,13 +15,13 @@ Organization
         └── Workflows, functions and runs
 ```
 
-- An **organization** is the top level. It holds the people, the Cloudflare connections, the installed marketplace nodes, the organization's API keys and the [audit log](#the-audit-log).
-- A **project** belongs to one organization. It holds workspaces, its own members, variables, connections, API keys and [Library](../nodes/library.md).
+- An **organization** is the top level. It holds the people, the Cloudflare connections, the installed marketplace nodes, the organization's access keys and the [audit log](#the-audit-log).
+- A **project** belongs to one organization. It holds workspaces, its own members, variables, connections, access keys and [Library](../nodes/library.md).
 - A **workspace** belongs to one project. Workflows, functions and their runs live here. A workspace has its own members, variables, keys and Library.
 
 A new project starts with one workspace called **Default**. The person who creates a project becomes its admin.
 
-Variables and API keys can be set at more than one level. See [API keys](../api/keys.md) for how keys reach the levels. The Library lives at the project and the workspace.
+Variables and access keys can be set at more than one level. See [Access keys](../api/keys.md) for how keys reach the levels. The Library lives at the project and the workspace.
 
 ## Roles
 
@@ -29,11 +29,11 @@ Each level has its own roles. A person's role in a workspace is the higher of th
 
 ### Organization roles
 
-| Role       | What it may do                                                                                                                                                                                                                                |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Owner**  | Everything an admin may do. Also makes or changes owners, and deletes the organization once it has no projects left.                                                                                                                          |
-| **Admin**  | Manages members and invites, the audit log, Cloudflare connections, installed marketplace nodes, [notification channels](../monitoring/notification-channels.md) and the organization's API keys. Is an admin of every project and workspace. |
-| **Member** | Sees only the projects and workspaces they were given. Can create a project, and becomes its admin.                                                                                                                                           |
+| Role       | What it may do                                                                                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Owner**  | Everything an admin may do. Also makes or changes owners, and deletes the organization once it has no projects left.                                                                                                                             |
+| **Admin**  | Manages members and invites, the audit log, Cloudflare connections, installed marketplace nodes, [notification channels](../monitoring/notification-channels.md) and the organization's access keys. Is an admin of every project and workspace. |
+| **Member** | Sees only the projects and workspaces they were given. Can create a project, and becomes its admin.                                                                                                                                              |
 
 An organization always keeps one owner. Only an owner can make someone an owner, change an owner's role or remove one.
 
@@ -41,10 +41,10 @@ Once you own 20 organizations, you can't create another. Being a member or admin
 
 ### Project roles
 
-| Role               | What it may do                                                                                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Project admin**  | Changes project settings, creates workspaces, manages members, API keys and variables, turns the deletion lock on or off, and deletes the project. |
-| **Project member** | Opens every workspace in the project as an Editor.                                                                                                 |
+| Role               | What it may do                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Project admin**  | Changes project settings, creates workspaces, manages members, access keys and variables, turns the deletion lock on or off, and deletes the project. |
+| **Project member** | Opens every workspace in the project as an Editor.                                                                                                    |
 
 Organization owners and admins count as admins of every project. Moving a project to another organization is for organization owners and admins only.
 
@@ -59,7 +59,7 @@ Organization owners and admins count as admins of every project. Moving a projec
 | Share a workflow with the project             |        |  yes   |  yes  |
 | Turn the workspace's deletion lock on or off  |        |  yes   |  yes  |
 | Change workspace settings, move workflows out |        |        |  yes  |
-| Manage members, API keys and variables        |        |        |  yes  |
+| Manage members, access keys and variables     |        |        |  yes  |
 | Delete the workspace                          |        |        |  yes  |
 
 A Viewer who opens an editing action sees why it is off: "Building, deploying and sharing need an Editor". The Library follows the same roles. An Editor or Admin of a workspace changes its items; see [Library](../nodes/library.md#who-owns-an-item).
@@ -114,17 +114,17 @@ A Viewer in a workspace sees **Ask for edit access**. The request goes to one of
 
 ### Leave an organization
 
-Open your account, then **Profile**. **Organizations** lists the organizations you belong to, each with **Leave**. You lose access to its projects right away, and someone has to invite you again to come back. API keys and agent apps you added there stop for good, even if you come back later (see [API keys](../api/keys.md)). The only owner cannot leave: make someone else an owner first.
+Open your account, then **Profile**. **Organizations** lists the organizations you belong to, each with **Leave**. You lose access to its projects right away, and someone has to invite you again to come back. Access keys and agent apps you added there stop for good, even if you come back later (see [access keys](../api/keys.md)). The only owner cannot leave: make someone else an owner first.
 
 ## The audit log
 
 The audit log lists who changed what in the organization. Open **Audit log** in the organization sidebar. Only organization owners and admins can see it.
 
-Each row shows who acted (a person or an API key), what they did, the target, the place (**Organization**, **Project** or **Workspace**) and where from. It records:
+Each row shows who acted (a person or an access key), what they did, the target, the place (**Organization**, **Project** or **Workspace**) and where from. It records:
 
 - deletions of projects, workspaces, workflows and versions, and blocked attempts at them
 - invites, joins, leaves, role changes and edit-access answers
-- API keys created or revoked, connections, notification channels and variables changed (never their values)
+- Access keys created or revoked, connections, notification channels and variables changed (never their values)
 - deploys, takedowns, rollbacks and marketplace node installs
 - deletion locks turned on or off
 - sign-ins, session changes, and passkeys or authenticator apps added or removed
@@ -134,7 +134,7 @@ Narrow the list with the search box ("Search people, actions, targets"), the **L
 
 Entries are kept for 90 days. The address is masked: an IPv4 address shows only its first three parts (`81.2.69.x`), and an IPv6 address its first three groups. See [Visitor addresses](../installation/visitor-addresses.md) for how AwaitStep learns the address.
 
-Self-hosted, an instance owner can turn recording off with **Record audit events**. See [Instance settings](../installation/instance-settings.md#features). Organization API keys with the **Audit log** read permission can read it through the [REST API](../api/rest.md#audit-log), acting as their creator.
+Self-hosted, an instance owner can turn recording off with **Record audit events**. See [Instance settings](../installation/instance-settings.md#features). Organization access keys with the **Audit log** read permission can read it through the [REST API](../api/rest.md#audit-log), acting as their creator.
 
 ## Passkeys and authenticator apps
 
@@ -147,13 +147,13 @@ Add them under your account, in **Sessions and sign-in**, in **Passkeys and auth
 
 With either set, these actions ask you to **Confirm it's you** first, and not again for 10 minutes:
 
-- creating or revoking an API key
+- creating or revoking an access key
 - inviting people, adding members, changing someone's access or removing them
 - changing a workspace member's role
 - creating, changing or deleting a Cloudflare connection, or a variable
 - deleting a project or a workspace
 - signing other sessions out
 
-Someone with neither a passkey nor an authenticator app is not asked. API keys are never asked: a key is its own credential.
+Someone with neither a passkey nor an authenticator app is not asked. Access keys are never asked: a key is its own credential.
 
 An instance owner can require everyone to add one. See [Instance settings](../installation/instance-settings.md#general). While it is required, a person without one is told to add one before they can do anything else.

@@ -7,6 +7,8 @@ import { UnifiedTopBar, type TopBarToggle, type TopBarVersion } from '../workflo
 import type { EditorView } from '../workflows/view-switch'
 import { useWorkflowLinks } from '../../lib/workflows/detail-links'
 import { readOnlyReason } from '../../lib/workflows/read-only-reason'
+import { DECIDE_FIRST, TESTING_REASON } from '../../lib/assistant/lay-proposal'
+import { ReviewLink } from '../assistant/review-link'
 import { EditorExtensions } from '../../extensions/editor-extensions'
 
 interface IdeHeaderProps {
@@ -24,6 +26,12 @@ interface IdeHeaderProps {
   /** Files with unsaved changes; Save all shows while there are some. */
   dirtyCount: number
   canEdit: boolean
+  /** Steppy tests the workflow: the view stays until that ends. */
+  testing: boolean
+  /** Steppy's changes show over the workflow: they are decided before anything is edited. */
+  reviewing?: boolean
+  /** Changes of Steppy wait; opens the chat they wait in. */
+  toReview?: { onOpen: (() => void) | null }
   /** The viewer's role can't edit (a Viewer); the reason is theirs to read. */
   viewOnlyReason?: string
   saving: boolean
@@ -46,6 +54,9 @@ export function IdeHeader({
   deployState,
   dirtyCount,
   canEdit,
+  testing,
+  reviewing = false,
+  toReview,
   viewOnlyReason,
   saving,
   test,
@@ -80,6 +91,8 @@ export function IdeHeader({
         : { kind: 'blank' }
 
   function deployTitle() {
+    if (testing) return TESTING_REASON
+    if (reviewing) return DECIDE_FIRST
     if (!canEdit || historicalVersion !== undefined)
       return readOnlyReason({ viewOnlyReason, olderVersion: historicalVersion !== undefined })
     if (version === undefined) return 'Nothing to deploy yet'
@@ -95,6 +108,7 @@ export function IdeHeader({
       version={topBarVersion}
       deployBadge={badge ? withHref(badge, links.deployments) : null}
       onSelectView={handleSelectView}
+      viewOffReason={testing ? TESTING_REASON : undefined}
       accessBadge={viewOnlyReason ? { label: 'View only', title: viewOnlyReason } : undefined}
       extensions={
         <EditorExtensions
@@ -105,35 +119,40 @@ export function IdeHeader({
       }
       test={test}
       saveStatus={
-        canEdit && dirtyCount > 0 ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleReview}
-            title="Review the unsaved changes"
-            className="h-8 px-2 text-xs text-status-warning hover:text-status-warning"
-          >
-            {dirtyCount} unsaved
-          </Button>
-        ) : undefined
+        <>
+          {toReview && historicalVersion === undefined && <ReviewLink onOpen={toReview.onOpen} />}
+          {canEdit && dirtyCount > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleReview}
+              title="Review the unsaved changes"
+              className="h-8 px-2 text-xs text-status-warning hover:text-status-warning"
+            >
+              {dirtyCount} unsaved
+            </Button>
+          )}
+        </>
       }
       save={
-        canEdit && (saving || dirtyCount > 0)
+        (canEdit || (testing && !reviewing)) && (saving || dirtyCount > 0)
           ? {
               label: 'Save all',
               saving,
-              disabled: saving,
+              disabled: saving || testing,
               title: saving
                 ? 'Saving…'
-                : `Save all changes (${hint('saveAll')}). ${hint('save')} saves the open file.`,
+                : testing
+                  ? TESTING_REASON
+                  : `Save all changes (${hint('saveAll')}). ${hint('save')} saves the open file.`,
               onClick: onSave,
             }
           : undefined
       }
       deploy={{
         onClick: onDeploy,
-        disabled: !canEdit || version === undefined || historicalVersion !== undefined,
+        disabled: !canEdit || testing || version === undefined || historicalVersion !== undefined,
         title: deployTitle(),
       }}
     />

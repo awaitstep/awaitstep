@@ -17,7 +17,7 @@ const COLUMN = 'flex min-w-0 flex-col gap-0.5 px-3 py-2 max-md:shrink-0 md:gap-1
 
 const TRIGGER_NAME: Record<string, string> = {
   dashboard: 'Dashboard',
-  api: 'API key',
+  api: 'Access key',
   schedule: 'Schedule',
   workflow: 'Another workflow',
   direct: 'Outside AwaitStep',

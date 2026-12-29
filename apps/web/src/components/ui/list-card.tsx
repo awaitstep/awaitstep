@@ -38,6 +38,8 @@ interface ListRowProps {
   /** A `Tile` or avatar. */
   leading?: ReactNode
   title: string
+  /** Kept, but not in use: the title is grey too. */
+  muted?: boolean
   /** Makes the title a link to the item. */
   href?: string
   /** Beside the title, e.g. "This device". Plain content only with `href`: it sits under the row's link. */
@@ -72,16 +74,32 @@ export function listRowTrailingClass(hasLeading: boolean): string {
  * row's one link, stretched over the row (see `linked-row`), and the controls in
  * it sit above that, so a switch in the row still works on its own.
  */
-export function ListRow({ leading, title, href, badge, description, trailing }: ListRowProps) {
+export function ListRow({
+  leading,
+  title,
+  muted,
+  href,
+  badge,
+  description,
+  trailing,
+}: ListRowProps) {
   const heading = href ? (
     <ShellLink
       href={href}
-      className={cn('w-fit text-sm font-semibold text-foreground', STRETCHED_LINK)}
+      className={cn(
+        'w-fit text-sm font-semibold',
+        muted ? 'text-muted-foreground' : 'text-foreground',
+        STRETCHED_LINK,
+      )}
     >
       {title}
     </ShellLink>
   ) : (
-    <span className="text-sm font-semibold text-foreground">{title}</span>
+    <span
+      className={cn('text-sm font-semibold', muted ? 'text-muted-foreground' : 'text-foreground')}
+    >
+      {title}
+    </span>
   )
   const hasLeading = hasContent(leading)
   return (

@@ -37,7 +37,7 @@ export function ApiPlaygroundPanel() {
           />
           <input
             type="password"
-            placeholder="Paste API key (ask_...)"
+            placeholder="Paste access key (ask_...)"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             className="h-8 w-64 rounded-md border border-border bg-card pl-8 pr-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-ring"

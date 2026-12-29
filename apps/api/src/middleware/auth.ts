@@ -1,6 +1,6 @@
 import { createMiddleware } from 'hono/factory'
 import type { Context } from 'hono'
-import { parseKeyPermissions } from '@awaitstep/ir'
+import { parseKeyPermissions, presetPermissions } from '@awaitstep/ir'
 import type { WorkflowCustomNodeReach } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import type { Auth } from '../auth/config.js'
@@ -13,17 +13,17 @@ import { AGENTS_SWITCHED_OFF, featureOff } from '../lib/feature-switches.js'
 
 const log = createLogger('auth')
 
-/** Who an entry lets in: people with a session, API keys, or both. */
+/** Who an entry lets in: people with a session, access keys, or both. */
 export type AcceptedAuth = 'both' | 'sessions' | 'keys'
 
-export const KEYS_NOT_ACCEPTED = 'API keys are not accepted here'
+export const KEYS_NOT_ACCEPTED = 'Access keys are not accepted here'
 
 /**
  * How far behind a key's "last used" may run. Every keyed request used to
  * write it; a key in steady use now writes once in this long.
  */
 export const KEY_USE_NOTED_EVERY_MS = 5 * 60_000
-export const KEY_REQUIRED = 'Use an API key'
+export const KEY_REQUIRED = 'Use an access key'
 
 export function createAuthMiddleware(
   auth: Auth,
@@ -32,7 +32,10 @@ export function createAuthMiddleware(
   options: { recheck?: boolean } = {},
 ) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    // Try bearer token (API key) auth first
+    // The Assistant's own in-process call: it acts as the person it answers.
+    if (c.get('assistant')) return assistantAuth(c, next)
+
+    // Try bearer token (access key) auth first
     const authHeader = c.req.header('Authorization')
     if (authHeader?.startsWith('Bearer ')) {
       // Before the key is looked up: this entry says nothing about any key.
@@ -56,35 +59,38 @@ export function createAuthMiddleware(
       }
 
       if (!apiKey) {
-        return c.json({ error: 'Invalid API key' }, 401)
+        return c.json({ error: 'Invalid access key' }, 401)
       }
 
       if (apiKey.expiresAt && new Date(apiKey.expiresAt) < new Date()) {
-        return c.json({ error: 'API key expired' }, 401)
+        return c.json({ error: 'Access key expired' }, 401)
       }
 
       // The grid the key was minted with (B3); a row that is not one grants nothing.
       const permissions = parseKeyPermissions(apiKey.permissions)
       if (!permissions) {
-        return c.json({ error: 'Invalid API key permissions' }, 401)
+        return c.json({ error: 'Invalid access key permissions' }, 401)
       }
 
       if (!apiKey.organizationId) {
         // A malformed row: every key carries its organization.
-        return c.json({ error: 'API key organization not found' }, 401)
+        return c.json({ error: 'Access key organization not found' }, 401)
       }
 
       // A key is the creator's standing in the organization, lent out: when
       // the creator leaves, every key they minted stops working.
       if (!apiKey.createdByIsMember) {
-        return c.json({ error: 'API key creator is no longer a member of the organization' }, 401)
+        return c.json(
+          { error: 'Access key creator is no longer a member of the organization' },
+          401,
+        )
       }
 
       // A key minted by another key lives no longer than it: revoking a
       // leaked organization key takes everything it minted with it.
       if (!apiKey.parentKeyLive) {
         return c.json(
-          { error: 'The API key that created this key has been revoked or expired' },
+          { error: 'The access key that created this key has been revoked or expired' },
           401,
         )
       }
@@ -97,10 +103,13 @@ export function createAuthMiddleware(
       // re-resolved with the creator's roles, per request by the scope
       // middleware (requireProject / requireWorkspace).
       if (apiKey.level === 'project' && apiKey.projectScopes.length === 0) {
-        return c.json({ error: 'The API key’s creator can no longer access this project' }, 401)
+        return c.json({ error: 'The access key’s creator can no longer access this project' }, 401)
       }
       if (apiKey.level === 'workspace' && apiKey.workspaceScopes.length === 0) {
-        return c.json({ error: 'The API key’s creator can no longer access this workspace' }, 401)
+        return c.json(
+          { error: 'The access key’s creator can no longer access this workspace' },
+          401,
+        )
       }
 
       const creatorOrgRole = parseOrgRole(apiKey.createdByRole)
@@ -136,7 +145,7 @@ export function createAuthMiddleware(
         const write = db
           .updateApiKeyLastUsed(apiKey.id, new Date(now).toISOString(), noted)
           .catch((err) => {
-            log.error('Failed to update API key lastUsedAt', {
+            log.error('Failed to update access key lastUsedAt', {
               apiKeyId: apiKey.id,
               ...errorForLog(err),
             })
@@ -172,6 +181,43 @@ export function createAuthMiddleware(
     await next()
   })
 }
+
+/**
+ * A call the Assistant makes for a person: in one project, held to the routes
+ * a key may use and to the person's own roles, which the scope middleware
+ * reads as for any key. Someone removed from the organization meanwhile is
+ * refused from their next call on. A pressed “Install” reaches the organization
+ * instead, and only what installs a node: no call the model makes carries it.
+ */
+const assistantAuth = createMiddleware<AppEnv>(async (c, next) => {
+  const { userId, organizationId, projectId, installs } = c.get('assistant')!
+  const organization = await c.get('db').getOrganizationIfMember(userId, { id: organizationId })
+  if (!organization) return c.json({ error: 'Unauthorized' }, 401)
+  c.set('userId', userId)
+  c.set('organizationId', organizationId)
+  c.set('orgRole', parseOrgRole(organization.role))
+  c.set('projectRole', null)
+  c.set('workspaceRole', null)
+  c.set('user', null)
+  c.set('session', null)
+  c.set('apiKey', {
+    id: `assistant:${userId}`,
+    source: 'assistant',
+    name: 'Assistant',
+    display: 'Assistant',
+    ...(installs
+      ? { level: 'organization', permissions: { resources: ['write'] }, projectScopes: [] }
+      : {
+          level: 'project',
+          permissions: presetPermissions('project', 'full'),
+          projectScopes: [projectId],
+        }),
+    workspaceScopes: [],
+    keyProjectId: null,
+    expiresAt: null,
+  })
+  return next()
+})
 
 /** Whether the caller is a person (a session), not a key. */
 export function isSession(c: Context<AppEnv>): boolean {

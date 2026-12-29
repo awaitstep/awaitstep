@@ -86,6 +86,8 @@ function sessionOnly(method: string, path: string): boolean {
   if (/^\/api\/(notifications|rail|releases)/.test(path)) return true
   // Where an organization's alerts go: credentials, set up by its admins in the dashboard.
   if (/^\/api\/notification-(channels|rules)/.test(path)) return true
+  // The Assistant answers a person, and its own calls come in like a key's.
+  if (path.startsWith('/api/assistant/')) return true
   // Your account: the person's own rows (B10).
   if (/^\/api\/account(\/|$)/.test(path)) return true
   // Extension routes: no key mapping reaches them.
@@ -265,9 +267,10 @@ async function refusals(
   reason?: RegExp,
 ): Promise<string[]> {
   const unguarded: string[] = []
+  const fresh = sweepApp()
   for (const { method, path } of routes) {
     if (!filter(path) || READ_SCOPE_BY_DESIGN.has(`${method} ${path}`)) continue
-    const res = await app.request(concrete(path), {
+    const res = await fresh().request(concrete(path), {
       method,
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: '{}',
@@ -323,6 +326,7 @@ describe('mutation route guards', () => {
       !path.startsWith('/api/notifications') &&
       !path.startsWith('/api/notification-') &&
       !path.startsWith('/api/releases') &&
+      !path.startsWith('/api/assistant/') &&
       !path.startsWith('/api/rail') &&
       !path.startsWith('/api/account') &&
       !path.startsWith('/api/ext/') &&
@@ -382,7 +386,7 @@ describe('mutation route guards', () => {
     // Refused for being a key: by a cell, a level, the catch-all, or a
     // session-only route's own gate.
     const keyRefusal = (o: Outcome) =>
-      o.status === 403 && /API key|session authentication/.test(o.body)
+      o.status === 403 && /access key|session authentication/i.test(o.body)
     const bare404 = (o: Outcome) => o.status === 404 && o.body === '404 Not Found'
     const wrong: string[] = []
     for (const { method, path } of allRoutes) {

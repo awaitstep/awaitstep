@@ -193,7 +193,7 @@ function templateNodeCode(
  * what its own containers bind.
  */
 export function resolveGraphExpressions<
-  T extends Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  T extends Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
 >(
   ir: T,
   varNameFor: (nodeId: string) => string,

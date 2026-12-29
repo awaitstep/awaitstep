@@ -47,6 +47,7 @@ import { Route as AuthedOrgAccountSessionsRouteImport } from './routes/_authed/$
 import { Route as AuthedOrgExtSplatRouteImport } from './routes/_authed/$org.ext.$'
 import { Route as AuthedOrgSettingsIndexRouteImport } from './routes/_authed/$org.settings.index'
 import { Route as AuthedOrgSettingsApiKeysRouteImport } from './routes/_authed/$org.settings.api-keys'
+import { Route as AuthedOrgSettingsAssistantRouteImport } from './routes/_authed/$org.settings.assistant'
 import { Route as AuthedOrgSettingsConnectionsRouteImport } from './routes/_authed/$org.settings.connections'
 import { Route as AuthedOrgSettingsGeneralRouteImport } from './routes/_authed/$org.settings.general'
 import { Route as AuthedOrgSettingsMembersRouteImport } from './routes/_authed/$org.settings.members'
@@ -277,6 +278,12 @@ const AuthedOrgSettingsApiKeysRoute =
   AuthedOrgSettingsApiKeysRouteImport.update({
     id: '/settings/api-keys',
     path: '/settings/api-keys',
+    getParentRoute: () => AuthedOrgRoute,
+  } as any)
+const AuthedOrgSettingsAssistantRoute =
+  AuthedOrgSettingsAssistantRouteImport.update({
+    id: '/settings/assistant',
+    path: '/settings/assistant',
     getParentRoute: () => AuthedOrgRoute,
   } as any)
 const AuthedOrgSettingsConnectionsRoute =
@@ -522,6 +529,7 @@ export interface FileRoutesByFullPath {
   '/$org/account/sessions': typeof AuthedOrgAccountSessionsRoute
   '/$org/ext/$': typeof AuthedOrgExtSplatRoute
   '/$org/settings/api-keys': typeof AuthedOrgSettingsApiKeysRoute
+  '/$org/settings/assistant': typeof AuthedOrgSettingsAssistantRoute
   '/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
@@ -591,6 +599,7 @@ export interface FileRoutesByTo {
   '/$org/account/sessions': typeof AuthedOrgAccountSessionsRoute
   '/$org/ext/$': typeof AuthedOrgExtSplatRoute
   '/$org/settings/api-keys': typeof AuthedOrgSettingsApiKeysRoute
+  '/$org/settings/assistant': typeof AuthedOrgSettingsAssistantRoute
   '/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
@@ -665,6 +674,7 @@ export interface FileRoutesById {
   '/_authed/$org/account/sessions': typeof AuthedOrgAccountSessionsRoute
   '/_authed/$org/ext/$': typeof AuthedOrgExtSplatRoute
   '/_authed/$org/settings/api-keys': typeof AuthedOrgSettingsApiKeysRoute
+  '/_authed/$org/settings/assistant': typeof AuthedOrgSettingsAssistantRoute
   '/_authed/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
   '/_authed/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
   '/_authed/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
@@ -740,6 +750,7 @@ export interface FileRouteTypes {
     | '/$org/account/sessions'
     | '/$org/ext/$'
     | '/$org/settings/api-keys'
+    | '/$org/settings/assistant'
     | '/$org/settings/connections'
     | '/$org/settings/general'
     | '/$org/settings/members'
@@ -809,6 +820,7 @@ export interface FileRouteTypes {
     | '/$org/account/sessions'
     | '/$org/ext/$'
     | '/$org/settings/api-keys'
+    | '/$org/settings/assistant'
     | '/$org/settings/connections'
     | '/$org/settings/general'
     | '/$org/settings/members'
@@ -882,6 +894,7 @@ export interface FileRouteTypes {
     | '/_authed/$org/account/sessions'
     | '/_authed/$org/ext/$'
     | '/_authed/$org/settings/api-keys'
+    | '/_authed/$org/settings/assistant'
     | '/_authed/$org/settings/connections'
     | '/_authed/$org/settings/general'
     | '/_authed/$org/settings/members'
@@ -1197,6 +1210,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/api-keys'
       fullPath: '/$org/settings/api-keys'
       preLoaderRoute: typeof AuthedOrgSettingsApiKeysRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/settings/assistant': {
+      id: '/_authed/$org/settings/assistant'
+      path: '/settings/assistant'
+      fullPath: '/$org/settings/assistant'
+      preLoaderRoute: typeof AuthedOrgSettingsAssistantRouteImport
       parentRoute: typeof AuthedOrgRoute
     }
     '/_authed/$org/settings/connections': {
@@ -1592,6 +1612,7 @@ interface AuthedOrgRouteChildren {
   AuthedOrgAccountSessionsRoute: typeof AuthedOrgAccountSessionsRoute
   AuthedOrgExtSplatRoute: typeof AuthedOrgExtSplatRoute
   AuthedOrgSettingsApiKeysRoute: typeof AuthedOrgSettingsApiKeysRoute
+  AuthedOrgSettingsAssistantRoute: typeof AuthedOrgSettingsAssistantRoute
   AuthedOrgSettingsConnectionsRoute: typeof AuthedOrgSettingsConnectionsRoute
   AuthedOrgSettingsGeneralRoute: typeof AuthedOrgSettingsGeneralRoute
   AuthedOrgSettingsMembersRoute: typeof AuthedOrgSettingsMembersRoute
@@ -1616,6 +1637,7 @@ const AuthedOrgRouteChildren: AuthedOrgRouteChildren = {
   AuthedOrgAccountSessionsRoute: AuthedOrgAccountSessionsRoute,
   AuthedOrgExtSplatRoute: AuthedOrgExtSplatRoute,
   AuthedOrgSettingsApiKeysRoute: AuthedOrgSettingsApiKeysRoute,
+  AuthedOrgSettingsAssistantRoute: AuthedOrgSettingsAssistantRoute,
   AuthedOrgSettingsConnectionsRoute: AuthedOrgSettingsConnectionsRoute,
   AuthedOrgSettingsGeneralRoute: AuthedOrgSettingsGeneralRoute,
   AuthedOrgSettingsMembersRoute: AuthedOrgSettingsMembersRoute,

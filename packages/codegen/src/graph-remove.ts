@@ -26,7 +26,7 @@ export interface RenamedNode {
 }
 
 /** The part of a document a removal reads and writes. */
-export type GraphShape = Pick<ArtifactIR, 'nodes' | 'edges' | 'entryNodeId'>
+export type GraphShape = Pick<ArtifactIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>
 
 export type RemoveNodeResult<T extends GraphShape = ArtifactIR> =
   | {
@@ -153,10 +153,10 @@ export function removeNode<T extends GraphShape>(ir: T, nodeId: NodeId): RemoveN
   const kept = ir.nodes
     .filter((n) => n.id !== nodeId)
     .map((n) => (n.type === 'wait_for_event' ? withWaitSelectorsMoved(n, nodeId, next) : n))
-  const nodes = followStepFunctionNames(ir.nodes, kept)
+  const nodes = followStepFunctionNames(ir.nodes, kept, ir.nameStyle)
 
-  const before = computeVarNames(ir.nodes)
-  const after = computeVarNames(kept)
+  const before = computeVarNames(ir)
+  const after = computeVarNames({ ...ir, nodes: kept })
   const renamed: RenamedNode[] = []
   for (const n of kept) {
     const from = before.get(n.id)

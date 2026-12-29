@@ -8,11 +8,12 @@ import type { WorkflowFull, WorkflowSource } from '../../lib/api-client'
 import { reviewOrder } from '../../lib/ide/review'
 import { deriveDeploymentState } from '../../lib/hydrate-workflow'
 import { filePathOfTab } from '../../lib/ide/tabs'
+import { useDockHeight } from '../../hooks/use-dock-height'
 import type { useWorkspaceActions } from '../../hooks/use-workspace-actions'
 import type { WorkspaceData } from '../../hooks/use-workspace-data'
 import { HANDLER_SCHEDULED_PATH } from '@awaitstep/ir'
 import { scheduleMissing } from '../../lib/ide/schedule-gap'
-import { testRunToggle } from '../../lib/workflows/test-run-toggle'
+import { testRunIsLive, testRunToggle } from '../../lib/workflows/test-run-toggle'
 import { fetchHandlerSkipped } from '../../lib/ide/fetch-skipped'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import type { ProjectFilesController } from '../../hooks/use-project-files'
@@ -22,6 +23,7 @@ import { useIdeLayoutStore, type IdeLayoutKey } from '../../stores/ide-layout-st
 import { useIdeStore } from '../../stores/ide-store'
 import { useDeployDialogStore } from '../../stores/deploy-dialog-store'
 import { useIdeShortcuts } from '../../hooks/use-ide-shortcuts'
+import { DECIDE_FIRST, TESTING_REASON } from '../../lib/assistant/lay-proposal'
 import { exportWorkflowFile } from '../../lib/export-workflow'
 import { DeployDialogHost } from '../deploy/deploy-dialog'
 import { EnvVarsDialog } from '../workflows/env-vars-dialog'
@@ -71,6 +73,12 @@ interface WorkspaceLayoutProps {
   linkVersion: string | undefined
   /** Panel sizes as saved when the workspace mounted; the groups read them once. */
   initialLayouts: ReturnType<typeof useIdeLayoutStore.getState>['layouts']
+  /** Steppy tests the workflow: nothing is edited or deployed until that ends. */
+  testing: boolean
+  /** Changes of Steppy wait; opens the chat they wait in. */
+  toReview?: { onOpen: (() => void) | null }
+  /** The Assistant's button and chat, in the row of the panes. */
+  assistant: ReactNode
   /** The dialogs, rendered inside the workspace so they share its stacking and keys. */
   dialogs: ReactNode
 }
@@ -92,10 +100,14 @@ export function WorkspaceLayout({
   activeFile,
   linkVersion,
   initialLayouts,
+  testing,
+  toReview,
+  assistant,
   dialogs,
 }: WorkspaceLayoutProps) {
   const access = useEditorAccess()
   const [envOpen, setEnvOpen] = useState(false)
+  const [rowRef, dockRef] = useDockHeight()
   const isEmpty = useWorkflowStore((s) => s.nodes.length === 0)
   // The Trigger node as Code shows it: the saved version with pending edits.
   const trigger = useWorkflowStore((s) => s.trigger)
@@ -193,7 +205,7 @@ export function WorkspaceLayout({
   const openDeploy = useDeployDialogStore((s) => s.openDeploy)
 
   async function handleDeploy() {
-    if (!canEdit || !version) return
+    if (!canEdit || testing || !version) return
     if (unsavedCount > 0) {
       const saved = await projectFiles.saveAll()
       if (saved < unsavedCount) return
@@ -208,12 +220,14 @@ export function WorkspaceLayout({
   }
 
   const sessionShown = useIdeLayoutStore((s) => s.dockOpen && s.dockTab === 'session')
+  const testLive = testRunIsLive(testSession.session?.status ?? null, testSession.starting)
+  const testHeld = toReview && !testLive ? DECIDE_FIRST : session.startBlock
   const testRun = testRunToggle({
     status: testSession.session?.status ?? null,
     starting: testSession.starting,
     open: sessionShown,
-    blockedReason: canEdit
-      ? (session.blockedReason ?? session.startBlock)
+    blockedReason: data.mayEdit
+      ? (session.blockedReason ?? testHeld)
       : (access.reason ?? 'View only'),
     onStart: sessionActions.startSession,
     onToggle: handleToggleTestRun,
@@ -221,6 +235,7 @@ export function WorkspaceLayout({
 
   // Variables belong to the workflow: a Viewer can look, and an older version has them too.
   function handleVariables() {
+    if (testing) return
     setEnvOpen(true)
   }
 
@@ -228,14 +243,17 @@ export function WorkspaceLayout({
 
   const tools: SideBarTools = {
     onVariables: handleVariables,
+    ...(testing && { variablesOff: TESTING_REASON }),
     onExport: exportWorkflowFile,
-    canExport: !isEmpty,
+    canExport: !isEmpty && data.proposed === null,
     // The export is the saved workflow: the graph and its saved files.
     exportTitle: isEmpty
       ? 'Nothing to export yet'
-      : unsavedCount > 0
-        ? 'Export, without your unsaved edits'
-        : 'Export',
+      : data.proposed !== null
+        ? DECIDE_FIRST
+        : unsavedCount > 0
+          ? 'Export, without your unsaved edits'
+          : 'Export',
   }
 
   const view = (
@@ -251,6 +269,9 @@ export function WorkspaceLayout({
         deployState={deployState}
         dirtyCount={unsavedCount}
         canEdit={canEdit}
+        testing={testing}
+        reviewing={data.proposed !== null}
+        toReview={toReview}
         {...(access.reason && { viewOnlyReason: access.reason })}
         saving={projectFiles.busy}
         test={testRun}
@@ -258,7 +279,7 @@ export function WorkspaceLayout({
         onDeploy={handleDeploy}
         onReview={handleReview}
       />
-      <div className="flex min-h-0 flex-1">
+      <div ref={rowRef} className="relative flex min-h-0 flex-1">
         {!explorerOpen && <SideBarStrip tools={tools} canEdit={canEdit} />}
         <Group
           orientation="horizontal"
@@ -277,6 +298,7 @@ export function WorkspaceLayout({
                     <StepsView
                       onEscape={handleFocusEditor}
                       canEdit={canEdit}
+                      proposed={data.proposed?.changes ?? null}
                       readOnlyMessage={data.workspace?.message ?? null}
                       onCreateStep={projectFiles.createStep}
                       onUndoGraphEdit={projectFiles.undoGraphOp}
@@ -288,6 +310,7 @@ export function WorkspaceLayout({
                       library={trees.library}
                       generated={trees.generated}
                       dirty={shownDirty}
+                      changedFiles={data.changedFiles}
                       unsavedPaths={reviewOrder(shownDirty)}
                       onReview={handleReview}
                       virtual={virtualPaths}
@@ -320,6 +343,7 @@ export function WorkspaceLayout({
                   files={files}
                   dirty={shownDirty}
                   editabilityOf={editabilityOf}
+                  changedFiles={data.changedFiles}
                   libraryFiles={data.libraryFiles}
                   onChange={handleEditorChange}
                   onRevertFile={handleRevertFile}
@@ -343,17 +367,20 @@ export function WorkspaceLayout({
                 <>
                   <Separator className="h-px bg-border transition-colors hover:bg-primary/50" />
                   <Panel id="dock" defaultSize="38" minSize={120} maxSize="70">
-                    <BottomDock
-                      workflowId={workflowId}
-                      groups={problemGroups}
-                      savedAt={savedAt}
-                      testSession={testSession}
-                      hasVersion={session.hasVersion}
-                      activeFile={activeFile}
-                      onSaveAll={projectFiles.saveAll}
-                      onTrigger={sessionActions.triggerSession}
-                      kind={fullData.workflow.kind === 'script' ? 'script' : 'workflow'}
-                    />
+                    <div ref={dockRef} className="h-full">
+                      <BottomDock
+                        workflowId={workflowId}
+                        groups={problemGroups}
+                        savedAt={savedAt}
+                        testSession={testSession}
+                        proposed={data.proposed}
+                        hasVersion={session.hasVersion}
+                        activeFile={activeFile}
+                        onSaveAll={projectFiles.saveAll}
+                        onTrigger={sessionActions.triggerSession}
+                        kind={fullData.workflow.kind === 'script' ? 'script' : 'workflow'}
+                      />
+                    </div>
                   </Panel>
                 </>
               )}
@@ -375,6 +402,7 @@ export function WorkspaceLayout({
             </>
           )}
         </Group>
+        {assistant}
       </div>
       <StatusBar
         session={testSession.session || testSession.starting ? status : null}

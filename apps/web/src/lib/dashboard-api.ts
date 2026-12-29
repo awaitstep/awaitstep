@@ -24,6 +24,7 @@ import type {
   AuditFilter,
   AuditPage,
   InboxPage,
+  BuildPlace,
   RailMarkers,
   ReleaseList,
   ConnectionAccount,
@@ -45,6 +46,7 @@ import type {
   PersonOption,
   PlaceOption,
   ProjectCandidate,
+  ProjectAddress,
   ProjectGeneral,
   ProjectRemoval,
   ProjectWelcome,
@@ -557,6 +559,8 @@ export interface KeySlugs {
   org: string
   project?: string
   workspace?: string
+  /** In place of its slug. */
+  workspaceId?: string
 }
 
 /** What `POST /oauth/cloudflare/start` is sent: where the account goes. */
@@ -1269,6 +1273,11 @@ export const dashboardApi = {
     return request(apiPath`/projects/${projectId}/page/general`)
   },
 
+  /** Where the project is now, whatever address the page knew. */
+  getProjectAddress(projectId: string): Promise<ProjectAddress> {
+    return request(apiPath`/projects/${projectId}/page/address`)
+  },
+
   getProjectRemoval(projectId: string): Promise<ProjectRemoval> {
     return request(apiPath`/projects/${projectId}/page/general/removal`)
   },
@@ -1331,6 +1340,10 @@ export const dashboardApi = {
 
   listProjectOptions(org: string): Promise<{ data: PlaceOption[] }> {
     return request('/org-page/project-options' + query({ org }))
+  },
+
+  listBuildPlaces(org: string): Promise<{ data: BuildPlace[] }> {
+    return request('/org-page/build-places' + query({ org }))
   },
 
   listInvitePlaces(org: string): Promise<{ data: InvitePlace[] }> {
@@ -1574,10 +1587,9 @@ export const dashboardApi = {
    * Ends the first-run screens with the person's name, their organization and
    * a project in it. A repeat makes nothing and answers where the first led.
    */
-  startOrganization(names: {
-    name: string
-    organizationName: string
-  }): Promise<{ place: { organization: string; project: string | null } | null }> {
+  startOrganization(names: { name: string; organizationName: string }): Promise<{
+    place: { organization: string; project: string | null; projectId?: string | null } | null
+  }> {
     return request('/account/onboarding/organization', {
       method: 'POST',
       body: JSON.stringify(names),

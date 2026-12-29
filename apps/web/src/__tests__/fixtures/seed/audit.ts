@@ -18,8 +18,8 @@ type Event = Omit<
 const EVENT_OF: Record<string, string> = {
   'tried to delete the workspace': 'workspace.delete.blocked',
   deployed: 'workflow.deploy',
-  'created the API key': 'api_key.create',
-  'revoked the API key': 'api_key.revoke',
+  'created the access key': 'api_key.create',
+  'revoked the access key': 'api_key.revoke',
   'added Daniel Kim to': 'workspace_member.add',
   invited: 'invitation.create',
   'failed to sign in as': 'signin.failed',
@@ -74,7 +74,7 @@ const BOARD: { minutes: number; event: Event }[] = [
       actor: 'CI deploys',
       action: 'deployed',
       target: 'Lead enrichment v12',
-      detail: 'Project API key ask_Kq3VtR8m…a71d',
+      detail: 'Project access key ask_Kq3VtR8m…a71d',
       ...at.sales,
     },
   },
@@ -83,7 +83,7 @@ const BOARD: { minutes: number; event: Event }[] = [
     event: {
       kind: 'key',
       actor: 'Ama Mensah',
-      action: 'created the API key',
+      action: 'created the access key',
       target: 'CRM webhook',
       detail: 'Dashboard · read, write on Workflows',
       ...at.sales,
@@ -141,7 +141,7 @@ const OLDER: Event[] = [
     actor: 'CI deploys',
     action: 'deployed',
     target: 'Lead enrichment v11',
-    detail: 'Project API key ask_Kq3VtR8m…a71d',
+    detail: 'Project access key ask_Kq3VtR8m…a71d',
     ...at.sales,
   },
   {
@@ -171,7 +171,7 @@ const OLDER: Event[] = [
   {
     kind: 'key',
     actor: 'Tom Becker',
-    action: 'revoked the API key',
+    action: 'revoked the access key',
     target: 'Old CI token',
     detail: 'Dashboard',
     ...at.p101,
@@ -195,7 +195,7 @@ const OLDER: Event[] = [
   {
     kind: 'key',
     actor: 'Ama Mensah',
-    action: 'created the API key',
+    action: 'created the access key',
     target: 'Terraform',
     detail: 'Dashboard · read on every resource',
     ...at.org,

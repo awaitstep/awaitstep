@@ -217,7 +217,7 @@ and later nodes can read it, at the price of putting its value in the response.
 - Output: a **list with one entry per round**: the value of the last node in
   the body that gave one that round (inside a branch arm or try/catch too), or
   `null` when none did. A round that ends in a `break` still adds its entry.
-  Read it as an array: `{{loop.0.field}}`, or `inputs.Loop.filter(Boolean)`.
+  Read it as an array: `{{loop.0.field}}`, or `inputs.loop.filter(Boolean)`.
 - Each step, sleep or wait in the body is its own step, named per round. A body
   of inline code only is plain code (no step, it runs again when the run
   resumes), and gives the loop **no value**: an

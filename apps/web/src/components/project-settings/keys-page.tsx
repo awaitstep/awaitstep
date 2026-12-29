@@ -34,7 +34,7 @@ import type { KeyChange } from '../keys/parts/key-row-actions'
 
 interface KeysPageProps {
   slugs: ProjectSlugs
-  /** `?new=key` opens Create an API key. */
+  /** `?new=key` opens Create an access key. */
   createOpen: boolean
   onCloseCreate: () => void
 }
@@ -118,13 +118,13 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
             className={buttonVariants({ size: 'sm' })}
           >
             <Plus aria-hidden="true" />
-            New API key
+            New access key
           </ShellLink>
         </TopBarContent>
       )}
       <PageBody>
         <PageIntro
-          title="Project API keys"
+          title="Project access keys"
           description="Keys that work across every workspace in this project."
         />
         <KeyLevelCards current="project" links={links} />

@@ -1,16 +1,16 @@
 # API reference
 
-All endpoints require authentication via API key (`Authorization: Bearer ask_...`) or session cookie.
+All endpoints require authentication via access key (`Authorization: Bearer ask_...`) or session cookie.
 
-An API key is minted at one **level** and carries a **grid** of permissions — the resources it may touch and the actions it may take on them — from the catalog of that level (the Create key dialog shows the same grid):
+An access key is minted at one **level** and carries a **grid** of permissions — the resources it may touch and the actions it may take on them — from the catalog of that level (the Create key dialog shows the same grid):
 
-| Level        | Reaches                                                                       | Resources (actions)                                                                                                                                                                           |
-| ------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| organization | the organization's settings, never a workflow                                 | `projects` (read, write, delete) · `members` (read) · `connections` (read, write, delete) · `resources` (read, write, delete: nodes, the marketplace and org-wide variables) · `audit` (read) |
-| project      | everything in one project, every workspace of it, ones created later included | `workspaces` (read, write, delete) · `workflows` (read, write, delete, deploy, run) · `runs` (read) · `variables` (read, write, delete) · `library` (read, write, delete) · `members` (read)  |
-| workspace    | one workspace of a project                                                    | `workflows` (read, write, delete, deploy, run) · `runs` (read) · `variables` (read, write, delete) · `library` (read, write, delete)                                                          |
+| Level        | Reaches                                                                       | Resources (actions)                                                                                                                                                                                                      |
+| ------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| organization | the organization's settings, never a workflow                                 | `projects` (read, write, delete) · `members` (read) · `connections` (read, write, delete) · `resources` (read, write, delete: nodes, the marketplace, org-wide variables and the Assistant's providers) · `audit` (read) |
+| project      | everything in one project, every workspace of it, ones created later included | `workspaces` (read, write, delete) · `workflows` (read, write, delete, deploy, run) · `runs` (read) · `variables` (read, write, delete) · `library` (read, write, delete) · `members` (read)                             |
+| workspace    | one workspace of a project                                                    | `workflows` (read, write, delete, deploy, run) · `runs` (read) · `variables` (read, write, delete) · `library` (read, write, delete)                                                                                     |
 
-Every endpoint below names the cell it needs as **Permission:** `resource:action`; a key without it answers `403 API key lacks permission: resource:action`. A key of a level the resource is not offered at is refused for its level (`403`): an organization key never reaches a project route, a project or workspace key never manages organization resources. Project and workspace keys may still read the connections and nodes their workflows deploy with through their own `workflows:read` cell, and what their workflows resolve against through `GET /env-vars/resolved` with `variables:read`. A project- or workspace-level key reaches a **set** of places: a project-level key one or more projects, a workspace-level key one or more workspaces of a single project. Every request is cut to that set — a project or workspace outside it is not found, exactly like one the creator cannot open.
+Every endpoint below names the cell it needs as **Permission:** `resource:action`; a key without it answers `403 Access key lacks permission: resource:action`. A key of a level the resource is not offered at is refused for its level (`403`): an organization key never reaches a project route, a project or workspace key never manages organization resources. Project and workspace keys may still read the connections and nodes their workflows deploy with through their own `workflows:read` cell, and what their workflows resolve against through `GET /env-vars/resolved` with `variables:read`. A project- or workspace-level key reaches a **set** of places: a project-level key one or more projects, a workspace-level key one or more workspaces of a single project. Every request is cut to that set — a project or workspace outside it is not found, exactly like one the creator cannot open.
 
 A key acts with the standing of whoever minted it. A key minted by a Viewer cannot edit workflows, and one minted by someone who does not manage a level cannot set its variables, whatever its grid. A key stops working (`401`) while its creator can no longer open its project or workspace. It is revoked for good when its creator leaves or is removed from the organization. Keys never manage keys: listing, minting and revoking them take a session (see the end of this document).
 
@@ -20,10 +20,10 @@ Base URL: `http://localhost:8080/api` (adjust to match your instance URL)
 
 How a request signs in decides which pages may call it:
 
-| Signed in with        | From                                            | CORS answer                                                |
-| --------------------- | ----------------------------------------------- | ---------------------------------------------------------- |
-| An API key (`Bearer`) | any origin                                      | `Access-Control-Allow-Origin: *`, no credentials           |
-| A session cookie      | only the instance's own origins (`CORS_ORIGIN`) | that origin, with `Access-Control-Allow-Credentials: true` |
+| Signed in with           | From                                            | CORS answer                                                |
+| ------------------------ | ----------------------------------------------- | ---------------------------------------------------------- |
+| An access key (`Bearer`) | any origin                                      | `Access-Control-Allow-Origin: *`, no credentials           |
+| A session cookie         | only the instance's own origins (`CORS_ORIGIN`) | that origin, with `Access-Control-Allow-Credentials: true` |
 
 - A page on any site can call the API with a key. It can read `X-Request-Id` and `Retry-After`
   off the answer. Use a key with only the permissions the page needs: anyone who loads the
@@ -43,11 +43,11 @@ Project-scoped routes take the project as `?projectId=<id>`, or as the slugs the
 
 A workspace can be named on any project-scoped route with `?workspaceId=<id>` or `?workspace=<slug>`. It must be the project's; otherwise `404`. A project-level key names which of its projects a request addresses with `?projectId=<id>` (or the slugs); when it reaches exactly one, naming none defaults to it, and when it reaches several, a request that names none is `400`. A project outside its set is `404`. A workspace-level key names one of its workspaces with `?workspaceId=<id>` (or defaults to it when it reaches one); a workspace outside its set is `404`. An empty parameter counts as none.
 
-### API keys on the wrong route
+### Access keys on the wrong route
 
-These answers are for API keys; a session gets the router's own `404`.
+These answers are for access keys; a session gets the router's own `404`.
 
-- A route keys may not use: `403` `{ "error": "This endpoint is not available to API keys" }`.
+- A route keys may not use: `403` `{ "error": "This endpoint is not available to access keys" }`.
 - A path that exists only for other methods: `405`, with an `Allow` header and `{ "error": "Method not allowed. Use POST." }`.
 - A path no route answers: `404` `{ "error": "Not found" }`.
 
@@ -239,8 +239,8 @@ answers its rules, which sign-in and the dashboard read:
 `setupDone` says whether an owner has been through first-run setup, and
 `auditLog: false` that an owner stopped recording audit events. A hosted
 instance has no `ext.instance` and no `/ext/instance` routes. An extension's routes live under
-`/ext/<id>` and take a session: an API key there is `403`
-`{ "error": "This endpoint is not available to API keys" }`.
+`/ext/<id>` and take a session: an access key there is `403`
+`{ "error": "This endpoint is not available to access keys" }`.
 
 ---
 
@@ -497,7 +497,7 @@ A function's steps are steps: every `step` node — top level or inside a branch
 
 ```ts
 import { createInlineHost, createWorkflowContext, stepArgs } from "#awaitstep/runtime";
-import $Fetch_user from "#app/steps/k3j9x_a1b2c3.js";
+import $fetch_user from "#app/steps/k3j9x_a1b2c3.js";
 
 export async function runGraph(env: Env, event: { payload: any }) {
   const flow = createWorkflowContext({
@@ -509,8 +509,8 @@ export async function runGraph(env: Env, event: { payload: any }) {
     },
     host: createInlineHost(),
   });
-  const Fetch_user = await flow.step("k3j9x_a1b2c3", (ctx) =>
-    $Fetch_user(stepArgs({ env, event, inputs: {}, ctx })),
+  const fetch_user = await flow.step("k3j9x_a1b2c3", (ctx) =>
+    $fetch_user(stepArgs({ env, event, inputs: {}, ctx })),
   );
   …
 }
@@ -532,7 +532,7 @@ export default async function sample_step({ env, event, inputs, ctx }) {
 }
 ```
 
-- **The function is named after the step**, as code reads the step's name: the display name as an identifier (`Sample Step` → `Sample_Step`, `sample step` → `sample_step`), a reserved name suffixed `_node` (`class` → `class_node`), a repeat suffixed `_2`. A module whose default export is a function of another name, or no function, is refused: `POST /versions` answers `400 { "error": "Invalid IR", "details": [{ "nodeId", "path": "nodes.<id>.data.code", "message": "The function must be named `sample_step`, …" }] }`, and the canvas says the same under the editor. Renaming a step on the canvas renames the function when it still carried the old name.
+- **The function is named after the step**, as code reads the step's name: the display name as a lowercase identifier (`Sample Step` → `sample_step`; one word such as `fetchOrder` stays as typed), a reserved name suffixed `_node` (`class` → `class_node`), a repeat suffixed `_2`. A module whose default export is a function of another name, or no function, is refused: `POST /versions` answers `400 { "error": "Invalid IR", "details": [{ "nodeId", "path": "nodes.<id>.data.code", "message": "The function must be named `sample_step`, …" }] }`, and the canvas says the same under the editor. Renaming a step on the canvas renames the function when it still carried the old name. The document's `nameStyle` decides the case: `lowercase`, or `typed` to keep the case of the name (`Sample Step` → `Sample_Step`). A save without it keeps what the latest version does, and a first version gets `lowercase`. A stored document without the field is `typed`.
 - **Earlier steps are read from `inputs`**: `inputs.fetch_user.id`, `inputs?.x`, `inputs["x"]`, `const { fetch_user } = inputs;`, or a parameter `{ inputs: { fetch_user } }`. The worker passes exactly the upstream values the module reads and the call site can bind — every earlier step in the same arm or an enclosing one, and a step inside another arm only when a function returns it (it is hoisted); a join of two arms and a `then` continuation run at the top level. A module that uses `inputs` whole (`...inputs`, `helper(inputs)`, a rest element, a renamed parameter) receives every value in scope. A bare upstream name is not in scope. A `{{ step.path }}` expression inside a step's code resolves to `inputs.<var>.path`.
 - **A container binds through `inputs` too**: a loop body step reads `inputs.<itemVar>` and `inputs.index`; a catch arm step reads `inputs.error`. A container's binding wins over an earlier step of the same name. A loop's value is a list with one entry per round: the value of the last node in the body that gave one back that round, wherever it sits (a branch's arm and a try/catch included), and `null` for a round where none did; the round that hit a Break counts too. So `return inputs.item.match ? inputs.item : undefined` gives a list with the match in each matching round and `null` in the others. A loop with nothing in its body that gives a value has no value.
 - **A container's result is bound**: a function's parallel results (the `allSettled` array) and a yielding loop's list are kept in a `const` in `runGraph` even when no later code names them, so the generated graph shows the result on the node's variable rather than an `await` with no handle. A later step that reads that variable receives it through `inputs`; an unused plain step's value is still dropped from the generated code.
@@ -596,7 +596,7 @@ A step and an HTTP request are in the response only when their node says so; a s
 | Node data                                           | Response      | Notes                                                                                                                                      |
 | --------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `{ code: "…" }`                                     | not returned  | The value still reaches later steps that name it; a step nothing names runs as a bare `await …;`.                                          |
-| `{ code: "…", export: true }`                       | `graph.<var>` | `<var>` is the node's variable name — its display name as an identifier (`Fetch User` → `Fetch_User`).                                     |
+| `{ code: "…", export: true }`                       | `graph.<var>` | `<var>` is the node's variable name — its display name as a lowercase identifier (`Fetch User` → `fetch_user`).                            |
 | `{ code: "…", export: true, exportAs: "user" }`     | `graph.user`  | An identifier (`/^[A-Za-z_$][A-Za-z0-9_$]*$/`); anything else falls back to `<var>`. Two nodes asking for one key get `user` and `user_2`. |
 | a returned step inside a `branch`/`try_catch`/… arm | `graph.<key>` | The value is hoisted out of the block (`let <var>;` at the top) and is in scope for the steps after the container.                         |
 | `http_request` with `export: true`                  | `graph.<key>` | Off by default, like a step. An inline HTTP node (`inline: true`) still binds its response, so it can be returned.                         |
@@ -628,7 +628,7 @@ The body is parsed and exposed to nodes as `event.payload`. The response is `Res
 ## Projects
 
 Project mutations (create, rename, delete) are organization-level: a
-project-scoped API key answers `403`.
+project-scoped access key answers `403`.
 
 Every project has at least one workspace. `POST /projects` creates the
 project together with its `Default` workspace (both or neither) and returns
@@ -712,7 +712,7 @@ first.").
 
 ### `PUT /projects/:id/lock`
 
-Session only (an API key answers `403`, whatever it holds): a key that may
+Session only (an access key answers `403`, whatever it holds): a key that may
 delete must not be able to lift the lock first. Turns the project's
 deletion lock on or off (project admins: org owners and admins, or a
 `project_members` row with `admin`). While it is on, the project cannot be
@@ -731,7 +731,7 @@ or `{ "lock": null }` when off.
 
 ### `GET /projects/:id/shared`
 
-Session only (an API key answers `403`). The project's Workflows & functions page:
+Session only (an access key answers `403`). The project's Workflows & functions page:
 every workflow and function shared to the project, newest share first.
 Anyone who can open the project reads it, including items whose workspace
 they cannot open — the item's name and its workspace's name and colour are
@@ -897,7 +897,7 @@ take them down.
 
 ### `PUT /workspaces/:id/lock`
 
-Session only (an API key answers `403`). Turns the workspace's own deletion
+Session only (an access key answers `403`). Turns the workspace's own deletion
 lock on or off (its admins and editors; a viewer answers `403`). While the
 project is locked its lock covers every workspace in it and this answers
 `409` "Locked by Project 101", on and off. Same body and response as
@@ -1343,7 +1343,7 @@ List all versions for a workflow, newest first. Each has `createdBy` (the user
 who saved it last — an undeployed version saved over in place takes its new
 saver, and its `createdAt` moves to that save) and `createdByName`; both are
 `null` on versions saved before authors were kept, and the name is `null` once
-that person is removed. Saved with an API key, the user is the key's creator.
+that person is removed. Saved with an access key, the user is the key's creator.
 
 **Permission:** `workflows:read`
 
@@ -1452,7 +1452,7 @@ Snapshot the live project files into the current version, under the same rule as
 Lock or unlock a version. Locked versions cannot be deployed or deleted, and a locked version
 live on an account can't be replaced there.
 
-Only a person signed in to the dashboard can unlock: `{ "locked": false }` from an API key or
+Only a person signed in to the dashboard can unlock: `{ "locked": false }` from an access key or
 an agent app answers `403` `{ "error": "Only a person can unlock a version. Unlock it in the dashboard." }`.
 Keys can still lock.
 
@@ -1788,8 +1788,8 @@ document with the new `step` node, its edges and its module code, on the
 `baseGraphHash` the workspace loaded — the same save a canvas edit makes, so
 a graph that moved meanwhile is the usual `409` and nothing is written. The
 display name becomes the function name by the rules in [A step is a
-module](#a-step-is-a-module) (`Charge card` → `Charge_card`, a repeat →
-`Charge_card_2`, a reserved word → `fetch_node`), and the node id is the
+module](#a-step-is-a-module) (`Charge card` → `charge_card`, a repeat →
+`charge_card_2`, a reserved word → `fetch_node`), and the node id is the
 12-character lowercase id the canvas uses, so the path is `steps/<id>.ts`.
 
 **An agent adds a step the same way, by posting a version.** There is no
@@ -2335,7 +2335,7 @@ List deployments for a specific workflow, newest first. Each has `id`,
 `createdAt`, and `createdByName` (who deployed it; `null` on deployments made
 before authors were kept, or once that person left), plus `version` and
 `versionLocked` (`1` when locked): the deployed version's number (kept after
-that version is deleted) and its lock (`null` then). Deployed with an API key,
+that version is deleted) and its lock (`null` then). Deployed with an access key,
 the person named is the key's creator.
 `status` is `success`, `failed` or `taken_down` (with `takenDownAt`); what is
 live on an account is its newest `success` row.
@@ -2687,13 +2687,13 @@ provider, and the deployment ends as `cancelled`. No body.
 
 ### `POST /run/:workflowId`
 
-How other systems run a workflow or call a function: **API keys only**. Every
-call is recorded as a run (Triggered by "API key", with its payload). The
+How other systems run a workflow or call a function: **Access keys only**. Every
+call is recorded as a run (Triggered by "Access key", with its payload). The
 dashboard's own `…/trigger`, `…/call` and `…/run-again` share the same code
 but take a session only.
 
 **Permission:** `workflows:run` (a project or workspace key; an organization key
-answers `403`). A session answers `401` `{ "error": "Use an API key" }`. A
+answers `403`). A session answers `401` `{ "error": "Use an access key" }`. A
 workflow the key doesn't reach — another workspace's, for a workspace key — is
 `404`. The workflow is named by its id alone: no `?projectId=` is needed.
 
@@ -2859,8 +2859,8 @@ which records them as runs with `trigger` `direct`.
 
 ### `POST /workflows/:workflowId/trigger`
 
-**Session only** — the dashboard's. An API key answers `403`
-`{ "error": "This endpoint is not available to API keys" }`; run with
+**Session only** — the dashboard's. An access key answers `403`
+`{ "error": "This endpoint is not available to access keys" }`; run with
 [`POST /run/:workflowId`](#post-runworkflowid) instead.
 
 Trigger an execution of a deployed workflow. The params can be at most
@@ -3017,7 +3017,7 @@ never be reached again: the take down is tried first, and if it fails the deploy
 taken down anyway, answered `200` `{ "success": true, "left": true }` and audited as
 `workflow.takedown.forgotten` with the Worker's name and what Cloudflare answered. The Worker is then
 left on the account, to delete in Cloudflare. `forget` is for project admins signed in to the dashboard:
-anyone else, and every API key, is answered `403`.
+anyone else, and every access key, is answered `403`.
 
 When the account's saved credentials can't be read (saved under another encryption key), Cloudflare is
 never asked: the answer is `422` `{ "success": false, "error": "This account’s saved credentials can’t be
@@ -3107,7 +3107,7 @@ A run of another workflow answers `404`. The run object (also the `201` answer o
 ```
 
 `trigger` is how the run was started — `dashboard` (a signed-in person) or `api` (an
-API key) — and `null` on runs from before it was kept. `hasParams` says whether the
+access key) — and `null` on runs from before it was kept. `hasParams` says whether the
 payload it was started with was kept; read it with `GET …/runs/:runId/params`.
 
 ### `GET /workflows/:workflowId/runs/:runId/params`
@@ -3180,7 +3180,7 @@ Live run events as a Server-Sent Events stream. Every event comes from a read of
 | `error`   | `{ message }`                                 | The run, or the caller's access to it, could not be read; the stream closes |
 | `ended`   | `{ message }`                                 | The caller may no longer read the run; the stream closes                    |
 
-Access is checked again while the stream is open; nothing is sent of the run on a check over 15s old. `429` when the caller or their organization has too many run streams open; those opened with API keys are counted apart from those in the dashboard.
+Access is checked again while the stream is open; nothing is sent of the run on a check over 15s old. `429` when the caller or their organization has too many run streams open; those opened with access keys are counted apart from those in the dashboard.
 
 The stream also carries a comment line (`: beat`) every 5s, which event-stream clients ignore. On any close, resume polling `GET …/steps` or reconnect. The stream ends with `done` at once for a run that has already ended, or that has been deleted.
 
@@ -3249,7 +3249,7 @@ runs what that account has deployed now. Answers `201` with the new run object.
 For a function the run is a call: it is called again with the same body and
 `Content-Type` it was sent with, and the answer is the call's (`200`, as `POST …/call` answers, with the new `runId`).
 
-**Session only** — the dashboard's; an API key answers `403`.
+**Session only** — the dashboard's; an access key answers `403`.
 
 | Param        | In   | Required | Description |
 | ------------ | ---- | -------- | ----------- |
@@ -3271,7 +3271,7 @@ deploy with it**, and its **token's health** as Cloudflare last reported it.
 - **Who may change them.** Create, update and delete need an organization
   **owner or admin** (`403` otherwise); a key acts with its creator's standing.
   Any member reads the list. Mutations are organization-level: a
-  project-scoped API key answers `403`. Reads stay available to keys — a deploy
+  project-scoped access key answers `403`. Reads stay available to keys — a deploy
   needs its connection.
 - **Projects.** A connection is available to every project (`allProjects: true`,
   the default and what connections made before B9 read as), or only to the
@@ -3533,7 +3533,7 @@ Delete a connection. Deployments and runs made with it keep their history.
 Refused with `409` and nothing deleted while a workflow or function is still
 deployed with it ("3 workflows or functions on this account are still
 deployed (Billing, Leads, Sync), or delete the account anyway and remove their
-workers in Cloudflare."), naming up to three to a person (an API key is told how many): its credentials are the only way
+workers in Cloudflare."), naming up to three to a person (an access key is told how many): its credentials are the only way
 to take those Workers down. A Cloudflare sign-in is withdrawn only once the
 connection is deleted.
 
@@ -3545,7 +3545,7 @@ project as `workflow.takedown.forgotten` ("Its account was deleted"). Still refu
 while a deploy is on its way there ("A deploy to this account is still on its
 way…") or a locked version is live on the account ("A locked version is live on
 this account. Unlock it before deleting the account anyway."). It is for people
-signed in to the dashboard: an API key is answered `403`, and its `409` doesn't
+signed in to the dashboard: an access key is answered `403`, and its `409` doesn't
 offer it. A refusal that a person can override carries `"field":
 "leaveRunning"`.
 
@@ -3891,7 +3891,7 @@ Delete a variable at the addressed level (`404` when it is not there).
 
 `GET /api/providers` lists the deploy providers this build can target and what each supports: handler kinds (`fetch`, `scheduled`, `queue`), the queue-name rule, binding kinds and their labels, the deployment-config field that holds cron expressions, and the run URL template. The dashboard reads it instead of hardcoding a provider's nouns.
 
-The response is session-only; API keys cannot list providers.
+The response is session-only; access keys cannot list providers.
 
 ```json
 {
@@ -3913,7 +3913,7 @@ The response is session-only; API keys cannot list providers.
 ## Nodes
 
 Node listings merge the organization's installed marketplace nodes into the
-registry. The organization comes from the caller — an API key's own, or a
+registry. The organization comes from the caller — an access key's own, or a
 session's `organizationId` query parameter (membership checked; `404` for an
 organization the caller is not in). A session that omits it gets the public
 registry without any installs. `GET /nodes/:nodeId` resolves against the same
@@ -3966,7 +3966,7 @@ with `GET /nodes/:nodeId`.
 The Library custom nodes this workflow can place: its workspace's and its
 project's nodes that have a published version, each at its latest version.
 Unpublished nodes and other workspaces' nodes are never listed. A workspace
-API key gets its workspace's own nodes only, not the project's, as on every
+access key gets its workspace's own nodes only, not the project's, as on every
 Library route. `GET /nodes` stays organization-wide and does not include them.
 
 **Permission:** `workflows:read` and `library:read`
@@ -4032,10 +4032,10 @@ variables and dependencies); otherwise it is stopped and a new one starts
 workspace: a test runs the saved code with the workspace's secrets, and its
 logs show what that code prints.
 
-| Param        | In    | Required | Description                                                                                                                                                                                                                                                                                                        |
-| ------------ | ----- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `workflowId` | path  | yes      | Workflow ID                                                                                                                                                                                                                                                                                                        |
-| `stopOthers` | query | no       | `true` stops your other sessions that are in the way (least recently used first) instead of answering `409`; a start the project quota or the instance capacity would refuse anyway stops nothing. The dashboard's Start sends it; an API key gets `403` (stop a session with `DELETE /test-sessions/:sessionId`). |
+| Param        | In    | Required | Description                                                                                                                                                                                                                                                                                                           |
+| ------------ | ----- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflowId` | path  | yes      | Workflow ID                                                                                                                                                                                                                                                                                                           |
+| `stopOthers` | query | no       | `true` stops your other sessions that are in the way (least recently used first) instead of answering `409`; a start the project quota or the instance capacity would refuse anyway stops nothing. The dashboard's Start sends it; an access key gets `403` (stop a session with `DELETE /test-sessions/:sessionId`). |
 
 Returns `201` with `{ session, reused: false }`. A session reports its `id`,
 `workflowId`, `versionId`, `runtime`, `status`, `error` and clocks; the
@@ -4074,7 +4074,7 @@ start without one answers `422`, naming each binding that has none, and starts
 nothing. The dashboard sets it, under Bindings on the canvas:
 `PUT /workflows/:workflowId/test-databases/:binding` with
 `{ "connectionString": "postgres://…" }`, and `DELETE` on the same path. Both are
-session only (an API key gets `403`), need the workspace's Editor role and
+session only (an access key gets `403`), need the workspace's Editor role and
 answer `204`. The connection string is stored encrypted and no endpoint
 returns it.
 
@@ -4222,7 +4222,7 @@ role.
 ## Marketplace
 
 Installing, uninstalling and updating nodes are organization-level actions: a
-project-scoped API key answers `403`.
+project-scoped access key answers `403`.
 
 ### `GET /marketplace`
 
@@ -4320,6 +4320,44 @@ Only the organization's owners and admins change its installed nodes (a key acts
 
 Answers the install with its new `version`, in the same shape as an install.
 
+## Assistant providers
+
+The model providers the organization's [Assistant](#session-only-endpoints) can use. Connecting one, changing it, and removing it handle its key and are done by a person in the dashboard, under Settings, Assistant.
+
+Only the organization's owners and admins read and switch them (a key acts as its creator, who must be one); anyone else gets `403 { "error": "Only organization owners and admins can do this" }`. Project and workspace keys get `403`. `404` when the instance has the Assistant switched off.
+
+### `GET /assistant-providers`
+
+**Permission:** `resources:read`
+
+```json
+{
+  "data": [
+    {
+      "id": "k3J…",
+      "name": "Anthropic 2",
+      "provider": "Anthropic",
+      "models": ["claude-opus-5-6"],
+      "off": false
+    }
+  ]
+}
+```
+
+The first connected first. The same provider can be there more than once, each under its own `name`. Nothing about the provider's key is part of the answer.
+
+### `PATCH /assistant-providers/:id`
+
+Turn a provider on or off. Its key and models are kept. An answer being written with it stops. With every provider off, nobody in the organization can use the Assistant.
+
+**Permission:** `resources:write`. An organization key that already has this cell can do this too.
+
+```json
+{ "off": true }
+```
+
+Answers `200` with `{ "id", "off" }`; `404` when there is no such provider.
+
 ---
 
 ## Audit log
@@ -4335,7 +4373,7 @@ organization leaves its events to the 90-day purge.
 ### `GET /audit-events`
 
 Organization-scoped (`?org=<slug>` or `?organizationId=<id>`). Org owners
-and admins only (`403` for anyone else); an API key reads it as its
+and admins only (`403` for anyone else); an access key reads it as its
 creator, who must still be one.
 
 **Permission:** `audit:read` (organization keys only; project and workspace keys are refused for their level)
@@ -4376,7 +4414,7 @@ Response:
 
 `total` counts every event the filter matches, on every page. `actor` is a
 person's name, or a key's name when `actorType` is `key` (its detail then
-says which key: `Project API key ask_Kq3V…a71d`). Names are their owners' to
+says which key: `Project access key ask_Kq3V…a71d`). Names are their owners' to
 choose, so `actorId` (a user or key id) and `actorEmail` (a person's address
 when they acted, null for a key) say who it was. Names and other chosen text
 are kept without control or direction-override characters, at most 200
@@ -4402,7 +4440,7 @@ and graph edits, runs, test sessions, reads, and refused requests.
 ## Session-Only Endpoints
 
 These endpoints require session authentication and are **not accessible via
-API key**: keys never manage keys.
+access key**: keys never manage keys.
 
 ### `GET /api-keys`
 
@@ -4480,7 +4518,7 @@ The **whole-key kill-switch**: revoke the key for every scope at once, by its ow
 ### Connect a Cloudflare account (OAuth)
 
 These only exist when the instance has a Cloudflare OAuth client configured, and they only
-work with a session: an API key is refused (`403`). `GET /oauth/cloudflare/status` always
+work with a session: an access key is refused (`403`). `GET /oauth/cloudflare/status` always
 answers `{ "enabled": boolean }`.
 
 #### `POST /oauth/cloudflare/start`
@@ -4613,10 +4651,10 @@ Any of the fields below; only the ones sent change. Unknown fields are `400`.
   passkey or authenticator app of their own. Once on, a signed-in person with no passkey or authenticator app
   gets `403` `{ "error": "…", "code": "SECOND_STEP_SETUP_REQUIRED" }` from
   everything but `/account`, `/scope`, `/me/*` and `/ext/instance/me` until they add one, and the
-  same from `/api/auth/organization/*` (all but `/list`). API keys are not
+  same from `/api/auth/organization/*` (all but `/list`). Access keys are not
   affected.
 - `disabledFeatures`: any of `playground`, `connections.apiTokens`, `docs`,
-  `landing`. `connections.apiTokens` can only be switched off when Cloudflare
+  `landing`, `assistant`. `connections.apiTokens` can only be switched off when Cloudflare
   OAuth is configured (`400` otherwise).
 - `auditLog: false` stops writing audit events in every organization; past
   ones stay readable. Instance changes are still written (see above), and so
@@ -4809,7 +4847,7 @@ Default workspace, and marks the screens done. All of it or none of it.
 { "name": "Ama Mensah", "organizationName": "Acme" }
 ```
 
-Answers `201` with where to go: `{ "place": { "organization": "acme", "project": "my-project" } }`.
+Answers `201` with where to go: `{ "place": { "organization": "acme", "project": "my-project", "projectId": "…" } }`.
 The organization's URL comes from its name, with a number when the URL is
 taken (`acme-2`). A repeat creates nothing and answers `200` with the
 organization the person already owns; `place` is `null` when they own none.
@@ -4855,7 +4893,7 @@ these answer `403`:
 ```
 
 (better-auth's own routes answer the same with `message` in place of
-`error`.) Confirm, then send the same request again. API keys are never
+`error`.) Confirm, then send the same request again. Access keys are never
 asked. The routes: `POST /account/export`, `POST /api-keys`, `PATCH` and
 `DELETE /api-keys/:id`, `POST /api-keys/:id/regenerate`, `DELETE /api-keys/:id/scope`, `PUT /members/:userId/access`,
 `DELETE /members/:userId`, `PATCH` and `DELETE /workspaces/:id/members/:userId`;

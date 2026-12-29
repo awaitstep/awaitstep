@@ -36,7 +36,7 @@ A step's code is its own file, `steps/<id>.ts`. The file is a module with a defa
 
 ```typescript
 // steps/get_user.ts
-export default async function Get_user({ env, event, inputs, ctx }) {
+export default async function get_user({ env, event, inputs, ctx }) {
   const res = await fetch(`https://api.example.com/users/${event.payload.userId}`, {
     headers: { Authorization: `Bearer ${env.API_KEY}` },
   })

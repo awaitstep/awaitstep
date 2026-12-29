@@ -4,7 +4,7 @@ title: Triggering workflows
 
 # Triggering workflows
 
-A deployed workflow can be started from the dashboard, with an API key, or by a request to its own URL. It can also start from a schedule, from a queue, or from a test run in the editor. The [Trigger node](./handlers.md) sets the inputs a run takes, the HTTP method and the schedules. For how a run moves after it starts, see [Run lifecycle](../concepts/run-lifecycle.md).
+A deployed workflow can be started from the dashboard, with an access key, or by a request to its own URL. It can also start from a schedule, from a queue, or from a test run in the editor. The [Trigger node](./handlers.md) sets the inputs a run takes, the HTTP method and the schedules. For how a run moves after it starts, see [Run lifecycle](../concepts/run-lifecycle.md).
 
 ## Manual trigger
 
@@ -14,7 +14,7 @@ Manual triggers are useful for testing and one-off executions.
 
 ## API trigger
 
-Start a run from another system with an API key:
+Start a run from another system with an access key:
 
 ```
 POST /api/run/:workflowId
@@ -37,7 +37,7 @@ Without a URL of its own, AwaitStep starts the run through Cloudflare's API and 
 
 When the workflow has a URL of its own, the request goes through the workflow's `handlers/fetch.ts`. The answer is the handler's own, with the run's ID in the `X-AwaitStep-Run-Id` header.
 
-The dashboard's own trigger, `POST /api/workflows/:id/trigger`, takes a session only. An API key gets `403`.
+The dashboard's own trigger, `POST /api/workflows/:id/trigger`, takes a session only. An access key gets `403`.
 
 ### Polling run status
 

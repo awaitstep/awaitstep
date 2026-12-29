@@ -59,3 +59,14 @@ export {
   deploymentLibraryVersions,
 } from './library.js'
 export { workflowCalls } from './workflow-calls.js'
+export {
+  assistantModels,
+  assistantSettings,
+  assistantChats,
+  assistantTurns,
+  assistantRounds,
+  assistantUndo,
+  assistantProposals,
+  assistantUsage,
+  assistantActions,
+} from './assistant.js'

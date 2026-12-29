@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Live chat",
     "description": "A chat that waits for the next message and closes after five quiet minutes",
@@ -18,7 +19,7 @@
     {
       "id": "open_chat",
       "type": "step",
-      "name": "open_chat",
+      "name": "Open chat",
       "position": {
         "x": 0,
         "y": 0
@@ -32,7 +33,7 @@
     {
       "id": "history",
       "type": "step",
-      "name": "history",
+      "name": "Load history",
       "position": {
         "x": 0,
         "y": 180
@@ -47,7 +48,7 @@
     {
       "id": "chat_loop",
       "type": "loop",
-      "name": "chat_loop",
+      "name": "Chat loop",
       "position": {
         "x": 0,
         "y": 360
@@ -61,7 +62,7 @@
     {
       "id": "next_message",
       "type": "wait_for_event",
-      "name": "next_message",
+      "name": "Next message",
       "position": {
         "x": 0,
         "y": 540
@@ -78,7 +79,7 @@
     {
       "id": "end_or_reply",
       "type": "branch",
-      "name": "end_or_reply",
+      "name": "End or reply?",
       "position": {
         "x": -160,
         "y": 720
@@ -105,7 +106,7 @@
     {
       "id": "quiet_exit",
       "type": "break",
-      "name": "quiet_exit",
+      "name": "Stop when quiet",
       "position": {
         "x": 220,
         "y": 720
@@ -117,7 +118,7 @@
     {
       "id": "end_exit",
       "type": "break",
-      "name": "end_exit",
+      "name": "Stop when ended",
       "position": {
         "x": -320,
         "y": 900
@@ -129,7 +130,7 @@
     {
       "id": "answer",
       "type": "try_catch",
-      "name": "answer",
+      "name": "Try to answer",
       "position": {
         "x": 0,
         "y": 900
@@ -141,7 +142,7 @@
     {
       "id": "ask_deepseek",
       "type": "step",
-      "name": "ask_deepseek",
+      "name": "Ask DeepSeek",
       "position": {
         "x": -160,
         "y": 1080
@@ -159,7 +160,7 @@
     {
       "id": "add_reply",
       "type": "step",
-      "name": "add_reply",
+      "name": "Add reply",
       "position": {
         "x": -160,
         "y": 1260
@@ -174,7 +175,7 @@
     {
       "id": "add_error",
       "type": "step",
-      "name": "add_error",
+      "name": "Add error",
       "position": {
         "x": 160,
         "y": 1080
@@ -189,7 +190,7 @@
     {
       "id": "save_turns",
       "type": "step",
-      "name": "save_turns",
+      "name": "Save turns",
       "position": {
         "x": 420,
         "y": 900
@@ -203,7 +204,7 @@
     {
       "id": "close_chat",
       "type": "step",
-      "name": "close_chat",
+      "name": "Close chat",
       "position": {
         "x": 420,
         "y": 360

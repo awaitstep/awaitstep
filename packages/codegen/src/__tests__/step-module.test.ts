@@ -143,6 +143,31 @@ describe('normalizeStepModules', () => {
     expect(normalizeStepModules(out)).toBe(out)
   })
 
+  it('lets a body read an earlier step by its name as typed, also where names are lowercase', () => {
+    const node = (id: string, name: string, code: string) =>
+      ({
+        id,
+        type: 'step',
+        name,
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: { code },
+      }) as never
+    const code = (nameStyle?: 'lowercase', body = 'return Get_order.id') => {
+      const { nodes } = normalizeStepModules({
+        nodes: [node('a', 'Get order', 'return 1'), node('b', 'Send', body)],
+        edges: [{ id: 'e', source: 'a', target: 'b' }],
+        entryNodeId: 'a',
+        ...(nameStyle && { nameStyle }),
+      })
+      return String((nodes[1] as { data: { code: string } }).data.code)
+    }
+    expect(code('lowercase')).toContain('const { get_order: Get_order } = inputs')
+    expect(code()).toContain('const { Get_order } = inputs')
+    const imports = "import Get_order from 'orders'\nreturn new Get_order()"
+    expect(code('lowercase', imports)).not.toContain('inputs;')
+  })
+
   it('gives an old loop-body or catch-arm body its container’s bindings as inputs', () => {
     const ir = {
       kind: 'workflow',

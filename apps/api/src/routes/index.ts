@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import type { KeyAction, KeyResource } from '@awaitstep/ir'
 import { createMiddleware } from 'hono/factory'
 import type { AppEnv, AppExtension } from '../types.js'
@@ -25,6 +25,7 @@ import {
   resolveOptionalOrganization,
 } from '../middleware/project.js'
 import { createRateLimiter } from '../middleware/rate-limit.js'
+import { rateLimitKey } from '../lib/client-ip.js'
 import { createEmailBudget } from '../lib/email-budget.js'
 import type { SharedLimit } from '../lib/shared-limit.js'
 import {
@@ -67,6 +68,11 @@ import { notifications } from './notifications.js'
 import { rail } from './rail.js'
 import { releases } from './releases.js'
 import { deploy } from './deploy.js'
+import { createAssistantRoutes } from './assistant.js'
+import { createAssistantSettingsRoutes } from './assistant-settings.js'
+import { createAssistantProviderRoutes } from './assistant-providers.js'
+import type { AssistantRuntime } from '../assistant/runtime.js'
+import { requireFeature } from '../lib/feature-switches.js'
 import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
 import { itemDeploy } from './item-deploy.js'
@@ -169,12 +175,28 @@ export function createRouter(
     extensions?: readonly AppExtension[]
     /** Who the entry lets in; both by default. */
     acceptedAuth?: AcceptedAuth
+    /** Absent, no Assistant routes exist. */
+    assistant?: {
+      runtime: AssistantRuntime
+      fetchApp: (c: Context<AppEnv>, request: Request) => Promise<Response>
+    }
   },
 ) {
   const router = new Hono<AppEnv>()
 
-  // Global rate limit — 200 requests per minute per IP
-  router.use('*', createRateLimiter({ windowMs: 60_000, max: 200 }))
+  // Global rate limit — 200 requests per minute per IP. What the Assistant
+  // calls for a person counts as theirs, not against everyone at their address.
+  router.use(
+    '*',
+    createRateLimiter({
+      windowMs: 60_000,
+      max: 200,
+      keyGenerator: (c) => {
+        const caller = c.get('assistant')
+        return caller ? `assistant:${caller.userId}` : rateLimitKey(c.get('clientIp'))
+      },
+    }),
+  )
 
   // Auth — all API routes require authentication
   router.use('*', createAuthMiddleware(auth, options?.acceptedAuth))
@@ -236,6 +258,18 @@ export function createRouter(
   router.use('/notification-channels/*', requireOrganization)
   router.use('/notification-rules/*', requireSessionAuth)
   router.use('/notification-rules/*', requireOrganization)
+  // The Assistant answers a person; its own calls come in as a key would and
+  // are refused here, so it can never press its own buttons.
+  router.use('/assistant/*', requireSessionAuth)
+  router.use('/assistant/*', requireFeature('assistant'))
+  router.use('/assistant/*', async (c, next) =>
+    c.req.path.endsWith('/assistant/messages') || c.req.path.endsWith('/assistant/mentions')
+      ? requireProject(c, next)
+      : requireOrganization(c, next),
+  )
+  // Its providers and their switch are the organization's, for its keys too.
+  router.use('/assistant-providers/*', requireFeature('assistant'))
+  router.use('/assistant-providers/*', requireOrganization)
   router.use('/releases/*', requireSessionAuth)
   router.use('/rail', requireSessionAuth)
   router.use('/access-requests/*', requireSessionAuth)
@@ -247,7 +281,7 @@ export function createRouter(
   router.delete('/workspaces/:id/members/:userId', requireSessionAuth)
   router.use('/workspaces/:id/access-request', requireSessionAuth)
   router.use('/workspaces/:id/access-requests', requireSessionAuth)
-  // API key management is a person's (D-B3-5): listing, minting and revoking
+  // access key management is a person's (D-B3-5): listing, minting and revoking
   // keys take a session, addressed at the level they manage — `?org=`,
   // `&project=`, `&workspace=` — with that level's one scope read. A
   // workspace named without its project is a project address with the
@@ -340,6 +374,8 @@ export function createRouter(
   router.post('/marketplace/install', requireOrgCan('manageSettings'))
   router.post('/marketplace/update', requireOrgCan('manageSettings'))
   router.post('/marketplace/uninstall', requireOrgCan('manageSettings'))
+  // So are the Assistant's providers, which only they see.
+  router.use('/assistant-providers/*', requireOrgCan('manageSettings'))
   router.get('/members/:userId/access', requireOrgCan('manageSettings'))
   router.put('/members/:userId/access', requireOrgCan('manageSettings'))
   router.delete('/members/:userId', requireOrgCan('manageSettings'))
@@ -355,6 +391,7 @@ export function createRouter(
   // An invitation's id is its link: listed to those who may act on it.
   router.get('/org-page/invitations', requireOrgCan('manageSettings'))
   router.get('/org-page/project-slug', requireOrgCan('createProject'))
+  router.post('/assistant/place-names', requireOrgCan('createProject'))
   // The dialogs that change accounts: for those who may.
   for (const dialog of ['account-options', 'default-account-options', 'addable-accounts']) {
     router.get(`/projects/:id/page/${dialog}`, requireProjectCan('manageSettings'))
@@ -452,7 +489,7 @@ export function createRouter(
     return requireConnectionAccess(c, next)
   })
 
-  // What each route needs of an API key (B3): one cell of the catalog in
+  // What each route needs of an access key (B3): one cell of the catalog in
   // @awaitstep/ir, judged by requireKeyPermission; sessions pass. A route
   // with no mapping is closed to keys by the catch-all registered after the
   // last mapping (below the local-dev block). Reads of the organization's
@@ -510,6 +547,8 @@ export function createRouter(
   router.post('/marketplace/install', key('resources', 'write'))
   router.post('/marketplace/update', key('resources', 'write'))
   router.post('/marketplace/uninstall', key('resources', 'delete'))
+  router.get('/assistant-providers', key('resources', 'read'))
+  router.patch('/assistant-providers/:id', key('resources', 'write'))
   router.get('/env-vars', key('resources', 'read', variables('read')))
   router.get('/env-vars/resolved', key('resources', 'read', variables('read')))
   router.post('/env-vars', key('resources', 'write', variables('write')))
@@ -685,6 +724,8 @@ export function createRouter(
   router.delete('/projects/:id/connections/:connectionId', requireConfirmed)
   for (const [method, path] of CONFIRMED_CHANNEL_WRITES) router.on(method, path, requireConfirmed)
   router.post('/notification-channels/:id/test', confirmTypedTest)
+  router.post('/assistant/settings/models', requireConfirmed)
+  router.on(['PUT', 'DELETE'], '/assistant/settings/models/:id', requireConfirmed)
   router.post('/env-vars', requireConfirmed)
   router.patch('/env-vars/:id', requireConfirmed)
   router.delete('/env-vars/:id', requireConfirmed)
@@ -795,6 +836,22 @@ export function createRouter(
     keyGenerator: (c) => c.get('organizationId'),
   })
   router.on('POST', CHANNEL_TESTS, channelTestLimit)
+  if (options?.assistant) {
+    const { messagesPerMinute: max } = options.assistant.runtime.limits
+    // Both ask the model: one budget.
+    router.on(
+      'POST',
+      ['/assistant/messages', '/assistant/place-names'],
+      createRateLimiter({ windowMs: 60_000, max, keyGenerator: userKey }),
+    )
+  }
+  router.post('/assistant/settings/models', verifyLimit)
+  router.on(['PUT', 'DELETE'], '/assistant/settings/models/:id', verifyLimit)
+  router.put('/assistant/settings/off', writeLimit)
+  router.put('/assistant/settings/models/:id/off', writeLimit)
+  router.put('/assistant/undo/:id', writeLimit)
+  router.post('/assistant/workflows/:id/proposal', writeLimit)
+  router.post('/assistant/actions/:id/*', writeLimit)
   router.use('/connections/verify-token', verifyLimit)
   // Every create, and an edit that replaces the token, asks Cloudflare: the verify budget.
   router.post('/connections', verifyLimit)
@@ -846,6 +903,7 @@ export function createRouter(
   router.post('/marketplace/install', marketplaceLimit)
   router.post('/marketplace/uninstall', marketplaceLimit)
   router.post('/marketplace/update', marketplaceLimit)
+  router.patch('/assistant-providers/:id', writeLimit)
 
   // Local dev routes (opt-in via ENABLE_LOCAL_DEV)
   if (options?.enableLocalDev) {
@@ -971,6 +1029,12 @@ export function createRouter(
   router.route('/account', account)
   router.route('/account', connectedApps)
   router.route('/orgs', orgLogo)
+  if (options?.assistant) {
+    const { runtime, fetchApp } = options.assistant
+    router.route('/assistant/settings', createAssistantSettingsRoutes(runtime))
+    router.route('/assistant', createAssistantRoutes(runtime, fetchApp))
+    router.route('/assistant-providers', createAssistantProviderRoutes(runtime))
+  }
   mountExtensions(router, options?.extensions ?? [])
 
   // Global deployments list (across all project's workflows)

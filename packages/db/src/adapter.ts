@@ -2,6 +2,15 @@ import type { NoticesToClear } from './adapters/notice-clearing.js'
 import type { AccountPageReads } from './account-page-types.js'
 import type { ItemPageReads } from './item-page-types.js'
 import type { KeyListReads } from './key-list-types.js'
+import type {
+  AssistantActionStore,
+  AssistantChatStore,
+  AssistantMentionStore,
+  AssistantSettingsStore,
+  AssistantProposalStore,
+  AssistantUndoStore,
+  AssistantUsageStore,
+} from './assistant-types.js'
 import type { AlertStore, NotificationChannelStore } from './notification-channel-types.js'
 import type { ConnectedAppReads } from './connected-app-types.js'
 import type { MemberListReads } from './member-list-types.js'
@@ -939,6 +948,16 @@ export interface DatabaseAdapter
   readonly notificationChannels: NotificationChannelStore
   /** Those alerts on their way. */
   readonly alerts: AlertStore
+  /** Which model each organization's Assistant uses. */
+  readonly assistantSettings: AssistantSettingsStore
+  /** The conversations with it, and what it may put back or carry out. */
+  readonly assistantChats: AssistantChatStore
+  readonly assistantActions: AssistantActionStore
+  readonly assistantUndo: AssistantUndoStore
+  readonly assistantProposals: AssistantProposalStore
+  readonly assistantMentions: AssistantMentionStore
+  /** What it used, by day. */
+  readonly assistantUsage: AssistantUsageStore
   /** Deletes the sign-in links and other one-time proofs that ran out before `before` (ISO); how many went. */
   purgeExpiredVerifications(before: string): Promise<number>
   /** Agent apps' tokens that ran out or were revoked before `before`, and used client assertions; how many went. */
@@ -1594,7 +1613,7 @@ export interface DatabaseAdapter
   /** Whether any of the workflow's stored deploy settings holds a non-empty list under one of `keys` (old schedules). */
   hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean>
 
-  // API keys (B3): one level each — organization, project or workspace — with
+  // Access keys (B3): one level each — organization, project or workspace — with
   // a grid of permissions; every list is one statement at its level.
   /** Null when the creator cannot open every scope in the set (all-or-nothing). */
   createApiKey(data: CreateApiKeyData): Promise<ApiKey | null>

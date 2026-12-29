@@ -1,13 +1,14 @@
 import { Moon, Sun } from 'lucide-react'
 import { withShortcutHint } from '../../lib/shortcuts/hints'
+import { cn } from '../../lib/utils'
 import { isMacPlatform } from '../../lib/platform'
 import type { Theme } from '../../lib/theme'
-import { Button } from '../ui/button'
+import { railIconClass } from './rail-icons'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 
 /**
- * The button floating at the bottom right that offers the other theme: a sun in
- * dark mode, a moon in light. Not on a phone, where the account menu has it.
+ * The icon at the foot of the side menu that offers the other theme: a sun in
+ * dark mode, a moon in light. A phone has it in the account menu.
  */
 export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: () => void }) {
   const toLight = theme === 'dark'
@@ -17,18 +18,17 @@ export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: () =>
     <TooltipProvider delayDuration={200}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon"
+          <button
+            type="button"
             onClick={onToggle}
-            className="fixed bottom-4 right-4 z-30 hidden size-10 rounded-sm bg-card text-muted-foreground shadow-lg md:inline-flex"
+            className={cn(railIconClass, 'max-w-10 flex-1')}
             aria-label={label}
             aria-keyshortcuts="Alt+Shift+L"
           >
-            <Icon className="size-4" aria-hidden="true" />
-          </Button>
+            <Icon size={17} aria-hidden="true" />
+          </button>
         </TooltipTrigger>
-        <TooltipContent side="left">
+        <TooltipContent side="top">
           {withShortcutHint(label, 'theme', isMacPlatform())}
         </TooltipContent>
       </Tooltip>

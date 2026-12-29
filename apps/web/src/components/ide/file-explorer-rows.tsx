@@ -20,6 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
+import { AssistantMarkChip, type AssistantMark } from '../canvas/assistant-marks'
 import { FileIcon, roleTitle } from './file-icon'
 import { NewMenuItems, type NewMenuItemsProps } from './new-menu-items'
 import { useFileLabel } from './file-labels-context'
@@ -47,6 +48,8 @@ interface ExplorerRowProps {
   active: boolean
   selected: boolean
   dirty: boolean
+  /** What Steppy would do to it. */
+  mark?: AssistantMark
   virtual: boolean
   /** A step's source, or the `steps/` folder: no file menu, and the title says why. */
   step: boolean
@@ -65,7 +68,7 @@ interface ExplorerRowProps {
 }
 
 export function ExplorerRow(props: ExplorerRowProps) {
-  const { row, tabbable, active, selected, dirty, virtual, step, actions } = props
+  const { row, tabbable, active, selected, dirty, mark, virtual, step, actions } = props
   const { onActivate, onFocusRow } = props
   const labels = useFileLabel()
   // Where a right-click landed: the menu opens there instead of under the ⋯ button.
@@ -177,6 +180,7 @@ export function ExplorerRow(props: ExplorerRowProps) {
           <span className={cn('min-w-0 flex-1 truncate', virtual && 'italic')}>
             {labels.title(row.path)}
           </span>
+          {mark && <AssistantMarkChip mark={mark} />}
           {dirty && (
             <span
               aria-label="Unsaved changes"

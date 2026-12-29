@@ -10,11 +10,12 @@ workflows, their Cloudflare bindings, Functions (`kind: "script"`), Library
 modules, custom nodes, and the project files behind the Code view.
 
 The pack is for **your** coding agent: Claude Code, Cursor, Codex or any other
-client that reads `SKILL.md`. It is not an in-product chat assistant.
+client that reads `SKILL.md`. To build by chatting in the dashboard instead, use
+the [Assistant](/agents/assistant).
 
 ::: warning This is a guided builder, not an importer
-There is no in-product AI chat and no one-click import from Inngest, Temporal,
-Trigger.dev, n8n or a raw Cloudflare Worker. The skills teach an agent to build
+There is no one-click import from Inngest, Temporal, Trigger.dev, n8n or a raw
+Cloudflare Worker. The skills teach an agent to build
 the graph and the files with the API; converting another engine's code is a
 guided rebuild. For an n8n export, the `awaitstep-n8n` skill is that guide.
 :::
@@ -23,7 +24,7 @@ guided rebuild. For an n8n export, the `awaitstep-n8n` skill is that guide.
 
 | Skill                                                                                       | Use it for                                                                                        |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [awaitstep](https://docs.awaitstep.dev/skills/awaitstep/SKILL.md)                           | Start here: instance setup, API key scopes, read-before-write rules, which skill to use           |
+| [awaitstep](https://docs.awaitstep.dev/skills/awaitstep/SKILL.md)                           | Start here: instance setup, access key scopes, read-before-write rules, which skill to use        |
 | [awaitstep-workflows](https://docs.awaitstep.dev/skills/awaitstep-workflows/SKILL.md)       | Durable workflows: build, test, deploy, schedule, control runs, roll back, take down              |
 | [awaitstep-bindings](https://docs.awaitstep.dev/skills/awaitstep-bindings/SKILL.md)         | Cloudflare KV, D1, R2, queues and other bindings: declare, map and read as `env.NAME`             |
 | [awaitstep-functions](https://docs.awaitstep.dev/skills/awaitstep-functions/SKILL.md)       | A Function (`kind: "script"`): one invocation per request or schedule; calls are recorded as runs |
@@ -81,11 +82,11 @@ The agent needs three things:
 | Value            | Environment variable | Example                                                         |
 | ---------------- | -------------------- | --------------------------------------------------------------- |
 | API root         | `AWAITSTEP_API_URL`  | `http://localhost:8080/api` (adjust to your instance's address) |
-| API key          | `AWAITSTEP_API_KEY`  | `ask_…`                                                         |
+| Access key       | `AWAITSTEP_API_KEY`  | `ask_…`                                                         |
 | Scope (optional) | `AWAITSTEP_SCOPE`    | `?org=acme&project=store&workspace=sales`                       |
 
 A project or workspace key that reaches one place needs no scope. A key that reaches several needs one: without it a project-scoped call answers `400`. The key is
-created in the dashboard under **API keys** in the organization sidebar; a project key is the usual choice.
+created in the dashboard under **Access keys** in the organization sidebar; a project key is the usual choice.
 
 The agent should prove the key with one read before building:
 
@@ -162,11 +163,8 @@ The canonical files live in the repository's `skills/` directory, with
 `skills/manifest.json` as the index. The Claude Code plugin and the docs copies
 come from those files; nothing is written twice.
 
-No in-product agent exists today. `skills/manifest.json` is the seam for one if
-it is built: a Worker cannot read the filesystem, so it would embed these files
-at build time and read the manifest. There is no separate runtime package
-today, which is why the pack has no product-specific syntax: it is plain
-Markdown plus HTTP.
+The [Assistant](/agents/assistant) in the dashboard reads the same files, so the
+pack has no product-specific syntax: it is plain Markdown plus HTTP.
 
 ## Troubleshooting
 

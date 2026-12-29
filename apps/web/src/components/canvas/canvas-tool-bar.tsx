@@ -22,12 +22,19 @@ interface CanvasToolBarProps {
   /** Nothing is stored yet: no variables to show. */
   isNew: boolean
   readOnly: boolean
+  /** The Assistant is changing the workflow: the tools wait. */
+  building: boolean
   /** Offered only while the workflow has nothing saved (`offersTemplates`). */
   onOpenTemplatePicker?: () => void
 }
 
 /** The labelled tools at the canvas's right edge: what the workflow is built from. */
-export function CanvasToolBar({ isNew, readOnly, onOpenTemplatePicker }: CanvasToolBarProps) {
+export function CanvasToolBar({
+  isNew,
+  readOnly,
+  building,
+  onOpenTemplatePicker,
+}: CanvasToolBarProps) {
   const openTool = useCanvasLayoutStore((s) => s.openTool)
   const toggleTool = useCanvasLayoutStore((s) => s.toggleTool)
   const closeToolLists = useCanvasLayoutStore((s) => s.closeToolLists)
@@ -52,9 +59,9 @@ export function CanvasToolBar({ isNew, readOnly, onOpenTemplatePicker }: CanvasT
   // The same chords the Code surface uses for its side bar and panel.
   useIdeShortcuts(
     {
-      toggleExplorer: readOnly ? undefined : handleTogglePalette,
+      toggleExplorer: readOnly || building ? undefined : handleTogglePalette,
       toggleDock: handleToggleInspector,
-      envVars: isNew ? undefined : handleToggleVariables,
+      envVars: isNew || building ? undefined : handleToggleVariables,
     },
     CANVAS_SHORTCUT_LISTING,
   )
@@ -79,6 +86,7 @@ export function CanvasToolBar({ isNew, readOnly, onOpenTemplatePicker }: CanvasT
             label="Add node"
             tooltip="Add a node (A)"
             pressed={openTool === 'add-step'}
+            off={building}
             onClick={handleTogglePalette}
           />
         )}
@@ -87,6 +95,7 @@ export function CanvasToolBar({ isNew, readOnly, onOpenTemplatePicker }: CanvasT
             id="templates"
             icon={<LayoutTemplate />}
             label="Templates"
+            off={building}
             onClick={handleOpenTemplates}
           />
         )}
@@ -101,10 +110,10 @@ export function CanvasToolBar({ isNew, readOnly, onOpenTemplatePicker }: CanvasT
           }
           pressed={openTool === 'variables'}
           unsaved={variablesEdited}
-          off={isNew}
+          off={isNew || building}
           onClick={handleToggleVariables}
         />
-        <BindingsPanel />
+        <BindingsPanel off={building} />
       </div>
     </TooltipProvider>
   )

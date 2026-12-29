@@ -1,17 +1,20 @@
-import { Suspense, useCallback, useEffect, useRef } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { editor } from 'monaco-editor'
 import type { GeneratedFile } from '@awaitstep/codegen'
 import { useShallow } from 'zustand/react/shallow'
+import type { ChangedFile } from '../../lib/assistant/lay-proposal'
 import type { Editability } from '../../lib/ide/editability'
 import { fileLanguage } from '../../lib/ide/file-tree'
 import { compareTabPath, filePathOfTab, tabKind } from '../../lib/ide/tabs'
 import { configureMonaco, parseWorkflowModelPath, workflowModelPath } from '../../lib/monaco/setup'
 import { useMonacoTheme } from '../../lib/monaco/theme'
+import { useAskSteppyAction } from '../../hooks/use-ask-steppy-action'
 import { useProjectLanguageService } from '../../hooks/use-project-language-service'
 import { IDE_EDITOR_OPTIONS, IDE_READONLY_EDITOR_OPTIONS } from '../../lib/monaco/options'
 import { useWorkflowTypeContext } from '../../lib/monaco/use-workflow-type-context'
 import { searchSeedOf } from '../../lib/ide/editor-seed'
 import { useIdeStore } from '../../stores/ide-store'
+import { DiffPane } from './diff-pane'
 import { EditorPlaceholder } from './editor-placeholder'
 import { CompareView } from './compare-view'
 import { EditorFileBanner } from './editor-file-banner'
@@ -36,12 +39,16 @@ import { RunButton, type RunButtonProps } from './run-button'
 import { StepSettingsButton } from './step-settings-button'
 import { MonacoEditor } from '../../lib/monaco/runtime'
 
+function noop() {}
+
 interface EditorGroupProps {
   workflowId: string
   /** Baseline with drafts laid over it — what the editor shows. */
   files: ReadonlyMap<string, GeneratedFile>
   dirty: ReadonlySet<string>
   editabilityOf: (path: string) => Editability
+  /** Files Steppy would change, each with its saved text; null while none show. */
+  changedFiles?: ReadonlyMap<string, ChangedFile> | null
   /** Library modules' files in the bundle, each with its module. */
   libraryFiles?: ReadonlyMap<string, BundledLibraryModule>
   onChange: (path: string, source: string) => void
@@ -70,6 +77,7 @@ export function EditorGroup({
   files,
   dirty,
   editabilityOf,
+  changedFiles = null,
   libraryFiles,
   onChange,
   onRevertFile,
@@ -110,12 +118,21 @@ export function EditorGroup({
     })),
   )
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
+  const [mounted, setMounted] = useState<editor.IStandaloneCodeEditor | null>(null)
+  useAskSteppyAction(mounted, shownPath)
+
+  /** The file whose model the editor holds right now. */
+  function shownPath(): string | undefined {
+    const model = editorRef.current?.getModel()
+    return model ? parseWorkflowModelPath(model.uri.toString())?.file : undefined
+  }
 
   // The review and Compare tabs are not files: they have no model here.
   const activeFilePath = filePathOfTab(activePath)
   const activeFile = activeFilePath ? files.get(activeFilePath) : undefined
   const editability = activeFilePath ? editabilityOf(activeFilePath) : null
   const activeLibraryModule = activeFilePath ? libraryFiles?.get(activeFilePath) : undefined
+  const activeChange = activeFilePath ? changedFiles?.get(activeFilePath) : undefined
   const activeKind = activePath ? tabKind(activePath) : null
 
   // A reveal lands once the editor shows the requested file and the wrapper
@@ -181,6 +198,7 @@ export function EditorGroup({
 
   function handleMount(instance: editor.IStandaloneCodeEditor) {
     editorRef.current = instance
+    setMounted(instance)
     instance.onDidChangeCursorPosition((event) => {
       setCursor({ line: event.position.lineNumber, column: event.position.column })
     })
@@ -204,7 +222,10 @@ export function EditorGroup({
         applyFocus()
       })
     })
-    instance.onDidDispose(() => setEditorHandle(null))
+    instance.onDidDispose(() => {
+      setEditorHandle(null)
+      setMounted((now) => (now === instance ? null : now))
+    })
     syncCursor()
     applyReveal()
     applyFocus()
@@ -215,8 +236,7 @@ export function EditorGroup({
   // render behind while the wrapper switches models. Edits that reach a
   // read-only file can only be the wrapper's own writes and are ignored.
   function handleChange(value: string | undefined) {
-    const model = editorRef.current?.getModel()
-    const path = model ? parseWorkflowModelPath(model.uri.toString())?.file : undefined
+    const path = shownPath()
     if (!path || editabilityOf(path).readOnly) return
     onChange(path, value ?? '')
   }
@@ -275,6 +295,22 @@ export function EditorGroup({
           <ReviewView bindings={review} />
         ) : activeKind === 'compare' && activePath ? (
           <CompareView key={activePath} path={compareTabPath(activePath)!} bindings={review} />
+        ) : activeFile && activeChange ? (
+          <DiffPane
+            // What it shows against changes as others save under it.
+            key={`${activeFile.path}:${activeChange.before}`}
+            workflowId={workflowId}
+            path={activeFile.path}
+            original={activeChange.before}
+            originalKind="before"
+            modified={activeFile.source}
+            readOnly
+            autoFocus={false}
+            sideBySide={false}
+            onChange={noop}
+            onApi={noop}
+            onChangeCount={noop}
+          />
         ) : activeFile && editability ? (
           <Suspense fallback={<div className="h-full bg-editor" />}>
             <MonacoEditor

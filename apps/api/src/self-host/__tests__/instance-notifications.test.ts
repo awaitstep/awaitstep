@@ -117,7 +117,7 @@ describe('who may manage the instance’s channels', () => {
   ]
 
   it.each(paths)(
-    '%s %s is refused to an organization’s owner and to an API key',
+    '%s %s is refused to an organization’s owner and to an access key',
     async (method, path, body) => {
       const { h, call, sent } = await install()
       const res = await call(method, `/ext/instance${path}`, body, 'u-ama')

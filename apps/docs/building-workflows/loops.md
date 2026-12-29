@@ -24,7 +24,7 @@ Iterates over a collection. The collection is an expression that evaluates to an
 
 | Field         | Description                                         | Example                                     |
 | ------------- | --------------------------------------------------- | ------------------------------------------- |
-| Collection    | Expression that evaluates to an array               | <code v-pre>{{Fetch_orders.results}}</code> |
+| Collection    | Expression that evaluates to an array               | <code v-pre>{{fetch_orders.results}}</code> |
 | Item variable | Name for each item inside the body (default `item`) | `order`                                     |
 
 A body step reads the current item as `inputs.<Item variable>`, for example `inputs.order`, and the pass number as `inputs.index`. A settings field in the body reads them as <code v-pre>{{inputs.order}}</code> and <code v-pre>{{inputs.index}}</code>. Every loop type gives its body `inputs.index`, counting from 0. The item variable can't share a name with a step inside the loop. Check and Deploy refuse it until you rename one.
@@ -32,15 +32,15 @@ A body step reads the current item as `inputs.<Item variable>`, for example `inp
 **Generated code:**
 
 ```typescript
-const Each_order = await flow.block('Each order (lp)', async () => {
+const each_order = await flow.block('Each order (lp)', async () => {
   const _results = []
-  for (const [_loop_i, order] of Fetch_orders.results.entries()) {
+  for (const [_loop_i, order] of fetch_orders.results.entries()) {
     let _round = null
     try {
       const Email = await flow.step(
         `Email (body) [${_loop_i}]`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        (ctx) => $Email(stepArgs({ env, event, inputs: { order }, ctx })),
+        (ctx) => $email(stepArgs({ env, event, inputs: { order }, ctx })),
       )
       if (Email !== undefined) _round = Email
     } finally {
@@ -53,7 +53,7 @@ const Each_order = await flow.block('Each order (lp)', async () => {
 
 ```typescript
 // steps/email.ts
-export default async function Email({ env, event, inputs, ctx }) {
+export default async function email({ env, event, inputs, ctx }) {
   return { sentTo: inputs.order.email }
 }
 ```
@@ -132,11 +132,11 @@ const Retry = await flow.block('Retry (lp)', async () => {
 
 The loop's value is a list with one entry per pass. Each entry is the value of the last node in the body that gave one back in that pass, or `null` when none did. A node inside a path of a Branch or a Try / Catch counts too. The pass that hit an Exit counts too.
 
-A downstream step reads it by the loop's name, for example `inputs.Each_order`:
+A downstream step reads it by the loop's name, for example `inputs.each_order`:
 
 ```typescript
-// Each_order is [{ sentTo: 'a@example.com' }, null, { sentTo: 'c@example.com' }]
-const sent = inputs.Each_order.filter((entry) => entry !== null)
+// each_order is [{ sentTo: 'a@example.com' }, null, { sentTo: 'c@example.com' }]
+const sent = inputs.each_order.filter((entry) => entry !== null)
 ```
 
 A loop with nothing in its body that gives a value has no value.

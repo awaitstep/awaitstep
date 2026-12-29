@@ -1,5 +1,6 @@
 {
   "irVersion": 4,
+  "nameStyle": "lowercase",
   "metadata": {
     "name": "Order review loop",
     "description": "Flag large orders in a loop.",
@@ -12,7 +13,7 @@
     {
       "id": "load_orders",
       "type": "step",
-      "name": "load_orders",
+      "name": "Load orders",
       "position": {
         "x": 0,
         "y": 0
@@ -26,7 +27,7 @@
     {
       "id": "each_order",
       "type": "loop",
-      "name": "each_order",
+      "name": "For each order",
       "position": {
         "x": 380,
         "y": 0
@@ -42,7 +43,7 @@
     {
       "id": "check_order",
       "type": "branch",
-      "name": "check_order",
+      "name": "Large order?",
       "position": {
         "x": 380,
         "y": 180
@@ -65,7 +66,7 @@
     {
       "id": "flag_large",
       "type": "step",
-      "name": "flag_large",
+      "name": "Flag large",
       "position": {
         "x": 250,
         "y": 360
@@ -79,7 +80,7 @@
     {
       "id": "note_small",
       "type": "step",
-      "name": "note_small",
+      "name": "Note small",
       "position": {
         "x": 510,
         "y": 360
@@ -93,7 +94,7 @@
     {
       "id": "collect",
       "type": "step",
-      "name": "collect",
+      "name": "Collect order",
       "position": {
         "x": 380,
         "y": 540
@@ -101,13 +102,13 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function collect({ inputs }: { inputs: Record<string, unknown> }) {\n  const order = inputs.order as { id: string }\n  return { id: order.id, done: true }\n}\n"
+        "code": "export default async function collect_order({ inputs }: { inputs: Record<string, unknown> }) {\n  const order = inputs.order as { id: string }\n  return { id: order.id, done: true }\n}\n"
       }
     },
     {
       "id": "after",
       "type": "step",
-      "name": "after",
+      "name": "Finish",
       "position": {
         "x": 380,
         "y": 720
@@ -115,7 +116,7 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function after() {\n  return { done: true }\n}\n"
+        "code": "export default async function finish() {\n  return { done: true }\n}\n"
       }
     }
   ],

@@ -16,13 +16,13 @@ export const API: ProductPageCopy = {
       {
         key: 'apiNewKey',
         title: 'Make a key',
-        alt: 'The Create an API key dialog: a name, an expiry, where it works, and a grid of permissions per resource.',
+        alt: 'The Create an access key dialog: a name, an expiry, where it works, and a grid of permissions per resource.',
         caption: 'Where it works, what it may do, and when it expires.',
       },
       {
         key: 'apiKeys',
         title: 'Pick its reach',
-        alt: 'The organization API keys page: what organization, project and workspace keys can each reach, and the list of keys.',
+        alt: 'The organization Access keys page: what organization, project and workspace keys can each reach, and the list of keys.',
         caption: 'Three levels of key, and what each one reaches.',
       },
     ],
@@ -44,7 +44,7 @@ export const API: ProductPageCopy = {
     },
     {
       id: 'keys',
-      name: 'API keys',
+      name: 'Access keys',
       claim: 'Keys that reach only what they need.',
       body: 'Every key has a level and a permission grid.',
       points: [
@@ -102,7 +102,7 @@ export const API: ProductPageCopy = {
     },
     {
       q: 'How do I start a workflow from my app?',
-      a: 'POST to the Run URL on the workflow’s overview, with an API key that may run it. Each call shows in Runs.',
+      a: 'POST to the Run URL on the workflow’s overview, with an access key that may run it. Each call shows in Runs.',
     },
   ],
   closing: 'Describe the job. Let your agent build it.',

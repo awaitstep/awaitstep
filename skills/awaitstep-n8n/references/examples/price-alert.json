@@ -1,6 +1,7 @@
 {
-  "kind": "script",
   "irVersion": 4,
+  "nameStyle": "lowercase",
+  "kind": "script",
   "metadata": {
     "name": "Price alert",
     "description": "Telegram alert when the price moves 5% in a day",
@@ -17,7 +18,7 @@
     {
       "id": "get_price",
       "type": "http_request",
-      "name": "get_price",
+      "name": "Get price",
       "position": {
         "x": 0,
         "y": 0
@@ -35,7 +36,7 @@
     {
       "id": "is_big_move",
       "type": "branch",
-      "name": "is_big_move",
+      "name": "Is it a big move?",
       "position": {
         "x": 300,
         "y": 0
@@ -58,7 +59,7 @@
     {
       "id": "format_alert",
       "type": "step",
-      "name": "format_alert",
+      "name": "Format alert",
       "position": {
         "x": 300,
         "y": 180
@@ -73,7 +74,7 @@
     {
       "id": "send_alert",
       "type": "telegram",
-      "name": "send_alert",
+      "name": "Send alert",
       "position": {
         "x": 600,
         "y": 180

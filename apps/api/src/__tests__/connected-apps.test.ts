@@ -180,7 +180,7 @@ describe('Connected apps', () => {
     expect((await h.app.request(path, h.as('u-gus', { method }))).status).toBe(403)
   })
 
-  it('is the person’s alone: no API key reaches it', async () => {
+  it('is the person’s alone: no access key reaches it', async () => {
     const res = await h.app.request('/api/account/page/connected-apps', {
       headers: { authorization: 'Bearer agent-g-ama' },
     })
@@ -225,8 +225,8 @@ describe('agent apps on the keys pages', () => {
     expect((await scope('sales')).status).toBe(200)
     expect((await agentCall('g-dan')).status).toBe(401)
     expect(auditOf('agent_app.revoke').map((row) => row.detail)).toEqual([
-      'Only in Ops; it still works elsewhere · Disconnected from API keys · Dashboard',
-      'Disconnected from API keys · Dashboard',
+      'Only in Ops; it still works elsewhere · Disconnected from Access keys · Dashboard',
+      'Disconnected from Access keys · Dashboard',
     ])
     // A note for each place it was cut off from.
     expect((await disconnectedNotes('u-dan')).map((n) => n.title).sort()).toEqual([

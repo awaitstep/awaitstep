@@ -231,12 +231,12 @@ function generateScriptInternal(
   // its body names as `inputs`, which the entry destructures at the call.
   // A returned child of a container is hoisted to the top, so it reaches
   // what follows the container; a plain child stays in its block.
-  const names = computeVarNames(ir.nodes)
+  const names = computeVarNames(ir)
   const plan = exportPlan(irAsWorkflow)
   const upstream = upstreamVarNames(irAsWorkflow, boundVarNames(ir, names), (node) =>
     plan.has(node.id),
   )
-  const ctx = createGenerationContext(ir.nodes, {
+  const ctx = createGenerationContext(ir, {
     emitModules: true,
     upstream,
   })

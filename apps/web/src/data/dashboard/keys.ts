@@ -33,6 +33,7 @@ export const dashKeys = {
   homeProjects: (org: string, search: string, recent: string[]) =>
     ['dash', 'projects', org, 'home', search, recent] as const,
   switcherProjects: (org: string) => ['dash', 'projects', org, 'switcher'] as const,
+  buildPlaces: (org: string) => ['dash', 'projects', org, 'build-places'] as const,
   projectOptions: (org: string) => ['dash', 'projects', org, 'options'] as const,
   invitePlaces: (org: string) => ['dash', 'projects', org, 'invite-places'] as const,
   landingProject: (org: string, recent: string[]) =>
@@ -144,6 +145,9 @@ export const dashKeys = {
       ? (['dash', 'orgNodes', org] as const)
       : (['dash', 'orgNodes', org, part] as const),
   resourceCounts: (org: string) => ['dash', 'resources', org, 'counts'] as const,
+  /** Everything of the Assistant's, for one organization (or an extension's `ModelHome`). */
+  assistant: (org: string) => ['dash', 'assistant', org] as const,
+  assistantPart: (org: string, ...part: string[]) => ['dash', 'assistant', org, ...part] as const,
   notifications: (org: string) => ['dash', 'notifications', org] as const,
   /** Under `notifications(org)`, so a read mark refreshes the badge too. */
   rail: (org: string) => ['dash', 'notifications', org, 'rail'] as const,

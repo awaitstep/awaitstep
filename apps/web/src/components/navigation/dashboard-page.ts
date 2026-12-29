@@ -67,8 +67,8 @@ const ORG_PAGE_LABEL: Record<OrgPage, string> = {
   resources: 'Resources',
   audit: 'Audit log',
   connections: 'Connections',
-  // The side menu and the breadcrumb say "API keys" at the org level.
-  'api-keys': 'API keys',
+  // The side menu and the breadcrumb say "Access keys" at the org level.
+  'api-keys': 'Access keys',
   inbox: 'Inbox',
   'whats-new': 'What’s new',
   integrations: 'Integrations',
@@ -78,6 +78,7 @@ const ORG_SETTINGS_LABEL: Record<OrgSettingsPage, string> = {
   general: 'General',
   members: 'Members',
   notifications: 'Notifications',
+  assistant: 'Assistant',
 }
 
 const PROJECT_PAGE_LABEL: Record<ProjectPage, string> = {
@@ -86,7 +87,7 @@ const PROJECT_PAGE_LABEL: Record<ProjectPage, string> = {
   shared: 'Workflows & functions',
   members: 'Members',
   connections: 'Connections',
-  'api-keys': 'API keys',
+  'api-keys': 'Access keys',
   variables: 'Variables',
   settings: 'Settings',
 }
@@ -151,6 +152,7 @@ export function pageFeature(page: DashboardPage): OssFeature | null {
   if ((page.kind === 'org' || page.kind === 'project') && page.page === 'connections') {
     return 'connections.ui'
   }
+  if (page.kind === 'org-settings' && page.page === 'assistant') return 'assistant'
   return null
 }
 

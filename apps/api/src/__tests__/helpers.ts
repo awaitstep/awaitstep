@@ -746,6 +746,63 @@ export function recordedRuns(workflowId: string): WorkflowRun[] {
 }
 
 const mockDb: DatabaseAdapter = {
+  // The Assistant: no model, no conversations (assistant*.test.ts uses a real database).
+  assistantSettings: {
+    get: async () => ({ off: false, models: [] }),
+    forUse: async () => ({ off: false, model: null, providersOff: false }),
+    forEdit: async () => null,
+    addModel: async () => true,
+    editModel: async () => 'saved',
+    removeModel: async () => null,
+    setOff: async () => {},
+    setModelOff: async () => null,
+    ownerName: async () => null,
+  },
+  assistantUsage: {
+    byModel: async () => [],
+    byWorkflow: async () => [],
+    purge: async () => 0,
+  },
+  assistantProposals: {
+    read: async () => ({ direct: true, proposal: null }),
+    write: async () => false,
+    ofChat: async () => [],
+  },
+  assistantMentions: {
+    search: async () => [],
+    find: async () => [],
+    nodes: async () => [],
+  },
+  assistantChats: {
+    get: async () => null,
+    rounds: async () => [],
+    roundsOf: async () => [],
+    letGo: async () => {},
+    trim: async () => 0,
+    begin: async () => 'missing',
+    addRound: async () => false,
+    heard: async () => 'stopped',
+    end: async () => {},
+    stop: async () => false,
+    latestAbout: async () => ({ off: false, chatId: null, waiting: false }),
+    recent: async () => [],
+    values: async () => null,
+    namesakes: async () => [],
+    about: async () => null,
+  },
+  assistantActions: {
+    propose: async () => false,
+    withdraw: async () => {},
+    press: async () => null,
+    cancel: async () => false,
+    settle: async () => {},
+    get: async () => null,
+  },
+  assistantUndo: {
+    ofTurn: async () => [],
+    read: async () => null,
+    swap: async () => false,
+  },
   // Alerts: nobody has a channel (alerts.test.ts sends for real).
   notificationChannels: {
     list: async () => [],
@@ -1084,7 +1141,7 @@ const mockDb: DatabaseAdapter = {
     return { data, nextCursor: null, counts, ...(byHour && { byHour }) }
   },
   async getRailMarkers() {
-    return { unread: 0, whatsNew: false }
+    return { unread: 0, whatsNew: false, assistant: false }
   },
   async orgHomeSummary() {
     return { projects: 0, deployed: 0, failing: { count: 0, first: null }, activity: [] }
@@ -2022,6 +2079,9 @@ const mockDb: DatabaseAdapter = {
   },
   async listConsentPlaces() {
     return notMocked('listConsentPlaces')
+  },
+  async listBuildPlaces() {
+    return notMocked('listBuildPlaces')
   },
   async listInvitePlaces() {
     return notMocked('listInvitePlaces')

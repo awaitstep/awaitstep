@@ -1,4 +1,5 @@
 import type { SendOutcome } from './lib/email-transport.js'
+import type { AssistantCaller } from './lib/assistant-call.js'
 import type { Alerts, RaiseAlert } from './lib/alerts/index.js'
 import type { RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
@@ -35,7 +36,7 @@ import type {
 } from '@awaitstep/ir'
 
 /**
- * The calling API key, as auth resolved it: its level, the grid it carries,
+ * The calling access key, as auth resolved it: its level, the grid it carries,
  * and the LIVE scope set it reaches — the project ids for a project-level key,
  * the workspace ids for a workspace-level key (both empty for an organization
  * key). The addressed place is matched against the set by the scope
@@ -43,8 +44,11 @@ import type {
  */
 export interface ApiKeyContext {
   id: string
-  /** `oauth`: an agent app acting through the grant a person gave it (MCP). */
-  source: 'key' | 'oauth'
+  /**
+   * `oauth`: an agent app acting through the grant a person gave it (MCP).
+   * `assistant`: the Assistant acting for the person it answers.
+   */
+  source: 'key' | 'oauth' | 'assistant'
   /** The key's name and its "ask_p1…a71d" form, for the audit log (B7). */
   name: string
   display: string
@@ -184,10 +188,12 @@ export interface AppEnv {
     workspace: WorkspaceChip | undefined
     /** The names of the project and workspace the scope middleware resolved, for the audit log. */
     projectName: string | undefined
+    /** Set by requireProjectParam only. */
+    projectSlug: string | undefined
     workspaceName: string | undefined
     /**
      * The caller's role in the organization, from the same read that
-     * resolved the scope. For an API key it is the creator's: a key acts with
+     * resolved the scope. For an access key it is the creator's: a key acts with
      * the standing of whoever minted it.
      */
     orgRole: OrgRole | null
@@ -230,6 +236,8 @@ export interface AppEnv {
     /** The caller's address, resolved once per request — the rate limiters' key. */
     clientIp: string | undefined
     apiKey: ApiKeyContext | null
+    /** Set when the Assistant makes the call: for whom, and answering what. */
+    assistant: AssistantCaller | undefined
     /** Reads an agent app's OAuth access token, where this deployment issues them. */
     oauthTokens: OAuthTokenVerifier | undefined
     /**
@@ -273,7 +281,7 @@ export interface AppEnv {
  * A feature an entry point plugs into the app without the app knowing it.
  * Its routes mount under `/api/ext/<id>`, behind the same rate limit,
  * authentication and cross-origin write check as the core routes. They are
- * session-only: an API key is refused there, as on any route no key
+ * session-only: an access key is refused there, as on any route no key
  * permission maps. No scope middleware runs: a route that needs the caller's
  * organization, project or workspace adds `requireOrganization` /
  * `requireProject` / `requireWorkspace` (and the `require*Can` role gates)
@@ -387,7 +395,7 @@ export interface ExtensionsPackage {
   disabled?: readonly OssFeature[]
   /** A web path template with `{org}` (and `{project}`): `/{org}/integrations`. */
   oauthReturnPath?: string
-  /** Who the entry lets in: sessions, API keys, or both (the default). */
+  /** Who the entry lets in: sessions, access keys, or both (the default). */
   acceptedAuth?: 'both' | 'sessions' | 'keys'
   /** Where other systems run a workflow, when not this API's own `/api/run`. */
   publicRunUrl?: string

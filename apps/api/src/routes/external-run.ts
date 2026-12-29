@@ -28,7 +28,7 @@ const TOO_LARGE = `The body must be under ${MAX_RUN_PAYLOAD_BYTES / 1024} KB`
 export const externalRun = new Hono<AppEnv>()
 
 /**
- * How other systems run a workflow or call a function (D-1): an API key with
+ * How other systems run a workflow or call a function (D-1): an access key with
  * `workflows:run`, the body as the run's payload. `?account=` names the
  * account to run on; without it, the one its newest live deploy went out on.
  *

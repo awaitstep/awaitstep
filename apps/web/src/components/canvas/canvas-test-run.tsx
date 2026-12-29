@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
+import type { AssistantProposedDraft } from '@awaitstep/ir'
+import type { AskedTest } from '../../hooks/use-steppy-test'
 import { useTestSession } from '../../hooks/use-test-session'
 import { useTestStartBlock } from '../../hooks/use-test-start-block'
 import { useRunAction } from '../../hooks/use-run-action'
+import { DECIDE_FIRST } from '../../lib/assistant/lay-proposal'
 import { OWN_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { SAVE_VERSION_FIRST } from '../../lib/ide/run-intent'
-import { testRunToggle } from '../../lib/workflows/test-run-toggle'
+import { testRunIsLive, testRunToggle } from '../../lib/workflows/test-run-toggle'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { RunConfirmDialog } from '../ide/run-confirm-dialog'
@@ -34,6 +37,12 @@ interface CanvasTestRunProps {
   isDirty: boolean
   /** Why the viewer cannot start a run (a view-only role), when they cannot. */
   viewOnlyReason?: string | null
+  /** Changes of Steppy wait: no new test starts, and a session may run them rather than what is saved. */
+  undecided: boolean
+  /** Those changes, as the canvas shows them. */
+  proposed: AssistantProposedDraft | null
+  /** Steppy is starting a test. */
+  asked: AskedTest | null
   /** Saves the graph as a new version; resolves to whether it was written. */
   onSave: () => Promise<boolean>
   /** A script's session has no Instance pane. */
@@ -53,6 +62,9 @@ export function CanvasTestRun({
   viewingOlder,
   isDirty,
   viewOnlyReason,
+  undecided,
+  proposed,
+  asked,
   onSave,
   kind = 'workflow',
   children,
@@ -66,7 +78,8 @@ export function CanvasTestRun({
     // The canvas does not hold the stored files' hashes: a save is a new version, which is compared.
     currentHashes: null,
     unsavedCount: isDirty ? 1 : 0,
-    graphHash,
+    graphHash: undecided ? null : graphHash,
+    asked,
   })
   const hasVersion = versionId !== null
   const startBlock = useTestStartBlock({
@@ -109,11 +122,13 @@ export function CanvasTestRun({
     onSaveAll: handleSaveAll,
   })
 
+  const live = testRunIsLive(session.session?.status ?? null, session.starting)
+  const held = undecided && !live ? DECIDE_FIRST : startBlock
   const toggle = testRunToggle({
     status: session.session?.status ?? null,
     starting: session.starting,
     open,
-    blockedReason: viewOnlyReason ?? (hasVersion ? startBlock : SAVE_VERSION_FIRST),
+    blockedReason: viewOnlyReason ?? (hasVersion ? held : SAVE_VERSION_FIRST),
     onStart: handleStart,
     onToggle: handleToggle,
   })
@@ -122,6 +137,7 @@ export function CanvasTestRun({
     <TestRunDock onClose={handleClose}>
       <TestSessionPanel
         session={session}
+        proposed={proposed}
         onSaveAll={handleSaveAll}
         onTrigger={runAction.triggerSession}
         unsavedLine={UNSAVED_LINE}

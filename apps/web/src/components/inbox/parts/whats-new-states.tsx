@@ -1,4 +1,4 @@
-import { Check, Search, Sparkles } from 'lucide-react'
+import { Check, Search, Gift } from 'lucide-react'
 import type { ReleaseTag } from '../../../types/dashboard/inbox'
 import { Button } from '../../ui/button'
 import { Tile } from '../../ui/tile'
@@ -21,7 +21,7 @@ export function NoReleaseNotes() {
   return (
     <div className="my-auto flex flex-col items-center gap-3 px-7 py-14 text-center">
       <Tile size="lg" className="border border-border">
-        <Sparkles />
+        <Gift />
       </Tile>
       <p className="text-base font-semibold text-foreground">Nothing to show yet</p>
       <p className="max-w-[330px] text-sm leading-relaxed text-muted-foreground">

@@ -32,10 +32,16 @@ interface DraftPersistenceInput {
  * its cleanup must unsubscribe first, or the reset's empty drafts would be
  * written over what the next visit should restore.
  *
+ * Answers whether what was stored is back on screen, or there was nothing.
+ *
  * Effects are the right tool here: the stored drafts arrive asynchronously
  * from the browser, and the mirror is a subscription to the store.
  */
-export function useDraftPersistence({ workflowId, enabled, baseline }: DraftPersistenceInput) {
+export function useDraftPersistence({
+  workflowId,
+  enabled,
+  baseline,
+}: DraftPersistenceInput): boolean {
   const userId = useAuthStore((s) => s.user?.id ?? null)
   const active = enabled && userId !== null
 
@@ -143,4 +149,6 @@ export function useDraftPersistence({ workflowId, enabled, baseline }: DraftPers
       flush()
     }
   }, [active, restoredFor, userId, workflowId])
+
+  return restoredFor !== null && restoredFor === userId
 }

@@ -15,7 +15,7 @@ Instance settings are the rules for everyone on a self-hosted instance: who can 
 
 ## First sign-in: Set up this instance
 
-The owner's first sign-in ends with **Set up this instance**, before the dashboard. It asks the three access questions from the General tab: **New sign-ups**, **Allowed email domains** and **Who can create organizations**. Click **Continue** to save your answers, or **Use the defaults** to keep sign-ups open to anyone. It shows once; change the answers later on the General tab.
+The owner's first sign-in includes **Set up this instance**, before the dashboard. It asks the three access questions from the General tab: **New sign-ups**, **Allowed email domains** and **Who can create organizations**. Click **Continue** to save your answers, or **Use the defaults** to keep sign-ups open to anyone. It shows once; change the answers later on the General tab.
 
 ![Instance settings, New sign-ups set to Invited people only](/images/installation/instance-settings-sign-up.png)
 
@@ -73,5 +73,5 @@ Owners can remove themselves. The last owner can't be removed and can't delete t
 
 - Changes reach every AwaitStep process within 30 seconds.
 - When **Require a second step** is on, changing instance settings asks for it too.
-- Instance settings are for signed-in owners only: [API keys](../api/keys.md#what-a-key-cannot-reach) can't reach them.
+- Instance settings are for signed-in owners only: [access keys](../api/keys.md#what-a-key-cannot-reach) can't reach them.
 - Instance changes are recorded in every organization's [audit log](../concepts/teams.md#the-audit-log). Each organization's audit log keeps entries for 90 days, and masks visitor addresses (see [Visitor addresses](./visitor-addresses)).

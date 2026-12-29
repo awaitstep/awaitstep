@@ -4,6 +4,7 @@ import type { ScopeSlugs } from '../../types/dashboard/scope'
 import type { WorkspaceColour } from '../ui/workspace-colour'
 import { useRailMarkers } from '../../data/dashboard/inbox'
 import { orgPath } from '../../lib/dashboard-paths'
+import { AssistantDock } from '../assistant/assistant-dock'
 import { AppShell } from '../shell/app-shell'
 import { MobileHeader, MobileOrgButton, MobileTabBar } from '../shell/mobile-nav'
 import { RailAccountButton } from '../shell/rail-item'
@@ -116,7 +117,9 @@ export function DashboardFrame({
   // The same at every level, so the Inbox and the account never move.
   const footer = (
     <div className="flex items-center gap-1">
-      <RailIcons entries={rail.secondary} activeKey={page ? rail.activeKey : undefined} />
+      <RailIcons entries={rail.secondary} activeKey={page ? rail.activeKey : undefined}>
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      </RailIcons>
       {account}
     </div>
   )
@@ -153,7 +156,16 @@ export function DashboardFrame({
           activeKey={page ? rail.activeKey : undefined}
         />
       }
-      floating={<ThemeToggle theme={theme} onToggle={onToggleTheme} />}
+      floating={
+        markers?.assistant &&
+        !disabled.includes('assistant') && (
+          <AssistantDock
+            key={scope.slugs.org}
+            slugs={scope.slugs}
+            item={page?.kind === 'item' ? page.item : undefined}
+          />
+        )
+      }
     >
       <TopBar breadcrumbs={crumbs}>
         <TopBarSlotTarget />

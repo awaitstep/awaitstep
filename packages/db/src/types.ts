@@ -169,6 +169,8 @@ export interface WorkflowFileWrite {
   mode: 'create' | 'put' | { replace: string }
   /** The project's caps, checked in the write's own statement: a file over either is not written. */
   limits: { maxFiles: number; maxTotalBytes: number }
+  /** The Assistant's turn that writes: the draft it first changes is kept, to undo it. */
+  keptFor?: string
 }
 
 export interface WorkflowFileRemoval {
@@ -177,6 +179,8 @@ export interface WorkflowFileRemoval {
   expectedHash?: string
   /** The workflow settings the file stood in for, cleared with it. */
   retire?: { triggerCode?: null; dependencies?: null }
+  /** As `WorkflowFileWrite.keptFor`. */
+  keptFor?: string
 }
 
 /** A handler conversion's writes, stored together or not at all. */
@@ -231,6 +235,8 @@ export interface VersionSave {
    * set of calls to other workflows; left out, the rows stay as they are.
    */
   calls?: string[]
+  /** The Assistant's turn that saves: the draft it first changes is kept, to undo it. */
+  keptFor?: string
 }
 
 export interface VersionSaveOutcome {
@@ -1173,7 +1179,7 @@ export type KeyReplacement = Pick<
 >
 
 /**
- * An API key as request-time auth reads it: what a request is judged by (its
+ * An access key as request-time auth reads it: what a request is judged by (its
  * organization is always set now; the hash is the caller's own, and is not
  * read back), whether its creator is still a member of that
  * organization, whether the key that minted it is still live, and the key's
@@ -2417,6 +2423,8 @@ export interface NotificationList {
 export interface RailMarkersRow {
   unread: number
   whatsNew: boolean
+  /** The Assistant isn't switched off, and has somewhere it can build for them, or they have no project yet. */
+  assistant: boolean
 }
 
 /** When someone last closed What's new, and the notes it showed them. */
@@ -2441,6 +2449,8 @@ export interface FirstPlaceSlugs {
   organization: string
   /** Null when it has no project (any more). */
   project: string | null
+  /** The project's id. Without it the first run can't offer to name the project. */
+  projectId?: string | null
 }
 
 export interface FirstPlaceResult {

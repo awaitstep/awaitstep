@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { availableSlug, FIRST_PROJECT_NAME, slugify } from '@awaitstep/ir'
+import { ApiError } from '../../lib/api-client'
+import { assistantApi } from '../../lib/assistant/api'
 import { dashboardApi } from '../../lib/dashboard-api'
+import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
+import { useModelPickStore } from '../../stores/model-pick-store'
 import type {
   NewProjectInput,
   Project,
@@ -25,7 +30,13 @@ export function useProjects(org: string, { enabled = true }: { enabled?: boolean
   })
 }
 
-const projectKeys = (org: string) => [dashKeys.projects(org), dashKeys.orgs(), dashKeys.scope()]
+const projectKeys = (org: string) => [
+  dashKeys.projects(org),
+  dashKeys.homeSummary(org),
+  dashKeys.rail(org),
+  dashKeys.orgs(),
+  dashKeys.scope(),
+]
 
 /** Everything read through one project, for a change to its slug, org or existence. */
 const throughProject = (org: string, project: string) => [
@@ -99,6 +110,63 @@ export function useCreateProject(org: string) {
     },
     onSuccess: () => invalidateAll(client, projectKeys(org)),
   })
+}
+
+/** How many addresses are tried: other people's projects, unseen here, may hold some. */
+const FIRST_PROJECT_TRIES = 5
+
+const MADE = 'A project was made meanwhile. Send your message again.'
+
+/**
+ * Makes the first project of someone who has none, for a message already
+ * typed: the model names it by that message, else it has the default name. An
+ * address held by a project they can't see moves on to the next.
+ */
+export function useCreateFirstProject(org: string) {
+  const client = useQueryClient()
+  return {
+    // One tab at a time: the next one finds the project this one makes.
+    create: (message: string): Promise<WorkspaceSlugs> =>
+      oneTabAtATime(`first-project:${org}`, async () => {
+        const pick = useModelPickStore.getState().picks[org]
+        const named = await assistantApi.placeNames(org, message, pick).catch(() => null)
+        // Made meanwhile, in another tab: that one is used.
+        if ((await dashboardApi.getLandingProject(org, [])).slug !== null) throw new Error(MADE)
+        const name = named?.project ?? FIRST_PROJECT_NAME
+        const base = slugify(name, 'project')
+        const taken = new Set<string>()
+        for (let attempt = 1; ; attempt++) {
+          const slug = availableSlug('project', base, (tried) => taken.has(tried))
+          try {
+            const made = await dashboardApi.createProject(org, { name, slug })
+            const place = { org, project: made.slug, workspace: made.defaultWorkspace.slug }
+            return named?.workspace ? await withWorkspace(place, named.workspace) : place
+          } catch (error) {
+            const held = error instanceof ApiError && error.status === 409
+            if (!held || attempt === FIRST_PROJECT_TRIES) throw error
+            if ((await dashboardApi.getLandingProject(org, [])).slug !== null) throw error
+            taken.add(slug)
+          }
+        }
+      }),
+    /** Reads the projects again: once the page that asked is left, as it goes with that. */
+    settle: () => invalidateAll(client, projectKeys(org)),
+  }
+}
+
+/** Browsers only have locks on https and localhost. */
+function oneTabAtATime<T>(name: string, work: () => Promise<T>): Promise<T> {
+  if (typeof navigator === 'undefined' || !navigator.locks) return work()
+  return navigator.locks.request(`awaitstep-${name}`, work) as Promise<T>
+}
+
+/** The workspace of that name in a project just made: its Default one, or one beside it. */
+async function withWorkspace(place: WorkspaceSlugs, name: string): Promise<WorkspaceSlugs> {
+  const wanted = slugify(name, 'workspace')
+  if (wanted === place.workspace) return place
+  const slug = availableSlug('workspace', wanted, (tried) => tried === place.workspace)
+  const made = await dashboardApi.createWorkspace(place, { name, slug })
+  return { ...place, workspace: made.slug }
 }
 
 export function useUpdateProject(org: string, project: string) {

@@ -15,7 +15,7 @@ import {
   Plug,
   Settings,
   Share2,
-  Sparkles,
+  Gift,
   SquareTerminal,
   Users,
   Workflow,
@@ -77,7 +77,7 @@ export type PanelModel =
       projectHref: string
     }
   | {
-      /** A project's own pages: Workspaces, Library, Workflows & functions, Members, API keys, Variables, Settings. */
+      /** A project's own pages: Workspaces, Library, Workflows & functions, Members, access keys, Variables, Settings. */
       mode: 'project'
       items: NavItem[]
       activeKey: string
@@ -116,7 +116,7 @@ export function railModel(
   const whatsNew: RailEntry = {
     key: 'whats-new',
     href: withOverlay(overlays.here, 'whats-new'),
-    icon: Sparkles,
+    icon: Gift,
     label: 'What’s new',
     badge: overlays.whatsNew ? { kind: 'dot', description: 'New updates' } : undefined,
   }
@@ -145,7 +145,7 @@ export function railModel(
           },
         ]
       : []),
-    { key: 'api-keys', href: orgPath(org, 'api-keys'), icon: KeyRound, label: 'API keys' },
+    { key: 'api-keys', href: orgPath(org, 'api-keys'), icon: KeyRound, label: 'Access keys' },
     // Integrations (when an extension draws it), then extensions' org pages: before Settings.
     ...railPrimaryEntries(org, extensions),
     { key: 'settings', href: orgSettingsPath(org), icon: Settings, label: 'Settings' },

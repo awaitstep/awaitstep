@@ -1,6 +1,7 @@
 {
-  "kind": "script",
   "irVersion": 4,
+  "nameStyle": "lowercase",
+  "kind": "script",
   "metadata": {
     "name": "lookup-order",
     "description": "Look up an order over HTTP and return it",
@@ -13,7 +14,7 @@
     {
       "id": "parse",
       "type": "step",
-      "name": "parse",
+      "name": "Read input",
       "position": {
         "x": 0,
         "y": 0
@@ -21,13 +22,13 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "code": "export default async function parse({ event }: { event: { payload?: { orderId?: string } } }) {\n  const orderId = event.payload?.orderId\n  if (!orderId) throw new Error('orderId is required')\n  return { orderId }\n}\n"
+        "code": "export default async function read_input({ event }: { event: { payload?: { orderId?: string } } }) {\n  const orderId = event.payload?.orderId\n  if (!orderId) throw new Error('orderId is required')\n  return { orderId }\n}\n"
       }
     },
     {
       "id": "lookup",
       "type": "http_request",
-      "name": "lookup",
+      "name": "Look up order",
       "position": {
         "x": 0,
         "y": 180

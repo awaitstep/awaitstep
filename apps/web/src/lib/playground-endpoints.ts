@@ -775,7 +775,7 @@ export const endpoints: EndpointDef[] = [
     hasBody: false,
   },
   {
-    // The way an API key runs a workflow or calls a function (D-1); the dashboard's
+    // The way an access key runs a workflow or calls a function (D-1); the dashboard's
     // trigger, call and Run again are session-only and not offered here.
     id: 'run',
     group: 'Deployments',
@@ -1517,6 +1517,27 @@ export const endpoints: EndpointDef[] = [
     belowPermission: 'workflows:read',
     params: [...paginationParams],
     hasBody: false,
+  },
+  {
+    id: 'list-assistant-providers',
+    group: 'Assistant',
+    method: 'GET',
+    path: '/api/assistant-providers',
+    label: 'List the Assistant’s providers',
+    permission: 'resources:read',
+    params: [],
+    hasBody: false,
+  },
+  {
+    id: 'switch-assistant-provider',
+    group: 'Assistant',
+    method: 'PATCH',
+    path: '/api/assistant-providers/:id',
+    label: 'Turn a provider on or off',
+    permission: 'resources:write',
+    params: [{ name: 'id', in: 'path', required: true }],
+    hasBody: true,
+    bodyExample: JSON.stringify({ off: true }, null, 2),
   },
 ]
 

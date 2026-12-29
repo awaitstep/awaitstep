@@ -151,6 +151,60 @@ export const listWorkflowVariables = defineTool({
   },
 })
 
+/**
+ * What handing `names` to a workflow would do, and the record it was read
+ * from; the API's refusal where it can't be read.
+ */
+export async function sharedVariablesToAdd(
+  callApi: CallApi,
+  args: Place & { id: string; names: readonly string[]; secrets?: readonly string[] },
+) {
+  const workflow = await readWorkflow(callApi, args.id, args)
+  if (workflow instanceof Response) return workflow
+  const shared = await sharedVariables(callApi, workflow)
+  if (shared instanceof Response) return shared
+  const current = ownVariables(workflow)
+  const byName = new Map(current.map((v) => [v.name, v]))
+  const sharedNames = new Set(shared.map((v) => v.name))
+  const secretNames = new Set(shared.filter((v) => v.isSecret).map((v) => v.name))
+  const agreed = new Set(args.secrets ?? [])
+  const names = [...new Set(args.names)]
+  const addable = names.filter((name) => !byName.has(name) && sharedNames.has(name))
+  const answer = {
+    added: addable.filter((name) => !secretNames.has(name) || agreed.has(name)),
+    // A secret handed on reaches whatever the code returns: only with the person's yes.
+    secretsNotAgreed: addable.filter((name) => secretNames.has(name) && !agreed.has(name)),
+    alreadyReferenced: names.filter((name) => {
+      const own = byName.get(name)
+      return own !== undefined && globalEnvRefName(own.value) === name
+    }),
+    // Its own value (or another reference) wins: replacing it is the person's call.
+    hasOwnValue: names.filter((name) => {
+      const own = byName.get(name)
+      return own !== undefined && globalEnvRefName(own.value) !== name
+    }),
+    notShared: names.filter((name) => !byName.has(name) && !sharedNames.has(name)),
+  }
+  return { workflow, current, answer }
+}
+
+/** The secrets a workflow's code can read, by name; the API's refusal where its variables can't be read. */
+export async function secretsOf(
+  callApi: CallApi,
+  args: Place & { id: string },
+): Promise<string[] | Response> {
+  const workflow = await readWorkflow(callApi, args.id, args)
+  if (workflow instanceof Response) return workflow
+  const own = ownVariables(workflow)
+  const references = own.some((v) => globalEnvRefName(v.value) !== null)
+  const shared = references ? await sharedVariables(callApi, workflow) : []
+  if (shared instanceof Response) return shared
+  const secret = new Set(shared.filter((v) => v.isSecret).map((v) => v.name))
+  return own
+    .filter((v) => isSecretEnvVar(v) || secret.has(globalEnvRefName(v.value) ?? ''))
+    .map((v) => v.name)
+}
+
 export const useSharedVariables = defineTool({
   name: 'use_shared_variables',
   description:
@@ -172,32 +226,9 @@ export const useSharedVariables = defineTool({
   effect: 'write',
   replaces: true,
   async run(args, { callApi }) {
-    const workflow = await readWorkflow(callApi, args.id, args)
-    if (workflow instanceof Response) return apiResult(workflow)
-    const shared = await sharedVariables(callApi, workflow)
-    if (shared instanceof Response) return apiResult(shared)
-    const current = ownVariables(workflow)
-    const byName = new Map(current.map((v) => [v.name, v]))
-    const sharedNames = new Set(shared.map((v) => v.name))
-    const secretNames = new Set(shared.filter((v) => v.isSecret).map((v) => v.name))
-    const agreed = new Set(args.secrets ?? [])
-    const names = [...new Set(args.names)]
-    const addable = names.filter((name) => !byName.has(name) && sharedNames.has(name))
-    const answer = {
-      added: addable.filter((name) => !secretNames.has(name) || agreed.has(name)),
-      // A secret handed on reaches whatever the code returns: only with the person's yes.
-      secretsNotAgreed: addable.filter((name) => secretNames.has(name) && !agreed.has(name)),
-      alreadyReferenced: names.filter((name) => {
-        const own = byName.get(name)
-        return own !== undefined && globalEnvRefName(own.value) === name
-      }),
-      // Its own value (or another reference) wins: replacing it is the person's call.
-      hasOwnValue: names.filter((name) => {
-        const own = byName.get(name)
-        return own !== undefined && globalEnvRefName(own.value) !== name
-      }),
-      notShared: names.filter((name) => !byName.has(name) && !sharedNames.has(name)),
-    }
+    const read = await sharedVariablesToAdd(callApi, args)
+    if (read instanceof Response) return apiResult(read)
+    const { workflow, current, answer } = read
     if (answer.added.length === 0) return jsonResult(answer)
     // Every variable goes back as read (a masked secret keeps its stored value,
     // and an old SECRET_ row gets the flag the write now asks for); the write

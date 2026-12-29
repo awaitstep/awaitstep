@@ -4,6 +4,8 @@ import {
   isBuiltinNodeType,
   jsonFieldsOf,
   nodeExpressionProblems,
+  type NamedNodes,
+  type NameStyle,
   type NodeDefinition,
   type ArtifactIR,
   type ExpressionScope,
@@ -52,11 +54,9 @@ export function topologicalRanks(
 }
 
 /** Node ids by the variable name generated code gives each node (`fetch_user`). */
-export function nodeIdsByVarName(
-  nodes: readonly { id: string; name: string }[],
-): Map<string, string> {
+export function nodeIdsByVarName(of: NamedNodes | NamedNodes['nodes']): Map<string, string> {
   const byName = new Map<string, string>()
-  for (const [id, name] of computeVarNames([...nodes])) byName.set(name, id)
+  for (const [id, name] of computeVarNames(of)) byName.set(name, id)
   return byName
 }
 
@@ -71,6 +71,7 @@ export interface ExpressionGraphShape {
   edges?: WorkflowIR['edges']
   entryNodeId?: string | null
   kind?: string
+  nameStyle?: NameStyle | undefined
 }
 
 /**
@@ -86,12 +87,21 @@ export function expressionScopes(
 ): ExpressionScopes {
   const ranks = topologicalRanks(nodes, edges)
   const allNodeIds = new Set(nodes.map((node) => node.id))
-  const idByName = nodeIdsByVarName(nodes)
+  const idByName = nodeIdsByVarName({ nodes, nameStyle: graph?.nameStyle })
+  const twoNodes =
+    graph?.nameStyle === 'lowercase'
+      ? new Set(
+          [...idByName].flatMap(([name, id]) =>
+            allNodeIds.has(name) && name !== id ? [name] : [],
+          ),
+        )
+      : undefined
   // Read only when an expression asks for a name: a graph with no expressions pays nothing.
   const scope =
     graph &&
     graphScopeOf({
       nodes: [...graph.nodes],
+      nameStyle: graph.nameStyle,
       ...(graph.edges && { edges: graph.edges }),
       ...(graph.entryNodeId && { entryNodeId: graph.entryNodeId }),
       ...(graph.kind && { kind: graph.kind }),
@@ -107,6 +117,7 @@ export function expressionScopes(
         nodeId,
         allNodeIds,
         idByName,
+        ...(twoNodes?.size && { twoNodes }),
         ...(scope?.reached(nodeId) && {
           inputNames: {
             has: (name: string) => scope.at(nodeId).has(name),
@@ -149,7 +160,8 @@ export interface NodeExpressionProblem extends FieldExpressionProblem {
  * all run.
  */
 export function graphExpressionProblems(
-  ir: Pick<ArtifactIR, 'nodes' | 'edges'> & Partial<Pick<ArtifactIR, 'entryNodeId' | 'kind'>>,
+  ir: Pick<ArtifactIR, 'nodes' | 'edges' | 'nameStyle'> &
+    Partial<Pick<ArtifactIR, 'entryNodeId' | 'kind'>>,
   definitionOf?: (type: string) => Pick<NodeDefinition, 'configSchema'> | undefined,
 ): NodeExpressionProblem[] {
   const scopes = expressionScopes(ir.nodes, ir.edges, ir)
@@ -182,7 +194,8 @@ const SHOWN_DIAGNOSTICS = 50
  * to a limit, so a response never grows past what the request sent.
  */
 export function expressionDiagnostics(
-  ir: Pick<ArtifactIR, 'nodes' | 'edges'> & Partial<Pick<ArtifactIR, 'entryNodeId' | 'kind'>>,
+  ir: Pick<ArtifactIR, 'nodes' | 'edges' | 'nameStyle'> &
+    Partial<Pick<ArtifactIR, 'entryNodeId' | 'kind'>>,
   definitionOf?: (type: string) => Pick<NodeDefinition, 'configSchema'> | undefined,
 ): SourceDiagnostic[] {
   const problems = graphExpressionProblems(ir, definitionOf)

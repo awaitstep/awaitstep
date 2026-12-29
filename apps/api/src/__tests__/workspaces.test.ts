@@ -506,7 +506,7 @@ describe('workspace routes', () => {
     })
   })
 
-  describe('API keys', () => {
+  describe('Access keys', () => {
     const PROJECT_KEY = 'ask_ws-project'
     const ORG_KEY = 'ask_ws-org'
 

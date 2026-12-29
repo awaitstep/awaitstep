@@ -55,6 +55,33 @@ function storeEdges(irEdges: readonly unknown[]) {
   })
 }
 
+/** What of the store is drawn on the canvas, or counts from the version it was drawn on. */
+const DRAWN = new Set([
+  'nodes',
+  'edges',
+  'selectedNodeId',
+  'selectedEdgeId',
+  'trigger',
+  'savedTrigger',
+  'deployConfig',
+  'runtimeResources',
+  'runtimeProvider',
+  'graphHash',
+  'nameStyle',
+  'validationResult',
+  'simulationResult',
+  'isDirty',
+])
+
+/**
+ * The part of a fresh read a canvas with unsaved edits takes: all but the
+ * graph. It keeps the version it was drawn on, so a save over a newer one is
+ * refused and asks for a Reload.
+ */
+export function besideUnsavedEdits(state: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(state).filter(([key]) => !DRAWN.has(key)))
+}
+
 export function buildWorkflowStoreState(
   serverWorkflow: WorkflowSummary,
   versionData: WorkflowVersion | null | undefined,
@@ -86,10 +113,18 @@ export function buildWorkflowStoreState(
      * graph the canvas shows, never one whose IR could not be read.
      */
     graphHash?: string | null
+    /**
+     * The graph hash the canvas holds now. With one held and no version read,
+     * the only version was undone: its graph goes too. With none, what is
+     * drawn was never saved, and stays.
+     */
+    heldGraphHash?: string | null
   } = {},
 ) {
   const state: Record<string, unknown> = {
     kind: serverWorkflow.kind ?? 'workflow',
+    // A document that names no style writes names as typed; a new workflow starts in lowercase.
+    nameStyle: versionData?.ir ? 'typed' : 'lowercase',
     graphHash: null,
     workflowEnvVars: [],
     dependencies: {},
@@ -160,6 +195,13 @@ export function buildWorkflowStoreState(
     }
   }
 
+  if (!versionData && options.heldGraphHash) {
+    state.nodes = []
+    state.edges = []
+    state.selectedNodeId = null
+    state.selectedEdgeId = null
+  }
+
   if (versionData?.ir) {
     // Parse once; loadArtifact (lazy v1→v2 migration + schema check) runs on
     // the parsed object. Rows saved before the versions route validated IR can
@@ -182,6 +224,7 @@ export function buildWorkflowStoreState(
         // editor shows the function and the next save stores it.
         migrated = loaded.value
         state.trigger = loaded.value.trigger ?? null
+        state.nameStyle = loaded.value.nameStyle ?? 'typed'
         state.savedTrigger = state.trigger
         irNodes = normalizeStepModules(loaded.value).nodes
         irEdges = loaded.value.edges
@@ -194,6 +237,8 @@ export function buildWorkflowStoreState(
         if (Array.isArray(legacy.nodes) && Array.isArray(legacy.edges)) {
           irNodes = legacy.nodes
           irEdges = legacy.edges
+          if ((raw as { nameStyle?: unknown }).nameStyle === 'lowercase')
+            state.nameStyle = 'lowercase'
         }
       }
     }

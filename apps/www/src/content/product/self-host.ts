@@ -81,12 +81,17 @@ curl -fsSL -o install.sh \\
       id: 'product',
       name: 'What you get',
       claim: 'Everything, nothing held back.',
-      body: `The canvas, the Code view, all ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, test runs, run pages, versions and rollback, roles, the audit log and scoped API keys.`,
+      body: `The canvas, the Code view, all ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, test runs, run pages, versions and rollback, roles, the audit log and scoped access keys.`,
       parts: [
         {
           id: 'control',
           title: 'You decide who gets in.',
           body: 'The first account owns the install. Instance settings say who can sign up, which email domains are allowed, who can create organizations and whether a second sign-in step is required.',
+        },
+        {
+          id: 'model',
+          title: 'Bring your own AI model.',
+          body: 'Steppy, the assistant, runs on a model you connect. The instance’s model can be on your own network. API keys are stored encrypted.',
         },
         {
           id: 'licence',

@@ -60,7 +60,7 @@ const modifiedIR = {
 
 /** `modifiedIR`'s step as a save stores it: the body wrapped into its module. */
 const MODIFIED_MODULE =
-  'export default async function Modified({ env, event, inputs, ctx }) {\n  return 2;\n}\n'
+  'export default async function modified({ env, event, inputs, ctx }) {\n  return 2;\n}\n'
 
 /** A fresh first save seeds the HTTP entry; these tests are about the other files. */
 function withoutSeededEntry<T extends { path: string }>(files: readonly T[] | undefined): T[] {
@@ -871,7 +871,7 @@ describe('version routes', () => {
         nodes: { data: { code: string } }[]
       }
       expect(ir.nodes[0]!.data.code).toBe(
-        'export default async function Hello({ env, event, inputs, ctx }) {\n  return 1;\n}\n',
+        'export default async function hello({ env, event, inputs, ctx }) {\n  return 1;\n}\n',
       )
     })
 
@@ -901,7 +901,7 @@ describe('version routes', () => {
           path: 'nodes.step-1.data.code',
           nodeId: 'step-1',
           message:
-            'The function must be named `Hello`, the step’s name as code reads it (it is `other`).',
+            'The function must be named `hello`, the step’s name as code reads it (it is `other`).',
         },
       ])
     })
@@ -1019,6 +1019,24 @@ describe('version routes', () => {
           message: 'is step code; edit the step under steps/ or on the canvas',
         },
       ])
+    })
+
+    it('keeps writing names as typed in a workflow saved so, whatever a later save leaves out', async () => {
+      const save = async (returned: number, extra: object = {}) => {
+        const [first, ...rest] = validIR.nodes
+        const code = `export default async function Hello() {\n  return ${returned}\n}\n`
+        const nodes = [{ ...first!, data: { code } }, ...rest]
+        const res = await app.request(url('/api/workflows/wf-1/versions'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ir: { ...validIR, ...extra, nodes } }),
+        })
+        return res.status
+      }
+      // Asked for nothing, a first version is lowercase: `Hello` would be another step’s name.
+      expect(await save(1)).toBe(400)
+      expect(await save(1, { nameStyle: 'typed' })).toBe(201)
+      expect(await save(2)).toBe(200)
     })
 
     it('returns existing version when IR has not changed', async () => {

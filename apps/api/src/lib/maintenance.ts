@@ -35,6 +35,17 @@ export const RUN_NEVER_HEARD_MS = 60 * 60_000
  */
 export const RUN_RETENTION_DAYS = 90
 
+/** How many days what the Assistant used is kept, unless the entry point says otherwise. As long as the audit log. */
+export const ASSISTANT_USAGE_DAYS_KEPT = 90
+/**
+ * How long a chat nobody writes in keeps what was looked up and done in it: by
+ * far the most of what it holds, and out of date by then. Its words stay.
+ */
+const ASSISTANT_WORK_DAYS_KEPT = 7
+/** Chats let go of in one unit, few since one may be long, and units a tick. */
+const ASSISTANT_TRIM_BATCH = 10
+const ASSISTANT_TRIM_BATCHES = 100
+
 /** Runs one purge statement deletes. Their steps go with them: a run may hold thousands. */
 const RUN_PURGE_BATCH = 100
 /** Statements one tick runs: 20,000 runs an hour, more than a workflow at its cap adds. */
@@ -45,6 +56,10 @@ const RUN_PURGE_BUDGET_MS = 20_000
 export interface MaintenanceOptions {
   /** Days a run that is over is kept; `RUN_RETENTION_DAYS` when unset, and 0 keeps them for good. */
   runRetentionDays?: number
+  /** Days what the Assistant used is kept; `ASSISTANT_USAGE_DAYS_KEPT` when unset, and 0 keeps it for good. */
+  assistantUsageDays?: number
+  /** Days an idle chat with the Assistant keeps its work; `ASSISTANT_WORK_DAYS_KEPT` when unset, and 0 keeps it for good. */
+  assistantWorkDays?: number
   /** Tells channels of keys and tokens about to expire, and of tokens found dead; nobody when absent. */
   alerts?: Alerts
 }
@@ -107,7 +122,7 @@ export async function purgeOldRuns(
 
 /**
  * The periodic jobs: the audit log's 90-day purge, the Inbox's 30-day purge, the purge of runs that ended
- * longer ago than they are kept and of sign-in links that ran out,
+ * longer ago than they are kept, of what the Assistant used and of sign-in links that ran out,
  * warnings for keys about to expire, the runs whose trackers went quiet, and the Cloudflare tokens: a daily
  * re-check, then warnings for those about to expire (after the re-check, so
  * a fresh expiry warns in the same tick). Images: inline ones still to move
@@ -120,7 +135,11 @@ export async function runMaintenance(
   imageStore: ImageStore = databaseImageStore(db),
   options: MaintenanceOptions = {},
 ): Promise<void> {
-  const { alerts } = options
+  const {
+    alerts,
+    assistantUsageDays = ASSISTANT_USAGE_DAYS_KEPT,
+    assistantWorkDays = ASSISTANT_WORK_DAYS_KEPT,
+  } = options
   const jobs = {
     // Separate jobs: a migration that keeps failing must not stop the sweep,
     // which also removes the rows a failed migration batch left.
@@ -130,6 +149,18 @@ export async function runMaintenance(
     'notification purge': () => purgeExpiredNotifications(db, now),
     'alert purge': () => purgeExpiredAlerts(db, now, alerts),
     'run purge': () => purgeOldRuns(db, now, options.runRetentionDays),
+    'Assistant usage purge': async () => {
+      if (!(assistantUsageDays > 0)) return
+      const first = new Date(now.getTime() - (assistantUsageDays - 1) * 24 * 60 * 60_000)
+      await db.assistantUsage.purge(first.toISOString().slice(0, 10))
+    },
+    'Assistant chats trim': async () => {
+      if (!(assistantWorkDays > 0)) return
+      const before = new Date(now.getTime() - assistantWorkDays * 24 * 60 * 60_000).toISOString()
+      for (let batch = 0; batch < ASSISTANT_TRIM_BATCHES; batch++) {
+        if ((await db.assistantChats.trim(before, ASSISTANT_TRIM_BATCH)) === 0) break
+      }
+    },
     // A day past their end: nothing reads one that has run out, and each sign-in link asked for wrote one.
     'sign-in link purge': () =>
       db.purgeExpiredVerifications(new Date(now.getTime() - 24 * 60 * 60_000).toISOString()),

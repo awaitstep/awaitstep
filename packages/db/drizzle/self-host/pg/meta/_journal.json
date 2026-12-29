@@ -29,6 +29,27 @@
       "when": 1798329625289,
       "tag": "0003_notification_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798418013628,
+      "tag": "0004_instance_assistant",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798459500000,
+      "tag": "0005_instance_model_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798464025629,
+      "tag": "0006_instance_model_off",
+      "breakpoints": true
     }
   ]
 }

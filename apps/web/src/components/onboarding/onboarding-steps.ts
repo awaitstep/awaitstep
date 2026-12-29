@@ -1,4 +1,5 @@
 import { safeRedirectPath } from '../../lib/auth-redirect'
+import type { ProjectSlugs } from '../../lib/dashboard-paths'
 
 // The first-run screens at /welcome: a new account sees them once, before the
 // dashboard. Which one shows follows from the account and what the install
@@ -17,6 +18,8 @@ export interface WelcomeNeeds {
 export interface WelcomeSearch {
   /** The app path the person was heading to before the screens took over. */
   next?: string
+  /** The project they just started, as `org/project`: Steppy's welcome is about it. */
+  project?: string
 }
 
 // The router matches paths in any case, so /Welcome is this page too.
@@ -24,15 +27,44 @@ function isWelcomePath(path: string): boolean {
   return /^\/welcome(?:[/?#]|$)/i.test(path)
 }
 
-/** An app path to go on to, or undefined: never another site, never /welcome itself. */
+const STARTED_PROJECT = /^([a-z0-9-]+)\/([a-z0-9-]+)$/
+
+/** The project a `project` param names. */
+export function startedProject(value: unknown): ProjectSlugs | undefined {
+  const [, org, project] = (typeof value === 'string' && STARTED_PROJECT.exec(value)) || []
+  return org && project ? { org, project } : undefined
+}
+
+export function startedProjectParam({ org, project }: ProjectSlugs): string {
+  return `${org}/${project}`
+}
+
+/** Steppy's welcome to the project just started: the last of the first-run screens. */
+export function steppyPath(slugs: ProjectSlugs): string {
+  return `${WELCOME_PATH}?project=${startedProjectParam(slugs)}`
+}
+
+function isSteppyPath(path: string): boolean {
+  const prefix = `${WELCOME_PATH}?project=`
+  return path.startsWith(prefix) && startedProject(path.slice(prefix.length)) !== undefined
+}
+
+/**
+ * An app path to go on to, or undefined: never another site, and of /welcome
+ * only Steppy's screen, which another of its screens can come before.
+ */
 export function safeNext(value: unknown): string | undefined {
   const path = safeRedirectPath(value)
-  return path && !isWelcomePath(path) ? path : undefined
+  return path && (!isWelcomePath(path) || isSteppyPath(path)) ? path : undefined
 }
 
 /** Keeps only /welcome's own params. */
 export function validateWelcomeSearch(search: Record<string, unknown>): WelcomeSearch {
-  return { next: safeNext(search.next) }
+  const project = startedProject(search.project)
+  return {
+    next: safeNext(search.next),
+    ...(project && { project: startedProjectParam(project) }),
+  }
 }
 
 /**
@@ -54,15 +86,19 @@ export function welcomeGate(
 /**
  * The screen /welcome shows: the second step an install requires, before
  * anything else (the API refuses the rest without it); then the account's own
- * screens, once; then the install's first-run setup for its owner; else on to
- * where the person was heading.
+ * screens, once; then the install's first-run setup for its owner; then
+ * Steppy, about the project just started; else on to where the person was
+ * heading.
  */
 export function welcomeScreen(
   user: { onboardedAt?: string | null },
   needs: WelcomeNeeds = {},
-): 'security' | 'account' | 'setup' | 'leave' {
+  started?: ProjectSlugs,
+): 'security' | 'account' | 'setup' | 'steppy' | 'leave' {
   if (needs.secondStep) return 'security'
   if (!user.onboardedAt) return 'account'
+  // Steppy's address is only reached past the setup, whatever a copy of its answer still says.
+  if (started) return 'steppy'
   return needs.setup ? 'setup' : 'leave'
 }
 

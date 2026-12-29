@@ -76,14 +76,15 @@ derived from the node's display `name`:
 
 - characters other than `A-Z a-z 0-9 _` become `_`; runs collapse; a trailing
   `_` is dropped; a leading digit gets a `_` prefix;
-- **case is preserved** — `Fetch order` becomes `Fetch_order`, not
-  `fetch_order`;
+- it is written in **lowercase** — `Fetch order` becomes `fetch_order` — except a
+  name typed as one word of code, such as `fetchOrder`;
 - a name that is a runtime global (`fetch`, `Response`, `Date`, …) gets `_node`;
 - a duplicate name gets `_2`, `_3`, … in document order.
 
-So the simplest choice is a lowercase snake_case `name`: `fetch_order` gives
-`fetch_order`. A human label such as `Fetch order` gives `Fetch_order`, and the
-function must be exactly that. A save whose function name differs answers `400`
+Still name the node for people, `Fetch order` and never `fetch_order`: the name
+is what they read on the canvas and in runs. The function must then be exactly
+`fetch_order`. In a workflow whose document has no `nameStyle` the case is kept
+(`Fetch_order`): follow the function names it already has. A save whose function name differs answers `400`
 with "The function must be named `…`". The variable is also what downstream
 steps read, and what `{{…}}` resolves to.
 

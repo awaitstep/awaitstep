@@ -60,7 +60,7 @@ export function useWorkspaceVariables(
 }
 
 /** What a variable change shows up in: every Variables list and the setup counts. */
-function variableKeys(org: string) {
+export function variableKeys(org: string) {
   return [
     dashKeys.inOrg('variables', org),
     dashKeys.inOrg('setup', org),

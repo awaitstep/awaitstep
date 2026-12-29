@@ -16,6 +16,8 @@
 @import 'tw-animate-css';
 /* Shared with apps/www: Satoshi faces, font variables and base copy style. */
 @import '@awaitstep/theme/theme.css';
+@import './character.css';
+@import './steppy-welcome.css';
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant sidebar-collapsed (&:is(html[data-sidebar='collapsed'] *));
@@ -612,6 +614,15 @@ html.light {
 @media (width < 48rem) {
   body:has([data-mobile-tab-bar]) [data-sonner-toaster][data-y-position='bottom'] {
     bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom) + 16px) !important;
+  }
+}
+/* Where the Assistant's round button shows: toasts sit 16 px above it. */
+body:has([data-assistant-button]) [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: 112px !important;
+}
+@media (width < 48rem) {
+  body:has([data-assistant-button]) [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: calc(9.5rem + env(safe-area-inset-bottom)) !important;
   }
 }
 

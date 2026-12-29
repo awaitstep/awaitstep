@@ -135,6 +135,7 @@ async function mount() {
     timeout: 5000,
   })
   await screen.findByTestId('conflict', undefined, { timeout: 5000 })
+  return client
 }
 
 /** A refused canvas save: Code has moved the workflow to v3/g3 meanwhile. */
@@ -161,6 +162,34 @@ beforeEach(() => {
   toast.error.mockClear()
   toast.success.mockClear()
   useWorkflowStore.getState().reset()
+})
+
+describe('CanvasView: read again under unsaved edits', () => {
+  it('keeps them and the version they were made on, until a Reload', async () => {
+    const client = await mount()
+    const [node] = useWorkflowStore.getState().nodes
+    const moved = { ...node!, position: { x: 500, y: 0 } }
+    act(() => useWorkflowStore.setState({ nodes: [moved], isDirty: true }))
+
+    // What a deploy or the Assistant does: the workflow changed, so it is read again.
+    const next = full('v3', 'g3', 'return 3;')
+    next.workflow.name = 'Renamed'
+    api.getWorkflowFull.mockImplementation(() => Promise.resolve(next))
+    await act(() => client.invalidateQueries())
+    await waitFor(() => expect(useWorkflowStore.getState().metadata.name).toBe('Renamed'))
+    expect(useWorkflowStore.getState()).toMatchObject({
+      nodes: [moved],
+      isDirty: true,
+      graphHash: 'g2',
+    })
+
+    // The same answer again is no new data, and still a Reload drops the edits.
+    await userEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard and reload' }))
+    await waitFor(() => expect(useWorkflowStore.getState().isDirty).toBe(false))
+    expect(useWorkflowStore.getState().graphHash).toBe('g3')
+    expect(useWorkflowStore.getState().nodes[0]!.position.x).toBe(0)
+  })
 })
 
 describe('CanvasView: a refused save, then Reload', () => {

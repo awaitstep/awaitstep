@@ -69,7 +69,7 @@ Runs.
 
 ## 5. Invoke it
 
-From an API key, **`POST /run/:workflowId`** calls it. The body is
+From an access key, **`POST /run/:workflowId`** calls it. The body is
 sent on as-is (bytes, with its `Content-Type`; JSON when none), the answer is
 the Function's own status, `Content-Type` and body, and the run id is in
 `X-AwaitStep-Run-Id`. A redirect's target comes as
@@ -88,7 +88,7 @@ curl -sS -X POST "$AWAITSTEP_API_URL/run/$WF" -H "$AUTH" \
 - A thrown step becomes `{ "message": "…" }` with status `500` in the seeded
   default handler; the Trigger node's `httpTrigger` answers `{ "error": "…" }`
   instead (invalid inputs `{ "error", "fields" }` with `422`).
-- `/run` requires an API key with `workflows:run`; the body must be under
+- `/run` requires an access key with `workflows:run`; the body must be under
   100 KB.
 - A Function is called at its deploy's URL: a custom domain, else a route's
   URL, else its `workers.dev` address (`workersDev` is on by default). `/run`
@@ -99,7 +99,7 @@ curl -sS -X POST "$AWAITSTEP_API_URL/run/$WF" -H "$AUTH" \
 - To give a Function a URL of its own before deploying, set `customDomains` or
   `routes` in the deploy config (`PUT /workflows/$WF/deploy-config/$CONNECTION`,
   needs `workflows:deploy`). A browser should call that URL, not `/run` (never
-  ship an API key); the handler owns CORS headers and `OPTIONS`.
+  ship an access key); the handler owns CORS headers and `OPTIONS`.
 - `POST /workflows/:id/trigger` is session-only and refuses a key with `403`.
 
 ## What passing means
