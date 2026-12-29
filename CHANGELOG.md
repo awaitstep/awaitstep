@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.0-beta.0](https://github.com/awaitstep/awaitstep/compare/v2.1.0...v2.2.0-beta.0) (2026-12-29)
+
+
+### Features
+
+* add Steppy, the AI assistant that builds workflows with you ([1342f9c](https://github.com/awaitstep/awaitstep/commit/1342f9cd955a4acf79e704e621e39f7105199905))
+* write lowercase names in the code of new workflows ([1342f9c](https://github.com/awaitstep/awaitstep/commit/1342f9cd955a4acf79e704e621e39f7105199905))
+
+
+### Bug Fixes
+
+* **web:** keep unsaved canvas edits when the workflow is read again ([1342f9c](https://github.com/awaitstep/awaitstep/commit/1342f9cd955a4acf79e704e621e39f7105199905))
+
 ## [2.1.0](https://github.com/awaitstep/awaitstep/compare/v2.0.0...v2.1.0) (2026-12-28)
 
 Built from the beta releases: [2.1.0-beta.0](https://github.com/awaitstep/awaitstep/releases/tag/v2.1.0-beta.0), [2.1.0-beta.1](https://github.com/awaitstep/awaitstep/releases/tag/v2.1.0-beta.1), [2.1.0-beta.2](https://github.com/awaitstep/awaitstep/releases/tag/v2.1.0-beta.2).
