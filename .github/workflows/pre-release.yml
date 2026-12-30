@@ -38,8 +38,18 @@ jobs:
         env:
           TYPE: ${{ inputs.pre_release_type }}
         run: |
-          CURRENT=$(node -p "require('./package.json').version")
-          BASE="${CURRENT%%-*}"
+          set -euo pipefail
+          # Numbered from the tags, not from package.json: dev gets the version of a release only
+          # once main is merged back, so its own can be behind the latest stable. An alpha leads
+          # to the next minor after that stable, or to the version main cuts betas of if higher.
+          STABLE=$(git tag -l 'v*' | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -n 1)
+          if [ -z "$STABLE" ]; then
+            echo "::error::No stable release tag found to number the alpha from."
+            exit 1
+          fi
+          IFS=. read -r MAJOR MINOR _ <<< "$STABLE"
+          BETA=$(git tag -l 'v*-beta.*' | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)-beta\.[0-9]+$/\1/p' | sort -V | tail -n 1)
+          BASE=$(printf '%s\n' "$MAJOR.$((MINOR + 1)).0" "$BETA" | sort -V | tail -n 1)
 
           LATEST=$(git tag -l "v${BASE}-${TYPE}.*" | sort -V | tail -1)
           if [ -z "$LATEST" ]; then
