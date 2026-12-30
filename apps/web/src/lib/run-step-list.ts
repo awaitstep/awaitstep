@@ -233,6 +233,11 @@ export function iterationName(label: string): string | null {
   return round ? `Iteration ${Number(round[1]) + 1}` : null
 }
 
+/** Whether the run still waits for its start. One with steps is queued again, after a wait or a pause. */
+export function hasNotStarted(items: StepItem[], runStatus: string): boolean {
+  return runStatus === 'queued' && items.length === 0
+}
+
 /** The line under the run's duration: where it is or where it stopped. */
 export function runWhereabouts(items: StepItem[], runStatus: string): string {
   switch (runStatus) {
@@ -249,7 +254,7 @@ export function runWhereabouts(items: StepItem[], runStatus: string): string {
     case 'lost':
       return 'Stopped reporting'
     case 'queued':
-      return 'Not started yet'
+      return hasNotStarted(items, runStatus) ? 'Not started yet' : 'Queued'
   }
   const now = items.filter((i) => i.state === 'running' || i.state === 'waiting').at(-1)
   if (!now) return 'Starting'

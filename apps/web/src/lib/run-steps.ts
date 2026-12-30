@@ -22,11 +22,6 @@ export function isPausedRunStatus(runStatus: string): boolean {
   return runStatus === 'paused'
 }
 
-/** A run that hasn't started: nothing of it has reported yet. */
-export function isQueuedRunStatus(runStatus: string): boolean {
-  return runStatus === 'queued'
-}
-
 /** Whether the run is going, as far as is known: its clock ticks and its steps move. */
 export function isGoingRunStatus(runStatus: string): boolean {
   return (

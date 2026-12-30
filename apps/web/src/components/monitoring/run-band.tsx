@@ -5,7 +5,6 @@ import {
   isGoingRunStatus,
   isLostRunStatus,
   isPausedRunStatus,
-  isQueuedRunStatus,
   isTerminalRunStatus,
 } from '../../lib/run-steps'
 import { formatDurationMs } from '../../lib/time'
@@ -29,12 +28,20 @@ interface RunBandProps {
   run: RunPageRun
   /** Where it is or where it stopped, from its steps (a call: what it answered). */
   whereabouts: string
+  /** Queued and nothing of it ran yet: the time is the wait for its start. */
+  notStarted?: boolean
   /** A function's run is a call: its body shows on the page, not behind a link. */
   call?: boolean
 }
 
 /** The facts across the run page (26a): how long, when, what ran where, how it started. */
-export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandProps) {
+export function RunBand({
+  workflowId,
+  run,
+  whereabouts,
+  notStarted = false,
+  call = false,
+}: RunBandProps) {
   const { account } = run
   const [payloadOpen, setPayloadOpen] = useState(false)
   const failed = run.status === 'errored'
@@ -52,7 +59,7 @@ export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandP
       className="relative flex divide-x divide-border overflow-x-auto rounded border border-border bg-card scrollbar-none"
     >
       <div className={cn(COLUMN, 'basis-[150px] grow-[1.2] md:basis-[220px]')}>
-        <span className={LABEL}>{durationLabel(run.status)}</span>
+        <span className={LABEL}>{notStarted ? 'Queued for' : durationLabel(run.status)}</span>
         <span
           className={cn(
             'font-mono text-sm font-semibold tabular-nums md:text-lg',
@@ -63,10 +70,7 @@ export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandP
         </span>
         <span className="truncate text-xs text-muted-foreground">{whereabouts}</span>
       </div>
-      <Column
-        label={isQueuedRunStatus(run.status) ? 'Queued at' : 'Started'}
-        sub={startedDay(run.createdAt)}
-      >
+      <Column label={notStarted ? 'Queued at' : 'Started'} sub={startedDay(run.createdAt)}>
         <span className="font-mono tabular-nums">
           {format(new Date(run.createdAt), 'HH:mm:ss')}
         </span>
@@ -127,9 +131,8 @@ function Column({ label, sub, children }: { label: string; sub: ReactNode; child
   )
 }
 
-/** What the duration is of: a queued run waits to start, and one that stopped reporting is neither running nor known to have ended. */
+/** What the duration is of: a run that stopped reporting is neither running nor known to have ended. */
 function durationLabel(status: string): string {
-  if (isQueuedRunStatus(status)) return 'Queued for'
   if (isTerminalRunStatus(status) || isPausedRunStatus(status)) return 'Ran for'
   return isLostRunStatus(status) ? 'Heard from for' : 'Running for'
 }
