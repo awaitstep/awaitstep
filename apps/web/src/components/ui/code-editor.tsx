@@ -19,6 +19,8 @@ interface CodeEditorProps {
   debounceMs?: number
   /** Stable model URI (see workflowModelPath) so panes share one model. */
   path?: string
+  /** The code is one value, such as a request body: `{ a: 1 }` is an object, not a block. */
+  holdsValue?: boolean
   /** Shows the code without accepting edits (a read-only version). */
   readOnly?: boolean
   /** Monaco's error count for the text it just checked, each time it checks. */
@@ -40,12 +42,13 @@ export function CodeEditor({
   title,
   debounceMs,
   path,
+  holdsValue = false,
   readOnly = false,
   onValidate,
 }: CodeEditorProps) {
   const monacoTheme = useMonacoTheme()
   const instanceId = useId()
-  const modelPath = path ?? snippetModelPath(instanceId, language)
+  const modelPath = path ?? snippetModelPath(instanceId, language, holdsValue)
   const [mounted, setMounted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [localValue, setLocalValue] = useState(value)

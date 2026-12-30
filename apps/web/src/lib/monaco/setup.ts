@@ -5,6 +5,7 @@ import { keepKeysInEditors } from './key-isolation'
 import type { LanguageHosts } from './project-libs'
 import { defineAwaitstepThemes } from './theme'
 import { EDITOR_LIB_FILES } from './editor-lib'
+import { VALUE_CODE_SUFFIX } from './value-code'
 
 /**
  * Diagnostics stay ON (v1 disabled them wholesale); these codes are muted
@@ -194,9 +195,12 @@ const SNIPPET_EXTENSIONS: Record<string, string> = {
  * and, with `allowJs` on, reads an extensionless URI as JavaScript, which
  * flags TypeScript syntax (`as`, type annotations) as errors. The extension
  * follows the editor's language; `key` keeps each editor's model its own.
+ * With `holdsValue`, TypeScript text is checked as one value, not statements.
  */
-export function snippetModelPath(key: string, language: string): string {
-  return `awaitstep://snippet/${encodeURIComponent(key)}${SNIPPET_EXTENSIONS[language] ?? ''}`
+export function snippetModelPath(key: string, language: string, holdsValue = false): string {
+  const extension =
+    holdsValue && language === 'typescript' ? VALUE_CODE_SUFFIX : SNIPPET_EXTENSIONS[language]
+  return `awaitstep://snippet/${encodeURIComponent(key)}${extension ?? ''}`
 }
 
 /**
