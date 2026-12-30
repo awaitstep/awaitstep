@@ -17,8 +17,6 @@ interface CodeEditorProps {
   expandable?: boolean
   title?: string
   debounceMs?: number
-  /** Stable model URI (see workflowModelPath) so panes share one model. */
-  path?: string
   /** The code is one value, such as a request body: `{ a: 1 }` is an object, not a block. */
   holdsValue?: boolean
   /** Shows the code without accepting edits (a read-only version). */
@@ -41,14 +39,16 @@ export function CodeEditor({
   expandable = true,
   title,
   debounceMs,
-  path,
   holdsValue = false,
   readOnly = false,
   onValidate,
 }: CodeEditorProps) {
   const monacoTheme = useMonacoTheme()
   const instanceId = useId()
-  const modelPath = path ?? snippetModelPath(instanceId, language, holdsValue)
+  const modelPath = snippetModelPath(instanceId, language, holdsValue)
+  // Its own model: an editor disposes its model as it goes, and the larger one
+  // fades out after the small one is back.
+  const largerModelPath = snippetModelPath(`${instanceId}larger`, language, holdsValue)
   const [mounted, setMounted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [localValue, setLocalValue] = useState(value)
@@ -155,7 +155,7 @@ export function CodeEditor({
       {/* Stays mounted while the larger editor is open, so focus comes back to it. */}
       {expandable && <OpenLargerButton onClick={handleOpenLarger} />}
       {fullscreen ? (
-        // One editor per model: the small one steps aside while the larger one is open.
+        // The small one steps aside while the larger one is open.
         <div style={{ height }} className="bg-editor" />
       ) : (
         <Suspense
@@ -201,7 +201,7 @@ export function CodeEditor({
                 height="100%"
                 language={language}
                 value={displayValue}
-                path={modelPath}
+                path={largerModelPath}
                 onChange={(v) => handleChange(v ?? '')}
                 onMount={handleMount}
                 onValidate={handleValidate}
