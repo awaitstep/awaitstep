@@ -55,7 +55,7 @@ volumes:
 There is no `ports:` section. Coolify's Traefik reaches the container on Coolify's network, and publishing a port would let anyone skip it.
 :::
 
-Then open **Edit Compose file**, turn off **Escape special characters in labels** under the editor, and click **Save**. The setting is on by default, and Coolify then sends the text `${TRUSTED_PROXY_SECRET}` instead of your secret, so AwaitStep doesn't believe the proxy and every visitor shows a `172.` address.
+Then open **Edit Compose file**, turn off **Escape special characters in labels** under the editor, and click **Save**. The setting is on by default. With it on, Coolify sends the text `${TRUSTED_PROXY_SECRET}` instead of your secret. AwaitStep then doesn't trust the proxy, and every visitor shows a `172.` address.
 
 **Check:** the pasted file has no `ports:` section and names the `awaitstep-data` volume, and **Escape special characters in labels** is off.
 
@@ -120,7 +120,7 @@ The proof did not reach AwaitStep, and the log says why. A line about `X-AwaitSt
 docker inspect <container> --format '{{json .Config.Labels}}' | grep awaitstep-proxy
 ```
 
-A label ending in `=` sends no header. One that still reads `${TRUSTED_PROXY_SECRET}` was escaped: turn that setting off, save the compose file and redeploy. A correct label holds your secret, so don't share this output. Older Coolify versions did not attach `traefik.http.middlewares.*` labels; update Coolify.
+A label ending in `=` sends no header. If the label still reads `${TRUSTED_PROXY_SECRET}`, turn that setting off, save the compose file and redeploy. A correct label shows your secret, so don't share this output. Older Coolify versions did not attach `traefik.http.middlewares.*` labels; update Coolify.
 :::
 
 Leave Traefik's `forwardedHeaders.insecure` and `forwardedHeaders.trustedIPs` off for this setup. With either on, Traefik keeps an `X-Real-IP` the visitor sent, and visitors pick their own address.
