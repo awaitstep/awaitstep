@@ -249,7 +249,7 @@ export function runWhereabouts(items: StepItem[], runStatus: string): string {
     case 'lost':
       return 'Stopped reporting'
     case 'queued':
-      return 'Queued'
+      return 'Not started yet'
   }
   const now = items.filter((i) => i.state === 'running' || i.state === 'waiting').at(-1)
   if (!now) return 'Starting'

@@ -5,6 +5,7 @@ import {
   isGoingRunStatus,
   isLostRunStatus,
   isPausedRunStatus,
+  isQueuedRunStatus,
   isTerminalRunStatus,
 } from '../../lib/run-steps'
 import { formatDurationMs } from '../../lib/time'
@@ -62,7 +63,10 @@ export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandP
         </span>
         <span className="truncate text-xs text-muted-foreground">{whereabouts}</span>
       </div>
-      <Column label="Started" sub={startedDay(run.createdAt)}>
+      <Column
+        label={isQueuedRunStatus(run.status) ? 'Queued at' : 'Started'}
+        sub={startedDay(run.createdAt)}
+      >
         <span className="font-mono tabular-nums">
           {format(new Date(run.createdAt), 'HH:mm:ss')}
         </span>
@@ -123,8 +127,9 @@ function Column({ label, sub, children }: { label: string; sub: ReactNode; child
   )
 }
 
-/** What the duration is of: a run that stopped reporting is neither running nor known to have ended. */
+/** What the duration is of: a queued run waits to start, and one that stopped reporting is neither running nor known to have ended. */
 function durationLabel(status: string): string {
+  if (isQueuedRunStatus(status)) return 'Queued for'
   if (isTerminalRunStatus(status) || isPausedRunStatus(status)) return 'Ran for'
   return isLostRunStatus(status) ? 'Heard from for' : 'Running for'
 }
