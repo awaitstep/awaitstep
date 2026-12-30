@@ -4,7 +4,8 @@ export const VALUE_CODE_SUFFIX = '.value.ts'
 /** What stands before the text in {@link objectValueSource}: positions in it are this much further. */
 export const VALUE_CODE_OFFSET = 1
 
-const OPENS_WITH_BRACE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*\{/
+// A comment ends at its first `*/` only, so many comments in a row are read once, not in every split.
+const OPENS_WITH_BRACE = /^(?:\s|\/\/[^\n]*\n|\/\*(?:[^*]|\*(?!\/))*\*\/)*\{/
 
 /**
  * A value that starts with `{`, written so TypeScript reads an object: at the
