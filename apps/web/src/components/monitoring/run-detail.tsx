@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
-import { flatSteps, runWhereabouts } from '../../lib/run-step-list'
+import { flatSteps, hasNotStarted, runWhereabouts } from '../../lib/run-step-list'
 import type { HeldRunPage } from '../../lib/run-page-cache'
 import { isTerminalRunStatus } from '../../lib/run-steps'
 import { useRunSteps } from '../../hooks/use-run-steps'
@@ -98,7 +98,12 @@ function RunView({
   return (
     <div className="flex flex-col gap-3 sm:gap-[18px]">
       <RunHead slugs={slugs} workflowId={workflowId} run={run} />
-      <RunBand workflowId={workflowId} run={run} whereabouts={whereabouts} />
+      <RunBand
+        workflowId={workflowId}
+        run={run}
+        whereabouts={whereabouts}
+        notStarted={hasNotStarted(items, run.status)}
+      />
       {unexplained && (
         <RunCard title="Why it stopped">
           <div className="px-4 py-3.5">
