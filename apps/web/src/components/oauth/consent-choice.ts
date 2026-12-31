@@ -260,7 +260,7 @@ function presetMeaning(choice: PresetChoice, capped: boolean): string | null {
     case 'read':
       return 'See everything, change nothing.'
     case 'deploy-run':
-      return 'See everything, deploy, take down and run workflows.'
+      return 'See everything. Deploy, take down and run workflows.'
     case 'full':
       return capped
         ? 'Everything your role allows here.'
