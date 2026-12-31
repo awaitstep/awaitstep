@@ -28,7 +28,7 @@ import {
 import { readCommandLine } from './command-line.js'
 import { readTokens, removeTokens, tokenFile, writeTokens } from './token-store.js'
 import { NO_PROGRESS, plain, startProgress, type Step } from './progress.js'
-import { createRemoteNodeRegistry } from '@awaitstep/ir'
+import { createRemoteNodeRegistry, findingNodeName } from '@awaitstep/ir'
 import { DEFAULT_REGISTRY_URL } from '@awaitstep/storage'
 import {
   LOCK_FILE,
@@ -559,9 +559,9 @@ async function main() {
         say(`${word} ${shown(line.dir)}`)
         if (line.problem) say(`  ${line.problem}`)
         for (const finding of line.findings) {
-          // A message that opens with the node's name already says which node.
-          const node = finding.node && !finding.message.startsWith(finding.node) && finding.node
-          const where = [finding.file, node, finding.path].filter(Boolean).join(' › ')
+          const where = [finding.file, findingNodeName(finding), finding.path]
+            .filter(Boolean)
+            .join(' › ')
           say(`  ${finding.warning ? 'warning' : 'error  '}  ${where}: ${finding.message}`)
         }
       }

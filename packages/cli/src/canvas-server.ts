@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { watch } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { watch, type FSWatcher } from 'node:fs'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, normalize, relative, sep } from 'node:path'
 import {
@@ -45,13 +45,29 @@ export async function canvasState(
     return {
       name: typeof files.graph.name === 'string' ? files.graph.name : '',
       document,
-      nodes: { nodes: definitions.filter((definition) => used.has(definition.id)), custom: [] },
+      nodes: {
+        nodes: definitions.filter((definition) => used.has(definition.id)).map(withoutRemoteIcon),
+        custom: [],
+      },
       findings,
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    // A file is named as it is in the folder, not by where the folder is on this computer.
+    const message = (error instanceof Error ? error.message : String(error))
+      .split(dir + sep)
+      .join('')
     return { name: '', document: null, nodes: { nodes: [], custom: [] }, findings: [{ message }] }
   }
+}
+
+/**
+ * The page contacts nothing but this program, so an icon kept at another
+ * address is left out and the node draws with the stand-in icon.
+ */
+function withoutRemoteIcon(definition: NodeDefinition): NodeDefinition {
+  if (!definition.icon || definition.icon.startsWith('data:')) return definition
+  const { icon: _remote, ...rest } = definition
+  return rest
 }
 
 const MAX_COORDINATE = 1_000_000
@@ -165,6 +181,88 @@ export interface CanvasServer {
   close(): Promise<void>
 }
 
+/** The page may load and contact this program only: nothing it draws reaches another address. */
+const CONTENT_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  // The canvas places its nodes with style attributes.
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  // The page's own fonts are inside its style file.
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join('; ')
+
+const MAX_WATCHED = 2000
+const MAX_DEPTH = 8
+
+/**
+ * Tells of every file that changes under `top`, by name. Each folder is
+ * watched on its own: a watch on a folder goes by the names in it, so a file
+ * an editor replaces (written beside, then renamed over) is still followed,
+ * which a watch on the file itself is not. Folders made later are picked up.
+ */
+function watchFolders(top: string, changed: (file: string) => void): { close(): void } {
+  const watchers = new Map<string, FSWatcher>()
+  let closed = false
+  let again: NodeJS.Timeout | undefined
+
+  const folders = async (dir: string, depth: number, found: Set<string>) => {
+    if (found.size >= MAX_WATCHED || depth > MAX_DEPTH) return
+    found.add(dir)
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name === 'node_modules')
+        continue
+      await folders(join(dir, entry.name), depth + 1, found)
+    }
+  }
+  const scan = async (first: boolean) => {
+    const found = new Set<string>()
+    await folders(top, 0, found)
+    if (closed) return
+    for (const [dir, watcher] of watchers) {
+      if (found.has(dir)) continue
+      watcher.close()
+      watchers.delete(dir)
+    }
+    for (const dir of found) {
+      if (watchers.has(dir)) continue
+      try {
+        const watcher = watch(dir, (_event, name) => {
+          if (!name) return
+          const file = join(dir, name)
+          // A folder's own entry changing says nothing a file's doesn't.
+          if (!watchers.has(file)) changed(file)
+          clearTimeout(again)
+          again = setTimeout(() => void scan(false), 150)
+        })
+        watcher.on('error', () => {
+          watcher.close()
+          watchers.delete(dir)
+        })
+        watchers.set(dir, watcher)
+        // Files written into a new folder before it was watched.
+        if (!first) changed(dir)
+      } catch {
+        // A folder that went away between the listing and the watch.
+      }
+    }
+  }
+  void scan(true)
+  return {
+    close() {
+      closed = true
+      clearTimeout(again)
+      for (const watcher of watchers.values()) watcher.close()
+      watchers.clear()
+    },
+  }
+}
+
 const KEY = /^[A-Za-z0-9_-]{32}$/
 const MAX_BODY = 10_000
 
@@ -197,6 +295,13 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
     : randomBytes(24).toString('base64url')
   const streams = new Set<ServerResponse>()
   let hosts: string[] = []
+  // One move at a time: each reads the layout file, changes one node and writes it back.
+  let moving: Promise<unknown> = Promise.resolve()
+  const inTurn = (move: () => Promise<boolean>): Promise<boolean> => {
+    const mine = moving.then(move, move)
+    moving = mine.catch(() => {})
+    return mine
+  }
 
   const keyed = (request: IncomingMessage) => {
     const given = Buffer.from(String(request.headers['x-awaitstep-key'] ?? ''))
@@ -246,9 +351,9 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
         const move = readMove(text)
         const dir = await dirOf(move.path)
         const moved = dir
-          ? await refuseLinks(root, dir)
-              .then(() => moveNode(dir, move))
-              .catch(() => false)
+          ? await inTurn(() => refuseLinks(root, dir).then(() => moveNode(dir, move))).catch(
+              () => false,
+            )
           : false
         return json(response, moved ? 200 : 400, { moved })
       }
@@ -263,6 +368,7 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
+      'content-security-policy': CONTENT_POLICY,
     })
     response.end(content)
   }
@@ -291,9 +397,9 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
   let timer: NodeJS.Timeout | undefined
   const changed = new Set<string>()
   const watched = only ?? root
-  const watcher = watch(watched, { recursive: true }, (_event, file) => {
-    if (!file || file.split(sep).at(-1) === LOCAL_STATE_FILE) return
-    changed.add(relative(root, join(watched, file)).split(sep).join('/'))
+  const watcher = watchFolders(watched, (file) => {
+    if (file.split(sep).at(-1) === LOCAL_STATE_FILE) return
+    changed.add(relative(root, file).split(sep).join('/'))
     clearTimeout(timer)
     timer = setTimeout(() => {
       const message = `data: ${JSON.stringify({ files: [...changed] })}\n\n`
@@ -301,7 +407,6 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
       for (const stream of streams) stream.write(message)
     }, 80)
   })
-  watcher.on('error', () => {})
 
   return {
     url: `http://127.0.0.1:${port}/#${key}`,

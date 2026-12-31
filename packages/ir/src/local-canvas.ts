@@ -13,11 +13,22 @@ export interface LocalFinding {
   file?: string
   /** The node's name, where the finding is about one. */
   node?: string
+  /** That node's id: names can repeat, ids can't. */
+  nodeId?: string
   /** Where in the document, as a save names it (`nodes.2.data.code`). */
   path?: string
   message: string
   /** Said, but a save would still be taken. */
   warning?: boolean
+}
+
+/**
+ * The node's name to say before a finding's message, or null when the message
+ * already says it (a save's messages quote the node they are about).
+ */
+export function findingNodeName(finding: LocalFinding): string | null {
+  if (!finding.node || finding.message.includes(`"${finding.node}"`)) return null
+  return finding.node
 }
 
 /** A workflow folder, by its path from the folder the workflows are kept in. */

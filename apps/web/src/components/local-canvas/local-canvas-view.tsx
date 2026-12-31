@@ -15,7 +15,7 @@ import { nodeTypes } from '../canvas/nodes'
 import { LabeledEdge } from '../canvas/labeled-edge'
 import { ControlButton, ControlGroup } from '../canvas/canvas-control-button'
 import { pinnedHandles, withEdgeSides } from '../../lib/canvas/node-sides'
-import { nodePlaces } from '../../lib/local-canvas/places'
+import { nodePlaces, type Places } from '../../lib/local-canvas/places'
 import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { toFlowType, useWorkflowStore, type FlowNode } from '../../stores/workflow-store'
@@ -90,18 +90,35 @@ export function LocalCanvasView({
   const [history, setHistory] = useState<MoveHistory>(NO_MOVES)
   const [said, setSaid] = useState<Said>(null)
   const [opened, setOpened] = useState<string | null>(null)
+  // When this workflow's own files last changed, a node's saved place aside: the page's own
+  // moves change the layout file and are no news.
+  const [filesAt, setFilesAt] = useState(changed.at)
   // The problems card, once closed, stays closed until the files change again.
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
   const [seenChange, setSeenChange] = useState(changed.at)
   if (changed.at !== seenChange) {
     setSeenChange(changed.at)
     const text = updatedFrom(path, changed.files)
-    if (text) setSaid({ text, at: changed.at })
+    if (text) {
+      setSaid({ text, at: changed.at })
+      setFilesAt(changed.at)
+    }
   }
+  // The places given to nodes the layout file doesn't place, kept until the files change.
+  const [fallback, setFallback] = useState<{ at: number; given: Places }>({
+    at: filesAt,
+    given: {},
+  })
 
   const locked = !connected || brokenFile !== null
 
-  const places = useMemo(() => nodePlaces(document.nodes), [document])
+  const { places, given } = useMemo(
+    () => nodePlaces(document.nodes, fallback.at === filesAt ? fallback.given : {}),
+    [document, fallback, filesAt],
+  )
+  if (fallback.at !== filesAt || JSON.stringify(fallback.given) !== JSON.stringify(given)) {
+    setFallback({ at: filesAt, given })
+  }
   const nodes = useMemo<FlowNode[]>(
     () =>
       document.nodes.map((node) => ({
@@ -179,11 +196,10 @@ export function LocalCanvasView({
     setOpened(null)
   }
 
-  function handleOpenNamed(name: string) {
-    const node = document.nodes.find((one) => one.name === name)
-    if (!node) return
-    setOpened(node.id)
-    void flow.fitView({ ...FIT, nodes: [{ id: node.id }], duration: ZOOM_MS })
+  function handleOpenProblem(nodeId: string) {
+    if (!document.nodes.some((one) => one.id === nodeId)) return
+    setOpened(nodeId)
+    void flow.fitView({ ...FIT, nodes: [{ id: nodeId }], duration: ZOOM_MS })
   }
 
   function handleZoomOut() {
@@ -207,14 +223,14 @@ export function LocalCanvasView({
   }
 
   function handleDismiss() {
-    setDismissedAt(changed.at)
+    setDismissedAt(filesAt)
   }
 
   // The nodes draw their own problem mark from the canvas's check result, which lives in a store
   // outside React: it is given the files' findings, and cleared when the page leaves.
   useEffect(() => {
     const issues = findings.flatMap((finding) => {
-      const node = document.nodes.find((one) => one.name === finding.node)
+      const node = document.nodes.find((one) => one.id === finding.nodeId)
       const severity = finding.warning ? ('warning' as const) : ('error' as const)
       return node
         ? [{ nodeId: node.id, nodeName: node.name, severity, message: finding.message }]
@@ -316,7 +332,11 @@ export function LocalCanvasView({
         </Panel>
       )}
       {!full && (
-        <Panel position="bottom-center" className="flex flex-col items-center gap-2">
+        // One column, so the notes and the card never cover each other on a narrow window.
+        <Panel
+          position="bottom-right"
+          className="flex max-w-[calc(100%-2rem)] flex-col items-end gap-2"
+        >
           {brokenFile !== null && (
             <div
               role="status"
@@ -329,15 +349,13 @@ export function LocalCanvasView({
             </div>
           )}
           {!connected && <LocalStoppedNote />}
-        </Panel>
-      )}
-      {!full && findings.length > 0 && dismissedAt !== changed.at && (
-        <Panel position="bottom-right">
-          <LocalProblemsCard
-            findings={findings}
-            onClose={handleDismiss}
-            onOpenNode={handleOpenNamed}
-          />
+          {findings.length > 0 && dismissedAt !== filesAt && (
+            <LocalProblemsCard
+              findings={findings}
+              onClose={handleDismiss}
+              onOpenNode={handleOpenProblem}
+            />
+          )}
         </Panel>
       )}
       <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="oklch(0.25 0 0)" />
