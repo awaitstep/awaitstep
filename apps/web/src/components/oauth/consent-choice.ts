@@ -18,7 +18,10 @@ export interface OAuthRequestInfo {
   returnHost: string | null
   /** When the signed request stops being accepted, in ms. */
   expiresAt: number | null
-  /** The app asked to start on everything it can be given: every project, at the most their role allows. */
+  /**
+   * The app asked to start on everything it can be given (every project, at the most their role
+   * allows) and it returns to this computer. An app that returns anywhere else can't ask for it.
+   */
   startFull: boolean
 }
 
@@ -33,7 +36,18 @@ export function readOAuthRequest(search: Record<string, unknown>): OAuthRequestI
     clientId: text('client_id'),
     returnHost: hostOf(text('redirect_uri')),
     expiresAt: Number.isFinite(exp) && exp > 0 ? exp * 1000 : null,
-    startFull: text('access') === 'full',
+    startFull: text('access') === 'full' && returnsToThisComputer(text('redirect_uri')),
+  }
+}
+
+const THIS_COMPUTER = new Set(['127.0.0.1', '[::1]', 'localhost'])
+
+function returnsToThisComputer(url: string | null): boolean {
+  if (!url) return false
+  try {
+    return THIS_COMPUTER.has(new URL(url).hostname)
+  } catch {
+    return false
   }
 }
 
