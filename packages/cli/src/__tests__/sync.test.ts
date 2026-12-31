@@ -210,6 +210,20 @@ describe('push', () => {
     })
   })
 
+  it('remembers the project a workflow was pulled from, and names it on every later call', async () => {
+    const fake = fakeInstance()
+    const named: (string | undefined)[] = []
+    fake.instance.within = (projectId) => {
+      named.push(projectId)
+      return fake.instance
+    }
+    await pullWorkflow(fake.instance, 'wf1', dir, { projectId: 'p1' })
+    await editStep(dir)
+    await pushWorkflow(fake.instance, dir)
+    await fetchWorkflow(fake.instance, dir)
+    expect(named).toEqual(['p1', 'p1', 'p1'])
+  })
+
   it('removes the old path before writing the new one when a file is renamed', async () => {
     const fake = fakeInstance({
       workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.js': 'export const x = 1\n' } }],

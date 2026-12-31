@@ -77,6 +77,11 @@ export interface Instance {
   deleteFile(workflowId: string, path: string, base: string): Promise<FileOutcome>
   /** Puts the project files as they now are into the workflow's version. */
   commit(workflowId: string): Promise<PushOutcome>
+  /**
+   * The same instance, for one project's workflows. A sign-in that reaches
+   * several projects must name the one a workflow is in.
+   */
+  within(projectId: string | undefined): Instance
 }
 
 /** A request the instance refused, with what it said. */
@@ -108,7 +113,14 @@ export function httpInstance(options: {
   accessToken: () => Promise<string>
   /** How a pause is taken; a test passes its own. */
   wait?: (ms: number) => Promise<void>
+  /** The project every workflow call names. */
+  projectId?: string
 }): Instance {
+  // A workflow's own addresses carry the project; the lists name theirs themselves.
+  const scoped = (path: string) =>
+    options.projectId && path.startsWith('/workflows/')
+      ? `${path}${path.includes('?') ? '&' : '?'}projectId=${encodeURIComponent(options.projectId)}`
+      : path
   /** Past the instance's rate limit it says how long to wait: waited, then asked again. */
   const RETRIES = 4
   const wait = options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)))
@@ -118,7 +130,7 @@ export function httpInstance(options: {
     init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
   ) {
     for (let attempt = 0; ; attempt++) {
-      const res = await options.fetch(`${options.instance}/api${path}`, {
+      const res = await options.fetch(`${options.instance}/api${scoped(path)}`, {
         method: init.method ?? 'GET',
         headers: {
           authorization: `Bearer ${await options.accessToken()}`,
@@ -191,6 +203,10 @@ export function httpInstance(options: {
   }
 
   return {
+    within: (projectId) => {
+      const { projectId: _earlier, ...rest } = options
+      return httpInstance(projectId ? { ...rest, projectId } : rest)
+    },
     reach: () => read('/key/reach'),
     workspaces: async (projectId) =>
       (await read<{ data: WorkspaceRow[] }>(`/workspaces?projectId=${id(projectId)}`)).data,

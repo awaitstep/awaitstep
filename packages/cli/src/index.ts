@@ -39,3 +39,11 @@ export {
   type PullResult,
   type PushResult,
 } from './sync.js'
+export {
+  pickedPlaces,
+  projectChoices,
+  readPick,
+  withProjects,
+  type PickAnswer,
+  type ProjectChoice,
+} from './projects-pick.js'

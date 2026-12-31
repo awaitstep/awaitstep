@@ -32,11 +32,12 @@ export type PullResult =
   | { kind: 'name-taken'; path: string }
 
 export async function pullWorkflow(
-  instance: Instance,
+  anyProject: Instance,
   workflowId: string,
   dir: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; projectId?: string } = {},
 ): Promise<PullResult> {
+  const instance = anyProject.within(options.projectId)
   // Why the folder can't be written over, asked before the instance is and
   // again right before writing: a pull can wait on the instance for a while.
   const kept = async (): Promise<PullResult | null> => {
@@ -90,6 +91,7 @@ export async function pullWorkflow(
     project: project.files,
     // Files an earlier push saved and could not commit are still in no version.
     ...(uncommitted && { uncommitted }),
+    ...(options.projectId && { projectId: options.projectId }),
   })
   return { kind: 'pulled', graphHash: pulled.graphHash }
 }
@@ -120,9 +122,10 @@ const ENTRY_FILES: readonly string[] = ['handlers/fetch.ts', 'handlers/scheduled
  * moved on from what was pulled. Only `state.json` is written here, once for
  * each part that lands, so a push cut off halfway knows what it already did.
  */
-export async function pushWorkflow(instance: Instance, dir: string): Promise<PushResult> {
+export async function pushWorkflow(anyProject: Instance, dir: string): Promise<PushResult> {
   const changes = await workflowDirChanges(dir)
   const { files, base, texts } = await readWorkflowDir(dir)
+  const instance = anyProject.within(base.projectId)
   if (!anyChange(changes) && !base.uncommitted) return { kind: 'nothing-to-push' }
 
   const stepCode = new Set(files.graph.nodes.flatMap((node) => node.code ?? []))
@@ -161,6 +164,7 @@ export async function pushWorkflow(instance: Instance, dir: string): Promise<Pus
       files: now.files,
       project: now.project,
       ...(now.uncommitted && { uncommitted: true }),
+      ...(base.projectId && { projectId: base.projectId }),
     })
   const stopped = (message: string, details: PushDetail[] = []): PushResult =>
     landed.length === 0
@@ -286,7 +290,7 @@ export async function fetchWorkflow(
   const state = await readState(dir)
   if (state.kind !== 'ok') throw new Error(stateProblem(dir))
   const base = state.state
-  const theirs = await instance.project(base.workflowId)
+  const theirs = await instance.within(base.projectId).project(base.workflowId)
   const paths = new Set([...Object.keys(base.project), ...Object.keys(theirs.files)])
   const filesMoved = [...paths].some((path) => base.project[path] !== theirs.files[path])
   return {

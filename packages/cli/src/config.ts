@@ -36,6 +36,13 @@ const configSchema = z.strictObject({
       },
     )
     .default('awaitstep'),
+  /**
+   * The projects this repository works with, each as `organization/project`
+   * by slug. Absent: every project the sign-in reaches.
+   */
+  projects: z
+    .array(z.string().regex(/^[^/\\\s]+\/[^/\\\s]+$/, 'must look like organization/project'))
+    .optional(),
 })
 
 export type CliConfig = z.infer<typeof configSchema>
