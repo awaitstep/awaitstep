@@ -1,12 +1,13 @@
-import { useState } from 'react'
 import { ChevronRight, Workflow } from 'lucide-react'
 import type { LocalCanvasWorkflow } from '@awaitstep/ir'
 import {
+  colourAt,
   counted,
   localFolders,
   type LocalOrganization,
   type LocalProject,
 } from '../../lib/local-canvas/folders'
+import { goTo, useAddressParam } from '../../lib/local-canvas/address'
 import { cn } from '../../lib/utils'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -15,7 +16,11 @@ import { LIST_ROW_TEXT_CLASS, ListCard, listRowClass } from '../ui/list-card'
 import { PillTab, PillTabsList } from '../ui/pill-tabs'
 import { Tabs } from '../ui/tabs'
 import { Tile } from '../ui/tile'
-import { WORKSPACE_TINT_CLASS } from '../ui/workspace-colour'
+import {
+  WORKSPACE_TILE_CLASS,
+  WORKSPACE_TINT_CLASS,
+  type WorkspaceColour,
+} from '../ui/workspace-colour'
 import { ScopeChip } from '../ui/workspace-dot'
 import { LocalCopyBadge } from './local-copy-badge'
 import { LocalLogo } from './local-logo'
@@ -36,21 +41,17 @@ interface Place {
 
 const AT_PARAM = 'at'
 
-function placeInAddress(): Place {
-  const [organization = null, project = null, workspace = null] = (
-    new URLSearchParams(window.location.search).get(AT_PARAM) ?? ''
-  )
+function placeAt(at: string | null): Place {
+  const [organization = null, project = null, workspace = null] = (at ?? '')
     .split('/')
     .filter(Boolean)
   return { organization, project, workspace }
 }
 
-function keepInAddress(place: Place) {
-  const address = new URL(window.location.href)
-  const at = [place.organization, place.project, place.workspace].filter(Boolean).join('/')
-  if (at) address.searchParams.set(AT_PARAM, at)
-  else address.searchParams.delete(AT_PARAM)
-  window.history.replaceState(null, '', address)
+function go(place: Place) {
+  goTo({
+    [AT_PARAM]: [place.organization, place.project, place.workspace].filter(Boolean).join('/'),
+  })
 }
 
 const CARD =
@@ -63,13 +64,8 @@ const CARD_GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
  * A level with one entry is skipped.
  */
 export function LocalWorkflowList({ folder, workflows, onOpen }: LocalWorkflowListProps) {
-  const [place, setPlace] = useState(placeInAddress)
+  const place = placeAt(useAddressParam(AT_PARAM))
   const organizations = localFolders(workflows)
-
-  function go(next: Place) {
-    keepInAddress(next)
-    setPlace(next)
-  }
 
   const organization =
     organizations.length === 1
@@ -188,7 +184,11 @@ function OrganizationCards({
       <ul className={CARD_GRID}>
         {organizations.map((organization) => (
           <li key={organization.name} className="grid">
-            <OrganizationCard organization={organization} onOpen={onOpen} />
+            <OrganizationCard
+              organization={organization}
+              colour={colourAt(organizations.indexOf(organization))}
+              onOpen={onOpen}
+            />
           </li>
         ))}
       </ul>
@@ -198,9 +198,11 @@ function OrganizationCards({
 
 function OrganizationCard({
   organization,
+  colour,
   onOpen,
 }: {
   organization: LocalOrganization
+  colour: WorkspaceColour
   onOpen: (name: string) => void
 }) {
   function handleOpen() {
@@ -209,7 +211,7 @@ function OrganizationCard({
   return (
     <button type="button" onClick={handleOpen} className={cn(CARD, 'gap-4 p-5')}>
       <span className="flex items-center gap-3.5">
-        <Tile tone="ok" size="lg">
+        <Tile size="lg" className={WORKSPACE_TILE_CLASS[colour]}>
           {initialOf(organization.name)}
         </Tile>
         <span className="truncate text-base font-semibold text-foreground">
@@ -241,7 +243,11 @@ function ProjectCards({
       <ul className={CARD_GRID}>
         {organization.projects.map((project) => (
           <li key={project.name} className="grid">
-            <ProjectCard project={project} onOpen={onOpen} />
+            <ProjectCard
+              project={project}
+              colour={colourAt(organization.projects.indexOf(project))}
+              onOpen={onOpen}
+            />
           </li>
         ))}
       </ul>
@@ -251,21 +257,22 @@ function ProjectCards({
 
 function ProjectCard({
   project,
+  colour,
   onOpen,
 }: {
   project: LocalProject
+  colour: WorkspaceColour
   onOpen: (name: string) => void
 }) {
   function handleOpen() {
     onOpen(project.name)
   }
-  const tint = project.workspaces[0]?.colour
   return (
     <button type="button" onClick={handleOpen} className={CARD}>
       <span
         className={cn(
           'flex items-center gap-3.5 border-b px-5 pb-4 pt-5',
-          tint ? WORKSPACE_TINT_CLASS[tint] : 'border-border bg-muted/40',
+          WORKSPACE_TINT_CLASS[colour],
         )}
       >
         <span
