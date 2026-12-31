@@ -192,6 +192,10 @@ describe('nodes installed in a repository', () => {
     ['text that isn’t JSON', '{'],
     ['a file without its definition', '{"templates":{}}'],
     ['another shape', '[]'],
+    [
+      'a key the checksum refuses to read',
+      '{"definition":{"constructor":1},"templates":{"cloudflare":"b"}}',
+    ],
   ])('counts %s as not installed, without failing', async (_name, text) => {
     const { registry } = registryOf({ '1.1.0': 'b' })
     const { lock } = await addNode(registry, dir, EMPTY_LOCK, { id: 'slack' })

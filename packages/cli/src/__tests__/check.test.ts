@@ -123,6 +123,48 @@ describe('checking a workflow folder without the instance', () => {
     ])
   })
 
+  it('warns about a duration it can’t read, since a push takes it and a deploy doesn’t', () => {
+    const waits = {
+      ...slack,
+      configSchema: {
+        ...slack.configSchema,
+        wait: { type: 'string', label: 'Wait', validation: { format: 'duration' } },
+      },
+    } as unknown as NodeDefinition
+    const findings = check(
+      (files) => {
+        files.graph.nodes[1]!.inputs = { action: 'Send Message', channel: '#orders', wait: '5 min' }
+      },
+      new Map([...known, ['slack', waits]]),
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({ warning: true })
+    expect(findings[0]!.message).toMatch(/^Tell Slack: Wait /)
+  })
+
+  it.each([
+    ['a package.json the instance can’t take', 'package.json', '{"dependencies":3}'],
+    ['a file too large to keep', 'lib/big.ts', 'x'.repeat(1024 * 1024 + 1)],
+  ])('names %s as an error', (_name, path, text) => {
+    const findings = check((files) => {
+      files.sources[path] = text
+    })
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({ file: path })
+    expect(findings[0]!.warning).toBeUndefined()
+  })
+
+  it.each([
+    ['no edges', (graph: Record<string, unknown>) => delete graph['edges']],
+    ['a node that is null', (graph: Record<string, unknown>) => (graph['nodes'] = [null])],
+  ])('says a graph file with %s isn’t a graph, without failing', (_name, damage) => {
+    const findings = check((files) => {
+      damage(files.graph as unknown as Record<string, unknown>)
+    })
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({ file: 'workflow.json' })
+  })
+
   it('names a node that isn’t installed here once, and doesn’t judge its inputs', () => {
     const findings = check(
       (files) => {

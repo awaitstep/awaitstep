@@ -179,7 +179,12 @@ export async function checkAll(
   only?: string,
 ): Promise<CheckLine[]> {
   const known = new Map(definitions.map((definition) => [definition.id, definition]))
-  const dirs = only ? [only] : (await localWorkflows(root)).map((local) => local.dir)
+  // A folder that is no workflow's own is checked for the workflows inside it.
+  const inside = (await localWorkflows(only ?? root)).map((local) => local.dir)
+  if (only && inside.length === 0) {
+    return [{ dir: only, findings: [], problem: 'No pulled workflow in this folder.' }]
+  }
+  const dirs = only && inside.includes(only) ? [only] : inside
   const lines: CheckLine[] = []
   for (const dir of dirs) {
     try {
