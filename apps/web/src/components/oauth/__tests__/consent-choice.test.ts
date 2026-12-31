@@ -69,6 +69,8 @@ describe('picking where an app works', () => {
     expect(choiceAfterPick(both, sales, 'full', {})).toEqual({ choice: 'custom', custom: had })
     // Adding a project can only lower a preset, so it stays ticked.
     expect(choiceAfterPick(sales, both, 'full', {}).choice).toBe('full')
+    // With every project unticked, the next one ticked starts at Read only.
+    expect(choiceAfterPick(null, sales, 'full', {}).choice).toBe('read')
     // Nothing is gained between two places with the same role.
     const twin = project('twin', 'Twin')
     expect(choiceAfterPick(pickedPlace([sales, twin])!, sales, 'full', {}).choice).toBe('full')

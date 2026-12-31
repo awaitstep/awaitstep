@@ -86,7 +86,7 @@ function givesMore(had: KeyPermissions, next: KeyPermissions): boolean {
 
 /**
  * The choice after the place changes. A preset the new place doesn't offer
- * falls back to Read only. A preset that would now reach further than it did
+ * falls back to Read only, and so does any choice once nothing is picked. A preset that would now reach further than it did
  * (a project with a lower role was unticked, so the cap went up) is kept as
  * Custom with what it held, so nothing is added that the person didn't tick.
  */
@@ -97,8 +97,9 @@ export function choiceAfterPick(
   custom: KeyPermissions,
 ): { choice: PresetChoice; custom: KeyPermissions } {
   const read = () => permissionsFor(to, 'read', presetPermissions(to.level, 'read'))
-  if (!presetChoices(to).includes(choice)) return { choice: 'read', custom: read() }
-  if (from?.level !== to.level) {
+  // Nothing was picked (every project unticked): what was ticked before held for other places.
+  if (!from || !presetChoices(to).includes(choice)) return { choice: 'read', custom: read() }
+  if (from.level !== to.level) {
     return { choice: choice === 'custom' ? 'read' : choice, custom: read() }
   }
   const had = permissionsFor(from, choice, custom)
