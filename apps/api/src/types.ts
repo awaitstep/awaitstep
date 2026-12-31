@@ -1,5 +1,6 @@
 import type { SendOutcome } from './lib/email-transport.js'
 import type { AssistantCaller } from './lib/assistant-call.js'
+import type { AssistantOptions } from './assistant/runtime.js'
 import type { Alerts, RaiseAlert } from './lib/alerts/index.js'
 import type { RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
@@ -409,6 +410,11 @@ export interface ExtensionsPackage {
   testSessionRunner?: TestSessionRunner
   /** Makes what a new person nobody invited starts in, in place of an organization with a project. */
   makeFirstPlace?: MakeFirstPlace
+  /**
+   * Replaces parts of the Assistant: its instructions (`assistantInstructions`
+   * with this edition's own lines), limits, tools, providers or model client.
+   */
+  assistant?: AssistantOptions
 }
 
 /** Keeps work going past the response it began in (a Worker's `waitUntil`); on Node nothing cuts it off. */
