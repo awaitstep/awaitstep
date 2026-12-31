@@ -26,18 +26,21 @@ import { readTokens, removeTokens, tokenFile, writeTokens } from './token-store.
 
 const USAGE = `Usage: awaitstep <command>
 
-  login                 Sign in to the instance in ${CONFIG_FILE}
-  logout                Forget the sign-in on this computer
+  login                    Sign in to the instance in ${CONFIG_FILE}
+  logout                   Forget the sign-in on this computer
 
-  project ls            List the projects and workspaces this sign-in can reach
-  project use [name…]   Pick the projects this repository uses; --all for every one
+  project ls               List the projects and workspaces this sign-in can reach
+  project use              Pick the projects this repository uses
+  project use <name>…      Pick them by name, as organization/project
+  project use --all        Use every project this sign-in can reach
 
-  workflow ls           Show what you changed since the last pull (offline)
-  workflow fetch        Show which pulled workflows changed on the instance (changes no file)
-  workflow pull         Copy the picked projects’ workflows into folders; --force discards your edits and added files
-  workflow push [folder]  Save your changes to the instance
+  workflow status          Show what you changed since the last pull (offline)
+  workflow fetch           Show which pulled workflows changed on the instance (changes no file)
+  workflow pull            Copy the picked projects’ workflows into folders
+  workflow pull --force    The same, but discard your edits and added files
+  workflow push [folder]   Save your changes to the instance
 
-Short forms: status (workflow ls), fetch, pull, push.
+You can leave out “workflow”: awaitstep pull does the same as awaitstep workflow pull.
 `
 
 /** Names come from the instance: control characters in them never reach the terminal. */
@@ -328,7 +331,7 @@ async function main() {
         true,
         line.all ? 'all' : args.length > 0 ? { names: args } : undefined,
       )
-    case 'workflow-ls': {
+    case 'workflow-status': {
       const lines = await statusAll(root)
       if (lines.length === 0) return say('Nothing changed since the last pull.')
       for (const line of lines) {

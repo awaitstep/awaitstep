@@ -5,7 +5,7 @@ export type CommandName =
   | 'logout'
   | 'project-ls'
   | 'project-use'
-  | 'workflow-ls'
+  | 'workflow-status'
   | 'workflow-fetch'
   | 'workflow-pull'
   | 'workflow-push'
@@ -24,9 +24,7 @@ export type ReadCommandLine = CommandLine | { problem: string }
 const GROUPS: Record<string, Record<string, CommandName>> = {
   project: { ls: 'project-ls', list: 'project-ls', use: 'project-use' },
   workflow: {
-    ls: 'workflow-ls',
-    list: 'workflow-ls',
-    status: 'workflow-ls',
+    status: 'workflow-status',
     fetch: 'workflow-fetch',
     pull: 'workflow-pull',
     push: 'workflow-push',
@@ -37,7 +35,7 @@ const GROUPS: Record<string, Record<string, CommandName>> = {
 const SHORT: Record<string, CommandName> = {
   login: 'login',
   logout: 'logout',
-  status: 'workflow-ls',
+  status: 'workflow-status',
   fetch: 'workflow-fetch',
   pull: 'workflow-pull',
   push: 'workflow-push',
@@ -71,7 +69,7 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
 
   const group = Object.hasOwn(GROUPS, first) ? GROUPS[first] : undefined
   if (group && !second) {
-    return { problem: `Say what to do: awaitstep ${first} <${commandsOf(first)}>` }
+    return { problem: `Add a command: awaitstep ${first} <${commandsOf(first)}>` }
   }
   const command = group
     ? Object.hasOwn(group, second!)
