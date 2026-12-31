@@ -25,6 +25,7 @@ import type { TestSessionLimits } from './lib/test-session-policy.js'
 import type { ProviderFactory } from './lib/provider-registry.js'
 import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
 import type { OAuthTokenVerifier } from './mcp/oauth-tokens.js'
+import type { McpOffer } from './mcp/server.js'
 import type { AppNodeRegistry, ExtensionNode } from './lib/node-registry.js'
 import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
 import type {
@@ -417,6 +418,8 @@ export interface ExtensionsPackage {
    * with this edition's own lines), limits, tools, providers or model client.
    */
   assistant?: AssistantOptions
+  /** What agent apps are offered: tools, words, and lines on where this edition differs. */
+  agentApps?: McpOffer
 }
 
 /** Keeps work going past the response it began in (a Worker's `waitUntil`); on Node nothing cuts it off. */

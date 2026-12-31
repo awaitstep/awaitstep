@@ -68,6 +68,8 @@ export interface LoadedExtensions {
   makeFirstPlace?: ExtensionsPackage['makeFirstPlace']
   /** What the package replaces of the Assistant. */
   assistant?: ExtensionsPackage['assistant']
+  /** What the package offers agent apps. */
+  agentApps?: ExtensionsPackage['agentApps']
 }
 
 const NONE: LoadedExtensions = { linked: false, extensions: [], disabled: [] }
@@ -112,10 +114,12 @@ function packageExports(packageName: string, exported: unknown): LoadedExtension
     (shape.database !== undefined && shape.database !== 'postgres') ||
     (shape.makeFirstPlace !== undefined && typeof shape.makeFirstPlace !== 'function') ||
     (shape.assistant !== undefined &&
-      (typeof shape.assistant !== 'object' || shape.assistant === null))
+      (typeof shape.assistant !== 'object' || shape.assistant === null)) ||
+    (shape.agentApps !== undefined &&
+      (typeof shape.agentApps !== 'object' || shape.agentApps === null))
   ) {
     throw new Error(
-      `${packageName}/api must export { extensions: [...], disabled?: [...], oauthReturnPath?: '/…', database?: 'postgres', makeFirstPlace?: function, assistant?: object } as its default.`,
+      `${packageName}/api must export { extensions: [...], disabled?: [...], oauthReturnPath?: '/…', database?: 'postgres', makeFirstPlace?: function, assistant?: object, agentApps?: object } as its default.`,
     )
   }
   return {
@@ -131,6 +135,9 @@ function packageExports(packageName: string, exported: unknown): LoadedExtension
     }),
     ...(shape.assistant !== undefined && {
       assistant: shape.assistant as ExtensionsPackage['assistant'],
+    }),
+    ...(shape.agentApps !== undefined && {
+      agentApps: shape.agentApps as ExtensionsPackage['agentApps'],
     }),
   }
 }

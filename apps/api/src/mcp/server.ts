@@ -17,12 +17,20 @@ export const SERVER_INSTRUCTIONS = serverInstructions()
 /** What the endpoint offers: the default tools and words, or the ones a deployment gives. */
 export interface McpOffer {
   tools?: readonly McpTool[]
+  /** Replaces all an agent is told on connecting. */
   instructions?: string
+  /**
+   * Lines on where this edition differs from what the skills say, told on
+   * connecting and at the top of every skill: an app may not pass the first on.
+   */
+  edition?: readonly string[]
 }
 
 function buildServer(context: ToolContext, offer: McpOffer): McpServer {
   const server = new McpServer(SERVER_INFO, {
-    instructions: offer.instructions ?? SERVER_INSTRUCTIONS,
+    instructions:
+      offer.instructions ??
+      (offer.edition ? serverInstructions(offer.edition) : SERVER_INSTRUCTIONS),
   })
   for (const tool of offer.tools ?? MCP_TOOLS) {
     server.registerTool(
@@ -108,7 +116,9 @@ export function mcpRoute(
     // The grant's own scope, held to its organization: the names list_places shows.
     const places = () =>
       c.get('db').keyPlaces(c.get('organizationId'), grant.projectScopes, grant.workspaceScopes)
-    const handler = createMcpHandler(() => buildServer({ grant, callApi, places }, offer))
+    const handler = createMcpHandler(() =>
+      buildServer({ grant, callApi, places, edition: offer.edition }, offer),
+    )
     return handler.fetch(c.req.raw)
   }
 }
