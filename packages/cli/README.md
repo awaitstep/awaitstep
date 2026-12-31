@@ -34,19 +34,23 @@ then uses every project the sign-in can reach, also ones you add later.
 
 ## Commands
 
-| Command                            | What it does                                                          |
-| ---------------------------------- | --------------------------------------------------------------------- |
-| `awaitstep login`                  | Sign in on this computer                                              |
-| `awaitstep logout`                 | Forget the sign-in on this computer                                   |
-| `awaitstep project ls`             | List the projects and workspaces this sign-in can reach               |
-| `awaitstep project use`            | Pick the projects this repository uses                                |
-| `awaitstep project use <name>…`    | Pick them by name, as `organization/project`                          |
-| `awaitstep project use --all`      | Use every project this sign-in can reach                              |
-| `awaitstep workflow status`        | Show what you changed since the last pull (offline)                   |
-| `awaitstep workflow fetch`         | Show which pulled workflows changed on the instance (changes no file) |
-| `awaitstep workflow pull`          | Copy the picked projects' workflows into folders                      |
-| `awaitstep workflow pull --force`  | The same, but discard your edits and added files                      |
-| `awaitstep workflow push [folder]` | Save your changes to the instance                                     |
+| Command                             | What it does                                                          |
+| ----------------------------------- | --------------------------------------------------------------------- |
+| `awaitstep login`                   | Sign in on this computer                                              |
+| `awaitstep logout`                  | Forget the sign-in on this computer                                   |
+| `awaitstep project ls`              | List the projects and workspaces this sign-in can reach               |
+| `awaitstep project use`             | Pick the projects this repository uses                                |
+| `awaitstep project use <name>…`     | Pick them by name, as `organization/project`                          |
+| `awaitstep project use --all`       | Use every project this sign-in can reach                              |
+| `awaitstep workflow status`         | Show what you changed since the last pull (offline)                   |
+| `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (changes no file) |
+| `awaitstep workflow pull`           | Copy the picked projects' workflows into folders                      |
+| `awaitstep workflow pull --force`   | The same, but discard your edits and added files                      |
+| `awaitstep workflow push [folder]`  | Save your changes to the instance                                     |
+| `awaitstep node add <id>[@version]` | Install a node from the registry into this repository                 |
+| `awaitstep node install`            | Bring back the nodes `awaitstep.lock.json` names                      |
+| `awaitstep node ls`                 | List the installed nodes                                              |
+| `awaitstep node rm <id>`            | Remove an installed node                                              |
 
 You can leave out `workflow`: `awaitstep pull` does the same as `awaitstep workflow pull`.
 
@@ -71,6 +75,34 @@ added and haven't pushed, so commit them first.
 
 Commit `state.json` with the rest. The CLI uses it to see what you changed. If it is lost or
 damaged, restore it from git, or take the instance's copy with `awaitstep pull --force`.
+
+## Nodes
+
+Marketplace nodes are installed into the repository from the node registry, not from your
+instance:
+
+```bash
+awaitstep node add slack
+```
+
+This writes two things beside `awaitstep.config.json`:
+
+- `awaitstep.lock.json` names each installed node, its version and a checksum of what was
+  installed. Commit it. If the registry's copy of a version ever differs from the checksum, the
+  CLI refuses it.
+- `.awaitstep/` holds the nodes themselves and is not committed. After a fresh clone, run
+  `awaitstep node install` to bring them back.
+
+A pull installs the nodes the pulled workflows use, at the versions they use.
+
+Each `workflow.json` starts with a `$schema` line that points into `.awaitstep/`. With it, your
+editor completes a node's inputs and marks a value the node doesn't offer, with no instance in
+reach. The line is for the editor only and is never pushed.
+
+Installing a node here doesn't install it on your instance. A push of a workflow that uses a node
+your organization hasn't installed is refused, and names the node.
+
+To use another registry, set `"registry"` in `awaitstep.config.json` to its address.
 
 ## When both sides changed
 
