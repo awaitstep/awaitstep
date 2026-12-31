@@ -20,9 +20,9 @@ awaitstep login
 
 Your browser opens the instance and lists what the CLI will be able to do in your projects. It asks
 for everything on workflows, functions and Library items, including deploying and running, and to
-see your workspaces. The commands below only pull and push workflows for now; later ones will use
-the rest. Click **Allow**. The sign-in is kept in your own config folder (`~/.config/awaitstep/`),
-never in the repository.
+see your workspaces. For now, the commands below pull and push workflows and copy the Library items
+they use; later ones will use the rest. Click **Allow**. The sign-in is kept in your own config
+folder (`~/.config/awaitstep/`), never in the repository.
 
 Back in the terminal, tick the projects this repository uses. With only one project, there is
 nothing to tick. `pull` copies only the ticked projects' workflows. Your choice is saved as
@@ -34,25 +34,25 @@ then uses every project the sign-in can reach, also ones you add later.
 
 ## Commands
 
-| Command                             | What it does                                                          |
-| ----------------------------------- | --------------------------------------------------------------------- |
-| `awaitstep login`                   | Sign in on this computer                                              |
-| `awaitstep logout`                  | Forget the sign-in on this computer                                   |
-| `awaitstep project ls`              | List the projects and workspaces this sign-in can reach               |
-| `awaitstep project use`             | Pick the projects this repository uses                                |
-| `awaitstep project use <name>…`     | Pick them by name, as `organization/project`                          |
-| `awaitstep project use --all`       | Use every project this sign-in can reach                              |
-| `awaitstep workflow status`         | Show what you changed since the last pull (offline)                   |
-| `awaitstep workflow check [folder]` | Find problems in your files before you push (offline)                 |
-| `awaitstep workflow dev [folder]`   | Open your workflows on a local canvas (offline)                       |
-| `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (changes no file) |
-| `awaitstep workflow pull`           | Copy the picked projects' workflows into folders                      |
-| `awaitstep workflow pull --force`   | The same, but discard your edits and added files                      |
-| `awaitstep workflow push [folder]`  | Save your changes to the instance                                     |
-| `awaitstep node add <id>[@version]` | Install a node from the registry into this repository                 |
-| `awaitstep node install`            | Install the nodes listed in `awaitstep.lock.json`                     |
-| `awaitstep node ls`                 | List the installed nodes                                              |
-| `awaitstep node rm <id>`            | Remove an installed node                                              |
+| Command                             | What it does                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| `awaitstep login`                   | Sign in on this computer                                                      |
+| `awaitstep logout`                  | Forget the sign-in on this computer                                           |
+| `awaitstep project ls`              | List the projects and workspaces this sign-in can reach                       |
+| `awaitstep project use`             | Pick the projects this repository uses                                        |
+| `awaitstep project use <name>…`     | Pick them by name, as `organization/project`                                  |
+| `awaitstep project use --all`       | Use every project this sign-in can reach                                      |
+| `awaitstep workflow status`         | Show what you changed since the last pull (offline)                           |
+| `awaitstep workflow check [folder]` | Find problems in your files before you push (offline)                         |
+| `awaitstep workflow dev [folder]`   | Open your workflows on a local canvas (offline)                               |
+| `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (leaves your files alone) |
+| `awaitstep workflow pull`           | Copy the picked projects' workflows into folders                              |
+| `awaitstep workflow pull --force`   | The same, but discard your edits and added files                              |
+| `awaitstep workflow push [folder]`  | Save your changes to the instance                                             |
+| `awaitstep node add <id>[@version]` | Install a node from the registry into this repository                         |
+| `awaitstep node install`            | Install the nodes listed in `awaitstep.lock.json`                             |
+| `awaitstep node ls`                 | List the installed nodes                                                      |
+| `awaitstep node rm <id>`            | Remove an installed node                                                      |
 
 You can leave out `workflow`: `awaitstep pull` does the same as `awaitstep workflow pull`.
 
@@ -64,7 +64,7 @@ awaitstep/<organization>/<project>/<workspace>/<workflow>/
   layout.json     where each step sits on the canvas
   state.json      what the last pull or push left (commit it, don't edit it)
   steps/*.ts      the code of each step
-  modules/        Library modules the code imports (copies, see below)
+  modules/        copies of the Library modules the code imports (don't edit them)
 ```
 
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
@@ -109,18 +109,18 @@ To use another registry, set `"registry"` in `awaitstep.config.json` to its addr
 
 ## What comes from your Library
 
-A pull also brings what a workflow uses from your organization's Library, so its files read and
-check offline:
+A pull also copies the Library items a workflow uses, so you can read and check its files offline:
 
-- The modules its code imports as `#modules/<name>` are copied to the workflow's `modules/` folder,
-  at the published version a deploy would use.
-- The custom nodes on its canvas are kept in `.awaitstep/` with the installed nodes.
+- Modules its code imports as `#modules/<name>` go in the workflow's `modules/` folder, at the
+  published version a deploy would use.
+- Custom nodes on its canvas go in `.awaitstep/`, with the installed nodes.
 
-These are copies to read. A push never sends them, and the next pull or fetch replaces them, so
-change a module or a custom node in the dashboard. `awaitstep fetch` brings them up to date without
-touching the workflow's own files.
+Don't edit these copies. A push never sends them, and the next pull or fetch replaces them. Change
+the module or custom node in the dashboard instead. To update only the copies, run
+`awaitstep fetch`: it leaves the workflow's own files alone.
 
-If your sign-in can't read the Library, the pull says so and brings the workflow without them.
+If your sign-in can't read the Library, the pull tells you and brings the workflow without new
+copies.
 
 ## Check before you push
 
