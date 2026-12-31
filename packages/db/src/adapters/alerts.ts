@@ -204,7 +204,7 @@ export class AlertsAdapter implements AlertStore {
    * Takes the deliveries that are due: waiting ones, and those whose sender
    * ran out of time. A backup is due once every step before it is settled.
    * One statement, guarded on the row still being due, so two senders never
-   * take the same one.
+   * take the same one. Organizations take turns.
    */
   async claim(claim: DeliveryClaim): Promise<ClaimedDelivery[]> {
     const d = this.t.notificationDeliveries
@@ -215,16 +215,18 @@ export class AlertsAdapter implements AlertStore {
     const now = this.time(claim.now)
     const open = sql`exists (select 1 from ${aliasedFrom(before)} where ${before.messageId} = ${due.messageId} and ${before.position} < ${due.position} and ${before.nextAt} is not null)`
     const ofMessage = claim.messageId ? sql`and ${due.messageId} = ${claim.messageId}` : sql``
-    // Its organization is gone, and what it said with it.
-    const there = this.shared
-      ? sql`and exists (select 1 from ${aliasedFrom(m)} where ${m.id} = ${due.messageId})`
-      : sql``
-    const first = sql`select ${due.messageId}, ${due.channelId} from ${aliasedFrom(due)} where ${due.nextAt} <= ${now} ${ofMessage} ${there} and not ${open} order by ${due.nextAt} limit ${claim.limit}`
+    // One organization's many slow retries must not hold up another's: whoever has the fewest
+    // on their way goes first, then the oldest. Counted once, not again for each row.
+    const sending = aliasedTable(d, 'ds')
+    const sent = aliasedTable(this.t.notificationMessages, 'dn')
+    const busy = sql`(select ${sent.organizationId} as organization_id, count(*) as places from ${aliasedFrom(sending)} inner join ${aliasedFrom(sent)} on ${sent.id} = ${sending.messageId} where ${sending.status} = 'sending' and ${sending.nextAt} > ${now} group by ${sent.organizationId}) busy`
+    // Joined, so one whose organization is gone, and what it said with it, is left alone.
+    const first = sql`select ${due.messageId}, ${due.channelId} from ${aliasedFrom(due)} inner join ${aliasedFrom(m)} on ${m.id} = ${due.messageId} left join ${busy} on coalesce(busy.organization_id, '') = coalesce(${m.organizationId}, '') where ${due.nextAt} <= ${now} ${ofMessage} and not ${open} order by coalesce(busy.places, 0), ${due.nextAt} limit ${claim.limit}`
     // Another sender's rows are passed over, not waited for and then found taken. Materialized, so they
     // are picked once: run again for each row, as Postgres may, it would skip its own and take them all.
     const picked =
       this.dialect === 'pg'
-        ? sql`with picked as materialized (${first} for update skip locked) select * from picked`
+        ? sql`with picked as materialized (${first} for update of dd skip locked) select * from picked`
         : first
     const taken = sql`(${d.messageId}, ${d.channelId}) in (${picked})`
     const message = (value: SQL) =>
