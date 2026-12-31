@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { presetPermissions } from '@awaitstep/ir'
 import {
+  briefSummary,
   readOAuthRequest,
   choiceAfterPick,
   capLine,
@@ -95,6 +96,19 @@ describe('which apps may ask to start on everything', () => {
       false,
     )
     expect(readOAuthRequest({ access: 'full' }).startFull).toBe(false)
+  })
+})
+
+describe('the short page', () => {
+  it('says what is given and where, counting projects rather than promising every one', () => {
+    expect(briefSummary('Acme', [sales, support], 'deploy-run', 0)).toEqual({
+      access: 'Deploy & run',
+      where: '2 projects in Acme',
+    })
+    expect(briefSummary('Acme', [sales], 'full', 0)).toEqual({
+      access: 'Full access',
+      where: 'Acme › Sales',
+    })
   })
 })
 

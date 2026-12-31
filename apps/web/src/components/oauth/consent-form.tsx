@@ -11,6 +11,7 @@ import { countGrants } from '../keys/parts/key-permissions'
 import {
   GRANT_DAYS,
   PRESET_TITLE,
+  briefSummary,
   capLine,
   choiceAfterPick,
   describeExisting,
@@ -25,7 +26,7 @@ import {
   type PresetChoice,
 } from './consent-choice'
 import type { GrantSummary } from './consent-outcome'
-import { ConsentPlacePicker } from './consent-place-picker'
+import { ConsentPlacePicker, OrgSwitch } from './consent-place-picker'
 import { ConsentPresets } from './consent-presets'
 import type { ConsentPage, ConsentPlace, GrantChoice } from './grant-request'
 
@@ -38,6 +39,8 @@ interface ConsentFormProps {
   page: ConsentPage
   /** What the page opens on; the caller shows another view when there is nowhere to give. */
   start: { picked: ConsentPlace[]; choice: PresetChoice; custom: KeyPermissions }
+  /** Open on one summary of what is given, with the pickers behind Change. */
+  brief?: boolean
   busy: boolean
   failure: string | null
   onAllow: (choice: GrantChoice, summary: GrantSummary) => void
@@ -56,6 +59,7 @@ export function ConsentForm({
   onOrgChange,
   page,
   start,
+  brief = false,
   busy,
   failure,
   onAllow,
@@ -65,6 +69,7 @@ export function ConsentForm({
   const [picked, setPicked] = useState<ConsentPlace[]>(start.picked)
   const [choice, setChoice] = useState<PresetChoice>(start.choice)
   const [custom, setCustom] = useState<KeyPermissions>(start.custom)
+  const [choosing, setChoosing] = useState(!brief)
   // The one place the choices are made for: several projects count as one, at their lowest ceiling.
   const place = pickedPlace(picked)
   const permissions = place ? permissionsFor(place, choice, custom) : {}
@@ -73,6 +78,7 @@ export function ConsentForm({
   const reach = reachLine(picked)
   const tags = reachTags(picked)
   const existing = page.existing && describeExisting(page.existing)
+  const summary = briefSummary(org.name, picked, choice, count)
 
   function handlePick(clicked: ConsentPlace) {
     const next = togglePick(picked, clicked)
@@ -82,6 +88,9 @@ export function ConsentForm({
     const kept = choiceAfterPick(place, nextPlace, choice, custom)
     setChoice(kept.choice)
     setCustom(kept.custom)
+  }
+  function handleChoose() {
+    setChoosing(true)
   }
   function handleChoice(next: PresetChoice) {
     if (next === 'custom') setCustom(permissions)
@@ -151,49 +160,84 @@ export function ConsentForm({
         </Banner>
       )}
 
-      <div className="flex flex-col gap-2">
-        <span id={whereId} className="text-sm font-medium text-foreground/85">
-          Where it works
-        </span>
-        <ConsentPlacePicker
-          labelId={whereId}
-          org={org}
-          orgs={orgs}
-          onOrgChange={onOrgChange}
-          places={page.places}
-          picked={picked}
-          onPick={handlePick}
-        />
-        {reach && <span className="text-xs leading-relaxed text-muted-foreground">{reach}</span>}
-        {tags.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5" aria-label="Projects">
-            {tags.map((name) => (
-              <li
-                key={name}
-                className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground"
-              >
-                {name}
-              </li>
-            ))}
-          </ul>
-        )}
-        {place?.level === 'organization' && (
-          <Banner tone="warn">
-            It can’t see or change workflows. Pick a project or workspace for that.
-          </Banner>
-        )}
-      </div>
+      {choosing ? (
+        <>
+          <div className="flex flex-col gap-2">
+            <span id={whereId} className="text-sm font-medium text-foreground/85">
+              Where it works
+            </span>
+            <ConsentPlacePicker
+              labelId={whereId}
+              org={org}
+              orgs={orgs}
+              onOrgChange={onOrgChange}
+              places={page.places}
+              picked={picked}
+              onPick={handlePick}
+            />
+            {reach && (
+              <span className="text-xs leading-relaxed text-muted-foreground">{reach}</span>
+            )}
+            {tags.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5" aria-label="Projects">
+                {tags.map((name) => (
+                  <li
+                    key={name}
+                    className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground"
+                  >
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {place?.level === 'organization' && (
+              <Banner tone="warn">
+                It can’t see or change workflows. Pick a project or workspace for that.
+              </Banner>
+            )}
+          </div>
 
-      {place && (
-        <ConsentPresets
-          key={place.key}
-          place={place}
-          choice={choice}
-          onChoice={handleChoice}
-          custom={custom}
-          onCustom={setCustom}
-          capNote={capLine(picked)}
-        />
+          {place && (
+            <ConsentPresets
+              key={place.key}
+              place={place}
+              choice={choice}
+              onChoice={handleChoice}
+              custom={custom}
+              onCustom={setCustom}
+              capNote={capLine(picked)}
+            />
+          )}
+        </>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3 rounded-[9px] border border-border px-4 py-3.5">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-medium text-foreground">{summary.access}</span>
+              <span className="truncate text-sm text-muted-foreground">{summary.where}</span>
+            </div>
+            <Button variant="link" size="sm" className="h-auto px-0" onClick={handleChoose}>
+              Change
+            </Button>
+          </div>
+          {tags.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Projects">
+              {tags.map((name) => (
+                <li
+                  key={name}
+                  className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground"
+                >
+                  {name}
+                </li>
+              ))}
+            </ul>
+          )}
+          {orgs.length > 1 && (
+            <div className="flex">
+              <OrgSwitch org={org} orgs={orgs} onOrgChange={onOrgChange} />
+            </div>
+          )}
+        </div>
       )}
 
       {failure && <Banner tone="warn">{failure}</Banner>}

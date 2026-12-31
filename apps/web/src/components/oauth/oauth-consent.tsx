@@ -159,6 +159,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
         onOrgChange={setOrgChoice}
         page={page.data}
         start={start}
+        brief={request.startFull}
         busy={allow.isPending || deny.isPending}
         failure={failureText(allow.error ?? deny.error, 'Couldn’t send your answer.') ?? null}
         onAllow={handleAllow}
