@@ -1,4 +1,4 @@
-import type { ArtifactIR } from '@awaitstep/ir'
+import type { ArtifactIR, NodeDefinition } from '@awaitstep/ir'
 import type { Fetch } from './sign-in.js'
 
 /** A place the signed-in CLI reaches, as `GET /key/reach` lists it. */
@@ -58,6 +58,19 @@ export type FileOutcome =
   | { kind: 'moved-on'; message: string }
   | { kind: 'refused'; status: number; message: string; details: PushDetail[] }
 
+export interface LibraryModules {
+  modules: { slug: string; version: string }[]
+  files: { path: string; source: string }[]
+  diagnostics: { message: string }[]
+}
+
+export interface CustomNode {
+  itemId: string
+  version: string
+  definition: NodeDefinition
+  template: string | null
+}
+
 /** What the commands need of an instance. A test, or another transport, brings its own. */
 export interface Instance {
   reach(): Promise<{ level: string; places: ReachPlace[] }>
@@ -77,6 +90,13 @@ export interface Instance {
   deleteFile(workflowId: string, path: string, base: string): Promise<FileOutcome>
   /** Puts the project files as they now are into the workflow's version. */
   commit(workflowId: string): Promise<PushOutcome>
+  /**
+   * The Library modules the named slugs reach from the workflow's place, at
+   * the version a deploy would bundle, with their files under `modules/<slug>/`.
+   */
+  libraryModules(workflowId: string, slugs: readonly string[]): Promise<LibraryModules>
+  /** The published custom nodes among the named Library items that the workflow can place. */
+  customNodes(workflowId: string, itemIds: readonly string[]): Promise<CustomNode[]>
   /**
    * The same instance, for one project's workflows. A sign-in that reaches
    * several projects must name the one a workflow is in.
@@ -259,6 +279,33 @@ export function httpInstance(options: {
       })
       // Already gone is what was asked for.
       return fileDone(status, ok || status === 404, ok || status === 404 ? null : body)
+    },
+    async libraryModules(workflowId, slugs) {
+      const answer = await read<Partial<LibraryModules>>(
+        `/workflows/${id(workflowId)}/source/modules?slugs=${slugs.map(id).join(',')}`,
+      )
+      return {
+        modules: answer.modules ?? [],
+        files: answer.files ?? [],
+        diagnostics: answer.diagnostics ?? [],
+      }
+    },
+    async customNodes(workflowId, itemIds) {
+      const wanted = new Set(itemIds)
+      const listed = (
+        await read<Omit<CustomNode, 'template'>[]>(`/workflows/${id(workflowId)}/custom-nodes`)
+      ).filter((node) => wanted.has(node.itemId))
+      if (listed.length === 0) return []
+      const types = listed.map((node) => id(node.definition.id)).join(',')
+      const templates = await read<Record<string, { cloudflare?: string }>>(
+        `/workflows/${id(workflowId)}/custom-nodes/templates?types=${types}`,
+      )
+      return listed.map((node) => ({
+        ...node,
+        template: Object.hasOwn(templates, node.definition.id)
+          ? (templates[node.definition.id]!.cloudflare ?? null)
+          : null,
+      }))
     },
     async commit(workflowId) {
       const { ok, status, body } = await call(`/workflows/${id(workflowId)}/versions/commit`, {

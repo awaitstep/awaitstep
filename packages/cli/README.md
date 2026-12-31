@@ -64,6 +64,7 @@ awaitstep/<organization>/<project>/<workspace>/<workflow>/
   layout.json     where each step sits on the canvas
   state.json      what the last pull or push left (commit it, don't edit it)
   steps/*.ts      the code of each step
+  modules/        Library modules the code imports (copies, see below)
 ```
 
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
@@ -105,6 +106,21 @@ A node you install here isn't installed on your instance. If a workflow uses a n
 organization hasn't installed, the push is refused and names the node.
 
 To use another registry, set `"registry"` in `awaitstep.config.json` to its address.
+
+## What comes from your Library
+
+A pull also brings what a workflow uses from your organization's Library, so its files read and
+check offline:
+
+- The modules its code imports as `#modules/<name>` are copied to the workflow's `modules/` folder,
+  at the published version a deploy would use.
+- The custom nodes on its canvas are kept in `.awaitstep/` with the installed nodes.
+
+These are copies to read. A push never sends them, and the next pull or fetch replaces them, so
+change a module or a custom node in the dashboard. `awaitstep fetch` brings them up to date without
+touching the workflow's own files.
+
+If your sign-in can't read the Library, the pull says so and brings the workflow without them.
 
 ## Check before you push
 

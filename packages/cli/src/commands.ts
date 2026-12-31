@@ -6,6 +6,7 @@ import { workflowFolders, workspaceFolders } from './folders.js'
 import { pickedPlaces } from './projects-pick.js'
 import type { Instance, PushDetail } from './instance.js'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from './sync.js'
+import { bringLibrary, type BroughtLibrary } from './library.js'
 import {
   anyChange,
   readWorkflowDir,
@@ -227,7 +228,37 @@ export interface FetchLine {
   problem?: string
 }
 
-/** Which local workflows the instance has moved on from. Changes no file. */
+export interface LibraryLine extends BroughtLibrary {
+  dir: string
+}
+
+/**
+ * Brings what each given workflow folder uses from the Library: the modules
+ * its code imports and the custom nodes on its canvas. A folder it fails for
+ * gets a note; the workflow's own files are never touched.
+ */
+export async function bringLibraryAll(
+  instance: Instance,
+  root: string,
+  configDir: string,
+  dirs: readonly string[],
+): Promise<LibraryLine[]> {
+  const lines: LibraryLine[] = []
+  for (const dir of dirs) {
+    try {
+      await refuseLinks(root, dir)
+      const brought = await bringLibrary(instance, dir, configDir)
+      if (brought.modules.length + brought.nodes.length + brought.notes.length > 0) {
+        lines.push({ dir, ...brought })
+      }
+    } catch (error) {
+      lines.push({ dir, modules: [], nodes: [], notes: [why(error)] })
+    }
+  }
+  return lines
+}
+
+/** Which local workflows the instance has moved on from. Changes none of their files. */
 export async function fetchAll(
   instance: Instance,
   root: string,
