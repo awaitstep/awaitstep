@@ -315,8 +315,9 @@ export function LocalCanvasView({
             </ControlButton>
           </ControlGroup>
         )}
-        {said && (
-          // Shown for three seconds, then gone; a new line starts over.
+        {said && brokenFile === null && (
+          // Shown for three seconds, then gone; a new line starts over. Not while a file can't be
+          // read: nothing was updated from it.
           <span
             key={said.at}
             role="status"
