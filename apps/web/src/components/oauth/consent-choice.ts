@@ -305,7 +305,7 @@ const NOUN: Record<KeyResource, string> = {
   resources: 'organization nodes and variables',
   workspaces: 'workspaces',
   workflows: 'workflows and functions',
-  runs: 'runs',
+  runs: 'run history',
   variables: 'variables',
   library: 'Library items',
   audit: 'the audit log',
