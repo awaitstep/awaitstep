@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, normalize, relative, sep } from 'node:path'
 import {
@@ -198,21 +198,33 @@ const CONTENT_POLICY = [
 
 const MAX_WATCHED = 2000
 const MAX_DEPTH = 8
+/** How often the folders are looked at again, for what no watch tells of. */
+const LOOK_AGAIN_MS = 2000
 
 /**
  * Tells of every file that changes under `top`, by name. Each folder is
  * watched on its own: a watch on a folder goes by the names in it, so a file
  * an editor replaces (written beside, then renamed over) is still followed,
  * which a watch on the file itself is not. Folders made later are picked up.
+ * A watch belongs to the folder it was put on, not to its name: a folder that
+ * is removed and made again (a branch switched away and back) is a new one,
+ * known by its number on the disk and when it was made, and gets a new watch. Nothing tells of the
+ * top folder coming back, so the folders are also looked at again now and then.
  */
 function watchFolders(top: string, changed: (file: string) => void): { close(): void } {
-  const watchers = new Map<string, FSWatcher>()
+  const watchers = new Map<string, { watcher: FSWatcher; folder: string }>()
   let closed = false
   let again: NodeJS.Timeout | undefined
 
-  const folders = async (dir: string, depth: number, found: Set<string>) => {
+  const folders = async (dir: string, depth: number, found: Map<string, string>) => {
     if (found.size >= MAX_WATCHED || depth > MAX_DEPTH) return
-    found.add(dir)
+    const folder = await stat(dir).then(
+      // The number alone can be given out again to the folder made in its place.
+      (is) => `${is.dev}:${is.ino}:${is.birthtimeMs}`,
+      () => null,
+    )
+    if (folder === null) return
+    found.set(dir, folder)
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name === 'node_modules')
@@ -221,15 +233,15 @@ function watchFolders(top: string, changed: (file: string) => void): { close(): 
     }
   }
   const scan = async (first: boolean) => {
-    const found = new Set<string>()
+    const found = new Map<string, string>()
     await folders(top, 0, found)
     if (closed) return
-    for (const [dir, watcher] of watchers) {
-      if (found.has(dir)) continue
+    for (const [dir, { watcher, folder }] of watchers) {
+      if (found.get(dir) === folder) continue
       watcher.close()
       watchers.delete(dir)
     }
-    for (const dir of found) {
+    for (const [dir, folder] of found) {
       if (watchers.has(dir)) continue
       try {
         const watcher = watch(dir, (_event, name) => {
@@ -242,9 +254,9 @@ function watchFolders(top: string, changed: (file: string) => void): { close(): 
         })
         watcher.on('error', () => {
           watcher.close()
-          watchers.delete(dir)
+          if (watchers.get(dir)?.watcher === watcher) watchers.delete(dir)
         })
-        watchers.set(dir, watcher)
+        watchers.set(dir, { watcher, folder })
         // Files written into a new folder before it was watched.
         if (!first) changed(dir)
       } catch {
@@ -253,11 +265,14 @@ function watchFolders(top: string, changed: (file: string) => void): { close(): 
     }
   }
   void scan(true)
+  const lookAgain = setInterval(() => void scan(false), LOOK_AGAIN_MS)
+  lookAgain.unref()
   return {
     close() {
       closed = true
       clearTimeout(again)
-      for (const watcher of watchers.values()) watcher.close()
+      clearInterval(lookAgain)
+      for (const { watcher } of watchers.values()) watcher.close()
       watchers.clear()
     },
   }

@@ -1,5 +1,6 @@
 import {
   chmod,
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -158,6 +159,9 @@ describe('the local canvas', () => {
     // As a repository's checkout would leave a file it brought along.
     await chmod(join(config, '.awaitstep', 'canvas.json'), 0o644)
     expect(await lastCanvas(config)).toBeNull()
+    // Kept again, it is this person's alone once more.
+    await keepCanvas(config, kept)
+    expect(await lastCanvas(config)).toEqual(kept)
   })
 
   describe('as served', () => {
@@ -239,6 +243,44 @@ describe('the local canvas', () => {
         stream.destroy()
       }
     })
+
+    it('keeps following a folder that is removed and made again, the top one too', async () => {
+      const top = join(root, 'flows')
+      const away = join(root, 'away')
+      const file = join(dir, 'workflow.json')
+      const text = await readFile(file, 'utf8')
+      const told: string[] = []
+      const stream = get(`${base}/api/events?key=${key}`, (response) => {
+        response.setEncoding('utf8')
+        response.on('data', (chunk: string) => told.push(chunk))
+      })
+      const toldAfter = async (edit: () => Promise<void>) => {
+        // Past the next look at the folders, as an edit made a while after a branch switch is.
+        await new Promise((resolve) => setTimeout(resolve, 2300))
+        told.length = 0
+        await edit()
+        for (let waited = 0; waited < 40; waited++) {
+          if (told.some((chunk) => chunk.includes('acme/flow/workflow.json'))) return true
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        return false
+      }
+      try {
+        // The workflow's folder: copied away, removed, copied back.
+        await cp(dir, away, { recursive: true })
+        await rm(dir, { recursive: true })
+        await cp(away, dir, { recursive: true })
+        expect(await toldAfter(() => writeFile(file, text + ' '))).toBe(true)
+        // The folder the workflows are kept in.
+        await rm(away, { recursive: true })
+        await cp(top, away, { recursive: true })
+        await rm(top, { recursive: true })
+        await cp(away, top, { recursive: true })
+        expect(await toldAfter(() => writeFile(file, text))).toBe(true)
+      } finally {
+        stream.destroy()
+      }
+    }, 15_000)
 
     it('takes moves sent at the same moment one after the other, losing none', async () => {
       const headers = { 'x-awaitstep-key': key }
