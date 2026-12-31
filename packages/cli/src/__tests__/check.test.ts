@@ -112,12 +112,14 @@ describe('checking a workflow folder without the instance', () => {
     expect(findings).toEqual([
       {
         file: 'workflow.json',
-        message: 'Tell Slack: Channel is required',
+        node: 'Tell Slack',
+        message: 'Channel is required',
         warning: true,
       },
       {
         file: 'workflow.json',
-        message: 'Tell Slack: Action isn’t one of its options',
+        node: 'Tell Slack',
+        message: 'Action isn’t one of its options',
         warning: true,
       },
     ])
@@ -138,8 +140,8 @@ describe('checking a workflow folder without the instance', () => {
       new Map([...known, ['slack', waits]]),
     )
     expect(findings).toHaveLength(1)
-    expect(findings[0]).toMatchObject({ warning: true })
-    expect(findings[0]!.message).toMatch(/^Tell Slack: Wait /)
+    expect(findings[0]).toMatchObject({ warning: true, node: 'Tell Slack' })
+    expect(findings[0]!.message).toMatch(/^Wait /)
   })
 
   it.each([

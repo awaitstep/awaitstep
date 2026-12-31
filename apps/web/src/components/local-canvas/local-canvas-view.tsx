@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Background,
   BackgroundVariant,
@@ -15,10 +15,10 @@ import { nodeTypes } from '../canvas/nodes'
 import { LabeledEdge } from '../canvas/labeled-edge'
 import { ControlButton, ControlGroup } from '../canvas/canvas-control-button'
 import { pinnedHandles, withEdgeSides } from '../../lib/canvas/node-sides'
-import { fallbackPosition } from '../../lib/hydrate-workflow'
+import { nodePlaces } from '../../lib/local-canvas/places'
 import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
-import { toFlowType, type FlowNode } from '../../stores/workflow-store'
+import { toFlowType, useWorkflowStore, type FlowNode } from '../../stores/workflow-store'
 import { localCanvasKeys, moveLocalNode } from '../../lib/local-canvas/api'
 import {
   NO_MOVES,
@@ -33,6 +33,10 @@ import { LocalProblemsCard } from './local-problems-card'
 import { LocalStoppedNote } from './local-stopped-note'
 
 const edgeTypes = { smoothstep: LabeledEdge }
+// The dashboard's selected look, on the node whose details are open. The node is never selected
+// itself: a selected node offers the editor's own actions.
+const OPENED_NODE =
+  'rounded-[12px] outline outline-1 outline-primary-ink ring-[3px] ring-primary-ink/20'
 const EDGE_COLOR = 'oklch(0.5 0 0)'
 // Fitting never zooms past 100%, as on the editor canvas.
 const FIT = { maxZoom: 1 }
@@ -86,7 +90,8 @@ export function LocalCanvasView({
   const [history, setHistory] = useState<MoveHistory>(NO_MOVES)
   const [said, setSaid] = useState<Said>(null)
   const [opened, setOpened] = useState<string | null>(null)
-  const [dismissed, setDismissed] = useState<string | null>(null)
+  // The problems card, once closed, stays closed until the files change again.
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null)
   const [seenChange, setSeenChange] = useState(changed.at)
   if (changed.at !== seenChange) {
     setSeenChange(changed.at)
@@ -96,16 +101,18 @@ export function LocalCanvasView({
 
   const locked = !connected || brokenFile !== null
 
+  const places = useMemo(() => nodePlaces(document.nodes), [document])
   const nodes = useMemo<FlowNode[]>(
     () =>
-      document.nodes.map((node, index) => ({
+      document.nodes.map((node) => ({
         id: node.id,
         // Marketplace nodes carry their own type; React Flow knows them only as `custom`.
         type: toFlowType(node.type),
-        position: held[node.id] ?? node.position ?? fallbackPosition(index),
+        position: held[node.id] ?? places[node.id]!,
         data: { irNode: node },
+        ...(node.id === opened && { className: OPENED_NODE }),
       })),
-    [document, held],
+    [document, places, held, opened],
   )
   const edges = useMemo(
     () =>
@@ -144,8 +151,8 @@ export function LocalCanvasView({
   }
 
   async function handleDragStop(_event: unknown, node: { id: string; position: Place }) {
-    const index = document.nodes.findIndex((one) => one.id === node.id)
-    const from = document.nodes[index]?.position ?? fallbackPosition(index)
+    const from = Object.hasOwn(places, node.id) ? places[node.id] : undefined
+    if (!from) return
     const to = { x: Math.round(node.position.x), y: Math.round(node.position.y) }
     if (from.x === to.x && from.y === to.y) return
     if (await write(node.id, to)) setHistory((before) => moved(before, { id: node.id, from, to }))
@@ -199,10 +206,23 @@ export function LocalCanvasView({
     setDensity('compact')
   }
 
-  const problems = JSON.stringify(findings)
   function handleDismiss() {
-    setDismissed(problems)
+    setDismissedAt(changed.at)
   }
+
+  // The nodes draw their own problem mark from the canvas's check result, which lives in a store
+  // outside React: it is given the files' findings, and cleared when the page leaves.
+  useEffect(() => {
+    const issues = findings.flatMap((finding) => {
+      const node = document.nodes.find((one) => one.name === finding.node)
+      const severity = finding.warning ? ('warning' as const) : ('error' as const)
+      return node
+        ? [{ nodeId: node.id, nodeName: node.name, severity, message: finding.message }]
+        : []
+    })
+    useWorkflowStore.setState({ validationResult: { issues, canPublish: false } })
+    return () => useWorkflowStore.setState({ validationResult: null })
+  }, [findings, document])
 
   const openedNode = document.nodes.find((node) => node.id === opened)
 
@@ -311,7 +331,7 @@ export function LocalCanvasView({
           {!connected && <LocalStoppedNote />}
         </Panel>
       )}
-      {!full && findings.length > 0 && dismissed !== problems && (
+      {!full && findings.length > 0 && dismissedAt !== changed.at && (
         <Panel position="bottom-right">
           <LocalProblemsCard
             findings={findings}
