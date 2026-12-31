@@ -249,12 +249,16 @@ export function formatDay(date: Date): string {
 /** The existing grant in words: its preset (or Custom), where, and until when. */
 export function describeExisting(existing: ExistingGrant): {
   access: string
+  /** " access" after a preset whose name doesn't already end in it ("Full access"). */
+  accessWord: string
   place: string
   until: string | null
 } {
   const names = existing.places.map((place) => place.name)
+  const access = PRESET_TITLE[existing.access]
   return {
-    access: PRESET_TITLE[existing.access],
+    access,
+    accessWord: access.endsWith('access') ? '' : ' access',
     place:
       existing.level === 'organization' || names.length === 0
         ? 'the whole organization'

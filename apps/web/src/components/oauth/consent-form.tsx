@@ -150,8 +150,8 @@ export function ConsentForm({
 
       {existing && (
         <Banner tone="info" icon={RefreshCw}>
-          {app} already has <strong className="font-medium">{existing.access}</strong> access to{' '}
-          <strong className="font-medium">{existing.place}</strong>
+          {app} already has <strong className="font-medium">{existing.access}</strong>
+          {existing.accessWord} to <strong className="font-medium">{existing.place}</strong>
           {existing.until && `, until ${existing.until}`}. Allowing replaces it.
         </Banner>
       )}
