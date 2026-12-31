@@ -16,7 +16,7 @@ const configSchema = z.strictObject({
       const url = new URL(value)
       return url.protocol === 'https:' || isThisComputer(url.hostname)
     },
-    { message: 'must start with https:// (http:// is for an instance on this computer only)' },
+    { message: 'must start with https:// (http:// works only for an instance on this computer)' },
   ),
   /** Where nodes are installed from; the instance's own registry when absent. */
   registry: address.optional(),
@@ -25,7 +25,7 @@ const configSchema = z.strictObject({
     .string()
     .min(1)
     .refine((dir) => !dir.startsWith('/') && !dir.split(/[\\/]/).includes('..'), {
-      message: 'must be a folder inside the project',
+      message: 'must be a folder inside your repository',
     })
     .default('awaitstep'),
 })
@@ -38,7 +38,7 @@ export function parseConfig(text: string): { config: CliConfig } | { problems: s
   try {
     json = JSON.parse(text)
   } catch {
-    return { problems: [`${CONFIG_FILE} is not valid JSON`] }
+    return { problems: [`${CONFIG_FILE} isn’t valid JSON`] }
   }
   const parsed = configSchema.safeParse(json)
   if (parsed.success) return { config: parsed.data }

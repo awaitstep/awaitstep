@@ -110,7 +110,7 @@ describe('commands', () => {
     await writeFile(join(root, 'acme', 'billing', 'eu', 'report', 'steps', 'charge.ts'), EDITED)
     const lines = await pushAll(instance, root)
     expect(lines.map((line) => line.outcome).sort()).toEqual(['failed', 'pushed'])
-    expect(lines.find((line) => line.outcome === 'failed')?.message).toMatch(/is a link/)
+    expect(lines.find((line) => line.outcome === 'failed')?.message).toMatch(/is a symbolic link/)
   })
 
   it('says so when the sign-in reaches no project or workspace', async () => {

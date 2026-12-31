@@ -22,14 +22,14 @@ import { readTokens, removeTokens, tokenFile, writeTokens } from './token-store.
 
 const USAGE = `Usage: awaitstep <command>
 
-  login            Sign this computer in to the instance in ${CONFIG_FILE}
+  login            Sign in to the instance in ${CONFIG_FILE}
   logout           Forget the sign-in on this computer
-  projects         The organization, projects and workspaces this sign-in reaches
-  manage-projects  Choose again what this sign-in reaches
-  status           What changed locally since the last pull (contacts nothing)
-  fetch            Which workflows changed on the instance (changes no file)
-  pull [--force]   Bring every workflow into its folder; --force overwrites local edits
-  push [folder]    Save local changes to the instance
+  projects         List the projects and workspaces this sign-in can reach
+  manage-projects  Change what this sign-in can reach
+  status           Show what you changed since the last pull (offline)
+  fetch            Show which pulled workflows changed on the instance (changes no file)
+  pull [--force]   Copy every workflow into its folder; --force overwrites your edits
+  push [folder]    Save your changes to the instance
 `
 
 /** Names come from the instance: control characters in them never reach the terminal. */
@@ -53,7 +53,9 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string }> {
     }
     const up = dirname(dir)
     if (up === dir)
-      return fail(`No ${CONFIG_FILE} here or above. Create one with {"instance": "https://…"}`)
+      return fail(
+        `No ${CONFIG_FILE} here or in a folder above. Create one with {"instance": "https://…"}`,
+      )
     dir = up
   }
 }
@@ -158,7 +160,7 @@ function signedIn(config: CliConfig): Instance {
     fetch: http,
     async accessToken() {
       const tokens = await readTokens(file)
-      if (!tokens) throw new Error('Not signed in: run `awaitstep login`')
+      if (!tokens) throw new Error('Not signed in. Run `awaitstep login`')
       if (!needsRefresh(tokens)) return tokens.accessToken
       const fresh = await refreshTokens(
         http,
@@ -175,8 +177,9 @@ function signedIn(config: CliConfig): Instance {
 /** The organization, each project under it, each workspace under its project: rows come in no fixed order. */
 /** The way on when both sides changed: git keeps the edits while the instance's copy comes in. */
 const TAKE_THEIRS =
-  'Commit your edits with git, run pull --force to take the instance’s copy, then bring your edits back with git and push'
-const KEEP_EDITS = `it has edits of yours. Push them; or, to take the instance’s copy: commit them with git, then pull --force`
+  'Commit your edits with git and run `awaitstep pull --force`. Then bring your edits back with git and push again'
+const KEEP_EDITS =
+  'you have edits here. Push them, or commit them with git and run `awaitstep pull --force` to take the instance’s copy'
 
 async function showReach(instance: Instance) {
   const { places } = await instance.reach()
@@ -201,22 +204,24 @@ async function main() {
       return
     case 'logout':
       await removeTokens(tokenFile(configHome(), config.instance))
-      return say('Signed out on this computer. The access itself is removed under Connected apps.')
+      return say(
+        'Signed out on this computer. To end its access too, disconnect it on the instance: Your account → Connected apps.',
+      )
     case 'projects':
       return showReach(signedIn(config))
     case 'manage-projects': {
       // What it reaches today, when it is signed in at all; then the choice again.
       const tokens = await readTokens(tokenFile(configHome(), config.instance))
       if (tokens) {
-        say('This sign-in reaches:')
-        await showReach(signedIn(config)).catch(() => say('  (could not be read)'))
+        say('This sign-in can reach:')
+        await showReach(signedIn(config)).catch(() => say('  (couldn’t be read)'))
         say('')
       }
       const { sameApp } = await login(config)
       await showReach(signedIn(config))
       if (tokens && !sameApp) {
         say(
-          '\nThe earlier sign-in of this computer still has its access. Remove it on the instance, under Connected apps.',
+          '\nThis computer’s earlier sign-in still has access. Disconnect it on the instance: Your account → Connected apps.',
         )
       }
       return
@@ -236,10 +241,10 @@ async function main() {
     case 'fetch': {
       const lines = await fetchAll(signedIn(config), root)
       const told = lines.filter((line) => line.behind || line.problem)
-      if (told.length === 0) return say('Everything here is what the instance has.')
+      if (told.length === 0) return say('None of your pulled workflows changed on the instance.')
       for (const line of told) {
-        if (line.problem) say(`${shown(line.dir)}  could not be checked: ${line.problem}`)
-        else say(`${shown(line.dir)}  changed on the instance${line.local ? ', and here' : ''}`)
+        if (line.problem) say(`${shown(line.dir)}  couldn’t be checked: ${line.problem}`)
+        else say(`${shown(line.dir)}  changed on the instance${line.local ? ' and here' : ''}`)
       }
       if (lines.some((line) => line.problem)) process.exitCode = 1
       return
@@ -250,9 +255,10 @@ async function main() {
       })
       if (nowhere) {
         return say(
-          'This sign-in reaches no project or workspace, so there is nothing to pull. Run manage-projects and pick one.',
+          'This sign-in reaches no project or workspace, so there is nothing to pull. Run `awaitstep manage-projects` to pick one.',
         )
       }
+      if (lines.length === 0) return say('No workflows to pull.')
       for (const line of lines) {
         const dir = shown(line.dir)
         if (line.outcome === 'pulled') say(`pulled   ${dir}`)
@@ -260,12 +266,12 @@ async function main() {
         if (line.outcome === 'local-changes') say(`kept     ${dir}  (${KEEP_EDITS})`)
         if (line.outcome === 'no-state') {
           say(
-            `kept     ${dir}  (its state.json is missing or damaged; restore it from git, or pull --force to take the instance’s copy)`,
+            `kept     ${dir}  (state.json is missing or damaged. Restore it from git, or run \`awaitstep pull --force\` to take the instance’s copy)`,
           )
         }
         if (line.outcome === 'name-taken') {
           say(
-            `skipped  ${dir}  (it has a project file named ${line.message}, which this folder keeps for itself; rename it on the instance)`,
+            `skipped  ${dir}  (it has a project file named ${line.message}, a name the CLI needs itself. Rename it on the instance)`,
           )
         }
         if (line.outcome === 'failed') {
@@ -287,8 +293,13 @@ async function main() {
           const reason =
             line.outcome === 'moved-on'
               ? `${line.message}. ${TAKE_THEIRS}`
-              : (line.message ?? 'the files do not make a workflow')
-          const word = line.outcome === 'partly' ? 'partly ' : 'refused'
+              : (line.message ?? 'these files aren’t a valid workflow')
+          const word =
+            line.outcome === 'partly'
+              ? 'partly '
+              : line.outcome === 'failed'
+                ? 'failed '
+                : 'refused'
           say(`${word}  ${dir}  (${reason})`)
           if (line.landed?.length) say(`  saved before that: ${line.landed.join(', ')}`)
           for (const detail of line.details ?? []) {

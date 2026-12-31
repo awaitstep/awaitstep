@@ -77,9 +77,7 @@ describe('workflow folder', () => {
     async (path) => {
       const files = toLocalFiles(ir)
       files.sources[path] = 'x'
-      await expect(writeWorkflowDir(dir, files, pulled)).rejects.toThrow(
-        /outside the workflow’s folder/,
-      )
+      await expect(writeWorkflowDir(dir, files, pulled)).rejects.toThrow(/outside its folder/)
     },
   )
 

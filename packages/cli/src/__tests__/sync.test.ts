@@ -133,7 +133,7 @@ describe('push', () => {
     await rm(join(dir, 'steps/charge.ts'))
     await symlink(join(outside, 'key'), join(dir, 'steps/charge.ts'))
     const before = calls.length
-    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/is a link/)
+    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/is a symbolic link/)
     expect(calls).toHaveLength(before)
   })
 })
@@ -188,7 +188,9 @@ describe('pull', () => {
     const { instance } = fakeInstance()
     await mkdir(dir, { recursive: true })
     await symlink(outside, join(dir, 'steps'))
-    await expect(pullWorkflow(instance, 'wf1', dir, { force: true })).rejects.toThrow(/is a link/)
+    await expect(pullWorkflow(instance, 'wf1', dir, { force: true })).rejects.toThrow(
+      /is a symbolic link/,
+    )
     await expect(readFile(join(outside, 'charge.ts'))).rejects.toThrow()
   })
 })

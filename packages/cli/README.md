@@ -1,7 +1,7 @@
 # AwaitStep CLI
 
-Work on your workflows as files in your own repository. Nothing contacts your instance until you
-run `fetch`, `pull` or `push`.
+Keep your AwaitStep workflows as files in your own repository. Your edits
+stay there until you run `push`.
 
 ## Set up
 
@@ -11,27 +11,28 @@ Add `awaitstep.config.json` at the root of your repository:
 { "instance": "https://awaitstep.example.com", "dir": "awaitstep" }
 ```
 
-`dir` is where the workflow folders go (default `awaitstep`). Then sign in:
+`dir` is where the workflow folders go (default `awaitstep`). The address must start with
+`https://`; `http://` works only for an instance on your own computer. Then sign in:
 
 ```sh
 awaitstep login
 ```
 
-Your browser opens the instance, where you choose what this computer may reach. The sign-in is
-kept in your own config folder (`~/.config/awaitstep/`), never in the repository.
+Your browser opens the instance. Choose there what this computer may reach. The sign-in is kept in
+your own config folder (`~/.config/awaitstep/`), never in the repository.
 
 ## Commands
 
-| Command                     | What it does                                                           |
-| --------------------------- | ---------------------------------------------------------------------- |
-| `awaitstep login`           | Sign this computer in                                                  |
-| `awaitstep logout`          | Forget the sign-in on this computer                                    |
-| `awaitstep projects`        | Show the organization, projects and workspaces the sign-in reaches     |
-| `awaitstep manage-projects` | Choose again what the sign-in reaches                                  |
-| `awaitstep status`          | Show what you changed since the last pull (offline)                    |
-| `awaitstep fetch`           | Show which workflows changed on the instance (changes no file)         |
-| `awaitstep pull`            | Bring every workflow into its folder; `--force` overwrites local edits |
-| `awaitstep push [folder]`   | Save your changes to the instance                                      |
+| Command                     | What it does                                                          |
+| --------------------------- | --------------------------------------------------------------------- |
+| `awaitstep login`           | Sign in on this computer                                              |
+| `awaitstep logout`          | Forget the sign-in on this computer                                   |
+| `awaitstep projects`        | List the projects and workspaces this sign-in can reach               |
+| `awaitstep manage-projects` | Change what this sign-in can reach                                    |
+| `awaitstep status`          | Show what you changed since the last pull (offline)                   |
+| `awaitstep fetch`           | Show which pulled workflows changed on the instance (changes no file) |
+| `awaitstep pull`            | Copy every workflow into its folder; `--force` overwrites your edits  |
+| `awaitstep push [folder]`   | Save your changes to the instance                                     |
 
 ## The files
 
@@ -39,26 +40,27 @@ kept in your own config folder (`~/.config/awaitstep/`), never in the repository
 awaitstep/<organization>/<project>/<workspace>/<workflow>/
   workflow.json   the steps, how they connect, and their inputs
   layout.json     where each step sits on the canvas
-  state.json      what the last pull brought (the CLI's own; commit it)
+  state.json      what the last pull or push left (commit it, don't edit it)
   steps/*.ts      the code of each step
 ```
 
-Any other file you add to a workflow's folder is one of its project files (`handlers/fetch.ts`,
-`lib/…`), and is pushed with it. Links are not followed.
+Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
+project files and is pushed too. The CLI doesn't follow symbolic links.
 
-Commit `state.json` with the rest: it is how the CLI knows what you changed. If it is lost or
-damaged, restore it from git, or take the instance's copy with `pull --force`.
+Commit `state.json` with the rest. The CLI uses it to see what you changed. If it is lost or
+damaged, restore it from git, or take the instance's copy with `awaitstep pull --force`.
 
 ## When both sides changed
 
-A push is refused when the workflow, or a file you changed, was saved on the instance after your
-pull. Nothing is written there. To go on:
+If the workflow, or a file you changed, was saved on the instance after your pull, the push is
+refused. To go on:
 
 1. Commit your edits with git.
 2. Run `awaitstep pull --force` to take the instance's copy.
 3. Bring your edits back with git (`git diff`, `git checkout -p`), then push.
 
+If a push stops halfway, the CLI lists what was saved before that.
+
 ## What is never pulled
 
-Secrets and variable values stay on the instance. The instance address must start with
-`https://`; `http://` is accepted only for an instance on your own computer.
+Secrets and variable values stay on the instance.

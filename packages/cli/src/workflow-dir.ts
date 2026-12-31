@@ -37,7 +37,9 @@ export type WorkflowDirBase = Pick<
 /** A link met where a file or folder was expected. Links are never followed. */
 export class LinkError extends Error {
   constructor(path: string) {
-    super(`${path} is a link. Links are not followed: put the file itself there.`)
+    super(
+      `${path} is a symbolic link, and the CLI doesn’t follow those. Put the file itself there.`,
+    )
   }
 }
 
@@ -66,7 +68,7 @@ export async function refuseLinks(from: string, to: string): Promise<void> {
 /** Where a named file is inside the folder, after refusing links on the way. */
 async function target(dir: string, path: string): Promise<string> {
   const parts = segments(path)
-  if (!parts) throw new Error(`A file outside the workflow’s folder is named: ${path}`)
+  if (!parts) throw new Error(`The workflow names a file outside its folder: ${path}`)
   const full = join(dir, ...parts)
   await refuseLinks(dir, full)
   return full
@@ -159,7 +161,7 @@ export async function readState(dir: string): Promise<StateRead> {
 
 /** Why a folder without a usable `state.json` can't be worked with, and the way on. */
 export const stateProblem = (dir: string) =>
-  `${join(dir, LOCAL_STATE_FILE)} is missing or damaged, so what changed here can’t be told. Restore it from git, or run pull --force to take the instance’s copy.`
+  `${join(dir, LOCAL_STATE_FILE)} is missing or damaged, so the CLI can’t tell what changed here. Restore it from git, or run \`awaitstep pull --force\` to take the instance’s copy.`
 
 async function okState(dir: string): Promise<WorkflowDirState> {
   const read = await readState(dir)
@@ -189,7 +191,7 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
   const graph = parsed<LocalGraph>(dir, LOCAL_GRAPH_FILE, texts)
   const layout = parsed<LocalLayout>(dir, LOCAL_LAYOUT_FILE, texts)
   if (!Array.isArray(graph?.nodes)) {
-    throw new Error(`${join(dir, LOCAL_GRAPH_FILE)} is not a workflow’s graph file`)
+    throw new Error(`${join(dir, LOCAL_GRAPH_FILE)} isn’t a valid workflow file`)
   }
   const sources = Object.fromEntries(
     Object.entries(texts).filter(([path]) => !OWN_FILES.includes(path)),
@@ -208,7 +210,7 @@ function parsed<T>(dir: string, file: string, texts: Record<string, string>): T 
   try {
     return JSON.parse(text) as T
   } catch {
-    throw new Error(`${join(dir, file)} is not valid JSON`)
+    throw new Error(`${join(dir, file)} isn’t valid JSON`)
   }
 }
 
