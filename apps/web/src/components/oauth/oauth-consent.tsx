@@ -132,7 +132,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
     if (!org || !page.data || clientName.isPending) {
       return <ConsentSkeleton />
     }
-    const start = startOf(page.data, request.startFull)
+    const start = startOf(page.data, request.asked)
     if (!start) {
       return (
         <NowhereView
@@ -159,7 +159,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
         onOrgChange={setOrgChoice}
         page={page.data}
         start={start}
-        brief={request.startFull}
+        brief={request.asked !== null}
         busy={allow.isPending || deny.isPending}
         failure={failureText(allow.error ?? deny.error, 'Couldn’t send your answer.') ?? null}
         onAllow={handleAllow}
