@@ -9,10 +9,14 @@ export type CommandName =
   | 'workflow-fetch'
   | 'workflow-pull'
   | 'workflow-push'
+  | 'node-add'
+  | 'node-install'
+  | 'node-ls'
+  | 'node-rm'
 
 export interface CommandLine {
   command: CommandName
-  /** What follows the command: project names for `project use`, a folder for `workflow push`. */
+  /** What follows the command: project names for `project use`, a folder for `workflow push`, node ids. */
   args: string[]
   force: boolean
   all: boolean
@@ -28,6 +32,14 @@ const GROUPS: Record<string, Record<string, CommandName>> = {
     fetch: 'workflow-fetch',
     pull: 'workflow-pull',
     push: 'workflow-push',
+  },
+  node: {
+    add: 'node-add',
+    install: 'node-install',
+    ls: 'node-ls',
+    list: 'node-ls',
+    rm: 'node-rm',
+    remove: 'node-rm',
   },
 }
 
@@ -57,6 +69,14 @@ const FLAG_NAMES: Record<string, 'force' | 'all'> = {
 const WORDS: Partial<Record<CommandName, number>> = {
   'project-use': Infinity,
   'workflow-push': 1,
+  'node-add': Infinity,
+  'node-rm': Infinity,
+}
+
+/** The commands that do nothing without a word after them, and what that word is. */
+const NEEDS_WORD: Partial<Record<CommandName, string>> = {
+  'node-add': '<id>',
+  'node-rm': '<id>',
 }
 
 export function readCommandLine(argv: readonly string[]): ReadCommandLine {
@@ -90,6 +110,9 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
   const args = words.slice(group ? 2 : 1)
   if (args.length > (WORDS[command] ?? 0)) {
     return { problem: `awaitstep ${typed} doesn’t take “${args[WORDS[command] ?? 0]}”` }
+  }
+  if (NEEDS_WORD[command] && args.length === 0) {
+    return { problem: `Say which: awaitstep ${typed} ${NEEDS_WORD[command]}` }
   }
   const allowed = FLAGS[command] ?? []
   const set = { force: false, all: false }

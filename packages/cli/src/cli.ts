@@ -26,6 +26,20 @@ import {
 import { readCommandLine } from './command-line.js'
 import { readTokens, removeTokens, tokenFile, writeTokens } from './token-store.js'
 import { NO_PROGRESS, plain, startProgress, type Step } from './progress.js'
+import { createRemoteNodeRegistry } from '@awaitstep/ir'
+import { DEFAULT_REGISTRY_URL } from '@awaitstep/storage'
+import {
+  LOCK_FILE,
+  addNode,
+  installLocked,
+  installedBundle,
+  lockText,
+  parseLock,
+  readNodeSpec,
+  removeNode,
+  type NodeLock,
+  type NodeOutcome,
+} from './nodes.js'
 
 const USAGE = `Usage: awaitstep <command>
 
@@ -38,6 +52,11 @@ const USAGE = `Usage: awaitstep <command>
   project use --all        Use every project this sign-in can reach
 
   workflow status          Show what you changed since the last pull (offline)
+  node add <id>[@version]  Install a node from the registry into this repository
+  node install             Bring back the nodes awaitstep.lock.json names
+  node ls                  List the installed nodes
+  node rm <id>             Remove an installed node
+
   workflow fetch           Show which pulled workflows changed on the instance (changes no file)
   workflow pull            Copy the picked projects’ workflows into folders
   workflow pull --force    The same, but discard your edits and added files
@@ -383,6 +402,28 @@ function showStep(shown: (dir: string) => string) {
   }
 }
 
+async function readLock(configDir: string): Promise<NodeLock> {
+  const text = await readFile(join(configDir, LOCK_FILE), 'utf8').catch(() => null)
+  const parsed = parseLock(text)
+  return 'problem' in parsed ? fail(parsed.problem) : parsed.lock
+}
+
+function sayNode(outcome: NodeOutcome) {
+  const name = `${outcome.id}${outcome.version ? ` ${outcome.version}` : ''}`
+  if (outcome.kind === 'installed') {
+    return say(`installed  ${name}${outcome.from ? `  (was ${outcome.from})` : ''}`)
+  }
+  if (outcome.kind === 'same') return say(`same       ${name}`)
+  process.exitCode = 1
+  if (outcome.kind === 'unknown') return say(`unknown    ${name}  (the registry doesn’t list it)`)
+  if (outcome.kind === 'differs') {
+    return say(
+      `refused    ${name}  (the registry’s copy isn’t the one ${LOCK_FILE} names. If the change is meant, run \`awaitstep node rm ${outcome.id}\` and add it again)`,
+    )
+  }
+  say(`failed     ${name}  (${outcome.message})`)
+}
+
 async function main() {
   const line = readCommandLine(process.argv.slice(2))
   if ('problem' in line) return fail(`${line.problem}\n\n${USAGE}`)
@@ -391,7 +432,67 @@ async function main() {
   const { config, root, file } = await loadConfig()
   const shown = (dir: string) => relative(process.cwd(), dir) || '.'
 
+  const configDir = dirname(file)
+  const registry = () =>
+    createRemoteNodeRegistry({ baseUrl: config.registry ?? DEFAULT_REGISTRY_URL })
+
   switch (command) {
+    case 'node-add': {
+      const specs = args.map(readNodeSpec)
+      const bad = specs.find((spec) => 'problem' in spec)
+      if (bad && 'problem' in bad) return fail(bad.problem)
+      const from = registry()
+      let lock = await readLock(configDir)
+      for (const spec of specs) {
+        if ('problem' in spec) continue
+        progress.show({ before: `Installing ${spec.id}…` })
+        const result = await addNode(from, configDir, lock, spec)
+        if (result.lock !== lock) {
+          lock = result.lock
+          await writeFile(join(configDir, LOCK_FILE), lockText(lock))
+        }
+        sayNode(result.outcome)
+      }
+      return
+    }
+    case 'node-install': {
+      const lock = await readLock(configDir)
+      const outcomes = await installLocked(registry(), configDir, lock, (id, at, of) =>
+        progress.show({ before: `Installing ${id} (${at} of ${of})…` }),
+      )
+      if (outcomes.length === 0) return say(`No nodes in ${LOCK_FILE}.`)
+      for (const outcome of outcomes) sayNode(outcome)
+      return
+    }
+    case 'node-ls': {
+      const lock = await readLock(configDir)
+      const ids = Object.keys(lock.nodes).sort()
+      if (ids.length === 0)
+        return say('No nodes installed. Add one with `awaitstep node add <id>`.')
+      for (const id of ids) {
+        const entry = lock.nodes[id]!
+        const here = await installedBundle(configDir, id, entry)
+        say(
+          `${id} ${entry.version}${here ? `  ${here.definition.name}` : '  (not on this computer: run `awaitstep node install`)'}`,
+        )
+      }
+      return
+    }
+    case 'node-rm': {
+      let lock = await readLock(configDir)
+      for (const id of args) {
+        const result = await removeNode(configDir, lock, id)
+        if (!result.removed) {
+          process.exitCode = 1
+          say(`unknown    ${id}  (not installed)`)
+          continue
+        }
+        lock = result.lock
+        await writeFile(join(configDir, LOCK_FILE), lockText(lock))
+        say(`removed    ${id}`)
+      }
+      return
+    }
     case 'login': {
       const earlier = await readTokens(tokenFile(configHome(), config.instance))
       const { sameApp } = await login(config)
