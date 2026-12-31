@@ -17,7 +17,7 @@ export interface SharedLimit {
 
 /** The shared limits an entry point may supply; each one absent leaves its in-memory limit alone. */
 export interface SharedLimits {
-  /** Requests for a sign-in link, by the caller's address. */
+  /** Requests for a sign-in link, and apart from them apps that register, by the caller's address. */
   signIn?: SharedLimit
   /** Sign-in links, by the email address one is sent to and the caller asking. */
   signInAddress?: SharedLimit

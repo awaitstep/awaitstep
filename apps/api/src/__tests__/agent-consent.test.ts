@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { createAuth, DPOP_UNSUPPORTED, GRANT_ENDED, NO_PENDING_GRANT } from '../auth/config.js'
+import {
+  createAuth,
+  DPOP_UNSUPPORTED,
+  GRANT_ENDED,
+  MAX_AGENT_APP_CHARS,
+  NO_PENDING_GRANT,
+} from '../auth/config.js'
 import { withoutDpop } from '../mcp/agent-sign-in.js'
 import { createSqliteApp, type SqliteApp } from './sqlite-app.js'
 
@@ -126,6 +132,15 @@ describe('consenting to an agent app', () => {
     const res = await consent(query, cookie)
     expect(res.status).toBe(403)
     expect(await res.text()).toContain(NO_PENDING_GRANT)
+  })
+})
+
+describe('registering an agent app', () => {
+  it('stores nothing for one that says more of itself than any app does', async () => {
+    const res = await register(agentAuth(), { client_name: 'A'.repeat(MAX_AGENT_APP_CHARS) })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: 'invalid_client_metadata' })
+    expect(await h.db.select().from(h.schema.oauthClient)).toEqual([])
   })
 })
 
