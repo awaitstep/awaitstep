@@ -43,5 +43,22 @@ awaitstep/<organization>/<project>/<workspace>/<workflow>/
   steps/*.ts      the code of each step
 ```
 
-A push is refused when someone saved the workflow on the instance after your pull: pull, then push
-again. Secrets and variable values are never pulled.
+Any other file you add to a workflow's folder is one of its project files (`handlers/fetch.ts`,
+`lib/…`), and is pushed with it. Links are not followed.
+
+Commit `state.json` with the rest: it is how the CLI knows what you changed. If it is lost or
+damaged, restore it from git, or take the instance's copy with `pull --force`.
+
+## When both sides changed
+
+A push is refused when the workflow, or a file you changed, was saved on the instance after your
+pull. Nothing is written there. To go on:
+
+1. Commit your edits with git.
+2. Run `awaitstep pull --force` to take the instance's copy.
+3. Bring your edits back with git (`git diff`, `git checkout -p`), then push.
+
+## What is never pulled
+
+Secrets and variable values stay on the instance. The instance address must start with
+`https://`; `http://` is accepted only for an instance on your own computer.
