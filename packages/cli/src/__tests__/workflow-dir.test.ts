@@ -1,0 +1,101 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { fromLocalFiles, toLocalFiles, type ArtifactIR } from '@awaitstep/ir'
+import { readWorkflowDir, workflowDirChanges, writeWorkflowDir } from '../workflow-dir.js'
+
+const ir: ArtifactIR = {
+  kind: 'workflow',
+  irVersion: 4,
+  metadata: { name: 'Order paid', version: 1, createdAt: 'a', updatedAt: 'b' },
+  nodes: [
+    {
+      id: 'charge',
+      type: 'step',
+      name: 'Charge',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      data: { code: 'export default async function charge() {}\n' },
+    },
+    { id: 'wait', type: 'sleep', name: 'Wait', version: '1.0.0', data: { duration: '1 minute' } },
+  ],
+  edges: [{ id: 'e1', source: 'charge', target: 'wait' }],
+  entryNodeId: 'charge',
+  runtime: { files: [{ path: 'handlers/fetch.ts', source: 'export default 1\n' }] },
+}
+const pulled = { workflowId: 'wf1', graphHash: 'hash1' }
+
+let dir: string
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'awaitstep-cli-'))
+})
+afterEach(() => rm(dir, { recursive: true, force: true }))
+
+describe('workflow folder', () => {
+  it('gives back the pulled document, and what it was pulled at', async () => {
+    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
+    const read = await readWorkflowDir(dir)
+    expect(fromLocalFiles(read.files)).toEqual({ ok: true, value: ir })
+    expect(read.base).toMatchObject(pulled)
+  })
+
+  it('reports nothing changed right after a pull, then each kind of edit', async () => {
+    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
+    expect(await workflowDirChanges(dir)).toEqual({ changed: [], added: [], removed: [] })
+    await writeFile(
+      join(dir, 'steps/charge.ts'),
+      'export default async function charge() { return 1 }\n',
+    )
+    await writeFile(join(dir, 'handlers/queue.ts'), 'export default 2\n')
+    await rm(join(dir, 'handlers/fetch.ts'))
+    expect(await workflowDirChanges(dir)).toEqual({
+      changed: ['steps/charge.ts'],
+      added: ['handlers/queue.ts'],
+      removed: ['handlers/fetch.ts'],
+    })
+  })
+
+  it('removes a file the next pull no longer has, and keeps files it never wrote', async () => {
+    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
+    await writeFile(join(dir, 'NOTES.md'), 'mine\n')
+    const next: ArtifactIR = {
+      ...ir,
+      nodes: [ir.nodes[1]!],
+      edges: [],
+      entryNodeId: 'wait',
+      runtime: {},
+    }
+    await writeWorkflowDir(dir, toLocalFiles(next), { workflowId: 'wf1', graphHash: 'hash2' })
+    await expect(readFile(join(dir, 'steps/charge.ts'), 'utf8')).rejects.toThrow()
+    await expect(readFile(join(dir, 'handlers/fetch.ts'), 'utf8')).rejects.toThrow()
+    expect(await readFile(join(dir, 'NOTES.md'), 'utf8')).toBe('mine\n')
+  })
+
+  it.each(['../outside.ts', '/etc/passwd', 'steps/../../outside.ts', 'steps\\..\\x.ts'])(
+    'refuses to write %s, a path that leaves the folder',
+    async (path) => {
+      const files = toLocalFiles(ir)
+      files.sources[path] = 'x'
+      await expect(writeWorkflowDir(dir, files, pulled)).rejects.toThrow(/outside its folder/)
+    },
+  )
+
+  it('refuses to read a file the graph names outside the folder', async () => {
+    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
+    const graph = JSON.parse(await readFile(join(dir, 'workflow.json'), 'utf8'))
+    graph.nodes[0].code = '../../secret.ts'
+    await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph))
+    await expect(readWorkflowDir(dir)).rejects.toThrow(/outside the folder/)
+  })
+
+  it('leaves a deleted step file to the rebuild, which names the node', async () => {
+    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
+    await rm(join(dir, 'steps/charge.ts'))
+    const read = await readWorkflowDir(dir)
+    expect(fromLocalFiles(read.files)).toMatchObject({
+      ok: false,
+      errors: [{ file: 'steps/charge.ts', nodeId: 'charge' }],
+    })
+  })
+})
