@@ -347,7 +347,8 @@ export async function ownLibraryFiles(dir: string): Promise<string[]> {
       .slice(dir.length + 1)
       .split(sep)
       .join('/')
-    if (path === LIBRARY_COPIES_FILE) continue
+    // Hidden files are a system's own (a file manager's folder settings), never a person's work.
+    if (path.split('/').some((part) => part.startsWith('.'))) continue
     const hash = Object.hasOwn(copies, path) ? copies[path] : undefined
     if (hash === undefined || contentHash(await readFile(full, 'utf8')) !== hash) own.push(path)
   }
