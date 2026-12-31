@@ -1,0 +1,155 @@
+import type { ArtifactIR } from '@awaitstep/ir'
+import type { Fetch } from './sign-in.js'
+
+/** A place the signed-in CLI reaches, as `GET /key/reach` lists it. */
+export interface ReachPlace {
+  kind: 'organization' | 'project' | 'workspace'
+  id: string
+  name: string
+  slug: string
+  projectId: string | null
+  projectSlug: string | null
+}
+
+export interface WorkspaceRow {
+  id: string
+  name: string
+  slug: string
+}
+
+export interface WorkflowRow {
+  id: string
+  name: string
+  kind: 'workflow' | 'script'
+  workspaceId: string
+  updatedAt: string
+}
+
+/** A workflow's newest version as a pull reads it; `ir` is null before its first save. */
+export interface PulledWorkflow {
+  name: string
+  ir: ArtifactIR | null
+  graphHash: string | null
+}
+
+/** How a push ended. Every refusal carries the instance's own words. */
+export type PushOutcome =
+  | { kind: 'saved'; graphHash: string }
+  | { kind: 'moved-on'; message: string; currentGraphHash: string | null }
+  | { kind: 'refused'; status: number; message: string; details: PushDetail[] }
+
+export interface PushDetail {
+  path?: string
+  nodeId?: string
+  message: string
+}
+
+/** What the commands need of an instance. A test, or another transport, brings its own. */
+export interface Instance {
+  reach(): Promise<{ level: string; places: ReachPlace[] }>
+  workspaces(projectId: string): Promise<WorkspaceRow[]>
+  workflows(projectId: string, workspaceId: string): Promise<WorkflowRow[]>
+  pull(workflowId: string): Promise<PulledWorkflow>
+  push(workflowId: string, ir: ArtifactIR, baseGraphHash: string): Promise<PushOutcome>
+}
+
+/** A request the instance refused, with what it said. */
+export class InstanceError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+interface Page<T> {
+  data: T[]
+  nextCursor: string | null
+}
+
+const errorOf = (body: unknown, status: number): string =>
+  typeof body === 'object' &&
+  body !== null &&
+  typeof (body as { error?: unknown }).error === 'string'
+    ? (body as { error: string }).error
+    : `The instance answered ${status}`
+
+/** The instance over HTTP, as the signed-in CLI. `accessToken` renews itself when it must. */
+export function httpInstance(options: {
+  instance: string
+  fetch: Fetch
+  accessToken: () => Promise<string>
+}): Instance {
+  async function call(path: string, init: { method?: string; body?: unknown } = {}) {
+    const res = await options.fetch(`${options.instance}/api${path}`, {
+      method: init.method ?? 'GET',
+      headers: {
+        authorization: `Bearer ${await options.accessToken()}`,
+        ...(init.body !== undefined && { 'content-type': 'application/json' }),
+      },
+      ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
+    })
+    return { status: res.status, ok: res.ok, body: (await res.json().catch(() => null)) as unknown }
+  }
+
+  async function read<T>(path: string): Promise<T> {
+    const { ok, status, body } = await call(path)
+    if (!ok) throw new InstanceError(status, errorOf(body, status))
+    return body as T
+  }
+
+  async function everyPage<T>(path: string): Promise<T[]> {
+    const rows: T[] = []
+    let cursor: string | null = null
+    do {
+      const page: Page<T> = await read(
+        `${path}${path.includes('?') ? '&' : '?'}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      )
+      rows.push(...page.data)
+      cursor = page.nextCursor
+    } while (cursor)
+    return rows
+  }
+
+  const id = encodeURIComponent
+
+  return {
+    reach: () => read('/key/reach'),
+    workspaces: (projectId) => read(`/workspaces?projectId=${id(projectId)}`),
+    workflows: (projectId, workspaceId) =>
+      everyPage(`/workflows?projectId=${id(projectId)}&workspaceId=${id(workspaceId)}`),
+    async pull(workflowId) {
+      const full = await read<{
+        workflow: { name: string }
+        version: { ir: string | ArtifactIR } | null
+        graphHash: string | null
+      }>(`/workflows/${id(workflowId)}/full`)
+      const ir = full.version?.ir ?? null
+      return {
+        name: full.workflow.name,
+        ir: typeof ir === 'string' ? (JSON.parse(ir) as ArtifactIR) : ir,
+        graphHash: full.graphHash,
+      }
+    },
+    async push(workflowId, ir, baseGraphHash) {
+      const { ok, status, body } = await call(`/workflows/${id(workflowId)}/versions`, {
+        method: 'POST',
+        body: { ir, baseGraphHash },
+      })
+      const answer = (body ?? {}) as {
+        graphHash?: string
+        currentGraphHash?: string | null
+        details?: PushDetail[]
+      }
+      if (ok && typeof answer.graphHash === 'string') {
+        return { kind: 'saved', graphHash: answer.graphHash }
+      }
+      const message = errorOf(body, status)
+      if (status === 409) {
+        return { kind: 'moved-on', message, currentGraphHash: answer.currentGraphHash ?? null }
+      }
+      return { kind: 'refused', status, message, details: answer.details ?? [] }
+    },
+  }
+}
