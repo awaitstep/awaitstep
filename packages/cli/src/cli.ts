@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fetchAll, pullAll, pushAll, statusAll } from './commands.js'
 import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
-import { projectChoices, readPick, withProjects } from './projects-pick.js'
+import { projectChoices, readNames, readPick, withProjects } from './projects-pick.js'
 import { refuseLinks } from './workflow-dir.js'
 import {
   authorizationUrl,
@@ -21,18 +21,23 @@ import {
   registerClient,
   type Fetch,
 } from './sign-in.js'
+import { readCommandLine } from './command-line.js'
 import { readTokens, removeTokens, tokenFile, writeTokens } from './token-store.js'
 
 const USAGE = `Usage: awaitstep <command>
 
-  login            Sign in to the instance in ${CONFIG_FILE}
-  logout           Forget the sign-in on this computer
-  projects         List the projects and workspaces this sign-in can reach
-  manage-projects  Pick the projects this repository uses
-  status           Show what you changed since the last pull (offline)
-  fetch            Show which pulled workflows changed on the instance (changes no file)
-  pull [--force]   Copy the picked projects’ workflows into folders; --force discards your edits and added files
-  push [folder]    Save your changes to the instance
+  login                 Sign in to the instance in ${CONFIG_FILE}
+  logout                Forget the sign-in on this computer
+
+  project ls            List the projects and workspaces this sign-in can reach
+  project use [name…]   Pick the projects this repository uses; --all for every one
+
+  workflow ls           Show what you changed since the last pull (offline)
+  workflow fetch        Show which pulled workflows changed on the instance (changes no file)
+  workflow pull         Copy the picked projects’ workflows into folders; --force discards your edits and added files
+  workflow push [folder]  Save your changes to the instance
+
+Short forms: status (workflow ls), fetch, pull, push.
 `
 
 /** Names come from the instance: control characters in them never reach the terminal. */
@@ -228,10 +233,34 @@ async function showReach(instance: Instance) {
  * and writes the answer into the config file. With one project, or where
  * nobody can answer (a script), nothing is asked and nothing changes.
  */
-async function pickProjects(instance: Instance, config: CliConfig, file: string, asked: boolean) {
+async function pickProjects(
+  instance: Instance,
+  config: CliConfig,
+  file: string,
+  asked: boolean,
+  named?: { names: string[] } | 'all',
+) {
   const choices = projectChoices((await instance.reach()).places)
   if (choices.length === 0)
     return say('This sign-in can’t reach any project. Run `awaitstep login` to choose again.')
+  const save = async (picked: string[] | undefined) => {
+    await writeFile(file, withProjects(await readFile(file, 'utf8'), picked))
+    say(
+      picked
+        ? `Saved in ${CONFIG_FILE}: ${picked.join(', ')}. Run \`awaitstep pull\` to get their workflows.`
+        : `Saved in ${CONFIG_FILE}: every project this sign-in can reach. Run \`awaitstep pull\` to get their workflows.`,
+    )
+  }
+  if (named === 'all') return save(undefined)
+  if (named) {
+    const read = readNames(named.names, choices)
+    if ('unknown' in read) {
+      return fail(
+        `This sign-in can’t reach ${read.unknown.join(', ')}. It can reach: ${choices.map((choice) => choice.path).join(', ')}`,
+      )
+    }
+    return save(read.paths)
+  }
   const now = config.projects
   const mark = (path: string) => (!now || now.includes(path) ? '*' : ' ')
   if (!process.stdin.isTTY || (choices.length === 1 && !asked)) {
@@ -257,13 +286,7 @@ async function pickProjects(instance: Instance, config: CliConfig, file: string,
         continue
       }
       if (answer.kind === 'kept') return
-      const picked = answer.kind === 'all' ? undefined : answer.paths
-      await writeFile(file, withProjects(await readFile(file, 'utf8'), picked))
-      return say(
-        picked
-          ? `Saved in ${CONFIG_FILE}: ${picked.join(', ')}. Run \`awaitstep pull\` to get their workflows.`
-          : `Saved in ${CONFIG_FILE}: every project this sign-in can reach. Run \`awaitstep pull\` to get their workflows.`,
-      )
+      return await save(answer.kind === 'all' ? undefined : answer.paths)
     }
   } finally {
     prompt.close()
@@ -271,8 +294,10 @@ async function pickProjects(instance: Instance, config: CliConfig, file: string,
 }
 
 async function main() {
-  const [command, ...args] = process.argv.slice(2)
-  if (!command || command === 'help' || command === '--help') return say(USAGE)
+  const line = readCommandLine(process.argv.slice(2))
+  if ('problem' in line) return fail(`${line.problem}\n\n${USAGE}`)
+  const { command, args } = line
+  if (command === 'help') return say(USAGE)
   const { config, root, file } = await loadConfig()
   const shown = (dir: string) => relative(process.cwd(), dir) || '.'
 
@@ -293,11 +318,17 @@ async function main() {
       return say(
         'Signed out on this computer. To end its access too, disconnect it on the instance: Your account → Connected apps.',
       )
-    case 'projects':
+    case 'project-ls':
       return showReach(signedIn(config))
-    case 'manage-projects':
-      return pickProjects(signedIn(config), config, file, true)
-    case 'status': {
+    case 'project-use':
+      return pickProjects(
+        signedIn(config),
+        config,
+        file,
+        true,
+        line.all ? 'all' : args.length > 0 ? { names: args } : undefined,
+      )
+    case 'workflow-ls': {
       const lines = await statusAll(root)
       if (lines.length === 0) return say('Nothing changed since the last pull.')
       for (const line of lines) {
@@ -312,7 +343,7 @@ async function main() {
       }
       return
     }
-    case 'fetch': {
+    case 'workflow-fetch': {
       const lines = await fetchAll(signedIn(config), root)
       const told = lines.filter((line) => line.behind || line.problem)
       if (told.length === 0) return say('None of your pulled workflows changed on the instance.')
@@ -323,15 +354,15 @@ async function main() {
       if (lines.some((line) => line.problem)) process.exitCode = 1
       return
     }
-    case 'pull': {
+    case 'workflow-pull': {
       const { lines, nowhere } = await pullAll(signedIn(config), root, {
-        force: args.includes('--force'),
+        force: line.force,
         ...(config.projects && { projects: config.projects }),
       })
       if (nowhere) {
         return say(
           config.projects
-            ? `Nothing to pull: this sign-in can’t reach the projects in ${CONFIG_FILE}. Run \`awaitstep manage-projects\` to pick others, or \`awaitstep login\` to change what it can reach.`
+            ? `Nothing to pull: this sign-in can’t reach the projects in ${CONFIG_FILE}. Run \`awaitstep project use\` to pick others, or \`awaitstep login\` to change what it can reach.`
             : 'Nothing to pull: this sign-in can’t reach any project or workspace. Run `awaitstep login` to choose again.',
         )
       }
@@ -358,7 +389,7 @@ async function main() {
       }
       return
     }
-    case 'push': {
+    case 'workflow-push': {
       const lines = await pushAll(signedIn(config), root, args[0] && resolve(args[0]))
       if (lines.length === 0) return say('Nothing to push.')
       for (const line of lines) {
@@ -388,8 +419,6 @@ async function main() {
       }
       return
     }
-    default:
-      return fail(`Unknown command: ${command}\n\n${USAGE}`)
   }
 }
 

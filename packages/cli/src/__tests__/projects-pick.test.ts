@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { ReachPlace } from '../instance.js'
-import { pickedPlaces, projectChoices, readPick, withProjects } from '../projects-pick.js'
+import {
+  pickedPlaces,
+  projectChoices,
+  readNames,
+  readPick,
+  withProjects,
+} from '../projects-pick.js'
 
 const place = (
   kind: ReachPlace['kind'],
@@ -72,6 +78,19 @@ describe('picking the projects a repository works with', () => {
     expect(JSON.parse(withProjects(text, undefined))).toEqual({
       instance: 'https://flows.example.com',
       dir: 'flows',
+    })
+  })
+
+  it('refuses an answer that names no number, rather than saving an empty list', () => {
+    expect(readPick(',', choices)).toMatchObject({ kind: 'unreadable' })
+  })
+
+  it('takes projects named on the command line, and names the ones out of reach', () => {
+    expect(readNames(['acme/support', 'acme/billing'], choices)).toEqual({
+      paths: ['acme/billing', 'acme/support'],
+    })
+    expect(readNames(['acme/billing', 'other/billing', 'support'], choices)).toEqual({
+      unknown: ['other/billing', 'support'],
     })
   })
 })

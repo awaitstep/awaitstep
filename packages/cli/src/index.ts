@@ -42,8 +42,15 @@ export {
 export {
   pickedPlaces,
   projectChoices,
+  readNames,
   readPick,
   withProjects,
   type PickAnswer,
   type ProjectChoice,
 } from './projects-pick.js'
+export {
+  readCommandLine,
+  type CommandLine,
+  type CommandName,
+  type ReadCommandLine,
+} from './command-line.js'

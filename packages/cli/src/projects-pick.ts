@@ -67,10 +67,28 @@ export function readPick(answer: string, choices: readonly ProjectChoice[]): Pic
     }
     for (let n = from; n <= to; n++) numbers.add(n)
   }
+  if (numbers.size === 0) {
+    return {
+      kind: 'unreadable',
+      message: `Type numbers from 1 to ${choices.length}, such as "1 2", or "all".`,
+    }
+  }
   return {
     kind: 'picked',
     paths: [...numbers].sort((a, b) => a - b).map((n) => choices[n - 1]!.path),
   }
+}
+
+/** Projects named on the command line (`organization/project`), in the list's order; the ones out of reach are refused by name. */
+export function readNames(
+  names: readonly string[],
+  choices: readonly ProjectChoice[],
+): { paths: string[] } | { unknown: string[] } {
+  const known = new Set(choices.map((choice) => choice.path))
+  const unknown = names.filter((name) => !known.has(name))
+  if (unknown.length > 0) return { unknown }
+  const wanted = new Set(names)
+  return { paths: choices.map((choice) => choice.path).filter((path) => wanted.has(path)) }
 }
 
 /** The config file's text with the pick written in; every other setting stays as it was. */

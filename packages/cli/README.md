@@ -25,21 +25,27 @@ Back in the terminal, pick the projects this repository uses. `pull` copies only
 Your choice is saved as `projects` in `awaitstep.config.json`. Without `projects`, it is every
 project the sign-in can reach.
 
-- To pick other projects, run `awaitstep manage-projects`. Folders you already pulled stay.
+- To pick other projects, run `awaitstep project use`. Folders you already pulled stay.
 - To change what the sign-in can reach, run `awaitstep login` again.
 
 ## Commands
 
-| Command                     | What it does                                                                                    |
-| --------------------------- | ----------------------------------------------------------------------------------------------- |
-| `awaitstep login`           | Sign in on this computer                                                                        |
-| `awaitstep logout`          | Forget the sign-in on this computer                                                             |
-| `awaitstep projects`        | List the projects and workspaces this sign-in can reach                                         |
-| `awaitstep manage-projects` | Pick the projects this repository uses                                                          |
-| `awaitstep status`          | Show what you changed since the last pull (offline)                                             |
-| `awaitstep fetch`           | Show which pulled workflows changed on the instance (changes no file)                           |
-| `awaitstep pull`            | Copy the picked projects' workflows into folders; `--force` discards your edits and added files |
-| `awaitstep push [folder]`   | Save your changes to the instance                                                               |
+Commands are grouped by what they act on: `awaitstep <group> <command>`.
+
+| Command                            | What it does                                                                                    |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `awaitstep login`                  | Sign in on this computer                                                                        |
+| `awaitstep logout`                 | Forget the sign-in on this computer                                                             |
+| `awaitstep project ls`             | List the projects and workspaces this sign-in can reach                                         |
+| `awaitstep project use`            | Pick the projects this repository uses, from a list                                             |
+| `awaitstep project use <name>…`    | Pick them by name (`organization/project`), without the list; `--all` for every one             |
+| `awaitstep workflow ls`            | Show what you changed since the last pull (offline)                                             |
+| `awaitstep workflow fetch`         | Show which pulled workflows changed on the instance (changes no file)                           |
+| `awaitstep workflow pull`          | Copy the picked projects' workflows into folders; `--force` discards your edits and added files |
+| `awaitstep workflow push [folder]` | Save your changes to the instance                                                               |
+
+The four everyday ones have short forms: `awaitstep status` (for `workflow ls`), `awaitstep fetch`,
+`awaitstep pull` and `awaitstep push`.
 
 ## The files
 
