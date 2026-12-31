@@ -8,7 +8,7 @@ import { AuthLayout } from '../shell/auth-layout'
 import { Avatar } from '../ui/avatar'
 import { Button } from '../ui/button'
 import { LoadError } from '../ui/load-error'
-import { isRequestExpired, startOf, type OAuthRequestInfo } from './consent-choice'
+import { isRequestExpired, lacksProjects, startOf, type OAuthRequestInfo } from './consent-choice'
 import { ConsentForm } from './consent-form'
 import { ConsentSkeleton } from './consent-skeleton'
 import {
@@ -138,6 +138,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
         <NowhereView
           app={app}
           org={org.name}
+          noProjects={lacksProjects(page.data)}
           actions={
             <>
               <OrgSwitch org={org} orgs={orgs.data ?? []} onOrgChange={setOrgChoice} wide />
