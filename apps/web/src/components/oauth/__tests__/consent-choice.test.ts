@@ -11,6 +11,7 @@ import {
   reachLine,
   reachTags,
   askedChoice,
+  lacksProjects,
   startOf,
   togglePick,
   whereOf,
@@ -367,5 +368,22 @@ describe('an app that said what it needs, where there is nothing of that to give
 
   it('still opens on the full page for an app that asked for nothing', () => {
     expect(startOf(page([organization]))).toMatchObject({ picked: [organization], choice: 'read' })
+  })
+})
+
+describe('an organization with no project yet', () => {
+  const viewer: ConsentPlace = { ...organization, role: 'viewer', ceiling: { projects: ['read'] } }
+
+  it.each([
+    ['someone who may create one is told to', [organization], true],
+    ['someone who may not is not told what the organization holds', [viewer], false],
+    ['an organization with a project is not called empty', [organization, sales], false],
+    [
+      'nor is one whose only project they can’t give',
+      [organization, { ...sales, refusal: 'no' }],
+      false,
+    ],
+  ])('%s', (_name, places, expected) => {
+    expect(lacksProjects({ places, existing: null })).toBe(expected)
   })
 })

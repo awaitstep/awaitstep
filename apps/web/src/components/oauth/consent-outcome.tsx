@@ -84,11 +84,13 @@ export function ExpiredView({ app }: { app: string }) {
 interface NowhereViewProps {
   app: string
   org: string
+  /** The organization has no project yet and this person may create one. */
+  noProjects?: boolean
   /** "Switch organization" and "Go back to <app>". */
   actions: ReactNode
 }
 
-export function NowhereView({ app, org, actions }: NowhereViewProps) {
+export function NowhereView({ app, org, noProjects = false, actions }: NowhereViewProps) {
   return (
     <AuthCard
       width="md"
@@ -97,8 +99,12 @@ export function NowhereView({ app, org, actions }: NowhereViewProps) {
           <Lock />
         </Tile>
       }
-      title={`You can’t give ${app} access in ${org}`}
-      lead={`That takes a role in a project or workspace. Ask a ${org} admin, or switch to another organization.`}
+      title={noProjects ? `${org} has no projects yet` : `You can’t give ${app} access in ${org}`}
+      lead={
+        noProjects
+          ? `${app} works in a project. Create one in ${org}, then connect again.`
+          : `That takes a role in a project or workspace. Ask an admin of ${org}, or switch to another organization.`
+      }
       actions={actions}
     />
   )

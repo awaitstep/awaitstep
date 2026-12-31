@@ -385,6 +385,15 @@ export function briefSummary(
   }
 }
 
+/** An organization with no project yet, seen by someone who may create one there. */
+export function lacksProjects(page: ConsentPage): boolean {
+  const whole = page.places.find((place) => place.level === 'organization' && !place.refusal)
+  return (
+    !!whole?.ceiling.projects?.includes('write') &&
+    !page.places.some((place) => place.level === 'project')
+  )
+}
+
 /**
  * What an app that said what it needs gets at a place: its list as far as the
  * place and the person's role there allow, or the widest ready-made access.
