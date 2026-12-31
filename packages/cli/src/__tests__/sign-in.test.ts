@@ -74,6 +74,20 @@ describe('sign-in', () => {
     expect(readCallback(callback, 's1', 'https://flows.example.com')).toEqual(read)
   })
 
+  it('gives the instance’s own reason when it has app sign-in switched off', async () => {
+    const off = async () =>
+      new Response(JSON.stringify({ error: 'This instance doesn’t let agent apps sign in.' }), {
+        status: 404,
+      })
+    await expect(discover(off, 'https://flows.example.com')).rejects.toThrow(
+      'This instance doesn’t let agent apps sign in.',
+    )
+    const missing = async () => new Response('Not Found', { status: 404 })
+    await expect(discover(missing, 'https://flows.example.com')).rejects.toThrow(
+      /Couldn’t find app sign-in/,
+    )
+  })
+
   it.each(['issuer', 'authorization_endpoint', 'token_endpoint', 'registration_endpoint'])(
     'does not sign in where the %s is on another address',
     async (name) => {
