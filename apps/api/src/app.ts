@@ -216,8 +216,12 @@ export interface AppDeps {
 
 const unheld: RunInBackground = (work) => void work.catch(() => {})
 
-/** Where a sign-in link is asked for: each request mails someone. */
-const SIGN_IN_LINK_PATH = '/api/auth/sign-in/magic-link'
+/** Open to anyone, and each request mails someone or stores an app: counted together with the other copies. */
+const SHARED_COUNT_PATHS: Readonly<Record<string, string>> = {
+  '/api/auth/sign-in/magic-link': '',
+  // A count of its own, under the same limit.
+  '/api/auth/oauth2/register': 'register:',
+}
 
 export function createApp(deps: AppDeps) {
   const alerts =
@@ -428,12 +432,12 @@ export function createApp(deps: AppDeps) {
   if (acceptedAuth !== 'keys') {
     const signInLimit = deps.sharedLimits?.signIn
     app.on(['POST', 'GET'], '/api/auth/*', async (c) => {
-      // better-auth's own count of these is per copy of the app: each request mails someone.
+      // better-auth's own count of these is per copy of the app.
+      const count = c.req.method === 'POST' ? SHARED_COUNT_PATHS[c.req.path] : undefined
       if (
         signInLimit &&
-        c.req.method === 'POST' &&
-        c.req.path === SIGN_IN_LINK_PATH &&
-        !(await signInLimit.take(rateLimitKey(c.get('clientIp'))))
+        count !== undefined &&
+        !(await signInLimit.take(`${count}${rateLimitKey(c.get('clientIp'))}`))
       ) {
         return c.json({ error: tooManyRequests(60_000) }, 429)
       }

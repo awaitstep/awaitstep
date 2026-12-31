@@ -106,7 +106,7 @@ function sharedLimitOf(binding: RateLimitBinding | undefined): SharedLimit | und
 export interface Env extends WorkerDatabaseBindings {
   /** The sandbox's Durable Object: the class `@awaitstep/provider-cloudflare/sandbox-object` exports. */
   SANDBOX: DurableObjectNamespace
-  /** Requests for a sign-in link, a minute, from one address. */
+  /** Requests for a sign-in link, or to register an agent app, a minute, from one address. */
   SIGN_IN_LIMIT?: RateLimitBinding
   /** Sign-in links, a minute, to one email address. */
   SIGN_IN_ADDRESS_LIMIT?: RateLimitBinding
