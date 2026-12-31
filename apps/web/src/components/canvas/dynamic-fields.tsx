@@ -493,6 +493,8 @@ export function FieldControl({
             onChange={onChange}
             debounceMs={300}
             language={field.language ?? 'typescript'}
+            // A step's own code, which is statements, has its own tab.
+            holdsValue
             height="160px"
             title={field.label}
             readOnly={readOnly}
