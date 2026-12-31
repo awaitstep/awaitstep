@@ -56,9 +56,9 @@ describe('workflow folder', () => {
     })
   })
 
-  it('removes a file the next pull no longer has, and keeps files it never wrote', async () => {
+  it('makes the folder the pulled copy: a file it no longer has goes, one the CLI can’t keep stays', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
-    await writeFile(join(dir, 'NOTES.md'), 'mine\n')
+    await writeFile(join(dir, '.DS_Store'), 'finder')
     const next: ArtifactIR = {
       ...ir,
       nodes: [ir.nodes[1]!],
@@ -69,7 +69,7 @@ describe('workflow folder', () => {
     await writeWorkflowDir(dir, toLocalFiles(next), { ...pulled, graphHash: 'hash2' })
     await expect(readFile(join(dir, 'steps/charge.ts'), 'utf8')).rejects.toThrow()
     await expect(readFile(join(dir, 'handlers/fetch.ts'), 'utf8')).rejects.toThrow()
-    expect(await readFile(join(dir, 'NOTES.md'), 'utf8')).toBe('mine\n')
+    expect(await readFile(join(dir, '.DS_Store'), 'utf8')).toBe('finder')
   })
 
   it.each(['../outside.ts', '/etc/passwd', 'steps/../../outside.ts', 'steps\\..\\x.ts'])(
@@ -77,7 +77,7 @@ describe('workflow folder', () => {
     async (path) => {
       const files = toLocalFiles(ir)
       files.sources[path] = 'x'
-      await expect(writeWorkflowDir(dir, files, pulled)).rejects.toThrow(/outside its folder/)
+      await expect(writeWorkflowDir(dir, files, pulled)).rejects.toThrow(/won’t write/)
     },
   )
 

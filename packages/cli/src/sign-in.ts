@@ -65,7 +65,9 @@ export async function discover(fetch: Fetch, instance: string): Promise<SignInEn
   }
   // The sign-in happens on the instance the config names, nowhere it points to.
   const home = new URL(instance).origin
-  for (const address of [authorization_endpoint, token_endpoint, registration_endpoint]) {
+  // The issuer too: the browser's return is checked against it, so one named elsewhere would vouch
+  // for an answer from there.
+  for (const address of [issuer, authorization_endpoint, token_endpoint, registration_endpoint]) {
     if (typeof address === 'string' && originOf(address) !== home) {
       throw new Error(
         `Sign-in at ${instance} points to another address (${address}). Not followed.`,

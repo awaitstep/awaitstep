@@ -106,21 +106,38 @@ export function httpInstance(options: {
   instance: string
   fetch: Fetch
   accessToken: () => Promise<string>
+  /** How a pause is taken; a test passes its own. */
+  wait?: (ms: number) => Promise<void>
 }): Instance {
+  /** Past the instance's rate limit it says how long to wait: waited, then asked again. */
+  const RETRIES = 4
+  const wait = options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)))
+
   async function call(
     path: string,
     init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
   ) {
-    const res = await options.fetch(`${options.instance}/api${path}`, {
-      method: init.method ?? 'GET',
-      headers: {
-        authorization: `Bearer ${await options.accessToken()}`,
-        ...(init.body !== undefined && { 'content-type': 'application/json' }),
-        ...init.headers,
-      },
-      ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
-    })
-    return { status: res.status, ok: res.ok, body: (await res.json().catch(() => null)) as unknown }
+    for (let attempt = 0; ; attempt++) {
+      const res = await options.fetch(`${options.instance}/api${path}`, {
+        method: init.method ?? 'GET',
+        headers: {
+          authorization: `Bearer ${await options.accessToken()}`,
+          ...(init.body !== undefined && { 'content-type': 'application/json' }),
+          ...init.headers,
+        },
+        ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
+      })
+      if (res.status === 429 && attempt < RETRIES) {
+        const seconds = Number(res.headers.get('retry-after'))
+        await wait(Math.min(Number.isFinite(seconds) && seconds > 0 ? seconds : 5, 65) * 1000)
+        continue
+      }
+      return {
+        status: res.status,
+        ok: res.ok,
+        body: (await res.json().catch(() => null)) as unknown,
+      }
+    }
   }
 
   async function read<T>(path: string): Promise<T> {

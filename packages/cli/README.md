@@ -45,7 +45,7 @@ awaitstep/<organization>/<project>/<workspace>/<workflow>/
 ```
 
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
-project files and is pushed too. The CLI doesn't follow symbolic links.
+project files and is pushed too. The CLI doesn't follow symbolic links. Hidden files (`.DS_Store`) and files AwaitStep can't hold (a lockfile, `node_modules`) are left alone: never pushed, never removed. A pull makes the folder the instance's copy, so a file the instance no longer has is removed.
 
 Commit `state.json` with the rest. The CLI uses it to see what you changed. If it is lost or
 damaged, restore it from git, or take the instance's copy with `awaitstep pull --force`.

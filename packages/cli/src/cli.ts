@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fetchAll, pullAll, pushAll, statusAll } from './commands.js'
 import { CONFIG_FILE, parseConfig, type CliConfig } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
+import { refuseLinks } from './workflow-dir.js'
 import {
   authorizationUrl,
   discover,
@@ -49,7 +50,10 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string }> {
     if (text !== null) {
       const parsed = parseConfig(text)
       if ('problems' in parsed) return fail(parsed.problems.join('\n'))
-      return { config: parsed.config, root: resolve(dir, parsed.config.dir) }
+      const root = resolve(dir, parsed.config.dir)
+      // The folder is inside the repository in fact, not only by name.
+      await refuseLinks(dir, root)
+      return { config: parsed.config, root }
     }
     const up = dirname(dir)
     if (up === dir)
@@ -120,6 +124,12 @@ function openBrowser(url: string) {
     .unref()
 }
 
+const LOGIN_WAIT_MS = 5 * 60_000
+
+/** Null after `ms`, without keeping the command alive for it. */
+const timeout = (ms: number) =>
+  new Promise<null>((done) => setTimeout(() => done(null), ms).unref())
+
 /** Signs in. Answers whether the instance saw the app it already knew (its earlier access is then replaced). */
 async function login(config: CliConfig): Promise<{ sameApp: boolean }> {
   const file = tokenFile(configHome(), config.instance)
@@ -141,11 +151,19 @@ async function login(config: CliConfig): Promise<{ sameApp: boolean }> {
   })
   say(`Open this address to sign in and choose what this computer may reach:\n\n  ${url}\n`)
   openBrowser(url)
+  const answer = await Promise.race([code, timeout(LOGIN_WAIT_MS)])
+  if (answer === null) {
+    // An instance that forgot this app shows an error in the browser and never comes back.
+    if (sameApp) await writeTokens(file, { ...earlier, redirectUri: undefined })
+    return fail(
+      `No answer from the browser after ${LOGIN_WAIT_MS / 60_000} minutes. Run \`awaitstep login\` again.`,
+    )
+  }
   const tokens = await exchangeCode(http, endpoints, {
     instance: config.instance,
     clientId,
     redirectUri,
-    code: await code,
+    code: answer,
     verifier,
   })
   await writeTokens(file, tokens)
@@ -162,25 +180,34 @@ function signedIn(config: CliConfig): Instance {
       const tokens = await readTokens(file)
       if (!tokens) throw new Error('Not signed in. Run `awaitstep login`')
       if (!needsRefresh(tokens)) return tokens.accessToken
-      const fresh = await refreshTokens(
-        http,
-        await discover(http, config.instance),
-        config.instance,
-        tokens,
-      )
-      await writeTokens(file, fresh)
-      return fresh.accessToken
+      try {
+        const fresh = await refreshTokens(
+          http,
+          await discover(http, config.instance),
+          config.instance,
+          tokens,
+        )
+        await writeTokens(file, fresh)
+        return fresh.accessToken
+      } catch (error) {
+        // Another command renewed at the same moment and holds the new token: use that one.
+        const now = await readTokens(file)
+        if (now && now.accessToken !== tokens.accessToken && !needsRefresh(now)) {
+          return now.accessToken
+        }
+        throw error
+      }
     },
   })
 }
 
-/** The organization, each project under it, each workspace under its project: rows come in no fixed order. */
 /** The way on when both sides changed: git keeps the edits while the instance's copy comes in. */
 const TAKE_THEIRS =
   'Commit your edits with git and run `awaitstep pull --force`. Then bring your edits back with git and push again'
 const KEEP_EDITS =
   'you have edits here. Push them, or commit them with git and run `awaitstep pull --force` to take the instance’s copy'
 
+/** The organization, each project under it, each workspace under its project: rows come in no fixed order. */
 async function showReach(instance: Instance) {
   const { places } = await instance.reach()
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)

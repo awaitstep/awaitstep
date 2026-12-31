@@ -74,8 +74,8 @@ describe('sign-in', () => {
     expect(readCallback(callback, 's1', 'https://flows.example.com')).toEqual(read)
   })
 
-  it.each(['authorization_endpoint', 'token_endpoint', 'registration_endpoint'])(
-    'does not follow a %s on another address',
+  it.each(['issuer', 'authorization_endpoint', 'token_endpoint', 'registration_endpoint'])(
+    'does not sign in where the %s is on another address',
     async (name) => {
       const document = {
         issuer: 'https://flows.example.com',

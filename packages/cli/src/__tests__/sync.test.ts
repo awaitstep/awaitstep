@@ -83,6 +83,94 @@ describe('push', () => {
     expect(await text(dir, 'lib/x.ts')).toBe('mine\n')
   })
 
+  it('does not take a teammate’s save for its own when one lands before the commit', async () => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'export const x = 1\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await writeFile(join(dir, 'lib/x.ts'), 'mine\n')
+    const write = fake.instance.writeFile.bind(fake.instance)
+    fake.instance.writeFile = async (...args) => {
+      const outcome = await write(...args)
+      fake.saveElsewhere('wf1')
+      return outcome
+    }
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'partly' })
+    // Their save is still news here: fetch says so, and a push of the graph is refused.
+    expect(await fetchWorkflow(fake.instance, dir)).toMatchObject({ behind: true })
+    await editStep(dir)
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'moved-on' })
+  })
+
+  it('knows what already landed when the connection drops halfway', async () => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'export const x = 1\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await editStep(dir)
+    await writeFile(join(dir, 'lib/x.ts'), 'mine\n')
+    const write = fake.instance.writeFile.bind(fake.instance)
+    fake.instance.writeFile = async () => {
+      throw new Error('fetch failed')
+    }
+    await expect(pushWorkflow(fake.instance, dir)).rejects.toThrow('fetch failed')
+    fake.instance.writeFile = write
+    // The graph is not sent again, and is not taken for someone else's save.
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(fake.calls.filter((call) => call.startsWith('save'))).toHaveLength(1)
+    expect(fake.workflows.get('wf1')!.files.get('lib/x.ts')).toBe('mine\n')
+  })
+
+  it('commits on the next push what a refused commit left out of the version', async () => {
+    const fake = fakeInstance()
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await mkdir(join(dir, 'lib'), { recursive: true })
+    await writeFile(join(dir, 'lib/new.ts'), 'new\n')
+    const commit = fake.instance.commit.bind(fake.instance)
+    fake.instance.commit = async () => ({
+      kind: 'refused',
+      status: 429,
+      message: 'Too many requests',
+      details: [],
+    })
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'partly' })
+    fake.instance.commit = commit
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(fake.calls.at(-1)).toBe('commit wf1')
+    expect(await pushWorkflow(fake.instance, dir)).toEqual({ kind: 'nothing-to-push' })
+  })
+
+  it('writes an entry file over what its own graph save left there', async () => {
+    const fake = fakeInstance({
+      workflows: [
+        { id: 'wf1', name: 'Order paid', files: { 'handlers/fetch.ts': 'scaffold a\n' } },
+      ],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await editStep(dir)
+    await writeFile(join(dir, 'handlers/fetch.ts'), 'mine\n')
+    // The instance swaps the entry file as part of the save, as it does when a Trigger is added.
+    const save = fake.instance.push.bind(fake.instance)
+    fake.instance.push = async (...args) => {
+      const outcome = await save(...args)
+      fake.workflows.get('wf1')!.files.set('handlers/fetch.ts', 'scaffold b\n')
+      return outcome
+    }
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(fake.workflows.get('wf1')!.files.get('handlers/fetch.ts')).toBe('mine\n')
+    expect(await pushWorkflow(fake.instance, dir)).toEqual({ kind: 'nothing-to-push' })
+  })
+
+  it('leaves a file the instance would refuse where it is, and still pushes', async () => {
+    const fake = fakeInstance()
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await writeFile(join(dir, '.DS_Store'), 'finder')
+    await editStep(dir)
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(fake.calls.filter((call) => call.startsWith('write'))).toEqual([])
+    expect(await text(dir, '.DS_Store')).toBe('finder')
+  })
+
   it('leaves an edit made while the push was under way as an edit', async () => {
     const { instance } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
@@ -171,6 +259,33 @@ describe('pull', () => {
     await pullWorkflow(instance, 'wf1', dir)
     expect(await text(dir, 'lib/x.ts')).toBe('written since\n')
     expect(await text(dir, 'lib/y.ts')).toBe('added since\n')
+  })
+
+  it.each([
+    '.git/config',
+    '.git/hooks/pre-commit.ts',
+    'lib/.hidden/x.ts',
+    'node_modules/x/index.ts',
+  ])('writes nothing when the instance sends %s', async (path) => {
+    const { instance } = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { [path]: 'x' } }],
+    })
+    await expect(pullWorkflow(instance, 'wf1', dir)).rejects.toThrow(/won’t write/)
+    await expect(readFile(join(dir, 'workflow.json'))).rejects.toThrow()
+    await expect(readFile(join(dir, path))).rejects.toThrow()
+  })
+
+  it('makes the folder the instance’s copy when forced over a damaged state.json', async () => {
+    const { instance, workflows } = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'export const x = 1\n' } }],
+    })
+    await pullWorkflow(instance, 'wf1', dir)
+    workflows.get('wf1')!.files.delete('lib/x.ts')
+    await writeFile(join(dir, 'state.json'), '<<<<<<< HEAD\n')
+    await pullWorkflow(instance, 'wf1', dir, { force: true })
+    // The file deleted on the instance is not left behind to be pushed back.
+    await expect(readFile(join(dir, 'lib/x.ts'))).rejects.toThrow()
+    expect(await pushWorkflow(instance, dir)).toEqual({ kind: 'nothing-to-push' })
   })
 
   it.each(['workflow.json', 'layout.json', 'state.json'])(

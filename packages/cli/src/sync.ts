@@ -92,16 +92,20 @@ export type PushResult =
 
 const MOVED_ON = 'It was saved on the instance since your pull'
 
+/** The files a Trigger node's save rewrites on the instance itself, so their hash moves with the graph. */
+const ENTRY_FILES: readonly string[] = ['handlers/fetch.ts', 'handlers/scheduled.ts']
+
 /**
  * Sends what changed: the graph (with each step's code) as one guarded save,
  * then each changed project file with the hash the pull saw, then one commit
  * of those files into the version. Nothing is sent when the instance has
- * moved on from what was pulled. Afterwards only `state.json` is written.
+ * moved on from what was pulled. Only `state.json` is written here, once for
+ * each part that lands, so a push cut off halfway knows what it already did.
  */
 export async function pushWorkflow(instance: Instance, dir: string): Promise<PushResult> {
   const changes = await workflowDirChanges(dir)
-  if (!anyChange(changes)) return { kind: 'nothing-to-push' }
   const { files, base, texts } = await readWorkflowDir(dir)
+  if (!anyChange(changes) && !base.uncommitted) return { kind: 'nothing-to-push' }
 
   const stepCode = new Set(files.graph.nodes.flatMap((node) => node.code ?? []))
   const isProjectFile = (path: string) =>
@@ -115,25 +119,38 @@ export async function pushWorkflow(instance: Instance, dir: string): Promise<Pus
 
   const theirs = await instance.project(base.workflowId)
   if (theirs.graphHash !== base.graphHash) return { kind: 'moved-on', message: MOVED_ON }
+  const hashOf = (hashes: Record<string, string>, path: string) =>
+    Object.hasOwn(hashes, path) ? hashes[path]! : null
   for (const path of [...written, ...deleted]) {
-    const seen = Object.hasOwn(base.project, path) ? base.project[path] : undefined
-    const now = Object.hasOwn(theirs.files, path) ? theirs.files[path] : undefined
-    if (seen !== now) return { kind: 'moved-on', message: `${path} changed on the instance` }
+    if (hashOf(base.project, path) !== hashOf(theirs.files, path)) {
+      return { kind: 'moved-on', message: `${path} changed on the instance` }
+    }
   }
 
-  let graphHash = base.graphHash
+  // What the instance now holds of this folder, recorded as each part lands.
+  const now = {
+    graphHash: base.graphHash,
+    files: { ...base.files },
+    project: { ...base.project },
+    uncommitted: base.uncommitted ?? false,
+  }
   const landed: string[] = []
-  const state = () => ({
-    ...files.state,
-    workflowId: base.workflowId,
-    graphHash,
-    files: recorded,
-    project,
-  })
-  // What the instance now holds of this folder, kept as each part lands.
-  const recorded = { ...base.files }
-  const project = { ...base.project }
+  const record = () =>
+    writeState(dir, {
+      ...files.state,
+      workflowId: base.workflowId,
+      graphHash: now.graphHash,
+      files: now.files,
+      project: now.project,
+      ...(now.uncommitted && { uncommitted: true }),
+    })
+  const stopped = (message: string, details: PushDetail[] = []): PushResult =>
+    landed.length === 0
+      ? { kind: 'refused', message, details }
+      : { kind: 'partly', message, details, landed }
 
+  // The hash each file write hands back: what the pull saw, unless the graph save below moved it.
+  const seen = { ...base.project }
   if (graphChanged) {
     // A project file removed here is no longer the graph's to name.
     const runtime = files.graph.runtime
@@ -164,56 +181,74 @@ export async function pushWorkflow(instance: Instance, dir: string): Promise<Pus
     if (outcome.kind === 'refused') {
       return { kind: 'refused', message: outcome.message, details: outcome.details }
     }
-    graphHash = outcome.graphHash
+    now.graphHash = outcome.graphHash
     const sent = hashesOf(texts)
-    for (const path of Object.keys(recorded)) {
-      if (!isProjectFile(path) && !Object.hasOwn(sent, path)) delete recorded[path]
+    for (const path of Object.keys(now.files)) {
+      if (!isProjectFile(path) && !Object.hasOwn(sent, path)) delete now.files[path]
     }
     for (const [path, hash] of Object.entries(sent)) {
-      if (!isProjectFile(path)) recorded[path] = hash
+      if (!isProjectFile(path)) now.files[path] = hash
     }
     landed.push('the graph')
+    await record()
+    // A save that adds or drops a Trigger rewrites its entry files on the
+    // instance. One of those being pushed too goes over what that save left,
+    // not over what the pull saw; any other file that moved is someone else's.
+    if ([...written, ...deleted].some((path) => ENTRY_FILES.includes(path))) {
+      const after = await instance.project(base.workflowId)
+      if (after.graphHash !== now.graphHash) return stopped(MOVED_ON)
+      for (const path of ENTRY_FILES) {
+        const hash = hashOf(after.files, path)
+        if (hash === null) delete seen[path]
+        else seen[path] = hash
+      }
+    }
   }
 
   for (const path of [...written, ...deleted]) {
-    const seen = Object.hasOwn(base.project, path) ? base.project[path]! : null
     const text = Object.hasOwn(texts, path) ? texts[path] : undefined
-    const outcome =
-      text === undefined
-        ? await instance.deleteFile(base.workflowId, path, seen!)
-        : await instance.writeFile(base.workflowId, path, text, seen)
-    if (outcome.kind !== 'done') {
-      const message =
-        outcome.kind === 'moved-on' ? `${path} changed on the instance` : outcome.message
-      const details = outcome.kind === 'refused' ? outcome.details : []
-      if (landed.length === 0) {
-        return outcome.kind === 'moved-on'
-          ? { kind: 'moved-on', message }
-          : { kind: 'refused', message: `${path}: ${message}`, details }
+    const held = hashOf(seen, path)
+    let hash: string | null = null
+    // Removed here and already gone there needs no request.
+    if (text !== undefined || held !== null) {
+      const outcome =
+        text === undefined
+          ? await instance.deleteFile(base.workflowId, path, held!)
+          : await instance.writeFile(base.workflowId, path, text, held)
+      if (outcome.kind === 'moved-on') {
+        const message = `${path} changed on the instance`
+        return landed.length === 0 ? { kind: 'moved-on', message } : stopped(message)
       }
-      await writeState(dir, state())
-      return { kind: 'partly', message: `${path}: ${message}`, details, landed }
+      if (outcome.kind === 'refused') return stopped(`${path}: ${outcome.message}`, outcome.details)
+      hash = outcome.hash
+      now.uncommitted = true
     }
     if (text === undefined) {
-      delete recorded[path]
-      delete project[path]
+      delete now.files[path]
+      delete now.project[path]
     } else {
-      recorded[path] = contentHash(text)
-      project[path] = outcome.hash ?? contentHash(text)
+      now.files[path] = contentHash(text)
+      now.project[path] = hash ?? contentHash(text)
     }
     landed.push(path)
+    await record()
   }
 
-  if (written.length + deleted.length > 0) {
+  if (now.uncommitted) {
     const outcome = await instance.commit(base.workflowId)
-    if (outcome.kind === 'saved') graphHash = outcome.graphHash
-    else {
-      await writeState(dir, state())
-      return { kind: 'partly', message: outcome.message, details: [], landed }
+    if (outcome.kind !== 'saved') {
+      return stopped(
+        `The files are saved, but not yet in a version: ${outcome.message}. Push again.`,
+      )
     }
+    // The commit answers with the graph the instance holds. Another one means
+    // someone saved between the check above and here: their hash is not kept
+    // as ours, so the next fetch and push see that the instance moved on.
+    now.uncommitted = false
+    await record()
+    if (outcome.graphHash !== now.graphHash) return stopped(MOVED_ON)
   }
-  await writeState(dir, state())
-  return { kind: 'pushed', graphHash }
+  return { kind: 'pushed', graphHash: now.graphHash }
 }
 
 /** Whether the instance has moved on from what the folder was pulled at. Writes nothing. */

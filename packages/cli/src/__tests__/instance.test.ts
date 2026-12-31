@@ -73,6 +73,25 @@ describe('instance over HTTP', () => {
     expect(asked[0]?.body).toEqual({ ir, baseGraphHash: 'h1' })
   })
 
+  it('waits as long as a rate limit says, then asks again', async () => {
+    const waits: number[] = []
+    let asked = 0
+    const instance = httpInstance({
+      instance: 'https://flows.example.com',
+      accessToken: async () => 't1',
+      wait: async (ms) => void waits.push(ms),
+      fetch: async () =>
+        ++asked < 3
+          ? new Response('{"error":"Too many requests"}', {
+              status: 429,
+              headers: { 'retry-after': '7' },
+            })
+          : new Response(JSON.stringify({ level: 'project', places: [] })),
+    })
+    expect(await instance.reach()).toEqual({ level: 'project', places: [] })
+    expect(waits).toEqual([7000, 7000])
+  })
+
   it('reads a workflow with no saved version as empty', async () => {
     const { instance } = instanceAnswering({
       '/workflows/wf1/full': {

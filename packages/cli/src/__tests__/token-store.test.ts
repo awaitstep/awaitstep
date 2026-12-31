@@ -29,6 +29,7 @@ describe('token store', () => {
   it.each([
     ['http://flows.example.com', 'https://flows.example.com'],
     ['https://flows.example.com', 'https://flows.example.com:8443'],
+    ['https://flows.example.com/a', 'https://flows.example.com/b'],
   ])('never shares a sign-in between %s and %s', (one, other) => {
     expect(tokenFile(home, one)).not.toBe(tokenFile(home, other))
   })
