@@ -93,7 +93,10 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
   const graph = await readJson<LocalGraph>(dir, LOCAL_GRAPH_FILE)
   const layout = await readJson<LocalLayout>(dir, LOCAL_LAYOUT_FILE)
   const sources: Record<string, string> = {}
-  const named = [...graph.nodes.flatMap((node) => node.code ?? []), ...(graph.runtime?.files ?? [])]
+  const named = [
+    ...graph.nodes.flatMap((node) => node.code ?? []),
+    ...(graph.runtime?.files ?? []).filter((file) => typeof file === 'string'),
+  ]
   for (const path of named) {
     const target = inside(dir, path)
     if (!target) throw new Error(`${LOCAL_GRAPH_FILE} names a file outside the folder: ${path}`)
