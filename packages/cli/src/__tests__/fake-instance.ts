@@ -66,6 +66,7 @@ export function fakeInstance(
     return workflow
   }
   const instance: Instance = {
+    within: () => instance,
     async reach() {
       calls.push('reach')
       return {

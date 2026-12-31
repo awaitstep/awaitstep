@@ -30,11 +30,13 @@ export interface WorkflowDirState extends LocalState {
   project: Record<string, string>
   /** Project files a push wrote that no version holds yet: the next push commits them. */
   uncommitted?: boolean
+  /** The project the workflow is in; absent in a folder pulled before it was kept. */
+  projectId?: string
 }
 
 export type WorkflowDirBase = Pick<
   WorkflowDirState,
-  'workflowId' | 'graphHash' | 'files' | 'project' | 'uncommitted'
+  'workflowId' | 'graphHash' | 'files' | 'project' | 'uncommitted' | 'projectId'
 >
 
 /** Where each step's code is kept; the one folder whose files are not project files. */
@@ -120,6 +122,7 @@ export async function writeWorkflowDir(
     graphHash: string
     project: Record<string, string>
     uncommitted?: boolean
+    projectId?: string
   },
 ): Promise<void> {
   const texts = folderTexts(files)
@@ -229,10 +232,17 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
   const sources = Object.fromEntries(
     Object.entries(texts).filter(([path]) => !OWN_FILES.includes(path)),
   )
-  const { workflowId, graphHash, files, project, uncommitted, ...counters } = state
+  const { workflowId, graphHash, files, project, uncommitted, projectId, ...counters } = state
   return {
     files: { graph, layout, state: counters, sources },
-    base: { workflowId, graphHash, files, project, ...(uncommitted && { uncommitted }) },
+    base: {
+      workflowId,
+      graphHash,
+      files,
+      project,
+      ...(uncommitted && { uncommitted }),
+      ...(typeof projectId === 'string' && { projectId }),
+    },
     texts,
   }
 }

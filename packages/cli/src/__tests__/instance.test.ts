@@ -73,6 +73,26 @@ describe('instance over HTTP', () => {
     expect(asked[0]?.body).toEqual({ ir, baseGraphHash: 'h1' })
   })
 
+  it('names the project on a workflow’s own calls when the sign-in reaches several', async () => {
+    const asked: string[] = []
+    const instance = httpInstance({
+      instance: 'https://flows.example.com',
+      accessToken: async () => 't1',
+      fetch: async (url) => {
+        asked.push(url.replace('https://flows.example.com/api', ''))
+        return new Response(JSON.stringify({ files: [], version: null, data: [], places: [] }))
+      },
+    }).within('p 1')
+    await instance.project('wf1')
+    await instance.file('wf1', 'lib/x.ts').catch(() => null)
+    await instance.reach()
+    expect(asked).toEqual([
+      '/workflows/wf1/project?projectId=p%201',
+      '/workflows/wf1/files/lib/x.ts?projectId=p%201',
+      '/key/reach',
+    ])
+  })
+
   it('waits as long as a rate limit says, then asks again', async () => {
     const waits: number[] = []
     let asked = 0

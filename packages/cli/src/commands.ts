@@ -90,6 +90,7 @@ export async function pullAll(
         await refuseLinks(root, dir)
         const result = await pullWorkflow(instance, workflowId, dir, {
           ...(options.force && { force: true }),
+          projectId: folder.projectId,
         })
         lines.push({
           dir,
