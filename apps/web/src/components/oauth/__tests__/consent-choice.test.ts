@@ -54,6 +54,28 @@ const organization: ConsentPlace = {
   ceiling: presetPermissions('organization', 'full'),
 }
 
+describe('an app that asks to start on everything', () => {
+  const page = (places: ConsentPlace[]) => ({ places, existing: null }) as never
+
+  it('opens on every project they can give, at the widest preset their roles leave', () => {
+    expect(startOf(page([sales, workspace, organization]), true)).toMatchObject({
+      picked: [sales],
+      choice: 'full',
+    })
+    expect(startOf(page([sales, support]), true)).toMatchObject({
+      picked: [sales, support],
+      choice: 'deploy-run',
+    })
+    expect(startOf(page([sales, platform]), true)).toMatchObject({ choice: 'read' })
+  })
+
+  it('leaves out a project they can’t give, and changes nothing unless asked', () => {
+    const closed = { ...support, refusal: 'no' } as ConsentPlace
+    expect(startOf(page([sales, closed]), true)?.picked).toEqual([sales])
+    expect(startOf(page([sales, support]))).toMatchObject({ picked: [sales], choice: 'read' })
+  })
+})
+
 describe('picking where an app works', () => {
   it('never widens a ticked preset when a project with a lower role is unticked', () => {
     // An editor: everything but the last resource Full access holds.

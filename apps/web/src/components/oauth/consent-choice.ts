@@ -18,6 +18,8 @@ export interface OAuthRequestInfo {
   returnHost: string | null
   /** When the signed request stops being accepted, in ms. */
   expiresAt: number | null
+  /** The app asked to start on everything it can be given: every project, at the most their role allows. */
+  startFull: boolean
 }
 
 /** From the route's parsed search, where numbers may already be numbers. */
@@ -31,6 +33,7 @@ export function readOAuthRequest(search: Record<string, unknown>): OAuthRequestI
     clientId: text('client_id'),
     returnHost: hostOf(text('redirect_uri')),
     expiresAt: Number.isFinite(exp) && exp > 0 ? exp * 1000 : null,
+    startFull: text('access') === 'full',
   }
 }
 
@@ -241,9 +244,15 @@ export function whereOf(org: string, picked: readonly ConsentPlace[]): string {
  * What the page opens on: the places the app already has, where the person
  * can still give them, with the access it has there now, so that adding a
  * project never lowers it unnoticed. Otherwise the first place they can give,
- * Read only.
+ * Read only; or, for an app that asked to start full (a command-line tool that
+ * works across a repository), every project they can give, at the widest
+ * preset their roles leave. It is only where the page opens: the person still
+ * sees and changes it before allowing.
  */
-export function startOf(page: ConsentPage): {
+export function startOf(
+  page: ConsentPage,
+  startFull = false,
+): {
   picked: ConsentPlace[]
   choice: PresetChoice
   custom: KeyPermissions
@@ -259,6 +268,19 @@ export function startOf(page: ConsentPage): {
   if (existing && place) {
     const choice = presetChoices(place).includes(existing.access) ? existing.access : 'custom'
     return { picked: had, choice, custom: capToCeiling(place.ceiling, existing.permissions) }
+  }
+  const projects = startFull ? open.filter((one) => one.level === 'project') : []
+  const all = pickedPlace(projects)
+  if (all) {
+    const widest =
+      presetChoices(all)
+        .filter((choice) => choice !== 'custom')
+        .at(-1) ?? 'read'
+    return {
+      picked: projects,
+      choice: widest,
+      custom: permissionsFor(all, 'read', presetPermissions(all.level, 'read')),
+    }
   }
   const first = defaultPlace(page.places)
   if (!first) return null

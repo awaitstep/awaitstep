@@ -132,7 +132,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
     if (!org || !page.data || clientName.isPending) {
       return <ConsentSkeleton />
     }
-    const start = startOf(page.data)
+    const start = startOf(page.data, request.startFull)
     if (!start) {
       return (
         <NowhereView
