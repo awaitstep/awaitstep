@@ -133,6 +133,8 @@ export interface PushLine {
   landed?: string[]
   /** Files in the folder that were not sent, because the instance can't keep them. */
   ignored?: string[]
+  /** Files under `modules/` that are the person's own or a changed Library copy: never sent. */
+  copies?: string[]
 }
 
 /** Pushes one folder, or every workflow folder under `root` that has changes. */
@@ -149,8 +151,10 @@ export async function pushAll(
     try {
       await refuseLinks(root, dir)
       const result = await pushWorkflow(instance, dir)
-      if (result.kind === 'nothing-to-push' && !only) continue
-      const ignored = result.kind === 'pushed' ? (await workflowDirChanges(dir)).ignored : []
+      const left = await workflowDirChanges(dir)
+      const copies = left.copies ?? []
+      if (result.kind === 'nothing-to-push' && !only && copies.length === 0) continue
+      const ignored = result.kind === 'pushed' ? left.ignored : []
       lines.push({
         dir,
         outcome: result.kind,
@@ -158,6 +162,7 @@ export async function pushAll(
         ...('details' in result && { details: result.details }),
         ...('landed' in result && { landed: result.landed }),
         ...(ignored?.length && { ignored }),
+        ...(copies.length > 0 && { copies }),
       })
     } catch (error) {
       lines.push({ dir, outcome: 'failed', message: why(error) })
@@ -212,7 +217,9 @@ export async function statusAll(root: string): Promise<StatusLine[]> {
     try {
       await refuseLinks(root, dir)
       const changes = await workflowDirChanges(dir)
-      if (anyChange(changes) || changes.ignored?.length) lines.push({ dir, ...changes })
+      if (anyChange(changes) || changes.ignored?.length || changes.copies?.length) {
+        lines.push({ dir, ...changes })
+      }
     } catch (error) {
       lines.push({ dir, changed: [], added: [], removed: [], problem: why(error) })
     }
@@ -242,12 +249,13 @@ export async function bringLibraryAll(
   root: string,
   configDir: string,
   dirs: readonly string[],
+  options: { force?: boolean } = {},
 ): Promise<LibraryLine[]> {
   const lines: LibraryLine[] = []
   for (const dir of dirs) {
     try {
       await refuseLinks(root, dir)
-      const brought = await bringLibrary(instance, dir, configDir)
+      const brought = await bringLibrary(instance, dir, configDir, options)
       if (brought.modules.length + brought.nodes.length + brought.notes.length > 0) {
         lines.push({ dir, ...brought })
       }

@@ -8,7 +8,7 @@ import {
 } from '@awaitstep/ir'
 import { InstanceError, type Instance } from './instance.js'
 import { CUSTOM_ITEM_ID, keepCustomNode } from './nodes.js'
-import { fileIn, readWorkflowDir } from './workflow-dir.js'
+import { fileIn, ownLibraryFiles, readWorkflowDir, recordLibraryCopies } from './workflow-dir.js'
 
 /**
  * What a workflow uses from its organization's Library, brought beside it so
@@ -50,6 +50,7 @@ export async function bringLibrary(
   anyProject: Instance,
   dir: string,
   configDir: string,
+  options: { force?: boolean } = {},
 ): Promise<BroughtLibrary> {
   const { files, base, texts } = await readWorkflowDir(dir)
   const instance = anyProject.within(base.projectId)
@@ -67,24 +68,37 @@ export async function bringLibrary(
 
   const slugs = libraryImportSlugs(Object.values(texts))
   const folder = await fileIn(dir, LIBRARY_BUNDLE_DIR)
-  if (slugs.length === 0) {
+  // A file there that no pull or fetch wrote, or a copy changed since, is the person's work:
+  // the folder is left as it is and they are told, unless they asked to replace it.
+  const own = options.force ? [] : await ownLibraryFiles(dir)
+  if (own.length > 0) {
+    const named =
+      own.length > 3 ? `${own.slice(0, 3).join(', ')} and ${own.length - 3} more` : own.join(', ')
+    brought.notes.push(
+      `${LIBRARY_BUNDLE_DIR}/ was left as it is, because it holds changes of your own (${named}). Library copies are never pushed: move your files out, or run \`awaitstep pull --force\` to replace the folder`,
+    )
+  } else if (slugs.length === 0) {
     await rm(folder, { recursive: true, force: true })
   } else {
     try {
       const answer = await instance.libraryModules(base.workflowId, slugs)
+      const copies: Record<string, string> = {}
       const targets: [string, string][] = []
       for (const file of answer.files) {
-        // Only the modules' own folder is written, whatever a path says.
+        // Only the modules' own folder is written, whatever a path says, and no hidden file in it.
         if (!isLibraryBundlePath(file.path) || !file.path.startsWith(`${LIBRARY_BUNDLE_DIR}/`)) {
           continue
         }
+        if (file.path.split('/').some((part) => part.startsWith('.'))) continue
         targets.push([await fileIn(dir, file.path), file.source])
+        Object.defineProperty(copies, file.path, { value: file.source, enumerable: true })
       }
       await rm(folder, { recursive: true, force: true })
       for (const [path, source] of targets) {
         await mkdir(dirname(path), { recursive: true })
         await writeFile(path, source)
       }
+      if (targets.length > 0) await recordLibraryCopies(dir, copies)
       brought.modules = answer.modules.map((module) => `${module.slug}@${module.version}`).sort()
       for (const diagnostic of answer.diagnostics) brought.notes.push(diagnostic.message)
     } catch (error) {

@@ -77,10 +77,53 @@ describe('what a pull brings from the Library', () => {
     expect((await pushWorkflow(instance, dir)).kind).toBe('nothing-to-push')
   })
 
-  it('empties the modules folder once the code imports none', async () => {
-    await pulled('export default async function charge() {}\n')
-    await mkdir(join(dir, 'modules', 'old'), { recursive: true })
-    await writeFile(join(dir, 'modules', 'old', 'index.ts'), 'old')
+  it('keeps a modules folder that holds a file of the person’s own or a changed copy, and says so', async () => {
+    await pulled(
+      `import { tax } from '#modules/money'\nexport default async function charge() { return tax(1) }\n`,
+    )
+    const library = {
+      modules: {
+        modules: [{ slug: 'money', version: '1.2.0' }],
+        files: [{ path: 'modules/money/index.ts', source: 'export const tax = 1' }],
+        diagnostics: [],
+      },
+    }
+    const { instance } = fakeInstance({ library })
+    await bringLibrary(instance, dir, root)
+    await mkdir(join(dir, 'modules', 'mine'))
+    await writeFile(join(dir, 'modules', 'mine', 'notes.ts'), 'mine')
+    await writeFile(join(dir, 'modules', 'money', 'index.ts'), 'changed here')
+    // Said by status, and never sent.
+    expect((await workflowDirChanges(dir)).copies).toEqual([
+      'modules/mine/notes.ts',
+      'modules/money/index.ts',
+    ])
+    expect((await pushWorkflow(instance, dir)).kind).toBe('nothing-to-push')
+    const again = await bringLibrary(instance, dir, root)
+    expect(again.modules).toEqual([])
+    expect(again.notes[0]).toMatch(/left as it is/)
+    expect(await readFile(join(dir, 'modules', 'mine', 'notes.ts'), 'utf8')).toBe('mine')
+    expect(await readFile(join(dir, 'modules', 'money', 'index.ts'), 'utf8')).toBe('changed here')
+    // Asked for, the folder becomes the instance's copies again.
+    const forced = await bringLibrary(instance, dir, root, { force: true })
+    expect(forced).toEqual({ modules: ['money@1.2.0'], nodes: [], notes: [] })
+    expect(await readdir(join(dir, 'modules'))).toEqual(['.copies.json', 'money'])
+    expect((await workflowDirChanges(dir)).copies).toBeUndefined()
+  })
+
+  it('removes the copies once the code imports none', async () => {
+    await pulled(`import '#modules/money'\nexport default async function charge() {}\n`)
+    const withModule = fakeInstance({
+      library: {
+        modules: {
+          modules: [{ slug: 'money', version: '1.0.0' }],
+          files: [{ path: 'modules/money/index.ts', source: 'x' }],
+          diagnostics: [],
+        },
+      },
+    })
+    await bringLibrary(withModule.instance, dir, root)
+    await writeFile(join(dir, 'steps', 'charge.ts'), 'export default async function charge() {}\n')
     const { instance, calls } = fakeInstance({ library: {} })
     expect(await bringLibrary(instance, dir, root)).toEqual({ modules: [], nodes: [], notes: [] })
     expect(calls.filter((call) => call.startsWith('modules'))).toEqual([])
