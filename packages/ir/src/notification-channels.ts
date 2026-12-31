@@ -113,11 +113,22 @@ const OWN_HEADERS = new Set([
   'user-agent',
 ])
 
-const EMAIL = /^[^\s@,;<>"]{1,64}@[^\s@,;<>"]{1,190}\.[^\s@,;<>".]{2,63}$/
+// No control character or half a surrogate pair either: Postgres stores neither.
+const EMAIL =
+  /^[^\s@,;<>"\p{Cc}\p{Cs}]{1,64}@[^\s@,;<>"\p{Cc}\p{Cs}]{1,190}\.[^\s@,;<>".\p{Cc}\p{Cs}]{2,63}$/u
 
 /** An address of the kind of an alert email, checked by shape alone. */
 export function isAlertAddress(address: string): boolean {
   return EMAIL.test(address)
+}
+
+/** Each address once, however its capitals are written: one inbox gets one mail. */
+function eachOnce(addresses: readonly string[]): string[] {
+  const seen = new Set<string>()
+  return addresses.filter((address) => {
+    const key = address.toLowerCase()
+    return !seen.has(key) && seen.add(key)
+  })
 }
 
 function parsedUrl(text: string): URL | null {
@@ -297,7 +308,7 @@ export function channelStored(
   const secrets = saved?.secrets ?? {}
   if (kind === 'email') {
     return {
-      target: { addresses: [...new Set(fields.addresses ?? before.addresses)] },
+      target: { addresses: eachOnce(fields.addresses ?? before.addresses ?? []) },
       secrets: {},
     }
   }
@@ -368,6 +379,8 @@ export interface ChannelDetails {
   revision: number
   /** Its secrets were saved under another encryption key: it is set up anew. */
   unreadable: boolean
+  /** Email: its addresses must be members' own. */
+  membersOnly?: boolean
   createdByName: string | null
 }
 

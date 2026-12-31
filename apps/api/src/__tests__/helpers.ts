@@ -808,6 +808,7 @@ const mockDb: DatabaseAdapter = {
     list: async () => [],
     details: async () => null,
     forWriting: async () => null,
+    outsiders: async () => [],
     create: async () => true,
     update: async () => true,
     recordTest: async () => {},

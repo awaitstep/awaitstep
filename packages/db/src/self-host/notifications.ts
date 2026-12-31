@@ -60,6 +60,7 @@ export class InstanceNotifications implements InstanceChannelStores {
       notificationRuleVersions: own.instanceNotificationRuleVersions,
       notificationMessages: own.instanceNotificationMessages,
       notificationDeliveries: own.instanceNotificationDeliveries,
+      member: core.member,
       user: core.user,
     }
     const channels = new NotificationChannelsAdapter(

@@ -26,7 +26,7 @@ import { imageStoreFromEnv } from '../lib/image-store-env.js'
 import { discardOwnerImages } from '../lib/images.js'
 import { clientIpPolicyFromEnv } from '../lib/client-ip.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
-import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
+import { createRemoteNodeRegistry } from '@awaitstep/ir'
 import { ACCESS_REASONS, deleteBlockedReason, ownedOrganizationsProblem } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
 import { checkEmail, emailTransportFromEnv } from './serve-email.js'
@@ -219,7 +219,7 @@ async function start() {
 
   logger.info(`Image store: ${imageStore.kind}`)
 
-  const { disabled, oauthReturnPath, makeFirstPlace, assistant } = linked
+  const { disabled, oauthReturnPath, makeFirstPlace, assistant, agentApps } = linked
   if (!selfHosted) {
     logger.info(
       `Extensions from ${EXTENSIONS_PACKAGE}/api: ${extensions.map((e) => e.id).join(', ')}`,
@@ -286,6 +286,7 @@ async function start() {
     ...(oauthReturnPath && { oauthReturnPath }),
     ...(makeFirstPlace && { makeFirstPlace }),
     ...(assistant && { assistant }),
+    ...(agentApps && { agentApps }),
 
     connectionAddress: (c) => getConnInfo(c).remote.address,
     // The Vite dev server is not a trusted hop: in dev, SSR calls are keyed

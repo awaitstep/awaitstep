@@ -337,6 +337,15 @@ export {
 export { NodeRegistry } from './node-registry.js'
 export type { NodeBundle } from './node-bundle.js'
 export {
+  createRemoteNodeRegistry,
+  RegistryBundleError,
+  type RegistryIndex,
+  type RegistryNodeEntry,
+  type RegistryVersionEntry,
+  type RemoteNodeRegistry,
+  type RemoteNodeRegistryConfig,
+} from './remote-node-registry.js'
+export {
   legacyNodeBundleChecksumInput,
   nodeBundleChecksumInput,
   nodeBundleSchema,

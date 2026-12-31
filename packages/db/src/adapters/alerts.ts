@@ -25,9 +25,21 @@ import type {
 } from '../notification-channel-types.js'
 import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
-import { aliasedFrom, fieldOf, isoText, type Dialect } from './json-array.js'
+import {
+  aliasedFrom,
+  fieldOf,
+  isoText,
+  jsonArrayOfValues,
+  readJsonArray,
+  type Dialect,
+} from './json-array.js'
 import { keyHomePlace } from './key-home.js'
-import { ownedBy, readable, type NotificationChannelTables } from './notification-channels.js'
+import {
+  memberHas,
+  ownedBy,
+  readable,
+  type NotificationChannelTables,
+} from './notification-channels.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -204,7 +216,7 @@ export class AlertsAdapter implements AlertStore {
    * Takes the deliveries that are due: waiting ones, and those whose sender
    * ran out of time. A backup is due once every step before it is settled.
    * One statement, guarded on the row still being due, so two senders never
-   * take the same one.
+   * take the same one. Organizations take turns.
    */
   async claim(claim: DeliveryClaim): Promise<ClaimedDelivery[]> {
     const d = this.t.notificationDeliveries
@@ -215,22 +227,26 @@ export class AlertsAdapter implements AlertStore {
     const now = this.time(claim.now)
     const open = sql`exists (select 1 from ${aliasedFrom(before)} where ${before.messageId} = ${due.messageId} and ${before.position} < ${due.position} and ${before.nextAt} is not null)`
     const ofMessage = claim.messageId ? sql`and ${due.messageId} = ${claim.messageId}` : sql``
-    // Its organization is gone, and what it said with it.
-    const there = this.shared
-      ? sql`and exists (select 1 from ${aliasedFrom(m)} where ${m.id} = ${due.messageId})`
-      : sql``
-    const first = sql`select ${due.messageId}, ${due.channelId} from ${aliasedFrom(due)} where ${due.nextAt} <= ${now} ${ofMessage} ${there} and not ${open} order by ${due.nextAt} limit ${claim.limit}`
+    // One organization's many slow retries must not hold up another's: whoever has the fewest
+    // on their way goes first, then the oldest. Counted once, not again for each row.
+    const sending = aliasedTable(d, 'ds')
+    const sent = aliasedTable(this.t.notificationMessages, 'dn')
+    const busy = sql`(select ${sent.organizationId} as organization_id, count(*) as places from ${aliasedFrom(sending)} inner join ${aliasedFrom(sent)} on ${sent.id} = ${sending.messageId} where ${sending.status} = 'sending' and ${sending.nextAt} > ${now} group by ${sent.organizationId}) busy`
+    // Joined, so one whose organization is gone, and what it said with it, is left alone.
+    const first = sql`select ${due.messageId}, ${due.channelId} from ${aliasedFrom(due)} inner join ${aliasedFrom(m)} on ${m.id} = ${due.messageId} left join ${busy} on coalesce(busy.organization_id, '') = coalesce(${m.organizationId}, '') where ${due.nextAt} <= ${now} ${ofMessage} and not ${open} order by coalesce(busy.places, 0), ${due.nextAt} limit ${claim.limit}`
     // Another sender's rows are passed over, not waited for and then found taken. Materialized, so they
     // are picked once: run again for each row, as Postgres may, it would skip its own and take them all.
     const picked =
       this.dialect === 'pg'
-        ? sql`with picked as materialized (${first} for update skip locked) select * from picked`
+        ? sql`with picked as materialized (${first} for update of dd skip locked) select * from picked`
         : first
     const taken = sql`(${d.messageId}, ${d.channelId}) in (${picked})`
     const message = (value: SQL) =>
       sql`(select ${value} from ${aliasedFrom(m)} where ${m.id} = ${d.messageId})`
     const o = aliasedTable(this.t.organization, 'do')
     const organizationName = sql`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = (select ${m.organizationId} from ${aliasedFrom(m)} where ${m.id} = ${d.messageId}))`
+    // Shared channels are the instance's own, whose addresses are no organization's members.
+    const membersOnly = claim.membersOnly && !this.shared
     const channel = (value: SQL) =>
       sql`(select ${value} from ${aliasedFrom(c)} where ${c.id} = ${d.channelId})`
     const rows = await this.db
@@ -258,6 +274,10 @@ export class AlertsAdapter implements AlertStore {
         enabled: fieldOf(channel(sql`(case when ${c.enabled} then 1 else 0 end)`)),
         target: fieldOf(channel(sql`${c.target}`)),
         config: fieldOf(channel(sql`${c.config}`)),
+        // Judged as it is claimed: who left since the channel was saved gets nothing more.
+        ...(membersOnly && {
+          reachable: fieldOf(this.reachable(d.channelId, message(sql`${m.organizationId}`))),
+        }),
       })
     return Promise.all(
       (rows as ClaimedRow[]).map(async (row) => ({
@@ -279,6 +299,8 @@ export class AlertsAdapter implements AlertStore {
           secrets: await readable(this.crypto, row.config),
         },
         stored: row.config,
+        ...(membersOnly &&
+          row.kind === 'email' && { reachable: readJsonArray<string>(row.reachable) }),
       })),
     )
   }
@@ -518,6 +540,17 @@ export class AlertsAdapter implements AlertStore {
     )!
   }
 
+  /** An email channel's addresses that are a member's confirmed one, as a JSON array. */
+  private reachable(channelId: AnyTable, organizationId: SQL): SQL {
+    const c = aliasedTable(this.t.notificationChannels, 'rc')
+    const each =
+      this.dialect === 'pg'
+        ? sql`json_array_elements_text(${c.target}::json -> 'addresses') as reach(value)`
+        : sql`json_each(${c.target}, '$.addresses') as reach`
+    const address = sql.raw('reach.value')
+    return sql`(select ${jsonArrayOfValues(this.dialect, address)} from ${aliasedFrom(c)}, ${each} where ${c.id} = ${channelId} and ${c.kind} = 'email' and ${memberHas(this.t, organizationId, address)})`
+  }
+
   /** How many addresses an email channel sends to. */
   private addresses(channel: AnyTable): SQL {
     return this.dialect === 'pg'
@@ -545,6 +578,7 @@ interface ClaimedRow {
   enabled: number | string
   target: string
   config: string
+  reachable?: unknown
 }
 
 function dueAlert(row: Record<string, unknown>): DueExpiryAlert {

@@ -215,6 +215,7 @@ function LoadedChannelDialog({
               draft={draft}
               problems={problems}
               saved={kept}
+              membersOnly={channel.membersOnly}
               onChange={handleChange}
             />
           </form>

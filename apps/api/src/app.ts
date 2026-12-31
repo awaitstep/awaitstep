@@ -5,7 +5,7 @@ import type { SharedLimits } from './lib/shared-limit.js'
 import { rateLimitKey } from './lib/client-ip.js'
 import { tooManyRequests } from './middleware/rate-limit.js'
 import { Hono, type Context } from 'hono'
-import { MCP_CALLS_PER_MINUTE, mcpChallenge, mcpRoute } from './mcp/server.js'
+import { MCP_CALLS_PER_MINUTE, mcpChallenge, mcpRoute, type McpOffer } from './mcp/server.js'
 import { createRateLimiter } from './middleware/rate-limit.js'
 import type { McpTool } from './mcp/tools/tool.js'
 import { withoutDpop } from './mcp/agent-sign-in.js'
@@ -28,7 +28,7 @@ import { useExtensionHooks } from './lib/extension-hooks.js'
 import type { Auth } from './auth/config.js'
 import type { Logger } from './lib/logger.js'
 import { withExtensionNodes, type AppNodeRegistry } from './lib/node-registry.js'
-import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
+import type { RemoteNodeRegistry } from '@awaitstep/ir'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { TestSessionRunner } from '@awaitstep/codegen'
 import {
@@ -92,6 +92,8 @@ export interface AppDeps {
     /** What an agent is told on connecting; `SERVER_INSTRUCTIONS` when absent. */
     instructions?: string
   }
+  /** What agent apps are offered, over `mcp`'s own: tools, words, and lines on where this edition differs. */
+  agentApps?: McpOffer
   /** Replaces parts of the Assistant: its providers, model client, tools, words, limits or stores. */
   assistant?: AssistantOptions
   db: AppEnv['Variables']['db']
@@ -214,8 +216,12 @@ export interface AppDeps {
 
 const unheld: RunInBackground = (work) => void work.catch(() => {})
 
-/** Where a sign-in link is asked for: each request mails someone. */
-const SIGN_IN_LINK_PATH = '/api/auth/sign-in/magic-link'
+/** Open to anyone, and each request mails someone or stores an app: counted together with the other copies. */
+const SHARED_COUNT_PATHS: Readonly<Record<string, string>> = {
+  '/api/auth/sign-in/magic-link': '',
+  // A count of its own, under the same limit.
+  '/api/auth/oauth2/register': 'register:',
+}
 
 export function createApp(deps: AppDeps) {
   const alerts =
@@ -426,12 +432,12 @@ export function createApp(deps: AppDeps) {
   if (acceptedAuth !== 'keys') {
     const signInLimit = deps.sharedLimits?.signIn
     app.on(['POST', 'GET'], '/api/auth/*', async (c) => {
-      // better-auth's own count of these is per copy of the app: each request mails someone.
+      // better-auth's own count of these is per copy of the app.
+      const count = c.req.method === 'POST' ? SHARED_COUNT_PATHS[c.req.path] : undefined
       if (
         signInLimit &&
-        c.req.method === 'POST' &&
-        c.req.path === SIGN_IN_LINK_PATH &&
-        !(await signInLimit.take(rateLimitKey(c.get('clientIp'))))
+        count !== undefined &&
+        !(await signInLimit.take(`${count}${rateLimitKey(c.get('clientIp'))}`))
       ) {
         return c.json({ error: tooManyRequests(60_000) }, 429)
       }
@@ -504,6 +510,7 @@ export function createApp(deps: AppDeps) {
       mcpRoute(async (c, request) => app.fetch(request, c.env), {
         ...(agentSignIn.tools && { tools: agentSignIn.tools }),
         ...(agentSignIn.instructions && { instructions: agentSignIn.instructions }),
+        ...deps.agentApps,
       }),
     )
     // Stateless: no stream to open with GET and no session to end with DELETE.
