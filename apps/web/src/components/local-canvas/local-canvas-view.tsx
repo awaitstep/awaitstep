@@ -337,21 +337,11 @@ export function LocalCanvasView({
           position="bottom-right"
           className="flex max-w-[calc(100%-2rem)] flex-col items-end gap-2"
         >
-          {brokenFile !== null && (
-            <div
-              role="status"
-              className="rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-lg"
-            >
-              <strong className="font-semibold text-foreground">Couldn’t read {brokenFile}</strong>
-              <p className="text-muted-foreground">
-                This is the last version that worked. Fix the file to move nodes again.
-              </p>
-            </div>
-          )}
           {!connected && <LocalStoppedNote />}
-          {findings.length > 0 && dismissedAt !== filesAt && (
+          {findings.length > 0 && (brokenFile !== null || dismissedAt !== filesAt) && (
             <LocalProblemsCard
               findings={findings}
+              brokenFile={brokenFile}
               onClose={handleDismiss}
               onOpenNode={handleOpenProblem}
             />
