@@ -130,4 +130,40 @@ describe('local files', () => {
     if (!back.ok) throw new Error('expected a document')
     expect(back.value.nodes[0]).not.toHaveProperty('position')
   })
+
+  it('keeps both a step’s code and a project file stored at the step’s path', () => {
+    const clash: ArtifactIR = {
+      ...order,
+      runtime: { files: [{ path: 'steps/charge.ts', source: 'export const old = 1\n' }] },
+    }
+    const files = throughDisk(toLocalFiles(clash))
+    expect(files.sources['steps/charge.ts']).toContain('charge_order')
+    expect(fromLocalFiles(files)).toEqual({ ok: true, value: clash })
+  })
+
+  it('keeps the position and sides of a node and an edge named __proto__', () => {
+    const odd: ArtifactIR = {
+      ...order,
+      nodes: [{ ...order.nodes[0]!, id: '__proto__' }, order.nodes[1]!],
+      edges: [{ id: '__proto__', source: '__proto__', target: 'tell', targetSide: 'left' }],
+      entryNodeId: '__proto__',
+    }
+    expect(fromLocalFiles(throughDisk(toLocalFiles(odd)))).toEqual({ ok: true, value: odd })
+  })
+
+  it('lets the layout and state files change positions, sides and counters only', () => {
+    const files = throughDisk(toLocalFiles(order))
+    Object.assign(files.layout.edges['e1']!, { target: 'charge', source: 'tell', label: 'moved' })
+    Object.assign(files.layout.nodes['charge']!, { x: 99, name: 'Renamed' })
+    Object.assign(files.state, { name: 'Renamed', description: 'Rewritten', version: 7 })
+    const back = fromLocalFiles(files)
+    if (!back.ok) throw new Error('expected a document')
+    expect(back.value.edges[0]).toEqual(order.edges[0])
+    expect(back.value.nodes[0]?.position).toEqual({ x: 99, y: 20 })
+    expect(back.value.metadata).toMatchObject({
+      name: 'Order paid',
+      description: 'Charges an order',
+      version: 7,
+    })
+  })
 })
