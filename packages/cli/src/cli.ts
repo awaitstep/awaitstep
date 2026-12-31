@@ -25,6 +25,7 @@ const USAGE = `Usage: awaitstep <command>
   login            Sign this computer in to the instance in ${CONFIG_FILE}
   logout           Forget the sign-in on this computer
   projects         The organization, projects and workspaces this sign-in reaches
+  manage-projects  Choose again what this sign-in reaches; approving replaces the choice
   status           What changed locally since the last pull (contacts nothing)
   fetch            Which workflows changed on the instance (changes no file)
   pull [--force]   Bring every workflow into its folder; --force overwrites local edits
@@ -131,6 +132,14 @@ function signedIn(config: CliConfig): Instance {
   })
 }
 
+async function showReach(instance: Instance) {
+  const { places } = await instance.reach()
+  for (const place of places) {
+    const indent = place.kind === 'organization' ? '' : place.kind === 'project' ? '  ' : '    '
+    say(`${indent}${place.name} (${place.kind}, ${place.slug})`)
+  }
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2)
   if (!command || command === 'help' || command === '--help') return say(USAGE)
@@ -143,13 +152,18 @@ async function main() {
     case 'logout':
       await removeTokens(tokenFile(configHome(), config.instance))
       return say('Signed out on this computer. The access itself is removed under Connected apps.')
-    case 'projects': {
-      const { places } = await signedIn(config).reach()
-      for (const place of places) {
-        const indent = place.kind === 'organization' ? '' : place.kind === 'project' ? '  ' : '    '
-        say(`${indent}${place.name} (${place.kind}, ${place.slug})`)
+    case 'projects':
+      return showReach(signedIn(config))
+    case 'manage-projects': {
+      // What it reaches today, when it is signed in at all; then the choice again.
+      const tokens = await readTokens(tokenFile(configHome(), config.instance))
+      if (tokens) {
+        say('This sign-in reaches:')
+        await showReach(signedIn(config)).catch(() => say('  (could not be read)'))
+        say('')
       }
-      return
+      await login(config)
+      return showReach(signedIn(config))
     }
     case 'status': {
       const lines = await statusAll(root)
