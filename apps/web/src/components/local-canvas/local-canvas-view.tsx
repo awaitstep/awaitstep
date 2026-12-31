@@ -14,6 +14,7 @@ import type { ArtifactIR, LocalFinding } from '@awaitstep/ir'
 import { nodeTypes } from '../canvas/nodes'
 import { LabeledEdge } from '../canvas/labeled-edge'
 import { ControlButton, ControlGroup } from '../canvas/canvas-control-button'
+import { Button } from '../ui/button'
 import { pinnedHandles, withEdgeSides } from '../../lib/canvas/node-sides'
 import { nodePlaces, type Places } from '../../lib/local-canvas/places'
 import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
@@ -85,8 +86,10 @@ export function LocalCanvasView({
   const flow = useReactFlow()
   const density = useCanvasLayoutStore((s) => s.density)
   const setDensity = useCanvasLayoutStore((s) => s.setDensity)
-  // Where nodes are while dragged and until the files say the same.
+  // Where moved nodes are until Save writes them: nothing reaches the files before that.
   const [held, setHeld] = useState<Record<string, Place>>({})
+  const [dragFrom, setDragFrom] = useState<Record<string, Place>>({})
+  const [saving, setSaving] = useState(false)
   const [history, setHistory] = useState<MoveHistory>(NO_MOVES)
   const [said, setSaid] = useState<Said>(null)
   const [opened, setOpened] = useState<string | null>(null)
@@ -157,36 +160,86 @@ export function LocalCanvasView({
     if (dragged.length > 0) setHeld((before) => ({ ...before, ...Object.fromEntries(dragged) }))
   }
 
-  /** Writes a move, then lets go of the node once the files hold its new place. */
-  async function write(id: string, to: Place): Promise<boolean> {
-    setHeld((before) => ({ ...before, [id]: to }))
-    const written = await moveLocalNode({ path, id, x: to.x, y: to.y })
-    if (written) await queries.invalidateQueries({ queryKey: localCanvasKeys.workflow(path) })
-    setHeld(({ [id]: _released, ...rest }) => rest)
-    setSaid({ text: written ? 'Position saved' : 'Couldn’t save to layout.json', at: Date.now() })
-    return written
+  /** Puts a node at a place on the page: held while it differs from the files, let go when not. */
+  function place(id: string, to: Place) {
+    const saved = Object.hasOwn(places, id) ? places[id] : undefined
+    if (saved && saved.x === to.x && saved.y === to.y) {
+      setHeld(({ [id]: _same, ...rest }) => rest)
+    } else {
+      setHeld((before) => ({ ...before, [id]: to }))
+    }
   }
 
-  async function handleDragStop(_event: unknown, node: { id: string; position: Place }) {
-    const from = Object.hasOwn(places, node.id) ? places[node.id] : undefined
+  function handleDragStart(_event: unknown, node: { id: string; position: Place }) {
+    setDragFrom((before) => ({ ...before, [node.id]: node.position }))
+  }
+
+  function handleDragStop(_event: unknown, node: { id: string; position: Place }) {
+    const from = Object.hasOwn(dragFrom, node.id) ? dragFrom[node.id] : undefined
     if (!from) return
     const to = { x: Math.round(node.position.x), y: Math.round(node.position.y) }
+    place(node.id, to)
     if (from.x === to.x && from.y === to.y) return
-    if (await write(node.id, to)) setHistory((before) => moved(before, { id: node.id, from, to }))
+    setHistory((before) => moved(before, { id: node.id, from, to }))
   }
 
-  async function step(next: { move: NodeMove; history: MoveHistory } | null, back: boolean) {
+  function step(next: { move: NodeMove; history: MoveHistory } | null, back: boolean) {
     if (!next || locked) return
-    if (await write(next.move.id, back ? next.move.from : next.move.to)) setHistory(next.history)
+    place(next.move.id, back ? next.move.from : next.move.to)
+    setHistory(next.history)
   }
 
   function handleUndo() {
-    void step(undone(history), true)
+    step(undone(history), true)
   }
 
   function handleRedo() {
-    void step(redone(history), false)
+    step(redone(history), false)
   }
+
+  const unsaved = Object.keys(held).length
+  const canSave = unsaved > 0 && !locked && !saving
+
+  /** Writes every moved node to the layout file; a node stays held until the files hold its place. */
+  async function handleSave() {
+    if (!canSave) return
+    setSaving(true)
+    const moves = Object.entries(held)
+    const written: string[] = []
+    for (const [id, to] of moves) {
+      if (await moveLocalNode({ path, id, x: to.x, y: to.y })) written.push(id)
+    }
+    await queries.invalidateQueries({ queryKey: localCanvasKeys.workflow(path) })
+    setHeld((now) =>
+      Object.fromEntries(
+        Object.entries(now).filter(([id, at]) => {
+          const sent = moves.find(([moved]) => moved === id)?.[1]
+          return !(written.includes(id) && sent && sent.x === at.x && sent.y === at.y)
+        }),
+      ),
+    )
+    setSaving(false)
+    const all = written.length === moves.length
+    setSaid({ text: all ? 'Saved to layout.json' : 'Couldn’t save to layout.json', at: Date.now() })
+  }
+
+  // Ctrl or ⌘ and S saves, as in an editor; leaving with moves not saved asks first.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      void handleSave()
+    }
+    function onLeave(event: BeforeUnloadEvent) {
+      if (unsaved > 0) event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('beforeunload', onLeave)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('beforeunload', onLeave)
+    }
+  })
 
   function handleNodeClick(_event: unknown, node: { id: string }) {
     setOpened(node.id)
@@ -249,6 +302,7 @@ export function LocalCanvasView({
       nodeTypes={nodeTypes as NodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={handleNodesChange}
+      onNodeDragStart={handleDragStart}
       onNodeDragStop={handleDragStop}
       onNodeClick={handleNodeClick}
       onlyRenderVisibleElements
@@ -308,6 +362,15 @@ export function LocalCanvasView({
             <Grid2x2 />
           </ControlButton>
         </ControlGroup>
+        <Button
+          type="button"
+          size="sm"
+          disabled={!canSave}
+          onClick={handleSave}
+          title="Write the moved nodes to layout.json"
+        >
+          {saving ? 'Saving…' : unsaved > 0 ? `Save (${unsaved})` : 'Save'}
+        </Button>
         {full && (
           <ControlGroup>
             <ControlButton label="Exit full screen" onClick={onExitFullScreen}>
