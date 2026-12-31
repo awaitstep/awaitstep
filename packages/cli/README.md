@@ -133,8 +133,8 @@ and what your sign-in may do. A push can still be refused for those.
 does. Give it a folder to open only the workflows in it. The page reads your files and draws again
 when one changes.
 
-You can move nodes: a move is written to that workflow's `layout.json`, and nothing else is ever
-written. To add a node or change its inputs, edit the files or use the dashboard.
+You can move nodes. Nothing is written until you press Save (or Ctrl+S, ⌘S on a Mac): then the
+moved nodes are written to that workflow's `layout.json`, and nothing else is ever written. To add a node or change its inputs, edit the files or use the dashboard.
 
 The page is served on this computer only (`127.0.0.1`) and contacts nothing. Press Ctrl+C to stop.
 
