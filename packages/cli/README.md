@@ -43,7 +43,7 @@ then uses every project the sign-in can reach, also ones you add later.
 | `awaitstep project use <name>…`     | Pick them by name, as `organization/project`                          |
 | `awaitstep project use --all`       | Use every project this sign-in can reach                              |
 | `awaitstep workflow status`         | Show what you changed since the last pull (offline)                   |
-| `awaitstep workflow check [folder]` | Check your files with the instance's own rules (offline)              |
+| `awaitstep workflow check [folder]` | Find problems in your files before you push (offline)                 |
 | `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (changes no file) |
 | `awaitstep workflow pull`           | Copy the picked projects' workflows into folders                      |
 | `awaitstep workflow pull --force`   | The same, but discard your edits and added files                      |
@@ -107,9 +107,8 @@ To use another registry, set `"registry"` in `awaitstep.config.json` to its addr
 
 ## Check before you push
 
-`awaitstep check` reads your workflow folders and judges them with the rules the instance applies
-when it saves a workflow. It contacts nothing, so it works offline. Give it a folder to check only
-that one.
+`awaitstep check` checks your workflow folders with the same rules the instance uses when it saves a
+workflow. It works offline. Add a folder to check only that one.
 
 ```
 problems flows/acme/sales/eu/order-paid
@@ -117,12 +116,15 @@ problems flows/acme/sales/eu/order-paid
   warning  workflow.json: Tell Slack: Action isn’t one of its options
 ```
 
-An error is something a push would be refused for, and the command exits with 1. A warning is
-saved as it is, but the workflow can’t be deployed until it is fixed. The inputs of a node are
-checked only when the node is installed in this repository (`awaitstep node add`).
+- **error**: the instance would refuse the push. The command exits with 1.
+- **warning**: you can push the workflow, but not deploy it until this is fixed.
 
-The instance still has the last word on what only it knows: which nodes are installed there, what
-the Library holds, and what your sign-in may do.
+The CLI checks a node's inputs only if the node is installed in this repository
+(`awaitstep node add`). Otherwise it skips them, and a warning says so. That one doesn't stop a
+deploy.
+
+Some things only the instance can check: which nodes are installed there, what the Library holds,
+and what your sign-in may do. A push can still be refused for those.
 
 ## When both sides changed
 
