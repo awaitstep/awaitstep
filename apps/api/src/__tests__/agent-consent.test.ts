@@ -6,6 +6,7 @@ import {
   GRANT_ENDED,
   MAX_AGENT_APP_CHARS,
   NO_PENDING_GRANT,
+  type AuthOptions,
 } from '../auth/config.js'
 import { withoutDpop } from '../mcp/agent-sign-in.js'
 import { createSqliteApp, type SqliteApp } from './sqlite-app.js'
@@ -26,7 +27,7 @@ let pending: { id: string; clientId: string } | null
 let live: boolean
 let magicToken = ''
 
-function agentAuth() {
+function agentAuth(more: Partial<AuthOptions> = {}) {
   return createAuth({
     baseURL: BASE,
     secret: 'x'.repeat(40),
@@ -42,6 +43,7 @@ function agentAuth() {
       grantForSession: async () => pending,
       claimGrant: async () => live,
     },
+    ...more,
   })
 }
 
@@ -196,6 +198,24 @@ describe('refreshing an agent app’s token', () => {
     )
     expect(res.status).toBe(status)
     if (!stillLive) expect(await res.text()).toContain(GRANT_ENDED)
+  })
+})
+
+describe('a sign-in that failed with nowhere to go back to', () => {
+  it.each([
+    ['the dashboard’s own page', {}, `${BASE}/oauth/error`],
+    ['the dashboard’s, where that is another address', { webUrl: 'https://app.test' }, 'https://app.test/oauth/error'], // prettier-ignore
+    ['the host the person is at, where hosts are followed', { hosts: ['dev.test'] }, '/oauth/error'], // prettier-ignore
+    ['a page of the caller’s own', { errorPage: 'https://acme.test/oops' }, 'https://acme.test/oops'], // prettier-ignore
+  ])('is shown on %s', async (_, more, page) => {
+    const auth = agentAuth(more)
+    const opened = await auth.handler(new Request(`${BASE}/api/auth/error?error=access_denied`))
+    expect(opened.headers.get('location')).toBe(`${page}?error=access_denied`)
+    // An app nobody knows: its own address can't be trusted with the answer.
+    const unknown = await auth.handler(
+      new Request(`${BASE}/api/auth/oauth2/authorize?client_id=nobody&response_type=code&redirect_uri=${REDIRECT}`), // prettier-ignore
+    )
+    expect(unknown.headers.get('location')).toMatch(`${page}?error=invalid_client`)
   })
 })
 

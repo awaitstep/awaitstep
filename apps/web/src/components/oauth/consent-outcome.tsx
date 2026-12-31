@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { Check, Clock, Lock, X } from 'lucide-react'
 import { AuthCard } from '../ui/auth-card'
 
-function Tile({ children }: { children: ReactNode }) {
+/** The square before the title on these pages. */
+export function OutcomeTile({ children }: { children: ReactNode }) {
   return (
     <span
       aria-hidden="true"
@@ -25,9 +26,9 @@ export function AllowedView({ app, summary }: { app: string; summary: GrantSumma
     <AuthCard
       width="md"
       avatar={
-        <Tile>
+        <OutcomeTile>
           <Check />
-        </Tile>
+        </OutcomeTile>
       }
       title={`Returning you to ${app}…`}
       lead="It finishes connecting on its own page. Nothing to do here."
@@ -56,9 +57,9 @@ export function DeniedView({ app }: { app: string }) {
     <AuthCard
       width="md"
       avatar={
-        <Tile>
+        <OutcomeTile>
           <X />
-        </Tile>
+        </OutcomeTile>
       }
       title={`Returning you to ${app}…`}
       lead={`You said no, so nothing was shared. To try again, connect from ${app}.`}
@@ -71,9 +72,9 @@ export function ExpiredView({ app }: { app: string }) {
     <AuthCard
       width="md"
       avatar={
-        <Tile>
+        <OutcomeTile>
           <Clock />
-        </Tile>
+        </OutcomeTile>
       }
       title="This request is too old"
       lead={`Nothing was shared. Go back to ${app} and connect again; it opens a fresh page.`}
@@ -93,9 +94,9 @@ export function NowhereView({ app, org, actions }: NowhereViewProps) {
     <AuthCard
       width="md"
       avatar={
-        <Tile>
+        <OutcomeTile>
           <Lock />
-        </Tile>
+        </OutcomeTile>
       }
       title={`You can’t give ${app} access in ${org}`}
       lead={`That takes a role in a project or workspace. Ask a ${org} admin, or switch to another organization.`}
@@ -110,9 +111,9 @@ export function NoOrganizationView({ app, actions }: { app: string; actions: Rea
     <AuthCard
       width="md"
       avatar={
-        <Tile>
+        <OutcomeTile>
           <Lock />
-        </Tile>
+        </OutcomeTile>
       }
       title={`You can’t give ${app} access yet`}
       lead="You’re not in an organization. Create one or join one first."
