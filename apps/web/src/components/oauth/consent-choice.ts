@@ -255,6 +255,23 @@ export function whereOf(org: string, picked: readonly ConsentPlace[]): string {
 }
 
 /**
+ * The two lines a short page shows in place of the pickers: what the app may do, and where.
+ * Several projects are counted, never called "every project": one made later is not included.
+ */
+export function briefSummary(
+  org: string,
+  picked: readonly ConsentPlace[],
+  choice: PresetChoice,
+  count: number,
+): { access: string; where: string } {
+  const projects = picked.length > 1 && picked.every((one) => one.level === 'project')
+  return {
+    access: choice === 'custom' ? permissionCount(count) : PRESET_TITLE[choice],
+    where: projects ? `${projectCount(picked.length)} in ${org}` : whereOf(org, picked),
+  }
+}
+
+/**
  * What the page opens on: the places the app already has, where the person
  * can still give them, with the access it has there now, so that adding a
  * project never lowers it unnoticed. Otherwise the first place they can give,
