@@ -33,10 +33,10 @@ import {
   addNode,
   installLocked,
   installedBundle,
-  lockText,
+  readLock,
+  writeLock,
   nodesBehind,
   nodesToInstall,
-  parseLock,
   readNodeSpec,
   removeNode,
   schemaPathFrom,
@@ -406,10 +406,9 @@ function showStep(shown: (dir: string) => string) {
   }
 }
 
-async function readLock(configDir: string): Promise<NodeLock> {
-  const text = await readFile(join(configDir, LOCK_FILE), 'utf8').catch(() => null)
-  const parsed = parseLock(text)
-  return 'problem' in parsed ? fail(parsed.problem) : parsed.lock
+async function lockOf(configDir: string): Promise<NodeLock> {
+  const read = await readLock(configDir)
+  return 'problem' in read ? fail(read.problem) : read.lock
 }
 
 function sayNode(outcome: NodeOutcome) {
@@ -446,14 +445,14 @@ async function main() {
       const bad = specs.find((spec) => 'problem' in spec)
       if (bad && 'problem' in bad) return fail(bad.problem)
       const from = registry()
-      let lock = await readLock(configDir)
+      let lock = await lockOf(configDir)
       for (const spec of specs) {
         if ('problem' in spec) continue
         progress.show({ before: `Installing ${spec.id}…` })
         const result = await addNode(from, configDir, lock, spec)
         if (result.lock !== lock) {
           lock = result.lock
-          await writeFile(join(configDir, LOCK_FILE), lockText(lock))
+          await writeLock(configDir, lock)
         }
         sayNode(result.outcome)
       }
@@ -461,7 +460,7 @@ async function main() {
       return
     }
     case 'node-install': {
-      const lock = await readLock(configDir)
+      const lock = await lockOf(configDir)
       const outcomes = await installLocked(registry(), configDir, lock, (id, at, of) =>
         progress.show({ before: `Installing ${id} (${at} of ${of})…` }),
       )
@@ -471,7 +470,7 @@ async function main() {
       return
     }
     case 'node-ls': {
-      const lock = await readLock(configDir)
+      const lock = await lockOf(configDir)
       const ids = Object.keys(lock.nodes).sort()
       if (ids.length === 0)
         return say('No nodes installed. Add one with `awaitstep node add <id>`.')
@@ -485,7 +484,7 @@ async function main() {
       return
     }
     case 'node-rm': {
-      let lock = await readLock(configDir)
+      let lock = await lockOf(configDir)
       for (const id of args) {
         const result = await removeNode(configDir, lock, id)
         if (!result.removed) {
@@ -494,7 +493,7 @@ async function main() {
           continue
         }
         lock = result.lock
-        await writeFile(join(configDir, LOCK_FILE), lockText(lock))
+        await writeLock(configDir, lock)
         say(`removed    ${id}`)
       }
       await writeWorkflowSchema(configDir, lock)
@@ -553,7 +552,7 @@ async function main() {
       return
     }
     case 'workflow-pull': {
-      let lock = await readLock(configDir)
+      let lock = await lockOf(configDir)
       await writeWorkflowSchema(configDir, lock)
       const { lines, nowhere } = await pullAll(signedIn(config), root, {
         force: line.force,
@@ -608,7 +607,7 @@ async function main() {
         if (result.outcome.kind === 'unknown') continue
         if (result.lock !== lock) {
           lock = result.lock
-          await writeFile(join(configDir, LOCK_FILE), lockText(lock))
+          await writeLock(configDir, lock)
         }
         if (result.outcome.kind === 'installed') sayNode(result.outcome)
         else if (result.outcome.kind === 'failed') {

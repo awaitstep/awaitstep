@@ -12,6 +12,8 @@ export type JsonSchema = { [key: string]: unknown }
 
 const EXPRESSION: JsonSchema = { type: 'string', pattern: '\\{\\{[\\s\\S]*\\}\\}' }
 
+const NOT_FILLED_IN: JsonSchema = { enum: [null, ''] }
+
 function valueSchema(field: ConfigField): JsonSchema | null {
   const { validation } = field
   switch (field.type) {
@@ -56,8 +58,11 @@ export function nodeInputsSchema(definition: NodeDefinition): JsonSchema {
       ...(description && { description }),
       ...(field.default !== undefined && { default: field.default }),
       // An option is checked exactly; other kinds also take any text, since a saved value can
-      // be a number or a switch written as text.
-      ...(value && { anyOf: [value, field.type === 'select' ? EXPRESSION : { type: 'string' }] }),
+      // be a number or a switch written as text. Nothing chosen (null, or an option left
+      // empty) is not a wrong value: the instance counts it as not filled in.
+      ...(value && {
+        anyOf: [value, field.type === 'select' ? EXPRESSION : { type: 'string' }, NOT_FILLED_IN],
+      }),
     }
     // Only what the instance would also ask for: nothing with a default or a variable behind it.
     if (!field.required || field.default !== undefined || field.envVarName) continue

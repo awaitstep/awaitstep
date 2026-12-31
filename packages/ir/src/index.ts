@@ -339,7 +339,10 @@ export type { NodeBundle } from './node-bundle.js'
 export { nodeInputsSchema, workflowFileSchema, type JsonSchema } from './local-schema.js'
 export {
   createRemoteNodeRegistry,
+  nodeChecksum,
   RegistryBundleError,
+  type RegistryNodeSource,
+  type RemoteNodeReader,
   type RegistryIndex,
   type RegistryNodeEntry,
   type RegistryVersionEntry,

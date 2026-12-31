@@ -95,6 +95,12 @@ describe('the schema an editor checks a node’s inputs with', () => {
       { action: '{{pick.action}}', limit: '{{n}}' },
       true,
     ],
+    [
+      'an option left empty and a number left out as null',
+      { action: 'Get User', mode: '', limit: null },
+      true,
+    ],
+    ['an option set to null', { action: 'Get User', mode: null }, true],
     ['a number outside its limits', { action: 'Get User', limit: 500 }, false],
     ['a missing required input', {}, false],
     ['a field that is required only for the chosen action', { action: 'Send Message' }, false],
