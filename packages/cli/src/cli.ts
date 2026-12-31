@@ -2,9 +2,11 @@
 import { spawn } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { emitKeypressEvents } from 'node:readline'
 import { createInterface } from 'node:readline/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
+import { drawChecklist, pressKey, readKey, type Checklist, type ChecklistRow } from './checklist.js'
 import { fetchAll, pullAll, pushAll, statusAll } from './commands.js'
 import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
@@ -271,6 +273,16 @@ async function pickProjects(
       for (const choice of choices) say(`${mark(choice.path)} ${choice.name}  (${choice.path})`)
     return
   }
+  if (process.stdout.isTTY && process.env.TERM !== 'dumb') {
+    say('Projects this sign-in can reach. Tick the ones this repository uses:')
+    const rows = await askChecklist(
+      choices.map((choice) => ({ name: plain(choice.name), detail: `(${plain(choice.path)})` })),
+      new Set(choices.flatMap((choice, row) => (!now || now.includes(choice.path) ? [row] : []))),
+    )
+    if (!rows) return
+    // Every row ticked means every project, also one the sign-in reaches later.
+    return save(rows.length === choices.length ? undefined : rows.map((row) => choices[row]!.path))
+  }
   say('Projects this sign-in can reach. * marks the ones this repository uses:')
   choices.forEach((choice, index) => {
     say(`  ${mark(choice.path)} ${index + 1}. ${choice.name}  (${choice.path})`)
@@ -294,6 +306,45 @@ async function pickProjects(
   } finally {
     prompt.close()
   }
+}
+
+/**
+ * A list to tick with the keyboard, drawn in place. Gives the ticked rows, or null when the
+ * person leaves it (Esc, q, Ctrl+C): then nothing changes.
+ */
+function askChecklist(rows: readonly ChecklistRow[], ticked: ReadonlySet<number>) {
+  const { stdin, stdout } = process
+  const colour = !process.env.NO_COLOR
+  let list: Checklist = { at: 0, ticked }
+  let drawn = 0
+  const draw = () => {
+    const lines = drawChecklist(list, rows, colour)
+    // Back to the list's first line, then over what was drawn before.
+    stdout.write(`${drawn > 0 ? `\u001b[${drawn}A` : ''}\u001b[0J${lines.join('\n')}\n`)
+    drawn = lines.length
+  }
+  return new Promise<number[] | null>((done) => {
+    const onKey = (_text: string | undefined, key: { name?: string; ctrl?: boolean }) => {
+      const pressed = readKey(key?.name, key?.ctrl)
+      if (!pressed) return
+      const step = pressKey(list, pressed, rows.length)
+      if (step.kind === 'list') {
+        list = step.list
+        return draw()
+      }
+      stdin.off('keypress', onKey)
+      stdin.setRawMode(false)
+      stdin.pause()
+      stdout.write('\u001b[?25h')
+      done(step.kind === 'picked' ? step.rows : null)
+    }
+    emitKeypressEvents(stdin)
+    stdin.setRawMode(true)
+    stdin.resume()
+    stdout.write('\u001b[?25l')
+    stdin.on('keypress', onKey)
+    draw()
+  })
 }
 
 async function main() {

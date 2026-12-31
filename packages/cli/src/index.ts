@@ -54,3 +54,12 @@ export {
   type CommandName,
   type ReadCommandLine,
 } from './command-line.js'
+export {
+  drawChecklist,
+  pressKey,
+  readKey,
+  type Checklist,
+  type ChecklistKey,
+  type ChecklistRow,
+  type ChecklistStep,
+} from './checklist.js'
