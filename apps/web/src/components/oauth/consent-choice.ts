@@ -386,18 +386,6 @@ export function briefSummary(
 }
 
 /**
- * What the page opens on: the places the app already has, where the person
- * can still give them, with the access it has there now, so that adding a
- * project never lowers it unnoticed. Otherwise the first place they can give,
- * Read only. For an app that said what it needs (a command-line tool that
- * works across a repository) it is every project they can give, or the one
- * workspace the page would open on for someone with no project to give: with exactly
- * the permissions it listed, as far as their roles reach, whatever it had
- * before; or, where it asked for everything, at the widest preset their roles
- * leave. It is only where the page opens: the person still sees it, and can
- * change it, before allowing.
- */
-/**
  * What an app that said what it needs gets at a place: its list as far as the
  * place and the person's role there allow, or the widest ready-made access.
  * The person picks where; this part isn't theirs to widen or narrow.
@@ -422,6 +410,18 @@ export function askedChoice(
   }
 }
 
+/**
+ * What the page opens on: the places the app already has, where the person
+ * can still give them, with the access it has there now, so that adding a
+ * project never lowers it unnoticed. Otherwise the first place they can give,
+ * Read only. For an app that said what it needs (a command-line tool that
+ * works across a repository) it is every project they can give, or the one
+ * workspace the page would open on for someone with no project to give: with exactly
+ * the permissions it listed, as far as their roles reach, whatever it had
+ * before; or, where it asked for everything, at the widest preset their roles
+ * leave. It is only where the page opens: the person still sees it, and can
+ * change it, before allowing.
+ */
 export function startOf(
   page: ConsentPage,
   asked: AskedAccess | null = null,
@@ -448,9 +448,19 @@ export function startOf(
         ? [first]
         : []
   const all = pickedPlace(projects)
-  if (all && asked && asked !== 'full') {
-    const start = askedChoice(all, asked)
-    if (countGrants(all.level, start.custom) > 0) return { picked: projects, ...start }
+  if (asked && asked !== 'full') {
+    const start = all && askedChoice(all, asked)
+    if (all && start && countGrants(all.level, start.custom) > 0) {
+      return { picked: projects, ...start }
+    }
+    // Its list gives nothing there: one place where it does, if there is one. Otherwise there
+    // is nothing to give here, and it is never given something else in its place.
+    const one = open.find(
+      (place) =>
+        place.level !== 'organization' &&
+        countGrants(place.level, askedChoice(place, asked).custom) > 0,
+    )
+    return one ? { picked: [one], ...askedChoice(one, asked) } : null
   }
   const place = pickedPlace(had)
   if (existing && place) {
@@ -460,7 +470,8 @@ export function startOf(
   if (all && asked === 'full') {
     return { picked: projects, ...askedChoice(all, asked) }
   }
-  if (!first) return null
+  // Nor is an app that asked for the widest access given the organization's own things instead.
+  if (!first || asked) return null
   return {
     picked: [first],
     choice: 'read',
