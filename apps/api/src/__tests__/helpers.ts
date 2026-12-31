@@ -3700,6 +3700,11 @@ const mockDb: DatabaseAdapter = {
       .filter((n) => !nodeIds || nodeIds.includes(n.nodeId))
       .map((n) => ({ bundle: n.bundle }))
   },
+  async listInstalledNodeIds(organizationId, nodeIds) {
+    return [...store.installedNodes.values()]
+      .filter((n) => n.organizationId === organizationId && nodeIds.includes(n.nodeId))
+      .map((n) => n.nodeId)
+  },
   async getInstalledNodeVersion(organizationId, nodeId) {
     return store.installedNodes.get(`${organizationId}:${nodeId}`)?.version ?? null
   },

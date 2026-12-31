@@ -1025,16 +1025,40 @@ export function notInstalledNodeFindings(
   nodeRegistry: { registry: { get(type: string): unknown } },
 ): SourceDiagnostic[] {
   return ir.nodes
-    .filter(
-      (node) =>
-        !isBuiltinNodeType(node.type) &&
-        node.type !== 'race' &&
-        !node.type.startsWith(CUSTOM_NODE_TYPE_PREFIX) &&
-        !nodeRegistry.registry.get(node.type),
-    )
+    .filter((node) => needsInstall(node.type) && !nodeRegistry.registry.get(node.type))
     .map((node) => ({
       source: 'node' as const,
       nodeId: node.id,
       message: `Node “${node.name}” uses “${node.type}”, which isn’t installed in this organization`,
     }))
+}
+
+/** A type that has to come from somewhere: not built in, not a Library node. */
+function needsInstall(type: string): boolean {
+  return !isBuiltinNodeType(type) && type !== 'race' && !type.startsWith(CUSTOM_NODE_TYPE_PREFIX)
+}
+
+/**
+ * The same findings for a save, which builds no registry: the types the
+ * instance does not ship are looked up by id alone (`installedIds`), so no
+ * bundle is read.
+ */
+export async function notInstalledOnSave(
+  ir: ArtifactIR,
+  /** What the instance ships; an app built without a registry ships nothing. */
+  shipped: { registry: { get(type: string): unknown } } | undefined,
+  installedIds: (types: string[]) => Promise<string[]>,
+): Promise<SourceDiagnostic[]> {
+  const asked = [
+    ...new Set(
+      ir.nodes
+        .map((node) => node.type)
+        .filter((type) => needsInstall(type) && !shipped?.registry.get(type)),
+    ),
+  ]
+  if (asked.length === 0) return []
+  const installed = new Set(await installedIds(asked))
+  return notInstalledNodeFindings(ir, {
+    registry: { get: (type) => shipped?.registry.get(type) ?? installed.has(type) },
+  })
 }
