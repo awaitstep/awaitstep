@@ -57,7 +57,7 @@ const USAGE = `Usage: awaitstep <command>
   project use --all        Use every project this sign-in can reach
 
   workflow status          Show what you changed since the last pull (offline)
-  workflow check [folder]  Check your files with the instance’s own rules (offline)
+  workflow check [folder]  Find problems in your files before you push (offline)
   workflow fetch           Show which pulled workflows changed on the instance (changes no file)
   workflow pull            Copy the picked projects’ workflows into folders
   workflow pull --force    The same, but discard your edits and added files
@@ -546,7 +546,7 @@ async function main() {
       const lock = await lockOf(configDir)
       const definitions = await localDefinitions(configDir, lock)
       const lines = await checkAll(root, definitions, args[0] && resolve(args[0]))
-      if (lines.length === 0) return say('No pulled workflows to check.')
+      if (lines.length === 0) return say('No workflows to check. Run `awaitstep pull` first.')
       for (const line of lines) {
         const errors = line.findings.filter((finding) => !finding.warning)
         if (line.problem || errors.length > 0) process.exitCode = 1

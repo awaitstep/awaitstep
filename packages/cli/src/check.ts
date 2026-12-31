@@ -91,7 +91,7 @@ export function checkWorkflowFiles(
     findings.push({
       file: LOCAL_GRAPH_FILE,
       node: node.name,
-      message: `“${node.type}” isn’t installed in this repository, so its inputs weren’t checked. If the registry has it: awaitstep node add ${node.type}`,
+      message: `“${node.type}” isn’t installed in this repository, so its inputs weren’t checked. If it’s in the registry, run \`awaitstep node add ${node.type}\``,
       warning: true,
     })
   }
