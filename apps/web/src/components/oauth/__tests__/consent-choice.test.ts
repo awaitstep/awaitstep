@@ -10,6 +10,7 @@ import {
   pickedPlace,
   reachLine,
   reachTags,
+  askedChoice,
   startOf,
   togglePick,
   whereOf,
@@ -321,5 +322,26 @@ describe('the lines around the picker', () => {
     expect(describeExisting({ ...base, level: 'organization', places: [] }).place).toBe(
       'the whole organization',
     )
+  })
+})
+
+describe('what an app asked for, at the place the person changed to', () => {
+  it('gives the same list at another project, never more than was asked', () => {
+    expect(askedChoice(sales, CLI)).toEqual({ choice: 'custom', custom: CLI })
+  })
+
+  it('takes away what their role at that project can’t give', () => {
+    const viewer = askedChoice(platform, CLI)
+    expect(viewer.choice).toBe('custom')
+    expect(viewer.custom).toEqual({ workspaces: ['read'], workflows: ['read'] })
+  })
+
+  it('gives nothing at the organization, where a list about workflows doesn’t apply', () => {
+    expect(askedChoice(organization, { workflows: ['read', 'write'] }).custom).toEqual({})
+  })
+
+  it('gives the widest ready-made access their role allows when it asked for full', () => {
+    expect(askedChoice(sales, 'full').choice).toBe('full')
+    expect(askedChoice(platform, 'full').choice).toBe('read')
   })
 })

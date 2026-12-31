@@ -397,6 +397,31 @@ export function briefSummary(
  * leave. It is only where the page opens: the person still sees it, and can
  * change it, before allowing.
  */
+/**
+ * What an app that said what it needs gets at a place: its list as far as the
+ * place and the person's role there allow, or the widest ready-made access.
+ * The person picks where; this part isn't theirs to widen or narrow.
+ */
+export function askedChoice(
+  place: ConsentPlace,
+  asked: AskedAccess,
+): { choice: PresetChoice; custom: KeyPermissions } {
+  if (asked !== 'full') {
+    return {
+      choice: 'custom',
+      custom: capToCeiling(place.ceiling, normalisePermissions(place.level, asked)),
+    }
+  }
+  const widest =
+    presetChoices(place)
+      .filter((choice) => choice !== 'custom')
+      .at(-1) ?? 'read'
+  return {
+    choice: widest,
+    custom: permissionsFor(place, 'read', presetPermissions(place.level, 'read')),
+  }
+}
+
 export function startOf(
   page: ConsentPage,
   asked: AskedAccess | null = null,
@@ -424,8 +449,8 @@ export function startOf(
         : []
   const all = pickedPlace(projects)
   if (all && asked && asked !== 'full') {
-    const custom = capToCeiling(all.ceiling, normalisePermissions(all.level, asked))
-    if (countGrants(all.level, custom) > 0) return { picked: projects, choice: 'custom', custom }
+    const start = askedChoice(all, asked)
+    if (countGrants(all.level, start.custom) > 0) return { picked: projects, ...start }
   }
   const place = pickedPlace(had)
   if (existing && place) {
@@ -433,15 +458,7 @@ export function startOf(
     return { picked: had, choice, custom: capToCeiling(place.ceiling, existing.permissions) }
   }
   if (all && asked === 'full') {
-    const widest =
-      presetChoices(all)
-        .filter((choice) => choice !== 'custom')
-        .at(-1) ?? 'read'
-    return {
-      picked: projects,
-      choice: widest,
-      custom: permissionsFor(all, 'read', presetPermissions(all.level, 'read')),
-    }
+    return { picked: projects, ...askedChoice(all, asked) }
   }
   if (!first) return null
   return {
