@@ -75,7 +75,7 @@ export async function bringLibrary(
     const named =
       own.length > 3 ? `${own.slice(0, 3).join(', ')} and ${own.length - 3} more` : own.join(', ')
     brought.notes.push(
-      `${LIBRARY_BUNDLE_DIR}/ was left as it is, because it holds changes of your own (${named}). Library copies are never pushed: move your files out, or run \`awaitstep pull --force\` to replace the folder`,
+      `${LIBRARY_BUNDLE_DIR}/ was left as it is, because you changed or added files there (${named}). Copy what you need to another place, then delete modules/ and run \`awaitstep fetch\``,
     )
   } else if (slugs.length === 0) {
     await rm(folder, { recursive: true, force: true })

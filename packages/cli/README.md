@@ -115,11 +115,14 @@ A pull also copies the Library items a workflow uses, so you can read and check 
   published version a deploy would use.
 - Custom nodes on its canvas go in `.awaitstep/`, with the installed nodes.
 
-Don't edit these copies. A push never sends them, and the next pull or fetch replaces them. Change
-the module or custom node in the dashboard instead. If `modules/` holds a file of your own or a copy
-you changed, `status` and `push` list it as not sent, and pull and fetch leave the folder as it is
-until you move the file out or run `awaitstep pull --force`. To update only the copies, run
+Don't edit these copies. A push never sends them, and the next pull or fetch updates them. Change
+the module or custom node in the dashboard instead. To update only the copies, run
 `awaitstep fetch`: it leaves the workflow's own files alone.
+
+If you change or add a file in `modules/`, a pull or fetch leaves the whole folder as it is and
+tells you. `status` and `push` list the file as ignored. To get fresh copies, copy what you need to
+another place, then delete `modules/` and run `awaitstep fetch`. `awaitstep pull --force` also
+replaces the folder, but discards your edits in every workflow.
 
 If your sign-in can't read the Library, the pull tells you and brings the workflow without new
 copies.
