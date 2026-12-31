@@ -1,0 +1,326 @@
+import { useMemo, useState } from 'react'
+import {
+  Background,
+  BackgroundVariant,
+  Panel,
+  ReactFlow,
+  useReactFlow,
+  type NodeChange,
+  type NodeTypes,
+} from '@xyflow/react'
+import { Grid2x2, Maximize, Minimize2, Minus, Plus, Redo2, Rows3, Undo2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import type { ArtifactIR, LocalFinding } from '@awaitstep/ir'
+import { nodeTypes } from '../canvas/nodes'
+import { LabeledEdge } from '../canvas/labeled-edge'
+import { ControlButton, ControlGroup } from '../canvas/canvas-control-button'
+import { pinnedHandles, withEdgeSides } from '../../lib/canvas/node-sides'
+import { fallbackPosition } from '../../lib/hydrate-workflow'
+import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
+import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
+import { toFlowType, type FlowNode } from '../../stores/workflow-store'
+import { localCanvasKeys, moveLocalNode } from '../../lib/local-canvas/api'
+import {
+  NO_MOVES,
+  moved,
+  redone,
+  undone,
+  type MoveHistory,
+  type NodeMove,
+} from '../../lib/local-canvas/moves'
+import { LocalNodeDetails } from './local-node-details'
+import { LocalProblemsCard } from './local-problems-card'
+import { LocalStoppedNote } from './local-stopped-note'
+
+const edgeTypes = { smoothstep: LabeledEdge }
+const EDGE_COLOR = 'oklch(0.5 0 0)'
+// Fitting never zooms past 100%, as on the editor canvas.
+const FIT = { maxZoom: 1 }
+const ZOOM_MS = 150
+
+type Place = { x: number; y: number }
+
+interface LocalCanvasViewProps {
+  path: string
+  /** The last workflow the files made. */
+  document: ArtifactIR
+  findings: LocalFinding[]
+  /** Set while the files no longer make a workflow: the drawing is the last one that did. */
+  brokenFile: string | null
+  connected: boolean
+  changed: { files: string[]; at: number }
+  full: boolean
+  onExitFullScreen: () => void
+}
+
+/** What the line beside the controls says, until the next thing happens. */
+type Said = { text: string; at: number } | null
+
+/** "Updated from workflow.json" for the files of this folder that changed, the layout file aside. */
+function updatedFrom(path: string, files: readonly string[]): string | null {
+  const own = files
+    .filter((file) => file.startsWith(`${path}/`))
+    .map((file) => file.slice(path.length + 1))
+    .filter((file) => file !== 'layout.json')
+  if (own.length === 0) return null
+  return own.length === 1 ? `Updated from ${own[0]}` : 'Updated from your files'
+}
+
+/** The workflow drawn with the dashboard's nodes. Nodes can be moved; nothing else can change. */
+export function LocalCanvasView({
+  path,
+  document,
+  findings,
+  brokenFile,
+  connected,
+  changed,
+  full,
+  onExitFullScreen,
+}: LocalCanvasViewProps) {
+  const queries = useQueryClient()
+  const flow = useReactFlow()
+  const density = useCanvasLayoutStore((s) => s.density)
+  const setDensity = useCanvasLayoutStore((s) => s.setDensity)
+  // Where nodes are while dragged and until the files say the same.
+  const [held, setHeld] = useState<Record<string, Place>>({})
+  const [history, setHistory] = useState<MoveHistory>(NO_MOVES)
+  const [said, setSaid] = useState<Said>(null)
+  const [opened, setOpened] = useState<string | null>(null)
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  const [seenChange, setSeenChange] = useState(changed.at)
+  if (changed.at !== seenChange) {
+    setSeenChange(changed.at)
+    const text = updatedFrom(path, changed.files)
+    if (text) setSaid({ text, at: changed.at })
+  }
+
+  const locked = !connected || brokenFile !== null
+
+  const nodes = useMemo<FlowNode[]>(
+    () =>
+      document.nodes.map((node, index) => ({
+        id: node.id,
+        // Marketplace nodes carry their own type; React Flow knows them only as `custom`.
+        type: toFlowType(node.type),
+        position: held[node.id] ?? node.position ?? fallbackPosition(index),
+        data: { irNode: node },
+      })),
+    [document, held],
+  )
+  const edges = useMemo(
+    () =>
+      withEdgeSides(
+        nodes,
+        document.edges.map((edge) => ({
+          id: edge.id,
+          source: edge.source,
+          target: edge.target,
+          type: 'smoothstep' as const,
+          label: edge.label,
+          ...pinnedHandles(edge),
+          style: { stroke: EDGE_COLOR, strokeWidth: 1.5 },
+        })),
+      ),
+    [nodes, document],
+  )
+  const { nodes: drawnNodes, recordSizes } = useDrawableNodes(nodes)
+
+  function handleNodesChange(changes: NodeChange[]) {
+    recordSizes(changes)
+    const dragged = changes.flatMap((change) =>
+      change.type === 'position' && change.position ? [[change.id, change.position] as const] : [],
+    )
+    if (dragged.length > 0) setHeld((before) => ({ ...before, ...Object.fromEntries(dragged) }))
+  }
+
+  /** Writes a move, then lets go of the node once the files hold its new place. */
+  async function write(id: string, to: Place): Promise<boolean> {
+    setHeld((before) => ({ ...before, [id]: to }))
+    const written = await moveLocalNode({ path, id, x: to.x, y: to.y })
+    if (written) await queries.invalidateQueries({ queryKey: localCanvasKeys.workflow(path) })
+    setHeld(({ [id]: _released, ...rest }) => rest)
+    setSaid({ text: written ? 'Position saved' : 'Couldn’t save to layout.json', at: Date.now() })
+    return written
+  }
+
+  async function handleDragStop(_event: unknown, node: { id: string; position: Place }) {
+    const index = document.nodes.findIndex((one) => one.id === node.id)
+    const from = document.nodes[index]?.position ?? fallbackPosition(index)
+    const to = { x: Math.round(node.position.x), y: Math.round(node.position.y) }
+    if (from.x === to.x && from.y === to.y) return
+    if (await write(node.id, to)) setHistory((before) => moved(before, { id: node.id, from, to }))
+  }
+
+  async function step(next: { move: NodeMove; history: MoveHistory } | null, back: boolean) {
+    if (!next || locked) return
+    if (await write(next.move.id, back ? next.move.from : next.move.to)) setHistory(next.history)
+  }
+
+  function handleUndo() {
+    void step(undone(history), true)
+  }
+
+  function handleRedo() {
+    void step(redone(history), false)
+  }
+
+  function handleNodeClick(_event: unknown, node: { id: string }) {
+    setOpened(node.id)
+  }
+
+  function handleCloseDetails() {
+    setOpened(null)
+  }
+
+  function handleOpenNamed(name: string) {
+    const node = document.nodes.find((one) => one.name === name)
+    if (!node) return
+    setOpened(node.id)
+    void flow.fitView({ ...FIT, nodes: [{ id: node.id }], duration: ZOOM_MS })
+  }
+
+  function handleZoomOut() {
+    void flow.zoomOut({ duration: ZOOM_MS })
+  }
+
+  function handleZoomIn() {
+    void flow.zoomIn({ duration: ZOOM_MS })
+  }
+
+  function handleFit() {
+    void flow.fitView({ ...FIT, duration: ZOOM_MS })
+  }
+
+  function handleDetailed() {
+    setDensity('detailed')
+  }
+
+  function handleCompact() {
+    setDensity('compact')
+  }
+
+  const problems = JSON.stringify(findings)
+  function handleDismiss() {
+    setDismissed(problems)
+  }
+
+  const openedNode = document.nodes.find((node) => node.id === opened)
+
+  return (
+    <ReactFlow
+      nodes={drawnNodes}
+      edges={edges}
+      nodeTypes={nodeTypes as NodeTypes}
+      edgeTypes={edgeTypes}
+      onNodesChange={handleNodesChange}
+      onNodeDragStop={handleDragStop}
+      onNodeClick={handleNodeClick}
+      onlyRenderVisibleElements
+      fitView
+      fitViewOptions={FIT}
+      nodesDraggable={!locked}
+      nodesConnectable={false}
+      // Never selected: a selected node offers the editor's own actions.
+      elementsSelectable={false}
+      edgesFocusable={false}
+      deleteKeyCode={null}
+      minZoom={0.2}
+      proOptions={{ hideAttribution: true }}
+      className="!bg-editor flex-1"
+    >
+      <Panel position="bottom-left" className="flex flex-wrap items-center gap-2">
+        <ControlGroup>
+          <ControlButton label="Zoom out" onClick={handleZoomOut}>
+            <Minus />
+          </ControlButton>
+          <ControlButton label="Zoom in" onClick={handleZoomIn}>
+            <Plus />
+          </ControlButton>
+          <ControlButton label="Fit to screen" onClick={handleFit}>
+            <Maximize />
+          </ControlButton>
+        </ControlGroup>
+        <ControlGroup>
+          <ControlButton
+            label="Undo move"
+            off={locked || history.past.length === 0}
+            onClick={handleUndo}
+          >
+            <Undo2 />
+          </ControlButton>
+          <ControlButton
+            label="Redo move"
+            off={locked || history.future.length === 0}
+            onClick={handleRedo}
+          >
+            <Redo2 />
+          </ControlButton>
+        </ControlGroup>
+        <ControlGroup>
+          <ControlButton
+            label="Detailed nodes"
+            pressed={density === 'detailed'}
+            onClick={handleDetailed}
+          >
+            <Rows3 />
+          </ControlButton>
+          <ControlButton
+            label="Compact nodes"
+            pressed={density === 'compact'}
+            onClick={handleCompact}
+          >
+            <Grid2x2 />
+          </ControlButton>
+        </ControlGroup>
+        {full && (
+          <ControlGroup>
+            <ControlButton label="Exit full screen" onClick={onExitFullScreen}>
+              <Minimize2 />
+            </ControlButton>
+          </ControlGroup>
+        )}
+        {said && (
+          // Shown for three seconds, then gone; a new line starts over.
+          <span
+            key={said.at}
+            role="status"
+            className="animate-out fade-out fill-mode-forwards rounded-md bg-card px-2 py-1 text-2xs text-muted-foreground delay-[2500ms] duration-500"
+          >
+            {said.text}
+          </span>
+        )}
+      </Panel>
+      {openedNode && !full && (
+        <Panel position="top-right">
+          <LocalNodeDetails node={openedNode} onClose={handleCloseDetails} />
+        </Panel>
+      )}
+      {!full && (
+        <Panel position="bottom-center" className="flex flex-col items-center gap-2">
+          {brokenFile !== null && (
+            <div
+              role="status"
+              className="rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-lg"
+            >
+              <strong className="font-semibold text-foreground">Couldn’t read {brokenFile}</strong>
+              <p className="text-muted-foreground">
+                This is the last version that worked. Fix the file to move nodes again.
+              </p>
+            </div>
+          )}
+          {!connected && <LocalStoppedNote />}
+        </Panel>
+      )}
+      {!full && findings.length > 0 && dismissed !== problems && (
+        <Panel position="bottom-right">
+          <LocalProblemsCard
+            findings={findings}
+            onClose={handleDismiss}
+            onOpenNode={handleOpenNamed}
+          />
+        </Panel>
+      )}
+      <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="oklch(0.25 0 0)" />
+    </ReactFlow>
+  )
+}

@@ -7,6 +7,7 @@ export type CommandName =
   | 'project-use'
   | 'workflow-status'
   | 'workflow-check'
+  | 'workflow-dev'
   | 'workflow-fetch'
   | 'workflow-pull'
   | 'workflow-push'
@@ -31,6 +32,7 @@ const GROUPS: Record<string, Record<string, CommandName>> = {
   workflow: {
     status: 'workflow-status',
     check: 'workflow-check',
+    dev: 'workflow-dev',
     fetch: 'workflow-fetch',
     pull: 'workflow-pull',
     push: 'workflow-push',
@@ -51,6 +53,7 @@ const SHORT: Record<string, CommandName> = {
   logout: 'logout',
   status: 'workflow-status',
   check: 'workflow-check',
+  dev: 'workflow-dev',
   fetch: 'workflow-fetch',
   pull: 'workflow-pull',
   push: 'workflow-push',
@@ -73,6 +76,7 @@ const WORDS: Partial<Record<CommandName, number>> = {
   'project-use': Infinity,
   'workflow-push': 1,
   'workflow-check': 1,
+  'workflow-dev': 1,
   'node-add': Infinity,
   'node-rm': Infinity,
 }

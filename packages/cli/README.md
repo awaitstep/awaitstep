@@ -44,6 +44,7 @@ then uses every project the sign-in can reach, also ones you add later.
 | `awaitstep project use --all`       | Use every project this sign-in can reach                              |
 | `awaitstep workflow status`         | Show what you changed since the last pull (offline)                   |
 | `awaitstep workflow check [folder]` | Find problems in your files before you push (offline)                 |
+| `awaitstep workflow dev [folder]`   | Open your workflows on a local canvas (offline)                       |
 | `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (changes no file) |
 | `awaitstep workflow pull`           | Copy the picked projects' workflows into folders                      |
 | `awaitstep workflow pull --force`   | The same, but discard your edits and added files                      |
@@ -125,6 +126,17 @@ deploy.
 
 Some things only the instance can check: which nodes are installed there, what the Library holds,
 and what your sign-in may do. A push can still be refused for those.
+
+## See a workflow on the canvas
+
+`awaitstep dev` opens a page on this computer that draws your pulled workflows as the dashboard
+does. Give it a folder to open only the workflows in it. The page reads your files and draws again
+when one changes.
+
+You can move nodes: a move is written to that workflow's `layout.json`, and nothing else is ever
+written. To add a node or change its inputs, edit the files or use the dashboard.
+
+The page is served on this computer only (`127.0.0.1`) and contacts nothing. Press Ctrl+C to stop.
 
 ## When both sides changed
 

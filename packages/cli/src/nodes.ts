@@ -357,3 +357,31 @@ export function nodesBehind(
   }
   return [...newest].sort().map(([id, uses]) => ({ id, uses, has: lock.nodes[id]!.version }))
 }
+
+const canvasFile = (configDir: string) => join(configDir, LOCAL_DIR, 'canvas.json')
+
+/** The local canvas's port and key from its last run, kept so an open page finds it again. */
+export async function lastCanvas(configDir: string): Promise<{ port: number; key: string } | null> {
+  const file = canvasFile(configDir)
+  await refuseLinks(configDir, file)
+  const text = await readFile(file, 'utf8').catch(() => null)
+  if (text === null) return null
+  try {
+    const { port, key } = JSON.parse(text) as { port?: unknown; key?: unknown }
+    const usable = typeof port === 'number' && Number.isInteger(port) && port > 1023 && port < 65536
+    return usable && typeof key === 'string' ? { port, key } : null
+  } catch {
+    return null
+  }
+}
+
+/** Kept in the folder that is never committed, readable by this person only. */
+export async function keepCanvas(
+  configDir: string,
+  canvas: { port: number; key: string },
+): Promise<void> {
+  await localDir(configDir)
+  const file = canvasFile(configDir)
+  await refuseLinks(configDir, file)
+  await writeFile(file, JSON.stringify(canvas) + '\n', { mode: 0o600 })
+}

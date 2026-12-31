@@ -97,3 +97,11 @@ export {
   type NodeOutcome,
 } from './nodes.js'
 export { checkWorkflowFiles, type CheckFinding } from './check.js'
+export {
+  canvasState,
+  canvasWorkflows,
+  moveNode,
+  startCanvasServer,
+  type CanvasServer,
+  type CanvasServerOptions,
+} from './canvas-server.js'

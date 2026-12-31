@@ -14,7 +14,7 @@
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/copy-canvas.mjs",
     "dev": "tsup --watch",
     "test": "vitest run --passWithNoTests",
     "type-check": "tsc --noEmit",

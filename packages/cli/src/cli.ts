@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -7,6 +8,7 @@ import { createInterface } from 'node:readline/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { drawChecklist, pressKey, readKey, type Checklist, type ChecklistRow } from './checklist.js'
+import { canvasWorkflows, startCanvasServer } from './canvas-server.js'
 import { checkAll, fetchAll, pullAll, pushAll, statusAll } from './commands.js'
 import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
@@ -33,6 +35,8 @@ import {
   addNode,
   installLocked,
   installedBundle,
+  keepCanvas,
+  lastCanvas,
   localDefinitions,
   readLock,
   writeLock,
@@ -58,6 +62,7 @@ const USAGE = `Usage: awaitstep <command>
 
   workflow status          Show what you changed since the last pull (offline)
   workflow check [folder]  Find problems in your files before you push (offline)
+  workflow dev [folder]    Open your workflows on a local canvas, to look at and move nodes (offline)
   workflow fetch           Show which pulled workflows changed on the instance (changes no file)
   workflow pull            Copy the picked projects’ workflows into folders
   workflow pull --force    The same, but discard your edits and added files
@@ -558,6 +563,31 @@ async function main() {
           say(`  ${finding.warning ? 'warning' : 'error  '}  ${where}: ${finding.message}`)
         }
       }
+      return
+    }
+    case 'workflow-dev': {
+      const only = args[0] && resolve(args[0])
+      if ((await canvasWorkflows(root, only)).length === 0) {
+        return fail('No workflows to show. Run `awaitstep pull` first.')
+      }
+      const definitions = await localDefinitions(configDir, await lockOf(configDir))
+      const canvas = await startCanvasServer({
+        root,
+        ...(only && { only }),
+        definitions,
+        assets: fileURLToPath(new URL('./canvas', import.meta.url)),
+        before: (await lastCanvas(configDir)) ?? undefined,
+      })
+      await keepCanvas(configDir, { port: canvas.port, key: canvas.key })
+      say(`The canvas is open at ${canvas.url}`)
+      say('Press Ctrl+C to stop.')
+      openBrowser(canvas.url)
+      // Runs until it is stopped: the page reads the files through it.
+      await new Promise<void>((done) => {
+        process.once('SIGINT', done)
+        process.once('SIGTERM', done)
+      })
+      await canvas.close()
       return
     }
     case 'workflow-fetch': {
