@@ -7,17 +7,17 @@ import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { ShellLink } from '../ui/shell-link'
 import { accountPath } from '../../lib/dashboard-paths'
-import { countGrants, presetPermissions } from '../keys/parts/key-permissions'
+import { countGrants } from '../keys/parts/key-permissions'
 import {
   GRANT_DAYS,
   PRESET_TITLE,
   capLine,
+  choiceAfterPick,
   describeExisting,
   formatDay,
   permissionCount,
   permissionsFor,
   pickedPlace,
-  presetChoices,
   reachLine,
   reachTags,
   togglePick,
@@ -79,14 +79,9 @@ export function ConsentForm({
     setPicked(next)
     const nextPlace = pickedPlace(next)
     if (!nextPlace) return
-    // A preset the new place doesn't offer (Deploy & run at the organization) falls back to Read only.
-    const kept = presetChoices(nextPlace).includes(choice) ? choice : 'read'
-    setChoice(kept)
-    setCustom(
-      kept === 'custom' && place?.level === nextPlace.level
-        ? permissionsFor(nextPlace, 'custom', custom)
-        : permissionsFor(nextPlace, 'read', presetPermissions(nextPlace.level, 'read')),
-    )
+    const kept = choiceAfterPick(place, nextPlace, choice, custom)
+    setChoice(kept.choice)
+    setCustom(kept.custom)
   }
   function handleChoice(next: PresetChoice) {
     if (next === 'custom') setCustom(permissions)

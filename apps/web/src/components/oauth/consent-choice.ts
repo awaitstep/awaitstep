@@ -76,6 +76,39 @@ export function permissionsFor(
   return capToCeiling(place.ceiling, asked)
 }
 
+/** Whether `next` holds a permission `had` does not. */
+function givesMore(had: KeyPermissions, next: KeyPermissions): boolean {
+  const before = had as Record<string, readonly string[] | undefined>
+  return Object.entries(next as Record<string, readonly string[] | undefined>).some(
+    ([resource, actions]) => (actions ?? []).some((action) => !before[resource]?.includes(action)),
+  )
+}
+
+/**
+ * The choice after the place changes. A preset the new place doesn't offer
+ * falls back to Read only. A preset that would now reach further than it did
+ * (a project with a lower role was unticked, so the cap went up) is kept as
+ * Custom with what it held, so nothing is added that the person didn't tick.
+ */
+export function choiceAfterPick(
+  from: ConsentPlace | null,
+  to: ConsentPlace,
+  choice: PresetChoice,
+  custom: KeyPermissions,
+): { choice: PresetChoice; custom: KeyPermissions } {
+  const read = () => permissionsFor(to, 'read', presetPermissions(to.level, 'read'))
+  if (!presetChoices(to).includes(choice)) return { choice: 'read', custom: read() }
+  if (from?.level !== to.level) {
+    return { choice: choice === 'custom' ? 'read' : choice, custom: read() }
+  }
+  const had = permissionsFor(from, choice, custom)
+  if (choice === 'custom') return { choice, custom: permissionsFor(to, 'custom', custom) }
+  if (givesMore(had, permissionsFor(to, choice, custom))) {
+    return { choice: 'custom', custom: permissionsFor(to, 'custom', had) }
+  }
+  return { choice, custom: read() }
+}
+
 export const PRESET_TITLE: Record<PresetChoice, string> = {
   ...KEY_PRESET_LABEL,
   custom: 'Custom',

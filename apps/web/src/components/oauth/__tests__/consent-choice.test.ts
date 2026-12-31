@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { presetPermissions } from '@awaitstep/ir'
 import {
+  choiceAfterPick,
   capLine,
   describeExisting,
+  permissionsFor,
   pickedPlace,
   reachLine,
   reachTags,
@@ -53,6 +55,25 @@ const organization: ConsentPlace = {
 }
 
 describe('picking where an app works', () => {
+  it('never widens a ticked preset when a project with a lower role is unticked', () => {
+    // An editor: everything but the last resource Full access holds.
+    const editor = project(
+      'ops',
+      'Ops',
+      'editor',
+      Object.fromEntries(Object.entries(FULL).slice(0, -1)),
+    )
+    const both = pickedPlace([sales, editor])!
+    const had = permissionsFor(both, 'full', {})
+    // Full access was capped at the lower role; alone in Sales it would reach further.
+    expect(choiceAfterPick(both, sales, 'full', {})).toEqual({ choice: 'custom', custom: had })
+    // Adding a project can only lower a preset, so it stays ticked.
+    expect(choiceAfterPick(sales, both, 'full', {}).choice).toBe('full')
+    // Nothing is gained between two places with the same role.
+    const twin = project('twin', 'Twin')
+    expect(choiceAfterPick(pickedPlace([sales, twin])!, sales, 'full', {}).choice).toBe('full')
+  })
+
   it('ticks and unticks projects beside each other', () => {
     expect(togglePick([sales], support)).toEqual([sales, support])
     expect(togglePick([sales, support], sales)).toEqual([support])
