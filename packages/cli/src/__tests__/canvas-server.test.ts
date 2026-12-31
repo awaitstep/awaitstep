@@ -1,5 +1,15 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
-import { request } from 'node:http'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
+import { get, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -11,6 +21,7 @@ import {
   startCanvasServer,
   type CanvasServer,
 } from '../canvas-server.js'
+import { keepCanvas, lastCanvas } from '../nodes.js'
 import { writeWorkflowDir } from '../workflow-dir.js'
 import { stepDoc } from './fake-instance.js'
 
@@ -128,6 +139,27 @@ describe('the local canvas', () => {
     },
   )
 
+  it('sends no icon kept at another address, so the page contacts nothing else', async () => {
+    const [first] = bundledNodeDefinitions
+    const type = (await canvasState(dir, bundledNodeDefinitions)).document!.nodes[0]!.type
+    const state = await canvasState(dir, [
+      { ...first!, id: type, icon: 'https://elsewhere.example/icon.svg' },
+    ])
+    expect(state.nodes.nodes).toHaveLength(1)
+    expect(state.nodes.nodes[0]!.icon).toBeUndefined()
+  })
+
+  it('takes the key of its last run only from a file no one else can read', async () => {
+    const config = join(root, 'repo')
+    await mkdir(config)
+    const kept = { port: 5123, key: 'k'.repeat(32) }
+    await keepCanvas(config, kept)
+    expect(await lastCanvas(config)).toEqual(kept)
+    // As a repository's checkout would leave a file it brought along.
+    await chmod(join(config, '.awaitstep', 'canvas.json'), 0o644)
+    expect(await lastCanvas(config)).toBeNull()
+  })
+
   describe('as served', () => {
     let base: string
     let key: string
@@ -175,6 +207,59 @@ describe('the local canvas', () => {
           (await call(`${base}/api/layout`, { method: 'POST', headers, body: elsewhere })).status,
         ).toBe(400)
       }
+    })
+
+    it('keeps following a file an editor replaces by writing beside it and renaming', async () => {
+      const file = join(dir, 'workflow.json')
+      const text = await readFile(file, 'utf8')
+      const told: string[] = []
+      const stream = get(`${base}/api/events?key=${key}`, (response) => {
+        response.setEncoding('utf8')
+        response.on('data', (chunk: string) => told.push(chunk))
+      })
+      const replace = async () => {
+        await writeFile(`${file}.tmp`, text)
+        await rename(`${file}.tmp`, file)
+      }
+      const toldOf = async (count: number) => {
+        for (let waited = 0; waited < 40; waited++) {
+          if (told.filter((chunk) => chunk.includes('acme/flow/workflow.json')).length >= count)
+            return true
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        return false
+      }
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        await replace()
+        expect(await toldOf(1)).toBe(true)
+        await replace()
+        expect(await toldOf(2)).toBe(true)
+      } finally {
+        stream.destroy()
+      }
+    })
+
+    it('takes moves sent at the same moment one after the other, losing none', async () => {
+      const headers = { 'x-awaitstep-key': key }
+      const file = join(dir, 'workflow.json')
+      const graph = JSON.parse(await readFile(file, 'utf8')) as { nodes: { id: string }[] }
+      const ids = ['a', 'b', 'c', 'd'].map((letter) => `${graph.nodes[0]!.id}_${letter}`)
+      graph.nodes.push(...ids.map((id) => ({ ...graph.nodes[0]!, id })))
+      await writeFile(file, JSON.stringify(graph))
+      await Promise.all(
+        ids.map((id, index) =>
+          call(`${base}/api/layout`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ path: 'acme/flow', id, x: index + 1, y: 7 }),
+          }),
+        ),
+      )
+      const layout = JSON.parse(await readFile(join(dir, 'layout.json'), 'utf8'))
+      expect(ids.map((id) => layout.nodes[id])).toEqual(
+        ids.map((_id, index) => ({ x: index + 1, y: 7 })),
+      )
     })
 
     it('answers nothing to a site that points its own name at this computer', async () => {

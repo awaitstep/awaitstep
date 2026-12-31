@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import {
@@ -364,6 +364,13 @@ const canvasFile = (configDir: string) => join(configDir, LOCAL_DIR, 'canvas.jso
 export async function lastCanvas(configDir: string): Promise<{ port: number; key: string } | null> {
   const file = canvasFile(configDir)
   await refuseLinks(configDir, file)
+  // Written here for this person only. A file others can read (one a repository brought along
+  // is checked out that way) is not this program's, and its key isn't taken.
+  const mode = await stat(file).then(
+    (found) => found.mode,
+    () => null,
+  )
+  if (mode === null || (process.platform !== 'win32' && (mode & 0o077) !== 0)) return null
   const text = await readFile(file, 'utf8').catch(() => null)
   if (text === null) return null
   try {

@@ -52,7 +52,7 @@ function at(files: LocalFiles) {
         : error.message
     return {
       file: typeof code === 'string' ? code : LOCAL_GRAPH_FILE,
-      ...(node && { node: node.name }),
+      ...(node && { node: node.name, nodeId: node.id }),
       ...(typeof code !== 'string' && error.path && error.path !== 'nodes' && { path: error.path }),
       message,
     }
@@ -109,7 +109,7 @@ export function checkWorkflowFiles(
     return [
       ...built.errors.map(({ file, nodeId, message }) => ({
         file,
-        ...(nodeId !== undefined && { node: names.get(nodeId) ?? nodeId }),
+        ...(nodeId !== undefined && { node: names.get(nodeId) ?? nodeId, nodeId }),
         message,
       })),
       ...project,
@@ -134,6 +134,7 @@ export function checkWorkflowFiles(
     findings.push({
       file: LOCAL_GRAPH_FILE,
       node: node.name,
+      nodeId: node.id,
       message: `“${node.type}” isn’t installed in this repository, so its inputs weren’t checked. If it’s in the registry, run \`awaitstep node add ${node.type}\``,
       warning: true,
     })

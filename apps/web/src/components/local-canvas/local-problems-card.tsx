@@ -1,11 +1,11 @@
-import type { LocalFinding } from '@awaitstep/ir'
+import { findingNodeName, type LocalFinding } from '@awaitstep/ir'
 import { CheckCard, CheckIssueRow } from '../canvas/check-card'
 
 interface LocalProblemsCardProps {
   findings: LocalFinding[]
   onClose: () => void
   /** Goes to the node a finding names; findings about no node can't be opened. */
-  onOpenNode: (name: string) => void
+  onOpenNode: (nodeId: string) => void
 }
 
 /** "2 to fix, 1 warning", as the dashboard's own check card counts. */
@@ -37,20 +37,19 @@ function ProblemRow({
   onOpenNode,
 }: {
   finding: LocalFinding
-  onOpenNode: (name: string) => void
+  onOpenNode: (nodeId: string) => void
 }) {
-  const { node } = finding
+  const { nodeId } = finding
+  const name = findingNodeName(finding)
   function handleOpen() {
-    if (node) onOpenNode(node)
+    if (nodeId) onOpenNode(nodeId)
   }
   return (
     <CheckIssueRow
       severity={finding.warning ? 'warning' : 'error'}
       nodeName={finding.file ?? null}
-      message={
-        node && !finding.message.startsWith(node) ? `${node}: ${finding.message}` : finding.message
-      }
-      onOpen={node ? handleOpen : undefined}
+      message={name ? `${name}: ${finding.message}` : finding.message}
+      onOpen={nodeId ? handleOpen : undefined}
     />
   )
 }

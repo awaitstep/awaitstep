@@ -88,6 +88,7 @@ describe('checking a workflow folder without the instance', () => {
       {
         file: 'steps/charge.ts',
         node: 'Charge order',
+        nodeId: 'charge',
         message: save.ok ? '' : save.errors[0]!.message,
       },
     ])
@@ -113,12 +114,14 @@ describe('checking a workflow folder without the instance', () => {
       {
         file: 'workflow.json',
         node: 'Tell Slack',
+        nodeId: 'tell',
         message: 'Channel is required',
         warning: true,
       },
       {
         file: 'workflow.json',
         node: 'Tell Slack',
+        nodeId: 'tell',
         message: 'Action isn’t one of its options',
         warning: true,
       },
