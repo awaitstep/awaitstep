@@ -66,6 +66,8 @@ export interface LoadedExtensions {
   postgresOnly?: boolean
   /** What a new person nobody invited starts in; absent, an organization with a project. */
   makeFirstPlace?: ExtensionsPackage['makeFirstPlace']
+  /** What the package replaces of the Assistant. */
+  assistant?: ExtensionsPackage['assistant']
 }
 
 const NONE: LoadedExtensions = { linked: false, extensions: [], disabled: [] }
@@ -108,10 +110,12 @@ function packageExports(packageName: string, exported: unknown): LoadedExtension
     (shape.disabled !== undefined && !Array.isArray(shape.disabled)) ||
     (shape.oauthReturnPath !== undefined && typeof shape.oauthReturnPath !== 'string') ||
     (shape.database !== undefined && shape.database !== 'postgres') ||
-    (shape.makeFirstPlace !== undefined && typeof shape.makeFirstPlace !== 'function')
+    (shape.makeFirstPlace !== undefined && typeof shape.makeFirstPlace !== 'function') ||
+    (shape.assistant !== undefined &&
+      (typeof shape.assistant !== 'object' || shape.assistant === null))
   ) {
     throw new Error(
-      `${packageName}/api must export { extensions: [...], disabled?: [...], oauthReturnPath?: '/…', database?: 'postgres', makeFirstPlace?: function } as its default.`,
+      `${packageName}/api must export { extensions: [...], disabled?: [...], oauthReturnPath?: '/…', database?: 'postgres', makeFirstPlace?: function, assistant?: object } as its default.`,
     )
   }
   return {
@@ -124,6 +128,9 @@ function packageExports(packageName: string, exported: unknown): LoadedExtension
     ...(shape.database === 'postgres' && { postgresOnly: true }),
     ...(shape.makeFirstPlace !== undefined && {
       makeFirstPlace: shape.makeFirstPlace as ExtensionsPackage['makeFirstPlace'],
+    }),
+    ...(shape.assistant !== undefined && {
+      assistant: shape.assistant as ExtensionsPackage['assistant'],
     }),
   }
 }

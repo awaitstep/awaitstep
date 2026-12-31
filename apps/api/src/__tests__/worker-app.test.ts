@@ -31,6 +31,15 @@ describe('createWorker', () => {
     expect(workerAppOptions({})).toEqual({ extensions: [], disabledFeatures: [] })
   })
 
+  it('hands the app what the package replaces of the Assistant', () => {
+    const assistant = { instructions: 'Deploys need no account.', limits: { rounds: 5 } }
+    expect(workerAppOptions({ assistant })).toEqual({
+      extensions: [],
+      disabledFeatures: [],
+      assistant,
+    })
+  })
+
   it('passes the OAuth return path on, and refuses one that could leave the web app', () => {
     expect(workerAppOptions({ oauthReturnPath: '/{org}/integrations' })).toEqual({
       extensions: [],
