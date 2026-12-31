@@ -47,7 +47,9 @@ function ProblemRow({
     <CheckIssueRow
       severity={finding.warning ? 'warning' : 'error'}
       nodeName={finding.file ?? null}
-      message={node ? `${node}: ${finding.message}` : finding.message}
+      message={
+        node && !finding.message.startsWith(node) ? `${node}: ${finding.message}` : finding.message
+      }
       onOpen={node ? handleOpen : undefined}
     />
   )

@@ -559,7 +559,9 @@ async function main() {
         say(`${word} ${shown(line.dir)}`)
         if (line.problem) say(`  ${line.problem}`)
         for (const finding of line.findings) {
-          const where = [finding.file, finding.node, finding.path].filter(Boolean).join(' › ')
+          // A message that opens with the node's name already says which node.
+          const node = finding.node && !finding.message.startsWith(finding.node) && finding.node
+          const where = [finding.file, node, finding.path].filter(Boolean).join(' › ')
           say(`  ${finding.warning ? 'warning' : 'error  '}  ${where}: ${finding.message}`)
         }
       }

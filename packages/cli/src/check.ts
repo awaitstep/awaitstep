@@ -37,19 +37,24 @@ const notARegistryNode = (type: string) =>
 /**
  * Turns what a save says about the document into a finding about the files:
  * a step's code is in its own file, and everything else is in the graph file.
- * A message that already starts with the node's name isn't given it twice.
+ * The node is always named; a message that opens with "<name>: " loses that opening, so the
+ * name is said once.
  */
 function at(files: LocalFiles) {
   const nodes = new Map(files.graph.nodes.map((node) => [node.id, node]))
   return (error: { path: string; message: string; nodeId?: string }): CheckFinding => {
     const node = error.nodeId === undefined ? undefined : nodes.get(error.nodeId)
     const code = node && error.path.endsWith('.data.code') ? node.code : undefined
-    const named = node && !error.message.startsWith(node.name) ? node.name : undefined
+    const opening = node ? `${node.name}: ` : ''
+    const message =
+      opening && error.message.startsWith(opening)
+        ? error.message.slice(opening.length)
+        : error.message
     return {
       file: typeof code === 'string' ? code : LOCAL_GRAPH_FILE,
-      ...(named && { node: named }),
+      ...(node && { node: node.name }),
       ...(typeof code !== 'string' && error.path && error.path !== 'nodes' && { path: error.path }),
-      message: error.message,
+      message,
     }
   }
 }
