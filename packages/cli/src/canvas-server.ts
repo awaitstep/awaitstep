@@ -170,7 +170,12 @@ export interface CanvasServerOptions {
    * The port and key of the run before, so a page left open finds the program
    * again. A port that is taken is replaced by a free one.
    */
-  before?: { port: number; key: string }
+  before?: {
+    port: number
+    key: string
+  }
+  /** The name of the folder the project is kept in, shown above the list of workflows. */
+  folder?: string
 }
 
 export interface CanvasServer {
@@ -304,7 +309,7 @@ function body(request: IncomingMessage): Promise<string | null> {
  * refused), and the data and the one write need the key in the opened address.
  */
 export async function startCanvasServer(options: CanvasServerOptions): Promise<CanvasServer> {
-  const { root, only, definitions, assets } = options
+  const { root, only, definitions, assets, folder = '' } = options
   const key = KEY.test(options.before?.key ?? '')
     ? options.before!.key
     : randomBytes(24).toString('base64url')
@@ -340,7 +345,7 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
           path,
           name,
         }))
-        return json(response, 200, { workflows })
+        return json(response, 200, { folder, workflows })
       }
       // A workflow is named by a path the list gave out, never by a path taken as typed.
       const dirOf = async (path: unknown) =>
