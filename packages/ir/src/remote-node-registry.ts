@@ -2,8 +2,9 @@ import {
   legacyNodeBundleChecksumInput,
   nodeBundleChecksumInput,
   nodeDefinitionSchema,
-} from '@awaitstep/ir'
-import type { NodeDefinition, Provider, NodeBundle } from '@awaitstep/ir'
+} from './node-bundle.js'
+import type { NodeBundle } from './node-bundle.js'
+import type { NodeDefinition, Provider } from './node-definition.js'
 
 export interface RegistryVersionEntry {
   version: string
