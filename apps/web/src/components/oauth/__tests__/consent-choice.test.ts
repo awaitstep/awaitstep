@@ -14,6 +14,7 @@ import {
   togglePick,
   whereOf,
 } from '../consent-choice'
+import type { KeyPermissions } from '../../../types/dashboard/api-keys'
 import type { ConsentPlace } from '../grant-request'
 
 const FULL = presetPermissions('project', 'full')
@@ -56,29 +57,62 @@ const organization: ConsentPlace = {
   ceiling: presetPermissions('organization', 'full'),
 }
 
-describe('an app that asks to start on everything', () => {
-  const page = (places: ConsentPlace[]) => ({ places, existing: null }) as never
+const CLI = {
+  workspaces: ['read'],
+  workflows: ['read', 'write', 'delete'],
+} satisfies KeyPermissions
+
+describe('an app that says what it needs', () => {
+  const page = (places: ConsentPlace[], existing: unknown = null) => ({ places, existing }) as never
 
   it('opens on every project they can give, at the widest preset their roles leave', () => {
-    expect(startOf(page([sales, workspace, organization]), true)).toMatchObject({
+    expect(startOf(page([sales, workspace, organization]), 'full')).toMatchObject({
       picked: [sales],
       choice: 'full',
     })
-    expect(startOf(page([sales, support]), true)).toMatchObject({
+    expect(startOf(page([sales, support]), 'full')).toMatchObject({
       picked: [sales, support],
       choice: 'deploy-run',
     })
-    expect(startOf(page([sales, platform]), true)).toMatchObject({ choice: 'read' })
+    expect(startOf(page([sales, platform]), 'full')).toMatchObject({ choice: 'read' })
+  })
+
+  it('opens on exactly the permissions it listed, never above their role', () => {
+    expect(startOf(page([sales, organization]), CLI)).toEqual({
+      picked: [sales],
+      choice: 'custom',
+      custom: CLI,
+    })
+    // A viewer in Platform: what both projects allow is reading.
+    expect(startOf(page([sales, platform]), CLI)).toMatchObject({
+      picked: [sales, platform],
+      custom: { workspaces: ['read'], workflows: ['read'] },
+    })
+  })
+
+  it('opens on what it listed even where it has more today, so a new sign-in never keeps old access unseen', () => {
+    const existing = {
+      level: 'project',
+      access: 'full',
+      permissions: FULL,
+      places: [{ key: sales.key, name: 'Sales' }],
+    }
+    expect(startOf(page([sales, support], existing), CLI)).toMatchObject({
+      picked: [sales, support],
+      choice: 'custom',
+    })
   })
 
   it('leaves out a project they can’t give, and changes nothing unless asked', () => {
     const closed = { ...support, refusal: 'no' } as ConsentPlace
-    expect(startOf(page([sales, closed]), true)?.picked).toEqual([sales])
+    expect(startOf(page([sales, closed]), 'full')?.picked).toEqual([sales])
     expect(startOf(page([sales, support]))).toMatchObject({ picked: [sales], choice: 'read' })
   })
 })
 
-describe('which apps may ask to start on everything', () => {
+describe('which apps may ask', () => {
+  const local = 'http://127.0.0.1:33418/callback'
+
   it.each([
     ['http://127.0.0.1:33418/callback', true],
     ['http://[::1]:33418/callback', true],
@@ -87,38 +121,46 @@ describe('which apps may ask to start on everything', () => {
     ['https://localhost.helper.example/callback', false],
     ['http://127.0.0.1.helper.example/callback', false],
     ['not an address', false],
-  ])('only an app that returns to this computer: %s', (redirect_uri, startFull) => {
-    expect(readOAuthRequest({ access: 'full', redirect_uri }).startFull).toBe(startFull)
+  ])('only an app that returns to this computer: %s', (redirect_uri, heard) => {
+    expect(readOAuthRequest({ access: 'full', redirect_uri }).asked).toBe(heard ? 'full' : null)
+  })
+
+  it('reads a list of permissions, and nothing from a list with anything unknown in it', () => {
+    const asked = (access: string) => readOAuthRequest({ access, redirect_uri: local }).asked
+    expect(asked('workspaces:read,workflows:read,workflows:write,workflows:delete')).toEqual(CLI)
+    expect(asked('workflows:read,secrets:read')).toBeNull()
+    expect(asked('workflows:own')).toBeNull()
+    expect(asked('workflows')).toBeNull()
+    expect(asked('workflows:read:write')).toBeNull()
+    expect(asked('__proto__:read')).toBeNull()
+    expect(asked('')).toBeNull()
   })
 
   it('is off unless asked for', () => {
-    expect(readOAuthRequest({ redirect_uri: 'http://127.0.0.1:33418/callback' }).startFull).toBe(
-      false,
-    )
-    expect(readOAuthRequest({ access: 'full' }).startFull).toBe(false)
+    expect(readOAuthRequest({ redirect_uri: local }).asked).toBeNull()
+    expect(readOAuthRequest({ access: 'full' }).asked).toBeNull()
   })
 })
 
 describe('the short page', () => {
-  it('says what is given and where, naming the projects it counts', () => {
-    expect(briefSummary('Acme', [sales, platform], 'full', 0)).toMatchObject({
-      access: 'Full access',
+  it('says in words exactly what is given, and what is left out', () => {
+    expect(briefSummary('Acme', [sales, platform], CLI)).toEqual({
       where: '2 projects in Acme',
       names: ['Sales', 'Platform'],
-    })
-    expect(briefSummary('Acme', [sales], 'full', 0)).toEqual({
-      access: 'Full access',
-      means: 'Create, change, delete, deploy and run.',
-      where: 'Acme › Sales',
-      names: [],
-      capNote: null,
+      can: ['See workspaces', 'See, change and delete workflows and functions'],
+      cannot:
+        'It can’t change or delete workspaces, deploy or run workflows and functions, or reach runs, variables, the Library or members.',
+      capNote: expect.stringMatching(/^Capped at/),
     })
   })
 
-  it('says so when their role caps what is given', () => {
-    const capped = briefSummary('Acme', [support], 'full', 0)
-    expect(capped.means).toBe('Everything your role allows here.')
-    expect(capped.capNote).toMatch(/^Capped at what you can do as an Editor/)
+  it('leaves nothing out for full access to one project', () => {
+    expect(briefSummary('Acme', [sales], FULL)).toMatchObject({
+      where: 'Acme › Sales',
+      names: [],
+      cannot: null,
+      capNote: null,
+    })
   })
 })
 

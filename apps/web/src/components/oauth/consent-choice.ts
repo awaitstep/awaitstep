@@ -1,6 +1,18 @@
-import type { KeyLevel, KeyPermissions, KeyPreset } from '../../types/dashboard/api-keys'
+import type {
+  KeyAction,
+  KeyLevel,
+  KeyPermissions,
+  KeyPreset,
+  KeyResource,
+} from '../../types/dashboard/api-keys'
 import { KEY_PRESET_LABEL, countGrants, presetPermissions } from '../keys/parts/key-permissions'
-import { capToCeiling, cappedPresets } from '@awaitstep/ir'
+import {
+  KEY_ACTIONS,
+  KEY_CATALOG,
+  capToCeiling,
+  cappedPresets,
+  normalisePermissions,
+} from '@awaitstep/ir'
 import type { ConsentPage, ConsentPlace, ExistingGrant } from './grant-request'
 
 // The consent page's choices and words: which place is picked first, what
@@ -11,6 +23,9 @@ export type PresetChoice = KeyPreset | 'custom'
 /** How long an approval lasts; the API sets the same. */
 export const GRANT_DAYS = 30
 
+/** What an app can ask the page to open on: all it can be given, or a list of permissions. */
+export type AskedAccess = 'full' | KeyPermissions
+
 /** What the signed authorization request says about itself. */
 export interface OAuthRequestInfo {
   clientId: string | null
@@ -19,10 +34,11 @@ export interface OAuthRequestInfo {
   /** When the signed request stops being accepted, in ms. */
   expiresAt: number | null
   /**
-   * The app asked to start on everything it can be given (every project, at the most their role
-   * allows) and it returns to this computer. An app that returns anywhere else can't ask for it.
+   * What the app said it needs, when it returns to this computer: everything it can be given
+   * (`full`), or exactly these permissions. The page then opens on every project with that, and
+   * short. An app that returns anywhere else can't ask.
    */
-  startFull: boolean
+  asked: AskedAccess | null
 }
 
 /** From the route's parsed search, where numbers may already be numbers. */
@@ -36,8 +52,28 @@ export function readOAuthRequest(search: Record<string, unknown>): OAuthRequestI
     clientId: text('client_id'),
     returnHost: hostOf(text('redirect_uri')),
     expiresAt: Number.isFinite(exp) && exp > 0 ? exp * 1000 : null,
-    startFull: text('access') === 'full' && returnsToThisComputer(text('redirect_uri')),
+    asked: returnsToThisComputer(text('redirect_uri')) ? readAsked(text('access')) : null,
   }
+}
+
+const RESOURCES = new Set<string>(
+  Object.values(KEY_CATALOG).flatMap((level) => level.map((resource) => resource.id)),
+)
+const ACTIONS = new Set<string>(KEY_ACTIONS)
+
+/** `full`, or `workflows:read,workflows:write`: a list with anything unknown in it asks for nothing. */
+function readAsked(value: string | null): AskedAccess | null {
+  if (!value) return null
+  if (value === 'full') return 'full'
+  const asked: KeyPermissions = {}
+  for (const part of value.split(',')) {
+    const [resource, action, ...rest] = part.split(':')
+    if (!resource || !action || rest.length > 0) return null
+    if (!RESOURCES.has(resource) || !ACTIONS.has(action)) return null
+    const id = resource as KeyResource
+    asked[id] = [...(asked[id] ?? []), action as KeyAction]
+  }
+  return asked
 }
 
 const THIS_COMPUTER = new Set(['127.0.0.1', '[::1]', 'localhost'])
@@ -254,49 +290,82 @@ export function whereOf(org: string, picked: readonly ConsentPlace[]): string {
   return `${org} › ${place.projectName ?? ''} › ${place.name}`
 }
 
-/** What a preset lets the app do, said on its own, where the other presets aren't listed above it. */
-function presetMeaning(choice: PresetChoice, capped: boolean): string | null {
-  switch (choice) {
-    case 'read':
-      return 'See everything, change nothing.'
-    case 'deploy-run':
-      return 'See everything. Deploy, take down and run workflows.'
-    case 'full':
-      return capped
-        ? 'Everything your role allows here.'
-        : 'Create, change, delete, deploy and run.'
-    case 'custom':
-      return null
-  }
+const VERB: Record<KeyAction, string> = {
+  read: 'see',
+  write: 'change',
+  delete: 'delete',
+  deploy: 'deploy',
+  run: 'run',
+}
+const NOUN: Record<KeyResource, string> = {
+  projects: 'projects',
+  members: 'members',
+  connections: 'connections',
+  resources: 'organization nodes and variables',
+  workspaces: 'workspaces',
+  workflows: 'workflows and functions',
+  runs: 'runs',
+  variables: 'variables',
+  library: 'the Library',
+  audit: 'the audit log',
+}
+
+/** "a", "a and b", "a, b and c". */
+function joined(words: readonly string[], last: 'and' | 'or'): string {
+  if (words.length < 2) return words[0] ?? ''
+  return `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}`
 }
 
 export interface BriefSummary {
-  access: string
-  /** What that access lets the app do; null for Custom, whose count says it. */
-  means: string | null
   where: string
   /** The projects by name, when the line above only counts them. */
   names: string[]
+  /** One line per thing it may touch: "See, change and delete workflows and functions". */
+  can: string[]
+  /** Everything the place offers that it does not get, in one sentence; null when it gets all. */
+  cannot: string | null
   capNote: string | null
 }
 
 /**
- * What a short page shows in place of the pickers: what the app may do, and where.
- * Several projects are counted, never called "every project": one made later is not included.
+ * What a short page shows in place of the pickers: where the app works and, in words, exactly
+ * what Allow gives there and what it leaves out. Several projects are counted, never called
+ * "every project": one made later is not included.
  */
 export function briefSummary(
   org: string,
   picked: readonly ConsentPlace[],
-  choice: PresetChoice,
-  count: number,
+  permissions: KeyPermissions,
 ): BriefSummary {
   const projects = picked.length > 1 && picked.every((one) => one.level === 'project')
-  const place = pickedPlace(picked)
+  const level = pickedPlace(picked)?.level ?? 'project'
+  const given = normalisePermissions(level, permissions)
+  const can: string[] = []
+  const partly: string[] = []
+  const none: string[] = []
+  for (const resource of KEY_CATALOG[level]) {
+    const has = given[resource.id] ?? []
+    const lacks = resource.actions.filter((action) => !has.includes(action))
+    const verbs = (actions: readonly KeyAction[], last: 'and' | 'or') =>
+      joined(
+        actions.map((action) => VERB[action]),
+        last,
+      )
+    if (has.length > 0) {
+      const line = `${verbs(has, 'and')} ${NOUN[resource.id]}`
+      can.push(line.charAt(0).toUpperCase() + line.slice(1))
+      if (lacks.length > 0) partly.push(`${verbs(lacks, 'or')} ${NOUN[resource.id]}`)
+    } else none.push(NOUN[resource.id])
+  }
+  const left = [...partly, ...(none.length > 0 ? [`reach ${joined(none, 'or')}`] : [])]
   return {
-    access: choice === 'custom' ? permissionCount(count) : PRESET_TITLE[choice],
-    means: presetMeaning(choice, !!place && isCapped(place)),
     where: projects ? `${projectCount(picked.length)} in ${org}` : whereOf(org, picked),
     names: projects ? picked.map((one) => one.name) : [],
+    can,
+    cannot:
+      left.length === 0
+        ? null
+        : `It can’t ${left.length > 1 ? `${left.slice(0, -1).join(', ')}, or ${left.at(-1)}` : left[0]}.`,
     capNote: capLine(picked),
   }
 }
@@ -305,14 +374,16 @@ export function briefSummary(
  * What the page opens on: the places the app already has, where the person
  * can still give them, with the access it has there now, so that adding a
  * project never lowers it unnoticed. Otherwise the first place they can give,
- * Read only; or, for an app that asked to start full (a command-line tool that
- * works across a repository), every project they can give, at the widest
- * preset their roles leave. It is only where the page opens: the person still
- * sees and changes it before allowing.
+ * Read only. For an app that said what it needs (a command-line tool that
+ * works across a repository) it is every project they can give: with exactly
+ * the permissions it listed, as far as their roles reach, whatever it had
+ * before; or, where it asked for everything, at the widest preset their roles
+ * leave. It is only where the page opens: the person still sees it, and can
+ * change it, before allowing.
  */
 export function startOf(
   page: ConsentPage,
-  startFull = false,
+  asked: AskedAccess | null = null,
 ): {
   picked: ConsentPlace[]
   choice: PresetChoice
@@ -325,14 +396,18 @@ export function startOf(
       ? open.filter((place) => place.level === 'organization')
       : open.filter((place) => existing.places.some((one) => one.key === place.key))
     : []
+  const projects = asked ? open.filter((one) => one.level === 'project') : []
+  const all = pickedPlace(projects)
+  if (all && asked && asked !== 'full') {
+    const custom = capToCeiling(all.ceiling, normalisePermissions(all.level, asked))
+    if (countGrants(all.level, custom) > 0) return { picked: projects, choice: 'custom', custom }
+  }
   const place = pickedPlace(had)
   if (existing && place) {
     const choice = presetChoices(place).includes(existing.access) ? existing.access : 'custom'
     return { picked: had, choice, custom: capToCeiling(place.ceiling, existing.permissions) }
   }
-  const projects = startFull ? open.filter((one) => one.level === 'project') : []
-  const all = pickedPlace(projects)
-  if (all) {
+  if (all && asked === 'full') {
     const widest =
       presetChoices(all)
         .filter((choice) => choice !== 'custom')

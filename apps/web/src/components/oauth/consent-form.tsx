@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { Info, LockKeyhole, RefreshCw, SquareTerminal } from 'lucide-react'
+import { Check, Info, LockKeyhole, RefreshCw, SquareTerminal } from 'lucide-react'
 import type { KeyPermissions } from '../../types/dashboard/api-keys'
 import type { OrgListing } from '../../types/dashboard/session'
 import Logo from '../icons/logo'
@@ -80,7 +80,7 @@ export function ConsentForm({
   const reach = reachLine(picked)
   const tags = reachTags(picked)
   const existing = page.existing && describeExisting(page.existing)
-  const summary = briefSummary(org.name, picked, choice, count)
+  const summary = briefSummary(org.name, picked, permissions)
 
   function handlePick(clicked: ConsentPlace) {
     const next = togglePick(picked, clicked)
@@ -225,36 +225,48 @@ export function ConsentForm({
       ) : (
         <div className="flex flex-col gap-2">
           <div className="flex flex-col rounded-[9px] border border-border">
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-sm font-medium text-foreground">{summary.access}</span>
-                {summary.means && (
-                  <span className="text-sm text-muted-foreground">{summary.means}</span>
-                )}
+            <div className="flex flex-col gap-2 px-4 py-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="truncate text-sm font-medium text-foreground">
+                  {summary.where}
+                </span>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto px-0"
+                  aria-label="Change access and projects"
+                  onClick={handleChoose}
+                >
+                  Change
+                </Button>
               </div>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto px-0"
-                aria-label="Change access and projects"
-                onClick={handleChoose}
-              >
-                Change
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2 border-t border-border px-4 py-3.5">
-              <span className="truncate text-sm text-foreground/85">{summary.where}</span>
               {summary.names.length > 0 && (
                 <ul className="flex flex-wrap gap-1.5" aria-label="Projects">
-                  {summary.names.map((name) => (
+                  {summary.names.map((name, index) => (
                     <li
-                      key={name}
+                      key={`${index}-${name}`}
                       className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground"
                     >
                       {name}
                     </li>
                   ))}
                 </ul>
+              )}
+            </div>
+            <div className="flex flex-col gap-2.5 border-t border-border px-4 py-3.5">
+              <span id={`${whereId}-can`} className="text-sm text-muted-foreground">
+                There, {app} will be able to:
+              </span>
+              <ul aria-labelledby={`${whereId}-can`} className="flex flex-col gap-2">
+                {summary.can.map((line) => (
+                  <li key={line} className="flex items-start gap-2.5 text-sm text-foreground">
+                    <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                    {line}
+                  </li>
+                ))}
+              </ul>
+              {summary.cannot && (
+                <p className="text-xs leading-relaxed text-muted-foreground">{summary.cannot}</p>
               )}
             </div>
           </div>
