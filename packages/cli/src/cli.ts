@@ -274,7 +274,7 @@ async function pickProjects(
     return
   }
   if (process.stdout.isTTY && process.env.TERM !== 'dumb') {
-    say('Projects this sign-in can reach. Tick the ones this repository uses:')
+    say('Tick the projects this repository uses:')
     const rows = await askChecklist(
       choices.map((choice) => ({ name: plain(choice.name), detail: `(${plain(choice.path)})` })),
       new Set(choices.flatMap((choice, row) => (!now || now.includes(choice.path) ? [row] : []))),

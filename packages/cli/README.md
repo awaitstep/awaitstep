@@ -18,13 +18,15 @@ Add `awaitstep.config.json` at the root of your repository:
 awaitstep login
 ```
 
-Your browser opens the instance and lists what this computer will be able to do: see workspaces,
-and see, change and delete workflows in your projects. It can't deploy or run them. Allow it there.
-The sign-in is kept in your own config folder (`~/.config/awaitstep/`), never in the repository.
+Your browser opens the instance and lists what the CLI will be able to do in your projects: see
+workspaces, and see, create, change and delete workflows and functions. It can't deploy or run
+them. Click **Allow**. The sign-in is kept in your own config folder (`~/.config/awaitstep/`),
+never in the repository.
 
-Back in the terminal, pick the projects this repository uses. `pull` copies only their workflows.
-Your choice is saved as `projects` in `awaitstep.config.json`. Without `projects`, it is every
-project the sign-in can reach.
+Back in the terminal, tick the projects this repository uses. With only one project, there is
+nothing to tick. `pull` copies only the ticked projects' workflows. Your choice is saved as
+`projects` in `awaitstep.config.json`. Tick them all and `projects` is left out: the repository
+then uses every project the sign-in can reach, also ones you add later.
 
 - To pick other projects, run `awaitstep project use`. Folders you already pulled stay.
 - To change what the sign-in can reach, run `awaitstep login` again.
