@@ -60,7 +60,7 @@ export async function bringLibrary(
     }
     brought.notes.push(
       error.status === 403
-        ? `this sign-in can’t read the Library, so ${what} weren’t brought along`
+        ? `this sign-in can’t read the Library, so ${what} weren’t copied`
         : `${what} couldn’t be read: ${error.message}`,
     )
   }
@@ -109,7 +109,7 @@ export async function bringLibrary(
       const lacking = items.filter((id) => !got.has(id))
       if (lacking.length > 0) {
         brought.notes.push(
-          `${lacking.length === 1 ? 'a custom node' : `${lacking.length} custom nodes`} on its canvas ${lacking.length === 1 ? 'isn’t' : 'aren’t'} published where this sign-in can read`,
+          `${lacking.length === 1 ? 'a custom node' : `${lacking.length} custom nodes`} on its canvas ${lacking.length === 1 ? 'isn’t published, or this sign-in can’t read it' : 'aren’t published, or this sign-in can’t read them'}`,
         )
       }
     } catch (error) {
