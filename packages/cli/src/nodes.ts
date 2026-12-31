@@ -4,11 +4,15 @@ import { z } from 'zod'
 import {
   RegistryBundleError,
   bundledNodeDefinitions,
+  nodeChecksum,
+  nodeDefinitionSchema,
   workflowFileSchema,
-  type NodeBundle,
   type NodeDefinition,
-  type RemoteNodeRegistry,
+  type Provider,
+  type RegistryNodeSource,
+  type RemoteNodeReader,
 } from '@awaitstep/ir'
+import { refuseLinks } from './workflow-dir.js'
 
 /**
  * Nodes installed in the repository, from the registry and never from the
@@ -56,6 +60,24 @@ export function parseLock(text: string | null): { lock: NodeLock } | { problem: 
   }
 }
 
+/**
+ * The repository's lock file; none is an empty lock. A linked lock file is
+ * refused: it would be read from, and written to, outside the repository.
+ */
+export async function readLock(
+  configDir: string,
+): Promise<{ lock: NodeLock } | { problem: string }> {
+  const file = join(configDir, LOCK_FILE)
+  await refuseLinks(configDir, file)
+  return parseLock(await readFile(file, 'utf8').catch(() => null))
+}
+
+export async function writeLock(configDir: string, lock: NodeLock): Promise<void> {
+  const file = join(configDir, LOCK_FILE)
+  await refuseLinks(configDir, file)
+  await writeFile(file, lockText(lock))
+}
+
 /** The lock as it is written: nodes by id, so two people's installs merge line by line. */
 export function lockText(lock: NodeLock): string {
   const nodes = Object.fromEntries(
@@ -94,44 +116,75 @@ export type NodeOutcome =
 const bundlePath = (configDir: string, id: string, version: string) =>
   join(configDir, LOCAL_DIR, 'nodes', id, version, 'bundle.json')
 
-/** The installed node a lock entry names, or null when it isn't on this computer (or isn't that one). */
+/** A node on this computer: its definition and its code per provider. */
+export interface InstalledNode {
+  definition: NodeDefinition
+  templates: Partial<Record<Provider, string>>
+}
+
+/** The kept file: the registry's `node.json` exactly as it came, and the templates. */
+const keptSchema = z.object({
+  definition: z.unknown(),
+  templates: z.record(z.string(), z.string()),
+})
+
+/**
+ * The installed node a lock entry names, or null when it isn't on this
+ * computer or isn't that one. The checksum is worked out from the file's
+ * content every time, so a file changed after the install is not that node.
+ */
 export async function installedBundle(
   configDir: string,
   id: string,
   entry: NodeLock['nodes'][string],
-): Promise<NodeBundle | null> {
-  const text = await readFile(bundlePath(configDir, id, entry.version), 'utf8').catch(() => null)
+): Promise<InstalledNode | null> {
+  const file = bundlePath(configDir, id, entry.version)
+  await refuseLinks(configDir, file)
+  const text = await readFile(file, 'utf8').catch(() => null)
   if (text === null) return null
+  let json: unknown
   try {
-    const bundle = JSON.parse(text) as NodeBundle
-    return bundle.checksum === entry.checksum ? bundle : null
+    json = JSON.parse(text)
   } catch {
     return null
   }
+  const kept = keptSchema.safeParse(json)
+  if (!kept.success) return null
+  const templates = kept.data.templates as Partial<Record<Provider, string>>
+  if ((await nodeChecksum(kept.data.definition, templates)) !== entry.checksum) return null
+  const definition = nodeDefinitionSchema.safeParse(kept.data.definition)
+  if (!definition.success) return null
+  if (definition.data.id !== id || definition.data.version !== entry.version) return null
+  return { definition: definition.data as NodeDefinition, templates }
 }
 
 /** The folder that is not committed, saying so itself. */
 async function localDir(configDir: string): Promise<string> {
   const local = join(configDir, LOCAL_DIR)
+  const ignore = join(local, '.gitignore')
+  await refuseLinks(configDir, ignore)
   await mkdir(local, { recursive: true })
-  await writeFile(join(local, '.gitignore'), '*\n')
+  await writeFile(ignore, '*\n')
   return local
 }
 
-async function keep(configDir: string, id: string, bundle: NodeBundle) {
+/** Keeps a node under the id and version that were asked for, never under what the file says. */
+async function keep(configDir: string, id: string, version: string, source: RegistryNodeSource) {
   await localDir(configDir)
-  const file = bundlePath(configDir, id, bundle.definition.version)
-  await mkdir(join(file, '..'), { recursive: true })
-  await writeFile(file, JSON.stringify(bundle, null, 2) + '\n')
+  const file = bundlePath(configDir, id, version)
+  await refuseLinks(configDir, file)
+  await mkdir(dirname(file), { recursive: true })
+  const kept = { definition: source.raw, templates: source.templates }
+  await writeFile(file, JSON.stringify(kept, null, 2) + '\n')
 }
 
 async function fetched(
-  registry: RemoteNodeRegistry,
+  registry: RemoteNodeReader,
   id: string,
   version: string,
-): Promise<{ bundle: NodeBundle } | { message: string }> {
+): Promise<{ bundle: RegistryNodeSource } | { message: string }> {
   try {
-    return { bundle: await registry.getNodeBundle(id, version) }
+    return { bundle: await registry.getNodeSource(id, version) }
   } catch (error) {
     if (error instanceof RegistryBundleError) return { message: error.message }
     throw error
@@ -144,7 +197,7 @@ async function fetched(
  * version replaces the entry.
  */
 export async function addNode(
-  registry: RemoteNodeRegistry,
+  registry: RemoteNodeReader,
   configDir: string,
   lock: NodeLock,
   spec: { id: string; version?: string },
@@ -170,7 +223,7 @@ export async function addNode(
   if (had?.version === version && had.checksum !== got.bundle.checksum) {
     return { lock, outcome: { kind: 'differs', id, version } }
   }
-  await keep(configDir, id, got.bundle)
+  await keep(configDir, id, version, got.bundle)
   return {
     lock: {
       version: 1,
@@ -187,7 +240,7 @@ export async function addNode(
 
 /** Brings back every node the lock names that isn't on this computer. The lock never changes. */
 export async function installLocked(
-  registry: RemoteNodeRegistry,
+  registry: RemoteNodeReader,
   configDir: string,
   lock: NodeLock,
   onNode?: (id: string, at: number, of: number) => void,
@@ -206,7 +259,7 @@ export async function installLocked(
     if ('message' in got) outcomes.push({ kind: 'failed', id, version, ...got })
     else if (got.bundle.checksum !== entry.checksum) outcomes.push({ kind: 'differs', id, version })
     else {
-      await keep(configDir, id, got.bundle)
+      await keep(configDir, id, version, got.bundle)
       outcomes.push({ kind: 'installed', id, version })
     }
   }
@@ -221,7 +274,9 @@ export async function removeNode(
 ): Promise<{ lock: NodeLock; removed: boolean }> {
   if (!NODE_ID.test(id) || !Object.hasOwn(lock.nodes, id)) return { lock, removed: false }
   const { [id]: _gone, ...rest } = lock.nodes
-  await rm(join(configDir, LOCAL_DIR, 'nodes', id), { recursive: true, force: true })
+  const folder = join(configDir, LOCAL_DIR, 'nodes', id)
+  await refuseLinks(configDir, folder)
+  await rm(folder, { recursive: true, force: true })
   return { lock: { version: 1, nodes: rest }, removed: true }
 }
 
@@ -240,6 +295,7 @@ export async function writeWorkflowSchema(configDir: string, lock: NodeLock): Pr
   }
   await localDir(configDir)
   const file = schemaFile(configDir)
+  await refuseLinks(configDir, file)
   await mkdir(dirname(file), { recursive: true })
   const schema = workflowFileSchema([...bundledNodeDefinitions, ...installed])
   await writeFile(file, JSON.stringify(schema, null, 2) + '\n')
