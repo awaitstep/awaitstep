@@ -30,3 +30,39 @@ export function redone(history: MoveHistory): { move: NodeMove; history: MoveHis
   if (!move) return null
   return { move, history: { past: [...history.past, move], future } }
 }
+
+export interface Place {
+  x: number
+  y: number
+}
+
+/**
+ * The moved nodes Save would write: those the page holds at a place of its own
+ * and the workflow still has. A node the files dropped is no longer anything
+ * to save, however it was moved before.
+ */
+export function unsavedMoves(
+  held: Readonly<Record<string, Place>>,
+  nodeIds: readonly string[],
+): [string, Place][] {
+  const present = new Set(nodeIds)
+  return Object.entries(held).filter(([id]) => present.has(id))
+}
+
+/**
+ * What the page still holds after a save: a node written where it still is has
+ * been let go; one that failed, or was moved again meanwhile, stays held.
+ */
+export function afterSave(
+  held: Readonly<Record<string, Place>>,
+  sent: readonly [string, Place][],
+  written: readonly string[],
+): Record<string, Place> {
+  const done = new Map(sent.filter(([id]) => written.includes(id)))
+  return Object.fromEntries(
+    Object.entries(held).filter(([id, at]) => {
+      const to = done.get(id)
+      return !(to && to.x === at.x && to.y === at.y)
+    }),
+  )
+}

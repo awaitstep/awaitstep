@@ -70,7 +70,7 @@ const USAGE = `Usage: awaitstep <command>
 
   workflow status          Show what you changed since the last pull (offline)
   workflow check [folder]  Find problems in your files before you push (offline)
-  workflow dev [folder]    Open your workflows on a local canvas, to look at and move nodes (offline)
+  workflow dev [folder]    Open your workflows on a local canvas (offline)
   workflow fetch           Show which pulled workflows changed on the instance (changes no file)
   workflow pull            Copy the picked projects’ workflows into folders
   workflow pull --force    The same, but discard your edits and added files
