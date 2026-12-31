@@ -318,7 +318,10 @@ function askChecklist(rows: readonly ChecklistRow[], ticked: ReadonlySet<number>
   let list: Checklist = { at: 0, ticked }
   let drawn = 0
   const draw = () => {
-    const lines = drawChecklist(list, rows, colour)
+    const lines = drawChecklist(list, rows, colour, {
+      columns: stdout.columns ?? 80,
+      rows: stdout.rows ?? 24,
+    })
     // Back to the list's first line, then over what was drawn before.
     stdout.write(`${drawn > 0 ? `\u001b[${drawn}A` : ''}\u001b[0J${lines.join('\n')}\n`)
     drawn = lines.length
@@ -336,8 +339,15 @@ function askChecklist(rows: readonly ChecklistRow[], ticked: ReadonlySet<number>
     }
     // The terminal went away mid-list: the same as leaving it.
     const onEnd = () => finish(null)
+    // Stopped from outside: the cursor comes back before the command goes.
+    const onStop = () => {
+      stdout.write('\u001b[?25h')
+      process.exit(143)
+    }
     const finish = (rows: number[] | null) => {
       stdin.off('keypress', onKey).off('end', onEnd)
+      stdout.off('resize', draw)
+      process.off('SIGTERM', onStop).off('SIGHUP', onStop)
       stdin.setRawMode(false)
       stdin.pause()
       stdout.write('\u001b[?25h')
@@ -348,6 +358,8 @@ function askChecklist(rows: readonly ChecklistRow[], ticked: ReadonlySet<number>
     stdin.resume()
     stdout.write('\u001b[?25l')
     stdin.on('keypress', onKey).once('end', onEnd)
+    stdout.on('resize', draw)
+    process.once('SIGTERM', onStop).once('SIGHUP', onStop)
     draw()
   })
 }

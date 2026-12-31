@@ -80,21 +80,58 @@ export function pressKey(list: Checklist, key: ChecklistKey, rows: number): Chec
 const paint = (code: number, text: string, colour: boolean) =>
   colour ? `\u001b[${code}m${text}\u001b[0m` : text
 
-/** The lines to draw: the row the keys act on is marked and coloured, ticked rows are green. */
+/** `text` cut to `width` characters, ending in … where something was cut. */
+const cut = (text: string, width: number) =>
+  text.length <= width ? text : `${text.slice(0, Math.max(0, width - 1))}…`
+
+const HINT = 'Up/Down: move · Space: tick · a: all · Enter: save · Esc: cancel'
+
+/** The window the list is drawn in; without one, every row is drawn whole. */
+export interface ChecklistWindow {
+  columns: number
+  rows: number
+}
+
+/**
+ * The lines to draw: the row the keys act on is marked and coloured, ticked rows are green.
+ * In a window, no line is wider than it (a wrapped line can't be drawn over), and only the rows
+ * that fit are shown, moving with the row the keys are on, with a count of the rest.
+ */
 export function drawChecklist(
   list: Checklist,
   rows: readonly ChecklistRow[],
   colour: boolean,
+  window?: ChecklistWindow,
 ): string[] {
-  const lines = rows.map((row, index) => {
+  // One column is left free: a line that fills the last one wraps in some terminals.
+  const width = window ? Math.max(8, window.columns - 1) : Infinity
+  // Room for the hint, the note, the count and the line the terminal keeps for its cursor.
+  const fits = window ? Math.max(1, window.rows - 5) : rows.length
+  const shown = Math.min(rows.length, fits)
+  const from = Math.max(0, Math.min(list.at - Math.floor(shown / 2), rows.length - shown))
+  const lines = rows.slice(from, from + shown).map((row, offset) => {
+    const index = from + offset
     const here = index === list.at
     const on = list.ticked.has(index)
     const box = on ? paint(32, '[x]', colour) : '[ ]'
-    const name = here ? paint(36, row.name, colour) : row.name
-    const detail = row.detail ? ` ${paint(2, row.detail, colour)}` : ''
-    return `${here ? paint(36, '>', colour) : ' '} ${box} ${name}${detail}`
+    // "> [x] " takes six columns.
+    const text = cut(row.detail ? `${row.name} ${row.detail}` : row.name, width - 6)
+    const name = text.slice(0, row.name.length)
+    const detail = text.slice(row.name.length)
+    return `${here ? paint(36, '>', colour) : ' '} ${box} ${here ? paint(36, name, colour) : name}${
+      detail ? paint(2, detail, colour) : ''
+    }`
   })
-  lines.push(paint(2, 'Up/Down: move · Space: tick · a: all · Enter: save · Esc: cancel', colour))
-  if (list.note) lines.push(paint(33, list.note, colour))
+  if (shown < rows.length) {
+    lines.push(
+      paint(
+        2,
+        cut(`${from + 1} to ${from + shown} of ${rows.length}, ${list.ticked.size} ticked`, width),
+        colour,
+      ),
+    )
+  }
+  lines.push(paint(2, cut(HINT, width), colour))
+  if (list.note) lines.push(paint(33, cut(list.note, width), colour))
   return lines
 }
