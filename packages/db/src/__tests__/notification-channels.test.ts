@@ -373,6 +373,20 @@ describe.each([
     expect(await statuses('a')).toEqual(['delivered'])
   })
 
+  it('gives the next place to an organization with nothing on its way, however old another’s are', async () => {
+    await add('a')
+    await add('b', { organizationId: GLOBEX })
+    await save([['a']])
+    await save([['b']], 'run.failed', GLOBEX)
+    for (let n = 0; n < 9; n++) await store(`old-${n}`, { now: at(0) })
+    await store('late', { organizationId: GLOBEX, now: at(1) })
+    const next = async (limit: number) =>
+      (await db.alerts.claim({ now: at(1), leaseUntil: at(2), limit })).map((r) => r.channelId)
+    expect(await next(4)).toEqual(['a', 'a', 'a', 'a'])
+    expect(await next(1)).toEqual(['b'])
+    expect(await next(1)).toEqual(['a'])
+  })
+
   it('claims one message’s deliveries when asked for it alone, and marks what is late', async () => {
     await add('a')
     await save([['a']])
