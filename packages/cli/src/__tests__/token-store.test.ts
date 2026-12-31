@@ -22,7 +22,7 @@ describe('token store', () => {
 
   it('keeps the file inside the config folder whatever the address', () => {
     expect(tokenFile(home, 'http://localhost:8080/x/../..')).toBe(
-      join(home, 'awaitstep', 'http_localhost_8080.json'),
+      join(home, 'awaitstep', 'http_localhost_3A8080.json'),
     )
   })
 
@@ -30,6 +30,7 @@ describe('token store', () => {
     ['http://flows.example.com', 'https://flows.example.com'],
     ['https://flows.example.com', 'https://flows.example.com:8443'],
     ['https://flows.example.com/a', 'https://flows.example.com/b'],
+    ['https://flows.example.com:8443', 'https://flows.example.com/8443'],
   ])('never shares a sign-in between %s and %s', (one, other) => {
     expect(tokenFile(home, one)).not.toBe(tokenFile(home, other))
   })

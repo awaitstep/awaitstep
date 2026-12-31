@@ -140,25 +140,102 @@ describe('push', () => {
     expect(await pushWorkflow(fake.instance, dir)).toEqual({ kind: 'nothing-to-push' })
   })
 
-  it('writes an entry file over what its own graph save left there', async () => {
+  it('keeps an edited entry file when the same push adds what makes the instance rewrite stock ones', async () => {
     const fake = fakeInstance({
-      workflows: [
-        { id: 'wf1', name: 'Order paid', files: { 'handlers/fetch.ts': 'scaffold a\n' } },
-      ],
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'handlers/fetch.ts': 'stock a\n' } }],
     })
     await pullWorkflow(fake.instance, 'wf1', dir)
     await editStep(dir)
     await writeFile(join(dir, 'handlers/fetch.ts'), 'mine\n')
-    // The instance swaps the entry file as part of the save, as it does when a Trigger is added.
+    // As the instance does when a Trigger is added: an entry file still holding stock code is swapped.
     const save = fake.instance.push.bind(fake.instance)
     fake.instance.push = async (...args) => {
       const outcome = await save(...args)
-      fake.workflows.get('wf1')!.files.set('handlers/fetch.ts', 'scaffold b\n')
+      const stored = fake.workflows.get('wf1')!.files
+      if (stored.get('handlers/fetch.ts') === 'stock a\n')
+        stored.set('handlers/fetch.ts', 'stock b\n')
       return outcome
     }
     expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'pushed' })
     expect(fake.workflows.get('wf1')!.files.get('handlers/fetch.ts')).toBe('mine\n')
     expect(await pushWorkflow(fake.instance, dir)).toEqual({ kind: 'nothing-to-push' })
+  })
+
+  it('never writes over a teammate’s edit of an entry file, even with a graph change to send', async () => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'handlers/fetch.ts': 'stock a\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await editStep(dir)
+    await writeFile(join(dir, 'handlers/fetch.ts'), 'mine\n')
+    // Their write lands after this push looked at the instance and before it sends anything.
+    const project = fake.instance.project.bind(fake.instance)
+    fake.instance.project = async (id) => {
+      const state = await project(id)
+      fake.workflows.get('wf1')!.files.set('handlers/fetch.ts', 'theirs\n')
+      return state
+    }
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'moved-on' })
+    expect(fake.workflows.get('wf1')!.files.get('handlers/fetch.ts')).toBe('theirs\n')
+    expect(fake.calls.filter((call) => call.startsWith('save'))).toEqual([])
+  })
+
+  it('removes the old path before writing the new one when a file is renamed', async () => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.js': 'export const x = 1\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await rm(join(dir, 'lib/x.js'))
+    await writeFile(join(dir, 'lib/x.ts'), 'export const x = 1\n')
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'pushed' })
+    const sent = fake.calls.filter((call) => /^(write|delete) /.test(call))
+    expect(sent).toEqual(['delete wf1 lib/x.js', 'write wf1 lib/x.ts'])
+  })
+
+  it('works in a folder where packages were installed, links and all', async () => {
+    const fake = fakeInstance()
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await mkdir(join(dir, 'node_modules/.bin'), { recursive: true })
+    await symlink(tmpdir(), join(dir, 'node_modules/zod'))
+    await editStep(dir)
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(await pullWorkflow(fake.instance, 'wf1', dir)).toMatchObject({ kind: 'pulled' })
+  })
+
+  it('keeps an edit made while the pull was waiting on the instance', async () => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'export const x = 1\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    fake.saveElsewhere('wf1')
+    const read = fake.instance.pull.bind(fake.instance)
+    fake.instance.pull = async (id) => {
+      await writeFile(join(dir, 'lib/x.ts'), 'mine\n')
+      await writeFile(join(dir, 'lib/new.ts'), 'new\n')
+      return read(id)
+    }
+    expect(await pullWorkflow(fake.instance, 'wf1', dir)).toMatchObject({ kind: 'local-changes' })
+    expect(await text(dir, 'lib/x.ts')).toBe('mine\n')
+    expect(await text(dir, 'lib/new.ts')).toBe('new\n')
+  })
+
+  it('still commits after a pull what an earlier refused commit left out of the version', async () => {
+    const fake = fakeInstance()
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await mkdir(join(dir, 'lib'), { recursive: true })
+    await writeFile(join(dir, 'lib/new.ts'), 'new\n')
+    const commit = fake.instance.commit.bind(fake.instance)
+    fake.instance.commit = async () => ({
+      kind: 'refused',
+      status: 429,
+      message: 'Too many requests',
+      details: [],
+    })
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'partly' })
+    fake.instance.commit = commit
+    expect(await pullWorkflow(fake.instance, 'wf1', dir)).toMatchObject({ kind: 'pulled' })
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(fake.calls.at(-1)).toBe('commit wf1')
   })
 
   it('leaves a file the instance would refuse where it is, and still pushes', async () => {

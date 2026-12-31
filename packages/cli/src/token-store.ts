@@ -10,10 +10,8 @@ import type { Tokens } from './sign-in.js'
  */
 export function tokenFile(configHome: string, instance: string): string {
   const { protocol, host, pathname } = new URL(instance)
-  const name = `${protocol.replace(':', '')}_${host}${pathname.replace(/\/+$/, '')}`.replace(
-    /[^a-z0-9.-]/gi,
-    '_',
-  )
+  // Each character that can't be in a file name becomes its own code, so `h:8443` and `h/8443` differ.
+  const name = `${protocol.replace(':', '')}_${encodeURIComponent(host + pathname.replace(/\/+$/, '')).replace(/[^a-z0-9.-]/gi, '_')}`
   return join(configHome, 'awaitstep', `${name}.json`)
 }
 

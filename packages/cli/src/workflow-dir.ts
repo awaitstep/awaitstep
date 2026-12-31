@@ -115,7 +115,12 @@ export function hashesOf(texts: Record<string, string>): Record<string, string> 
 export async function writeWorkflowDir(
   dir: string,
   files: LocalFiles,
-  pulled: { workflowId: string; graphHash: string; project: Record<string, string> },
+  pulled: {
+    workflowId: string
+    graphHash: string
+    project: Record<string, string>
+    uncommitted?: boolean
+  },
 ): Promise<void> {
   const texts = folderTexts(files)
   const targets = new Map<string, string>()
@@ -297,13 +302,14 @@ async function walk(dir: string): Promise<{ kept: string[]; ignored: string[] }>
       .slice(dir.length + 1)
       .split(sep)
       .join('/')
-    // Nothing under a hidden folder is the workflow's, links included.
-    if (path.split('/').some((part) => part.startsWith('.'))) continue
+    // Nothing under a hidden folder or `node_modules` is the workflow's, links included.
+    const parts = path.split('/')
+    if (parts.some((part) => part.startsWith('.')) || parts.includes('node_modules')) continue
     if (entry.isSymbolicLink()) throw new LinkError(full)
     if (!entry.isFile()) continue
     if (path === LOCAL_STATE_FILE) continue
     if (!unkeepable(path)) paths.push(path)
-    else if (!path.split('/').includes('node_modules')) ignored.push(path)
+    else ignored.push(path)
   }
   return { kept: paths.sort(), ignored: ignored.sort() }
 }

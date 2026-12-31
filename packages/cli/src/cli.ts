@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fetchAll, pullAll, pushAll, statusAll } from './commands.js'
-import { CONFIG_FILE, parseConfig, type CliConfig } from './config.js'
+import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
 import { refuseLinks } from './workflow-dir.js'
 import {
@@ -50,7 +50,8 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string }> {
     if (text !== null) {
       const parsed = parseConfig(text)
       if ('problems' in parsed) return fail(parsed.problems.join('\n'))
-      const root = resolve(dir, parsed.config.dir)
+      const root = workflowsRoot(dir, parsed.config.dir)
+      if (!root) return fail(`${CONFIG_FILE}: dir must be a folder inside your repository`)
       // The folder is inside the repository in fact, not only by name.
       await refuseLinks(dir, root)
       return { config: parsed.config, root }
@@ -64,6 +65,7 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string }> {
   }
 }
 
+const CANT_KEEP = 'AwaitStep can’t keep this kind of file'
 const configHome = () => process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 const http: Fetch = (input, init) => fetch(input, init)
 
@@ -263,7 +265,7 @@ async function main() {
         for (const path of line.added) say(`  added    ${path}`)
         for (const path of line.removed) say(`  removed  ${path}`)
         for (const path of line.ignored ?? []) {
-          say(`  ignored  ${path}  (AwaitStep can’t keep this kind of file)`)
+          say(`  ignored  ${path}  (${CANT_KEEP})`)
         }
       }
       return
@@ -316,8 +318,10 @@ async function main() {
       if (lines.length === 0) return say('Nothing to push.')
       for (const line of lines) {
         const dir = shown(line.dir)
-        if (line.outcome === 'pushed') say(`pushed   ${dir}`)
-        else if (line.outcome === 'nothing-to-push') say(`same     ${dir}`)
+        if (line.outcome === 'pushed') {
+          say(`pushed   ${dir}`)
+          for (const path of line.ignored ?? []) say(`  ignored  ${path}  (${CANT_KEEP})`)
+        } else if (line.outcome === 'nothing-to-push') say(`same     ${dir}`)
         else {
           process.exitCode = 1
           const reason =

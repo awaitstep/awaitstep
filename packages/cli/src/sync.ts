@@ -31,7 +31,10 @@ export async function pullWorkflow(
   dir: string,
   options: { force?: boolean } = {},
 ): Promise<PullResult> {
-  if (!options.force) {
+  // Why the folder can't be written over, asked before the instance is and
+  // again right before writing: a pull can wait on the instance for a while.
+  const kept = async (): Promise<PullResult | null> => {
+    if (options.force) return null
     const state = await readState(dir)
     if (state.kind === 'unreadable' || (state.kind === 'missing' && state.hasFiles)) {
       return { kind: 'no-state' }
@@ -40,7 +43,12 @@ export async function pullWorkflow(
       const changes = await workflowDirChanges(dir)
       if (anyChange(changes)) return { kind: 'local-changes', changes }
     }
+    return null
   }
+  const before = await kept()
+  if (before) return before
+  const earlier = await readState(dir)
+  const uncommitted = earlier.kind === 'ok' && earlier.state.uncommitted === true
   const [pulled, project] = await Promise.all([
     instance.pull(workflowId),
     instance.project(workflowId),
@@ -68,10 +76,14 @@ export async function pullWorkflow(
       files.sources[path] = await instance.file(workflowId, path)
     }
   }
+  const since = await kept()
+  if (since) return since
   await writeWorkflowDir(dir, files, {
     workflowId,
     graphHash: pulled.graphHash,
     project: project.files,
+    // Files an earlier push saved and could not commit are still in no version.
+    ...(uncommitted && { uncommitted }),
   })
   return { kind: 'pulled', graphHash: pulled.graphHash }
 }
@@ -149,8 +161,49 @@ export async function pushWorkflow(instance: Instance, dir: string): Promise<Pus
       ? { kind: 'refused', message, details }
       : { kind: 'partly', message, details, landed }
 
-  // The hash each file write hands back: what the pull saw, unless the graph save below moved it.
-  const seen = { ...base.project }
+  /** Sends these project files, each over the hash the pull saw; says why it stopped, if it did. */
+  const send = async (paths: string[]): Promise<PushResult | null> => {
+    for (const path of paths) {
+      const text = Object.hasOwn(texts, path) ? texts[path] : undefined
+      const held = hashOf(base.project, path)
+      let hash: string | null = null
+      // Removed here and already gone there needs no request.
+      if (text !== undefined || held !== null) {
+        const outcome =
+          text === undefined
+            ? await instance.deleteFile(base.workflowId, path, held!)
+            : await instance.writeFile(base.workflowId, path, text, held)
+        if (outcome.kind === 'moved-on') {
+          const message = `${path} changed on the instance`
+          return landed.length === 0 ? { kind: 'moved-on', message } : stopped(message)
+        }
+        if (outcome.kind === 'refused')
+          return stopped(`${path}: ${outcome.message}`, outcome.details)
+        hash = outcome.hash
+        now.uncommitted = true
+      }
+      if (text === undefined) {
+        delete now.files[path]
+        delete now.project[path]
+      } else {
+        now.files[path] = contentHash(text)
+        now.project[path] = hash ?? contentHash(text)
+      }
+      landed.push(path)
+      await record()
+    }
+    return null
+  }
+
+  // Deletions go first, so a file renamed (`.js` to `.ts`, or only its case) doesn't meet its old
+  // self. And an entry file goes before the graph: a save that adds or drops a Trigger rewrites
+  // the entry files that still hold its stock code, never one that was edited, so what is sent
+  // here stays, and a teammate's edit of one is met by its hash like any other file's.
+  const ordered = [...deleted, ...written]
+  const first = graphChanged ? ordered.filter((path) => ENTRY_FILES.includes(path)) : []
+  const early = await send(first)
+  if (early) return early
+
   if (graphChanged) {
     // A project file removed here is no longer the graph's to name.
     const runtime = files.graph.runtime
@@ -191,48 +244,10 @@ export async function pushWorkflow(instance: Instance, dir: string): Promise<Pus
     }
     landed.push('the graph')
     await record()
-    // A save that adds or drops a Trigger rewrites its entry files on the
-    // instance. One of those being pushed too goes over what that save left,
-    // not over what the pull saw; any other file that moved is someone else's.
-    if ([...written, ...deleted].some((path) => ENTRY_FILES.includes(path))) {
-      const after = await instance.project(base.workflowId)
-      if (after.graphHash !== now.graphHash) return stopped(MOVED_ON)
-      for (const path of ENTRY_FILES) {
-        const hash = hashOf(after.files, path)
-        if (hash === null) delete seen[path]
-        else seen[path] = hash
-      }
-    }
   }
 
-  for (const path of [...written, ...deleted]) {
-    const text = Object.hasOwn(texts, path) ? texts[path] : undefined
-    const held = hashOf(seen, path)
-    let hash: string | null = null
-    // Removed here and already gone there needs no request.
-    if (text !== undefined || held !== null) {
-      const outcome =
-        text === undefined
-          ? await instance.deleteFile(base.workflowId, path, held!)
-          : await instance.writeFile(base.workflowId, path, text, held)
-      if (outcome.kind === 'moved-on') {
-        const message = `${path} changed on the instance`
-        return landed.length === 0 ? { kind: 'moved-on', message } : stopped(message)
-      }
-      if (outcome.kind === 'refused') return stopped(`${path}: ${outcome.message}`, outcome.details)
-      hash = outcome.hash
-      now.uncommitted = true
-    }
-    if (text === undefined) {
-      delete now.files[path]
-      delete now.project[path]
-    } else {
-      now.files[path] = contentHash(text)
-      now.project[path] = hash ?? contentHash(text)
-    }
-    landed.push(path)
-    await record()
-  }
+  const late = await send(ordered.filter((path) => !first.includes(path)))
+  if (late) return late
 
   if (now.uncommitted) {
     const outcome = await instance.commit(base.workflowId)

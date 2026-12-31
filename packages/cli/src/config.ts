@@ -1,3 +1,4 @@
+import nodePath from 'node:path'
 import { z } from 'zod'
 
 /** The file a project keeps at its root: which instance, which registry, which folder. */
@@ -24,9 +25,16 @@ const configSchema = z.strictObject({
   dir: z
     .string()
     .min(1)
-    .refine((dir) => !dir.startsWith('/') && !dir.split(/[\\/]/).includes('..'), {
-      message: 'must be a folder inside your repository',
-    })
+    .refine(
+      (dir) =>
+        !nodePath.posix.isAbsolute(dir) &&
+        !nodePath.win32.isAbsolute(dir) &&
+        !/^[a-z]:/i.test(dir) &&
+        !dir.split(/[\\/]/).includes('..'),
+      {
+        message: 'must be a folder inside your repository',
+      },
+    )
     .default('awaitstep'),
 })
 
@@ -47,4 +55,19 @@ export function parseConfig(text: string): { config: CliConfig } | { problems: s
       (issue) => `${CONFIG_FILE}: ${issue.path.join('.') || 'the file'} ${issue.message}`,
     ),
   }
+}
+
+/**
+ * The workflows folder for a config found in `configDir`, or null when `dir`
+ * leads out of it on this system (a drive letter, a root, `..`).
+ */
+export function workflowsRoot(
+  configDir: string,
+  dir: string,
+  path: Pick<typeof nodePath, 'resolve' | 'relative' | 'isAbsolute'> = nodePath,
+): string | null {
+  const root = path.resolve(configDir, dir)
+  const from = path.relative(configDir, root)
+  if (from === '' || from.split(/[\\/]/)[0] === '..' || path.isAbsolute(from)) return null
+  return root
 }

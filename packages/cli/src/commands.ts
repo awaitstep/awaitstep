@@ -108,6 +108,8 @@ export interface PushLine {
   message?: string
   details?: PushDetail[]
   landed?: string[]
+  /** Files in the folder that were not sent, because the instance can't keep them. */
+  ignored?: string[]
 }
 
 /** Pushes one folder, or every workflow folder under `root` that has changes. */
@@ -123,12 +125,14 @@ export async function pushAll(
       await refuseLinks(root, dir)
       const result = await pushWorkflow(instance, dir)
       if (result.kind === 'nothing-to-push' && !only) continue
+      const ignored = result.kind === 'pushed' ? (await workflowDirChanges(dir)).ignored : []
       lines.push({
         dir,
         outcome: result.kind,
         ...('message' in result && { message: result.message }),
         ...('details' in result && { details: result.details }),
         ...('landed' in result && { landed: result.landed }),
+        ...(ignored?.length && { ignored }),
       })
     } catch (error) {
       lines.push({ dir, outcome: 'failed', message: why(error) })
