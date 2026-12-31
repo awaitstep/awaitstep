@@ -35,6 +35,8 @@ describe('what a channel may be set up with', () => {
       { addresses: ['a@b.test\r\nBcc:c@d.test'] },
       ['addresses'],
     ],
+    ['a NUL in an address', 'email', { addresses: ['a\0@b.test'] }, ['addresses']],
+    ['half an emoji in an address', 'email', { addresses: ['a\ud83d@b.test'] }, ['addresses']],
   ])('%s', (_, kind, fields, expected) => {
     expect(problems(kind, fields)).toEqual(expected)
   })
@@ -48,6 +50,14 @@ describe('what a channel may be set up with', () => {
     const headers = [{ name, value }]
     expect(problems('webhook', { url: 'https://example.com', headers })).toEqual([field])
   })
+})
+
+it('writes to an address once, however its capitals are typed', () => {
+  const addresses = ['Ben@acme.test', 'ben@ACME.test', 'cleo@acme.test']
+  expect(channelStored('email', { addresses }, '2026-12-01').target.addresses).toEqual([
+    'Ben@acme.test',
+    'cleo@acme.test',
+  ])
 })
 
 it('drops saved header values when the address changes, even unchecked', () => {
