@@ -40,6 +40,15 @@ describe('workflow folder', () => {
     expect(read.base).toMatchObject(pulled)
   })
 
+  it('keeps the schema an editor checks the graph file with out of the workflow', async () => {
+    await writeWorkflowDir(dir, toLocalFiles(ir), pulled, '../.awaitstep/schemas/workflow.json')
+    const text = await readFile(join(dir, 'workflow.json'), 'utf8')
+    expect(JSON.parse(text)).toMatchObject({ $schema: '../.awaitstep/schemas/workflow.json' })
+    // It is no edit, and what a push would send is the pulled document, without it.
+    expect(await workflowDirChanges(dir)).toMatchObject({ changed: [], added: [], removed: [] })
+    expect(fromLocalFiles((await readWorkflowDir(dir)).files)).toEqual({ ok: true, value: ir })
+  })
+
   it('reports nothing changed right after a pull, then each kind of edit', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
     expect(await workflowDirChanges(dir)).toEqual({

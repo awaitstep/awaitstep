@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { legacyNodeBundleChecksumInput, nodeBundleChecksumInput } from '@awaitstep/ir'
-import type { NodeDefinition } from '@awaitstep/ir'
-import { createRemoteNodeRegistry, RegistryBundleError } from '../lib/remote-node-registry.js'
+import { legacyNodeBundleChecksumInput, nodeBundleChecksumInput } from '../node-bundle.js'
+import type { NodeDefinition } from '../node-definition.js'
+import { createRemoteNodeRegistry, RegistryBundleError } from '../remote-node-registry.js'
 
 const testIndex = {
   version: 1,

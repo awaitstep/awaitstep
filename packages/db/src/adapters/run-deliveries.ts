@@ -365,7 +365,7 @@ export class RunDeliveriesAdapter {
    * The run, added or moved on, in one statement that also checks the key and, for a run to add, the room
    * left this minute. Every right-hand side reads the run as it was before this statement: as before the
    * delivery, but for its version, start and trigger where another instance has just taken it over
-   * (`anotherRunTakesOver`), which nothing here reads of the run itself.
+   * (`anotherRunTakesOver`), of which only the start is read here (`updatedAt`).
    */
   private runUpsert(tx: AnyTable, d: RunDeliveryRecord) {
     const { runs: r, versions: v } = this.t
@@ -454,6 +454,15 @@ export class RunDeliveriesAdapter {
     // A paused run's last update is when it was paused, which its page measures it to: the tracker saying
     // so again, as it does after the button was pressed, does not move it.
     const stillPaused = sql`(not ${later} and ${r.status} = 'paused' and excluded.status = 'paused')`
+    // Every list and page reads how long a run took as its last update less its start, so an end is stamped
+    // with when it was, however late it is told: after an outage that can be hours. Never later than now,
+    // nor before the run's start: the two clocks differ.
+    const endedMs = d.endedAt === null ? 0 : Date.parse(d.endedAt)
+    const endedAt = this.time(new Date(Math.min(endedMs, Date.parse(d.at))).toISOString())
+    const updated =
+      endedMs > 0
+        ? sql`(case when ${r.createdAt} > ${endedAt} then ${r.createdAt} else ${endedAt} end)`
+        : sql`excluded.updated_at`
     const changes = sql`(${newer} or ${fills(r.output, 'output')} or ${fills(r.error, 'error')})`
     // Null (a run from before these were kept) stays null. Past `SAID_KNOWN_BELOW` it is no longer added
     // to, and no longer believed: an integer column has an end. The steps statement must never write for
@@ -490,7 +499,7 @@ export class RunDeliveriesAdapter {
           output: filled(r.output, 'output'),
           error: filled(r.error, 'error'),
           heardAt: sql`case when ${current} and (${r.heardAt} is null or ${r.heardAt} < excluded.heard_at) then excluded.heard_at else ${r.heardAt} end`,
-          updatedAt: sql`case when ${changes} and not ${stillPaused} then excluded.updated_at else ${r.updatedAt} end`,
+          updatedAt: sql`case when ${changes} and not ${stillPaused} then ${updated} else ${r.updatedAt} end`,
         },
       })
       .returning({ id: r.id, status: r.status, runRev: r.runRev, generation: r.generation })

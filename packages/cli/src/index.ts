@@ -74,3 +74,20 @@ export {
   type Step,
 } from './progress.js'
 export type { OnStep } from './commands.js'
+export {
+  EMPTY_LOCK,
+  LOCAL_DIR,
+  LOCK_FILE,
+  addNode,
+  installLocked,
+  installedBundle,
+  lockText,
+  nodesToInstall,
+  parseLock,
+  readNodeSpec,
+  removeNode,
+  schemaPathFrom,
+  writeWorkflowSchema,
+  type NodeLock,
+  type NodeOutcome,
+} from './nodes.js'

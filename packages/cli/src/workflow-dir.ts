@@ -96,11 +96,15 @@ async function target(dir: string, path: string): Promise<string> {
 
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
 
-/** The folder's graph and layout files and its sources, as text by path. */
-export function folderTexts(files: LocalFiles): Record<string, string> {
+/**
+ * The folder's graph and layout files and its sources, as text by path. With
+ * `schema`, the graph file names it first, as `$schema`: where an editor finds
+ * the schema it checks the file with. It is no part of the workflow.
+ */
+export function folderTexts(files: LocalFiles, schema?: string): Record<string, string> {
   return {
     ...files.sources,
-    [LOCAL_GRAPH_FILE]: json(files.graph),
+    [LOCAL_GRAPH_FILE]: json(schema ? { $schema: schema, ...files.graph } : files.graph),
     [LOCAL_LAYOUT_FILE]: json(files.layout),
   }
 }
@@ -124,8 +128,9 @@ export async function writeWorkflowDir(
     uncommitted?: boolean
     projectId?: string
   },
+  schema?: string,
 ): Promise<void> {
-  const texts = folderTexts(files)
+  const texts = folderTexts(files, schema)
   const targets = new Map<string, string>()
   for (const path of Object.keys(texts)) {
     const problem = unkeepable(path)
@@ -224,9 +229,14 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
   for (const path of await sourceFiles(dir)) {
     texts[path] = await readFile(await target(dir, path), 'utf8')
   }
-  const graph = parsed<LocalGraph>(dir, LOCAL_GRAPH_FILE, texts)
+  // `$schema` is for the editor; it never reaches the workflow.
+  const { $schema: _schema, ...graph } = parsed<LocalGraph & { $schema?: unknown }>(
+    dir,
+    LOCAL_GRAPH_FILE,
+    texts,
+  )
   const layout = parsed<LocalLayout>(dir, LOCAL_LAYOUT_FILE, texts)
-  if (!Array.isArray(graph?.nodes)) {
+  if (!Array.isArray(graph.nodes)) {
     throw new Error(`${join(dir, LOCAL_GRAPH_FILE)} isn’t a valid workflow file`)
   }
   const sources = Object.fromEntries(

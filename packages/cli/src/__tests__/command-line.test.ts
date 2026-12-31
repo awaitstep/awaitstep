@@ -69,3 +69,25 @@ describe('reading the command line', () => {
     expect(read(line)).toEqual({ problem })
   })
 })
+
+describe('the node commands', () => {
+  it.each([
+    [['node', 'add', 'slack', 'stripe@1.0.0'], 'node-add', ['slack', 'stripe@1.0.0']],
+    [['node', 'install'], 'node-install', []],
+    [['node', 'ls'], 'node-ls', []],
+    [['node', 'list'], 'node-ls', []],
+    [['node', 'rm', 'slack'], 'node-rm', ['slack']],
+    [['node', 'remove', 'slack'], 'node-rm', ['slack']],
+  ])('reads %j', (argv, command, args) => {
+    expect(readCommandLine(argv)).toMatchObject({ command, args })
+  })
+
+  it.each([
+    [['node', 'add'], 'Say which: awaitstep node add <id>'],
+    [['node', 'rm'], 'Say which: awaitstep node rm <id>'],
+    [['node', 'install', 'slack'], 'awaitstep node install doesn’t take “slack”'],
+    [['node', 'add', 'slack', '--force'], 'awaitstep node add doesn’t take --force'],
+  ])('refuses %j', (argv, problem) => {
+    expect(readCommandLine(argv)).toEqual({ problem })
+  })
+})
