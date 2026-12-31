@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Info, LockKeyhole, RefreshCw, SquareTerminal } from 'lucide-react'
 import type { KeyPermissions } from '../../types/dashboard/api-keys'
 import type { OrgListing } from '../../types/dashboard/session'
@@ -70,6 +70,8 @@ export function ConsentForm({
   const [choice, setChoice] = useState<PresetChoice>(start.choice)
   const [custom, setCustom] = useState<KeyPermissions>(start.custom)
   const [choosing, setChoosing] = useState(!brief)
+  // Change removes itself: keyboard focus goes on to the first heading it opened.
+  const focusWhere = useRef(false)
   // The one place the choices are made for: several projects count as one, at their lowest ceiling.
   const place = pickedPlace(picked)
   const permissions = place ? permissionsFor(place, choice, custom) : {}
@@ -90,7 +92,13 @@ export function ConsentForm({
     setCustom(kept.custom)
   }
   function handleChoose() {
+    focusWhere.current = true
     setChoosing(true)
+  }
+  function whereRef(node: HTMLSpanElement | null) {
+    if (!node || !focusWhere.current) return
+    focusWhere.current = false
+    node.focus()
   }
   function handleChoice(next: PresetChoice) {
     if (next === 'custom') setCustom(permissions)
@@ -163,7 +171,12 @@ export function ConsentForm({
       {choosing ? (
         <>
           <div className="flex flex-col gap-2">
-            <span id={whereId} className="text-sm font-medium text-foreground/85">
+            <span
+              id={whereId}
+              ref={whereRef}
+              tabIndex={-1}
+              className="text-sm font-medium text-foreground/85 outline-none"
+            >
               Where it works
             </span>
             <ConsentPlacePicker
@@ -211,26 +224,42 @@ export function ConsentForm({
         </>
       ) : (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-3 rounded-[9px] border border-border px-4 py-3.5">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-sm font-medium text-foreground">{summary.access}</span>
-              <span className="truncate text-sm text-muted-foreground">{summary.where}</span>
+          <div className="flex flex-col rounded-[9px] border border-border">
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm font-medium text-foreground">{summary.access}</span>
+                {summary.means && (
+                  <span className="text-sm text-muted-foreground">{summary.means}</span>
+                )}
+              </div>
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto px-0"
+                aria-label="Change access and projects"
+                onClick={handleChoose}
+              >
+                Change
+              </Button>
             </div>
-            <Button variant="link" size="sm" className="h-auto px-0" onClick={handleChoose}>
-              Change
-            </Button>
+            <div className="flex flex-col gap-2 border-t border-border px-4 py-3.5">
+              <span className="truncate text-sm text-foreground/85">{summary.where}</span>
+              {summary.names.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5" aria-label="Projects">
+                  {summary.names.map((name) => (
+                    <li
+                      key={name}
+                      className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground"
+                    >
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
-          {tags.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Projects">
-              {tags.map((name) => (
-                <li
-                  key={name}
-                  className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground"
-                >
-                  {name}
-                </li>
-              ))}
-            </ul>
+          {summary.capNote && (
+            <p className="text-xs leading-relaxed text-muted-foreground">{summary.capNote}</p>
           )}
           {orgs.length > 1 && (
             <div className="flex">

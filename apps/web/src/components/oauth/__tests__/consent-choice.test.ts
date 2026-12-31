@@ -100,15 +100,25 @@ describe('which apps may ask to start on everything', () => {
 })
 
 describe('the short page', () => {
-  it('says what is given and where, counting projects rather than promising every one', () => {
-    expect(briefSummary('Acme', [sales, support], 'deploy-run', 0)).toEqual({
-      access: 'Deploy & run',
+  it('says what is given and where, naming the projects it counts', () => {
+    expect(briefSummary('Acme', [sales, platform], 'full', 0)).toMatchObject({
+      access: 'Full access',
       where: '2 projects in Acme',
+      names: ['Sales', 'Platform'],
     })
     expect(briefSummary('Acme', [sales], 'full', 0)).toEqual({
       access: 'Full access',
+      means: 'Create, change, delete, deploy and run.',
       where: 'Acme › Sales',
+      names: [],
+      capNote: null,
     })
+  })
+
+  it('says so when their role caps what is given', () => {
+    const capped = briefSummary('Acme', [support], 'full', 0)
+    expect(capped.means).toBe('Everything your role allows here.')
+    expect(capped.capNote).toMatch(/^Capped at what you can do as an Editor/)
   })
 })
 
