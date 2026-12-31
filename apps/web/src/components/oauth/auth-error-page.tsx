@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Clock, TriangleAlert, Unplug, X } from 'lucide-react'
+import { cleanErrorCode } from '../auth/sign-in-problem'
 import { AuthLayout } from '../shell/auth-layout'
 import { AuthCard } from '../ui/auth-card'
 import { buttonVariants } from '../ui/button'
@@ -76,13 +77,14 @@ function nextStep(kind: AuthErrorKind, signedIn: boolean): { label: string; href
 }
 
 interface AuthErrorPageProps {
-  /** Already cleaned: anyone can write a link to this page. */
-  code: string
+  /** The link's `error` as it came, of any type: anyone can write a link to this page. */
+  error: unknown
   signedIn: boolean
 }
 
 /** Why a sign-in stopped, for one that has nowhere of its own to say it. */
-export function AuthErrorPage({ code, signedIn }: AuthErrorPageProps) {
+export function AuthErrorPage({ error, signedIn }: AuthErrorPageProps) {
+  const code = cleanErrorCode(error) ?? 'UNKNOWN'
   const kind = KIND_OF_CODE.get(code) ?? 'other'
   const { icon, title, lead, showsCode, primary } = COPY[kind]
   const next = nextStep(kind, signedIn)

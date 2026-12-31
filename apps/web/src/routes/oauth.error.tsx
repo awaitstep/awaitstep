@@ -2,7 +2,6 @@ import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader } from '@tanstack/react-start/server'
 import { apiFetch } from '../lib/cf-context'
-import { cleanErrorCode } from '../components/auth/sign-in-problem'
 import { AuthErrorPage } from '../components/oauth/auth-error-page'
 
 /** Signed out too when the API can't say: the page is about an error already, and shows either way. */
@@ -23,16 +22,15 @@ const isSignedIn = createServerFn({ method: 'GET' }).handler(async (): Promise<b
 // description that comes with the code is left out: anyone can write that link.
 export const Route = createFileRoute('/oauth/error')({
   head: () => ({ meta: [{ title: 'Sign-in error | AwaitStep' }] }),
-  validateSearch: (search: Record<string, unknown>): { error?: string } => {
-    const error = cleanErrorCode(search['error'])
-    return error === undefined ? {} : { error }
-  },
+  validateSearch: (search: Record<string, unknown>): { error?: unknown } => ({
+    error: search['error'],
+  }),
   beforeLoad: async () => ({ signedIn: await isSignedIn() }),
   component: AuthErrorRoute,
 })
 
 function AuthErrorRoute() {
-  const { error = 'UNKNOWN' } = Route.useSearch()
+  const { error } = Route.useSearch()
   const { signedIn } = Route.useRouteContext()
-  return <AuthErrorPage code={error} signedIn={signedIn} />
+  return <AuthErrorPage error={error} signedIn={signedIn} />
 }
