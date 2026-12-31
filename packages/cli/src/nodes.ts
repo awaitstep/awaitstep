@@ -1,7 +1,14 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
-import { RegistryBundleError, type NodeBundle, type RemoteNodeRegistry } from '@awaitstep/ir'
+import {
+  RegistryBundleError,
+  bundledNodeDefinitions,
+  workflowFileSchema,
+  type NodeBundle,
+  type NodeDefinition,
+  type RemoteNodeRegistry,
+} from '@awaitstep/ir'
 
 /**
  * Nodes installed in the repository, from the registry and never from the
@@ -99,11 +106,16 @@ export async function installedBundle(
   }
 }
 
-async function keep(configDir: string, id: string, bundle: NodeBundle) {
+/** The folder that is not committed, saying so itself. */
+async function localDir(configDir: string): Promise<string> {
   const local = join(configDir, LOCAL_DIR)
   await mkdir(local, { recursive: true })
-  // The folder says so itself: nothing in it is committed.
   await writeFile(join(local, '.gitignore'), '*\n')
+  return local
+}
+
+async function keep(configDir: string, id: string, bundle: NodeBundle) {
+  await localDir(configDir)
   const file = bundlePath(configDir, id, bundle.definition.version)
   await mkdir(join(file, '..'), { recursive: true })
   await writeFile(file, JSON.stringify(bundle, null, 2) + '\n')
@@ -207,4 +219,53 @@ export async function removeNode(
   const { [id]: _gone, ...rest } = lock.nodes
   await rm(join(configDir, LOCAL_DIR, 'nodes', id), { recursive: true, force: true })
   return { lock: { version: 1, nodes: rest }, removed: true }
+}
+
+const schemaFile = (configDir: string) => join(configDir, LOCAL_DIR, 'schemas', 'workflow.json')
+
+/**
+ * Writes the schema editors check a `workflow.json` with: the built-in nodes
+ * and every installed node that is on this computer. Written again whenever
+ * the installed nodes change, and on a pull.
+ */
+export async function writeWorkflowSchema(configDir: string, lock: NodeLock): Promise<void> {
+  const installed: NodeDefinition[] = []
+  for (const id of Object.keys(lock.nodes).sort()) {
+    const bundle = await installedBundle(configDir, id, lock.nodes[id]!)
+    if (bundle) installed.push(bundle.definition)
+  }
+  await localDir(configDir)
+  const file = schemaFile(configDir)
+  await mkdir(dirname(file), { recursive: true })
+  const schema = workflowFileSchema([...bundledNodeDefinitions, ...installed])
+  await writeFile(file, JSON.stringify(schema, null, 2) + '\n')
+}
+
+/** The schema as a workflow folder's graph file names it: a path from that folder, with `/`. */
+export function schemaPathFrom(configDir: string, workflowDir: string): string {
+  return relative(workflowDir, schemaFile(configDir)).split(sep).join('/')
+}
+
+const BUILT_IN = new Set(bundledNodeDefinitions.map((definition) => definition.id))
+
+/**
+ * The nodes some graph files use that are neither built in nor installed, each
+ * at the version the workflow uses (the newest, where two differ). Whether the
+ * registry has them is for the install to find out.
+ */
+export function nodesToInstall(
+  graphs: readonly { nodes: readonly { type: string; version?: string }[] }[],
+  lock: NodeLock,
+): { id: string; version: string }[] {
+  const wanted = new Map<string, string>()
+  for (const node of graphs.flatMap((graph) => graph.nodes)) {
+    const { type, version } = node
+    if (BUILT_IN.has(type) || Object.hasOwn(lock.nodes, type)) continue
+    if (!NODE_ID.test(type) || !version || !VERSION.test(version)) continue
+    const had = wanted.get(type)
+    if (!had || had.localeCompare(version, undefined, { numeric: true }) < 0) {
+      wanted.set(type, version)
+    }
+  }
+  return [...wanted].sort().map(([id, version]) => ({ id, version }))
 }

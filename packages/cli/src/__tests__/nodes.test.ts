@@ -10,9 +10,12 @@ import {
   installLocked,
   installedBundle,
   lockText,
+  nodesToInstall,
   parseLock,
   readNodeSpec,
   removeNode,
+  schemaPathFrom,
+  writeWorkflowSchema,
 } from '../nodes.js'
 
 const sum = (letter: string) => `sha256:${letter.repeat(64)}`
@@ -191,4 +194,62 @@ describe('a node as typed', () => {
       expect(readNodeSpec(typed)).toHaveProperty('problem')
     },
   )
+})
+
+describe('the nodes pulled workflows use', () => {
+  const lock = { version: 1 as const, nodes: { slack: { version: '1.0.0', checksum: sum('a') } } }
+
+  it('names what is neither built in nor installed, at the newest version in use', () => {
+    const graphs = [
+      {
+        nodes: [
+          { type: 'step', version: '1.0.0' },
+          { type: 'http_request', version: '1.0.0' },
+          { type: 'slack', version: '1.1.0' },
+          { type: 'stripe', version: '1.2.0' },
+        ],
+      },
+      {
+        nodes: [
+          { type: 'stripe', version: '1.10.0' },
+          { type: 'airtable', version: '2.0.0' },
+        ],
+      },
+    ]
+    expect(nodesToInstall(graphs, lock)).toEqual([
+      { id: 'airtable', version: '2.0.0' },
+      { id: 'stripe', version: '1.10.0' },
+    ])
+  })
+
+  it('leaves out a kind or version that could not name a registry node', () => {
+    const graphs = [
+      {
+        nodes: [
+          { type: '../x', version: '1.0.0' },
+          { type: 'stripe' },
+          { type: 'jira', version: 'x' },
+        ],
+      },
+    ]
+    expect(nodesToInstall(graphs, lock)).toEqual([])
+  })
+})
+
+describe('the schema file', () => {
+  let dir: string
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'awaitstep-schema-'))
+  })
+  afterEach(() => rm(dir, { recursive: true, force: true }))
+
+  it('knows the built-in nodes with nothing installed, and is named by a path from the folder', async () => {
+    await writeWorkflowSchema(dir, EMPTY_LOCK)
+    const flow = join(dir, 'flows', 'acme', 'sales', 'eu', 'order-paid')
+    const path = schemaPathFrom(dir, flow)
+    expect(path).toBe('../../../../../.awaitstep/schemas/workflow.json')
+    const schema = JSON.parse(await readFile(join(flow, path), 'utf8')) as { title: string }
+    expect(schema.title).toBe('AwaitStep workflow')
+    expect(JSON.stringify(schema)).toContain('http_request')
+  })
 })

@@ -63,7 +63,13 @@ export interface PullReport {
 export async function pullAll(
   instance: Instance,
   root: string,
-  options: { force?: boolean; projects?: readonly string[]; onStep?: OnStep } = {},
+  options: {
+    force?: boolean
+    projects?: readonly string[]
+    onStep?: OnStep
+    /** What each folder's graph file names as its `$schema`, if anything. */
+    schemaFor?: (dir: string) => string | undefined
+  } = {},
 ): Promise<PullReport> {
   options.onStep?.({ doing: 'reading' })
   const places = pickedPlaces((await instance.reach()).places, options.projects)
@@ -100,6 +106,7 @@ export async function pullAll(
         const result = await pullWorkflow(instance, workflowId, dir, {
           ...(options.force && { force: true }),
           projectId: folder.projectId,
+          ...(options.schemaFor?.(dir) && { schema: options.schemaFor(dir) }),
         })
         lines.push({
           dir,

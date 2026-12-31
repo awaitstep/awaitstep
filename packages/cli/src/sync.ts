@@ -35,7 +35,7 @@ export async function pullWorkflow(
   anyProject: Instance,
   workflowId: string,
   dir: string,
-  options: { force?: boolean; projectId?: string } = {},
+  options: { force?: boolean; projectId?: string; schema?: string } = {},
 ): Promise<PullResult> {
   const instance = anyProject.within(options.projectId)
   // Why the folder can't be written over, asked before the instance is and
@@ -85,14 +85,19 @@ export async function pullWorkflow(
   }
   const since = await kept()
   if (since) return since
-  await writeWorkflowDir(dir, files, {
-    workflowId,
-    graphHash: pulled.graphHash,
-    project: project.files,
-    // Files an earlier push saved and could not commit are still in no version.
-    ...(uncommitted && { uncommitted }),
-    ...(options.projectId && { projectId: options.projectId }),
-  })
+  await writeWorkflowDir(
+    dir,
+    files,
+    {
+      workflowId,
+      graphHash: pulled.graphHash,
+      project: project.files,
+      // Files an earlier push saved and could not commit are still in no version.
+      ...(uncommitted && { uncommitted }),
+      ...(options.projectId && { projectId: options.projectId }),
+    },
+    options.schema,
+  )
   return { kind: 'pulled', graphHash: pulled.graphHash }
 }
 

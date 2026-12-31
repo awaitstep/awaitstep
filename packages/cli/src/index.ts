@@ -82,9 +82,12 @@ export {
   installLocked,
   installedBundle,
   lockText,
+  nodesToInstall,
   parseLock,
   readNodeSpec,
   removeNode,
+  schemaPathFrom,
+  writeWorkflowSchema,
   type NodeLock,
   type NodeOutcome,
 } from './nodes.js'

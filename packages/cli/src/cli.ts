@@ -11,7 +11,7 @@ import { fetchAll, pullAll, pushAll, statusAll } from './commands.js'
 import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
 import { projectChoices, readNames, readPick, withProjects } from './projects-pick.js'
-import { refuseLinks } from './workflow-dir.js'
+import { readWorkflowDir, refuseLinks } from './workflow-dir.js'
 import {
   authorizationUrl,
   discover,
@@ -34,9 +34,12 @@ import {
   installLocked,
   installedBundle,
   lockText,
+  nodesToInstall,
   parseLock,
   readNodeSpec,
   removeNode,
+  schemaPathFrom,
+  writeWorkflowSchema,
   type NodeLock,
   type NodeOutcome,
 } from './nodes.js'
@@ -453,6 +456,7 @@ async function main() {
         }
         sayNode(result.outcome)
       }
+      await writeWorkflowSchema(configDir, lock)
       return
     }
     case 'node-install': {
@@ -460,6 +464,7 @@ async function main() {
       const outcomes = await installLocked(registry(), configDir, lock, (id, at, of) =>
         progress.show({ before: `Installing ${id} (${at} of ${of})…` }),
       )
+      await writeWorkflowSchema(configDir, lock)
       if (outcomes.length === 0) return say(`No nodes in ${LOCK_FILE}.`)
       for (const outcome of outcomes) sayNode(outcome)
       return
@@ -491,6 +496,7 @@ async function main() {
         await writeFile(join(configDir, LOCK_FILE), lockText(lock))
         say(`removed    ${id}`)
       }
+      await writeWorkflowSchema(configDir, lock)
       return
     }
     case 'login': {
@@ -546,9 +552,12 @@ async function main() {
       return
     }
     case 'workflow-pull': {
+      let lock = await readLock(configDir)
+      await writeWorkflowSchema(configDir, lock)
       const { lines, nowhere } = await pullAll(signedIn(config), root, {
         force: line.force,
         onStep: showStep(shown),
+        schemaFor: (dir) => schemaPathFrom(configDir, dir),
         ...(config.projects && { projects: config.projects }),
       })
       if (nowhere) {
@@ -579,6 +588,30 @@ async function main() {
           say(`failed   ${dir}  (${line.message})`)
         }
       }
+      // The nodes the pulled workflows use, installed here too so the files can be checked offline.
+      const graphs = []
+      for (const line of lines) {
+        if (line.outcome !== 'pulled') continue
+        graphs.push((await readWorkflowDir(line.dir)).files.graph)
+      }
+      const from = registry()
+      for (const spec of nodesToInstall(graphs, lock)) {
+        progress.show({ before: `Installing ${spec.id}…` })
+        const result = await addNode(from, configDir, lock, spec)
+        // One the registry doesn't list is the organization's own: nothing to install.
+        if (result.outcome.kind === 'unknown') continue
+        if (result.lock !== lock) {
+          lock = result.lock
+          await writeFile(join(configDir, LOCK_FILE), lockText(lock))
+        }
+        if (result.outcome.kind === 'installed') sayNode(result.outcome)
+        else if (result.outcome.kind === 'failed') {
+          say(
+            `note     ${spec.id} ${spec.version} wasn’t installed here (${result.outcome.message})`,
+          )
+        }
+      }
+      await writeWorkflowSchema(configDir, lock)
       return
     }
     case 'workflow-push': {
