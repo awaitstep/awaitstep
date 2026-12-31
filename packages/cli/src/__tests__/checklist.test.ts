@@ -32,7 +32,7 @@ describe('the list with ticks', () => {
   it('asks again rather than save nothing, and keeps what was there on Esc', () => {
     expect(after(start, 'all', 'all', 'confirm')).toMatchObject({
       kind: 'list',
-      list: { note: 'Tick at least one, or press Esc.' },
+      list: { note: 'Tick at least one, or press Esc to cancel.' },
     })
     expect(after(start, 'toggle', 'cancel')).toEqual({ kind: 'cancelled' })
   })
@@ -65,7 +65,7 @@ describe('the list with ticks', () => {
     ).toEqual([
       '  [x] Billing (acme/billing)',
       '> [ ] Ops',
-      'Up/Down move · Space ticks · a all · Enter saves · Esc keeps',
+      'Up/Down: move · Space: tick · a: all · Enter: save · Esc: cancel',
     ])
   })
 })

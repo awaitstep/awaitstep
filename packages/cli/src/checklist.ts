@@ -66,7 +66,10 @@ export function pressKey(list: Checklist, key: ChecklistKey, rows: number): Chec
     case 'confirm':
       // Nothing ticked would leave a repository that pulls nothing: asked again instead.
       if (ticked.size === 0) {
-        return { kind: 'list', list: { at, ticked, note: 'Tick at least one, or press Esc.' } }
+        return {
+          kind: 'list',
+          list: { at, ticked, note: 'Tick at least one, or press Esc to cancel.' },
+        }
       }
       return { kind: 'picked', rows: [...ticked].sort((a, b) => a - b) }
     case 'cancel':
@@ -91,7 +94,7 @@ export function drawChecklist(
     const detail = row.detail ? ` ${paint(2, row.detail, colour)}` : ''
     return `${here ? paint(36, '>', colour) : ' '} ${box} ${name}${detail}`
   })
-  lines.push(paint(2, 'Up/Down move · Space ticks · a all · Enter saves · Esc keeps', colour))
+  lines.push(paint(2, 'Up/Down: move · Space: tick · a: all · Enter: save · Esc: cancel', colour))
   if (list.note) lines.push(paint(33, list.note, colour))
   return lines
 }
