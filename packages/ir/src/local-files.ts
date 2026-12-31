@@ -40,9 +40,13 @@ export interface LocalEdge extends Omit<Edge, 'source' | 'target' | 'sourceSide'
   to: string
 }
 
-/** A runtime whose project files are named, their text being files of their own. */
+/**
+ * A runtime whose project files are named, their text being files of their
+ * own. One whose path is also a step's (an old stored version can hold such a
+ * file) keeps its text here: the path on disk is the step's.
+ */
 export interface LocalRuntime extends Omit<WorkflowRuntime, 'files'> {
-  files?: string[]
+  files?: (string | ProjectFile)[]
 }
 
 export type LocalGraph = Omit<
@@ -85,65 +89,91 @@ export interface LocalFileError {
 
 /** Splits a document into its local files. */
 export function toLocalFiles(ir: ArtifactIR): LocalFiles {
-  const sources: Record<string, string> = {}
-  const layout: LocalLayout = { nodes: {}, edges: {} }
+  // Entries, not assignments: an id or a path may be `__proto__`, which an
+  // assignment would take for the object's prototype.
+  const stepSources: [string, string][] = []
+  const projectSources: [string, string][] = []
+  const positions: [string, Position][] = []
+  const sides: [string, LocalEdgeSides][] = []
 
   const nodes = ir.nodes.map((node): LocalNode => {
     const { position, data, ...rest } = node
-    if (position) layout.nodes[node.id] = position
+    if (position) positions.push([node.id, position])
     if (node.type !== 'step' || typeof data.code !== 'string') return { ...rest, inputs: data }
     const { code, ...inputs } = data
     const path = stepSourcePath(node.id)
-    sources[path] = code
+    stepSources.push([path, code])
     return { ...rest, code: path, inputs }
   })
 
   const edges = ir.edges.map((edge): LocalEdge => {
     const { source, target, sourceSide, targetSide, ...rest } = edge
     if (sourceSide || targetSide) {
-      layout.edges[edge.id] = {
-        ...(sourceSide && { sourceSide }),
-        ...(targetSide && { targetSide }),
-      }
+      sides.push([
+        edge.id,
+        { ...(sourceSide && { sourceSide }), ...(targetSide && { targetSide }) },
+      ])
     }
     return { ...rest, from: source, to: target }
   })
 
   const { metadata, nodes: _nodes, edges: _edges, entryNodeId, runtime, ...top } = ir
   const { name, description, ...state } = metadata
+  const stepPaths = new Set(stepSources.map(([path]) => path))
   return {
     graph: {
       name,
       ...(description !== undefined && { description }),
       ...top,
-      ...(runtime && { runtime: localRuntime(runtime, sources) }),
+      ...(runtime && { runtime: localRuntime(runtime, stepPaths, projectSources) }),
       entry: entryNodeId,
       nodes,
       edges,
     },
-    layout,
+    layout: { nodes: Object.fromEntries(positions), edges: Object.fromEntries(sides) },
     state,
-    sources,
+    sources: Object.fromEntries([...projectSources, ...stepSources]),
   }
 }
 
-function localRuntime(runtime: WorkflowRuntime, sources: Record<string, string>): LocalRuntime {
+function localRuntime(
+  runtime: WorkflowRuntime,
+  stepPaths: ReadonlySet<string>,
+  sources: [string, string][],
+): LocalRuntime {
   const { files, ...rest } = runtime
   if (!files) return rest
-  for (const file of files) sources[file.path] = file.source
-  return { ...rest, files: files.map((file) => file.path) }
+  const taken = new Set(stepPaths)
+  return {
+    ...rest,
+    files: files.map((file) => {
+      // A second file at a path, a step's or another project file's, has no
+      // place on disk: it stays whole in the graph file.
+      if (taken.has(file.path)) return file
+      taken.add(file.path)
+      sources.push([file.path, file.source])
+      return file.path
+    }),
+  }
 }
+
+const own = <T>(record: Record<string, T>, key: string): T | undefined =>
+  Object.hasOwn(record, key) ? record[key] : undefined
 
 /**
  * Builds the document a set of local files stands for, or says which file
  * stops it: a step or project file the graph names and `sources` lacks.
  * Whether the document is a valid one is `validateArtifact`'s to say.
+ *
+ * The graph file alone decides what the workflow does: the layout file gives
+ * positions and edge sides and nothing else, the state file the counters, so
+ * neither can change a name, an input or where an edge goes.
  */
 export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileError[]> {
   const { graph, layout, state, sources } = files
   const errors: LocalFileError[] = []
   const read = (path: string, nodeId?: string): string => {
-    const text = Object.hasOwn(sources, path) ? sources[path] : undefined
+    const text = own(sources, path)
     if (text === undefined) {
       errors.push({
         file: path,
@@ -155,21 +185,28 @@ export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileE
   }
 
   const { name, description, entry, nodes, edges, runtime, ...top } = graph
+  const { name: _name, description: _description, ...counters } = state as WorkflowMetadata
 
   const irNodes = nodes.map((node): WorkflowNode => {
     const { code, inputs, ...rest } = node
-    const position = Object.hasOwn(layout.nodes, node.id) ? layout.nodes[node.id] : undefined
+    const placed = own(layout.nodes, node.id)
     return {
       ...rest,
-      ...(position && { position }),
+      ...(placed && { position: { x: placed.x, y: placed.y } }),
       data: { ...inputs, ...(code !== undefined && { code: read(code, node.id) }) },
     }
   })
 
   const irEdges = edges.map((edge): Edge => {
     const { from, to, ...rest } = edge
-    const sides = Object.hasOwn(layout.edges, edge.id) ? layout.edges[edge.id] : undefined
-    return { ...rest, source: from, target: to, ...sides }
+    const { sourceSide, targetSide } = own(layout.edges, edge.id) ?? {}
+    return {
+      ...rest,
+      source: from,
+      target: to,
+      ...(sourceSide && { sourceSide }),
+      ...(targetSide && { targetSide }),
+    }
   })
 
   const irRuntime = runtime && remoteRuntime(runtime, read)
@@ -179,7 +216,7 @@ export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileE
     ok: true,
     value: {
       ...top,
-      metadata: { name, ...(description !== undefined && { description }), ...state },
+      metadata: { ...counters, name, ...(description !== undefined && { description }) },
       nodes: irNodes,
       edges: irEdges,
       entryNodeId: entry,
@@ -191,5 +228,10 @@ export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileE
 function remoteRuntime(runtime: LocalRuntime, read: (path: string) => string): WorkflowRuntime {
   const { files, ...rest } = runtime
   if (!files) return rest
-  return { ...rest, files: files.map((path): ProjectFile => ({ path, source: read(path) })) }
+  return {
+    ...rest,
+    files: files.map((file): ProjectFile =>
+      typeof file === 'string' ? { path: file, source: read(file) } : file,
+    ),
+  }
 }
