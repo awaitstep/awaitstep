@@ -373,11 +373,13 @@ function askChecklist(rows: readonly ChecklistRow[], ticked: ReadonlySet<number>
 
 function showStep(shown: (dir: string) => string) {
   return (step: Step) => {
-    if (step.doing === 'reading') return progress.show('Reading your projects…')
-    if (step.doing === 'listing') return progress.show(`Reading ${step.path}…`)
+    if (step.doing === 'reading') return progress.show({ before: 'Reading your projects…' })
+    if (step.doing === 'listing') {
+      return progress.show({ before: 'Reading ', path: step.path, after: '…' })
+    }
     const verb = { pulling: 'Pulling', pushing: 'Pushing', checking: 'Checking' }[step.doing]
     const count = step.of && step.of > 1 ? ` (${step.at} of ${step.of})` : ''
-    progress.show(`${verb} ${shown(step.dir)}${count}…`)
+    progress.show({ before: `${verb} `, path: shown(step.dir), after: `${count}…` })
   }
 }
 

@@ -17,23 +17,34 @@ export type Step =
   | { doing: 'listing'; path: string }
   | { doing: 'pulling' | 'pushing' | 'checking'; dir: string; at: number; of?: number }
 
+/** What is shown beside the spinner: words, and the folder they are about. */
+export interface ProgressText {
+  before: string
+  /** Cut from its start when the window is narrow: the end names the workflow. */
+  path?: string
+  after?: string
+}
+
 /** One drawn line, cut so that it never wraps: a wrapped line can't be drawn over. */
 export function progressLine(
   frame: string,
-  text: string,
+  text: ProgressText,
   columns: number,
   colour: boolean,
 ): string {
+  const clean = (part = '') => [...plain(part).replace(/\n/g, ' ')]
   const room = Math.max(columns - 3, 1)
-  const chars = [...plain(text).replace(/\n/g, ' ')]
-  const cut =
-    chars.length > room ? `${chars.slice(0, Math.max(room - 1, 0)).join('')}…` : chars.join('')
-  return `${colour ? `\u001b[36m${frame}\u001b[0m` : frame} ${cut}`
+  const [before, path, after] = [clean(text.before), clean(text.path), clean(text.after)]
+  const over = before.length + path.length + after.length - room
+  const kept = over > 0 && path.length > over + 1 ? ['…', ...path.slice(over + 1)] : path
+  const all = [...before, ...kept, ...after]
+  const cut = all.length > room ? [...all.slice(0, Math.max(room - 1, 0)), '…'] : all
+  return `${colour ? `\u001b[36m${frame}\u001b[0m` : frame} ${cut.join('')}`
 }
 
 export interface Progress {
   /** Shows this as what is being done now. */
-  show(text: string): void
+  show(text: ProgressText): void
   /** Removes the line, before anything else is printed. */
   done(): void
 }
@@ -48,7 +59,7 @@ interface Terminal {
 const CLEAR = '\r\u001b[2K'
 
 export function startProgress(terminal: Terminal, colour: boolean): Progress {
-  let text = ''
+  let text: ProgressText = { before: '' }
   let frame = 0
   let timer: ReturnType<typeof setInterval> | undefined
   const draw = () => {

@@ -70,6 +70,7 @@ export {
   progressLine,
   startProgress,
   type Progress,
+  type ProgressText,
   type Step,
 } from './progress.js'
 export type { OnStep } from './commands.js'
