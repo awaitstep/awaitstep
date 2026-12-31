@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { presetPermissions } from '@awaitstep/ir'
 import {
+  readOAuthRequest,
   choiceAfterPick,
   capLine,
   describeExisting,
@@ -73,6 +74,27 @@ describe('an app that asks to start on everything', () => {
     const closed = { ...support, refusal: 'no' } as ConsentPlace
     expect(startOf(page([sales, closed]), true)?.picked).toEqual([sales])
     expect(startOf(page([sales, support]))).toMatchObject({ picked: [sales], choice: 'read' })
+  })
+})
+
+describe('which apps may ask to start on everything', () => {
+  it.each([
+    ['http://127.0.0.1:33418/callback', true],
+    ['http://[::1]:33418/callback', true],
+    ['http://localhost:33418/callback', true],
+    ['https://helper.example/callback', false],
+    ['https://localhost.helper.example/callback', false],
+    ['http://127.0.0.1.helper.example/callback', false],
+    ['not an address', false],
+  ])('only an app that returns to this computer: %s', (redirect_uri, startFull) => {
+    expect(readOAuthRequest({ access: 'full', redirect_uri }).startFull).toBe(startFull)
+  })
+
+  it('is off unless asked for', () => {
+    expect(readOAuthRequest({ redirect_uri: 'http://127.0.0.1:33418/callback' }).startFull).toBe(
+      false,
+    )
+    expect(readOAuthRequest({ access: 'full' }).startFull).toBe(false)
   })
 })
 
