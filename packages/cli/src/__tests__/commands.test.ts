@@ -1,94 +1,43 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ArtifactIR } from '@awaitstep/ir'
 import { fetchAll, pullAll, pushAll, statusAll } from '../commands.js'
-import type { Instance, WorkflowRow } from '../instance.js'
+import type { ReachPlace } from '../instance.js'
+import { fakeInstance } from './fake-instance.js'
 
-const doc = (name: string): ArtifactIR => ({
-  kind: 'workflow',
-  irVersion: 4,
-  metadata: { name, version: 1, createdAt: 'a', updatedAt: 'b' },
-  nodes: [
-    {
-      id: 'charge',
-      type: 'step',
-      name: 'Charge',
-      version: '1.0.0',
-      data: { code: 'export default async function charge() {}\n' },
-    },
-  ],
-  edges: [],
-  entryNodeId: 'charge',
-})
-
-/** An instance with one project, two workspaces and three workflows. */
-function fakeInstance() {
-  const rows: WorkflowRow[] = [
-    { id: 'wf-a', name: 'Order paid', kind: 'workflow', workspaceId: 'w1', updatedAt: '' },
-    { id: 'wf-b', name: 'Report', kind: 'workflow', workspaceId: 'w1', updatedAt: '' },
-    { id: 'wf-c', name: 'Report', kind: 'workflow', workspaceId: 'w2', updatedAt: '' },
-  ]
-  const hashes = new Map(rows.map((row) => [row.id, 'h1']))
-  const calls = { reach: 0, pushes: [] as string[] }
-  const instance: Instance = {
-    async reach() {
-      calls.reach++
-      return {
-        level: 'project',
-        places: [
-          {
-            kind: 'organization',
-            id: 'o1',
-            name: 'Acme',
-            slug: 'acme',
-            projectId: null,
-            projectSlug: null,
-          },
-          {
-            kind: 'project',
-            id: 'p1',
-            name: 'Billing',
-            slug: 'billing',
-            projectId: 'p1',
-            projectSlug: 'billing',
-          },
-        ],
-      }
-    },
-    workspaces: async () => [
+/** One project, two workspaces and three workflows, two of them with the same name. */
+const threeWorkflows = () =>
+  fakeInstance({
+    workspaces: [
       { id: 'w1', name: 'Default', slug: 'default' },
       { id: 'w2', name: 'EU', slug: 'eu' },
     ],
-    workflows: async (_project, workspaceId) =>
-      rows.filter((row) => row.workspaceId === workspaceId),
-    pull: async (id) => ({
-      name: rows.find((row) => row.id === id)!.name,
-      ir: doc(rows.find((row) => row.id === id)!.name),
-      graphHash: hashes.get(id)!,
-    }),
-    async push(id) {
-      calls.pushes.push(id)
-      hashes.set(id, 'h2')
-      return { kind: 'saved', graphHash: 'h2' }
-    },
-  }
-  return { instance, rows, hashes, calls }
-}
+    workflows: [
+      { id: 'wf-a', name: 'Order paid' },
+      { id: 'wf-b', name: 'Report' },
+      { id: 'wf-c', name: 'Report', workspaceId: 'w2' },
+    ],
+  })
 
 let root: string
+let outside: string
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'awaitstep-commands-'))
+  outside = await mkdtemp(join(tmpdir(), 'awaitstep-outside-'))
 })
-afterEach(() => rm(root, { recursive: true, force: true }))
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+  await rm(outside, { recursive: true, force: true })
+})
 
 const paths = (lines: { dir: string }[]) => lines.map((line) => relative(root, line.dir)).sort()
+const EDITED = 'export default async function charge() { return 1 }\n'
 
 describe('commands', () => {
   it('pulls every workflow into organization/project/workspace/workflow', async () => {
-    const { instance } = fakeInstance()
-    expect(paths(await pullAll(instance, root))).toEqual([
+    const { instance } = threeWorkflows()
+    expect(paths((await pullAll(instance, root)).lines)).toEqual([
       join('acme', 'billing', 'default', 'order-paid'),
       join('acme', 'billing', 'default', 'report'),
       join('acme', 'billing', 'eu', 'report'),
@@ -96,37 +45,87 @@ describe('commands', () => {
   })
 
   it('keeps a workflow in its folder when it is renamed on the instance', async () => {
-    const { instance, rows } = fakeInstance()
+    const { instance, workflows } = threeWorkflows()
     await pullAll(instance, root)
-    rows[0]!.name = 'Order settled'
-    expect(paths(await pullAll(instance, root))).toContain(
+    workflows.get('wf-a')!.row.name = 'Order settled'
+    expect(paths((await pullAll(instance, root)).lines)).toContain(
       join('acme', 'billing', 'default', 'order-paid'),
     )
   })
 
   it('shows and pushes only the workflow that was edited, and status asks the instance nothing', async () => {
-    const { instance, calls } = fakeInstance()
+    const { instance, calls } = threeWorkflows()
     await pullAll(instance, root)
     const edited = join(root, 'acme', 'billing', 'eu', 'report')
-    await writeFile(
-      join(edited, 'steps', 'charge.ts'),
-      'export default async function charge() { return 1 }\n',
-    )
-    const before = calls.reach
+    await writeFile(join(edited, 'steps', 'charge.ts'), EDITED)
+    const before = calls.length
     expect(await statusAll(root)).toEqual([
       { dir: edited, changed: ['steps/charge.ts'], added: [], removed: [] },
     ])
-    expect(calls.reach).toBe(before)
+    expect(calls).toHaveLength(before)
     expect(await pushAll(instance, root)).toEqual([{ dir: edited, outcome: 'pushed' }])
-    expect(calls.pushes).toEqual(['wf-c'])
+    expect(calls.filter((call) => call.startsWith('save'))).toEqual(['save wf-c'])
     expect(await statusAll(root)).toEqual([])
   })
 
-  it('says which workflows the instance has moved on from', async () => {
-    const { instance, hashes } = fakeInstance()
+  it('says which workflows the instance has moved on from, past one deleted there', async () => {
+    const { instance, workflows, saveElsewhere } = threeWorkflows()
     await pullAll(instance, root)
-    hashes.set('wf-b', 'h7')
-    const behind = (await fetchAll(instance, root)).filter((line) => line.behind)
-    expect(paths(behind)).toEqual([join('acme', 'billing', 'default', 'report')])
+    saveElsewhere('wf-b')
+    workflows.delete('wf-a')
+    const lines = await fetchAll(instance, root)
+    expect(paths(lines.filter((line) => line.behind))).toEqual([
+      join('acme', 'billing', 'default', 'report'),
+    ])
+    expect(lines.find((line) => line.problem)).toMatchObject({
+      dir: join(root, 'acme', 'billing', 'default', 'order-paid'),
+      problem: 'Not found',
+    })
+  })
+
+  it('never writes outside the project, whatever slugs the instance sends', async () => {
+    const place = (kind: ReachPlace['kind'], slug: string): ReachPlace => ({
+      kind,
+      id: kind,
+      name: kind,
+      slug,
+      projectId: kind === 'project' ? kind : null,
+      projectSlug: null,
+    })
+    const { instance } = fakeInstance({
+      places: [place('organization', '../../../escaped'), place('project', '..')],
+      workspaces: [{ id: 'w1', name: 'Default', slug: '/etc' }],
+    })
+    const { lines } = await pullAll(instance, root)
+    expect(paths(lines)).toEqual([join('escaped', 'workflow', 'etc', 'order-paid')])
+    await expect(readFile(join(root, '..', 'escaped'))).rejects.toThrow()
+  })
+
+  it('tells one folder’s failure and carries on with the others', async () => {
+    const { instance } = threeWorkflows()
+    await pullAll(instance, root)
+    const linked = join(root, 'acme', 'billing', 'default', 'report')
+    await rm(join(linked, 'steps'), { recursive: true })
+    await symlink(outside, join(linked, 'steps'))
+    await writeFile(join(root, 'acme', 'billing', 'eu', 'report', 'steps', 'charge.ts'), EDITED)
+    const lines = await pushAll(instance, root)
+    expect(lines.map((line) => line.outcome).sort()).toEqual(['failed', 'pushed'])
+    expect(lines.find((line) => line.outcome === 'failed')?.message).toMatch(/is a link/)
+  })
+
+  it('says so when the sign-in reaches no project or workspace', async () => {
+    const { instance } = fakeInstance({
+      places: [
+        {
+          kind: 'organization',
+          id: 'o1',
+          name: 'Acme',
+          slug: 'acme',
+          projectId: null,
+          projectSlug: null,
+        },
+      ],
+    })
+    expect(await pullAll(instance, root)).toEqual({ lines: [], nowhere: true })
   })
 })

@@ -5,9 +5,19 @@ export const CONFIG_FILE = 'awaitstep.config.json'
 
 const address = z.url({ protocol: /^https?$/ }).transform((value) => value.replace(/\/+$/, ''))
 
+/** This computer's own addresses: the only ones a sign-in may travel to unencrypted. */
+const isThisComputer = (hostname: string) =>
+  hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
+
 const configSchema = z.strictObject({
   /** The AwaitStep instance fetch, pull and push talk to. */
-  instance: address,
+  instance: address.refine(
+    (value) => {
+      const url = new URL(value)
+      return url.protocol === 'https:' || isThisComputer(url.hostname)
+    },
+    { message: 'must start with https:// (http:// is for an instance on this computer only)' },
+  ),
   /** Where nodes are installed from; the instance's own registry when absent. */
   registry: address.optional(),
   /** The folder the workflows are kept in, from the config file's own folder. */

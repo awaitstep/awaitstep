@@ -9,11 +9,11 @@ import { CONFIG_FILE, parseConfig, type CliConfig } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
 import {
   authorizationUrl,
-  codeFromCallback,
   discover,
   exchangeCode,
   needsRefresh,
   newChallenge,
+  readCallback,
   refreshTokens,
   registerClient,
   type Fetch,
@@ -25,16 +25,19 @@ const USAGE = `Usage: awaitstep <command>
   login            Sign this computer in to the instance in ${CONFIG_FILE}
   logout           Forget the sign-in on this computer
   projects         The organization, projects and workspaces this sign-in reaches
-  manage-projects  Choose again what this sign-in reaches; approving replaces the choice
+  manage-projects  Choose again what this sign-in reaches
   status           What changed locally since the last pull (contacts nothing)
   fetch            Which workflows changed on the instance (changes no file)
   pull [--force]   Bring every workflow into its folder; --force overwrites local edits
   push [folder]    Save local changes to the instance
 `
 
-const say = (line: string) => process.stdout.write(line + '\n')
+/** Names come from the instance: control characters in them never reach the terminal. */
+// eslint-disable-next-line no-control-regex -- removing control characters is the point
+const plain = (line: string) => line.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+const say = (line: string) => process.stdout.write(plain(line) + '\n')
 const fail = (line: string): never => {
-  process.stderr.write(line + '\n')
+  process.stderr.write(plain(line) + '\n')
   process.exit(1)
 }
 
@@ -58,38 +61,75 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string }> {
 const configHome = () => process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 const http: Fetch = (input, init) => fetch(input, init)
 
-/** Waits for the browser to come back to this computer, on a port of the system's choosing. */
-function listenForCallback(): Promise<{ redirectUri: string; callback: Promise<string> }> {
-  return new Promise((ready) => {
-    let arrived: (url: string) => void
-    const callback = new Promise<string>((done) => (arrived = done))
+/**
+ * Waits for the browser to come back to this computer: on the port an earlier
+ * sign-in used when it is free, so the instance sees the same app, else on
+ * one of the system's choosing. Only the answer to this sign-in ends the wait.
+ */
+function listenForCallback(
+  expected: { state: string; issuer: string },
+  earlier?: string,
+): Promise<{ redirectUri: string; code: Promise<string> }> {
+  return new Promise((ready, refuse) => {
+    let arrived: (code: string) => void
+    let failed: (error: Error) => void
+    const code = new Promise<string>((done, fail) => {
+      arrived = done
+      failed = fail
+    })
     const server = createServer((req, res) => {
       if (!req.url?.startsWith('/callback')) return res.writeHead(404).end()
+      const answer = readCallback(req.url, expected.state, expected.issuer)
+      if (answer.kind === 'ignore') return res.writeHead(400).end()
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
-      res.end('Signed in. You can close this tab and go back to the terminal.')
+      res.end(
+        answer.kind === 'code'
+          ? 'Signed in. You can close this tab and go back to the terminal.'
+          : `${answer.message}. Go back to the terminal.`,
+      )
       server.close()
-      arrived(req.url)
+      if (answer.kind === 'code') arrived(answer.code)
+      else failed(new Error(answer.message))
     })
-    server.listen(0, '127.0.0.1', () => {
+    const earlierPort = earlier ? Number(new URL(earlier).port) : 0
+    const listen = (port: number) => server.listen(port, '127.0.0.1')
+    server.on('error', (error) => {
+      // The earlier port is in use: any free one, as a new app.
+      if (server.listening || earlierPort === 0) return refuse(error)
+      server.removeAllListeners('error').on('error', refuse)
+      listen(0)
+    })
+    server.on('listening', () => {
       const address = server.address()
       const port = typeof address === 'object' && address ? address.port : 0
-      ready({ redirectUri: `http://127.0.0.1:${port}/callback`, callback })
+      ready({ redirectUri: `http://127.0.0.1:${port}/callback`, code })
     })
+    listen(earlierPort)
   })
 }
 
 function openBrowser(url: string) {
+  if (!/^https?:$/.test(new URL(url).protocol)) return
   const command =
     process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open'
-  // Best effort: the address is printed too.
-  spawn(command, [url], { stdio: 'ignore', detached: true }).on('error', () => {})
+  // Best effort, and not waited for: the address is printed too.
+  spawn(command, [url], { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref()
 }
 
-async function login(config: CliConfig) {
+/** Signs in. Answers whether the instance saw the app it already knew (its earlier access is then replaced). */
+async function login(config: CliConfig): Promise<{ sameApp: boolean }> {
+  const file = tokenFile(configHome(), config.instance)
+  const earlier = await readTokens(file)
   const endpoints = await discover(http, config.instance)
-  const { redirectUri, callback } = await listenForCallback()
-  const clientId = await registerClient(http, endpoints, redirectUri)
   const { verifier, challenge, state } = newChallenge()
+  const { redirectUri, code } = await listenForCallback(
+    { state, issuer: endpoints.issuer },
+    earlier?.redirectUri,
+  )
+  const sameApp = earlier?.redirectUri === redirectUri
+  const clientId = sameApp ? earlier.clientId : await registerClient(http, endpoints, redirectUri)
   const url = authorizationUrl(endpoints, {
     instance: config.instance,
     clientId,
@@ -99,16 +139,16 @@ async function login(config: CliConfig) {
   })
   say(`Open this address to sign in and choose what this computer may reach:\n\n  ${url}\n`)
   openBrowser(url)
-  const code = codeFromCallback(await callback, state)
   const tokens = await exchangeCode(http, endpoints, {
     instance: config.instance,
     clientId,
     redirectUri,
-    code,
+    code: await code,
     verifier,
   })
-  await writeTokens(tokenFile(configHome(), config.instance), tokens)
+  await writeTokens(file, tokens)
   say(`Signed in to ${config.instance}.`)
+  return { sameApp }
 }
 
 function signedIn(config: CliConfig): Instance {
@@ -133,6 +173,11 @@ function signedIn(config: CliConfig): Instance {
 }
 
 /** The organization, each project under it, each workspace under its project: rows come in no fixed order. */
+/** The way on when both sides changed: git keeps the edits while the instance's copy comes in. */
+const TAKE_THEIRS =
+  'Commit your edits with git, run pull --force to take the instance’s copy, then bring your edits back with git and push'
+const KEEP_EDITS = `it has edits of yours. Push them; or, to take the instance’s copy: commit them with git, then pull --force`
+
 async function showReach(instance: Instance) {
   const { places } = await instance.reach()
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
@@ -152,7 +197,8 @@ async function main() {
 
   switch (command) {
     case 'login':
-      return login(config)
+      await login(config)
+      return
     case 'logout':
       await removeTokens(tokenFile(configHome(), config.instance))
       return say('Signed out on this computer. The access itself is removed under Connected apps.')
@@ -166,14 +212,21 @@ async function main() {
         await showReach(signedIn(config)).catch(() => say('  (could not be read)'))
         say('')
       }
-      await login(config)
-      return showReach(signedIn(config))
+      const { sameApp } = await login(config)
+      await showReach(signedIn(config))
+      if (tokens && !sameApp) {
+        say(
+          '\nThe earlier sign-in of this computer still has its access. Remove it on the instance, under Connected apps.',
+        )
+      }
+      return
     }
     case 'status': {
       const lines = await statusAll(root)
       if (lines.length === 0) return say('Nothing changed since the last pull.')
       for (const line of lines) {
         say(shown(line.dir))
+        if (line.problem) say(`  ${line.problem}`)
         for (const path of line.changed) say(`  changed  ${path}`)
         for (const path of line.added) say(`  added    ${path}`)
         for (const path of line.removed) say(`  removed  ${path}`)
@@ -182,21 +235,42 @@ async function main() {
     }
     case 'fetch': {
       const lines = await fetchAll(signedIn(config), root)
-      const behind = lines.filter((line) => line.behind)
-      if (behind.length === 0) return say('Everything here is what the instance has.')
-      for (const line of behind) {
-        say(`${shown(line.dir)}  changed on the instance${line.local ? ', and here' : ''}`)
+      const told = lines.filter((line) => line.behind || line.problem)
+      if (told.length === 0) return say('Everything here is what the instance has.')
+      for (const line of told) {
+        if (line.problem) say(`${shown(line.dir)}  could not be checked: ${line.problem}`)
+        else say(`${shown(line.dir)}  changed on the instance${line.local ? ', and here' : ''}`)
       }
+      if (lines.some((line) => line.problem)) process.exitCode = 1
       return
     }
     case 'pull': {
-      const lines = await pullAll(signedIn(config), root, { force: args.includes('--force') })
+      const { lines, nowhere } = await pullAll(signedIn(config), root, {
+        force: args.includes('--force'),
+      })
+      if (nowhere) {
+        return say(
+          'This sign-in reaches no project or workspace, so there is nothing to pull. Run manage-projects and pick one.',
+        )
+      }
       for (const line of lines) {
-        if (line.outcome === 'pulled') say(`pulled   ${shown(line.dir)}`)
-        if (line.outcome === 'empty')
-          say(`skipped  ${shown(line.dir)}  (nothing saved on the instance yet)`)
-        if (line.outcome === 'local-changes') {
-          say(`kept     ${shown(line.dir)}  (it has local changes; push them, or pull --force)`)
+        const dir = shown(line.dir)
+        if (line.outcome === 'pulled') say(`pulled   ${dir}`)
+        if (line.outcome === 'empty') say(`skipped  ${dir}  (nothing saved on the instance yet)`)
+        if (line.outcome === 'local-changes') say(`kept     ${dir}  (${KEEP_EDITS})`)
+        if (line.outcome === 'no-state') {
+          say(
+            `kept     ${dir}  (its state.json is missing or damaged; restore it from git, or pull --force to take the instance’s copy)`,
+          )
+        }
+        if (line.outcome === 'name-taken') {
+          say(
+            `skipped  ${dir}  (it has a project file named ${line.message}, which this folder keeps for itself; rename it on the instance)`,
+          )
+        }
+        if (line.outcome === 'failed') {
+          process.exitCode = 1
+          say(`failed   ${dir}  (${line.message})`)
         }
       }
       return
@@ -204,23 +278,24 @@ async function main() {
     case 'push': {
       const lines = await pushAll(signedIn(config), root, args[0] && resolve(args[0]))
       if (lines.length === 0) return say('Nothing to push.')
-      let refused = false
       for (const line of lines) {
-        if (line.outcome === 'pushed') say(`pushed   ${shown(line.dir)}`)
-        else if (line.outcome === 'nothing-to-push') say(`same     ${shown(line.dir)}`)
+        const dir = shown(line.dir)
+        if (line.outcome === 'pushed') say(`pushed   ${dir}`)
+        else if (line.outcome === 'nothing-to-push') say(`same     ${dir}`)
         else {
-          refused = true
-          const why =
+          process.exitCode = 1
+          const reason =
             line.outcome === 'moved-on'
-              ? 'someone saved it on the instance since your pull; pull, then push again'
+              ? `${line.message}. ${TAKE_THEIRS}`
               : (line.message ?? 'the files do not make a workflow')
-          say(`refused  ${shown(line.dir)}  (${why})`)
+          const word = line.outcome === 'partly' ? 'partly ' : 'refused'
+          say(`${word}  ${dir}  (${reason})`)
+          if (line.landed?.length) say(`  saved before that: ${line.landed.join(', ')}`)
           for (const detail of line.details ?? []) {
             say(`  ${[detail.nodeId, detail.path].filter(Boolean).join(' ')}: ${detail.message}`)
           }
         }
       }
-      if (refused) process.exitCode = 1
       return
     }
     default:

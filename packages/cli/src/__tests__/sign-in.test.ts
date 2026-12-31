@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
   authorizationUrl,
-  codeFromCallback,
+  discover,
+  readCallback,
   exchangeCode,
   needsRefresh,
   newChallenge,
@@ -12,6 +13,7 @@ import {
 } from '../sign-in.js'
 
 const endpoints = {
+  issuer: 'https://flows.example.com',
   authorization_endpoint: 'https://flows.example.com/api/auth/oauth2/authorize',
   token_endpoint: 'https://flows.example.com/api/auth/oauth2/token',
 }
@@ -49,16 +51,43 @@ describe('sign-in', () => {
   })
 
   it.each([
-    ['/callback?code=abc&state=other', /did not match/],
-    ['/callback?state=s1', /did not match/],
-    ['/callback?error=access_denied&state=s1', /access_denied/],
-  ])('takes no code from %s', (callback, message) => {
-    expect(() => codeFromCallback(callback, 's1')).toThrow(message)
+    ['/callback?code=abc&state=other&iss=https%3A%2F%2Fflows.example.com', { kind: 'ignore' }],
+    ['/callback?code=abc', { kind: 'ignore' }],
+    [
+      '/callback?error=access_denied&state=s1',
+      { kind: 'failed', message: 'Sign-in was not completed: access_denied' },
+    ],
+    // A code another instance sent the browser here with.
+    [
+      '/callback?code=abc&state=s1&iss=https%3A%2F%2Fevil.example',
+      { kind: 'failed', message: 'Sign-in was not completed: the answer came from elsewhere' },
+    ],
+    [
+      '/callback?code=abc&state=s1',
+      { kind: 'failed', message: 'Sign-in was not completed: the answer came from elsewhere' },
+    ],
+    [
+      '/callback?code=abc&state=s1&iss=https%3A%2F%2Fflows.example.com',
+      { kind: 'code', code: 'abc' },
+    ],
+  ])('reads %s', (callback, read) => {
+    expect(readCallback(callback, 's1', 'https://flows.example.com')).toEqual(read)
   })
 
-  it('takes the code when the state is the one it sent', () => {
-    expect(codeFromCallback('/callback?code=abc&state=s1', 's1')).toBe('abc')
-  })
+  it.each(['authorization_endpoint', 'token_endpoint', 'registration_endpoint'])(
+    'does not follow a %s on another address',
+    async (name) => {
+      const document = {
+        issuer: 'https://flows.example.com',
+        authorization_endpoint: 'https://flows.example.com/authorize',
+        token_endpoint: 'https://flows.example.com/token',
+        registration_endpoint: 'https://flows.example.com/register',
+        [name]: 'https://evil.example/x',
+      }
+      const fetch = async () => new Response(JSON.stringify(document))
+      await expect(discover(fetch, 'https://flows.example.com')).rejects.toThrow(/Not followed/)
+    },
+  )
 
   it('trades the code with its verifier for tokens and when they run out', async () => {
     const { fetch, calls } = answering(200, {
@@ -78,8 +107,10 @@ describe('sign-in', () => {
       },
       1_000,
     )
+    // The address is kept, so a later sign-in is the same app to the instance.
     expect(tokens).toEqual({
       clientId: 'c1',
+      redirectUri: 'http://127.0.0.1:5000/callback',
       accessToken: 'a1',
       refreshToken: 'r1',
       expiresAt: 3_601_000,

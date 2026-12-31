@@ -44,6 +44,20 @@ export interface PushDetail {
   message: string
 }
 
+/** The instance's side of a workflow in one read: its graph hash and each project file's hash. */
+export interface ProjectState {
+  graphHash: string | null
+  files: Record<string, string>
+}
+
+/** How writing or deleting one project file ended. */
+export type FileOutcome =
+  /** `hash` is the file's new hash; null once deleted. */
+  | { kind: 'done'; hash: string | null }
+  /** The file is no longer what the caller last saw: nothing was written. */
+  | { kind: 'moved-on'; message: string }
+  | { kind: 'refused'; status: number; message: string; details: PushDetail[] }
+
 /** What the commands need of an instance. A test, or another transport, brings its own. */
 export interface Instance {
   reach(): Promise<{ level: string; places: ReachPlace[] }>
@@ -51,6 +65,18 @@ export interface Instance {
   workflows(projectId: string, workspaceId: string): Promise<WorkflowRow[]>
   pull(workflowId: string): Promise<PulledWorkflow>
   push(workflowId: string, ir: ArtifactIR, baseGraphHash: string): Promise<PushOutcome>
+  project(workflowId: string): Promise<ProjectState>
+  file(workflowId: string, path: string): Promise<string>
+  /** `base` is the hash last seen; null writes only where no file is. */
+  writeFile(
+    workflowId: string,
+    path: string,
+    source: string,
+    base: string | null,
+  ): Promise<FileOutcome>
+  deleteFile(workflowId: string, path: string, base: string): Promise<FileOutcome>
+  /** Puts the project files as they now are into the workflow's version. */
+  commit(workflowId: string): Promise<PushOutcome>
 }
 
 /** A request the instance refused, with what it said. */
@@ -81,12 +107,16 @@ export function httpInstance(options: {
   fetch: Fetch
   accessToken: () => Promise<string>
 }): Instance {
-  async function call(path: string, init: { method?: string; body?: unknown } = {}) {
+  async function call(
+    path: string,
+    init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  ) {
     const res = await options.fetch(`${options.instance}/api${path}`, {
       method: init.method ?? 'GET',
       headers: {
         authorization: `Bearer ${await options.accessToken()}`,
         ...(init.body !== undefined && { 'content-type': 'application/json' }),
+        ...init.headers,
       },
       ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
     })
@@ -113,6 +143,35 @@ export function httpInstance(options: {
   }
 
   const id = encodeURIComponent
+  const filePath = (workflowId: string, path: string) =>
+    `/workflows/${id(workflowId)}/files/${path.split('/').map(id).join('/')}`
+
+  function saved(status: number, ok: boolean, body: unknown): PushOutcome {
+    const answer = (body ?? {}) as {
+      graphHash?: string
+      currentGraphHash?: string | null
+      details?: PushDetail[]
+    }
+    if (ok && typeof answer.graphHash === 'string') {
+      return { kind: 'saved', graphHash: answer.graphHash }
+    }
+    const message = errorOf(body, status)
+    if (status === 409) {
+      return { kind: 'moved-on', message, currentGraphHash: answer.currentGraphHash ?? null }
+    }
+    return { kind: 'refused', status, message, details: answer.details ?? [] }
+  }
+
+  function fileDone(status: number, ok: boolean, body: unknown): FileOutcome {
+    if (ok) {
+      const hash = (body as { hash?: unknown } | null)?.hash
+      return { kind: 'done', hash: typeof hash === 'string' ? hash : null }
+    }
+    const message = errorOf(body, status)
+    if (status === 409) return { kind: 'moved-on', message }
+    const details = (body as { details?: PushDetail[] } | null)?.details
+    return { kind: 'refused', status, message, details: Array.isArray(details) ? details : [] }
+  }
 
   return {
     reach: () => read('/key/reach'),
@@ -138,19 +197,41 @@ export function httpInstance(options: {
         method: 'POST',
         body: { ir, baseGraphHash },
       })
-      const answer = (body ?? {}) as {
-        graphHash?: string
-        currentGraphHash?: string | null
-        details?: PushDetail[]
+      return saved(status, ok, body)
+    },
+    async project(workflowId) {
+      const project = await read<{
+        files: { path: string; hash: string }[]
+        version: { graphHash: string } | null
+      }>(`/workflows/${id(workflowId)}/project`)
+      return {
+        graphHash: project.version?.graphHash ?? null,
+        files: Object.fromEntries(project.files.map((file) => [file.path, file.hash])),
       }
-      if (ok && typeof answer.graphHash === 'string') {
-        return { kind: 'saved', graphHash: answer.graphHash }
-      }
-      const message = errorOf(body, status)
-      if (status === 409) {
-        return { kind: 'moved-on', message, currentGraphHash: answer.currentGraphHash ?? null }
-      }
-      return { kind: 'refused', status, message, details: answer.details ?? [] }
+    },
+    file: async (workflowId, path) =>
+      (await read<{ source: string }>(filePath(workflowId, path))).source,
+    async writeFile(workflowId, path, source, base) {
+      const { ok, status, body } = await call(filePath(workflowId, path), {
+        method: 'PUT',
+        body: { source },
+        headers: base === null ? { 'if-none-match': '*' } : { 'if-match': `"${base}"` },
+      })
+      return fileDone(status, ok, body)
+    },
+    async deleteFile(workflowId, path, base) {
+      const { ok, status, body } = await call(filePath(workflowId, path), {
+        method: 'DELETE',
+        headers: { 'if-match': `"${base}"` },
+      })
+      // Already gone is what was asked for.
+      return fileDone(status, ok || status === 404, ok || status === 404 ? null : body)
+    },
+    async commit(workflowId) {
+      const { ok, status, body } = await call(`/workflows/${id(workflowId)}/versions/commit`, {
+        method: 'POST',
+      })
+      return saved(status, ok, body)
     },
   }
 }

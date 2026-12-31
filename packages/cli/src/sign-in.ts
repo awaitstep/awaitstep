@@ -8,6 +8,8 @@ import { createHash, randomBytes } from 'node:crypto'
  */
 
 export interface SignInEndpoints {
+  /** Who the instance says it is; the browser's return must name it. */
+  issuer: string
   authorization_endpoint: string
   token_endpoint: string
   registration_endpoint?: string
@@ -15,6 +17,8 @@ export interface SignInEndpoints {
 
 export interface Tokens {
   clientId: string
+  /** The address on this computer the app was registered with, so a later sign-in is the same app. */
+  redirectUri?: string
   accessToken: string
   refreshToken?: string
   /** When the access token stops working, in ms since the epoch. */
@@ -51,14 +55,36 @@ async function jsonOf(res: Response, what: string): Promise<Record<string, unkno
 export async function discover(fetch: Fetch, instance: string): Promise<SignInEndpoints> {
   const res = await fetch(`${instance}/api/auth/.well-known/oauth-authorization-server`)
   const body = await jsonOf(res, 'Reading how to sign in')
-  const { authorization_endpoint, token_endpoint, registration_endpoint } = body
-  if (typeof authorization_endpoint !== 'string' || typeof token_endpoint !== 'string') {
+  const { issuer, authorization_endpoint, token_endpoint, registration_endpoint } = body
+  if (
+    typeof issuer !== 'string' ||
+    typeof authorization_endpoint !== 'string' ||
+    typeof token_endpoint !== 'string'
+  ) {
     throw new Error('This instance does not offer sign-in for apps')
   }
+  // The sign-in happens on the instance the config names, nowhere it points to.
+  const home = new URL(instance).origin
+  for (const address of [authorization_endpoint, token_endpoint, registration_endpoint]) {
+    if (typeof address === 'string' && originOf(address) !== home) {
+      throw new Error(
+        `Sign-in at ${instance} points to another address (${address}). Not followed.`,
+      )
+    }
+  }
   return {
+    issuer,
     authorization_endpoint,
     token_endpoint,
     ...(typeof registration_endpoint === 'string' && { registration_endpoint }),
+  }
+}
+
+function originOf(address: string): string | null {
+  try {
+    return new URL(address).origin
+  } catch {
+    return null
   }
 }
 
@@ -113,23 +139,32 @@ export function authorizationUrl(
   return url.toString()
 }
 
+/** What a request to the address on this computer was. */
+export type CallbackRead =
+  /** Not the answer to this sign-in (another page, a stray request): keep waiting. */
+  { kind: 'ignore' } | { kind: 'failed'; message: string } | { kind: 'code'; code: string }
+
 /**
- * Reads the browser's return. A `state` that is not the one sent means the
- * answer belongs to some other request, and its code is not used.
+ * Reads the browser's return. Without the `state` that was sent it is not
+ * this sign-in's answer. With it, the answer must come from the instance that
+ * was asked (`iss`): a code another instance sent the browser here with is
+ * never used.
  */
-export function codeFromCallback(callbackUrl: string, state: string): string {
+export function readCallback(callbackUrl: string, state: string, issuer: string): CallbackRead {
   const params = new URL(callbackUrl, 'http://127.0.0.1').searchParams
+  if (params.get('state') !== state) return { kind: 'ignore' }
   const error = params.get('error_description') ?? params.get('error')
-  if (error) throw new Error(`Sign-in was not completed: ${error}`)
-  const code = params.get('code')
-  if (!code || params.get('state') !== state) {
-    throw new Error('Sign-in was not completed: the answer did not match this request')
+  if (error) return { kind: 'failed', message: `Sign-in was not completed: ${error}` }
+  if (params.get('iss') !== issuer) {
+    return { kind: 'failed', message: 'Sign-in was not completed: the answer came from elsewhere' }
   }
-  return code
+  const code = params.get('code')
+  if (!code) return { kind: 'failed', message: 'Sign-in was not completed: no code came back' }
+  return { kind: 'code', code }
 }
 
 function tokensOf(
-  clientId: string,
+  app: { clientId: string; redirectUri?: string },
   body: Record<string, unknown>,
   now: number,
   kept?: string,
@@ -138,7 +173,8 @@ function tokensOf(
   if (typeof access_token !== 'string') throw new Error('The instance gave no access token')
   const refreshToken = typeof refresh_token === 'string' ? refresh_token : kept
   return {
-    clientId,
+    clientId: app.clientId,
+    ...(app.redirectUri !== undefined && { redirectUri: app.redirectUri }),
     accessToken: access_token,
     ...(refreshToken !== undefined && { refreshToken }),
     expiresAt: now + (typeof expires_in === 'number' ? expires_in : 0) * 1000,
@@ -169,7 +205,7 @@ export async function exchangeCode(
       resource: tokenResource(given.instance),
     }),
   })
-  return tokensOf(given.clientId, await jsonOf(res, 'Signing in'), now)
+  return tokensOf(given, await jsonOf(res, 'Signing in'), now)
 }
 
 /** Tokens stop being used this long before they run out, so a request never carries a dying one. */
@@ -200,10 +236,5 @@ export async function refreshTokens(
   if (res.status === 400 || res.status === 401) {
     throw new Error('Signed out: this computer’s access ended. Run `awaitstep login`')
   }
-  return tokensOf(
-    tokens.clientId,
-    await jsonOf(res, 'Renewing the sign-in'),
-    now,
-    tokens.refreshToken,
-  )
+  return tokensOf(tokens, await jsonOf(res, 'Renewing the sign-in'), now, tokens.refreshToken)
 }

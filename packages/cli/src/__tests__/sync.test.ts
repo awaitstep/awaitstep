@@ -1,124 +1,214 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ArtifactIR } from '@awaitstep/ir'
-import type { Instance, PushOutcome } from '../instance.js'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from '../sync.js'
+import { fakeInstance } from './fake-instance.js'
 
-const ir: ArtifactIR = {
-  kind: 'workflow',
-  irVersion: 4,
-  metadata: { name: 'Order paid', version: 1, createdAt: 'a', updatedAt: 'b' },
-  nodes: [
-    {
-      id: 'charge',
-      type: 'step',
-      name: 'Charge',
-      position: { x: 0, y: 0 },
-      version: '1.0.0',
-      data: { code: 'export default async function charge() {}\n' },
-    },
-  ],
-  edges: [],
-  entryNodeId: 'charge',
-}
-
-/** An instance holding one workflow, counting what reaches it. */
-function fakeInstance(answer: (ir: ArtifactIR, base: string) => PushOutcome) {
-  const state = { ir, graphHash: 'h1', pulls: 0, pushes: [] as { ir: ArtifactIR; base: string }[] }
-  const instance: Instance = {
-    reach: async () => ({ level: 'project', places: [] }),
-    workspaces: async () => [],
-    workflows: async () => [],
-    async pull() {
-      state.pulls++
-      return { name: 'Order paid', ir: state.ir, graphHash: state.graphHash }
-    },
-    async push(_id, sent, base) {
-      state.pushes.push({ ir: sent, base })
-      const outcome = answer(sent, base)
-      if (outcome.kind === 'saved') Object.assign(state, { ir: sent, graphHash: outcome.graphHash })
-      return outcome
-    },
-  }
-  return { instance, state }
-}
-
-const saved = (): PushOutcome => ({ kind: 'saved', graphHash: 'h2' })
-const edit = (dir: string) =>
-  writeFile(join(dir, 'steps/charge.ts'), 'export default async function charge() { return 1 }\n')
+const EDITED = 'export default async function charge() { return 1 }\n'
+const editStep = (dir: string) => writeFile(join(dir, 'steps/charge.ts'), EDITED)
+const text = (dir: string, path: string) => readFile(join(dir, path), 'utf8')
 
 let dir: string
+let outside: string
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'awaitstep-sync-'))
+  dir = join(await mkdtemp(join(tmpdir(), 'awaitstep-sync-')), 'order-paid')
+  outside = await mkdtemp(join(tmpdir(), 'awaitstep-outside-'))
 })
-afterEach(() => rm(dir, { recursive: true, force: true }))
+afterEach(async () => {
+  await rm(join(dir, '..'), { recursive: true, force: true })
+  await rm(outside, { recursive: true, force: true })
+})
 
-describe('pull and push', () => {
-  it('pushes an edited step against the hash it was pulled at, then has nothing left to push', async () => {
-    const { instance, state } = fakeInstance(saved)
+describe('push', () => {
+  it('saves an edited step against the hash it was pulled at, then has nothing left to push', async () => {
+    const { instance, workflows, calls } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
-    await edit(dir)
+    await editStep(dir)
     expect(await pushWorkflow(instance, dir)).toEqual({ kind: 'pushed', graphHash: 'h2' })
-    expect(state.pushes[0]?.base).toBe('h1')
-    expect(state.pushes[0]?.ir.nodes[0]?.data['code']).toContain('return 1')
+    expect(workflows.get('wf1')!.ir.nodes[0]?.data['code']).toBe(EDITED)
+    const before = calls.length
     expect(await pushWorkflow(instance, dir)).toEqual({ kind: 'nothing-to-push' })
-    expect(state.pushes).toHaveLength(1)
+    expect(calls).toHaveLength(before)
   })
 
-  it('sends nothing when nothing changed', async () => {
-    const { instance, state } = fakeInstance(saved)
+  it('saves an edited project file on the instance, where a save of the graph would drop it', async () => {
+    const { instance, workflows, calls } = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'export const x = 1\n' } }],
+    })
     await pullWorkflow(instance, 'wf1', dir)
+    await writeFile(join(dir, 'lib/x.ts'), 'export const x = 2\n')
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(workflows.get('wf1')!.files.get('lib/x.ts')).toBe('export const x = 2\n')
+    // The graph did not change, so it is not saved again.
+    expect(calls.filter((call) => call.startsWith('save'))).toEqual([])
+    expect(calls.at(-1)).toBe('commit wf1')
+    expect(await pullWorkflow(instance, 'wf1', dir)).toMatchObject({ kind: 'pulled' })
+    expect(await text(dir, 'lib/x.ts')).toBe('export const x = 2\n')
+  })
+
+  it('sends a new file as a project file, and a removed one as a delete', async () => {
+    const { instance, workflows } = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/old.ts': 'old\n' } }],
+    })
+    await pullWorkflow(instance, 'wf1', dir)
+    await mkdir(join(dir, 'lib'), { recursive: true })
+    await writeFile(join(dir, 'lib/new.ts'), 'new\n')
+    await rm(join(dir, 'lib/old.ts'))
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect([...workflows.get('wf1')!.files]).toEqual([['lib/new.ts', 'new\n']])
     expect(await pushWorkflow(instance, dir)).toEqual({ kind: 'nothing-to-push' })
-    expect(state.pushes).toEqual([])
   })
 
-  it('keeps the edit and the old base when the instance has moved on', async () => {
-    const { instance } = fakeInstance(() => ({
-      kind: 'moved-on',
-      message: 'This workflow changed since it was loaded',
-      currentGraphHash: 'h9',
-    }))
-    await pullWorkflow(instance, 'wf1', dir)
-    await edit(dir)
-    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'moved-on' })
-    expect(await readFile(join(dir, 'steps/charge.ts'), 'utf8')).toContain('return 1')
-    expect(JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')).graphHash).toBe('h1')
+  it.each([
+    [
+      'the graph was saved there',
+      (fake: ReturnType<typeof fakeInstance>) => fake.saveElsewhere('wf1'),
+    ],
+    [
+      'the same file was changed there',
+      (fake: ReturnType<typeof fakeInstance>) =>
+        fake.workflows.get('wf1')!.files.set('lib/x.ts', 'theirs\n'),
+    ],
+  ])('writes nothing on the instance when %s since the pull', async (_what, elsewhere) => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'export const x = 1\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await editStep(dir)
+    await writeFile(join(dir, 'lib/x.ts'), 'mine\n')
+    elsewhere(fake)
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'moved-on' })
+    expect(fake.calls.filter((call) => /^(save|write|delete|commit)/.test(call))).toEqual([])
+    expect(await text(dir, 'lib/x.ts')).toBe('mine\n')
   })
 
-  it('does not overwrite local edits on a pull unless forced', async () => {
-    const { instance } = fakeInstance(saved)
+  it('leaves an edit made while the push was under way as an edit', async () => {
+    const { instance } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
-    await edit(dir)
-    expect(await pullWorkflow(instance, 'wf1', dir)).toMatchObject({
-      kind: 'local-changes',
-      changes: { changed: ['steps/charge.ts'] },
-    })
-    expect(await readFile(join(dir, 'steps/charge.ts'), 'utf8')).toContain('return 1')
-    expect(await pullWorkflow(instance, 'wf1', dir, { force: true })).toMatchObject({
-      kind: 'pulled',
-    })
-    expect(await readFile(join(dir, 'steps/charge.ts'), 'utf8')).not.toContain('return 1')
+    await editStep(dir)
+    const save = instance.push.bind(instance)
+    instance.push = async (...args) => {
+      const outcome = await save(...args)
+      await writeFile(
+        join(dir, 'steps/charge.ts'),
+        'export default async function charge() { return 2 }\n',
+      )
+      return outcome
+    }
+    await pushWorkflow(instance, dir)
+    expect(await text(dir, 'steps/charge.ts')).toContain('return 2')
+    instance.push = save
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
   })
 
   it('sends nothing when a step file is gone, and names the node', async () => {
-    const { instance, state } = fakeInstance(saved)
+    const { instance, calls } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
     await rm(join(dir, 'steps/charge.ts'))
     expect(await pushWorkflow(instance, dir)).toMatchObject({
       kind: 'invalid-files',
-      details: [{ path: 'steps/charge.ts', nodeId: 'charge' }],
+      details: [{ nodeId: 'charge' }],
     })
-    expect(state.pushes).toEqual([])
+    expect(calls.filter((call) => call.startsWith('save'))).toEqual([])
   })
 
-  it('reports being behind without changing a file', async () => {
-    const { instance, state } = fakeInstance(saved)
+  it.each([
+    ['a conflict marker', '<<<<<<< HEAD\n{}\n'],
+    ['no graph hash', JSON.stringify({ workflowId: 'wf1', files: {}, project: {} })],
+  ])('refuses to push from a state.json with %s', async (_what, state) => {
+    const { instance, calls } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
-    await edit(dir)
-    state.graphHash = 'h5'
-    expect(await fetchWorkflow(instance, dir)).toEqual({ behind: true, local: true })
-    expect(await readFile(join(dir, 'steps/charge.ts'), 'utf8')).toContain('return 1')
+    await editStep(dir)
+    await writeFile(join(dir, 'state.json'), state)
+    const before = calls.length
+    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/state\.json is missing or damaged/)
+    expect(calls).toHaveLength(before)
+  })
+
+  it('does not follow a link: a file from outside the folder is never sent', async () => {
+    const { instance, calls } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    await writeFile(join(outside, 'key'), 'PRIVATE KEY')
+    await rm(join(dir, 'steps/charge.ts'))
+    await symlink(join(outside, 'key'), join(dir, 'steps/charge.ts'))
+    const before = calls.length
+    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/is a link/)
+    expect(calls).toHaveLength(before)
+  })
+})
+
+describe('pull', () => {
+  it('does not overwrite local edits unless forced', async () => {
+    const { instance } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    await editStep(dir)
+    expect(await pullWorkflow(instance, 'wf1', dir)).toMatchObject({ kind: 'local-changes' })
+    expect(await text(dir, 'steps/charge.ts')).toBe(EDITED)
+    expect(await pullWorkflow(instance, 'wf1', dir, { force: true })).toMatchObject({
+      kind: 'pulled',
+    })
+    expect(await text(dir, 'steps/charge.ts')).not.toBe(EDITED)
+  })
+
+  it('keeps a folder whose state.json can’t be read, edits and all, unless forced', async () => {
+    const { instance } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    await editStep(dir)
+    await writeFile(join(dir, 'state.json'), '<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> theirs\n')
+    expect(await pullWorkflow(instance, 'wf1', dir)).toEqual({ kind: 'no-state' })
+    expect(await text(dir, 'steps/charge.ts')).toBe(EDITED)
+    expect(await pullWorkflow(instance, 'wf1', dir, { force: true })).toMatchObject({
+      kind: 'pulled',
+    })
+  })
+
+  it('takes a project file as the instance holds it now, not as the last version copied it', async () => {
+    const { instance, workflows } = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'in the version\n' } }],
+    })
+    workflows.get('wf1')!.files.set('lib/x.ts', 'written since\n').set('lib/y.ts', 'added since\n')
+    await pullWorkflow(instance, 'wf1', dir)
+    expect(await text(dir, 'lib/x.ts')).toBe('written since\n')
+    expect(await text(dir, 'lib/y.ts')).toBe('added since\n')
+  })
+
+  it.each(['workflow.json', 'layout.json', 'state.json'])(
+    'writes nothing for a workflow with a project file named %s',
+    async (name) => {
+      const { instance } = fakeInstance({
+        workflows: [{ id: 'wf1', name: 'Order paid', files: { [name]: '{}' } }],
+      })
+      expect(await pullWorkflow(instance, 'wf1', dir)).toEqual({ kind: 'name-taken', path: name })
+      await expect(readFile(join(dir, 'workflow.json'))).rejects.toThrow()
+    },
+  )
+
+  it('does not write through a linked folder', async () => {
+    const { instance } = fakeInstance()
+    await mkdir(dir, { recursive: true })
+    await symlink(outside, join(dir, 'steps'))
+    await expect(pullWorkflow(instance, 'wf1', dir, { force: true })).rejects.toThrow(/is a link/)
+    await expect(readFile(join(outside, 'charge.ts'))).rejects.toThrow()
+  })
+})
+
+describe('fetch', () => {
+  it.each([
+    ['its graph was saved', (fake: ReturnType<typeof fakeInstance>) => fake.saveElsewhere('wf1')],
+    [
+      'only a project file changed',
+      (fake: ReturnType<typeof fakeInstance>) =>
+        fake.workflows.get('wf1')!.files.set('lib/x.ts', 'theirs\n'),
+    ],
+  ])('says the instance moved on when %s, and changes no file', async (_what, elsewhere) => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'export const x = 1\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    expect(await fetchWorkflow(fake.instance, dir)).toEqual({ behind: false, local: false })
+    elsewhere(fake)
+    expect(await fetchWorkflow(fake.instance, dir)).toEqual({ behind: true, local: false })
+    expect(await text(dir, 'lib/x.ts')).toBe('export const x = 1\n')
   })
 })

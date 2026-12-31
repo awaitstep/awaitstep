@@ -24,13 +24,13 @@ const ir: ArtifactIR = {
   entryNodeId: 'charge',
   runtime: { files: [{ path: 'handlers/fetch.ts', source: 'export default 1\n' }] },
 }
-const pulled = { workflowId: 'wf1', graphHash: 'hash1' }
+const pulled = { workflowId: 'wf1', graphHash: 'hash1', project: {} }
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'awaitstep-cli-'))
+  dir = join(await mkdtemp(join(tmpdir(), 'awaitstep-cli-')), 'wf')
 })
-afterEach(() => rm(dir, { recursive: true, force: true }))
+afterEach(() => rm(join(dir, '..'), { recursive: true, force: true }))
 
 describe('workflow folder', () => {
   it('gives back the pulled document, and what it was pulled at', async () => {
@@ -66,7 +66,7 @@ describe('workflow folder', () => {
       entryNodeId: 'wait',
       runtime: {},
     }
-    await writeWorkflowDir(dir, toLocalFiles(next), { workflowId: 'wf1', graphHash: 'hash2' })
+    await writeWorkflowDir(dir, toLocalFiles(next), { ...pulled, graphHash: 'hash2' })
     await expect(readFile(join(dir, 'steps/charge.ts'), 'utf8')).rejects.toThrow()
     await expect(readFile(join(dir, 'handlers/fetch.ts'), 'utf8')).rejects.toThrow()
     expect(await readFile(join(dir, 'NOTES.md'), 'utf8')).toBe('mine\n')
@@ -77,16 +77,24 @@ describe('workflow folder', () => {
     async (path) => {
       const files = toLocalFiles(ir)
       files.sources[path] = 'x'
-      await expect(writeWorkflowDir(dir, files, pulled)).rejects.toThrow(/outside its folder/)
+      await expect(writeWorkflowDir(dir, files, pulled)).rejects.toThrow(
+        /outside the workflow’s folder/,
+      )
     },
   )
 
-  it('refuses to read a file the graph names outside the folder', async () => {
+  it('never reads a file the graph names outside the folder', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
+    await writeFile(join(dir, '..', 'secret.ts'), 'SECRET')
     const graph = JSON.parse(await readFile(join(dir, 'workflow.json'), 'utf8'))
-    graph.nodes[0].code = '../../secret.ts'
+    graph.nodes[0].code = '../secret.ts'
     await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph))
-    await expect(readWorkflowDir(dir)).rejects.toThrow(/outside the folder/)
+    const read = await readWorkflowDir(dir)
+    expect(JSON.stringify(read.texts)).not.toContain('SECRET')
+    expect(fromLocalFiles(read.files)).toMatchObject({
+      ok: false,
+      errors: [{ file: '../secret.ts', nodeId: 'charge' }],
+    })
   })
 
   it('leaves a deleted step file to the rebuild, which names the node', async () => {

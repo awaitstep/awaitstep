@@ -20,7 +20,7 @@ export {
 } from './instance.js'
 export {
   authorizationUrl,
-  codeFromCallback,
+  readCallback,
   discover,
   exchangeCode,
   needsRefresh,

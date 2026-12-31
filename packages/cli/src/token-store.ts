@@ -3,13 +3,15 @@ import { dirname, join } from 'node:path'
 import type { Tokens } from './sign-in.js'
 
 /**
- * Where a sign-in is kept: one file per instance, in the person's own config
- * folder and readable by them alone. Never inside the project, so a token is
- * not committed with the workflows.
+ * Where a sign-in is kept: one file per instance address, in the person's own
+ * config folder and readable by them alone. Never inside the project, so a
+ * token is not committed with the workflows. The whole address names the
+ * file: `http://` and `https://` of one host, or two ports, never share a token.
  */
 export function tokenFile(configHome: string, instance: string): string {
-  const { host } = new URL(instance)
-  return join(configHome, 'awaitstep', `${host.replace(/[^a-z0-9.-]/gi, '_')}.json`)
+  const { protocol, host } = new URL(instance)
+  const name = `${protocol.replace(':', '')}_${host}`.replace(/[^a-z0-9.-]/gi, '_')
+  return join(configHome, 'awaitstep', `${name}.json`)
 }
 
 export async function readTokens(file: string): Promise<Tokens | null> {

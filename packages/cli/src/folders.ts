@@ -14,6 +14,15 @@ export function folderName(name: string): string {
   return slug === '' ? 'workflow' : slug
 }
 
+/**
+ * A slug as one folder name. Slugs are the instance's to choose, so one that
+ * is not a plain name (`..`, a path, a hidden file) is made into one and can
+ * never lead out of the project.
+ */
+export function slugFolder(slug: string): string {
+  return /^[a-z0-9][a-z0-9_-]{0,99}$/i.test(slug) ? slug : folderName(slug)
+}
+
 export interface WorkspaceFolder {
   projectId: string
   workspaceId: string
@@ -38,14 +47,14 @@ export function workspaceFolders(
         folders.set(workspace.id, {
           projectId: place.id,
           workspaceId: workspace.id,
-          path: `${organization.slug}/${place.slug}/${workspace.slug}`,
+          path: [organization.slug, place.slug, workspace.slug].map(slugFolder).join('/'),
         })
       }
     } else if (place.kind === 'workspace' && place.projectId && place.projectSlug) {
       folders.set(place.id, {
         projectId: place.projectId,
         workspaceId: place.id,
-        path: `${organization.slug}/${place.projectSlug}/${place.slug}`,
+        path: [organization.slug, place.projectSlug, place.slug].map(slugFolder).join('/'),
       })
     }
   }
