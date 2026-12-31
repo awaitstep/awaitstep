@@ -337,6 +337,7 @@ export function briefSummary(
   org: string,
   picked: readonly ConsentPlace[],
   permissions: KeyPermissions,
+  asked: AskedAccess | null = null,
 ): BriefSummary {
   const projects = picked.length > 1 && picked.every((one) => one.level === 'project')
   const level = pickedPlace(picked)?.level ?? 'project'
@@ -376,7 +377,11 @@ export function briefSummary(
     names: projects ? picked.map((one) => one.name) : [],
     can,
     cannot: left.length > 0 ? left.join(' ') : null,
-    capNote: capLine(picked),
+    // A list that their role gives in full was not capped, whatever else the role lacks.
+    capNote:
+      asked && asked !== 'full' && !givesMore(given, normalisePermissions(level, asked))
+        ? null
+        : capLine(picked),
   }
 }
 
@@ -385,7 +390,8 @@ export function briefSummary(
  * can still give them, with the access it has there now, so that adding a
  * project never lowers it unnoticed. Otherwise the first place they can give,
  * Read only. For an app that said what it needs (a command-line tool that
- * works across a repository) it is every project they can give: with exactly
+ * works across a repository) it is every project they can give, or the one
+ * workspace the page would open on for someone with no project to give: with exactly
  * the permissions it listed, as far as their roles reach, whatever it had
  * before; or, where it asked for everything, at the widest preset their roles
  * leave. It is only where the page opens: the person still sees it, and can
@@ -406,7 +412,16 @@ export function startOf(
       ? open.filter((place) => place.level === 'organization')
       : open.filter((place) => existing.places.some((one) => one.key === place.key))
     : []
-  const projects = asked ? open.filter((one) => one.level === 'project') : []
+  // Every project; for someone with none to give, the workspace the page would open on.
+  const everyProject = open.filter((one) => one.level === 'project')
+  const first = defaultPlace(page.places)
+  const projects = !asked
+    ? []
+    : everyProject.length > 0
+      ? everyProject
+      : first?.level === 'workspace'
+        ? [first]
+        : []
   const all = pickedPlace(projects)
   if (all && asked && asked !== 'full') {
     const custom = capToCeiling(all.ceiling, normalisePermissions(all.level, asked))
@@ -428,7 +443,6 @@ export function startOf(
       custom: permissionsFor(all, 'read', presetPermissions(all.level, 'read')),
     }
   }
-  const first = defaultPlace(page.places)
   if (!first) return null
   return {
     picked: [first],
