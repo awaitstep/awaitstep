@@ -163,7 +163,7 @@ describe('the short page', () => {
       names: ['Sales', 'Platform'],
       can: ['See, create, change and delete workflows and functions', 'See workspaces'],
       cannot:
-        'It can’t deploy, take down or run workflows and functions, or create, change or delete workspaces. It has no access to runs, variables, Library items or members.',
+        'It can’t deploy, take down or run workflows and functions, or create, change or delete workspaces. It has no access to run history, variables, Library items or members.',
       capNote: expect.stringMatching(/^Capped at/),
     })
   })
