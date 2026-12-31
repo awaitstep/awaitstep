@@ -109,7 +109,8 @@ export function hashesOf(texts: Record<string, string>): Record<string, string> 
 
 /**
  * Writes a pulled workflow into its folder. Files the last pull wrote and
- * this one no longer has are removed; anything else in the folder is left.
+ * this one no longer has are removed, so the folder is the instance's copy. Hidden
+ * files and files the instance would refuse stay where they are.
  */
 export async function writeWorkflowDir(
   dir: string,
@@ -120,7 +121,8 @@ export async function writeWorkflowDir(
   const targets = new Map<string, string>()
   for (const path of Object.keys(texts)) {
     const problem = unkeepable(path)
-    if (problem) throw new Error(`The workflow has a file the CLI won’t write: ${path} ${problem}`)
+    if (problem)
+      throw new Error(`The CLI won’t write one of the workflow’s files: ${path} ${problem}`)
     targets.set(path, await target(dir, path))
   }
   // The folder becomes the instance's copy: a file it no longer has goes, whoever wrote it.
@@ -245,6 +247,8 @@ export interface WorkflowDirChanges {
   changed: string[]
   added: string[]
   removed: string[]
+  /** Files in the folder that are never sent, because the instance can't keep them. */
+  ignored?: string[]
 }
 
 export const anyChange = (changes: WorkflowDirChanges) =>
@@ -253,8 +257,9 @@ export const anyChange = (changes: WorkflowDirChanges) =>
 /** Compares a folder with the hashes its last pull left. Reads disk only. */
 export async function workflowDirChanges(dir: string): Promise<WorkflowDirChanges> {
   const state = await okState(dir)
-  const present = new Set(await sourceFiles(dir))
-  const changes: WorkflowDirChanges = { changed: [], added: [], removed: [] }
+  const { kept, ignored } = await walk(dir)
+  const present = new Set(kept)
+  const changes: WorkflowDirChanges = { changed: [], added: [], removed: [], ignored }
   for (const [path, hash] of Object.entries(state.files)) {
     if (!present.has(path)) changes.removed.push(path)
     else if (contentHash(await readFile(await target(dir, path), 'utf8')) !== hash) {
@@ -273,9 +278,19 @@ export async function workflowDirChanges(dir: string): Promise<WorkflowDirChange
  * left alone: never read, sent or removed.
  */
 async function sourceFiles(dir: string): Promise<string[]> {
+  return (await walk(dir)).kept
+}
+
+/**
+ * `kept` as `sourceFiles` gives them; `ignored` are the files left alone that a
+ * person may think were sent (an image, a lockfile). Hidden files and
+ * `node_modules` are in neither.
+ */
+async function walk(dir: string): Promise<{ kept: string[]; ignored: string[] }> {
   await refuseLinks(dir, dir)
   const entries = await readdir(dir, { recursive: true, withFileTypes: true })
   const paths: string[] = []
+  const ignored: string[] = []
   for (const entry of entries) {
     const full = join(entry.parentPath, entry.name)
     const path = full
@@ -286,7 +301,9 @@ async function sourceFiles(dir: string): Promise<string[]> {
     if (path.split('/').some((part) => part.startsWith('.'))) continue
     if (entry.isSymbolicLink()) throw new LinkError(full)
     if (!entry.isFile()) continue
-    if (path !== LOCAL_STATE_FILE && !unkeepable(path)) paths.push(path)
+    if (path === LOCAL_STATE_FILE) continue
+    if (!unkeepable(path)) paths.push(path)
+    else if (!path.split('/').includes('node_modules')) ignored.push(path)
   }
-  return paths.sort()
+  return { kept: paths.sort(), ignored: ignored.sort() }
 }

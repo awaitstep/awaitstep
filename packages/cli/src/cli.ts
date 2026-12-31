@@ -29,7 +29,7 @@ const USAGE = `Usage: awaitstep <command>
   manage-projects  Change what this sign-in can reach
   status           Show what you changed since the last pull (offline)
   fetch            Show which pulled workflows changed on the instance (changes no file)
-  pull [--force]   Copy every workflow into its folder; --force overwrites your edits
+  pull [--force]   Copy every workflow into its folder; --force discards your edits and added files
   push [folder]    Save your changes to the instance
 `
 
@@ -262,6 +262,9 @@ async function main() {
         for (const path of line.changed) say(`  changed  ${path}`)
         for (const path of line.added) say(`  added    ${path}`)
         for (const path of line.removed) say(`  removed  ${path}`)
+        for (const path of line.ignored ?? []) {
+          say(`  ignored  ${path}  (AwaitStep can’t keep this kind of file)`)
+        }
       }
       return
     }

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -60,12 +60,26 @@ describe('commands', () => {
     await writeFile(join(edited, 'steps', 'charge.ts'), EDITED)
     const before = calls.length
     expect(await statusAll(root)).toEqual([
-      { dir: edited, changed: ['steps/charge.ts'], added: [], removed: [] },
+      { dir: edited, changed: ['steps/charge.ts'], added: [], removed: [], ignored: [] },
     ])
     expect(calls).toHaveLength(before)
     expect(await pushAll(instance, root)).toEqual([{ dir: edited, outcome: 'pushed' }])
     expect(calls.filter((call) => call.startsWith('save'))).toEqual(['save wf-c'])
     expect(await statusAll(root)).toEqual([])
+  })
+
+  it('names a file that is never sent, but not hidden files or node_modules', async () => {
+    const { instance } = threeWorkflows()
+    await pullAll(instance, root)
+    const dir = join(root, 'acme', 'billing', 'eu', 'report')
+    await mkdir(join(dir, 'node_modules', 'x'), { recursive: true })
+    await writeFile(join(dir, 'node_modules', 'x', 'index.js'), '')
+    await writeFile(join(dir, '.DS_Store'), '')
+    await writeFile(join(dir, 'logo.png'), 'png')
+    expect(await statusAll(root)).toEqual([
+      { dir, changed: [], added: [], removed: [], ignored: ['logo.png'] },
+    ])
+    expect(await pushAll(instance, root)).toEqual([])
   })
 
   it('says which workflows the instance has moved on from, past one deleted there', async () => {

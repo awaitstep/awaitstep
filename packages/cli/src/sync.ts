@@ -238,7 +238,7 @@ export async function pushWorkflow(instance: Instance, dir: string): Promise<Pus
     const outcome = await instance.commit(base.workflowId)
     if (outcome.kind !== 'saved') {
       return stopped(
-        `The files are saved, but not yet in a version: ${outcome.message}. Push again.`,
+        `The files are saved, but not in a version yet. Push again. Reason: ${outcome.message}`,
       )
     }
     // The commit answers with the graph the instance holds. Another one means

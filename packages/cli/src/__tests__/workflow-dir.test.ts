@@ -42,7 +42,12 @@ describe('workflow folder', () => {
 
   it('reports nothing changed right after a pull, then each kind of edit', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
-    expect(await workflowDirChanges(dir)).toEqual({ changed: [], added: [], removed: [] })
+    expect(await workflowDirChanges(dir)).toEqual({
+      changed: [],
+      added: [],
+      removed: [],
+      ignored: [],
+    })
     await writeFile(
       join(dir, 'steps/charge.ts'),
       'export default async function charge() { return 1 }\n',
@@ -53,6 +58,7 @@ describe('workflow folder', () => {
       changed: ['steps/charge.ts'],
       added: ['handlers/queue.ts'],
       removed: ['handlers/fetch.ts'],
+      ignored: [],
     })
   })
 

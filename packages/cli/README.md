@@ -23,16 +23,16 @@ your own config folder (`~/.config/awaitstep/`), never in the repository.
 
 ## Commands
 
-| Command                     | What it does                                                          |
-| --------------------------- | --------------------------------------------------------------------- |
-| `awaitstep login`           | Sign in on this computer                                              |
-| `awaitstep logout`          | Forget the sign-in on this computer                                   |
-| `awaitstep projects`        | List the projects and workspaces this sign-in can reach               |
-| `awaitstep manage-projects` | Change what this sign-in can reach                                    |
-| `awaitstep status`          | Show what you changed since the last pull (offline)                   |
-| `awaitstep fetch`           | Show which pulled workflows changed on the instance (changes no file) |
-| `awaitstep pull`            | Copy every workflow into its folder; `--force` overwrites your edits  |
-| `awaitstep push [folder]`   | Save your changes to the instance                                     |
+| Command                     | What it does                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `awaitstep login`           | Sign in on this computer                                                           |
+| `awaitstep logout`          | Forget the sign-in on this computer                                                |
+| `awaitstep projects`        | List the projects and workspaces this sign-in can reach                            |
+| `awaitstep manage-projects` | Change what this sign-in can reach                                                 |
+| `awaitstep status`          | Show what you changed since the last pull (offline)                                |
+| `awaitstep fetch`           | Show which pulled workflows changed on the instance (changes no file)              |
+| `awaitstep pull`            | Copy every workflow into its folder; `--force` discards your edits and added files |
+| `awaitstep push [folder]`   | Save your changes to the instance                                                  |
 
 ## The files
 
@@ -45,7 +45,13 @@ awaitstep/<organization>/<project>/<workspace>/<workflow>/
 ```
 
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
-project files and is pushed too. The CLI doesn't follow symbolic links. Hidden files (`.DS_Store`) and files AwaitStep can't hold (a lockfile, `node_modules`) are left alone: never pushed, never removed. A pull makes the folder the instance's copy, so a file the instance no longer has is removed.
+project files and is pushed too. The CLI doesn't follow symbolic links.
+
+The CLI ignores hidden files, such as `.DS_Store`, and files AwaitStep can't keep, such as an
+image, a lockfile or `node_modules`. It never pushes or removes them.
+
+A pull removes every other file the instance doesn't have. With `--force`, that includes files you
+added and haven't pushed, so commit them first.
 
 Commit `state.json` with the rest. The CLI uses it to see what you changed. If it is lost or
 damaged, restore it from git, or take the instance's copy with `awaitstep pull --force`.

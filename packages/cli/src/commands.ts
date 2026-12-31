@@ -150,7 +150,7 @@ export async function statusAll(root: string): Promise<StatusLine[]> {
     try {
       await refuseLinks(root, dir)
       const changes = await workflowDirChanges(dir)
-      if (anyChange(changes)) lines.push({ dir, ...changes })
+      if (anyChange(changes) || changes.ignored?.length) lines.push({ dir, ...changes })
     } catch (error) {
       lines.push({ dir, changed: [], added: [], removed: [], problem: why(error) })
     }
