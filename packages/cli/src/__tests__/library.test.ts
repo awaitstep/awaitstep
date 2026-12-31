@@ -90,6 +90,9 @@ describe('what a pull brings from the Library', () => {
     }
     const { instance } = fakeInstance({ library })
     await bringLibrary(instance, dir, root)
+    // A file manager's hidden file is nobody's work.
+    await writeFile(join(dir, 'modules', '.DS_Store'), 'x')
+    expect((await workflowDirChanges(dir)).copies).toBeUndefined()
     await mkdir(join(dir, 'modules', 'mine'))
     await writeFile(join(dir, 'modules', 'mine', 'notes.ts'), 'mine')
     await writeFile(join(dir, 'modules', 'money', 'index.ts'), 'changed here')
