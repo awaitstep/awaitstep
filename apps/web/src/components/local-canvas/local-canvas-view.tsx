@@ -17,6 +17,7 @@ import { pinnedHandles, withEdgeSides } from '../../lib/canvas/node-sides'
 import { nodePlaces, type Places } from '../../lib/local-canvas/places'
 import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
+import { CanvasDensityContext } from '../canvas/canvas-density'
 import { toFlowType, useWorkflowStore, type FlowNode } from '../../stores/workflow-store'
 import {
   NO_MOVES,
@@ -249,114 +250,116 @@ export function LocalCanvasView({
   const openedNode = document.nodes.find((node) => node.id === opened)
 
   return (
-    <ReactFlow
-      nodes={drawnNodes}
-      edges={edges}
-      nodeTypes={nodeTypes as NodeTypes}
-      edgeTypes={edgeTypes}
-      onNodesChange={handleNodesChange}
-      onNodeDragStart={handleDragStart}
-      onNodeDragStop={handleDragStop}
-      onNodeClick={handleNodeClick}
-      onlyRenderVisibleElements
-      fitView
-      fitViewOptions={FIT}
-      nodesDraggable={!locked}
-      nodesConnectable={false}
-      // Never selected: a selected node offers the editor's own actions.
-      elementsSelectable={false}
-      edgesFocusable={false}
-      deleteKeyCode={null}
-      minZoom={0.2}
-      proOptions={{ hideAttribution: true }}
-      className="!bg-editor flex-1"
-    >
-      <Panel position="bottom-left" className="flex flex-wrap items-center gap-2">
-        <ControlGroup>
-          <ControlButton label="Zoom out" onClick={handleZoomOut}>
-            <Minus />
-          </ControlButton>
-          <ControlButton label="Zoom in" onClick={handleZoomIn}>
-            <Plus />
-          </ControlButton>
-          <ControlButton label="Fit to screen" onClick={handleFit}>
-            <Maximize />
-          </ControlButton>
-        </ControlGroup>
-        <ControlGroup>
-          <ControlButton
-            label="Undo move"
-            off={locked || history.past.length === 0}
-            onClick={handleUndo}
-          >
-            <Undo2 />
-          </ControlButton>
-          <ControlButton
-            label="Redo move"
-            off={locked || history.future.length === 0}
-            onClick={handleRedo}
-          >
-            <Redo2 />
-          </ControlButton>
-        </ControlGroup>
-        <ControlGroup>
-          <ControlButton
-            label="Detailed nodes"
-            pressed={density === 'detailed'}
-            onClick={handleDetailed}
-          >
-            <Rows3 />
-          </ControlButton>
-          <ControlButton
-            label="Compact nodes"
-            pressed={density === 'compact'}
-            onClick={handleCompact}
-          >
-            <Grid2x2 />
-          </ControlButton>
-        </ControlGroup>
-        {full && (
+    <CanvasDensityContext.Provider value={density}>
+      <ReactFlow
+        nodes={drawnNodes}
+        edges={edges}
+        nodeTypes={nodeTypes as NodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={handleNodesChange}
+        onNodeDragStart={handleDragStart}
+        onNodeDragStop={handleDragStop}
+        onNodeClick={handleNodeClick}
+        onlyRenderVisibleElements
+        fitView
+        fitViewOptions={FIT}
+        nodesDraggable={!locked}
+        nodesConnectable={false}
+        // Never selected: a selected node offers the editor's own actions.
+        elementsSelectable={false}
+        edgesFocusable={false}
+        deleteKeyCode={null}
+        minZoom={0.2}
+        proOptions={{ hideAttribution: true }}
+        className="!bg-editor flex-1"
+      >
+        <Panel position="bottom-left" className="flex flex-wrap items-center gap-2">
           <ControlGroup>
-            <ControlButton label="Exit full screen" onClick={onExitFullScreen}>
-              <Minimize2 />
+            <ControlButton label="Zoom out" onClick={handleZoomOut}>
+              <Minus />
+            </ControlButton>
+            <ControlButton label="Zoom in" onClick={handleZoomIn}>
+              <Plus />
+            </ControlButton>
+            <ControlButton label="Fit to screen" onClick={handleFit}>
+              <Maximize />
             </ControlButton>
           </ControlGroup>
-        )}
-        {said && brokenFile === null && (
-          // Shown for three seconds, then gone; a new line starts over. Not while a file can't be
-          // read: nothing was updated from it.
-          <span
-            key={said.at}
-            role="status"
-            className="animate-out fade-out fill-mode-forwards rounded-md bg-card px-2 py-1 text-2xs text-muted-foreground delay-[2500ms] duration-500"
-          >
-            {said.text}
-          </span>
-        )}
-      </Panel>
-      {openedNode && !full && (
-        <Panel position="top-right">
-          <LocalNodeDetails node={openedNode} onClose={handleCloseDetails} />
-        </Panel>
-      )}
-      {!full && (
-        // One column, so the notes and the card never cover each other on a narrow window.
-        <Panel
-          position="bottom-right"
-          className="flex max-w-[calc(100%-2rem)] flex-col items-end gap-2"
-        >
-          {!connected && <LocalStoppedNote />}
-          {findings.length > 0 && (brokenFile !== null || dismissedAt !== filesAt) && (
-            <LocalProblemsCard
-              findings={findings}
-              brokenFile={brokenFile}
-              onClose={handleDismiss}
-              onOpenNode={handleOpenProblem}
-            />
+          <ControlGroup>
+            <ControlButton
+              label="Undo move"
+              off={locked || history.past.length === 0}
+              onClick={handleUndo}
+            >
+              <Undo2 />
+            </ControlButton>
+            <ControlButton
+              label="Redo move"
+              off={locked || history.future.length === 0}
+              onClick={handleRedo}
+            >
+              <Redo2 />
+            </ControlButton>
+          </ControlGroup>
+          <ControlGroup>
+            <ControlButton
+              label="Detailed nodes"
+              pressed={density === 'detailed'}
+              onClick={handleDetailed}
+            >
+              <Rows3 />
+            </ControlButton>
+            <ControlButton
+              label="Compact nodes"
+              pressed={density === 'compact'}
+              onClick={handleCompact}
+            >
+              <Grid2x2 />
+            </ControlButton>
+          </ControlGroup>
+          {full && (
+            <ControlGroup>
+              <ControlButton label="Exit full screen" onClick={onExitFullScreen}>
+                <Minimize2 />
+              </ControlButton>
+            </ControlGroup>
+          )}
+          {said && brokenFile === null && (
+            // Shown for three seconds, then gone; a new line starts over. Not while a file can't be
+            // read: nothing was updated from it.
+            <span
+              key={said.at}
+              role="status"
+              className="animate-out fade-out fill-mode-forwards rounded-md bg-card px-2 py-1 text-2xs text-muted-foreground delay-[2500ms] duration-500"
+            >
+              {said.text}
+            </span>
           )}
         </Panel>
-      )}
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="oklch(0.25 0 0)" />
-    </ReactFlow>
+        {openedNode && !full && (
+          <Panel position="top-right">
+            <LocalNodeDetails node={openedNode} onClose={handleCloseDetails} />
+          </Panel>
+        )}
+        {!full && (
+          // One column, so the notes and the card never cover each other on a narrow window.
+          <Panel
+            position="bottom-right"
+            className="flex max-w-[calc(100%-2rem)] flex-col items-end gap-2"
+          >
+            {!connected && <LocalStoppedNote />}
+            {findings.length > 0 && (brokenFile !== null || dismissedAt !== filesAt) && (
+              <LocalProblemsCard
+                findings={findings}
+                brokenFile={brokenFile}
+                onClose={handleDismiss}
+                onOpenNode={handleOpenProblem}
+              />
+            )}
+          </Panel>
+        )}
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="oklch(0.25 0 0)" />
+      </ReactFlow>
+    </CanvasDensityContext.Provider>
   )
 }
