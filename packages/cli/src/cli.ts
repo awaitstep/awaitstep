@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import { emitKeypressEvents } from 'node:readline'
 import { createInterface } from 'node:readline/promises'
 import { homedir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { drawChecklist, pressKey, readKey, type Checklist, type ChecklistRow } from './checklist.js'
 import { canvasWorkflows, startCanvasServer } from './canvas-server.js'
 import {
@@ -596,6 +596,7 @@ async function main() {
       const canvas = await startCanvasServer({
         root,
         ...(only && { only }),
+        folder: basename(configDir),
         definitions,
         assets: fileURLToPath(new URL('./canvas', import.meta.url)),
         before: (await lastCanvas(configDir)) ?? undefined,

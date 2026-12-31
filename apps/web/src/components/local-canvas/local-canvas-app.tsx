@@ -40,7 +40,7 @@ function LocalCanvasPage() {
     [queries],
   )
   const connected = useLocalEvents(handleChange)
-  const { data: workflows } = useQuery({
+  const { data: listed } = useQuery({
     queryKey: localCanvasKeys.workflows,
     queryFn: listLocalWorkflows,
   })
@@ -57,10 +57,12 @@ function LocalCanvasPage() {
     handleOpen(null)
   }
 
-  if (!workflows) return null
+  if (!listed) return null
+  const { folder, workflows } = listed
   const only = workflows.length === 1 ? workflows[0]!.path : null
   const path = only ?? (workflows.some((workflow) => workflow.path === opened) ? opened : null)
-  if (path === null) return <LocalWorkflowList workflows={workflows} onOpen={handleOpen} />
+  if (path === null)
+    return <LocalWorkflowList folder={folder} workflows={workflows} onOpen={handleOpen} />
   return (
     <LocalWorkflowView
       key={path}

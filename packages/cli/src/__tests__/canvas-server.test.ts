@@ -192,6 +192,7 @@ describe('the local canvas', () => {
       const headers = { 'x-awaitstep-key': key }
       const listed = await call(`${base}/api/workflows`, { headers })
       expect(JSON.parse(listed.text)).toEqual({
+        folder: '',
         workflows: [{ path: 'acme/flow', name: 'Order paid' }],
       })
       const drawn = await call(`${base}/api/workflow?path=acme/flow`, { headers })

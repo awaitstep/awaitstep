@@ -18,8 +18,14 @@ export const localCanvasKeys = {
   workflow: (path: string) => ['local-canvas', 'workflow', path] as const,
 }
 
-export async function listLocalWorkflows(): Promise<LocalCanvasWorkflow[]> {
-  return (await read<{ workflows: LocalCanvasWorkflow[] }>('/api/workflows')).workflows
+/** The workflow folders to pick from, and the name of the folder they are kept in. */
+export interface LocalWorkflows {
+  folder: string
+  workflows: LocalCanvasWorkflow[]
+}
+
+export function listLocalWorkflows(): Promise<LocalWorkflows> {
+  return read<LocalWorkflows>('/api/workflows')
 }
 
 export function readLocalWorkflow(path: string): Promise<LocalCanvasState> {

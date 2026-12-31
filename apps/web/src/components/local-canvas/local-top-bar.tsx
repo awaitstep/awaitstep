@@ -1,8 +1,8 @@
 import { ArrowLeft, Maximize2 } from 'lucide-react'
-import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { SaveStatusIndicator } from '../canvas/save-status-indicator'
+import { LocalCopyBadge } from './local-copy-badge'
 import { LocalLogo } from './local-logo'
 
 interface LocalTopBarProps {
@@ -60,14 +60,7 @@ export function LocalTopBar({ name, path, onBack, onFullScreen, save }: LocalTop
       <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
         {path}
       </span>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Badge variant="outline" tabIndex={0}>
-            Local copy
-          </Badge>
-        </TooltipTrigger>
-        <TooltipContent>Changes stay on this computer until you push</TooltipContent>
-      </Tooltip>
+      <LocalCopyBadge />
       <Button
         type="button"
         variant="ghost"
