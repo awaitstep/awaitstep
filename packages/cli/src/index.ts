@@ -82,6 +82,7 @@ export {
   installLocked,
   installedBundle,
   lockText,
+  nodesBehind,
   nodesToInstall,
   parseLock,
   readNodeSpec,

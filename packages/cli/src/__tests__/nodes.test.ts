@@ -10,6 +10,7 @@ import {
   installLocked,
   installedBundle,
   lockText,
+  nodesBehind,
   nodesToInstall,
   parseLock,
   readNodeSpec,
@@ -220,6 +221,25 @@ describe('the nodes pulled workflows use', () => {
       { id: 'airtable', version: '2.0.0' },
       { id: 'stripe', version: '1.10.0' },
     ])
+  })
+
+  it('names an installed node a workflow uses at a newer version than the lock has', () => {
+    const graphs = [
+      {
+        nodes: [
+          { type: 'slack', version: '1.2.0' },
+          { type: 'stripe', version: '3.0.0' },
+        ],
+      },
+      {
+        nodes: [
+          { type: 'slack', version: '1.10.0' },
+          { type: 'slack', version: '0.9.0' },
+        ],
+      },
+    ]
+    expect(nodesBehind(graphs, lock)).toEqual([{ id: 'slack', uses: '1.10.0', has: '1.0.0' }])
+    expect(nodesBehind([{ nodes: [{ type: 'slack', version: '1.0.0' }] }], lock)).toEqual([])
   })
 
   it('leaves out a kind or version that could not name a registry node', () => {
