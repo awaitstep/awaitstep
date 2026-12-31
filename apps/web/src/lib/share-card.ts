@@ -4,7 +4,7 @@
  */
 const TITLE = 'AwaitStep'
 const DESCRIPTION =
-  'Open-source workflow automation for Cloudflare. Design it, write it, or ask Steppy.'
+  'Open-source workflow automation on Cloudflare. Design it, write it, or ask Steppy.'
 const IMAGE = 'https://awaitstep.dev/og/home.png'
 
 export const SHARE_CARD_META = [
@@ -18,7 +18,7 @@ export const SHARE_CARD_META = [
   { property: 'og:image:height', content: '630' },
   {
     property: 'og:image:alt',
-    content: 'AwaitStep: open-source workflow automation for Cloudflare',
+    content: 'AwaitStep: open-source workflow automation on Cloudflare',
   },
   { name: 'twitter:card', content: 'summary_large_image' },
   { name: 'twitter:title', content: TITLE },

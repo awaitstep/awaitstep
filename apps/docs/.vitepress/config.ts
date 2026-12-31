@@ -21,7 +21,7 @@ export default withMermaid(
       },
     },
     description:
-      'Open-source workflow automation for Cloudflare: install it, build workflows and run them.',
+      'Open-source workflow automation on Cloudflare: install it, build workflows and run them.',
     cleanUrls: true,
     head: [
       ['link', { rel: 'icon', href: '/favicon.ico' }],

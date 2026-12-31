@@ -3,6 +3,7 @@ import '../styles/global.css'
 import SiteNav from '../components/site/SiteNav.astro'
 import SiteFooter from '../components/site/SiteFooter.astro'
 import { inlineJson, pagePath } from '../lib/paths'
+import { FOOTER_LINE } from '../content/nav'
 import { isProductionSite } from '../content/site'
 // The same hashed file the stylesheet's @font-face loads, so the preload is used, not doubled.
 import satoshi from '@awaitstep/theme/fonts/Satoshi-Variable.woff2?url'
@@ -47,6 +48,8 @@ const canonical = new URL(path, Astro.site).toString()
 // Absolute, as the Open Graph spec requires (LinkedIn and Slack drop relative ones). The site URL
 // comes from the build (WWW_SITE_URL), so a staging build still serves its own share image.
 const imageUrl = new URL(`/og/${image}.png`, Astro.site).toString()
+// The home card is the banner with the tagline; the other cards show their page's name.
+const imageAlt = image === 'home' ? `AwaitStep: ${FOOTER_LINE}` : title
 const breadcrumbs = crumb
   ? [
       {
@@ -80,7 +83,7 @@ const structured = [...breadcrumbs, ...jsonLd]
     <meta property="og:image" content={imageUrl} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={title} />
+    <meta property="og:image:alt" content={imageAlt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
