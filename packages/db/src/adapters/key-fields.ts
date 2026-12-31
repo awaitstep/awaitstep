@@ -15,6 +15,8 @@ export interface ApiKeyTables {
   member?: AnyTable
   projectMembers?: AnyTable
   workspaceMembers?: AnyTable
+  /** Absent from a schema with app tables only: a key's reach then lists no organization. */
+  organization?: AnyTable
 }
 
 /** Where a key lives and what it reaches, as conditions every key read and revoke shares. */

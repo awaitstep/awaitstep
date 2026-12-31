@@ -99,6 +99,7 @@ export type {
   RemovedMember,
   EndedKey,
   KeyPlace,
+  KeyReachRow,
   LatestGraph,
   LiveOAuthGrant,
   PendingOAuthGrant,

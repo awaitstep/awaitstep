@@ -199,6 +199,17 @@ export const endpoints: EndpointDef[] = [
     bodyExample: JSON.stringify({ workflowIds: ['wf_...'], targetWorkspaceId: 'ws_...' }, null, 2),
   },
   {
+    id: 'get-key-reach',
+    group: 'Projects',
+    method: 'GET',
+    path: '/api/key/reach',
+    label: 'What the calling key reaches (keys and signed-in apps only)',
+    permission: 'projects:read',
+    belowPermission: 'workflows:read',
+    params: [],
+    hasBody: false,
+  },
+  {
     id: 'list-projects',
     group: 'Projects',
     method: 'GET',

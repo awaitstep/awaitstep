@@ -652,6 +652,38 @@ and may not be a page the dashboard already serves at that level
 (`settings`, `account`, `items`, `projects`, `resources`, `audit`, `inbox`,
 `whats-new`). Such a slug answers `422`.
 
+### `GET /key/reach`
+
+**Permission:** `projects:read` for a key or signed-in app on the whole organization; `workflows:read` for one on projects or workspaces.
+
+What the calling key or app reaches, by name and slug: its organization first, then each project and workspace of its own scope. A tool that keeps workflows in folders (`<organization>/<project>/<workspace>`) reads this for the names of the folders. A project key reaches every workspace of its projects, and those are not listed here: read them with `GET /workspaces`. Nothing outside the key's scope is listed, and the rows come in no fixed order.
+
+```json
+{
+  "level": "project",
+  "places": [
+    {
+      "kind": "organization",
+      "id": "org_1",
+      "name": "Acme",
+      "slug": "acme",
+      "projectId": null,
+      "projectSlug": null
+    },
+    {
+      "kind": "project",
+      "id": "prj_1",
+      "name": "Billing",
+      "slug": "billing",
+      "projectId": "prj_1",
+      "projectSlug": "billing"
+    }
+  ]
+}
+```
+
+A workspace row carries the id and slug of the project it is in. An organization key gets its organization only: workflow work happens at a project or a workspace. A session gets `400` `{ "error": "This read is for access keys and signed-in apps" }`.
+
 ### `GET /projects`
 
 The projects in the organization the caller can open, each with the
