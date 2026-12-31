@@ -151,7 +151,9 @@ export async function installedBundle(
   const kept = keptSchema.safeParse(json)
   if (!kept.success) return null
   const templates = kept.data.templates as Partial<Record<Provider, string>>
-  if ((await nodeChecksum(kept.data.definition, templates)) !== entry.checksum) return null
+  // A file changed by hand can hold what the checksum refuses to read: not that node either.
+  const checksum = await nodeChecksum(kept.data.definition, templates).catch(() => null)
+  if (checksum !== entry.checksum) return null
   const definition = nodeDefinitionSchema.safeParse(kept.data.definition)
   if (!definition.success) return null
   if (definition.data.id !== id || definition.data.version !== entry.version) return null

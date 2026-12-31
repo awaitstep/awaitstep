@@ -88,7 +88,7 @@ const NODE_ID = /^[a-z][a-z0-9_-]{0,99}$/
  * The checksum of a node's files: `node.json` as fetched (sorted keys) and its
  * templates. The same value the registry's index carries as `stableChecksum`.
  */
-export function nodeChecksum(
+export async function nodeChecksum(
   raw: unknown,
   templates: Partial<Record<Provider, string>>,
 ): Promise<string> {
