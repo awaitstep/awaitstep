@@ -290,12 +290,13 @@ export function whereOf(org: string, picked: readonly ConsentPlace[]): string {
   return `${org} › ${place.projectName ?? ''} › ${place.name}`
 }
 
-const VERB: Record<KeyAction, string> = {
-  read: 'see',
-  write: 'change',
-  delete: 'delete',
-  deploy: 'deploy',
-  run: 'run',
+/** Everything each permission allows: writing also creates, deploying also takes down. */
+const VERBS: Record<KeyAction, readonly string[]> = {
+  read: ['see'],
+  write: ['create', 'change'],
+  delete: ['delete'],
+  deploy: ['deploy', 'take down'],
+  run: ['run'],
 }
 const NOUN: Record<KeyResource, string> = {
   projects: 'projects',
@@ -306,7 +307,7 @@ const NOUN: Record<KeyResource, string> = {
   workflows: 'workflows and functions',
   runs: 'runs',
   variables: 'variables',
-  library: 'the Library',
+  library: 'Library items',
   audit: 'the audit log',
 }
 
@@ -320,9 +321,9 @@ export interface BriefSummary {
   where: string
   /** The projects by name, when the line above only counts them. */
   names: string[]
-  /** One line per thing it may touch: "See, change and delete workflows and functions". */
+  /** One line per thing it may touch: "See, create, change and delete workflows and functions". */
   can: string[]
-  /** Everything the place offers that it does not get, in one sentence; null when it gets all. */
+  /** Everything the place offers that it does not get, in one or two sentences; null when it gets all. */
   cannot: string | null
   capNote: string | null
 }
@@ -341,7 +342,8 @@ export function briefSummary(
   const level = pickedPlace(picked)?.level ?? 'project'
   const given = normalisePermissions(level, permissions)
   const can: string[] = []
-  const partly: string[] = []
+  /** What it lacks, by the verbs, so that things lacking the same are named together. */
+  const partly = new Map<string, string[]>()
   const none: string[] = []
   // Workflows first: whoever reads one line reads the strongest permission.
   const byWeight = [...KEY_CATALOG[level]].sort(
@@ -352,24 +354,28 @@ export function briefSummary(
     const lacks = resource.actions.filter((action) => !has.includes(action))
     const verbs = (actions: readonly KeyAction[], last: 'and' | 'or') =>
       joined(
-        actions.map((action) => VERB[action]),
+        actions.flatMap((action) => VERBS[action]),
         last,
       )
     if (has.length > 0) {
       const line = `${verbs(has, 'and')} ${NOUN[resource.id]}`
       can.push(line.charAt(0).toUpperCase() + line.slice(1))
-      if (lacks.length > 0) partly.push(`${verbs(lacks, 'or')} ${NOUN[resource.id]}`)
+      if (lacks.length > 0) {
+        const lacking = verbs(lacks, 'or')
+        partly.set(lacking, [...(partly.get(lacking) ?? []), NOUN[resource.id]])
+      }
     } else none.push(NOUN[resource.id])
   }
-  const left = [...partly, ...(none.length > 0 ? [`reach ${joined(none, 'or')}`] : [])]
+  const limits = [...partly].map(([lacking, nouns]) => `${lacking} ${joined(nouns, 'or')}`)
+  const left = [
+    ...(limits.length > 0 ? [`It can’t ${limits.join(', or ')}.`] : []),
+    ...(none.length > 0 ? [`It has no access to ${joined(none, 'or')}.`] : []),
+  ]
   return {
     where: projects ? `${projectCount(picked.length)} in ${org}` : whereOf(org, picked),
     names: projects ? picked.map((one) => one.name) : [],
     can,
-    cannot:
-      left.length === 0
-        ? null
-        : `It can’t ${left.length > 1 ? `${left.slice(0, -1).join(', ')}, or ${left.at(-1)}` : left[0]}.`,
+    cannot: left.length > 0 ? left.join(' ') : null,
     capNote: capLine(picked),
   }
 }

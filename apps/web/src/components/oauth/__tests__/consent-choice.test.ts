@@ -147,11 +147,17 @@ describe('the short page', () => {
     expect(briefSummary('Acme', [sales, platform], CLI)).toEqual({
       where: '2 projects in Acme',
       names: ['Sales', 'Platform'],
-      can: ['See, change and delete workflows and functions', 'See workspaces'],
+      can: ['See, create, change and delete workflows and functions', 'See workspaces'],
       cannot:
-        'It can’t deploy or run workflows and functions, change or delete workspaces, or reach runs, variables, the Library or members.',
+        'It can’t deploy, take down or run workflows and functions, or create, change or delete workspaces. It has no access to runs, variables, Library items or members.',
       capNote: expect.stringMatching(/^Capped at/),
     })
+  })
+
+  it('names everything a read-only app can’t do, the same limits together', () => {
+    expect(briefSummary('Acme', [sales], READ).cannot).toBe(
+      'It can’t create, change, delete, deploy, take down or run workflows and functions, or create, change or delete workspaces, variables or Library items.',
+    )
   })
 
   it('leaves nothing out for full access to one project', () => {

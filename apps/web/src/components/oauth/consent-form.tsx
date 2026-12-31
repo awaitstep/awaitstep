@@ -255,7 +255,7 @@ export function ConsentForm({
             </div>
             <div className="flex flex-col gap-2.5 border-t border-border px-4 py-3.5">
               <span id={`${whereId}-can`} className="text-sm text-muted-foreground">
-                There, {app} will be able to:
+                {app} will be able to:
               </span>
               <ul aria-labelledby={`${whereId}-can`} className="flex flex-col gap-2">
                 {summary.can.map((line) => (
