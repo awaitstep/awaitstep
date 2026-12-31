@@ -38,6 +38,7 @@ export function runStreamAccess(auth: Auth, accepts?: AcceptedAuth) {
     c.set('clientIp', caller.get('clientIp'))
     // An agent app's token is read as the request's was.
     c.set('oauthTokens', caller.get('oauthTokens'))
+    c.set('agentToolCall', caller.get('agentToolCall'))
     // Read again, not carried over: a feature switched off ends open streams too.
     const startup = caller.get('startupDisabledFeatures')
     const since = await policy.disabledFeatures()

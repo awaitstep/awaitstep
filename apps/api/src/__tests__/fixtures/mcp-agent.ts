@@ -2,6 +2,7 @@ import { expect } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { bundledNodeDefinitions, presetPermissions, type KeyPreset } from '@awaitstep/ir'
 import { buildNodeRegistry } from '../../lib/node-registry.js'
+import type { AcceptedAuth } from '../../middleware/auth.js'
 import { createSqliteApp, type SqliteApp } from '../sqlite-app.js'
 import type { FakeTestSessionRunner } from '../helpers.js'
 
@@ -10,9 +11,13 @@ import type { FakeTestSessionRunner } from '../helpers.js'
 
 export const AGENT_CLIENT_ID = 'https://agent.example/client.json'
 
-export function createAgentApp(testSessionRunner?: FakeTestSessionRunner): SqliteApp {
+export function createAgentApp(
+  testSessionRunner?: FakeTestSessionRunner,
+  acceptedAuth?: AcceptedAuth,
+): SqliteApp {
   return createSqliteApp({
     ...(testSessionRunner && { testSessionRunner }),
+    ...(acceptedAuth && { acceptedAuth }),
     // The client's address comes from one header, as behind Cloudflare.
     clientIpPolicy: { mode: 'edge', header: 'cf-connecting-ip' },
     nodeRegistry: buildNodeRegistry({ definitions: [...bundledNodeDefinitions], templates: {} }),

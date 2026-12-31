@@ -239,6 +239,8 @@ export interface AppEnv {
     apiKey: ApiKeyContext | null
     /** Set when the Assistant makes the call: for whom, and answering what. */
     assistant: AssistantCaller | undefined
+    /** Whether an agent app's tool makes the call, in-process, for a request the MCP endpoint let in. */
+    agentToolCall: boolean | undefined
     /** Reads an agent app's OAuth access token, where this deployment issues them. */
     oauthTokens: OAuthTokenVerifier | undefined
     /**

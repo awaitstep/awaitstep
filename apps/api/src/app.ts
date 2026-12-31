@@ -9,6 +9,7 @@ import { MCP_CALLS_PER_MINUTE, mcpChallenge, mcpRoute } from './mcp/server.js'
 import { createRateLimiter } from './middleware/rate-limit.js'
 import type { McpTool } from './mcp/tools/tool.js'
 import { withoutDpop } from './mcp/agent-sign-in.js'
+import { agentToolCalls } from './lib/agent-tool-call.js'
 import { assistantCalls } from './lib/assistant-call.js'
 import { createAssistantRuntime, type AssistantOptions } from './assistant/runtime.js'
 import type { OAuthTokenVerifier } from './mcp/oauth-tokens.js'
@@ -189,8 +190,9 @@ export interface AppDeps {
   oauthReturnPath?: string
   /**
    * Who this entry lets in: people with a session, access keys, or both (the
-   * default). A sessions-only entry refuses a key; a keys-only entry has no
-   * sign-in routes and refuses a session.
+   * default). A sessions-only entry refuses a key, and an agent app's token
+   * anywhere but the MCP endpoint; a keys-only entry has no sign-in routes and
+   * refuses a session.
    */
   acceptedAuth?: AcceptedAuth
   /**
@@ -282,6 +284,7 @@ export function createApp(deps: AppDeps) {
     // Read here, before a middleware (the body limit) replaces the request.
     const caller = assistantCalls.get(c.req.raw)
     if (caller) c.set('assistant', caller)
+    c.set('agentToolCall', agentToolCalls.has(c.req.raw))
     await next()
   })
 

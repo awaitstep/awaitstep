@@ -62,6 +62,7 @@ async function afterOpening(
   change: () => void,
   headers: Record<string, string> = {},
   accepts?: AcceptedAuth,
+  agentToolCall = false,
 ) {
   const app = new Hono<AppEnv>()
   app.use('*', async (c, next) => {
@@ -70,6 +71,7 @@ async function afterOpening(
       access: { secondStepMissing: async () => secondStepMissing },
       disabledFeatures: async () => switchedOff,
     } as unknown as AppEnv['Variables']['policy'])
+    c.set('agentToolCall', agentToolCall)
     c.set('startupDisabledFeatures', new Set())
     c.set('disabledFeatures', new Set())
     // An agent app's token: the grant `key-1` acts as, for one app.
@@ -208,6 +210,14 @@ describe('whether an open run stream may go on', () => {
   it('is asked of the kinds of caller the entry lets in', async () => {
     expect(await afterOpening(() => {}, asKey, 'sessions')).toBe(false)
     expect(await afterOpening(() => {}, {}, 'sessions')).toBe(true)
+  })
+
+  it('is yes on a sessions-only entry for an agent app’s tool, and no for its token sent from outside', async () => {
+    await (
+      await grantBecomes({})
+    )()
+    expect(await afterOpening(() => {}, asAgent, 'sessions', true)).toBe(true)
+    expect(await afterOpening(() => {}, asAgent, 'sessions')).toBe(false)
   })
 
   it('is not a no when the check fails, but unknown, and the log does not quote why', async () => {
