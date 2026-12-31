@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.1-beta.0](https://github.com/awaitstep/awaitstep/compare/v2.2.0...v2.2.1-beta.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **web:** keep a code field's text on screen after its larger editor closes ([5ec1c64](https://github.com/awaitstep/awaitstep/commit/5ec1c647f7bb836ca71975ae8a072ac174908216))
+* **web:** say how long a queued run has waited, not that it runs ([5ec1c64](https://github.com/awaitstep/awaitstep/commit/5ec1c647f7bb836ca71975ae8a072ac174908216))
+* **web:** stop marking an object in a request body as a code error ([5ec1c64](https://github.com/awaitstep/awaitstep/commit/5ec1c647f7bb836ca71975ae8a072ac174908216))
+
 ## [2.2.0](https://github.com/awaitstep/awaitstep/compare/v2.1.0...v2.2.0) (2026-12-29)
 
 Built from the beta releases: [2.2.0-beta.0](https://github.com/awaitstep/awaitstep/releases/tag/v2.2.0-beta.0).
