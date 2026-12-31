@@ -1,0 +1,315 @@
+import { lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, relative, sep } from 'node:path'
+import {
+  LOCAL_GRAPH_FILE,
+  LOCAL_LAYOUT_FILE,
+  LOCAL_STATE_FILE,
+  contentHash,
+  projectFilePathError,
+  type LocalFiles,
+  type LocalGraph,
+  type LocalLayout,
+  type LocalState,
+} from '@awaitstep/ir'
+
+/** The three files a workflow folder keeps for itself; a project file can't take their names. */
+export const OWN_FILES: readonly string[] = [LOCAL_GRAPH_FILE, LOCAL_LAYOUT_FILE, LOCAL_STATE_FILE]
+
+/**
+ * What `state.json` holds beside the document's own counters: which workflow
+ * the folder is, the graph hash it was pulled at (a push is refused when the
+ * instance has moved on from it), each local file's hash at that moment, which
+ * is what `status` compares with and needs no instance for, and the instance's
+ * own hash of each project file, which a push hands back so a file changed
+ * there meanwhile is not overwritten.
+ */
+export interface WorkflowDirState extends LocalState {
+  workflowId: string
+  graphHash: string
+  files: Record<string, string>
+  project: Record<string, string>
+  /** Project files a push wrote that no version holds yet: the next push commits them. */
+  uncommitted?: boolean
+}
+
+export type WorkflowDirBase = Pick<
+  WorkflowDirState,
+  'workflowId' | 'graphHash' | 'files' | 'project' | 'uncommitted'
+>
+
+/** Where each step's code is kept; the one folder whose files are not project files. */
+const STEP_DIR = 'steps/'
+
+/**
+ * Why a file can't be kept in a workflow's folder, or null when it can: a
+ * step's code, or a path the instance itself would store as a project file.
+ * So nothing an instance sends lands in a `.git` or other hidden folder, and
+ * a file the instance would refuse (`.DS_Store`, a lockfile) is never sent.
+ */
+export function unkeepable(path: string): string | null {
+  if (OWN_FILES.includes(path)) return null
+  if (path.split('/').some((part) => part.startsWith('.'))) return 'is a hidden file'
+  return projectFilePathError(path, path.startsWith(STEP_DIR) ? { stored: true } : undefined)
+}
+
+/** A link met where a file or folder was expected. Links are never followed. */
+export class LinkError extends Error {
+  constructor(path: string) {
+    super(
+      `${path} is a symbolic link, and the CLI doesn’t follow those. Put the file itself there.`,
+    )
+  }
+}
+
+/** A path the files themselves named, as segments, or null when it would leave the folder. */
+function segments(path: string): string[] | null {
+  if (path === '' || path.startsWith('/') || path.includes('\\') || path.includes('\0')) return null
+  const parts = path.split('/')
+  return parts.some((part) => part === '' || part === '.' || part === '..') ? null : parts
+}
+
+/**
+ * Refuses a link at `from` or anywhere between it and `to`: a linked file
+ * would be read from outside the repository, a linked folder written or
+ * emptied there. What does not exist yet is no link.
+ */
+export async function refuseLinks(from: string, to: string): Promise<void> {
+  let current = from
+  for (const part of ['', ...relative(from, to).split(sep).filter(Boolean)]) {
+    current = part === '' ? current : join(current, part)
+    const stat = await lstat(current).catch(() => null)
+    if (!stat) return
+    if (stat.isSymbolicLink()) throw new LinkError(current)
+  }
+}
+
+/** Where a named file is inside the folder, after refusing links on the way. */
+async function target(dir: string, path: string): Promise<string> {
+  const parts = segments(path)
+  if (!parts) throw new Error(`The workflow names a file outside its folder: ${path}`)
+  const full = join(dir, ...parts)
+  await refuseLinks(dir, full)
+  return full
+}
+
+const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
+
+/** The folder's graph and layout files and its sources, as text by path. */
+export function folderTexts(files: LocalFiles): Record<string, string> {
+  return {
+    ...files.sources,
+    [LOCAL_GRAPH_FILE]: json(files.graph),
+    [LOCAL_LAYOUT_FILE]: json(files.layout),
+  }
+}
+
+export function hashesOf(texts: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(texts).map(([path, text]) => [path, contentHash(text)]))
+}
+
+/**
+ * Writes a pulled workflow into its folder. Files the last pull wrote and
+ * this one no longer has are removed, so the folder is the instance's copy. Hidden
+ * files and files the instance would refuse stay where they are.
+ */
+export async function writeWorkflowDir(
+  dir: string,
+  files: LocalFiles,
+  pulled: {
+    workflowId: string
+    graphHash: string
+    project: Record<string, string>
+    uncommitted?: boolean
+  },
+): Promise<void> {
+  const texts = folderTexts(files)
+  const targets = new Map<string, string>()
+  for (const path of Object.keys(texts)) {
+    const problem = unkeepable(path)
+    if (problem)
+      throw new Error(`The CLI won’t write one of the workflow’s files: ${path} ${problem}`)
+    targets.set(path, await target(dir, path))
+  }
+  // The folder becomes the instance's copy: a file it no longer has goes, whoever wrote it.
+  // (A pull only gets here with no edits in the folder, or forced.)
+  const present = await sourceFiles(dir).catch((error: unknown) => {
+    if (error instanceof LinkError) throw error
+    return []
+  })
+  for (const path of present) {
+    if (!Object.hasOwn(texts, path)) await rm(await target(dir, path), { force: true })
+  }
+  for (const [path, text] of Object.entries(texts)) {
+    const file = targets.get(path)!
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, text)
+  }
+  await writeState(dir, { ...files.state, ...pulled, files: hashesOf(texts) })
+}
+
+/** Only `state.json`: what a push leaves, so an edit made while it ran is still an edit. */
+export async function writeState(dir: string, state: WorkflowDirState): Promise<void> {
+  await writeFile(await target(dir, LOCAL_STATE_FILE), json(state))
+}
+
+export type StateRead =
+  | { kind: 'ok'; state: WorkflowDirState }
+  /** No `state.json`; `hasFiles` when the folder holds something all the same. */
+  | { kind: 'missing'; hasFiles: boolean }
+  /** A `state.json` that is not what a pull wrote (a merge conflict left in it, a lost field). */
+  | { kind: 'unreadable' }
+
+const isHashes = (value: unknown): value is Record<string, string> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every((hash) => typeof hash === 'string')
+
+export async function readState(dir: string): Promise<StateRead> {
+  await refuseLinks(dir, join(dir, LOCAL_STATE_FILE))
+  const text = await readFile(join(dir, LOCAL_STATE_FILE), 'utf8').catch(() => null)
+  if (text === null) {
+    const entries = await sourceFiles(dir).catch((error: unknown) => {
+      if (error instanceof LinkError) throw error
+      return []
+    })
+    return { kind: 'missing', hasFiles: entries.length > 0 }
+  }
+  try {
+    const state = JSON.parse(text) as Partial<WorkflowDirState> | null
+    if (
+      state &&
+      typeof state.workflowId === 'string' &&
+      typeof state.graphHash === 'string' &&
+      isHashes(state.files) &&
+      isHashes(state.project)
+    ) {
+      return { kind: 'ok', state: state as WorkflowDirState }
+    }
+  } catch {
+    // Falls through: not a state file.
+  }
+  return { kind: 'unreadable' }
+}
+
+/** Why a folder without a usable `state.json` can't be worked with, and the way on. */
+export const stateProblem = (dir: string) =>
+  `${join(dir, LOCAL_STATE_FILE)} is missing or damaged, so the CLI can’t tell what changed here. Restore it from git, or run \`awaitstep pull --force\` to take the instance’s copy.`
+
+async function okState(dir: string): Promise<WorkflowDirState> {
+  const read = await readState(dir)
+  if (read.kind !== 'ok') throw new Error(stateProblem(dir))
+  return read.state
+}
+
+/** A workflow folder as read from disk, with the text of every file in it. */
+export interface WorkflowDir {
+  files: LocalFiles
+  base: WorkflowDirBase
+  /** Every file but `state.json`, as it was read: what a push sends and then records. */
+  texts: Record<string, string>
+}
+
+/**
+ * Reads a workflow folder back: the graph, the layout, the code of each step
+ * and every other file in it. A file the graph names and the folder lacks is
+ * left out of `sources`: building the document says which node wanted it.
+ */
+export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
+  const state = await okState(dir)
+  const texts: Record<string, string> = {}
+  for (const path of await sourceFiles(dir)) {
+    texts[path] = await readFile(await target(dir, path), 'utf8')
+  }
+  const graph = parsed<LocalGraph>(dir, LOCAL_GRAPH_FILE, texts)
+  const layout = parsed<LocalLayout>(dir, LOCAL_LAYOUT_FILE, texts)
+  if (!Array.isArray(graph?.nodes)) {
+    throw new Error(`${join(dir, LOCAL_GRAPH_FILE)} isn’t a valid workflow file`)
+  }
+  const sources = Object.fromEntries(
+    Object.entries(texts).filter(([path]) => !OWN_FILES.includes(path)),
+  )
+  const { workflowId, graphHash, files, project, uncommitted, ...counters } = state
+  return {
+    files: { graph, layout, state: counters, sources },
+    base: { workflowId, graphHash, files, project, ...(uncommitted && { uncommitted }) },
+    texts,
+  }
+}
+
+function parsed<T>(dir: string, file: string, texts: Record<string, string>): T {
+  const text = texts[file]
+  if (text === undefined) throw new Error(`${join(dir, file)} is missing`)
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new Error(`${join(dir, file)} isn’t valid JSON`)
+  }
+}
+
+/** What changed in a workflow folder since it was pulled, by path. */
+export interface WorkflowDirChanges {
+  changed: string[]
+  added: string[]
+  removed: string[]
+  /** Files in the folder that are never sent, because the instance can't keep them. */
+  ignored?: string[]
+}
+
+export const anyChange = (changes: WorkflowDirChanges) =>
+  changes.changed.length + changes.added.length + changes.removed.length > 0
+
+/** Compares a folder with the hashes its last pull left. Reads disk only. */
+export async function workflowDirChanges(dir: string): Promise<WorkflowDirChanges> {
+  const state = await okState(dir)
+  const { kept, ignored } = await walk(dir)
+  const present = new Set(kept)
+  const changes: WorkflowDirChanges = { changed: [], added: [], removed: [], ignored }
+  for (const [path, hash] of Object.entries(state.files)) {
+    if (!present.has(path)) changes.removed.push(path)
+    else if (contentHash(await readFile(await target(dir, path), 'utf8')) !== hash) {
+      changes.changed.push(path)
+    }
+  }
+  for (const path of present) {
+    if (!Object.hasOwn(state.files, path)) changes.added.push(path)
+  }
+  return changes
+}
+
+/**
+ * Every file under the folder but `state.json`, with `/` between segments. A
+ * link is refused. A file that can't be kept here (`.DS_Store`, a lockfile) is
+ * left alone: never read, sent or removed.
+ */
+async function sourceFiles(dir: string): Promise<string[]> {
+  return (await walk(dir)).kept
+}
+
+/**
+ * `kept` as `sourceFiles` gives them; `ignored` are the files left alone that a
+ * person may think were sent (an image, a lockfile). Hidden files and
+ * `node_modules` are in neither.
+ */
+async function walk(dir: string): Promise<{ kept: string[]; ignored: string[] }> {
+  await refuseLinks(dir, dir)
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true })
+  const paths: string[] = []
+  const ignored: string[] = []
+  for (const entry of entries) {
+    const full = join(entry.parentPath, entry.name)
+    const path = full
+      .slice(dir.length + 1)
+      .split(sep)
+      .join('/')
+    // Nothing under a hidden folder or `node_modules` is the workflow's, links included.
+    const parts = path.split('/')
+    if (parts.some((part) => part.startsWith('.')) || parts.includes('node_modules')) continue
+    if (entry.isSymbolicLink()) throw new LinkError(full)
+    if (!entry.isFile()) continue
+    if (path === LOCAL_STATE_FILE) continue
+    if (!unkeepable(path)) paths.push(path)
+    else ignored.push(path)
+  }
+  return { kept: paths.sort(), ignored: ignored.sort() }
+}
