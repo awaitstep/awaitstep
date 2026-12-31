@@ -996,3 +996,9 @@ export {
   freeAssistantName,
   isAssistantName,
 } from './assistant.js'
+export type {
+  LocalCanvasMove,
+  LocalCanvasState,
+  LocalCanvasWorkflow,
+  LocalFinding,
+} from './local-canvas.js'

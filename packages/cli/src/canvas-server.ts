@@ -2,15 +2,19 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { watch } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { extname, join, normalize, sep } from 'node:path'
+import { extname, join, normalize, relative, sep } from 'node:path'
 import {
+  LOCAL_GRAPH_FILE,
   LOCAL_LAYOUT_FILE,
   LOCAL_STATE_FILE,
   type ArtifactIR,
+  type LocalCanvasState,
+  type LocalCanvasWorkflow,
   type LocalLayout,
   type NodeDefinition,
 } from '@awaitstep/ir'
-import { checkWorkflowFiles, type CheckFinding } from './check.js'
+import { checkWorkflowFiles } from './check.js'
+import { localWorkflows } from './commands.js'
 import { documentOf } from './sync.js'
 import { readWorkflowDir, refuseLinks } from './workflow-dir.js'
 
@@ -20,15 +24,7 @@ import { readWorkflowDir, refuseLinks } from './workflow-dir.js'
  * writes `layout.json` and nothing else, and contacts nothing.
  */
 
-/** What the page draws: the workflow as the files make it, or why they make none. */
-export interface CanvasState {
-  name: string
-  /** Null when the files don't build a workflow; `findings` says why. */
-  document: ArtifactIR | null
-  /** The nodes the page can draw with their own names and icons. */
-  nodes: { nodes: NodeDefinition[]; custom: [] }
-  findings: CheckFinding[]
-}
+export type CanvasState = LocalCanvasState
 
 export async function canvasState(
   dir: string,
@@ -114,34 +110,62 @@ export function assetPath(assets: string, requestPath: string): string | null {
 }
 
 /** A request body as a move; anything else is a move of nothing, which is refused. */
-function readMove(text: string | null): { id: unknown; x: unknown; y: unknown } {
-  const nothing = { id: undefined, x: undefined, y: undefined }
+function readMove(text: string | null): { path: unknown; id: unknown; x: unknown; y: unknown } {
+  const nothing = { path: undefined, id: undefined, x: undefined, y: undefined }
   if (text === null) return nothing
   try {
     const value: unknown = JSON.parse(text)
     if (typeof value !== 'object' || value === null) return nothing
-    const { id, x, y } = value as Record<string, unknown>
-    return { id, x, y }
+    const { path, id, x, y } = value as Record<string, unknown>
+    return { path, id, x, y }
   } catch {
     return nothing
   }
 }
 
+export type CanvasWorkflow = LocalCanvasWorkflow
+
+/** The workflow folders under `root` (or the one given), each with the name its graph file gives. */
+export async function canvasWorkflows(
+  root: string,
+  only?: string,
+): Promise<(CanvasWorkflow & { dir: string })[]> {
+  const dirs = (await localWorkflows(only ?? root)).map((local) => local.dir)
+  const found: (CanvasWorkflow & { dir: string })[] = []
+  for (const dir of dirs) {
+    const name = await readFile(join(dir, LOCAL_GRAPH_FILE), 'utf8')
+      .then((text) => (JSON.parse(text) as { name?: unknown }).name)
+      .catch(() => undefined)
+    const path = relative(root, dir).split(sep).join('/')
+    found.push({ dir, path, name: typeof name === 'string' ? name : '' })
+  }
+  return found
+}
+
 export interface CanvasServerOptions {
-  dir: string
+  /** The folder the workflows are kept in. */
+  root: string
+  /** A folder inside it, to open only the workflows there. */
+  only?: string
   definitions: readonly NodeDefinition[]
   /** The built page: a folder with `index.html`. */
   assets: string
-  /** 0 picks a free port. */
-  port?: number
+  /**
+   * The port and key of the run before, so a page left open finds the program
+   * again. A port that is taken is replaced by a free one.
+   */
+  before?: { port: number; key: string }
 }
 
 export interface CanvasServer {
   /** The address to open, with the key the page needs. */
   url: string
+  port: number
+  key: string
   close(): Promise<void>
 }
 
+const KEY = /^[A-Za-z0-9_-]{32}$/
 const MAX_BODY = 10_000
 
 function body(request: IncomingMessage): Promise<string | null> {
@@ -167,8 +191,10 @@ function body(request: IncomingMessage): Promise<string | null> {
  * refused), and the data and the one write need the key in the opened address.
  */
 export async function startCanvasServer(options: CanvasServerOptions): Promise<CanvasServer> {
-  const { dir, definitions, assets } = options
-  const key = randomBytes(24).toString('base64url')
+  const { root, only, definitions, assets } = options
+  const key = KEY.test(options.before?.key ?? '')
+    ? options.before!.key
+    : randomBytes(24).toString('base64url')
   const streams = new Set<ServerResponse>()
   let hosts: string[] = []
 
@@ -189,7 +215,20 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
       // The key travels in a header a page of another site can't set without being asked first.
       const streamKey = url.pathname === '/api/events' ? url.searchParams.get('key') : null
       if (!keyed(request) && streamKey !== key) return json(response, 401, { error: 'key' })
+      if (url.pathname === '/api/workflows' && request.method === 'GET') {
+        const workflows = (await canvasWorkflows(root, only)).map(({ path, name }) => ({
+          path,
+          name,
+        }))
+        return json(response, 200, { workflows })
+      }
+      // A workflow is named by a path the list gave out, never by a path taken as typed.
+      const dirOf = async (path: unknown) =>
+        (await canvasWorkflows(root, only)).find((workflow) => workflow.path === path)?.dir
       if (url.pathname === '/api/workflow' && request.method === 'GET') {
+        const dir = await dirOf(url.searchParams.get('path'))
+        if (!dir) return json(response, 404, { error: 'not found' })
+        await refuseLinks(root, dir)
         return json(response, 200, await canvasState(dir, definitions))
       }
       if (url.pathname === '/api/events' && request.method === 'GET') {
@@ -204,7 +243,13 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
       }
       if (url.pathname === '/api/layout' && request.method === 'POST') {
         const text = await body(request)
-        const moved = await moveNode(dir, readMove(text)).catch(() => false)
+        const move = readMove(text)
+        const dir = await dirOf(move.path)
+        const moved = dir
+          ? await refuseLinks(root, dir)
+              .then(() => moveNode(dir, move))
+              .catch(() => false)
+          : false
         return json(response, moved ? 200 : 400, { moved })
       }
       return json(response, 404, { error: 'not found' })
@@ -228,27 +273,40 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
       else response.end()
     })
   })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(options.port ?? 0, '127.0.0.1', resolve)
-  })
+  const listen = (port: number) =>
+    new Promise<boolean>((resolve) => {
+      server.once('error', () => resolve(false))
+      server.listen(port, '127.0.0.1', () => resolve(true))
+    })
+  const wanted = options.before?.port ?? 0
+  if (!(await listen(wanted)) && (wanted === 0 || !(await listen(0)))) {
+    throw new Error('Couldn’t open a port on this computer for the canvas')
+  }
   const address = server.address()
   const port = typeof address === 'object' && address ? address.port : 0
   hosts = [`127.0.0.1:${port}`, `localhost:${port}`]
 
-  // One "changed" for a burst of writes. The folder's own bookkeeping is no change to draw.
+  // One message for a burst of writes, naming the files (from `root`, with `/`) so the page can
+  // say what it redrew from. The folder's own bookkeeping is no change to draw.
   let timer: NodeJS.Timeout | undefined
-  const watcher = watch(dir, { recursive: true }, (_event, file) => {
-    if (file === LOCAL_STATE_FILE) return
+  const changed = new Set<string>()
+  const watched = only ?? root
+  const watcher = watch(watched, { recursive: true }, (_event, file) => {
+    if (!file || file.split(sep).at(-1) === LOCAL_STATE_FILE) return
+    changed.add(relative(root, join(watched, file)).split(sep).join('/'))
     clearTimeout(timer)
     timer = setTimeout(() => {
-      for (const stream of streams) stream.write('data: changed\n\n')
+      const message = `data: ${JSON.stringify({ files: [...changed] })}\n\n`
+      changed.clear()
+      for (const stream of streams) stream.write(message)
     }, 80)
   })
   watcher.on('error', () => {})
 
   return {
     url: `http://127.0.0.1:${port}/#${key}`,
+    port,
+    key,
     close: () =>
       new Promise((resolve) => {
         clearTimeout(timer)

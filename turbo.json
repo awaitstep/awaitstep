@@ -9,6 +9,14 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@awaitstep/web#build:local-canvas": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist-local-canvas/**"]
+    },
+    "@awaitstep/cli#build": {
+      "dependsOn": ["^build", "@awaitstep/web#build:local-canvas"],
+      "outputs": ["dist/**"]
+    },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,

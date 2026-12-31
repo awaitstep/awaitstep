@@ -52,7 +52,7 @@ describe('the local canvas', () => {
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'awaitstep-canvas-'))
-    dir = join(root, 'flow')
+    dir = join(root, 'flows', 'acme', 'flow')
     assets = join(root, 'page')
     await mkdir(assets)
     await writeFile(join(assets, 'index.html'), '<p>page</p>')
@@ -132,7 +132,11 @@ describe('the local canvas', () => {
     let base: string
     let key: string
     beforeEach(async () => {
-      server = await startCanvasServer({ dir, definitions: bundledNodeDefinitions, assets })
+      server = await startCanvasServer({
+        root: join(root, 'flows'),
+        definitions: bundledNodeDefinitions,
+        assets,
+      })
       const url = new URL(server.url)
       base = url.origin
       key = url.hash.slice(1)
@@ -145,12 +149,16 @@ describe('the local canvas', () => {
     })
 
     it('gives the workflow and takes a move only with the key', async () => {
-      const move = JSON.stringify({ id: 'charge', x: 5, y: 6 })
+      const move = JSON.stringify({ path: 'acme/flow', id: 'charge', x: 5, y: 6 })
       expect((await call(`${base}/api/workflow`)).status).toBe(401)
       expect((await call(`${base}/api/layout`, { method: 'POST', body: move })).status).toBe(401)
       expect((await call(`${base}/api/events`)).status).toBe(401)
       const headers = { 'x-awaitstep-key': key }
-      const drawn = await call(`${base}/api/workflow`, { headers })
+      const listed = await call(`${base}/api/workflows`, { headers })
+      expect(JSON.parse(listed.text)).toEqual({
+        workflows: [{ path: 'acme/flow', name: 'Order paid' }],
+      })
+      const drawn = await call(`${base}/api/workflow?path=acme/flow`, { headers })
       expect(JSON.parse(drawn.text).name).toBe('Order paid')
       expect(
         (await call(`${base}/api/layout`, { method: 'POST', headers, body: move })).status,
@@ -159,9 +167,14 @@ describe('the local canvas', () => {
         x: 5,
         y: 6,
       })
-      expect(
-        (await call(`${base}/api/layout`, { method: 'POST', headers, body: '{"id":"x"}' })).status,
-      ).toBe(400)
+      // A folder is opened only by a path the list gave out.
+      for (const path of ['../page', 'acme', '/etc', 'acme/flow/../flow']) {
+        expect((await call(`${base}/api/workflow?path=${path}`, { headers })).status).toBe(404)
+        const elsewhere = JSON.stringify({ path, id: 'charge', x: 1, y: 1 })
+        expect(
+          (await call(`${base}/api/layout`, { method: 'POST', headers, body: elsewhere })).status,
+        ).toBe(400)
+      }
     })
 
     it('answers nothing to a site that points its own name at this computer', async () => {

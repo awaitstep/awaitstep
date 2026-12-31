@@ -14,6 +14,7 @@ import {
   isBuiltinNodeType,
   type ArtifactIR,
   type LocalFiles,
+  type LocalFinding,
   type NodeDefinition,
 } from '@awaitstep/ir'
 import { documentOf } from './sync.js'
@@ -26,17 +27,8 @@ import { documentOf } from './sync.js'
  * Library holds, what the sign-in may do.
  */
 
-export interface CheckFinding {
-  /** The file the finding is about, where one is known. */
-  file?: string
-  /** The node's name, where the finding is about one. */
-  node?: string
-  /** Where in the document, as a save names it (`nodes.2.data.code`). */
-  path?: string
-  message: string
-  /** Said, but a save would still be taken. */
-  warning?: boolean
-}
+/** What a check found; the same shape the local canvas shows. */
+export type CheckFinding = LocalFinding
 
 /** Node types no registry holds: checked on the instance, or built into the generator. */
 const notARegistryNode = (type: string) =>

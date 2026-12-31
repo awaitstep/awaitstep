@@ -3,6 +3,7 @@ node_modules/
 
 # Build outputs
 dist/
+dist-local-canvas/
 .turbo/
 **/.astro/
 **/.vitepress/cache/

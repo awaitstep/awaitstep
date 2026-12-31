@@ -1,0 +1,54 @@
+import type { LocalFinding } from '@awaitstep/ir'
+import { CheckCard, CheckIssueRow } from '../canvas/check-card'
+
+interface LocalProblemsCardProps {
+  findings: LocalFinding[]
+  onClose: () => void
+  /** Goes to the node a finding names; findings about no node can't be opened. */
+  onOpenNode: (name: string) => void
+}
+
+/** "2 to fix, 1 warning", as the dashboard's own check card counts. */
+export function problemsSummary(findings: readonly LocalFinding[]): string {
+  const warnings = findings.filter((finding) => finding.warning).length
+  const errors = findings.length - warnings
+  return [
+    errors > 0 && `${errors} to fix`,
+    warnings > 0 && `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`,
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** What is wrong in the workflow's files, errors first, each with its file. */
+export function LocalProblemsCard({ findings, onClose, onOpenNode }: LocalProblemsCardProps) {
+  const ordered = [...findings].sort((a, b) => Number(!!a.warning) - Number(!!b.warning))
+  return (
+    <CheckCard title="Problems in your files" summary={problemsSummary(findings)} onClose={onClose}>
+      {ordered.map((finding, index) => (
+        <ProblemRow key={index} finding={finding} onOpenNode={onOpenNode} />
+      ))}
+    </CheckCard>
+  )
+}
+
+function ProblemRow({
+  finding,
+  onOpenNode,
+}: {
+  finding: LocalFinding
+  onOpenNode: (name: string) => void
+}) {
+  const { node } = finding
+  function handleOpen() {
+    if (node) onOpenNode(node)
+  }
+  return (
+    <CheckIssueRow
+      severity={finding.warning ? 'warning' : 'error'}
+      nodeName={finding.file ?? null}
+      message={node ? `${node}: ${finding.message}` : finding.message}
+      onOpen={node ? handleOpen : undefined}
+    />
+  )
+}
