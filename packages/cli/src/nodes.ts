@@ -280,6 +280,19 @@ export async function removeNode(
   return { lock: { version: 1, nodes: rest }, removed: true }
 }
 
+/** Every node known without the instance: the built-in ones and the installed ones on this computer. */
+export async function localDefinitions(
+  configDir: string,
+  lock: NodeLock,
+): Promise<NodeDefinition[]> {
+  const installed: NodeDefinition[] = []
+  for (const id of Object.keys(lock.nodes).sort()) {
+    const bundle = await installedBundle(configDir, id, lock.nodes[id]!)
+    if (bundle) installed.push(bundle.definition)
+  }
+  return [...bundledNodeDefinitions, ...installed]
+}
+
 const schemaFile = (configDir: string) => join(configDir, LOCAL_DIR, 'schemas', 'workflow.json')
 
 /**
@@ -288,16 +301,12 @@ const schemaFile = (configDir: string) => join(configDir, LOCAL_DIR, 'schemas', 
  * the installed nodes change, and on a pull.
  */
 export async function writeWorkflowSchema(configDir: string, lock: NodeLock): Promise<void> {
-  const installed: NodeDefinition[] = []
-  for (const id of Object.keys(lock.nodes).sort()) {
-    const bundle = await installedBundle(configDir, id, lock.nodes[id]!)
-    if (bundle) installed.push(bundle.definition)
-  }
+  const definitions = await localDefinitions(configDir, lock)
   await localDir(configDir)
   const file = schemaFile(configDir)
   await refuseLinks(configDir, file)
   await mkdir(dirname(file), { recursive: true })
-  const schema = workflowFileSchema([...bundledNodeDefinitions, ...installed])
+  const schema = workflowFileSchema(definitions)
   await writeFile(file, JSON.stringify(schema, null, 2) + '\n')
 }
 

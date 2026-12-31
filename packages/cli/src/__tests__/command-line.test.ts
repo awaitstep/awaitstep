@@ -16,6 +16,8 @@ describe('reading the command line', () => {
     ['project use', 'project-use'],
     ['workflow status', 'workflow-status'],
     ['status', 'workflow-status'],
+    ['workflow check', 'workflow-check'],
+    ['check', 'workflow-check'],
     ['workflow fetch', 'workflow-fetch'],
     ['fetch', 'workflow-fetch'],
     ['workflow pull', 'workflow-pull'],
@@ -52,12 +54,12 @@ describe('reading the command line', () => {
     ['login now', 'awaitstep login doesn’t take “now”'],
     ['project use --all acme/billing', 'Give project names or --all, not both'],
     ['project', 'Add a command: awaitstep project <ls | use>'],
-    ['workflow', 'Add a command: awaitstep workflow <status | fetch | pull | push>'],
+    ['workflow', 'Add a command: awaitstep workflow <status | check | fetch | pull | push>'],
     ['project rm', 'Unknown command: project rm. Try: awaitstep project <ls | use>'],
     // `ls` is kept free for a real list of workflows.
     [
       'workflow ls',
-      'Unknown command: workflow ls. Try: awaitstep workflow <status | fetch | pull | push>',
+      'Unknown command: workflow ls. Try: awaitstep workflow <status | check | fetch | pull | push>',
     ],
     ['deploy', 'Unknown command: deploy'],
     ['constructor', 'Unknown command: constructor'],

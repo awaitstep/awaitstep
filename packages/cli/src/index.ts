@@ -81,6 +81,7 @@ export {
   addNode,
   installLocked,
   installedBundle,
+  localDefinitions,
   lockText,
   readLock,
   writeLock,
@@ -95,3 +96,4 @@ export {
   type NodeLock,
   type NodeOutcome,
 } from './nodes.js'
+export { checkWorkflowFiles, type CheckFinding } from './check.js'

@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { drawChecklist, pressKey, readKey, type Checklist, type ChecklistRow } from './checklist.js'
-import { fetchAll, pullAll, pushAll, statusAll } from './commands.js'
+import { checkAll, fetchAll, pullAll, pushAll, statusAll } from './commands.js'
 import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
 import { projectChoices, readNames, readPick, withProjects } from './projects-pick.js'
@@ -33,6 +33,7 @@ import {
   addNode,
   installLocked,
   installedBundle,
+  localDefinitions,
   readLock,
   writeLock,
   nodesBehind,
@@ -56,6 +57,7 @@ const USAGE = `Usage: awaitstep <command>
   project use --all        Use every project this sign-in can reach
 
   workflow status          Show what you changed since the last pull (offline)
+  workflow check [folder]  Check your files with the instance’s own rules (offline)
   workflow fetch           Show which pulled workflows changed on the instance (changes no file)
   workflow pull            Copy the picked projects’ workflows into folders
   workflow pull --force    The same, but discard your edits and added files
@@ -536,6 +538,24 @@ async function main() {
         for (const path of line.removed) say(`  removed  ${path}`)
         for (const path of line.ignored ?? []) {
           say(`  ignored  ${path}  (${CANT_KEEP})`)
+        }
+      }
+      return
+    }
+    case 'workflow-check': {
+      const lock = await lockOf(configDir)
+      const definitions = await localDefinitions(configDir, lock)
+      const lines = await checkAll(root, definitions, args[0] && resolve(args[0]))
+      if (lines.length === 0) return say('No pulled workflows to check.')
+      for (const line of lines) {
+        const errors = line.findings.filter((finding) => !finding.warning)
+        if (line.problem || errors.length > 0) process.exitCode = 1
+        const word = line.problem || errors.length > 0 ? 'problems' : 'ok      '
+        say(`${word} ${shown(line.dir)}`)
+        if (line.problem) say(`  ${line.problem}`)
+        for (const finding of line.findings) {
+          const where = [finding.file, finding.node, finding.path].filter(Boolean).join(' › ')
+          say(`  ${finding.warning ? 'warning' : 'error  '}  ${where}: ${finding.message}`)
         }
       }
       return
