@@ -51,7 +51,9 @@ export function parseLock(text: string | null): { lock: NodeLock } | { problem: 
   }
   const parsed = lockSchema.safeParse(json)
   if (parsed.success) return { lock: parsed.data }
-  return { problem: `${LOCK_FILE} isn’t a lock file this version reads. Restore it from git.` }
+  return {
+    problem: `This CLI can’t read ${LOCK_FILE}. Update the CLI, or restore the file from git.`,
+  }
 }
 
 /** The lock as it is written: nodes by id, so two people's installs merge line by line. */
@@ -70,7 +72,9 @@ export function readNodeSpec(
 ): { id: string; version?: string } | { problem: string } {
   const [id = '', version, ...more] = typed.split('@')
   if (!NODE_ID.test(id) || more.length > 0 || (version !== undefined && !VERSION.test(version))) {
-    return { problem: `“${typed}” isn’t a node. Type its id, or id@version: slack, slack@1.1.0` }
+    return {
+      problem: `“${typed}” isn’t a node id. Type an id, or an id and version: slack or slack@1.1.0`,
+    }
   }
   return version === undefined ? { id } : { id, version }
 }
@@ -268,4 +272,21 @@ export function nodesToInstall(
     }
   }
   return [...wanted].sort().map(([id, version]) => ({ id, version }))
+}
+
+/**
+ * Installed nodes that some graph file uses at a newer version than the lock
+ * names: the editor checks that file against the older node until it is moved.
+ */
+export function nodesBehind(
+  graphs: readonly { nodes: readonly { type: string; version?: string }[] }[],
+  lock: NodeLock,
+): { id: string; uses: string; has: string }[] {
+  const newest = new Map<string, string>()
+  for (const { type, version } of graphs.flatMap((graph) => graph.nodes)) {
+    if (!Object.hasOwn(lock.nodes, type) || !version || !VERSION.test(version)) continue
+    const had = newest.get(type) ?? lock.nodes[type]!.version
+    if (had.localeCompare(version, undefined, { numeric: true }) < 0) newest.set(type, version)
+  }
+  return [...newest].sort().map(([id, uses]) => ({ id, uses, has: lock.nodes[id]!.version }))
 }

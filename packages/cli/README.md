@@ -48,7 +48,7 @@ then uses every project the sign-in can reach, also ones you add later.
 | `awaitstep workflow pull --force`   | The same, but discard your edits and added files                      |
 | `awaitstep workflow push [folder]`  | Save your changes to the instance                                     |
 | `awaitstep node add <id>[@version]` | Install a node from the registry into this repository                 |
-| `awaitstep node install`            | Bring back the nodes `awaitstep.lock.json` names                      |
+| `awaitstep node install`            | Install the nodes listed in `awaitstep.lock.json`                     |
 | `awaitstep node ls`                 | List the installed nodes                                              |
 | `awaitstep node rm <id>`            | Remove an installed node                                              |
 
@@ -78,29 +78,29 @@ damaged, restore it from git, or take the instance's copy with `awaitstep pull -
 
 ## Nodes
 
-Marketplace nodes are installed into the repository from the node registry, not from your
-instance:
+The CLI installs Marketplace nodes into your repository. They come from the node registry, not
+from your instance:
 
-```bash
+```sh
 awaitstep node add slack
 ```
 
 This writes two things beside `awaitstep.config.json`:
 
-- `awaitstep.lock.json` names each installed node, its version and a checksum of what was
-  installed. Commit it. If the registry's copy of a version ever differs from the checksum, the
-  CLI refuses it.
-- `.awaitstep/` holds the nodes themselves and is not committed. After a fresh clone, run
-  `awaitstep node install` to bring them back.
+- `awaitstep.lock.json` lists each installed node with its version and checksum. Commit it. The CLI
+  refuses a node whose copy in the registry no longer matches the checksum.
+- `.awaitstep/` holds the nodes themselves. Git ignores it. After a fresh clone, run
+  `awaitstep node install` to get them back.
 
-A pull installs the nodes the pulled workflows use, at the versions they use.
+A pull also installs the nodes the pulled workflows use. It leaves nodes already in
+`awaitstep.lock.json` at the version listed there.
 
 Each `workflow.json` starts with a `$schema` line that points into `.awaitstep/`. With it, your
-editor completes a node's inputs and marks a value the node doesn't offer, with no instance in
-reach. The line is for the editor only and is never pushed.
+editor completes a node's inputs and marks values the node doesn't accept, even offline. The line
+is never pushed.
 
-Installing a node here doesn't install it on your instance. A push of a workflow that uses a node
-your organization hasn't installed is refused, and names the node.
+A node you install here isn't installed on your instance. If a workflow uses a node your
+organization hasn't installed, the push is refused and names the node.
 
 To use another registry, set `"registry"` in `awaitstep.config.json` to its address.
 

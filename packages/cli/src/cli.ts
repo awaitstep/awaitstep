@@ -34,6 +34,7 @@ import {
   installLocked,
   installedBundle,
   lockText,
+  nodesBehind,
   nodesToInstall,
   parseLock,
   readNodeSpec,
@@ -55,15 +56,15 @@ const USAGE = `Usage: awaitstep <command>
   project use --all        Use every project this sign-in can reach
 
   workflow status          Show what you changed since the last pull (offline)
-  node add <id>[@version]  Install a node from the registry into this repository
-  node install             Bring back the nodes awaitstep.lock.json names
-  node ls                  List the installed nodes
-  node rm <id>             Remove an installed node
-
   workflow fetch           Show which pulled workflows changed on the instance (changes no file)
   workflow pull            Copy the picked projects’ workflows into folders
   workflow pull --force    The same, but discard your edits and added files
   workflow push [folder]   Save your changes to the instance
+
+  node add <id>[@version]  Install a node from the registry into this repository
+  node install             Install the nodes listed in ${LOCK_FILE}
+  node ls                  List the installed nodes
+  node rm <id>             Remove an installed node
 
 You can leave out “workflow”: awaitstep pull does the same as awaitstep workflow pull.
 `
@@ -421,7 +422,7 @@ function sayNode(outcome: NodeOutcome) {
   if (outcome.kind === 'unknown') return say(`unknown    ${name}  (the registry doesn’t list it)`)
   if (outcome.kind === 'differs') {
     return say(
-      `refused    ${name}  (the registry’s copy isn’t the one ${LOCK_FILE} names. If the change is meant, run \`awaitstep node rm ${outcome.id}\` and add it again)`,
+      `refused    ${name}  (the registry’s copy doesn’t match ${LOCK_FILE}. If you trust the new copy, run \`awaitstep node rm ${outcome.id}\`, then \`awaitstep node add ${outcome.id}@${outcome.version}\`)`,
     )
   }
   say(`failed     ${name}  (${outcome.message})`)
@@ -594,6 +595,11 @@ async function main() {
         if (line.outcome !== 'pulled') continue
         graphs.push((await readWorkflowDir(line.dir)).files.graph)
       }
+      for (const behind of nodesBehind(graphs, lock)) {
+        say(
+          `note     a pulled workflow uses ${behind.id} ${behind.uses}, but ${LOCK_FILE} has ${behind.has}. To move to it: \`awaitstep node add ${behind.id}@${behind.uses}\``,
+        )
+      }
       const from = registry()
       for (const spec of nodesToInstall(graphs, lock)) {
         progress.show({ before: `Installing ${spec.id}…` })
@@ -606,9 +612,7 @@ async function main() {
         }
         if (result.outcome.kind === 'installed') sayNode(result.outcome)
         else if (result.outcome.kind === 'failed') {
-          say(
-            `note     ${spec.id} ${spec.version} wasn’t installed here (${result.outcome.message})`,
-          )
+          say(`note     couldn’t install ${spec.id} ${spec.version} (${result.outcome.message})`)
         }
       }
       await writeWorkflowSchema(configDir, lock)
