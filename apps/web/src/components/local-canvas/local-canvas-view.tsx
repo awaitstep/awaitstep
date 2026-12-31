@@ -9,18 +9,15 @@ import {
   type NodeTypes,
 } from '@xyflow/react'
 import { Grid2x2, Maximize, Minimize2, Minus, Plus, Redo2, Rows3, Undo2 } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
 import type { ArtifactIR, LocalFinding } from '@awaitstep/ir'
 import { nodeTypes } from '../canvas/nodes'
 import { LabeledEdge } from '../canvas/labeled-edge'
 import { ControlButton, ControlGroup } from '../canvas/canvas-control-button'
-import { Button } from '../ui/button'
 import { pinnedHandles, withEdgeSides } from '../../lib/canvas/node-sides'
 import { nodePlaces, type Places } from '../../lib/local-canvas/places'
 import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { toFlowType, useWorkflowStore, type FlowNode } from '../../stores/workflow-store'
-import { localCanvasKeys, moveLocalNode } from '../../lib/local-canvas/api'
 import {
   NO_MOVES,
   moved,
@@ -28,6 +25,7 @@ import {
   undone,
   type MoveHistory,
   type NodeMove,
+  type Place,
 } from '../../lib/local-canvas/moves'
 import { LocalNodeDetails } from './local-node-details'
 import { LocalProblemsCard } from './local-problems-card'
@@ -43,8 +41,6 @@ const EDGE_COLOR = 'oklch(0.5 0 0)'
 const FIT = { maxZoom: 1 }
 const ZOOM_MS = 150
 
-type Place = { x: number; y: number }
-
 interface LocalCanvasViewProps {
   path: string
   /** The last workflow the files made. */
@@ -53,6 +49,9 @@ interface LocalCanvasViewProps {
   /** Set while the files no longer make a workflow: the drawing is the last one that did. */
   brokenFile: string | null
   connected: boolean
+  /** Where moved nodes are until Save writes them: nothing reaches the files before that. */
+  held: Record<string, Place>
+  onHeld: (change: (before: Record<string, Place>) => Record<string, Place>) => void
   changed: { files: string[]; at: number }
   full: boolean
   onExitFullScreen: () => void
@@ -78,18 +77,16 @@ export function LocalCanvasView({
   findings,
   brokenFile,
   connected,
+  held,
+  onHeld: setHeld,
   changed,
   full,
   onExitFullScreen,
 }: LocalCanvasViewProps) {
-  const queries = useQueryClient()
   const flow = useReactFlow()
   const density = useCanvasLayoutStore((s) => s.density)
   const setDensity = useCanvasLayoutStore((s) => s.setDensity)
-  // Where moved nodes are until Save writes them: nothing reaches the files before that.
-  const [held, setHeld] = useState<Record<string, Place>>({})
   const [dragFrom, setDragFrom] = useState<Record<string, Place>>({})
-  const [saving, setSaving] = useState(false)
   const [history, setHistory] = useState<MoveHistory>(NO_MOVES)
   const [said, setSaid] = useState<Said>(null)
   const [opened, setOpened] = useState<string | null>(null)
@@ -196,50 +193,6 @@ export function LocalCanvasView({
   function handleRedo() {
     step(redone(history), false)
   }
-
-  const unsaved = Object.keys(held).length
-  const canSave = unsaved > 0 && !locked && !saving
-
-  /** Writes every moved node to the layout file; a node stays held until the files hold its place. */
-  async function handleSave() {
-    if (!canSave) return
-    setSaving(true)
-    const moves = Object.entries(held)
-    const written: string[] = []
-    for (const [id, to] of moves) {
-      if (await moveLocalNode({ path, id, x: to.x, y: to.y })) written.push(id)
-    }
-    await queries.invalidateQueries({ queryKey: localCanvasKeys.workflow(path) })
-    setHeld((now) =>
-      Object.fromEntries(
-        Object.entries(now).filter(([id, at]) => {
-          const sent = moves.find(([moved]) => moved === id)?.[1]
-          return !(written.includes(id) && sent && sent.x === at.x && sent.y === at.y)
-        }),
-      ),
-    )
-    setSaving(false)
-    const all = written.length === moves.length
-    setSaid({ text: all ? 'Saved to layout.json' : 'Couldn’t save to layout.json', at: Date.now() })
-  }
-
-  // Ctrl or ⌘ and S saves, as in an editor; leaving with moves not saved asks first.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
-      event.preventDefault()
-      void handleSave()
-    }
-    function onLeave(event: BeforeUnloadEvent) {
-      if (unsaved > 0) event.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('beforeunload', onLeave)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('beforeunload', onLeave)
-    }
-  })
 
   function handleNodeClick(_event: unknown, node: { id: string }) {
     setOpened(node.id)
@@ -362,15 +315,6 @@ export function LocalCanvasView({
             <Grid2x2 />
           </ControlButton>
         </ControlGroup>
-        <Button
-          type="button"
-          size="sm"
-          disabled={!canSave}
-          onClick={handleSave}
-          title="Write the moved nodes to layout.json"
-        >
-          {saving ? 'Saving…' : unsaved > 0 ? `Save (${unsaved})` : 'Save'}
-        </Button>
         {full && (
           <ControlGroup>
             <ControlButton label="Exit full screen" onClick={onExitFullScreen}>

@@ -5,6 +5,7 @@ import {
   LOCAL_LAYOUT_FILE,
   LOCAL_STATE_FILE,
   contentHash,
+  isLibraryBundlePath,
   projectFilePathError,
   type LocalFiles,
   type LocalGraph,
@@ -93,6 +94,9 @@ async function target(dir: string, path: string): Promise<string> {
   await refuseLinks(dir, full)
   return full
 }
+
+/** Where a file or folder the instance named is inside `dir`; a path that would leave it is refused, links too. */
+export const fileIn = target
 
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
 
@@ -325,6 +329,8 @@ async function walk(dir: string): Promise<{ kept: string[]; ignored: string[] }>
     // Nothing under a hidden folder or `node_modules` is the workflow's, links included.
     const parts = path.split('/')
     if (parts.some((part) => part.startsWith('.')) || parts.includes('node_modules')) continue
+    // The Library's modules are the instance's copies, brought by a pull: never the workflow's own.
+    if (isLibraryBundlePath(path)) continue
     if (entry.isSymbolicLink()) throw new LinkError(full)
     if (!entry.isFile()) continue
     if (path === LOCAL_STATE_FILE) continue

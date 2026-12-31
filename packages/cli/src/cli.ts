@@ -9,7 +9,15 @@ import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { drawChecklist, pressKey, readKey, type Checklist, type ChecklistRow } from './checklist.js'
 import { canvasWorkflows, startCanvasServer } from './canvas-server.js'
-import { checkAll, fetchAll, pullAll, pushAll, statusAll } from './commands.js'
+import {
+  bringLibraryAll,
+  checkAll,
+  fetchAll,
+  pullAll,
+  pushAll,
+  statusAll,
+  type LibraryLine,
+} from './commands.js'
 import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
 import { projectChoices, readNames, readPick, withProjects } from './projects-pick.js'
@@ -62,7 +70,7 @@ const USAGE = `Usage: awaitstep <command>
 
   workflow status          Show what you changed since the last pull (offline)
   workflow check [folder]  Find problems in your files before you push (offline)
-  workflow dev [folder]    Open your workflows on a local canvas, to look at and move nodes (offline)
+  workflow dev [folder]    Open your workflows on a local canvas (offline)
   workflow fetch           Show which pulled workflows changed on the instance (changes no file)
   workflow pull            Copy the picked projects’ workflows into folders
   workflow pull --force    The same, but discard your edits and added files
@@ -418,6 +426,16 @@ async function lockOf(configDir: string): Promise<NodeLock> {
   return 'problem' in read ? fail(read.problem) : read.lock
 }
 
+/** What a pull or fetch brought from the Library for each workflow, and what it couldn't. */
+function sayLibrary(lines: readonly LibraryLine[], shown: (dir: string) => string) {
+  for (const line of lines) {
+    const dir = shown(line.dir)
+    if (line.modules.length > 0) say(`library  ${dir}  modules: ${line.modules.join(', ')}`)
+    if (line.nodes.length > 0) say(`library  ${dir}  custom nodes: ${line.nodes.join(', ')}`)
+    for (const note of line.notes) say(`note     ${dir}  ${note}`)
+  }
+}
+
 function sayNode(outcome: NodeOutcome) {
   const name = `${outcome.id}${outcome.version ? ` ${outcome.version}` : ''}`
   if (outcome.kind === 'installed') {
@@ -593,20 +611,27 @@ async function main() {
       return
     }
     case 'workflow-fetch': {
-      const lines = await fetchAll(signedIn(config), root, showStep(shown))
+      const instance = signedIn(config)
+      const lines = await fetchAll(instance, root, showStep(shown))
       const told = lines.filter((line) => line.behind || line.problem)
-      if (told.length === 0) return say('None of your pulled workflows changed on the instance.')
+      if (told.length === 0) say('None of your pulled workflows changed on the instance.')
       for (const line of told) {
         if (line.problem) say(`${shown(line.dir)}  couldn’t be checked: ${line.problem}`)
         else say(`${shown(line.dir)}  changed on the instance${line.local ? ' and here' : ''}`)
       }
       if (lines.some((line) => line.problem)) process.exitCode = 1
+      // The Library's copies are the instance's, never the workflow's own files: brought up to date here too.
+      progress.show({ before: 'Reading the Library…' })
+      const reachable = lines.filter((line) => !line.problem).map((line) => line.dir)
+      sayLibrary(await bringLibraryAll(instance, root, configDir, reachable), shown)
+      await writeWorkflowSchema(configDir, await lockOf(configDir))
       return
     }
     case 'workflow-pull': {
       let lock = await lockOf(configDir)
       await writeWorkflowSchema(configDir, lock)
-      const { lines, nowhere } = await pullAll(signedIn(config), root, {
+      const instance = signedIn(config)
+      const { lines, nowhere } = await pullAll(instance, root, {
         force: line.force,
         onStep: showStep(shown),
         schemaFor: (dir) => schemaPathFrom(configDir, dir),
@@ -666,6 +691,10 @@ async function main() {
           say(`note     couldn’t install ${spec.id} ${spec.version} (${result.outcome.message})`)
         }
       }
+      // What the workflows use from the organization's Library, brought beside them.
+      progress.show({ before: 'Reading the Library…' })
+      const pulled = lines.filter((line) => line.outcome === 'pulled').map((line) => line.dir)
+      sayLibrary(await bringLibraryAll(instance, root, configDir, pulled), shown)
       await writeWorkflowSchema(configDir, lock)
       return
     }

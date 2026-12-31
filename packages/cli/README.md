@@ -64,6 +64,7 @@ awaitstep/<organization>/<project>/<workspace>/<workflow>/
   layout.json     where each step sits on the canvas
   state.json      what the last pull or push left (commit it, don't edit it)
   steps/*.ts      the code of each step
+  modules/        Library modules the code imports (copies, see below)
 ```
 
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
@@ -106,6 +107,21 @@ organization hasn't installed, the push is refused and names the node.
 
 To use another registry, set `"registry"` in `awaitstep.config.json` to its address.
 
+## What comes from your Library
+
+A pull also brings what a workflow uses from your organization's Library, so its files read and
+check offline:
+
+- The modules its code imports as `#modules/<name>` are copied to the workflow's `modules/` folder,
+  at the published version a deploy would use.
+- The custom nodes on its canvas are kept in `.awaitstep/` with the installed nodes.
+
+These are copies to read. A push never sends them, and the next pull or fetch replaces them, so
+change a module or a custom node in the dashboard. `awaitstep fetch` brings them up to date without
+touching the workflow's own files.
+
+If your sign-in can't read the Library, the pull says so and brings the workflow without them.
+
 ## Check before you push
 
 `awaitstep check` checks your workflow folders with the same rules the instance uses when it saves a
@@ -129,14 +145,15 @@ and what your sign-in may do. A push can still be refused for those.
 
 ## See a workflow on the canvas
 
-`awaitstep dev` opens a page on this computer that draws your pulled workflows as the dashboard
-does. Give it a folder to open only the workflows in it. The page reads your files and draws again
-when one changes.
+`awaitstep dev` opens a page that draws your pulled workflows as the dashboard does. Add a folder to
+open only the workflows in it. The canvas updates when a file changes.
 
-You can move nodes. Nothing is written until you press Save (or Ctrl+S, ⌘S on a Mac): then the
-moved nodes are written to that workflow's `layout.json`, and nothing else is ever written. To add a node or change its inputs, edit the files or use the dashboard.
+You can move nodes. Click **Save**, or press Ctrl+S (⌘S on a Mac), to write their positions to
+`layout.json`. The page never writes anything else. To add a node or change its inputs, edit the
+files or use the dashboard.
 
-The page is served on this computer only (`127.0.0.1`) and contacts nothing. Press Ctrl+C to stop.
+The page runs only on this computer (`127.0.0.1`) and works offline. Press Ctrl+C in the terminal to
+stop it.
 
 ## When both sides changed
 

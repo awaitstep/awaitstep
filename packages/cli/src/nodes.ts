@@ -1,7 +1,8 @@
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import {
+  CUSTOM_NODE_TYPE_PREFIX,
   RegistryBundleError,
   bundledNodeDefinitions,
   nodeChecksum,
@@ -282,7 +283,68 @@ export async function removeNode(
   return { lock: { version: 1, nodes: rest }, removed: true }
 }
 
-/** Every node known without the instance: the built-in ones and the installed ones on this computer. */
+/** A custom node kept on this computer: its definition as the instance gave it, and its code. */
+export interface KeptCustomNode {
+  version: string
+  definition: NodeDefinition
+  template: string | null
+}
+
+/** A Library item's id, as a custom node's type and its kept file name it. */
+export const CUSTOM_ITEM_ID = /^[A-Za-z0-9_-]{1,100}$/
+
+const customDir = (configDir: string) => join(configDir, LOCAL_DIR, 'custom')
+
+/** Keeps a custom node the instance sent, in the folder that is never committed. */
+export async function keepCustomNode(
+  configDir: string,
+  itemId: string,
+  node: KeptCustomNode,
+): Promise<void> {
+  if (!CUSTOM_ITEM_ID.test(itemId)) return
+  await localDir(configDir)
+  const file = join(customDir(configDir), `${itemId}.json`)
+  await refuseLinks(configDir, file)
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, JSON.stringify(node, null, 2) + '\n')
+}
+
+/** The custom nodes kept on this computer, each under the type a graph names it by. */
+export async function keptCustomNodes(configDir: string): Promise<KeptCustomNode[]> {
+  const dir = customDir(configDir)
+  await refuseLinks(configDir, dir)
+  const names = await readdir(dir).catch(() => [] as string[])
+  const kept: KeptCustomNode[] = []
+  for (const name of names.sort()) {
+    if (!name.endsWith('.json') || !CUSTOM_ITEM_ID.test(name.slice(0, -5))) continue
+    const file = join(dir, name)
+    await refuseLinks(configDir, file)
+    try {
+      const value = JSON.parse(await readFile(file, 'utf8')) as Partial<KeptCustomNode>
+      // Named by its file, as the instance names it by its Library item: the id a definition
+      // gives itself is never taken.
+      const type = `${CUSTOM_NODE_TYPE_PREFIX}${name.slice(0, -5)}`
+      const definition = nodeDefinitionSchema.safeParse({
+        ...(value.definition as object),
+        id: 'custom',
+      })
+      if (!definition.success) continue
+      kept.push({
+        version: typeof value.version === 'string' ? value.version : '',
+        definition: { ...(definition.data as NodeDefinition), id: type },
+        template: typeof value.template === 'string' ? value.template : null,
+      })
+    } catch {
+      // A damaged file is a node not kept: the next pull writes it again.
+    }
+  }
+  return kept
+}
+
+/**
+ * Every node known without the instance: the built-in ones, the installed ones on this
+ * computer, and the organization's own nodes a pull brought along.
+ */
 export async function localDefinitions(
   configDir: string,
   lock: NodeLock,
@@ -292,7 +354,8 @@ export async function localDefinitions(
     const bundle = await installedBundle(configDir, id, lock.nodes[id]!)
     if (bundle) installed.push(bundle.definition)
   }
-  return [...bundledNodeDefinitions, ...installed]
+  const custom = (await keptCustomNodes(configDir)).map((node) => node.definition)
+  return [...bundledNodeDefinitions, ...installed, ...custom]
 }
 
 const schemaFile = (configDir: string) => join(configDir, LOCAL_DIR, 'schemas', 'workflow.json')

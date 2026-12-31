@@ -1,5 +1,12 @@
 import { contentHash, type ArtifactIR } from '@awaitstep/ir'
-import type { Instance, ReachPlace, WorkflowRow, WorkspaceRow } from '../instance.js'
+import type {
+  CustomNode,
+  Instance,
+  LibraryModules,
+  ReachPlace,
+  WorkflowRow,
+  WorkspaceRow,
+} from '../instance.js'
 import { InstanceError } from '../instance.js'
 
 export const stepDoc = (
@@ -42,6 +49,8 @@ export function fakeInstance(
     places?: ReachPlace[]
     workspaces?: WorkspaceRow[]
     workflows?: { id: string; name: string; workspaceId?: string; files?: Record<string, string> }[]
+    /** What the Library answers for any workflow; left out, the sign-in may not read it. */
+    library?: { modules?: LibraryModules; nodes?: CustomNode[] }
   } = {},
 ) {
   const workflows = new Map<string, FakeWorkflow>()
@@ -143,6 +152,16 @@ export function fakeInstance(
       }
       workflow.files.delete(path)
       return { kind: 'done', hash: null }
+    },
+    async libraryModules(id, slugs) {
+      calls.push(`modules ${id} ${slugs.join(',')}`)
+      if (!given.library) throw new InstanceError(403, 'Forbidden')
+      return given.library.modules ?? { modules: [], files: [], diagnostics: [] }
+    },
+    async customNodes(id, itemIds) {
+      calls.push(`custom-nodes ${id} ${itemIds.join(',')}`)
+      if (!given.library) throw new InstanceError(403, 'Forbidden')
+      return (given.library.nodes ?? []).filter((node) => itemIds.includes(node.itemId))
     },
     async commit(id) {
       calls.push(`commit ${id}`)
