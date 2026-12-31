@@ -35,9 +35,7 @@ export function LocalWorkflowList({ workflows, onOpen }: LocalWorkflowListProps)
           <LocalLogo />
           <div className="flex flex-col gap-1">
             <h1 className="text-xl font-semibold text-foreground">Workflows</h1>
-            <p className="text-sm text-muted-foreground">
-              The workflows in this folder. Pick one to open its canvas.
-            </p>
+            <p className="text-sm text-muted-foreground">Pick one to open its canvas.</p>
           </div>
         </header>
         {[...groups].map(([title, listed]) => (
