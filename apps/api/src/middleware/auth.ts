@@ -38,8 +38,11 @@ export function createAuthMiddleware(
     // Try bearer token (access key) auth first
     const authHeader = c.req.header('Authorization')
     if (authHeader?.startsWith('Bearer ')) {
-      // Before the key is looked up: this entry says nothing about any key.
-      if (accepts === 'sessions') return c.json({ error: KEYS_NOT_ACCEPTED }, 401)
+      // Before the key is looked up: this entry says nothing about any key. An
+      // agent app's own tools are let past: people sign the app in here, and
+      // the MCP endpoint is the one way in with its token.
+      if (accepts === 'sessions' && !c.get('agentToolCall'))
+        return c.json({ error: KEYS_NOT_ACCEPTED }, 401)
       const token = authHeader.slice(7)
       const db = c.get('db')
       // An agent app's access token acts as the grant it names: a key row

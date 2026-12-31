@@ -2,6 +2,7 @@ import { McpServer, createMcpHandler } from '@modelcontextprotocol/server'
 import type { Context, MiddlewareHandler } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../types.js'
+import { agentToolCalls } from '../lib/agent-tool-call.js'
 import { inProcessCallAddress } from '../lib/client-ip.js'
 import { serverInstructions } from './skills/instructions.js'
 import { MCP_TOOLS } from './tools/index.js'
@@ -101,6 +102,7 @@ export function mcpRoute(
       })
       // Limited by the agent app's own address, not one bucket for every app.
       inProcessCallAddress.set(request, clientIp)
+      agentToolCalls.add(request)
       return fetchApp(c, request)
     }
     // The grant's own scope, held to its organization: the names list_places shows.

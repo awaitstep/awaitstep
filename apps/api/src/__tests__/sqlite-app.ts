@@ -45,6 +45,7 @@ export function createSqliteApp(
     | 'releaseNotes'
     | 'nodeLimit'
     | 'mcp'
+    | 'acceptedAuth'
     | 'nodeRegistry'
     | 'clientIpPolicy'
     | 'testSessionRunner'
