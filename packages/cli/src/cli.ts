@@ -28,10 +28,10 @@ const USAGE = `Usage: awaitstep <command>
   login            Sign in to the instance in ${CONFIG_FILE}
   logout           Forget the sign-in on this computer
   projects         List the projects and workspaces this sign-in can reach
-  manage-projects  Pick which projects this repository works with
+  manage-projects  Pick the projects this repository uses
   status           Show what you changed since the last pull (offline)
   fetch            Show which pulled workflows changed on the instance (changes no file)
-  pull [--force]   Copy every workflow into its folder; --force discards your edits and added files
+  pull [--force]   Copy the picked projects’ workflows into folders; --force discards your edits and added files
   push [folder]    Save your changes to the instance
 `
 
@@ -230,7 +230,8 @@ async function showReach(instance: Instance) {
  */
 async function pickProjects(instance: Instance, config: CliConfig, file: string, asked: boolean) {
   const choices = projectChoices((await instance.reach()).places)
-  if (choices.length === 0) return say('This sign-in reaches no project.')
+  if (choices.length === 0)
+    return say('This sign-in can’t reach any project. Run `awaitstep login` to choose again.')
   const now = config.projects
   const mark = (path: string) => (!now || now.includes(path) ? '*' : ' ')
   if (!process.stdin.isTTY || (choices.length === 1 && !asked)) {
@@ -238,7 +239,7 @@ async function pickProjects(instance: Instance, config: CliConfig, file: string,
       for (const choice of choices) say(`${mark(choice.path)} ${choice.name}  (${choice.path})`)
     return
   }
-  say('Projects this sign-in can reach (* = this repository works with it):')
+  say('Projects this sign-in can reach. * marks the ones this repository uses:')
   choices.forEach((choice, index) => {
     say(`  ${mark(choice.path)} ${index + 1}. ${choice.name}  (${choice.path})`)
   })
@@ -246,7 +247,9 @@ async function pickProjects(instance: Instance, config: CliConfig, file: string,
   try {
     for (;;) {
       const answer = readPick(
-        await prompt.question('Which ones? Numbers such as "1 3", "all", or Enter to keep: '),
+        await prompt.question(
+          'Type numbers, such as "1 2", or "all". Press Enter to change nothing: ',
+        ),
         choices,
       )
       if (answer.kind === 'unreadable') {
@@ -259,7 +262,7 @@ async function pickProjects(instance: Instance, config: CliConfig, file: string,
       return say(
         picked
           ? `Saved in ${CONFIG_FILE}: ${picked.join(', ')}. Run \`awaitstep pull\` to get their workflows.`
-          : `Saved in ${CONFIG_FILE}: every project. Run \`awaitstep pull\` to get their workflows.`,
+          : `Saved in ${CONFIG_FILE}: every project this sign-in can reach. Run \`awaitstep pull\` to get their workflows.`,
       )
     }
   } finally {
@@ -327,7 +330,9 @@ async function main() {
       })
       if (nowhere) {
         return say(
-          'This sign-in reaches no project or workspace, so there is nothing to pull. Run `awaitstep login` to choose again.',
+          config.projects
+            ? `Nothing to pull: this sign-in can’t reach the projects in ${CONFIG_FILE}. Run \`awaitstep manage-projects\` to pick others, or \`awaitstep login\` to change what it can reach.`
+            : 'Nothing to pull: this sign-in can’t reach any project or workspace. Run `awaitstep login` to choose again.',
         )
       }
       if (lines.length === 0) return say('No workflows to pull.')
