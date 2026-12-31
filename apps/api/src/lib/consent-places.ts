@@ -128,6 +128,18 @@ function placeKeyOf(grant: Pick<LiveOAuthGrant, 'level' | 'placeId'>): string {
   return `${grant.level === 'project' ? 'p' : 'w'}:${grant.placeId}`
 }
 
+/** The places a grant reaches, by the picker's keys and by name; none for the whole organization. */
+export function grantPlaces(
+  grant: Pick<LiveOAuthGrant, 'level' | 'placeId' | 'placeName' | 'projects'>,
+): { key: string; name: string }[] {
+  if (grant.level === 'project') {
+    return grant.projects.map((project) => ({ key: `p:${project.id}`, name: project.name }))
+  }
+  return grant.level === 'workspace' && grant.placeId
+    ? [{ key: `w:${grant.placeId}`, name: grant.placeName ?? '' }]
+    : []
+}
+
 /**
  * The most a person may give across several projects at once: what every one
  * of their ceilings allows. Refused when a project is not among their places

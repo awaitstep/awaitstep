@@ -1,7 +1,7 @@
 import type { KeyLevel, KeyPermissions, KeyPreset } from '../../types/dashboard/api-keys'
 import { KEY_PRESET_LABEL, countGrants, presetPermissions } from '../keys/parts/key-permissions'
 import { capToCeiling, cappedPresets } from '@awaitstep/ir'
-import type { ConsentPlace, ExistingGrant } from './grant-request'
+import type { ConsentPage, ConsentPlace, ExistingGrant } from './grant-request'
 
 // The consent page's choices and words: which place is picked first, what
 // each preset gives once capped at the person's role, and the lines around them.
@@ -105,8 +105,57 @@ export function permissionCount(count: number): string {
   return `${count} ${count === 1 ? 'permission' : 'permissions'}`
 }
 
-/** The line under the picker; null for the organization, which gets a warning instead. */
-export function reachLine(place: ConsentPlace): string | null {
+/**
+ * What a click in the picker makes of the picks: a project is ticked or
+ * unticked beside other projects; a workspace or the organization replaces
+ * everything, and a project replaces them. So a mix is never made.
+ */
+export function togglePick(picked: readonly ConsentPlace[], place: ConsentPlace): ConsentPlace[] {
+  if (place.level !== 'project') return [place]
+  const projects = picked.filter((one) => one.level === 'project')
+  return projects.some((one) => one.key === place.key)
+    ? projects.filter((one) => one.key !== place.key)
+    : [...projects, place]
+}
+
+/**
+ * The picks as the one place the choices are made for: itself when one is
+ * picked; for several projects, a project whose ceiling is what every one of
+ * their ceilings allows. Null when nothing is picked.
+ */
+export function pickedPlace(picked: readonly ConsentPlace[]): ConsentPlace | null {
+  const [first, ...rest] = picked
+  if (!first) return null
+  if (rest.length === 0) return first
+  return {
+    ...first,
+    key: picked.map((place) => place.key).join('+'),
+    name: listNames(picked.map((place) => place.name)),
+    projectId: null,
+    ceiling: rest.reduce((ceiling, place) => capToCeiling(place.ceiling, ceiling), first.ceiling),
+  }
+}
+
+/** "A", "A and B", "A, B and C". */
+export function listNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? ''
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+
+/** Past this many, a line counts the projects and their names go under it as tags. */
+const NAMED_PROJECTS = 3
+
+/** The line under the picker; null for the organization, which gets a warning instead, and for no pick. */
+export function reachLine(picked: readonly ConsentPlace[]): string | null {
+  const [place] = picked
+  if (!place) return null
+  if (picked.length > 1) {
+    const where =
+      picked.length > NAMED_PROJECTS
+        ? `${picked.length} projects`
+        : listNames(picked.map((one) => one.name))
+    return `Every workspace in ${where}, including new workspaces.`
+  }
   switch (place.level) {
     case 'organization':
       return null
@@ -114,6 +163,75 @@ export function reachLine(place: ConsentPlace): string | null {
       return `Every workspace in ${place.name}, including new ones.`
     case 'workspace':
       return `Only the ${place.name} workspace.`
+  }
+}
+
+/** Every project's name, shown under a line that only counts them. */
+export function reachTags(picked: readonly ConsentPlace[]): string[] {
+  return picked.length > NAMED_PROJECTS ? picked.map((place) => place.name) : []
+}
+
+const ROLE_WORD = { admin: 'an Admin', editor: 'an Editor', viewer: 'a Viewer' } as const
+
+/**
+ * Why the choices stop where they do, or null when the person may give
+ * everything: for several projects, the one (or two, where they are the same
+ * there) whose role caps the access.
+ */
+export function capLine(picked: readonly ConsentPlace[]): string | null {
+  const capping = picked.filter(isCapped)
+  const [first, second] = capping
+  if (!first) return null
+  if (picked.length === 1) {
+    return `Capped at what you can do as ${ROLE_WORD[first.role ?? 'editor']}. Changing variables and settings stays with admins.`
+  }
+  const sameRole = capping.every((place) => place.role === first.role)
+  if (capping.length > 2 || !sameRole || !first.role) return 'Capped at your role in each project.'
+  const where = second ? `${first.name} and ${second.name}` : first.name
+  return `Capped at what you can do in ${where}, where you’re ${ROLE_WORD[first.role]}.`
+}
+
+/** The button's words for several projects: "3 projects". */
+export const projectCount = (count: number) => `${count} ${count === 1 ? 'project' : 'projects'}`
+
+/** "Acme › Sales & Marketing › Sales", or "Acme › Support and Platform" for several projects. */
+export function whereOf(org: string, picked: readonly ConsentPlace[]): string {
+  const [place] = picked
+  if (!place || place.level === 'organization') return org
+  if (picked.length > 1) return `${org} › ${listNames(picked.map((one) => one.name))}`
+  if (place.level === 'project') return `${org} › ${place.name}`
+  return `${org} › ${place.projectName ?? ''} › ${place.name}`
+}
+
+/**
+ * What the page opens on: the places the app already has, where the person
+ * can still give them, with the access it has there now, so that adding a
+ * project never lowers it unnoticed. Otherwise the first place they can give,
+ * Read only.
+ */
+export function startOf(page: ConsentPage): {
+  picked: ConsentPlace[]
+  choice: PresetChoice
+  custom: KeyPermissions
+} | null {
+  const open = page.places.filter((place) => !place.refusal)
+  const existing = page.existing
+  const had = existing
+    ? existing.level === 'organization'
+      ? open.filter((place) => place.level === 'organization')
+      : open.filter((place) => existing.places.some((one) => one.key === place.key))
+    : []
+  const place = pickedPlace(had)
+  if (existing && place) {
+    const choice = presetChoices(place).includes(existing.access) ? existing.access : 'custom'
+    return { picked: had, choice, custom: capToCeiling(place.ceiling, existing.permissions) }
+  }
+  const first = defaultPlace(page.places)
+  if (!first) return null
+  return {
+    picked: [first],
+    choice: 'read',
+    custom: permissionsFor(first, 'read', presetPermissions(first.level, 'read')),
   }
 }
 
@@ -134,9 +252,15 @@ export function describeExisting(existing: ExistingGrant): {
   place: string
   until: string | null
 } {
+  const names = existing.places.map((place) => place.name)
   return {
     access: PRESET_TITLE[existing.access],
-    place: existing.placeName ?? 'the whole organization',
+    place:
+      existing.level === 'organization' || names.length === 0
+        ? 'the whole organization'
+        : names.length > 2
+          ? `${names.length} projects`
+          : listNames(names),
     until: existing.expiresAt ? formatDay(new Date(existing.expiresAt)) : null,
   }
 }

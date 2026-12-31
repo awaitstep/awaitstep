@@ -29,7 +29,7 @@ const page = async (user: string) =>
     )
   ).json()) as {
     places: { key: string; role: string | null }[]
-    existing: { access: string; projects: { id: string; name: string }[] } | null
+    existing: { access: string; level: string; places: { key: string; name: string }[] } | null
   }
 
 beforeEach(async () => {
@@ -63,9 +63,9 @@ describe('approving an agent app for several projects', () => {
     const res = await approve('ed', ['p-sales', 'p-support'], presetPermissions('project', 'read'))
     expect(res.status).toBe(201)
     const { existing, places } = await page('ed')
-    expect(existing?.projects).toEqual([
-      { id: 'p-sales', name: 'Sales' },
-      { id: 'p-support', name: 'Support' },
+    expect(existing?.places).toEqual([
+      { key: 'p:p-sales', name: 'Sales' },
+      { key: 'p:p-support', name: 'Support' },
     ])
     expect(existing?.access).toBe('read')
     expect(places.filter((place) => place.key.startsWith('p:'))).toMatchObject([

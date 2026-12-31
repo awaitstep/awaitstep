@@ -2,7 +2,12 @@ import { apiKeyRevoked } from '../lib/extension-hooks.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import { consentPlaces, existingAccess, projectsCeiling } from '../lib/consent-places.js'
+import {
+  consentPlaces,
+  existingAccess,
+  grantPlaces,
+  projectsCeiling,
+} from '../lib/consent-places.js'
 import { AGENT_GRANT_LIFETIME_MS } from '../lib/agent-grants.js'
 import { requireFeature } from '../lib/feature-switches.js'
 import {
@@ -352,9 +357,10 @@ apiKeys.get('/oauth-grant/page', requireFeature('agents'), async (c) => {
     places,
     existing: existing && {
       access: existingAccess(places, existing),
-      placeName: existing.placeName,
-      // Every project it reaches, so the page opens with them ticked.
-      projects: existing.projects,
+      // What it may do and where, so the page opens on what it has now.
+      permissions: parseKeyPermissions(existing.permissions) ?? {},
+      level: existing.level,
+      places: grantPlaces(existing),
       expiresAt: existing.expiresAt,
     },
   })
