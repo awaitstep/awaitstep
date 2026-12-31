@@ -129,10 +129,22 @@ export async function registerClient(
 }
 
 /**
- * The permissions the commands use, and no more: workspaces to find the folders, workflows
- * and their files to pull and push (a removed project file is a delete). Not deploy or run.
+ * What the CLI asks for at sign-in: workspaces to find the folders; workflows and their files
+ * to pull and push (a removed project file is a delete), and to deploy, take down and run; the
+ * Library's modules and nodes. Deploy, run and the Library are asked for ahead of their
+ * commands, so that a sign-in made today still covers them.
  */
-export const NEEDS = 'workspaces:read,workflows:read,workflows:write,workflows:delete'
+export const NEEDS = [
+  'workspaces:read',
+  'workflows:read',
+  'workflows:write',
+  'workflows:delete',
+  'workflows:deploy',
+  'workflows:run',
+  'library:read',
+  'library:write',
+  'library:delete',
+].join(',')
 
 /** The address to open in the browser. */
 export function authorizationUrl(

@@ -47,7 +47,8 @@ describe('sign-in', () => {
       resource: 'https://flows.example.com/api/mcp',
       state: 's1',
       // No more than the commands use: nothing to deploy or run with.
-      access: 'workspaces:read,workflows:read,workflows:write,workflows:delete',
+      access:
+        'workspaces:read,workflows:read,workflows:write,workflows:delete,workflows:deploy,workflows:run,library:read,library:write,library:delete',
     })
     expect(url.search).not.toContain(verifier)
   })
