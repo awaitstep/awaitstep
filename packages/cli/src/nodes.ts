@@ -390,5 +390,7 @@ export async function keepCanvas(
   await localDir(configDir)
   const file = canvasFile(configDir)
   await refuseLinks(configDir, file)
+  // Made anew: a file that was already there keeps the rights it had, whoever could read it.
+  await rm(file, { force: true })
   await writeFile(file, JSON.stringify(canvas) + '\n', { mode: 0o600 })
 }
