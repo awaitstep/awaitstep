@@ -19,6 +19,11 @@ export interface LocalOrganization {
   workflows: number
 }
 
+/** Folders have no colour of their own: each gets one by its place in the list. */
+export function colourAt(index: number): WorkspaceColour {
+  return WORKSPACE_COLOURS[index % WORKSPACE_COLOURS.length]!
+}
+
 /**
  * The workflow folders as the folders hold them: `organization/project/workspace/workflow`.
  * A path with fewer folders keeps an empty name at the levels it lacks.
@@ -41,7 +46,7 @@ export function localFolders(workflows: readonly LocalCanvasWorkflow[]): LocalOr
     }
     let workspace = project.workspaces.find((one) => one.name === workspaceName)
     if (!workspace) {
-      const colour = WORKSPACE_COLOURS[project.workspaces.length % WORKSPACE_COLOURS.length]!
+      const colour = colourAt(project.workspaces.length)
       workspace = { name: workspaceName, colour, workflows: [] }
       project.workspaces.push(workspace)
     }

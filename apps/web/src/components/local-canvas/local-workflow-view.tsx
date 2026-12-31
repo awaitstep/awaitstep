@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { setLeaveGuard } from '../../lib/local-canvas/address'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ReactFlowProvider } from '@xyflow/react'
 import type { LocalCanvasState } from '@awaitstep/ir'
@@ -109,9 +110,15 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
     function onLeave(event: BeforeUnloadEvent) {
       if (dirty) event.preventDefault()
     }
+    // The browser's back button asks too, with the page's own dialog.
+    setLeaveGuard(() => {
+      if (dirty) setLeaving(true)
+      return dirty
+    })
     window.addEventListener('keydown', onKey)
     window.addEventListener('beforeunload', onLeave)
     return () => {
+      setLeaveGuard(null)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('beforeunload', onLeave)
     }

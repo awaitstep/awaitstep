@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TooltipProvider } from '../ui/tooltip'
 import { listLocalWorkflows, localCanvasKeys } from '../../lib/local-canvas/api'
+import { goTo, useAddressParam } from '../../lib/local-canvas/address'
 import { useLocalEvents } from '../../lib/local-canvas/use-local-events'
 import { LocalWorkflowList } from './local-workflow-list'
 import { LocalWorkflowView } from './local-workflow-view'
@@ -23,13 +24,9 @@ export function LocalCanvasApp() {
 
 const OPEN_PARAM = 'workflow'
 
-function openedInAddress(): string | null {
-  return new URLSearchParams(window.location.search).get(OPEN_PARAM)
-}
-
 function LocalCanvasPage() {
   const queries = useQueryClient()
-  const [opened, setOpened] = useState(openedInAddress)
+  const opened = useAddressParam(OPEN_PARAM)
   const [changed, setChanged] = useState<{ files: string[]; at: number }>({ files: [], at: 0 })
 
   const handleChange = useCallback(
@@ -46,11 +43,7 @@ function LocalCanvasPage() {
   })
 
   function handleOpen(path: string | null) {
-    const address = new URL(window.location.href)
-    if (path === null) address.searchParams.delete(OPEN_PARAM)
-    else address.searchParams.set(OPEN_PARAM, path)
-    window.history.replaceState(null, '', address)
-    setOpened(path)
+    goTo({ [OPEN_PARAM]: path })
   }
 
   function handleBack() {
