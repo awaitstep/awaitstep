@@ -332,17 +332,22 @@ function askChecklist(rows: readonly ChecklistRow[], ticked: ReadonlySet<number>
         list = step.list
         return draw()
       }
-      stdin.off('keypress', onKey)
+      finish(step.kind === 'picked' ? step.rows : null)
+    }
+    // The terminal went away mid-list: the same as leaving it.
+    const onEnd = () => finish(null)
+    const finish = (rows: number[] | null) => {
+      stdin.off('keypress', onKey).off('end', onEnd)
       stdin.setRawMode(false)
       stdin.pause()
       stdout.write('\u001b[?25h')
-      done(step.kind === 'picked' ? step.rows : null)
+      done(rows)
     }
     emitKeypressEvents(stdin)
     stdin.setRawMode(true)
     stdin.resume()
     stdout.write('\u001b[?25l')
-    stdin.on('keypress', onKey)
+    stdin.on('keypress', onKey).once('end', onEnd)
     draw()
   })
 }
