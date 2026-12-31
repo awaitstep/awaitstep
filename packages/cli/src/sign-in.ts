@@ -149,6 +149,8 @@ export function authorizationUrl(
     state: ask.state,
     scope: 'openid offline_access',
     resource: tokenResource(ask.instance),
+    // Where the consent page opens: every project, at the most the person's role allows.
+    access: 'full',
   }).toString()
   return url.toString()
 }
