@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import { readCommandLine } from '../command-line.js'
+
+const read = (line: string) => readCommandLine(line.split(' ').filter(Boolean))
+
+describe('reading the command line', () => {
+  it.each([
+    ['', 'help'],
+    ['help', 'help'],
+    ['pull --help', 'help'],
+    ['project -h', 'help'],
+    ['login', 'login'],
+    ['logout', 'logout'],
+    ['project ls', 'project-ls'],
+    ['project list', 'project-ls'],
+    ['project use', 'project-use'],
+    ['workflow ls', 'workflow-ls'],
+    ['workflow status', 'workflow-ls'],
+    ['status', 'workflow-ls'],
+    ['workflow fetch', 'workflow-fetch'],
+    ['fetch', 'workflow-fetch'],
+    ['workflow pull', 'workflow-pull'],
+    ['pull', 'workflow-pull'],
+    ['workflow push', 'workflow-push'],
+    ['push', 'workflow-push'],
+  ])('“%s” is %s', (line, command) => {
+    expect(read(line)).toMatchObject({ command })
+  })
+
+  it('takes --force on a pull, in either place and spelling', () => {
+    expect(read('pull --force')).toMatchObject({ command: 'workflow-pull', force: true })
+    expect(read('workflow -f pull')).toMatchObject({ command: 'workflow-pull', force: true })
+    expect(read('pull')).toMatchObject({ force: false })
+  })
+
+  it('takes the folder of a push, and the names or --all of a project use', () => {
+    expect(read('push flows/acme/billing')).toMatchObject({ args: ['flows/acme/billing'] })
+    expect(read('project use acme/billing acme/ops')).toMatchObject({
+      command: 'project-use',
+      args: ['acme/billing', 'acme/ops'],
+      all: false,
+    })
+    expect(read('project use --all')).toMatchObject({ args: [], all: true })
+  })
+
+  // A flag or word that would be dropped could hide a mistake such as `push --force`.
+  it.each([
+    ['push --force', 'awaitstep push doesn’t take --force'],
+    ['workflow push --force', 'awaitstep workflow push doesn’t take --force'],
+    ['pull --all', 'awaitstep pull doesn’t take --all'],
+    ['pull flows', 'awaitstep pull doesn’t take “flows”'],
+    ['push a b', 'awaitstep push doesn’t take “b”'],
+    ['login now', 'awaitstep login doesn’t take “now”'],
+    ['project use --all acme/billing', 'Give project names or --all, not both'],
+    ['project', 'Say what to do: awaitstep project <ls | use>'],
+    ['workflow', 'Say what to do: awaitstep workflow <ls | fetch | pull | push>'],
+    ['project rm', 'Unknown command: project rm. Try: awaitstep project <ls | use>'],
+    ['deploy', 'Unknown command: deploy'],
+    ['constructor', 'Unknown command: constructor'],
+    [
+      'project constructor',
+      'Unknown command: project constructor. Try: awaitstep project <ls | use>',
+    ],
+  ])('refuses “%s”', (line, problem) => {
+    expect(read(line)).toEqual({ problem })
+  })
+})
