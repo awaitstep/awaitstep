@@ -68,4 +68,39 @@ describe('the list with ticks', () => {
       'Up/Down: move · Space: tick · a: all · Enter: save · Esc: cancel',
     ])
   })
+
+  const many = Array.from({ length: 28 }, (_, row) => ({ name: `Project ${row + 1}` }))
+
+  it('shows only the rows that fit, always with the row the keys are on', () => {
+    const drawn = drawChecklist({ at: 20, ticked: new Set([0, 20]) }, many, false, {
+      columns: 80,
+      rows: 12,
+    })
+    // Seven rows, the count and the hint: nothing scrolls out of a window of twelve.
+    expect(drawn).toHaveLength(9)
+    expect(drawn).toContain('> [x] Project 21')
+    expect(drawn.at(-2)).toBe('18 to 24 of 28, 2 ticked')
+    expect(
+      drawChecklist({ at: 0, ticked: new Set() }, many, false, { columns: 80, rows: 12 })[0],
+    ).toBe('> [ ] Project 1')
+    expect(
+      drawChecklist({ at: 27, ticked: new Set() }, many, false, { columns: 80, rows: 12 }).at(-3),
+    ).toBe('> [ ] Project 28')
+  })
+
+  it('cuts every line to the window, so none wraps', () => {
+    const long = [{ name: 'A'.repeat(52), detail: `(acme/${'a'.repeat(52)})` }, { name: 'Ops' }]
+    for (const columns of [80, 40, 20]) {
+      const drawn = drawChecklist(
+        { at: 0, ticked: new Set(), note: 'Tick at least one, or press Esc to cancel.' },
+        long,
+        false,
+        { columns, rows: 24 },
+      )
+      expect(Math.max(...drawn.map((line) => line.length))).toBeLessThan(columns)
+    }
+    expect(
+      drawChecklist({ at: 1, ticked: new Set() }, long, false, { columns: 20, rows: 24 })[0],
+    ).toBe('  [ ] AAAAAAAAAAAA…')
+  })
 })
