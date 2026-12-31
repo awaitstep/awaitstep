@@ -128,6 +128,12 @@ export async function registerClient(
   return body['client_id']
 }
 
+/**
+ * The permissions the commands use, and no more: workspaces to find the folders, workflows
+ * and their files to pull and push (a removed project file is a delete). Not deploy or run.
+ */
+export const NEEDS = 'workspaces:read,workflows:read,workflows:write,workflows:delete'
+
 /** The address to open in the browser. */
 export function authorizationUrl(
   endpoints: SignInEndpoints,
@@ -149,8 +155,8 @@ export function authorizationUrl(
     state: ask.state,
     scope: 'openid offline_access',
     resource: tokenResource(ask.instance),
-    // Where the consent page opens: every project, at the most the person's role allows.
-    access: 'full',
+    // What the consent page opens on and lists: every project, with what the commands use.
+    access: NEEDS,
   }).toString()
   return url.toString()
 }

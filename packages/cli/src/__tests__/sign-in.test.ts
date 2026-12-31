@@ -46,6 +46,8 @@ describe('sign-in', () => {
       code_challenge_method: 'S256',
       resource: 'https://flows.example.com/api/mcp',
       state: 's1',
+      // No more than the commands use: nothing to deploy or run with.
+      access: 'workspaces:read,workflows:read,workflows:write,workflows:delete',
     })
     expect(url.search).not.toContain(verifier)
   })
