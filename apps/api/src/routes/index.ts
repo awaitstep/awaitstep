@@ -511,7 +511,8 @@ export function createRouter(
   // Organization level. Only routes that exist are mapped: a mapping with no
   // handler behind it would claim a route the API does not have (the sweep
   // in route-guards.test.ts checks).
-  // A key's own reach, by name: the cell every working key holds at its level.
+  // A key's own reach, by name. It asks for the read a key that works with
+  // workflows holds at its level; a key without it (run only, audit only) is refused.
   router.get('/key/reach', key('projects', 'read', belowReads))
   router.get('/projects', key('projects', 'read'))
   router.post('/projects', key('projects', 'write'))

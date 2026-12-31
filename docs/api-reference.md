@@ -654,9 +654,9 @@ and may not be a page the dashboard already serves at that level
 
 ### `GET /key/reach`
 
-**Permission:** `projects:read` for an organization key; `workflows:read` for a project or workspace key or a signed-in app.
+**Permission:** `projects:read` for a key or signed-in app on the whole organization; `workflows:read` for one on projects or workspaces.
 
-What the calling key or app reaches, by name and slug: its organization first, then each project and workspace of its own scope. A tool that keeps workflows in folders (`<organization>/<project>/<workspace>`) reads this once to lay them out. Nothing outside the key's scope is listed.
+What the calling key or app reaches, by name and slug: its organization first, then each project and workspace of its own scope. A tool that keeps workflows in folders (`<organization>/<project>/<workspace>`) reads this for the names of the folders. A project key reaches every workspace of its projects, and those are not listed here: read them with `GET /workspaces`. Nothing outside the key's scope is listed, and the rows come in no fixed order.
 
 ```json
 {
