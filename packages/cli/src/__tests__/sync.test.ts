@@ -180,6 +180,36 @@ describe('push', () => {
     expect(fake.calls.filter((call) => call.startsWith('save'))).toEqual([])
   })
 
+  it('sends nothing, not even an edited entry file, when the files make no document', async () => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'handlers/fetch.ts': 'stock a\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await writeFile(join(dir, 'handlers/fetch.ts'), 'mine\n')
+    await rm(join(dir, 'steps/charge.ts'))
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({ kind: 'invalid-files' })
+    expect(fake.workflows.get('wf1')!.files.get('handlers/fetch.ts')).toBe('stock a\n')
+  })
+
+  it('says partly, naming the entry file, when the instance refuses the graph after it', async () => {
+    const fake = fakeInstance({
+      workflows: [{ id: 'wf1', name: 'Order paid', files: { 'handlers/fetch.ts': 'stock a\n' } }],
+    })
+    await pullWorkflow(fake.instance, 'wf1', dir)
+    await editStep(dir)
+    await writeFile(join(dir, 'handlers/fetch.ts'), 'mine\n')
+    fake.instance.push = async () => ({
+      kind: 'refused',
+      status: 400,
+      message: 'Invalid IR',
+      details: [],
+    })
+    expect(await pushWorkflow(fake.instance, dir)).toMatchObject({
+      kind: 'partly',
+      landed: ['handlers/fetch.ts'],
+    })
+  })
+
   it('removes the old path before writing the new one when a file is renamed', async () => {
     const fake = fakeInstance({
       workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.js': 'export const x = 1\n' } }],

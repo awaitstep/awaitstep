@@ -1,4 +1,10 @@
-import { contentHash, fromLocalFiles, toLocalFiles, type LocalFiles } from '@awaitstep/ir'
+import {
+  contentHash,
+  fromLocalFiles,
+  toLocalFiles,
+  type ArtifactIR,
+  type LocalFiles,
+} from '@awaitstep/ir'
 import type { Instance, PushDetail } from './instance.js'
 import {
   OWN_FILES,
@@ -201,9 +207,8 @@ export async function pushWorkflow(instance: Instance, dir: string): Promise<Pus
   // here stays, and a teammate's edit of one is met by its hash like any other file's.
   const ordered = [...deleted, ...written]
   const first = graphChanged ? ordered.filter((path) => ENTRY_FILES.includes(path)) : []
-  const early = await send(first)
-  if (early) return early
-
+  // The graph is built before anything is sent, so files that make no document send nothing.
+  let document: ArtifactIR | null = null
   if (graphChanged) {
     // A project file removed here is no longer the graph's to name.
     const runtime = files.graph.runtime
@@ -229,11 +234,18 @@ export async function pushWorkflow(instance: Instance, dir: string): Promise<Pus
         })),
       }
     }
-    const outcome = await instance.push(base.workflowId, built.value, base.graphHash)
-    if (outcome.kind === 'moved-on') return { kind: 'moved-on', message: MOVED_ON }
-    if (outcome.kind === 'refused') {
-      return { kind: 'refused', message: outcome.message, details: outcome.details }
+    document = built.value
+  }
+  const early = await send(first)
+  if (early) return early
+
+  if (document) {
+    const outcome = await instance.push(base.workflowId, document, base.graphHash)
+    // An entry file may already have landed: then the push is told as partly done.
+    if (outcome.kind === 'moved-on') {
+      return landed.length === 0 ? { kind: 'moved-on', message: MOVED_ON } : stopped(MOVED_ON)
     }
+    if (outcome.kind === 'refused') return stopped(outcome.message, outcome.details)
     now.graphHash = outcome.graphHash
     const sent = hashesOf(texts)
     for (const path of Object.keys(now.files)) {
