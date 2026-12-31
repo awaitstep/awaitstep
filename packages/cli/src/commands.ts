@@ -11,6 +11,7 @@ import {
   workflowDirChanges,
   type WorkflowDirChanges,
 } from './workflow-dir.js'
+import type { Step } from './progress.js'
 
 /**
  * The commands, over an `Instance` and a folder. They return what happened,
@@ -49,6 +50,9 @@ export interface PullLine {
   message?: string
 }
 
+/** Told what the command is doing now, before each call that can take a while. */
+export type OnStep = (step: Step) => void
+
 export interface PullReport {
   lines: PullLine[]
   /** The sign-in reaches no project or workspace, so there is nothing to pull. */
@@ -59,8 +63,9 @@ export interface PullReport {
 export async function pullAll(
   instance: Instance,
   root: string,
-  options: { force?: boolean; projects?: readonly string[] } = {},
+  options: { force?: boolean; projects?: readonly string[]; onStep?: OnStep } = {},
 ): Promise<PullReport> {
+  options.onStep?.({ doing: 'reading' })
   const places = pickedPlaces((await instance.reach()).places, options.projects)
   const workspacesOf = new Map(
     await Promise.all(
@@ -76,7 +81,9 @@ export async function pullAll(
   }
   const folders = workspaceFolders(places, workspacesOf)
   const lines: PullLine[] = []
+  let at = 0
   for (const folder of folders) {
+    options.onStep?.({ doing: 'listing', path: folder.path })
     const workflows = await instance.workflows(folder.projectId, folder.workspaceId)
     const base = join(root, ...folder.path.split('/'))
     const here = new Map(
@@ -86,6 +93,8 @@ export async function pullAll(
     )
     for (const [workflowId, name] of workflowFolders(workflows, here)) {
       const dir = known.get(workflowId) ?? join(base, name)
+      at += 1
+      options.onStep?.({ doing: 'pulling', dir, at })
       try {
         await refuseLinks(root, dir)
         const result = await pullWorkflow(instance, workflowId, dir, {
@@ -121,10 +130,12 @@ export async function pushAll(
   instance: Instance,
   root: string,
   only?: string,
+  onStep?: OnStep,
 ): Promise<PushLine[]> {
   const dirs = only ? [only] : (await localWorkflows(root)).map((local) => local.dir)
   const lines: PushLine[] = []
-  for (const dir of dirs) {
+  for (const [index, dir] of dirs.entries()) {
+    onStep?.({ doing: 'pushing', dir, at: index + 1, of: dirs.length })
     try {
       await refuseLinks(root, dir)
       const result = await pushWorkflow(instance, dir)
@@ -175,9 +186,15 @@ export interface FetchLine {
 }
 
 /** Which local workflows the instance has moved on from. Changes no file. */
-export async function fetchAll(instance: Instance, root: string): Promise<FetchLine[]> {
+export async function fetchAll(
+  instance: Instance,
+  root: string,
+  onStep?: OnStep,
+): Promise<FetchLine[]> {
   const lines: FetchLine[] = []
-  for (const { dir } of await localWorkflows(root)) {
+  const locals = await localWorkflows(root)
+  for (const [index, { dir }] of locals.entries()) {
+    onStep?.({ doing: 'checking', dir, at: index + 1, of: locals.length })
     try {
       await refuseLinks(root, dir)
       lines.push({ dir, ...(await fetchWorkflow(instance, dir)) })

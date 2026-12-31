@@ -63,3 +63,13 @@ export {
   type ChecklistRow,
   type ChecklistStep,
 } from './checklist.js'
+export {
+  FRAMES,
+  NO_PROGRESS,
+  plain,
+  progressLine,
+  startProgress,
+  type Progress,
+  type Step,
+} from './progress.js'
+export type { OnStep } from './commands.js'
