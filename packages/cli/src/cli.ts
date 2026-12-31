@@ -132,11 +132,15 @@ function signedIn(config: CliConfig): Instance {
   })
 }
 
+/** The organization, each project under it, each workspace under its project: rows come in no fixed order. */
 async function showReach(instance: Instance) {
   const { places } = await instance.reach()
-  for (const place of places) {
-    const indent = place.kind === 'organization' ? '' : place.kind === 'project' ? '  ' : '    '
-    say(`${indent}${place.name} (${place.kind}, ${place.slug})`)
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+  const of = (kind: string) => places.filter((place) => place.kind === kind).sort(byName)
+  for (const place of of('organization')) say(`${place.name} (organization, ${place.slug})`)
+  for (const place of of('project')) say(`  ${place.name} (project, ${place.slug})`)
+  for (const place of of('workspace')) {
+    say(`  ${place.name} (workspace, ${place.projectSlug}/${place.slug})`)
   }
 }
 
