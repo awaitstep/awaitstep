@@ -345,3 +345,27 @@ describe('what an app asked for, at the place the person changed to', () => {
     expect(askedChoice(platform, 'full').choice).toBe('read')
   })
 })
+
+describe('an app that said what it needs, where there is nothing of that to give', () => {
+  const page = (places: ConsentPlace[], existing: unknown = null) => ({ places, existing }) as never
+
+  it('is given nothing in an organization with no project, not the organization’s own things', () => {
+    expect(startOf(page([organization]), CLI)).toBeNull()
+    expect(startOf(page([organization]), 'full')).toBeNull()
+  })
+
+  it('is not given an earlier grant on the whole organization instead', () => {
+    const existing = {
+      access: 'read',
+      permissions: presetPermissions('organization', 'read'),
+      level: 'organization',
+      places: [],
+      expiresAt: null,
+    }
+    expect(startOf(page([organization], existing), CLI)).toBeNull()
+  })
+
+  it('still opens on the full page for an app that asked for nothing', () => {
+    expect(startOf(page([organization]))).toMatchObject({ picked: [organization], choice: 'read' })
+  })
+})
