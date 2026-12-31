@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { createInterface } from 'node:readline/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fetchAll, pullAll, pushAll, statusAll } from './commands.js'
 import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
 import { InstanceError, httpInstance, type Instance } from './instance.js'
+import { projectChoices, readPick, withProjects } from './projects-pick.js'
 import { refuseLinks } from './workflow-dir.js'
 import {
   authorizationUrl,
@@ -26,7 +28,7 @@ const USAGE = `Usage: awaitstep <command>
   login            Sign in to the instance in ${CONFIG_FILE}
   logout           Forget the sign-in on this computer
   projects         List the projects and workspaces this sign-in can reach
-  manage-projects  Change what this sign-in can reach
+  manage-projects  Pick which projects this repository works with
   status           Show what you changed since the last pull (offline)
   fetch            Show which pulled workflows changed on the instance (changes no file)
   pull [--force]   Copy every workflow into its folder; --force discards your edits and added files
@@ -43,7 +45,7 @@ const fail = (line: string): never => {
 }
 
 /** The config file of this folder or the nearest one above it. */
-async function loadConfig(): Promise<{ config: CliConfig; root: string }> {
+async function loadConfig(): Promise<{ config: CliConfig; root: string; file: string }> {
   let dir = process.cwd()
   for (;;) {
     const text = await readFile(join(dir, CONFIG_FILE), 'utf8').catch(() => null)
@@ -54,7 +56,7 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string }> {
       if (!root) return fail(`${CONFIG_FILE}: dir must be a folder inside your repository`)
       // The folder is inside the repository in fact, not only by name.
       await refuseLinks(dir, root)
-      return { config: parsed.config, root }
+      return { config: parsed.config, root, file: join(dir, CONFIG_FILE) }
     }
     const up = dirname(dir)
     if (up === dir)
@@ -221,16 +223,68 @@ async function showReach(instance: Instance) {
   }
 }
 
+/**
+ * Asks which of the projects the sign-in reaches this repository works with,
+ * and writes the answer into the config file. With one project, or where
+ * nobody can answer (a script), nothing is asked and nothing changes.
+ */
+async function pickProjects(instance: Instance, config: CliConfig, file: string, asked: boolean) {
+  const choices = projectChoices((await instance.reach()).places)
+  if (choices.length === 0) return say('This sign-in reaches no project.')
+  const now = config.projects
+  const mark = (path: string) => (!now || now.includes(path) ? '*' : ' ')
+  if (!process.stdin.isTTY || (choices.length === 1 && !asked)) {
+    if (asked)
+      for (const choice of choices) say(`${mark(choice.path)} ${choice.name}  (${choice.path})`)
+    return
+  }
+  say('Projects this sign-in can reach (* = this repository works with it):')
+  choices.forEach((choice, index) => {
+    say(`  ${mark(choice.path)} ${index + 1}. ${choice.name}  (${choice.path})`)
+  })
+  const prompt = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    for (;;) {
+      const answer = readPick(
+        await prompt.question('Which ones? Numbers such as "1 3", "all", or Enter to keep: '),
+        choices,
+      )
+      if (answer.kind === 'unreadable') {
+        say(answer.message)
+        continue
+      }
+      if (answer.kind === 'kept') return
+      const picked = answer.kind === 'all' ? undefined : answer.paths
+      await writeFile(file, withProjects(await readFile(file, 'utf8'), picked))
+      return say(
+        picked
+          ? `Saved in ${CONFIG_FILE}: ${picked.join(', ')}. Run \`awaitstep pull\` to get their workflows.`
+          : `Saved in ${CONFIG_FILE}: every project. Run \`awaitstep pull\` to get their workflows.`,
+      )
+    }
+  } finally {
+    prompt.close()
+  }
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2)
   if (!command || command === 'help' || command === '--help') return say(USAGE)
-  const { config, root } = await loadConfig()
+  const { config, root, file } = await loadConfig()
   const shown = (dir: string) => relative(process.cwd(), dir) || '.'
 
   switch (command) {
-    case 'login':
-      await login(config)
+    case 'login': {
+      const earlier = await readTokens(tokenFile(configHome(), config.instance))
+      const { sameApp } = await login(config)
+      if (earlier && !sameApp) {
+        say(
+          'This computer’s earlier sign-in still has access. Disconnect it on the instance: Your account → Connected apps.',
+        )
+      }
+      await pickProjects(signedIn(config), config, file, false)
       return
+    }
     case 'logout':
       await removeTokens(tokenFile(configHome(), config.instance))
       return say(
@@ -238,23 +292,8 @@ async function main() {
       )
     case 'projects':
       return showReach(signedIn(config))
-    case 'manage-projects': {
-      // What it reaches today, when it is signed in at all; then the choice again.
-      const tokens = await readTokens(tokenFile(configHome(), config.instance))
-      if (tokens) {
-        say('This sign-in can reach:')
-        await showReach(signedIn(config)).catch(() => say('  (couldn’t be read)'))
-        say('')
-      }
-      const { sameApp } = await login(config)
-      await showReach(signedIn(config))
-      if (tokens && !sameApp) {
-        say(
-          '\nThis computer’s earlier sign-in still has access. Disconnect it on the instance: Your account → Connected apps.',
-        )
-      }
-      return
-    }
+    case 'manage-projects':
+      return pickProjects(signedIn(config), config, file, true)
     case 'status': {
       const lines = await statusAll(root)
       if (lines.length === 0) return say('Nothing changed since the last pull.')
@@ -284,10 +323,11 @@ async function main() {
     case 'pull': {
       const { lines, nowhere } = await pullAll(signedIn(config), root, {
         force: args.includes('--force'),
+        ...(config.projects && { projects: config.projects }),
       })
       if (nowhere) {
         return say(
-          'This sign-in reaches no project or workspace, so there is nothing to pull. Run `awaitstep manage-projects` to pick one.',
+          'This sign-in reaches no project or workspace, so there is nothing to pull. Run `awaitstep login` to choose again.',
         )
       }
       if (lines.length === 0) return say('No workflows to pull.')

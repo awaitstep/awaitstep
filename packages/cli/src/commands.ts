@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { LOCAL_STATE_FILE } from '@awaitstep/ir'
 import { workflowFolders, workspaceFolders } from './folders.js'
+import { pickedPlaces } from './projects-pick.js'
 import type { Instance, PushDetail } from './instance.js'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from './sync.js'
 import {
@@ -58,9 +59,9 @@ export interface PullReport {
 export async function pullAll(
   instance: Instance,
   root: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; projects?: readonly string[] } = {},
 ): Promise<PullReport> {
-  const { places } = await instance.reach()
+  const places = pickedPlaces((await instance.reach()).places, options.projects)
   const workspacesOf = new Map(
     await Promise.all(
       places
@@ -87,7 +88,9 @@ export async function pullAll(
       const dir = known.get(workflowId) ?? join(base, name)
       try {
         await refuseLinks(root, dir)
-        const result = await pullWorkflow(instance, workflowId, dir, options)
+        const result = await pullWorkflow(instance, workflowId, dir, {
+          ...(options.force && { force: true }),
+        })
         lines.push({
           dir,
           outcome: result.kind,

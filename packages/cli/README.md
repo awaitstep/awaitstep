@@ -21,6 +21,11 @@ awaitstep login
 Your browser opens the instance. Choose there what this computer may reach. The sign-in is kept in
 your own config folder (`~/.config/awaitstep/`), never in the repository.
 
+Back in the terminal, pick which of those projects this repository works with. The pick is saved as
+`projects` in `awaitstep.config.json`; `awaitstep manage-projects` changes it, and `pull` only
+copies workflows of the picked projects. To change what the sign-in itself may reach, run
+`awaitstep login` again.
+
 ## Commands
 
 | Command                     | What it does                                                                       |
@@ -28,7 +33,7 @@ your own config folder (`~/.config/awaitstep/`), never in the repository.
 | `awaitstep login`           | Sign in on this computer                                                           |
 | `awaitstep logout`          | Forget the sign-in on this computer                                                |
 | `awaitstep projects`        | List the projects and workspaces this sign-in can reach                            |
-| `awaitstep manage-projects` | Change what this sign-in can reach                                                 |
+| `awaitstep manage-projects` | Pick which projects this repository works with                                     |
 | `awaitstep status`          | Show what you changed since the last pull (offline)                                |
 | `awaitstep fetch`           | Show which pulled workflows changed on the instance (changes no file)              |
 | `awaitstep pull`            | Copy every workflow into its folder; `--force` discards your edits and added files |
