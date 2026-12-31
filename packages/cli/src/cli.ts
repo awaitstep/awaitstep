@@ -123,6 +123,7 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string; file: st
 }
 
 const CANT_KEEP = 'AwaitStep can’t keep this kind of file'
+const NOT_PUSHED = 'files in modules/ are Library copies and are never pushed'
 const configHome = () => process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 const http: Fetch = (input, init) => fetch(input, init)
 
@@ -562,6 +563,7 @@ async function main() {
         for (const path of line.ignored ?? []) {
           say(`  ignored  ${path}  (${CANT_KEEP})`)
         }
+        for (const path of line.copies ?? []) say(`  not sent  ${path}  (${NOT_PUSHED})`)
       }
       return
     }
@@ -694,7 +696,12 @@ async function main() {
       // What the workflows use from the organization's Library, brought beside them.
       progress.show({ before: 'Reading the Library…' })
       const pulled = lines.filter((line) => line.outcome === 'pulled').map((line) => line.dir)
-      sayLibrary(await bringLibraryAll(instance, root, configDir, pulled), shown)
+      sayLibrary(
+        await bringLibraryAll(instance, root, configDir, pulled, {
+          ...(line.force && { force: true }),
+        }),
+        shown,
+      )
       await writeWorkflowSchema(configDir, lock)
       return
     }
@@ -730,6 +737,7 @@ async function main() {
             say(`  ${[detail.nodeId, detail.path].filter(Boolean).join(' ')}: ${detail.message}`)
           }
         }
+        for (const path of line.copies ?? []) say(`  not sent  ${path}  (${NOT_PUSHED})`)
       }
       return
     }

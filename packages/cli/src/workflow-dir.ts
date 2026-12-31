@@ -4,6 +4,7 @@ import {
   LOCAL_GRAPH_FILE,
   LOCAL_LAYOUT_FILE,
   LOCAL_STATE_FILE,
+  LIBRARY_BUNDLE_DIR,
   contentHash,
   isLibraryBundlePath,
   projectFilePathError,
@@ -278,6 +279,11 @@ export interface WorkflowDirChanges {
   removed: string[]
   /** Files in the folder that are never sent, because the instance can't keep them. */
   ignored?: string[]
+  /**
+   * Files under `modules/` that the last pull or fetch didn't write as they
+   * are: a person's own, or a Library copy they changed. Never sent either.
+   */
+  copies?: string[]
 }
 
 export const anyChange = (changes: WorkflowDirChanges) =>
@@ -288,7 +294,14 @@ export async function workflowDirChanges(dir: string): Promise<WorkflowDirChange
   const state = await okState(dir)
   const { kept, ignored } = await walk(dir)
   const present = new Set(kept)
-  const changes: WorkflowDirChanges = { changed: [], added: [], removed: [], ignored }
+  const copies = await ownLibraryFiles(dir)
+  const changes: WorkflowDirChanges = {
+    changed: [],
+    added: [],
+    removed: [],
+    ignored,
+    ...(copies.length > 0 && { copies }),
+  }
   for (const [path, hash] of Object.entries(state.files)) {
     if (!present.has(path)) changes.removed.push(path)
     else if (contentHash(await readFile(await target(dir, path), 'utf8')) !== hash) {
@@ -299,6 +312,46 @@ export async function workflowDirChanges(dir: string): Promise<WorkflowDirChange
     if (!Object.hasOwn(state.files, path)) changes.added.push(path)
   }
   return changes
+}
+
+/** Beside the Library's copies: what a pull or fetch wrote there, by path, so a file of a person's own is told apart. */
+export const LIBRARY_COPIES_FILE = `${LIBRARY_BUNDLE_DIR}/.copies.json`
+
+/** Records the Library copies just written into the folder's `modules/`. */
+export async function recordLibraryCopies(
+  dir: string,
+  texts: Record<string, string>,
+): Promise<void> {
+  const file = await target(dir, LIBRARY_COPIES_FILE)
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, json(hashesOf(texts)))
+}
+
+/**
+ * The files under `modules/` that are not the copies the last pull or fetch
+ * wrote: added by a person, or a copy changed since. Sorted, with `/`.
+ */
+export async function ownLibraryFiles(dir: string): Promise<string[]> {
+  const folder = await target(dir, LIBRARY_BUNDLE_DIR)
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => [])
+  const written = await readFile(await target(dir, LIBRARY_COPIES_FILE), 'utf8')
+    .then((text) => JSON.parse(text) as unknown)
+    .catch(() => null)
+  const copies = isHashes(written) ? written : {}
+  const own: string[] = []
+  for (const entry of entries) {
+    const full = join(entry.parentPath, entry.name)
+    if (entry.isSymbolicLink()) throw new LinkError(full)
+    if (!entry.isFile()) continue
+    const path = full
+      .slice(dir.length + 1)
+      .split(sep)
+      .join('/')
+    if (path === LIBRARY_COPIES_FILE) continue
+    const hash = Object.hasOwn(copies, path) ? copies[path] : undefined
+    if (hash === undefined || contentHash(await readFile(full, 'utf8')) !== hash) own.push(path)
+  }
+  return own.sort()
 }
 
 /**
