@@ -343,7 +343,11 @@ export function briefSummary(
   const can: string[] = []
   const partly: string[] = []
   const none: string[] = []
-  for (const resource of KEY_CATALOG[level]) {
+  // Workflows first: whoever reads one line reads the strongest permission.
+  const byWeight = [...KEY_CATALOG[level]].sort(
+    (a, b) => Number(b.id === 'workflows') - Number(a.id === 'workflows'),
+  )
+  for (const resource of byWeight) {
     const has = given[resource.id] ?? []
     const lacks = resource.actions.filter((action) => !has.includes(action))
     const verbs = (actions: readonly KeyAction[], last: 'and' | 'or') =>

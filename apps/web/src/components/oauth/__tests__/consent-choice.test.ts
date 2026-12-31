@@ -147,9 +147,9 @@ describe('the short page', () => {
     expect(briefSummary('Acme', [sales, platform], CLI)).toEqual({
       where: '2 projects in Acme',
       names: ['Sales', 'Platform'],
-      can: ['See workspaces', 'See, change and delete workflows and functions'],
+      can: ['See, change and delete workflows and functions', 'See workspaces'],
       cannot:
-        'It can’t change or delete workspaces, deploy or run workflows and functions, or reach runs, variables, the Library or members.',
+        'It can’t deploy or run workflows and functions, change or delete workspaces, or reach runs, variables, the Library or members.',
       capNote: expect.stringMatching(/^Capped at/),
     })
   })
