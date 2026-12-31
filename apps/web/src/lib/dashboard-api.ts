@@ -816,8 +816,8 @@ export const dashboardApi = {
     return request(home.reads + '/notification-channels' + home.query)
   },
 
-  /** The kinds of channel that can be added on this server. */
-  getChannelOptions(home: ChannelHome): Promise<{ kinds: ChannelKind[] }> {
+  /** The kinds of channel that can be added on this server, and whether email goes to members alone. */
+  getChannelOptions(home: ChannelHome): Promise<{ kinds: ChannelKind[]; membersOnly: boolean }> {
     return request(home.reads + '/notification-channels/options' + home.query)
   },
 

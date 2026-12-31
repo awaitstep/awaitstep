@@ -137,6 +137,8 @@ export interface ChannelHome {
   owner(c: Context<AppEnv>): string
   /** The alerts channels can be chosen for. */
   kinds: readonly AlertKind[]
+  /** Whether its email channels take its own members alone. */
+  membersOnly(c: Context<AppEnv>): boolean
   /** Who a test message says can send alerts. */
   sender(c: Context<AppEnv>): { name: string; slug?: string }
   /** The alerts that go somewhere without a choice of its own. */
@@ -159,6 +161,7 @@ const organizationHome: ChannelHome = {
   alerts: (c) => c.get('db').alerts,
   owner: (c) => c.get('organizationId'),
   kinds: ALERT_KINDS,
+  membersOnly: (c) => c.get('alerts').membersOnly ?? false,
   sender: (c) => c.get('organization')!,
   async defaults(c) {
     const { stores } = c.get('alerts')
@@ -191,11 +194,15 @@ export function createNotificationPages(home: ChannelHome = organizationHome) {
   })
 
   /** The kinds that can be added here. */
-  pages.get('/notification-channels/options', (c) => c.json({ kinds: c.get('alerts').kinds }))
+  pages.get('/notification-channels/options', (c) =>
+    c.json({ kinds: c.get('alerts').kinds, membersOnly: home.membersOnly(c) }),
+  )
 
   pages.get('/notification-channels/:id', async (c) => {
     const row = await home.channels(c).details(home.owner(c), c.req.param('id'))
-    return row ? c.json(channelDetails(row)) : c.json(NOT_FOUND, 404)
+    return row
+      ? c.json({ ...channelDetails(row), membersOnly: home.membersOnly(c) })
+      : c.json(NOT_FOUND, 404)
   })
 
   pages.get('/notification-channels/:id/messages', async (c) => {
@@ -313,6 +320,20 @@ export function createNotificationChannelRoutes(home: ChannelHome = organization
 
   const mayMail = (c: Context<AppEnv>, setup: Setup) =>
     testEmails.take(home.owner(c), setup.target.addresses?.length ?? 0)
+  /**
+   * What is wrong with the addresses an email goes to, or null. For the form: who left
+   * since is judged again as an alert is sent.
+   */
+  async function outsider(
+    c: Context<AppEnv>,
+    { addresses }: Pick<ChannelTarget, 'addresses'>,
+  ): Promise<ChannelProblem | null> {
+    if (!addresses?.length || !home.membersOnly(c)) return null
+    const [first] = await home.channels(c).outsiders(home.owner(c), addresses)
+    if (first === undefined) return null
+    const message = `${first.slice(0, 80)} isn’t a member of this organization.`
+    return { field: 'addresses', message }
+  }
   const TOO_MANY_TESTS = { error: 'That’s a lot of test emails. Try again in an hour.' }
 
   routes.post('/', zValidator('json', newSchema), async (c) => {
@@ -325,6 +346,8 @@ export function createNotificationChannelRoutes(home: ChannelHome = organization
       { httpHosts: c.get('alerts').allowsHttp },
     )
     if (problems.length > 0) return refused(c, problems, 'fields.')
+    const stranger = await outsider(c, fields)
+    if (stranger) return refused(c, [stranger], 'fields.')
     const now = new Date().toISOString()
     const signingSecret = kind === 'webhook' ? newSigningSecret() : undefined
     const plain = channelStored(kind, fields, now)
@@ -356,6 +379,8 @@ export function createNotificationChannelRoutes(home: ChannelHome = organization
     if (blocked) return c.json({ error: blocked }, 409)
     const made = setupOf(c, kind, fields)
     if ('problems' in made) return refused(c, made.problems, 'fields.')
+    const stranger = await outsider(c, made.setup.target)
+    if (stranger) return refused(c, [stranger], 'fields.')
     if (!mayMail(c, made.setup)) return c.json(TOO_MANY_TESTS, 429)
     const result = await c
       .get('alerts')
@@ -376,6 +401,8 @@ export function createNotificationChannelRoutes(home: ChannelHome = organization
       ? setupOf(c, kind, fields, saved)
       : { setup: saved ?? { target: {}, secrets: {} } }
     if ('problems' in made) return refused(c, made.problems, 'fields.')
+    const stranger = await outsider(c, made.setup.target)
+    if (stranger) return refused(c, [stranger], 'fields.')
     if (!mayMail(c, made.setup)) return c.json(TOO_MANY_TESTS, 429)
     const result = await c.get('alerts').test({ id: row.id, kind, ...made.setup }, home.sender(c))
     const error = result.ok ? null : result.reason
@@ -399,6 +426,8 @@ export function createNotificationChannelRoutes(home: ChannelHome = organization
     const saved = savedSetup(row)
     const made = fields && setupOf(c, row.kind as ChannelKind, fields, saved)
     if (made && 'problems' in made) return refused(c, made.problems, 'fields.')
+    const stranger = made && (await outsider(c, made.setup.target))
+    if (stranger) return refused(c, [stranger], 'fields.')
     // Set up anew over details nobody can read: the old signing secret went with them.
     const signingSecret = made && !saved && row.kind === 'webhook' ? newSigningSecret() : undefined
     const setup = made && (signingSecret ? withNewSecret(made.setup, signingSecret) : made.setup)

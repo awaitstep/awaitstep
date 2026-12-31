@@ -45,11 +45,20 @@ interface ChannelFieldsProps {
   problems: readonly ChannelProblem[]
   /** The channel being edited; absent for a new one. */
   saved?: ChannelTarget
+  /** Email goes to the organization's members alone. */
+  membersOnly?: boolean
   onChange: (change: Partial<ChannelDraft>) => void
 }
 
 /** What a channel is set up with: its name, then what its kind needs. */
-export function ChannelFields({ kind, draft, problems, saved, onChange }: ChannelFieldsProps) {
+export function ChannelFields({
+  kind,
+  draft,
+  problems,
+  saved,
+  membersOnly,
+  onChange,
+}: ChannelFieldsProps) {
   const [preset, setPreset] = useState<WebhookPreset>('any')
   const error = (field: string) => problemAt(problems, field)
   const moved = addressChanged(draft, saved)
@@ -175,7 +184,11 @@ export function ChannelFields({ kind, draft, problems, saved, onChange }: Channe
       {kind === 'email' && (
         <FormField
           label="Email addresses"
-          hint="They don’t need an AwaitStep account."
+          hint={
+            membersOnly
+              ? 'Members of this organization only.'
+              : 'They don’t need an AwaitStep account.'
+          }
           error={error('addresses')}
         >
           <ChipInput

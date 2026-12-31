@@ -77,6 +77,8 @@ export interface Alerts {
    * channels are shared by all organizations. The app's own when left out.
    */
   stores?(db: DatabaseAdapter): readonly AlertStore[]
+  /** An organization's email channels take and reach its own members alone; anyone when left out. */
+  membersOnly?: boolean
   /** Whether there are such shared channels here. */
   shared?: boolean
   /** One test message, tried once and stored nowhere. */

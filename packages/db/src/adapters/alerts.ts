@@ -25,9 +25,21 @@ import type {
 } from '../notification-channel-types.js'
 import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
-import { aliasedFrom, fieldOf, isoText, type Dialect } from './json-array.js'
+import {
+  aliasedFrom,
+  fieldOf,
+  isoText,
+  jsonArrayOfValues,
+  readJsonArray,
+  type Dialect,
+} from './json-array.js'
 import { keyHomePlace } from './key-home.js'
-import { ownedBy, readable, type NotificationChannelTables } from './notification-channels.js'
+import {
+  memberHas,
+  ownedBy,
+  readable,
+  type NotificationChannelTables,
+} from './notification-channels.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -231,6 +243,8 @@ export class AlertsAdapter implements AlertStore {
       sql`(select ${value} from ${aliasedFrom(m)} where ${m.id} = ${d.messageId})`
     const o = aliasedTable(this.t.organization, 'do')
     const organizationName = sql`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = (select ${m.organizationId} from ${aliasedFrom(m)} where ${m.id} = ${d.messageId}))`
+    // Shared channels are the instance's own, whose addresses are no organization's members.
+    const membersOnly = claim.membersOnly && !this.shared
     const channel = (value: SQL) =>
       sql`(select ${value} from ${aliasedFrom(c)} where ${c.id} = ${d.channelId})`
     const rows = await this.db
@@ -258,6 +272,10 @@ export class AlertsAdapter implements AlertStore {
         enabled: fieldOf(channel(sql`(case when ${c.enabled} then 1 else 0 end)`)),
         target: fieldOf(channel(sql`${c.target}`)),
         config: fieldOf(channel(sql`${c.config}`)),
+        // Judged as it is claimed: who left since the channel was saved gets nothing more.
+        ...(membersOnly && {
+          reachable: fieldOf(this.reachable(d.channelId, message(sql`${m.organizationId}`))),
+        }),
       })
     return Promise.all(
       (rows as ClaimedRow[]).map(async (row) => ({
@@ -279,6 +297,8 @@ export class AlertsAdapter implements AlertStore {
           secrets: await readable(this.crypto, row.config),
         },
         stored: row.config,
+        ...(membersOnly &&
+          row.kind === 'email' && { reachable: readJsonArray<string>(row.reachable) }),
       })),
     )
   }
@@ -518,6 +538,17 @@ export class AlertsAdapter implements AlertStore {
     )!
   }
 
+  /** An email channel's addresses that are a member's confirmed one, as a JSON array. */
+  private reachable(channelId: AnyTable, organizationId: SQL): SQL {
+    const c = aliasedTable(this.t.notificationChannels, 'rc')
+    const each =
+      this.dialect === 'pg'
+        ? sql`json_array_elements_text(${c.target}::json -> 'addresses') as reach(value)`
+        : sql`json_each(${c.target}, '$.addresses') as reach`
+    const address = sql.raw('reach.value')
+    return sql`(select ${jsonArrayOfValues(this.dialect, address)} from ${aliasedFrom(c)}, ${each} where ${c.id} = ${channelId} and ${c.kind} = 'email' and ${memberHas(this.t, organizationId, address)})`
+  }
+
   /** How many addresses an email channel sends to. */
   private addresses(channel: AnyTable): SQL {
     return this.dialect === 'pg'
@@ -545,6 +576,7 @@ interface ClaimedRow {
   enabled: number | string
   target: string
   config: string
+  reachable?: unknown
 }
 
 function dueAlert(row: Record<string, unknown>): DueExpiryAlert {

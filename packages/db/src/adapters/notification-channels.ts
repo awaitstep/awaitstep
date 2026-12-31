@@ -14,7 +14,7 @@ import type {
 } from '../notification-channel-types.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields, insertWhereQuery } from './insert-where.js'
-import { aliasedFrom, fieldOf, idList, type Dialect } from './json-array.js'
+import { aliasedFrom, fieldOf, idList, listedRows, type Dialect } from './json-array.js'
 import { lockOrganizations } from './owner-lock.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,6 +27,7 @@ export interface NotificationChannelTables {
   notificationMessages: AnyTable
   notificationDeliveries: AnyTable
   organization: AnyTable
+  member: AnyTable
   user: AnyTable
 }
 
@@ -44,6 +45,17 @@ export class NoEncryptionKeyError extends Error {
  */
 export function ownedBy(table: AnyTable, owner: string | AnyTable | null): SQL {
   return table.organizationId ? sql`${table.organizationId} = ${owner}` : sql`1 = 1`
+}
+
+/** Whether `address` is the confirmed one of someone in the organization. */
+export function memberHas(
+  t: Pick<NotificationChannelTables, 'member' | 'user'>,
+  organizationId: SQL | string,
+  address: SQL,
+): SQL {
+  const m = aliasedTable(t.member, 'mm')
+  const u = aliasedTable(t.user, 'mu')
+  return sql`exists (select 1 from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${m.organizationId} = ${organizationId} and ${u.emailVerified} and lower(${u.email}) = lower(${address}))`
 }
 
 /**
@@ -120,6 +132,20 @@ export class NotificationChannelsAdapter implements NotificationChannelStore {
       .limit(1)
     const row = rows[0]
     return row ? { ...row, secrets: await readable(this.crypto, row.stored) } : null
+  }
+
+  async outsiders(organizationId: string, addresses: string[]): Promise<string[]> {
+    if (addresses.length === 0) return []
+    const { listed, at } = listedRows(
+      this.dialect,
+      addresses.map((address) => ({ address })),
+    )
+    const address = at('address')
+    const rows: { address: string }[] = await this.db
+      .select({ address: fieldOf(address) })
+      .from(listed)
+      .where(sql`not ${memberHas(this.t, organizationId, address)}`)
+    return rows.map((row) => row.address)
   }
 
   /**

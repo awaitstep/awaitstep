@@ -97,7 +97,7 @@ export async function storeAlert(
 export async function sendDueAlerts(
   store: AlertStore,
   senders: ChannelSenders,
-  options: { messageId?: string; passMs?: number; atOnce?: number } = {},
+  options: { messageId?: string; passMs?: number; atOnce?: number; membersOnly?: boolean } = {},
 ): Promise<void> {
   const until = Date.now() + (options.passMs ?? PASS_MS)
   const atOnce = options.atOnce ?? SENT_AT_ONCE
@@ -122,6 +122,7 @@ export async function sendDueAlerts(
         leaseUntil: new Date(now.getTime() + LEASE_MS).toISOString(),
         limit: atOnce - running.size,
         messageId: options.messageId,
+        membersOnly: options.membersOnly,
       })
       due.forEach(start)
       if (running.size === 0) return
@@ -176,13 +177,20 @@ async function outcomeOf(senders: ChannelSenders, delivery: ClaimedDelivery): Pr
   }
 }
 
+const NO_MEMBER: SendResult = {
+  ok: false,
+  reason: 'None of its addresses belongs to a member of this organization.',
+}
+
 async function sendOne(senders: ChannelSenders, delivery: ClaimedDelivery): Promise<SendResult> {
   const { channel, alert, messageId } = delivery
   const stored = parsed<AlertFacts>(delivery.facts)
-  const target = parsed<ChannelTarget>(channel.target)
+  const saved = parsed<ChannelTarget>(channel.target)
+  const target = saved && delivery.reachable ? { ...saved, addresses: delivery.reachable } : saved
   // An email channel has none, so a new encryption key takes nothing from it.
   const secrets = channel.kind === 'email' ? {} : parsed<ChannelSecrets>(channel.secrets)
   if (!isAlertKind(alert) || !stored || !target || !secrets) return UNREADABLE
+  if (delivery.reachable?.length === 0) return NO_MEMBER
   const at = new Date()
   const facts = {
     ...stored,
@@ -245,13 +253,18 @@ export interface AlertsOptions {
   atOnce?: number
   /** In place of the usual hourly limits. */
   limits?: Partial<AlertLimits>
+  /**
+   * Organizations' email channels take and reach their own members alone: for an instance
+   * strangers sign up to, where an address someone typed never agreed to be written to.
+   */
+  membersOnly?: boolean
   /** Beside the app's own store: channels shared by all organizations. */
   stores?: readonly AlertStore[]
 }
 
 /** Alerts stored in the app's database and sent from it. */
 export function createAlerts(options: AlertsOptions): Alerts {
-  const { senders, webUrl, allowsHttp, atOnce } = options
+  const { senders, webUrl, allowsHttp, atOnce, membersOnly = false } = options
   const limits = { ...DEFAULT_LIMITS, ...options.limits }
   const links = alertLinks(webUrl)
   const stores = (db: DatabaseAdapter) => [db.alerts, ...(options.stores ?? [])]
@@ -277,12 +290,15 @@ export function createAlerts(options: AlertsOptions): Alerts {
     allowsHttp: allowsHttp ?? (() => false),
     links,
     stores,
+    membersOnly,
     shared: (options.stores ?? []).length > 0,
     async raise(db, alert, runInBackground) {
       const placed = await place(db, alert)
       if (!placed) return
       const { store, messageId } = placed
-      const first = sendDueAlerts(store, senders, { messageId, atOnce }).catch(failed(alert.kind))
+      const first = sendDueAlerts(store, senders, { messageId, atOnce, membersOnly }).catch(
+        failed(alert.kind),
+      )
       if (runInBackground) runInBackground(first)
       else await first
     },
@@ -293,7 +309,7 @@ export function createAlerts(options: AlertsOptions): Alerts {
       // One after the other: `atOnce` is what the runtime can take. One that fails leaves the rest.
       let failure: { error: unknown } | undefined
       for (const store of stores(db)) {
-        await sendDueAlerts(store, senders, { atOnce }).catch((error: unknown) => {
+        await sendDueAlerts(store, senders, { atOnce, membersOnly }).catch((error: unknown) => {
           failure ??= { error }
         })
       }

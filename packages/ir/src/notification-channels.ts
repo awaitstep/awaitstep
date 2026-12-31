@@ -368,6 +368,8 @@ export interface ChannelDetails {
   revision: number
   /** Its secrets were saved under another encryption key: it is set up anew. */
   unreadable: boolean
+  /** Email: its addresses must be members' own. */
+  membersOnly?: boolean
   createdByName: string | null
 }
 

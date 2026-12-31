@@ -15,10 +15,10 @@ export function useChannels(home: ChannelHome) {
 }
 
 /** The kinds that can be added here. */
-export function useChannelKinds(home: ChannelHome) {
+export function useChannelOptions(home: ChannelHome) {
   return useQuery({
     queryKey: dashKeys.notificationChannelOptions(home.key),
-    queryFn: () => dashboardApi.getChannelOptions(home).then((res) => res.kinds),
+    queryFn: () => dashboardApi.getChannelOptions(home),
   })
 }
 

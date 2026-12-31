@@ -373,6 +373,30 @@ describe.each([
     expect(await statuses('a')).toEqual(['delivered'])
   })
 
+  it('names the addresses that are no member’s, and claims with the ones that still are', async () => {
+    const addresses = ['Ben@acme.test', 'cleo@globex.test', 'nobody@acme.test']
+    const outsiders = async (organizationId: string) =>
+      (await db.notificationChannels.outsiders(organizationId, addresses)).sort()
+    expect(await outsiders(ACME)).toEqual(['cleo@globex.test', 'nobody@acme.test'])
+    expect(await outsiders(GLOBEX)).toEqual(['Ben@acme.test', 'nobody@acme.test'])
+    await add('mail', { kind: 'email', target: JSON.stringify({ addresses }) })
+    await add('slack')
+    await save([['mail', 'slack']])
+    await store('m1')
+    await store('m2')
+    const members = await db.alerts.claim({
+      now: at(0),
+      leaseUntil: at(2),
+      limit: 20,
+      messageId: 'm1',
+      membersOnly: true,
+    })
+    const reachable = (rows: typeof members) =>
+      Object.fromEntries(rows.map((row) => [row.channelId, row.reachable]))
+    expect(reachable(members)).toEqual({ mail: ['Ben@acme.test'], slack: undefined })
+    expect(reachable(await claim(0, 'm2'))).toEqual({ mail: undefined, slack: undefined })
+  })
+
   it('claims one message’s deliveries when asked for it alone, and marks what is late', async () => {
     await add('a')
     await save([['a']])

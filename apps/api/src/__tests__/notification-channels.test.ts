@@ -21,7 +21,7 @@ interface Sent {
 type Answer = (url: string) => Response | Promise<Response>
 
 /** Acme with channels that reach a fake internet: `answer` says how it responds. */
-async function acme(options: { http?: string[]; crypto?: boolean } = {}) {
+async function acme(options: { http?: string[]; crypto?: boolean; membersOnly?: boolean } = {}) {
   const sent: Sent[] = []
   const net = { answer: (() => new Response('ok')) as Answer }
   const alerts = createAlerts({
@@ -40,6 +40,7 @@ async function acme(options: { http?: string[]; crypto?: boolean } = {}) {
       } as never,
     }),
     allowsHttp: (host) => (options.http ?? []).includes(host),
+    membersOnly: options.membersOnly,
   })
   const h = createSqliteApp({
     alerts,
@@ -226,6 +227,60 @@ describe('what a channel keeps secret', () => {
     })
     expect(res.status).toBe(409)
     expect(h.sqlite.prepare('select * from notification_channels').all()).toEqual([])
+  })
+})
+
+describe('an instance whose email channels reach members alone', () => {
+  const FIELDS = { addresses: ['Ben@acme.test', 'cleo@globex.test'] }
+
+  it('takes no address that isn’t a member’s confirmed one, on adding, changing or testing', async () => {
+    const { h, call, add, sent } = await acme({ membersOnly: true })
+    await h.seed.person('u-new', 'New', 'new@acme.test', { emailVerified: false })
+    await h.seed.member('u-new', 'org-acme', 'member')
+    const { id } = await add('email', 'Ops', { addresses: ['Ben@acme.test'] })
+    const { revision } = (await call('GET', `/org-page/notification-channels/${id}`)).json
+    const unconfirmed = { addresses: ['new@acme.test'] }
+    for (const fields of [FIELDS, unconfirmed]) {
+      const refusals = [
+        await call('POST', '/notification-channels', { kind: 'email', name: 'All', fields }),
+        await call('PATCH', `/notification-channels/${id}`, { revision, fields }),
+        await call('POST', '/notification-channels/test', { kind: 'email', fields }),
+        await call('POST', `/notification-channels/${id}/test`, { fields }),
+      ]
+      expect(refusals.map((res) => res.status)).toEqual([422, 422, 422, 422])
+      expect(refusals[0]!.json.details).toEqual([
+        {
+          path: 'fields.addresses',
+          message: `${fields.addresses.at(-1)} isn’t a member of this organization.`,
+        },
+      ])
+    }
+    expect(sent).toEqual([])
+  })
+
+  it('stops writing to someone who left, and says so once nobody is left', async () => {
+    const acmeOrg = await acme({ membersOnly: true })
+    const { h, add, call, sent } = acmeOrg
+    const { id } = await add(
+      'email',
+      'Ops',
+      { addresses: ['Ben@acme.test', 'dan@acme.test'] },
+      true,
+    )
+    h.sqlite.prepare(`delete from member where userId = 'u-dan'`).run()
+    await failRun(acmeOrg, 'run-1')
+    expect(sent.map(({ url }) => url)).toEqual(['mailto:Ben@acme.test'])
+    h.sqlite.prepare(`delete from member where userId = 'u-ben'`).run()
+    h.sqlite.prepare('delete from notification_messages').run()
+    await failRun(acmeOrg, 'run-2')
+    expect(sent).toHaveLength(1)
+    const { data } = (await call('GET', `/org-page/notification-channels/${id}/messages`)).json
+    expect(data).toMatchObject([
+      {
+        status: 'failed',
+        error: 'None of its addresses belongs to a member of this organization.',
+      },
+    ])
   })
 })
 
