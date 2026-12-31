@@ -179,7 +179,7 @@ async function outcomeOf(senders: ChannelSenders, delivery: ClaimedDelivery): Pr
 
 const NO_MEMBER: SendResult = {
   ok: false,
-  reason: 'None of its addresses belongs to a member of this organization.',
+  reason: 'None of its addresses belong to a member of this organization.',
 }
 
 async function sendOne(senders: ChannelSenders, delivery: ClaimedDelivery): Promise<SendResult> {

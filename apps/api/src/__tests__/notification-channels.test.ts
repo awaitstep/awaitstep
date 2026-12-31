@@ -251,7 +251,7 @@ describe('an instance whose email channels reach members alone', () => {
       expect(refusals[0]!.json.details).toEqual([
         {
           path: 'fields.addresses',
-          message: `${fields.addresses.at(-1)} isn’t a member of this organization.`,
+          message: `${fields.addresses.at(-1)} isn’t a member’s confirmed address.`,
         },
       ])
     }
@@ -278,7 +278,7 @@ describe('an instance whose email channels reach members alone', () => {
     expect(data).toMatchObject([
       {
         status: 'failed',
-        error: 'None of its addresses belongs to a member of this organization.',
+        error: 'None of its addresses belong to a member of this organization.',
       },
     ])
   })

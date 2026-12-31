@@ -331,7 +331,7 @@ export function createNotificationChannelRoutes(home: ChannelHome = organization
     if (!addresses?.length || !home.membersOnly(c)) return null
     const [first] = await home.channels(c).outsiders(home.owner(c), addresses)
     if (first === undefined) return null
-    const message = `${first.slice(0, 80)} isn’t a member of this organization.`
+    const message = `${first.slice(0, 80)} isn’t a member’s confirmed address.`
     return { field: 'addresses', message }
   }
   const TOO_MANY_TESTS = { error: 'That’s a lot of test emails. Try again in an hour.' }
