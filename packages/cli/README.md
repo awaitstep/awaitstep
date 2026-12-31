@@ -43,6 +43,7 @@ then uses every project the sign-in can reach, also ones you add later.
 | `awaitstep project use <name>…`     | Pick them by name, as `organization/project`                          |
 | `awaitstep project use --all`       | Use every project this sign-in can reach                              |
 | `awaitstep workflow status`         | Show what you changed since the last pull (offline)                   |
+| `awaitstep workflow check [folder]` | Check your files with the instance's own rules (offline)              |
 | `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (changes no file) |
 | `awaitstep workflow pull`           | Copy the picked projects' workflows into folders                      |
 | `awaitstep workflow pull --force`   | The same, but discard your edits and added files                      |
@@ -103,6 +104,25 @@ A node you install here isn't installed on your instance. If a workflow uses a n
 organization hasn't installed, the push is refused and names the node.
 
 To use another registry, set `"registry"` in `awaitstep.config.json` to its address.
+
+## Check before you push
+
+`awaitstep check` reads your workflow folders and judges them with the rules the instance applies
+when it saves a workflow. It contacts nothing, so it works offline. Give it a folder to check only
+that one.
+
+```
+problems flows/acme/sales/eu/order-paid
+  error    steps/charge.ts › Charge order: The function must be named `charge_order`, …
+  warning  workflow.json: Tell Slack: Action isn’t one of its options
+```
+
+An error is something a push would be refused for, and the command exits with 1. A warning is
+saved as it is, but the workflow can’t be deployed until it is fixed. The inputs of a node are
+checked only when the node is installed in this repository (`awaitstep node add`).
+
+The instance still has the last word on what only it knows: which nodes are installed there, what
+the Library holds, and what your sign-in may do.
 
 ## When both sides changed
 

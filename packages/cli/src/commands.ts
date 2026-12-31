@@ -1,12 +1,14 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
-import { LOCAL_STATE_FILE } from '@awaitstep/ir'
+import { LOCAL_STATE_FILE, type NodeDefinition } from '@awaitstep/ir'
+import { checkWorkflowFiles, type CheckFinding } from './check.js'
 import { workflowFolders, workspaceFolders } from './folders.js'
 import { pickedPlaces } from './projects-pick.js'
 import type { Instance, PushDetail } from './instance.js'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from './sync.js'
 import {
   anyChange,
+  readWorkflowDir,
   refuseLinks,
   workflowDirChanges,
   type WorkflowDirChanges,
@@ -158,6 +160,34 @@ export async function pushAll(
       })
     } catch (error) {
       lines.push({ dir, outcome: 'failed', message: why(error) })
+    }
+  }
+  return lines
+}
+
+export interface CheckLine {
+  dir: string
+  findings: CheckFinding[]
+  /** Why the folder could not be read. */
+  problem?: string
+}
+
+/** Checks the local workflows (or one folder) with the instance's own rules. Contacts nothing. */
+export async function checkAll(
+  root: string,
+  definitions: readonly NodeDefinition[],
+  only?: string,
+): Promise<CheckLine[]> {
+  const known = new Map(definitions.map((definition) => [definition.id, definition]))
+  const dirs = only ? [only] : (await localWorkflows(root)).map((local) => local.dir)
+  const lines: CheckLine[] = []
+  for (const dir of dirs) {
+    try {
+      await refuseLinks(root, dir)
+      const { files, texts } = await readWorkflowDir(dir)
+      lines.push({ dir, findings: checkWorkflowFiles(files, texts, known) })
+    } catch (error) {
+      lines.push({ dir, findings: [], problem: why(error) })
     }
   }
   return lines

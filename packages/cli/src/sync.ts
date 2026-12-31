@@ -121,6 +121,29 @@ const MOVED_ON = 'It was saved on the instance since your pull'
 const ENTRY_FILES: readonly string[] = ['handlers/fetch.ts', 'handlers/scheduled.ts']
 
 /**
+ * The workflow document the folder's files make. A project file removed from
+ * the folder is no longer the graph's to name.
+ */
+export function documentOf(
+  files: LocalFiles,
+  texts: Record<string, string>,
+): ReturnType<typeof fromLocalFiles> {
+  const runtime = files.graph.runtime
+  const graph = runtime?.files
+    ? {
+        ...files.graph,
+        runtime: {
+          ...runtime,
+          files: runtime.files.filter(
+            (file) => typeof file !== 'string' || Object.hasOwn(texts, file),
+          ),
+        },
+      }
+    : files.graph
+  return fromLocalFiles({ ...files, graph })
+}
+
+/**
  * Sends what changed: the graph (with each step's code) as one guarded save,
  * then each changed project file with the hash the pull saw, then one commit
  * of those files into the version. Nothing is sent when the instance has
@@ -219,20 +242,7 @@ export async function pushWorkflow(anyProject: Instance, dir: string): Promise<P
   // The graph is built before anything is sent, so files that make no document send nothing.
   let document: ArtifactIR | null = null
   if (graphChanged) {
-    // A project file removed here is no longer the graph's to name.
-    const runtime = files.graph.runtime
-    const graph = runtime?.files
-      ? {
-          ...files.graph,
-          runtime: {
-            ...runtime,
-            files: runtime.files.filter(
-              (file) => typeof file !== 'string' || Object.hasOwn(texts, file),
-            ),
-          },
-        }
-      : files.graph
-    const built = fromLocalFiles({ ...files, graph })
+    const built = documentOf(files, texts)
     if (!built.ok) {
       return {
         kind: 'invalid-files',

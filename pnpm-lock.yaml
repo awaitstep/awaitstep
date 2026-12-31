@@ -651,6 +651,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@awaitstep/codegen':
+        specifier: workspace:*
+        version: link:../codegen
       '@awaitstep/ir':
         specifier: workspace:*
         version: link:../ir
