@@ -19,8 +19,9 @@ awaitstep login
 ```
 
 Your browser opens the instance and lists what the CLI will be able to do in your projects: see
-workspaces, and see, create, change and delete workflows and functions. It can't deploy or run
-them. Click **Allow**. The sign-in is kept in your own config folder (`~/.config/awaitstep/`),
+workspaces; see, create, change, delete, deploy, take down and run workflows and functions; and
+see, create, change and delete Library items. Today's commands pull and push workflows; the rest
+is for commands to come. Click **Allow**. The sign-in is kept in your own config folder (`~/.config/awaitstep/`),
 never in the repository.
 
 Back in the terminal, tick the projects this repository uses. With only one project, there is
