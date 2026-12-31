@@ -25,6 +25,7 @@ import {
 } from './sign-in.js'
 import { readCommandLine } from './command-line.js'
 import { readTokens, removeTokens, tokenFile, writeTokens } from './token-store.js'
+import { NO_PROGRESS, plain, startProgress, type Step } from './progress.js'
 
 const USAGE = `Usage: awaitstep <command>
 
@@ -45,11 +46,17 @@ const USAGE = `Usage: awaitstep <command>
 You can leave out “workflow”: awaitstep pull does the same as awaitstep workflow pull.
 `
 
-/** Names come from the instance: control characters in them never reach the terminal. */
-// eslint-disable-next-line no-control-regex -- removing control characters is the point
-const plain = (line: string) => line.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
-const say = (line: string) => process.stdout.write(plain(line) + '\n')
+/** Drawn while a command talks to the instance; only on a terminal, and never into piped output. */
+const progress =
+  process.stderr.isTTY && process.env.TERM !== 'dumb'
+    ? startProgress(process.stderr, !process.env.NO_COLOR)
+    : NO_PROGRESS
+const say = (line: string) => {
+  progress.done()
+  process.stdout.write(plain(line) + '\n')
+}
 const fail = (line: string): never => {
+  progress.done()
   process.stderr.write(plain(line) + '\n')
   process.exit(1)
 }
@@ -364,6 +371,18 @@ function askChecklist(rows: readonly ChecklistRow[], ticked: ReadonlySet<number>
   })
 }
 
+function showStep(shown: (dir: string) => string) {
+  return (step: Step) => {
+    if (step.doing === 'reading') return progress.show({ before: 'Reading your projects…' })
+    if (step.doing === 'listing') {
+      return progress.show({ before: 'Reading ', path: step.path, after: '…' })
+    }
+    const verb = { pulling: 'Pulling', pushing: 'Pushing', checking: 'Checking' }[step.doing]
+    const count = step.of && step.of > 1 ? ` (${step.at} of ${step.of})` : ''
+    progress.show({ before: `${verb} `, path: shown(step.dir), after: `${count}…` })
+  }
+}
+
 async function main() {
   const line = readCommandLine(process.argv.slice(2))
   if ('problem' in line) return fail(`${line.problem}\n\n${USAGE}`)
@@ -415,7 +434,7 @@ async function main() {
       return
     }
     case 'workflow-fetch': {
-      const lines = await fetchAll(signedIn(config), root)
+      const lines = await fetchAll(signedIn(config), root, showStep(shown))
       const told = lines.filter((line) => line.behind || line.problem)
       if (told.length === 0) return say('None of your pulled workflows changed on the instance.')
       for (const line of told) {
@@ -428,6 +447,7 @@ async function main() {
     case 'workflow-pull': {
       const { lines, nowhere } = await pullAll(signedIn(config), root, {
         force: line.force,
+        onStep: showStep(shown),
         ...(config.projects && { projects: config.projects }),
       })
       if (nowhere) {
@@ -461,7 +481,12 @@ async function main() {
       return
     }
     case 'workflow-push': {
-      const lines = await pushAll(signedIn(config), root, args[0] && resolve(args[0]))
+      const lines = await pushAll(
+        signedIn(config),
+        root,
+        args[0] && resolve(args[0]),
+        showStep(shown),
+      )
       if (lines.length === 0) return say('Nothing to push.')
       for (const line of lines) {
         const dir = shown(line.dir)
