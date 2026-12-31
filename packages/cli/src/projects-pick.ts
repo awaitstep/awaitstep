@@ -62,7 +62,7 @@ export function readPick(answer: string, choices: readonly ProjectChoice[]): Pic
     if (!range || from < 1 || to > choices.length || from > to) {
       return {
         kind: 'unreadable',
-        message: `Type numbers from 1 to ${choices.length}, such as "1 3", or "all".`,
+        message: `Type numbers from 1 to ${choices.length}, such as "1 2", or "all".`,
       }
     }
     for (let n = from; n <= to; n++) numbers.add(n)
