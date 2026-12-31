@@ -116,7 +116,8 @@ export function httpInstance(options: {
 
   return {
     reach: () => read('/key/reach'),
-    workspaces: (projectId) => read(`/workspaces?projectId=${id(projectId)}`),
+    workspaces: async (projectId) =>
+      (await read<{ data: WorkspaceRow[] }>(`/workspaces?projectId=${id(projectId)}`)).data,
     workflows: (projectId, workspaceId) =>
       everyPage(`/workflows?projectId=${id(projectId)}&workspaceId=${id(workspaceId)}`),
     async pull(workflowId) {
