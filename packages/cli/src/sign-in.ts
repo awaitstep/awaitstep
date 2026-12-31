@@ -54,6 +54,11 @@ async function jsonOf(res: Response, what: string): Promise<Record<string, unkno
 
 export async function discover(fetch: Fetch, instance: string): Promise<SignInEndpoints> {
   const res = await fetch(`${instance}/api/auth/.well-known/oauth-authorization-server`)
+  if (res.status === 404) {
+    throw new Error(
+      `Couldn’t find app sign-in at ${instance}. Check the address in awaitstep.config.json.\nIf it’s right, app sign-in is off there. The instance’s BETTER_AUTH_URL must be one https:// address (http:// works only on this computer).`,
+    )
+  }
   const body = await jsonOf(res, 'Reading how to sign in')
   const { issuer, authorization_endpoint, token_endpoint, registration_endpoint } = body
   if (
