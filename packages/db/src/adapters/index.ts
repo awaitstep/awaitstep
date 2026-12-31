@@ -689,6 +689,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       notificationMessages: schema.notificationMessages,
       notificationDeliveries: schema.notificationDeliveries,
       organization: schema.organization,
+      member: schema.member,
       user: schema.user,
     }
     this.notificationChannels = new NotificationChannelsAdapter(

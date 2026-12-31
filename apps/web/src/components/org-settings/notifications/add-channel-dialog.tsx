@@ -8,7 +8,7 @@ import {
   type ChannelProblem,
 } from '@awaitstep/ir'
 import {
-  useChannelKinds,
+  useChannelOptions,
   useCreateChannel,
   useTestNewChannel,
 } from '../../../data/dashboard/notification-channels'
@@ -55,7 +55,7 @@ function NewChannelDialog({
 }: AddChannelDialogProps & { onAdded: (webhook: WebhookSecret) => void }) {
   const formId = useId()
   const blockedId = useId()
-  const kinds = useChannelKinds(home)
+  const options = useChannelOptions(home)
   const create = useCreateChannel(home)
   const test = useTestNewChannel(home)
   const [kind, setKind] = useState<ChannelKind>('slack')
@@ -65,7 +65,7 @@ function NewChannelDialog({
   // Set in the submit itself: a close before the mutation says it is pending would lose the secret.
   const [sending, setSending] = useState(false)
 
-  const usable = kinds.data ?? CHANNEL_KINDS
+  const usable = options.data?.kinds ?? CHANNEL_KINDS
   const noEmail = !usable.includes('email')
   const problems = [
     ...found,
@@ -175,6 +175,7 @@ function NewChannelDialog({
             kind={kind}
             draft={draft}
             problems={problems}
+            membersOnly={options.data?.membersOnly}
             onChange={handleChange}
           />
           {first && (

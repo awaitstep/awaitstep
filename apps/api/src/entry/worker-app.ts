@@ -58,7 +58,12 @@ import {
 } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { nodeLimitFromEnv } from '../lib/node-limit.js'
-import { createAlerts, createChannelSenders, type Alerts } from '../lib/alerts/index.js'
+import {
+  createAlerts,
+  createChannelSenders,
+  type Alerts,
+  type AlertsOptions,
+} from '../lib/alerts/index.js'
 import { reapTestSessions } from '../lib/test-sessions.js'
 import {
   containerInactivityMs,
@@ -187,14 +192,22 @@ function dashboardUrl(env: Env, baseURL: string): string {
   return env.WEB_URL || parseAppOrigins(env.CORS_ORIGIN)[0] || baseURL
 }
 
-/** The app's mail for this deployment: Resend when a key is set, else logged with `LOG_EMAIL_LINKS=1`. */
-function workerEmails(env: Env, baseURL: string, logger: ReturnType<typeof createLogger>) {
+/**
+ * The app's mail for this deployment: Resend when a key is set, else logged with `LOG_EMAIL_LINKS=1`.
+ * `from` in place of `RESEND_FROM_EMAIL`.
+ */
+function workerEmails(
+  env: Env,
+  baseURL: string,
+  logger: ReturnType<typeof createLogger>,
+  from = env.RESEND_FROM_EMAIL,
+) {
   const webUrl = dashboardUrl(env, baseURL)
   const emailService: EmailService | null = env.RESEND_API_KEY
     ? createEmailService({
         transport: createResendTransport({
           apiKey: env.RESEND_API_KEY,
-          fromAddress: env.RESEND_FROM_EMAIL,
+          fromAddress: from,
         }),
         appName: env.APP_NAME,
         appUrl: webUrl,
@@ -476,17 +489,33 @@ async function backgroundSetup(env: Env) {
 }
 
 /** Mail for that work: none without a configured web origin, when links would be relative. */
-function backgroundEmails(env: Env) {
+function backgroundEmails(env: Env, from?: string) {
   const origin = cronWebOrigin(env)
-  return origin ? workerEmails(env, origin, createLogger('cron')).emails : undefined
+  return origin ? workerEmails(env, origin, createLogger('cron'), from).emails : undefined
 }
 
 /** Alerts for that work: an entry with its own passes them in place of these. */
 function backgroundAlerts(env: Env, extensions: readonly AppExtension[] = []): Alerts {
+  return workerAlerts(env, { stores: extensionAlertStores(extensions) })
+}
+
+/**
+ * Alerts as a Worker sends them, with an entry's own choices: who their emails reach, and the
+ * address those come from. Such an entry gives them to `createWorker` and to each function here
+ * that takes `alerts`.
+ */
+export function workerAlerts(
+  env: Env,
+  options: Pick<AlertsOptions, 'membersOnly' | 'stores' | 'limits'> & {
+    /** In place of `RESEND_FROM_EMAIL`, so alerts can't cost sign-in links their good name. */
+    from?: string
+  } = {},
+): Alerts {
+  const { from, ...rest } = options
   return createAlerts({
-    senders: createChannelSenders({ emails: backgroundEmails(env) }),
+    ...rest,
+    senders: createChannelSenders({ emails: backgroundEmails(env, from) }),
     webUrl: cronWebOrigin(env),
-    stores: extensionAlertStores(extensions),
   })
 }
 

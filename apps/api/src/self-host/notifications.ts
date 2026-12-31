@@ -47,6 +47,8 @@ export function mountInstanceNotifications(
     alerts: (c) => notifications.ownedBy(c.get('userId')).alerts,
     owner: () => INSTANCE_CHANNELS,
     kinds: SHARED_ALERT_KINDS,
+    // The owners name whom they like: no organization's members are meant.
+    membersOnly: () => false,
     sender: () => ({ name: 'This instance' }),
     defaults: async () => [],
     sharedDefaults: () => false,

@@ -135,6 +135,8 @@ export interface DeliveryClaim {
   limit: number
   /** Only this message's. */
   messageId?: string
+  /** An organization's own email channel reaches its members alone: see `reachable`. */
+  membersOnly?: boolean
 }
 
 /** A delivery someone just took to send, with all it takes to send it. */
@@ -156,6 +158,11 @@ export interface ClaimedDelivery {
   /** A step before it was delivered, or held back: nobody needs the backup. */
   settled: boolean
   channel: { kind: string; enabled: boolean; target: string; secrets: string | null }
+  /**
+   * For a claim with `membersOnly`, those of an email channel's addresses that belong to a
+   * member of the organization now, with the address confirmed; absent, all may be written to.
+   */
+  reachable?: string[]
   /** What the channel's setup was stored as, for `finish`. */
   stored: string
 }
@@ -217,6 +224,8 @@ export interface NotificationChannelStore {
   details(organizationId: string, id: string): Promise<NotificationChannelDetails | null>
   /** With its secrets: only to change the channel, or to send a test through it. */
   forWriting(organizationId: string, id: string): Promise<NotificationChannelSecrets | null>
+  /** Those of `addresses` that are no member's confirmed one. */
+  outsiders(organizationId: string, addresses: string[]): Promise<string[]>
   /** False when the organization already has `limit` channels. */
   create(channel: NewNotificationChannel): Promise<boolean>
   /** False when it is gone, or it changed since `opened` or `setup.stored` was read. */
