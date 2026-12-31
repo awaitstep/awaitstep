@@ -15,6 +15,8 @@ export interface ToolContext {
   callApi: CallApi
   /** The projects and workspaces the grant reaches, by name: one read of its own scope. */
   places(): Promise<KeyPlace[]>
+  /** Where this edition differs from what the skills say. */
+  edition?: readonly string[]
 }
 
 /**

@@ -31,12 +31,14 @@ describe('createWorker', () => {
     expect(workerAppOptions({})).toEqual({ extensions: [], disabledFeatures: [] })
   })
 
-  it('hands the app what the package replaces of the Assistant', () => {
+  it('hands the app what the package replaces of the Assistant and offers agent apps', () => {
     const assistant = { instructions: 'Deploys need no account.', limits: { rounds: 5 } }
-    expect(workerAppOptions({ assistant })).toEqual({
+    const agentApps = { edition: ['Deploys need no account.'] }
+    expect(workerAppOptions({ assistant, agentApps })).toEqual({
       extensions: [],
       disabledFeatures: [],
       assistant,
+      agentApps,
     })
   })
 

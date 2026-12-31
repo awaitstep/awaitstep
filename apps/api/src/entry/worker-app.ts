@@ -582,6 +582,7 @@ export function workerAppOptions(options: WorkerOptions): {
   testSessionRunner?: TestSessionRunner
   makeFirstPlace?: ExtensionsPackage['makeFirstPlace']
   assistant?: ExtensionsPackage['assistant']
+  agentApps?: ExtensionsPackage['agentApps']
 } {
   const extensions = options.extensions ?? []
   checkExtensions(extensions)
@@ -602,6 +603,7 @@ export function workerAppOptions(options: WorkerOptions): {
     }),
     ...(options.makeFirstPlace !== undefined && { makeFirstPlace: options.makeFirstPlace }),
     ...(options.assistant !== undefined && { assistant: options.assistant }),
+    ...(options.agentApps !== undefined && { agentApps: options.agentApps }),
   }
 }
 

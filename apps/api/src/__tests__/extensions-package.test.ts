@@ -129,7 +129,7 @@ describe('loadExtensionsPackage', () => {
     ]
     for (const exported of invalid) {
       await expect(loadExtensionsPackage(PACKAGE, loaderAt(LINKED, exported))).rejects.toThrow(
-        /must export \{ extensions: \[\.\.\.\], disabled\?: \[\.\.\.\], oauthReturnPath\?: '\/…', database\?: 'postgres', makeFirstPlace\?: function, assistant\?: object \}/,
+        /must export \{ extensions: \[\.\.\.\], disabled\?: \[\.\.\.\], oauthReturnPath\?: '\/…', database\?: 'postgres', makeFirstPlace\?: function, assistant\?: object, agentApps\?: object \}/,
       )
     }
   })

@@ -5,7 +5,7 @@ import type { SharedLimits } from './lib/shared-limit.js'
 import { rateLimitKey } from './lib/client-ip.js'
 import { tooManyRequests } from './middleware/rate-limit.js'
 import { Hono, type Context } from 'hono'
-import { MCP_CALLS_PER_MINUTE, mcpChallenge, mcpRoute } from './mcp/server.js'
+import { MCP_CALLS_PER_MINUTE, mcpChallenge, mcpRoute, type McpOffer } from './mcp/server.js'
 import { createRateLimiter } from './middleware/rate-limit.js'
 import type { McpTool } from './mcp/tools/tool.js'
 import { withoutDpop } from './mcp/agent-sign-in.js'
@@ -92,6 +92,8 @@ export interface AppDeps {
     /** What an agent is told on connecting; `SERVER_INSTRUCTIONS` when absent. */
     instructions?: string
   }
+  /** What agent apps are offered, over `mcp`'s own: tools, words, and lines on where this edition differs. */
+  agentApps?: McpOffer
   /** Replaces parts of the Assistant: its providers, model client, tools, words, limits or stores. */
   assistant?: AssistantOptions
   db: AppEnv['Variables']['db']
@@ -504,6 +506,7 @@ export function createApp(deps: AppDeps) {
       mcpRoute(async (c, request) => app.fetch(request, c.env), {
         ...(agentSignIn.tools && { tools: agentSignIn.tools }),
         ...(agentSignIn.instructions && { instructions: agentSignIn.instructions }),
+        ...deps.agentApps,
       }),
     )
     // Stateless: no stream to open with GET and no session to end with DELETE.

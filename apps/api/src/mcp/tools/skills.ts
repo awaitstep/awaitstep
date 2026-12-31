@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { SKILLS, type PackSkill } from '../skills/pack.gen.js'
-import { FILE_NOTE, OVER_THIS_CONNECTION } from '../skills/instructions.js'
+import { editionNote, FILE_NOTE, OVER_THIS_CONNECTION } from '../skills/instructions.js'
 import { defineTool, jsonResult, textResult } from './tool.js'
 
 const SKILL_NAMES = SKILLS.map((skill) => skill.name) as [string, ...string[]]
@@ -40,8 +40,10 @@ export const readSkill = defineTool({
     'Read a skill (names from list_skills): how to do one kind of AwaitStep work. Read the matching skill before building or changing anything. It starts with how its REST calls map to tools here, and ends with its other files for read_skill_file.',
   input: { name: z.enum(SKILL_NAMES).describe('A skill name from the list') },
   effect: 'read',
-  async run(args) {
-    return textResult(`${OVER_THIS_CONNECTION}\n\n---\n\n${skillPage(args.name)}`)
+  async run(args, { edition }) {
+    return textResult(
+      `${OVER_THIS_CONNECTION}${editionNote(edition)}\n\n---\n\n${skillPage(args.name)}`,
+    )
   },
 })
 
