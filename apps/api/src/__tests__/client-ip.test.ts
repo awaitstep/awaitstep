@@ -71,6 +71,9 @@ describe('client address', () => {
     expect((await ask('/sign-out')).status).not.toBe(429)
     expect((await ask('/get-session', 'GET')).status).not.toBe(429)
     expect(taken).toHaveLength(2)
+    // An agent app registers with no one signed in, and is stored: counted too, apart from the links.
+    expect((await ask('/oauth2/register')).status).toBe(429)
+    expect(taken.at(-1)).toBe('register:203.0.113.50')
   })
 
   it('hands better-auth the resolved address and drops any copy the client sent', async () => {

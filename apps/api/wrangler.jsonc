@@ -65,7 +65,7 @@
   // is optional to the app; without one its in-memory limit stands alone. `namespace_id` is any number
   // not used by another rate limit on the account.
   "ratelimits": [
-    // Requests for a sign-in link from one address.
+    // Requests for a sign-in link, or to register an agent app, from one address.
     { "name": "SIGN_IN_LIMIT", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } },
     // Sign-in links one caller has mailed to one inbox.
     {

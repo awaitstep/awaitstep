@@ -70,6 +70,9 @@ export { CONFIRM_FIRST, PASSKEY_NAME_MAX } from './second-step-paths.js'
 /** The access-token claim naming the grant (an `oauth` key row) a token acts as. */
 export const GRANT_CLAIM = 'awaitstep_grant'
 
+/** What an app may say of itself when it registers: names, addresses and scopes, with room to spare. */
+export const MAX_AGENT_APP_CHARS = 16 * 1024
+
 export const DPOP_UNSUPPORTED = 'Tokens bound to a key (DPoP) aren’t supported; use bearer tokens'
 
 /** The token endpoint's answer for a grant revoked or run out: the app signs in again. */
@@ -599,6 +602,17 @@ export function createAuth(options: AuthOptions) {
           throw new APIError('BAD_REQUEST', {
             error: 'invalid_dpop_proof',
             error_description: DPOP_UNSUPPORTED,
+          })
+        }
+        // Anyone may register an app, and what it says of itself is stored.
+        if (
+          options.oauthProvider &&
+          ctx.path === '/oauth2/register' &&
+          JSON.stringify(ctx.body ?? null).length > MAX_AGENT_APP_CHARS
+        ) {
+          throw new APIError('BAD_REQUEST', {
+            error: 'invalid_client_metadata',
+            error_description: `An app’s registration may hold at most ${MAX_AGENT_APP_CHARS} characters.`,
           })
         }
         if (
