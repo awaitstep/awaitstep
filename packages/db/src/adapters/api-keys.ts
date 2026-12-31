@@ -25,6 +25,7 @@ import type {
   ApiKeyWorkspaceScope,
   CreateApiKeyData,
   KeyPlace,
+  KeyReachRow,
   LiveOAuthGrant,
   PendingOAuthGrant,
   RevokedApiKey,
@@ -483,6 +484,68 @@ export class ApiKeysAdapter {
           name: w.name,
           slug: w.slug,
           projectId: w.projectId,
+        })
+        .from(w)
+        .innerJoin(wp, eq(wp.id, w.projectId))
+        .where(
+          and(
+            eq(wp.organizationId, organizationId),
+            inArray(w.id, idList(this.dialect, workspaceIds)),
+          ),
+        ),
+    )
+  }
+
+  /**
+   * A key's organization, then the projects and workspaces among `projectIds`
+   * / `workspaceIds` that belong to it, each with the slugs a path is made
+   * of. One statement; a scope id from another organization gives no row.
+   */
+  async keyReach(
+    organizationId: string,
+    projectIds: string[],
+    workspaceIds: string[],
+  ): Promise<KeyReachRow[]> {
+    const o = this.t.organization
+    const p = this.t.projects
+    const w = this.t.workspaces
+    const wp = aliasedTable(this.t.projects, 'krp')
+    const organization = (o: AnyTable) =>
+      this.db
+        .select({
+          kind: sql<KeyReachRow['kind']>`'organization'`.as('kind'),
+          id: o.id,
+          name: o.name,
+          slug: sql<string>`${o.slug}`.as('slug'),
+          projectId: sql<string | null>`null`.as('project_id'),
+          projectSlug: sql<string | null>`null`.as('project_slug'),
+        })
+        .from(o)
+        .where(eq(o.id, organizationId))
+    const projects = this.db
+      .select({
+        kind: sql<KeyReachRow['kind']>`'project'`.as('kind'),
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        projectId: sql<string | null>`${p.id}`.as('project_id'),
+        projectSlug: sql<string | null>`${p.slug}`.as('project_slug'),
+      })
+      .from(p)
+      .where(
+        and(eq(p.organizationId, organizationId), inArray(p.id, idList(this.dialect, projectIds))),
+      )
+    const upper = o ? organization(o).unionAll(projects) : projects
+    if (!w || workspaceIds.length === 0) return upper
+    return upper.unionAll(
+      this.db
+        .select({
+          kind: sql<KeyReachRow['kind']>`'workspace'`.as('kind'),
+          id: w.id,
+          name: w.name,
+          slug: w.slug,
+          projectId: sql<string | null>`${w.projectId}`.as('project_id'),
+          projectSlug: sql<string | null>`${wp.slug}`.as('project_slug'),
         })
         .from(w)
         .innerJoin(wp, eq(wp.id, w.projectId))

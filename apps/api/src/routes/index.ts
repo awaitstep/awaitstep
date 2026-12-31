@@ -67,6 +67,7 @@ import { audit } from './audit.js'
 import { notifications } from './notifications.js'
 import { rail } from './rail.js'
 import { releases } from './releases.js'
+import { keyReach } from './key-reach.js'
 import { deploy } from './deploy.js'
 import { createAssistantRoutes } from './assistant.js'
 import { createAssistantSettingsRoutes } from './assistant-settings.js'
@@ -510,6 +511,8 @@ export function createRouter(
   // Organization level. Only routes that exist are mapped: a mapping with no
   // handler behind it would claim a route the API does not have (the sweep
   // in route-guards.test.ts checks).
+  // A key's own reach, by name: the cell every working key holds at its level.
+  router.get('/key/reach', key('projects', 'read', belowReads))
   router.get('/projects', key('projects', 'read'))
   router.post('/projects', key('projects', 'write'))
   router.patch('/projects/:id', key('projects', 'write'))
@@ -1025,6 +1028,7 @@ export function createRouter(
   router.route('/notifications', notifications)
   router.route('/rail', rail)
   router.route('/releases', releases)
+  router.route('/key', keyReach)
   router.route('/account/confirm', createAccountConfirm(auth))
   router.route('/account', account)
   router.route('/account', connectedApps)

@@ -177,6 +177,31 @@ describe.each([
     expect(await h.adapter.keyPlaces('org-acme', [], [])).toEqual([])
   })
 
+  it('lists a key’s reach with the slugs a path is made of, never another organization’s', async () => {
+    const reach = await h.adapter.keyReach(
+      'org-acme',
+      ['p-101', 'p-g', 'p-missing'],
+      ['ws-sales', 'ws-202', 'ws-missing'],
+    )
+    expect(reach.map(({ kind, id }) => `${kind}:${id}`).sort()).toEqual([
+      'organization:org-acme',
+      'project:p-101',
+      'workspace:ws-202',
+      'workspace:ws-sales',
+    ])
+    expect(reach.find((row) => row.id === 'ws-sales')).toMatchObject({
+      slug: 'sales',
+      projectId: 'p-101',
+      projectSlug: 'project-101',
+    })
+    expect(reach.find((row) => row.kind === 'organization')).toMatchObject({
+      projectId: null,
+      projectSlug: null,
+    })
+    const other = await h.adapter.keyReach('org-globex', ['p-101'], ['ws-sales'])
+    expect(other.map(({ kind }) => kind)).toEqual(['organization'])
+  })
+
   describe('connected apps', () => {
     const NOW = '2026-11-10T00:00:00.000Z'
     const MONTH = 30 * 24 * 3_600_000
