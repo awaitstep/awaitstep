@@ -1,5 +1,9 @@
 import type { LocalCanvasWorkflow } from '@awaitstep/ir'
-import { Button } from '../ui/button'
+import { ChevronRight, Workflow } from 'lucide-react'
+import { cn } from '../../lib/utils'
+import { LINKED_ROW, STRETCHED_LINK } from '../ui/linked-row'
+import { LIST_ROW_TEXT_CLASS, ListCard, listRowClass } from '../ui/list-card'
+import { Tile } from '../ui/tile'
 import { LocalLogo } from './local-logo'
 
 interface LocalWorkflowListProps {
@@ -25,27 +29,33 @@ export function LocalWorkflowList({ workflows, onOpen }: LocalWorkflowListProps)
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-6 py-10">
-      <header className="flex items-center gap-3">
-        <LocalLogo />
-        <h1 className="text-lg font-semibold text-foreground">Pick a workflow</h1>
-      </header>
-      {[...groups].map(([title, listed]) => (
-        <section key={title} aria-label={title} className="flex flex-col gap-1.5">
-          <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
-          <ul className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-            {listed.map((workflow) => (
-              <li key={workflow.path} className="border-b border-border/60 last:border-b-0">
-                <WorkflowRow workflow={workflow} onOpen={onOpen} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+    <main className="min-h-dvh bg-background">
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-6 py-10">
+        <header className="flex flex-col items-start gap-5">
+          <LocalLogo />
+          <div className="flex flex-col gap-1">
+            <h1 className="text-xl font-semibold text-foreground">Workflows</h1>
+            <p className="text-sm text-muted-foreground">
+              The workflows in this folder. Pick one to open its canvas.
+            </p>
+          </div>
+        </header>
+        {[...groups].map(([title, listed]) => (
+          <section key={title} aria-label={title} className="flex flex-col gap-2.5">
+            <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+            <ListCard label={title}>
+              {listed.map((workflow) => (
+                <WorkflowRow key={workflow.path} workflow={workflow} onOpen={onOpen} />
+              ))}
+            </ListCard>
+          </section>
+        ))}
+      </div>
     </main>
   )
 }
 
+/** One workflow, as a row of the dashboard's Workflows list: the whole row opens it. */
 function WorkflowRow({
   workflow,
   onOpen,
@@ -57,14 +67,21 @@ function WorkflowRow({
     onOpen(workflow.path)
   }
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      onClick={handleOpen}
-      className="h-auto w-full flex-col items-start gap-0.5 rounded-none px-4 py-3 text-left"
-    >
-      <span className="text-sm font-medium text-foreground">{workflow.name || workflow.path}</span>
-      <span className="font-mono text-2xs text-muted-foreground">{workflow.path}</span>
-    </Button>
+    <li className={cn(listRowClass(true), LINKED_ROW)}>
+      <Tile>
+        <Workflow />
+      </Tile>
+      <div className={LIST_ROW_TEXT_CLASS}>
+        <button
+          type="button"
+          onClick={handleOpen}
+          className={cn('w-fit text-left text-sm font-semibold text-foreground', STRETCHED_LINK)}
+        >
+          {workflow.name || workflow.path}
+        </button>
+        <span className="font-mono text-2xs text-muted-foreground">{workflow.path}</span>
+      </div>
+      <ChevronRight aria-hidden="true" className="hidden size-4 text-muted-foreground sm:block" />
+    </li>
   )
 }
