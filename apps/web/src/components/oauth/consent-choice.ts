@@ -254,8 +254,34 @@ export function whereOf(org: string, picked: readonly ConsentPlace[]): string {
   return `${org} › ${place.projectName ?? ''} › ${place.name}`
 }
 
+/** What a preset lets the app do, said on its own, where the other presets aren't listed above it. */
+function presetMeaning(choice: PresetChoice, capped: boolean): string | null {
+  switch (choice) {
+    case 'read':
+      return 'See everything, change nothing.'
+    case 'deploy-run':
+      return 'See everything, deploy, take down and run workflows.'
+    case 'full':
+      return capped
+        ? 'Everything your role allows here.'
+        : 'Create, change, delete, deploy and run.'
+    case 'custom':
+      return null
+  }
+}
+
+export interface BriefSummary {
+  access: string
+  /** What that access lets the app do; null for Custom, whose count says it. */
+  means: string | null
+  where: string
+  /** The projects by name, when the line above only counts them. */
+  names: string[]
+  capNote: string | null
+}
+
 /**
- * The two lines a short page shows in place of the pickers: what the app may do, and where.
+ * What a short page shows in place of the pickers: what the app may do, and where.
  * Several projects are counted, never called "every project": one made later is not included.
  */
 export function briefSummary(
@@ -263,11 +289,15 @@ export function briefSummary(
   picked: readonly ConsentPlace[],
   choice: PresetChoice,
   count: number,
-): { access: string; where: string } {
+): BriefSummary {
   const projects = picked.length > 1 && picked.every((one) => one.level === 'project')
+  const place = pickedPlace(picked)
   return {
     access: choice === 'custom' ? permissionCount(count) : PRESET_TITLE[choice],
+    means: presetMeaning(choice, !!place && isCapped(place)),
     where: projects ? `${projectCount(picked.length)} in ${org}` : whereOf(org, picked),
+    names: projects ? picked.map((one) => one.name) : [],
+    capNote: capLine(picked),
   }
 }
 
