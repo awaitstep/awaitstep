@@ -282,6 +282,20 @@ describe('an instance whose email channels reach members alone', () => {
       },
     ])
   })
+
+  it('writes to nobody when a store of its own doesn’t say who is a member', async () => {
+    const acmeOrg = await acme({ membersOnly: true })
+    const { h, add, sent } = acmeOrg
+    await add('email', 'Ops', { addresses: ['Ben@acme.test'] }, true)
+    const claim = h.adapter.alerts.claim.bind(h.adapter.alerts)
+    const silent = vi.spyOn(h.adapter.alerts, 'claim').mockImplementation(async (asked) => {
+      const claimed = await claim(asked)
+      return claimed.map(({ reachable: _, ...delivery }) => delivery)
+    })
+    await failRun(acmeOrg, 'run-1')
+    expect(silent).toHaveBeenCalled()
+    expect(sent).toEqual([])
+  })
 })
 
 describe('two people editing at once', () => {

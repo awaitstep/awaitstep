@@ -45,7 +45,7 @@ interface ChannelFieldsProps {
   problems: readonly ChannelProblem[]
   /** The channel being edited; absent for a new one. */
   saved?: ChannelTarget
-  /** Email goes to the organization's members alone. */
+  /** Email goes to the organization’s members alone; absent while that is not known. */
   membersOnly?: boolean
   onChange: (change: Partial<ChannelDraft>) => void
 }
@@ -185,9 +185,11 @@ export function ChannelFields({
         <FormField
           label="Email addresses"
           hint={
-            membersOnly
-              ? 'Members of this organization only.'
-              : 'They don’t need an AwaitStep account.'
+            membersOnly === undefined
+              ? undefined
+              : membersOnly
+                ? 'Members of this organization only.'
+                : 'They don’t need an AwaitStep account.'
           }
           error={error('addresses')}
         >

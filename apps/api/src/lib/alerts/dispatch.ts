@@ -104,7 +104,7 @@ export async function sendDueAlerts(
   const running = new Set<Promise<void>>()
   const start = (delivery: ClaimedDelivery) => {
     // One that can't be written keeps its lease and is taken again after it: the rest go on.
-    const sending = deliver(store, senders, delivery)
+    const sending = deliver(store, senders, delivery, options.membersOnly)
       .catch((error: unknown) =>
         log.error('An alert’s result could not be stored', {
           messageId: delivery.messageId,
@@ -140,8 +140,9 @@ async function deliver(
   store: AlertStore,
   senders: ChannelSenders,
   delivery: ClaimedDelivery,
+  membersOnly?: boolean,
 ): Promise<void> {
-  const outcome = await outcomeOf(senders, delivery)
+  const outcome = await outcomeOf(senders, delivery, membersOnly)
   if (outcome.status === 'failed') {
     log.warn('An alert was not delivered', {
       channelId: delivery.channelId,
@@ -159,14 +160,18 @@ async function deliver(
   })
 }
 
-async function outcomeOf(senders: ChannelSenders, delivery: ClaimedDelivery): Promise<Outcome> {
+async function outcomeOf(
+  senders: ChannelSenders,
+  delivery: ClaimedDelivery,
+  membersOnly?: boolean,
+): Promise<Outcome> {
   const { channel, attempts } = delivery
   // Before "late": a backup nobody needs is that, whenever it is found.
   if (delivery.settled) return { status: 'not_needed', error: null }
   if (delivery.late) return { status: 'expired', error: null }
   if (!channel.enabled) return { status: 'skipped', error: null }
   if (attempts >= MAX_CLAIMS) return { status: 'failed', error: 'Sending was cut off.' }
-  const result = await sendOne(senders, delivery)
+  const result = await sendOne(senders, delivery, membersOnly)
   if (result.ok) return { status: 'delivered', error: null }
   if (!result.retry || attempts >= TRIES) return { status: 'failed', error: result.reason }
   const wait = Math.max(result.retryAfterMs ?? 0, RETRY_MS)
@@ -182,15 +187,24 @@ const NO_MEMBER: SendResult = {
   reason: 'None of its addresses belong to a member of this organization.',
 }
 
-async function sendOne(senders: ChannelSenders, delivery: ClaimedDelivery): Promise<SendResult> {
+async function sendOne(
+  senders: ChannelSenders,
+  delivery: ClaimedDelivery,
+  membersOnly?: boolean,
+): Promise<SendResult> {
   const { channel, alert, messageId } = delivery
+  // A store that doesn't say who is a member reaches nobody, rather than anyone.
+  const reachable =
+    membersOnly && channel.kind === 'email' && !delivery.shared
+      ? (delivery.reachable ?? [])
+      : undefined
   const stored = parsed<AlertFacts>(delivery.facts)
   const saved = parsed<ChannelTarget>(channel.target)
-  const target = saved && delivery.reachable ? { ...saved, addresses: delivery.reachable } : saved
+  const target = saved && reachable ? { ...saved, addresses: reachable } : saved
   // An email channel has none, so a new encryption key takes nothing from it.
   const secrets = channel.kind === 'email' ? {} : parsed<ChannelSecrets>(channel.secrets)
   if (!isAlertKind(alert) || !stored || !target || !secrets) return UNREADABLE
-  if (delivery.reachable?.length === 0) return NO_MEMBER
+  if (reachable?.length === 0) return NO_MEMBER
   const at = new Date()
   const facts = {
     ...stored,
