@@ -18,8 +18,9 @@ Add `awaitstep.config.json` at the root of your repository:
 awaitstep login
 ```
 
-Your browser opens the instance. Choose there what this computer may reach. The sign-in is kept in
-your own config folder (`~/.config/awaitstep/`), never in the repository.
+Your browser opens the instance and lists what this computer will be able to do: see workspaces,
+and see, change and delete workflows in your projects. It can't deploy or run them. Allow it there.
+The sign-in is kept in your own config folder (`~/.config/awaitstep/`), never in the repository.
 
 Back in the terminal, pick the projects this repository uses. `pull` copies only their workflows.
 Your choice is saved as `projects` in `awaitstep.config.json`. Without `projects`, it is every
