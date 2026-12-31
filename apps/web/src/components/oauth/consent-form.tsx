@@ -23,6 +23,7 @@ import {
   reachTags,
   togglePick,
   whereOf,
+  type AskedAccess,
   type PresetChoice,
 } from './consent-choice'
 import type { GrantSummary } from './consent-outcome'
@@ -39,8 +40,8 @@ interface ConsentFormProps {
   page: ConsentPage
   /** What the page opens on; the caller shows another view when there is nowhere to give. */
   start: { picked: ConsentPlace[]; choice: PresetChoice; custom: KeyPermissions }
-  /** Open on one summary of what is given, with the pickers behind Change. */
-  brief?: boolean
+  /** What the app said it needs: the page then opens on one summary, with the pickers behind Change. */
+  asked?: AskedAccess | null
   busy: boolean
   failure: string | null
   onAllow: (choice: GrantChoice, summary: GrantSummary) => void
@@ -59,7 +60,7 @@ export function ConsentForm({
   onOrgChange,
   page,
   start,
-  brief = false,
+  asked = null,
   busy,
   failure,
   onAllow,
@@ -69,7 +70,7 @@ export function ConsentForm({
   const [picked, setPicked] = useState<ConsentPlace[]>(start.picked)
   const [choice, setChoice] = useState<PresetChoice>(start.choice)
   const [custom, setCustom] = useState<KeyPermissions>(start.custom)
-  const [choosing, setChoosing] = useState(!brief)
+  const [choosing, setChoosing] = useState(!asked)
   // Change removes itself: keyboard focus goes on to the first heading it opened.
   const focusWhere = useRef(false)
   // The one place the choices are made for: several projects count as one, at their lowest ceiling.
@@ -80,7 +81,7 @@ export function ConsentForm({
   const reach = reachLine(picked)
   const tags = reachTags(picked)
   const existing = page.existing && describeExisting(page.existing)
-  const summary = briefSummary(org.name, picked, permissions)
+  const summary = briefSummary(org.name, picked, permissions, asked)
 
   function handlePick(clicked: ConsentPlace) {
     const next = togglePick(picked, clicked)

@@ -90,6 +90,18 @@ describe('an app that says what it needs', () => {
     })
   })
 
+  it('opens on the one workspace of someone with no project to give, with what it listed', () => {
+    expect(startOf(page([workspace, organization]), CLI)).toEqual({
+      picked: [workspace],
+      choice: 'custom',
+      custom: { workflows: ['read', 'write', 'delete'] },
+    })
+    expect(startOf(page([workspace]), 'full')).toMatchObject({
+      picked: [workspace],
+      choice: 'full',
+    })
+  })
+
   it('opens on what it listed even where it has more today, so a new sign-in never keeps old access unseen', () => {
     const existing = {
       level: 'project',
@@ -152,6 +164,17 @@ describe('the short page', () => {
         'It can’t deploy, take down or run workflows and functions, or create, change or delete workspaces. It has no access to runs, variables, Library items or members.',
       capNote: expect.stringMatching(/^Capped at/),
     })
+  })
+
+  it('speaks of a cap only when their role took something the app listed', () => {
+    // An editor who can't change variables may still give all the command lists; a viewer in Platform may not.
+    const { variables: _admins, ...most } = FULL
+    const editor = project('ops', 'Ops', 'editor', most)
+    expect(briefSummary('Acme', [editor], FULL, 'full').capNote).toMatch(/^Capped at/)
+    expect(briefSummary('Acme', [editor], CLI, CLI).capNote).toBeNull()
+    expect(
+      briefSummary('Acme', [platform], { workspaces: ['read'], workflows: ['read'] }, CLI).capNote,
+    ).toMatch(/^Capped at/)
   })
 
   it('names everything a read-only app can’t do, the same limits together', () => {
