@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="AwaitStep: open-source workflow automation for Cloudflare. Design it, write it, or ask Steppy." width="100%" />
+<img src="docs/images/banner.png" alt="AwaitStep: open-source workflow automation on Cloudflare. Design it, write it, or ask Steppy." width="100%" />
 
-**AwaitStep is open-source workflow automation for Cloudflare that you host yourself.**
+**AwaitStep is open-source workflow automation on Cloudflare. You host AwaitStep yourself.**
 
 Design a durable workflow on a canvas, write it in TypeScript, or ask Steppy, AwaitStep's assistant.
 Then deploy it to your own Cloudflare account.
