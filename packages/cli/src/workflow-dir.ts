@@ -256,6 +256,8 @@ export interface WorkflowDir {
   base: WorkflowDirBase
   /** Every file but `state.json`, as it was read: what a push sends and then records. */
   texts: Record<string, string>
+  /** Files in `nodes/` that the graph file doesn't list: left alone, no part of the workflow. */
+  unlisted: string[]
 }
 
 /**
@@ -266,7 +268,8 @@ export interface WorkflowDir {
 export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
   const state = await okState(dir)
   const texts: Record<string, string> = {}
-  for (const path of await sourceFiles(dir)) {
+  const { kept, unlisted } = await walk(dir)
+  for (const path of kept) {
     texts[path] = await readFile(await target(dir, path), 'utf8')
   }
   // `$schema` is for the editor; it never reaches the workflow.
@@ -276,17 +279,19 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
     texts,
   )
   const layout = parsed<LocalLayout>(dir, LOCAL_LAYOUT_FILE, texts)
-  if (!Array.isArray(graphFile.nodes)) {
+  const isNode = (entry: unknown) =>
+    typeof entry === 'string' ||
+    (typeof entry === 'object' && entry !== null && !Array.isArray(entry))
+  if (!Array.isArray(graphFile.nodes) || !graphFile.nodes.every(isNode)) {
     throw new Error(`${join(dir, LOCAL_GRAPH_FILE)} isn’t a valid workflow file`)
   }
   const joined = joinLocalGraph(graphFile, (path) => {
     if (!Object.hasOwn(texts, path)) return undefined
-    const { $schema: _nodeSchema, ...node } = parsed<LocalNode & { $schema?: unknown }>(
-      dir,
-      path,
-      texts,
-    )
-    if (typeof node.id !== 'string') throw new Error(`${join(dir, path)} needs an “id”`)
+    const read = parsed<(LocalNode & { $schema?: unknown }) | null>(dir, path, texts)
+    if (typeof read !== 'object' || read === null || typeof read.id !== 'string') {
+      throw new Error(`${join(dir, path)} needs an “id”`)
+    }
+    const { $schema: _nodeSchema, ...node } = read
     return node
   })
   if (!joined.ok) throw new Error(joined.errors.map((error) => error.message).join('. '))
@@ -307,6 +312,7 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
       ...(typeof projectId === 'string' && { projectId }),
     },
     texts,
+    unlisted,
   }
 }
 
@@ -327,6 +333,8 @@ export interface WorkflowDirChanges {
   removed: string[]
   /** Files in the folder that are never sent, because the instance can't keep them. */
   ignored?: string[]
+  /** Files in `nodes/` that the graph file doesn't list: left alone, never sent. */
+  unlisted?: string[]
   /**
    * Files under `modules/` that the last pull or fetch didn't write as they
    * are: a person's own, or a Library copy they changed. Never sent either.
@@ -340,7 +348,7 @@ export const anyChange = (changes: WorkflowDirChanges) =>
 /** Compares a folder with the hashes its last pull left. Reads disk only. */
 export async function workflowDirChanges(dir: string): Promise<WorkflowDirChanges> {
   const state = await okState(dir)
-  const { kept, ignored } = await walk(dir)
+  const { kept, ignored, unlisted } = await walk(dir)
   const present = new Set(kept)
   const copies = await ownLibraryFiles(dir)
   const changes: WorkflowDirChanges = {
@@ -348,6 +356,7 @@ export async function workflowDirChanges(dir: string): Promise<WorkflowDirChange
     added: [],
     removed: [],
     ignored,
+    ...(unlisted.length > 0 && { unlisted }),
     ...(copies.length > 0 && { copies }),
   }
   for (const [path, hash] of Object.entries(state.files)) {
@@ -417,7 +426,9 @@ async function sourceFiles(dir: string): Promise<string[]> {
  * person may think were sent (an image, a lockfile). Hidden files and
  * `node_modules` are in neither.
  */
-async function walk(dir: string): Promise<{ kept: string[]; ignored: string[] }> {
+async function walk(
+  dir: string,
+): Promise<{ kept: string[]; ignored: string[]; unlisted: string[] }> {
   await refuseLinks(dir, dir)
   const entries = await readdir(dir, { recursive: true, withFileTypes: true })
   const paths: string[] = []
@@ -439,5 +450,34 @@ async function walk(dir: string): Promise<{ kept: string[]; ignored: string[] }>
     if (!unkeepable(path)) paths.push(path)
     else ignored.push(path)
   }
-  return { kept: paths.sort(), ignored: ignored.sort() }
+  const unlisted = new Set(await unlistedNodeFiles(dir, paths))
+  return {
+    kept: paths.filter((path) => !unlisted.has(path)).sort(),
+    ignored: ignored.sort(),
+    unlisted: [...unlisted].sort(),
+  }
+}
+
+/**
+ * The files in the nodes folder that are nobody's yet: the graph file doesn't
+ * list them, the last pull didn't write them and the instance holds no project
+ * file there. They are left alone (never read as the workflow's, sent,
+ * recorded or removed) until the graph file lists them.
+ */
+async function unlistedNodeFiles(dir: string, paths: readonly string[]): Promise<string[]> {
+  const candidates = paths.filter(isLocalNodePath)
+  if (candidates.length === 0) return []
+  const json = async (file: string): Promise<unknown> =>
+    readFile(join(dir, file), 'utf8')
+      .then((text) => JSON.parse(text) as unknown)
+      .catch(() => null)
+  const graph = (await json(LOCAL_GRAPH_FILE)) as { nodes?: unknown } | null
+  // A graph file that can't be read lists nothing anyone can tell: every file stays the workflow's.
+  if (!graph || !Array.isArray(graph.nodes)) return []
+  const listed = new Set(graph.nodes.filter((entry) => typeof entry === 'string'))
+  const state = (await json(LOCAL_STATE_FILE)) as Partial<WorkflowDirState> | null
+  const known = (record: unknown, path: string) => isHashes(record) && Object.hasOwn(record, path)
+  return candidates.filter(
+    (path) => !listed.has(path) && !known(state?.files, path) && !known(state?.project, path),
+  )
 }

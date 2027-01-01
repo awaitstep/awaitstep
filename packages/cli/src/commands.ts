@@ -135,6 +135,8 @@ export interface PushLine {
   ignored?: string[]
   /** Files under `modules/` that are the person's own or a changed Library copy: never sent. */
   copies?: string[]
+  /** Files in `nodes/` that the graph file doesn't list: not sent. */
+  unlisted?: string[]
 }
 
 /** Pushes one folder, or every workflow folder under `root` that has changes. */
@@ -153,7 +155,15 @@ export async function pushAll(
       const result = await pushWorkflow(instance, dir)
       const left = await workflowDirChanges(dir)
       const copies = left.copies ?? []
-      if (result.kind === 'nothing-to-push' && !only && copies.length === 0) continue
+      const unlisted = left.unlisted ?? []
+      if (
+        result.kind === 'nothing-to-push' &&
+        !only &&
+        copies.length === 0 &&
+        unlisted.length === 0
+      ) {
+        continue
+      }
       const ignored = result.kind === 'pushed' ? left.ignored : []
       lines.push({
         dir,
@@ -163,6 +173,7 @@ export async function pushAll(
         ...('landed' in result && { landed: result.landed }),
         ...(ignored?.length && { ignored }),
         ...(copies.length > 0 && { copies }),
+        ...(unlisted.length > 0 && { unlisted }),
       })
     } catch (error) {
       lines.push({ dir, outcome: 'failed', message: why(error) })
@@ -195,8 +206,8 @@ export async function checkAll(
   for (const dir of dirs) {
     try {
       await refuseLinks(root, dir)
-      const { files, texts } = await readWorkflowDir(dir)
-      lines.push({ dir, findings: checkWorkflowFiles(files, texts, known) })
+      const { files, texts, unlisted } = await readWorkflowDir(dir)
+      lines.push({ dir, findings: checkWorkflowFiles(files, texts, known, unlisted) })
     } catch (error) {
       lines.push({ dir, findings: [], problem: why(error) })
     }
@@ -217,7 +228,12 @@ export async function statusAll(root: string): Promise<StatusLine[]> {
     try {
       await refuseLinks(root, dir)
       const changes = await workflowDirChanges(dir)
-      if (anyChange(changes) || changes.ignored?.length || changes.copies?.length) {
+      if (
+        anyChange(changes) ||
+        changes.ignored?.length ||
+        changes.copies?.length ||
+        changes.unlisted?.length
+      ) {
         lines.push({ dir, ...changes })
       }
     } catch (error) {

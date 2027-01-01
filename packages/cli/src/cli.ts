@@ -123,6 +123,7 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string; file: st
 }
 
 const CANT_KEEP = 'AwaitStep can’t keep this kind of file'
+const NOT_LISTED = 'workflow.json doesn’t list it, so it isn’t part of the workflow'
 const NOT_PUSHED = 'modules/ is for Library copies, which are never pushed'
 const configHome = () => process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 const http: Fetch = (input, init) => fetch(input, init)
@@ -564,6 +565,7 @@ async function main() {
           say(`  ignored  ${path}  (${CANT_KEEP})`)
         }
         for (const path of line.copies ?? []) say(`  ignored  ${path}  (${NOT_PUSHED})`)
+        for (const path of line.unlisted ?? []) say(`  ignored  ${path}  (${NOT_LISTED})`)
       }
       return
     }
@@ -739,6 +741,7 @@ async function main() {
           }
         }
         for (const path of line.copies ?? []) say(`  ignored  ${path}  (${NOT_PUSHED})`)
+        for (const path of line.unlisted ?? []) say(`  ignored  ${path}  (${NOT_LISTED})`)
       }
       return
     }

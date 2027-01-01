@@ -144,6 +144,17 @@ describe('workflow folder', () => {
     await expect(readWorkflowDir(dir)).rejects.toThrow(message)
   })
 
+  it.each([
+    ['a node file holds null', 'nodes/charge.json', 'null', /needs an “id”/],
+    ['the list of nodes holds null', 'workflow.json', null, /isn’t a valid workflow file/],
+  ])('says so in words when %s', async (_case, file, content, message) => {
+    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
+    const graph = JSON.parse(await readFile(join(dir, 'workflow.json'), 'utf8'))
+    graph.nodes[0] = null
+    await writeFile(join(dir, file), content ?? JSON.stringify(graph))
+    await expect(readWorkflowDir(dir)).rejects.toThrow(message)
+  })
+
   it('still reads a folder whose nodes are in the graph file', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
     const whole = toLocalFiles(ir).graph

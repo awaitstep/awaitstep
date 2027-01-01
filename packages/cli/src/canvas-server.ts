@@ -32,8 +32,8 @@ export async function canvasState(
 ): Promise<CanvasState> {
   const known = new Map(definitions.map((definition) => [definition.id, definition]))
   try {
-    const { files, texts } = await readWorkflowDir(dir)
-    const findings = checkWorkflowFiles(files, texts, known)
+    const { files, texts, unlisted } = await readWorkflowDir(dir)
+    const findings = checkWorkflowFiles(files, texts, known, unlisted)
     let document: ArtifactIR | null = null
     try {
       const built = documentOf(files, texts)
