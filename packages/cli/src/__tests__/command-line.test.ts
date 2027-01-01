@@ -64,6 +64,8 @@ describe('reading the command line', () => {
     ['pul', 'Unknown command: pul. Did you mean `awaitstep pull`?'],
     ['node ad', 'Unknown command: node ad. Did you mean `awaitstep node add`?'],
     ['pull -v', 'awaitstep pull doesn’t take -v'],
+    ['help nothing-known', 'Unknown command: nothing-known.'],
+    ['pul --help', 'Unknown command: pul. Did you mean `awaitstep pull`?'],
   ])('refuses “%s”', (line, problem) => {
     expect(read(line)).toMatchObject({ problem })
   })
@@ -71,7 +73,6 @@ describe('reading the command line', () => {
   it.each([
     ['', undefined],
     ['help', undefined],
-    ['help nothing-known', undefined],
     ['pull --help', 'workflow-pull'],
     ['help workflow pull', 'workflow-pull'],
     ['node add -h', 'node-add'],

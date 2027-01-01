@@ -23,6 +23,10 @@ describe('config file', () => {
     ['{"instance":"https://x.example","dir":"../elsewhere"}', 'dir'],
     ['{"instance":"https://x.example","dir":"/abs"}', 'dir'],
     ['{"instance":"https://x.example","token":"abc"}', 'the file'],
+    // The file is committed: a password in it would be too.
+    ['{"instance":"https://me:secret@x.example"}', 'name or password'],
+    ['{"instance":"https://x.example/acme?tab=1"}', '? or #'],
+    ['{"instance":"https://x.example","registry":"https://me:secret@r.example"}', 'registry'],
     ['{', 'isn’t valid JSON'],
   ])('says what is wrong with %s', (text, about) => {
     const result = parseConfig(text)
