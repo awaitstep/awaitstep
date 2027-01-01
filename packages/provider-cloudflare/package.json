@@ -13,6 +13,10 @@
       "types": "./dist/codegen/generate.d.ts",
       "import": "./dist/codegen/generate.js"
     },
+    "./editor-types": {
+      "types": "./dist/editor-types/index.d.ts",
+      "import": "./dist/editor-types/index.js"
+    },
     "./oauth-permissions": {
       "types": "./dist/oauth-permissions.d.ts",
       "import": "./dist/oauth-permissions.js"
