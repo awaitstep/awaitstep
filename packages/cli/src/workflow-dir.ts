@@ -117,6 +117,7 @@ export function folderTexts(
   pulled: LocalFiles,
   schema?: string,
   kept: LocalNames = {},
+  present: readonly string[] = [],
 ): Record<string, string> {
   const files = nameStepFiles(pulled, kept.code)
   // A project file that sits where a node's file would go keeps its place: the nodes then stay
@@ -125,6 +126,7 @@ export function folderTexts(
     files.graph,
     Object.keys(files.sources).some(isLocalNodePath),
     kept.nodes,
+    present,
   )
   const nodeSchema = schema && nodeSchemaFrom(schema)
   return {
@@ -210,7 +212,15 @@ export async function writeWorkflowDir(
   },
   schema?: string,
 ): Promise<void> {
-  const texts = folderTexts(files, schema, await namesIn(dir))
+  // A file in nodes/ the graph doesn't list is a person's draft: no node takes its name.
+  const drafts = await walk(dir).then(
+    (found) => found.unlisted,
+    (error: unknown) => {
+      if (error instanceof LinkError) throw error
+      return []
+    },
+  )
+  const texts = folderTexts(files, schema, await namesIn(dir), drafts)
   const targets = new Map<string, string>()
   for (const path of Object.keys(texts)) {
     const problem = unkeepable(path)

@@ -259,6 +259,44 @@ describe('a node in a file of its own', () => {
     expect(fromLocalFiles(named)).toEqual(fromLocalFiles(files))
   })
 
+  it('never names a node after a file already in the folder, nor after one that differs only by case', () => {
+    const named = { ...graph, nodes: [node('k1', 'Send email'), node('k2', 'Foo')] }
+    const kept = { k9: 'nodes/unused.json' }
+    expect(
+      splitLocalGraph(named, false, kept, ['nodes/send-email.json', 'nodes/FOO.json']).graph.nodes,
+    ).toEqual(['nodes/send-email-2.json', 'nodes/foo-2.json'])
+    expect(
+      splitLocalGraph({ ...graph, nodes: [node('k1', 'Foo'), node('k2', 'Old')] }, false, {
+        k2: 'nodes/FOO.json',
+      }).graph.nodes,
+    ).toEqual(['nodes/foo-2.json', 'nodes/FOO.json'])
+  })
+
+  it('keeps the id’s name for a step another file imports, and tells a step from a project file by more than case', () => {
+    const files = {
+      graph: {
+        ...graph,
+        nodes: [
+          node('k1', 'First', 'steps/k1.ts'),
+          node('k2', 'Second', 'steps/k2.ts'),
+          node('k3', 'Helpers', 'steps/k3.ts'),
+        ],
+      },
+      layout: { nodes: {}, edges: {} },
+      state: {} as LocalFiles['state'],
+      sources: {
+        'steps/k1.ts': 'export const one = 1',
+        'steps/k2.ts': "import { one } from './k1.js'",
+        'steps/k3.ts': 'three',
+        'steps/Helpers.ts': 'a project file',
+      },
+    }
+    // Named `first`, the import above would name a file the place it runs doesn’t have.
+    expect(
+      nameStepFiles(files, { k1: 'steps/first.ts' }).graph.nodes.map((one) => one.code),
+    ).toEqual(['steps/k1.ts', 'steps/second.ts', 'steps/helpers-2.ts'])
+  })
+
   it('keeps two nodes with one id in the graph file, so neither is lost', () => {
     const twice = { ...graph, nodes: [graph.nodes[0]!, graph.nodes[0]!] }
     expect(splitLocalGraph(twice)).toEqual({ graph: twice, nodes: {} })

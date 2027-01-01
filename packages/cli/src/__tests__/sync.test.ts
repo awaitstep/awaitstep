@@ -70,6 +70,17 @@ describe('file names', () => {
     })
     expect(await text(dir, 'steps/bill.ts')).toBe(EDITED)
   })
+
+  it('leaves a draft in nodes/ alone when a pull brings a node of that name', async () => {
+    const { instance, workflows } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    await writeFile(join(dir, 'nodes/send-email.json'), 'my draft')
+    workflows.get('wf1')!.ir.nodes[0]!.name = 'Send email'
+    await rm(join(dir, 'nodes/charge.json'))
+    await pullWorkflow(instance, 'wf1', dir, { force: true })
+    expect(await text(dir, 'nodes/send-email.json')).toBe('my draft')
+    expect(JSON.parse(await text(dir, 'workflow.json')).nodes).toEqual(['nodes/send-email-2.json'])
+  })
 })
 
 describe('push', () => {

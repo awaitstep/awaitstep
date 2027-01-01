@@ -119,8 +119,25 @@ export function localNameStem(name: unknown): string | null {
   return stem === '' || DEVICE_NAMES.test(stem) ? null : stem
 }
 
+/**
+ * The paths already given out, compared the way a disk that ignores case
+ * compares them: `nodes/FOO.json` and `nodes/foo.json` are one file there.
+ */
+class TakenPaths {
+  private readonly paths = new Set<string>()
+  constructor(paths: Iterable<string> = []) {
+    for (const path of paths) this.add(path)
+  }
+  has(path: string): boolean {
+    return this.paths.has(path.toLowerCase())
+  }
+  add(path: string): void {
+    this.paths.add(path.toLowerCase())
+  }
+}
+
 /** The first of `stem`, `stem-2`, `stem-3`… whose path nothing has yet; the path is then taken. */
-function freePath(taken: Set<string>, path: (stem: string) => string, stem: string): string {
+function freePath(taken: TakenPaths, path: (stem: string) => string, stem: string): string {
   for (let count = 1; ; count++) {
     const candidate = path(count === 1 ? stem : `${stem}-${count}`)
     if (!taken.has(candidate)) {
@@ -138,19 +155,21 @@ function freePath(taken: Set<string>, path: (stem: string) => string, stem: stri
  * `kept` is the file each node already has, by node id: a node keeps its
  * file when it is renamed, so a name a person gave a file, or the one an
  * earlier pull made, never moves. The file's name says nothing to the
- * program: the id inside it does.
+ * program: the id inside it does. `present` are other files already in the
+ * folder (a draft the graph doesn't list yet): no node takes their names.
  */
 export function splitLocalGraph(
   graph: LocalGraph,
   inline = false,
   kept: Readonly<Record<string, string>> = {},
+  present: Iterable<string> = [],
 ): { graph: LocalGraphFile; nodes: Record<string, LocalNode> } {
   const seen = new Set<string>()
   const twice = new Set<string>()
   for (const { id } of graph.nodes) (seen.has(id) ? twice : seen).add(id)
   const own = (node: LocalNode) => !inline && !twice.has(node.id) && typeof node.id === 'string'
   // Kept files are settled first, so a new node's name never takes one.
-  const taken = new Set<string>()
+  const taken = new TakenPaths(present)
   const settled = new Map<string, string>()
   for (const node of graph.nodes) {
     const path = own(node) && Object.hasOwn(kept, node.id) ? kept[node.id]! : undefined
@@ -176,11 +195,20 @@ export function splitLocalGraph(
 
 const STEP_FILE = new RegExp(`^${STEP_SOURCE_DIR}/[A-Za-z0-9_][A-Za-z0-9_-]*\\.ts$`)
 
+/** Whether `text` imports the module a step's code is by its id: `./<id>.js`, where that code runs. */
+function importsStep(text: string, stem: string): boolean {
+  const name = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`['"\`](?:[^'"\`\\n]*/)?${name}(?:\\.[cm]?[jt]s)?['"\`]`).test(text)
+}
+
 /**
  * Names each step's code file after its node: `steps/fetch-order.ts`. The
  * path is the folder's own matter (a document holds a step's code, never
  * where it was kept), so a step keeps the file it already has (`kept`, by
  * node id) and a name another file has is left to that file.
+ *
+ * A step another file imports keeps the name its id gives it: where the code
+ * runs its file goes by the id, so that is the name an import has to use.
  */
 export function nameStepFiles(
   files: LocalFiles,
@@ -188,13 +216,18 @@ export function nameStepFiles(
 ): LocalFiles {
   const stepPaths = new Set(files.graph.nodes.flatMap((node) => node.code ?? []))
   // What a step may not take: every other file in the folder.
-  const taken = new Set(Object.keys(files.sources).filter((path) => !stepPaths.has(path)))
+  const taken = new TakenPaths(Object.keys(files.sources).filter((path) => !stepPaths.has(path)))
   for (const file of files.graph.runtime?.files ?? []) {
     taken.add(typeof file === 'string' ? file : file.path)
   }
+  const texts = Object.entries(files.sources)
+  const imported = (node: LocalNode) =>
+    texts.some(([path, text]) => path !== node.code && importsStep(text, idStem(node.id)))
   const settled = new Map<string, string>()
   for (const node of files.graph.nodes) {
-    const path = node.code !== undefined && Object.hasOwn(kept, node.id) ? kept[node.id]! : ''
+    if (node.code === undefined) continue
+    const byId = stepSourcePath(node.id)
+    const path = imported(node) ? byId : Object.hasOwn(kept, node.id) ? kept[node.id]! : ''
     if (!STEP_FILE.test(path) || taken.has(path)) continue
     taken.add(path)
     settled.set(node.id, path)

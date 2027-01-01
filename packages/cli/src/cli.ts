@@ -66,10 +66,10 @@ const progress =
   process.stderr.isTTY && process.env.TERM !== 'dumb'
     ? startProgress(process.stderr, !process.env.NO_COLOR)
     : NO_PROGRESS
-// Output piped into a program that stops reading (`| head`) ends the command quietly.
+// Output piped into a program that stops reading (`| head`): the command still finishes its
+// work and keeps its exit code, it only has no one left to tell.
 process.stdout.on('error', (error: NodeJS.ErrnoException) => {
-  if (error.code === 'EPIPE') process.exit(0)
-  throw error
+  if (error.code !== 'EPIPE') throw error
 })
 const say = (line: string) => {
   progress.done()

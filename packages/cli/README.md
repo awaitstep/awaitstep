@@ -84,8 +84,13 @@ A node's file and a step's code file are named after the node: "Fetch order" is
 `nodes/fetch-order.json` and `steps/fetch-order.ts`. The name is for you. The CLI goes by the `id`
 inside the node's file, and by the paths in `workflow.json` and in the node's `code`. So you can
 rename a file: change its path there too, and `check` tells you if one is missing. A file keeps its
-name on later pulls, also when the node is renamed on the instance. Only a file still named by its
-node's id, as earlier versions of the CLI named them, is renamed after the node.
+name on later pulls, also when the node is renamed on the instance. A file still named by its
+node's id, as earlier versions of the CLI named them, is renamed after the node, and a step's code
+file moved into a folder under `steps/` is put back in `steps/`.
+
+One step's code can import another's only by that step's id: `import { total } from './k1.js'`. The
+instance keeps each step's code under its id, so the file of a step that is imported keeps the id
+as its name here too.
 
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
 project files and is pushed too. The CLI doesn't follow symbolic links.
