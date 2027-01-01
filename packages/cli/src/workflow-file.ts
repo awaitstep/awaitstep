@@ -1,5 +1,6 @@
 import ts from 'typescript'
 import {
+  IR_VERSION,
   edgesOfFlow,
   flowOf,
   isArmContainerType,
@@ -28,6 +29,11 @@ export const WORKFLOW_MODULE = '@awaitstep/cli'
 const BUILTIN_VERSION = '1.0.0'
 /** The provider a node has when neither it nor the workflow's runtime names one. */
 const DEFAULT_PROVIDER = 'cloudflare'
+/**
+ * The settings a file may leave out, as a workflow made today has them.
+ * A document from before names were lowercased says `nameStyle: 'typed'`.
+ */
+const USUAL_SETTINGS: Record<string, unknown> = { irVersion: IR_VERSION, nameStyle: 'lowercase' }
 
 /** The helper a node of a built-in type is written with; any other node is `node('<type>', …)`. */
 export const NODE_HELPERS: Readonly<Record<string, string>> = {
@@ -53,6 +59,8 @@ const DEFINE = 'defineWorkflow'
 
 /** A node's own settings in the file; every other key of its settings is one of its inputs. */
 const NODE_KEYS = ['name', 'version', 'provider', 'config', 'code', 'inputs'] as const
+/** What a node call itself says of its node: nothing written under `inputs.$node` replaces these. */
+const NODE_OWN_FIELDS: ReadonlySet<string> = new Set(['id', 'type', 'data', ...NODE_KEYS])
 const isNodeKey = (key: string) => (NODE_KEYS as readonly string[]).includes(key)
 
 /** Kinds whose own connection to what follows is `then` unless the file says otherwise. */
@@ -264,9 +272,11 @@ function flowText(
     const kept = items.filter((item) => !dropped.has(item))
     if (kept.length === 0) return '[]'
     const inner = pad + '  '
-    if (kept.length === 1) {
-      // One short node stays on the line of its path.
-      const only = item_(kept[0]!, pad)
+    const lone = kept.length === 1 ? kept[0]! : undefined
+    // One short node stays on the line of its path. Only a node without paths of its own is
+    // tried: writing one with paths twice, at every level, doubles the work with each level.
+    if (lone && ('end' in lone || (lone.arms ?? []).length === 0)) {
+      const only = item_(lone, pad)
       if (!only.includes('\n') && pad.length + only.length + 12 <= LINE) return `[${only}]`
     }
     return `[\n${kept.map((item) => `${inner}${item_(item, inner)},`).join('\n')}\n${pad}]`
@@ -317,11 +327,33 @@ function writable(flow: readonly FlowItem[]): boolean {
   })
 }
 
-function fileText(graph: LocalGraph, body: string[], helpers: Set<string>): string {
+/**
+ * A graph without its list of project files by path. Those are the other
+ * files in the workflow's folder, so its file names none of them; a file the
+ * graph keeps whole stays.
+ */
+export function withoutFileList(graph: LocalGraph): LocalGraph {
+  if (!graph.runtime?.files) return graph
+  const { files, ...runtime } = graph.runtime
+  const whole = files.filter((file) => typeof file !== 'string')
+  const kept = { ...runtime, ...(whole.length > 0 && { files: whole }) }
+  // In place, so the settings keep the order they came in.
+  return Object.fromEntries(
+    Object.entries(graph).flatMap(([name, value]) =>
+      name !== 'runtime' ? [[name, value]] : Object.keys(kept).length > 0 ? [[name, kept]] : [],
+    ),
+  ) as LocalGraph
+}
+
+function fileText(whole: LocalGraph, body: string[], helpers: Set<string>): string {
+  const graph = withoutFileList(whole)
   const { name, description, entry: _entry, nodes: _nodes, edges: _edges, ...top } = graph
   const names = [DEFINE, ...[...helpers].sort()]
-  const settings = Object.entries({ name, description, ...top })
+  // What a current workflow has is left out: a file started by hand needs neither line.
+  const usual = { ...top, nameStyle: top.nameStyle ?? 'typed' }
+  const settings = Object.entries({ name, description, ...usual })
     .filter(([, value]) => value !== undefined)
+    .filter(([name, value]) => !(name in USUAL_SETTINGS && USUAL_SETTINGS[name] === value))
     .map(([name, value]) => `  ${key(name)}: ${literal(value, '  ')},`)
   return [
     `import { ${names.join(', ')} } from '${WORKFLOW_MODULE}'`,
@@ -386,6 +418,36 @@ export function workflowFileText(graph: LocalGraph): string {
     throw new Error(`The CLI can’t write this workflow as ${WORKFLOW_FILE} without changing it`)
   }
   return text
+}
+
+/** The items that have a place, by it, then the rest as they came. */
+function inPlace<T extends { id: string }>(
+  items: readonly T[],
+  place: ReadonlyMap<string, number>,
+): T[] {
+  const placed = items.filter((item) => place.has(item.id))
+  const rest = items.filter((item) => !place.has(item.id))
+  return [...placed.sort((a, b) => place.get(a.id)! - place.get(b.id)!), ...rest]
+}
+
+/**
+ * Whether two graphs are the same workflow: settings, nodes and connections,
+ * whatever order they are listed in. Connection ids are the layout's to keep.
+ */
+export function sameWorkflow(a: LocalGraph, b: LocalGraph): boolean {
+  const settings = (graph: LocalGraph) => {
+    const { nodes: _nodes, edges: _edges, ...top } = withoutFileList(graph)
+    return stable(top)
+  }
+  const joins = (graph: LocalGraph): FlowEdge[] =>
+    graph.edges.map((edge) => ({
+      source: edge.from,
+      target: edge.to,
+      ...(edge.label !== undefined && { label: edge.label }),
+    }))
+  return (
+    settings(a) === settings(b) && sameFlowEdges(joins(a), joins(b)) && sameNodes(a.nodes, b.nodes)
+  )
 }
 
 function sameNodes(a: readonly LocalNode[], b: readonly LocalNode[]): boolean {
@@ -457,7 +519,7 @@ function plain(expression: ts.Expression): unknown {
   if (ts.isObjectLiteralExpression(node)) return Object.fromEntries(entries(node))
   throw new Unreadable(
     node,
-    'only plain values can be written here: text, numbers, true, false, null, lists and objects',
+    'Only plain values work here: text, numbers, true, false, null, lists and objects',
   )
 }
 
@@ -470,9 +532,9 @@ function properties(node: ts.ObjectLiteralExpression): [string, ts.Expression, t
   return node.properties.map((property) => {
     const name = ts.isPropertyAssignment(property) ? propertyName(property.name) : null
     if (!ts.isPropertyAssignment(property) || name === null) {
-      throw new Unreadable(property, 'write this as name: value')
+      throw new Unreadable(property, 'Write this as name: value')
     }
-    if (seen.has(name)) throw new Unreadable(property, `${name} is set twice`)
+    if (seen.has(name)) throw new Unreadable(property, `“${name}” is set twice`)
     seen.add(name)
     return [name, property.initializer, property]
   })
@@ -486,11 +548,15 @@ interface LooseEnd {
 /**
  * Reads the file without running it. `edgeIds` gives the id a connection
  * already has (see {@link edgeIdsOf}); a new connection gets one from the
- * nodes it joins.
+ * nodes it joins. `order` is the order the nodes were listed in where the
+ * workflow came from: nodes and connections come back in it, with new ones
+ * after. Two nodes of one name are told apart in generated code by which is
+ * listed first, so the order they run in must not decide it.
  */
 export function readWorkflowFile(
   text: string,
   edgeIds: Readonly<Record<string, string>> = {},
+  order: readonly string[] = [],
 ): WorkflowFileResult {
   const file = ts.createSourceFile(
     WORKFLOW_FILE,
@@ -534,7 +600,7 @@ export function readWorkflowFile(
       ) {
         problem(
           statement,
-          `the file can only import its helpers, by name, from '${WORKFLOW_MODULE}'`,
+          `This file can import only helpers, by name: import { step } from '${WORKFLOW_MODULE}'`,
         )
         continue
       }
@@ -564,12 +630,12 @@ export function readWorkflowFile(
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue
     problem(
       statement,
-      `the file holds its imports and one \`export default ${DEFINE}({ … })\`, nothing else: it is read, not run`,
+      `This file can hold only its import and one \`export default ${DEFINE}({ … })\`. The CLI reads it but never runs it`,
     )
   }
   if (!config) {
     if (problems.length === 0) {
-      problems.push({ line: 1, message: `the file needs \`export default ${DEFINE}({ … })\`` })
+      problems.push({ line: 1, message: `This file needs \`export default ${DEFINE}({ … })\`` })
     }
     return { ok: false, problems }
   }
@@ -605,13 +671,13 @@ export function readWorkflowFile(
     if (!ts.isCallExpression(made) || helper === undefined || helper === DEFINE || helper === END) {
       problem(
         made,
-        `a node is written with one of the helpers imported from '${WORKFLOW_MODULE}', such as step('id', { … })`,
+        `Write each node with a helper imported from '${WORKFLOW_MODULE}', such as step('id', { … })`,
       )
       return null
     }
     const known = Object.hasOwn(TYPE_OF_HELPER, helper) ? TYPE_OF_HELPER[helper]! : undefined
     if (known === undefined && helper !== ANY_NODE) {
-      problem(made, `${helper} isn’t one of the helpers of '${WORKFLOW_MODULE}'`)
+      problem(made, `“${helper}” isn’t a helper in '${WORKFLOW_MODULE}'`)
       return null
     }
     const args = [...made.arguments]
@@ -627,20 +693,20 @@ export function readWorkflowFile(
       problem(
         made,
         known === undefined
-          ? `write node('<type>', '<id>', { … }), with the type and the id as text`
-          : `write ${helper}('<id>', { … }), with the id as text`,
+          ? `Write this as node('<type>', '<id>', { … }), with the type and id in quotes`
+          : `Write this as ${helper}('<id>', { … }), with the id in quotes`,
       )
       return null
     }
     if (ids.has(id)) {
-      problem(made, `two nodes have the id ${id}`, id)
+      problem(made, `Two nodes have the id “${id}”`, id)
       return null
     }
     ids.add(id)
     const written = args.shift()
     const object = written && unwrap(written)
     if (object && !ts.isObjectLiteralExpression(object)) {
-      problem(object, `a node’s settings are an object: { name: '…', … }`, id)
+      problem(object, `Write the node’s settings as an object: { name: '…' }`, id)
       return null
     }
     const read = object ? guarded(() => entries(object), id) : []
@@ -652,27 +718,32 @@ export function readWorkflowFile(
     for (const [name, value] of read) {
       if (name === 'inputs') {
         if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-          problem(object!, 'inputs is an object', id)
+          problem(object!, '“inputs” must be an object: { … }', id)
           return null
         }
         const { $node, ...clash } = value as Record<string, unknown>
         Object.assign(inputs, clash)
-        if (typeof $node === 'object' && $node !== null) more = $node as Record<string, unknown>
+        if (typeof $node === 'object' && $node !== null && !Array.isArray($node)) {
+          // Only what the helper has no place for: never the node's id, type, code or inputs.
+          more = Object.fromEntries(
+            Object.entries($node).filter(([field]) => !NODE_OWN_FIELDS.has(field)),
+          )
+        }
       } else if (isNodeKey(name)) own[name] = value
       else inputs[name] = value
     }
     if (typeof own.name !== 'string') {
-      problem(object ?? made, `the node needs a name: { name: '…' }`, id)
+      problem(object ?? made, `This node needs a name, such as name: 'Fetch order'`, id)
       return null
     }
     const code = own.code
     if (code !== undefined && (typeof code !== 'string' || !code.startsWith('./'))) {
-      problem(object!, `code is the path of the step’s file, such as './steps/${id}.ts'`, id)
+      problem(object!, `“code” must be the path of the step’s file, such as './steps/${id}.ts'`, id)
       return null
     }
     const version = own.version ?? (isBuiltinNodeType(type) ? BUILTIN_VERSION : undefined)
     if (typeof version !== 'string') {
-      problem(object ?? made, `the node needs its version: { version: '1.0.0' }`, id)
+      problem(object ?? made, `This node needs a version, such as version: '1.0.0'`, id)
       return null
     }
     const ownProvider = own.provider === undefined ? usual.provider : own.provider
@@ -702,7 +773,7 @@ export function readWorkflowFile(
   function list(expression: ts.Expression, into: readonly LooseEnd[]): LooseEnd[] {
     const items = unwrap(expression)
     if (!ts.isArrayLiteralExpression(items)) {
-      problem(items, 'a path is a list of nodes: [a, b]')
+      problem(items, 'Write this as a list of nodes: [ … ]')
       return []
     }
     let ends = [...into]
@@ -735,21 +806,35 @@ export function readWorkflowFile(
     const arms = container ? rest[0] && unwrap(rest[0]) : undefined
     const written = container ? rest[1] : rest[0]
     if (rest.length > (container ? 2 : 1)) {
-      problem(rest[container ? 2 : 1]!, 'this node takes nothing more', node.id)
+      problem(rest[container ? 2 : 1]!, 'This node doesn’t take another value here', node.id)
     }
     const opts =
       (written &&
         guarded(() => {
           const value = plain(written)
           if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-            throw new Unreadable(written, 'the options are an object: { then: … }')
+            throw new Unreadable(written, "Write the options as an object: { then: '…' }")
           }
           return value as Record<string, unknown>
         }, node.id)) ??
       {}
-    for (const name of Object.keys(opts)) {
+    for (const [name, value] of Object.entries(opts)) {
       if (name !== 'then' && !(container && name === 'join')) {
-        problem(written!, `${name} isn’t an option here`, node.id)
+        problem(written!, `“${name}” isn’t an option of this node`, node.id)
+      } else if (name === 'join' && typeof value !== 'boolean') {
+        problem(written!, '“join” must be true or false', node.id)
+      } else if (
+        name === 'then' &&
+        typeof value !== 'string' &&
+        !(container && (value === null || value === false))
+      ) {
+        problem(
+          written!,
+          container
+            ? '“then” must be the name of a path, null or false'
+            : '“then” must be the name of a path',
+          node.id,
+        )
       }
     }
     if (!container) {
@@ -767,7 +852,7 @@ export function readWorkflowFile(
       const paths = guarded(() => properties(arms), node.id) ?? []
       for (const [label, path] of paths) arm(label, path)
     } else if (arms) {
-      problem(arms, `the paths are written as { name: [ … ] }, or as a list of lists`, node.id)
+      problem(arms, `Write the paths as { name: [ … ] }, or as a list of lists`, node.id)
     }
     const then =
       opts.then === undefined ? (THEN_BY_DEFAULT.has(node.type) ? THEN : false) : opts.then
@@ -790,25 +875,34 @@ export function readWorkflowFile(
       if (read !== undefined) top[name] = read
     }
   }
+  for (const [name, value] of Object.entries(USUAL_SETTINGS)) {
+    if (top[name] === undefined) top[name] = value
+  }
   const runtime = top.runtime as { provider?: unknown } | undefined
   if (typeof runtime?.provider === 'string') usual.provider = runtime.provider
-  if (typeof top.name !== 'string') problem(config, `the workflow needs a name: name: '…'`)
+  if (typeof top.name !== 'string')
+    problem(config, `The workflow needs a name, such as name: 'Order follow-up'`)
 
   if (flow) {
     if (listed || joined || top.entry !== undefined) {
-      problem(flow, 'write the workflow with flow, or with entry, nodes and edges, not both')
+      problem(flow, 'Use either “flow”, or “entry”, “nodes” and “edges”, not both')
     }
     list(flow, [])
   } else if (listed) {
     const items = unwrap(listed)
-    if (!ts.isArrayLiteralExpression(items)) problem(items, 'nodes is a list of nodes')
+    if (!ts.isArrayLiteralExpression(items))
+      problem(items, '“nodes” must be a list of nodes: [ … ]')
     else for (const element of items.elements) nodeOf(element)
     const read = joined ? guarded(() => plain(joined!)) : []
-    if (!Array.isArray(read)) problem(joined ?? config, 'edges is a list of { from, to, label }')
+    if (!Array.isArray(read))
+      problem(
+        joined ?? config,
+        "“edges” must be a list of connections: [{ from: '<id>', to: '<id>' }]",
+      )
     else {
       for (const edge of read as { from?: unknown; to?: unknown; label?: unknown }[]) {
         if (typeof edge?.from !== 'string' || typeof edge.to !== 'string') {
-          problem(joined ?? config, "a connection is written as { from: 'id', to: 'id' }")
+          problem(joined ?? config, "Write each connection as { from: '<id>', to: '<id>' }")
           continue
         }
         edges.push({
@@ -819,9 +913,9 @@ export function readWorkflowFile(
       }
     }
     entry = typeof top.entry === 'string' ? top.entry : undefined
-    if (entry === undefined) problem(config, `the workflow needs its first node: entry: '<id>'`)
+    if (entry === undefined) problem(config, `Say which node runs first: entry: '<id>'`)
   } else {
-    problem(config, 'the workflow needs its flow: flow: [ … ]')
+    problem(config, 'The workflow needs its nodes: flow: [ … ]')
   }
   if (problems.length > 0) return { ok: false, problems }
 
@@ -844,6 +938,8 @@ export function readWorkflowFile(
     }
   })
   const { name, description, entry: _entry, ...rest } = top
+  const nodePlace = new Map(order.map((id, index) => [id, index]))
+  const edgePlace = new Map(Object.values(edgeIds).map((id, index) => [id, index]))
   return {
     ok: true,
     value: {
@@ -852,8 +948,8 @@ export function readWorkflowFile(
         ...(typeof description === 'string' && { description }),
         ...rest,
         entry: entry ?? '',
-        nodes,
-        edges: localEdges,
+        nodes: inPlace(nodes, nodePlace),
+        edges: inPlace(localEdges, edgePlace),
       } as LocalGraph,
       settings,
     },

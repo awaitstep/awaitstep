@@ -34,6 +34,13 @@ describe('reading the command line', () => {
     expect(read('pull --force')).toMatchObject({ command: 'workflow-pull', force: true })
     expect(read('workflow -f pull')).toMatchObject({ command: 'workflow-pull', force: true })
     expect(read('pull')).toMatchObject({ force: false })
+    expect(readCommandLine(['workflow', 'new', 'Order follow-up', '--function'])).toMatchObject({
+      command: 'workflow-new',
+      args: ['Order follow-up'],
+      function: true,
+    })
+    expect(read('workflow new')).toMatchObject({ problem: expect.stringContaining('<name>') })
+    expect(read('pull --function')).toMatchObject({ problem: expect.any(String) })
   })
 
   it('takes the folder of a push, and the names or --all of a project use', () => {

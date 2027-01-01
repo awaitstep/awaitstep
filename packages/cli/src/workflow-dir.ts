@@ -5,14 +5,24 @@ import {
   LOCAL_STATE_FILE,
   LIBRARY_BUNDLE_DIR,
   contentHash,
+  migrateArtifact,
+  toLocalFiles,
   isLibraryBundlePath,
   projectFilePathError,
   nameStepFiles,
+  type ArtifactIR,
   type LocalFiles,
+  type LocalGraph,
   type LocalLayout,
   type LocalState,
 } from '@awaitstep/ir'
-import { WORKFLOW_FILE, edgeIdsOf, readWorkflowFile, workflowFileText } from './workflow-file.js'
+import {
+  WORKFLOW_FILE,
+  edgeIdsOf,
+  readWorkflowFile,
+  sameWorkflow,
+  workflowFileText,
+} from './workflow-file.js'
 
 /** The files a workflow folder keeps for itself; a project file can't take their names. */
 export const OWN_FILES: readonly string[] = [WORKFLOW_FILE, LOCAL_LAYOUT_FILE, LOCAL_STATE_FILE]
@@ -26,7 +36,9 @@ export const OWN_FILES: readonly string[] = [WORKFLOW_FILE, LOCAL_LAYOUT_FILE, L
  * there meanwhile is not overwritten.
  */
 export interface WorkflowDirState extends LocalState {
+  /** {@link NOT_CREATED} in a folder started here, until a push makes the workflow. */
   workflowId: string
+  /** Empty while the instance holds no version of the workflow. */
   graphHash: string
   files: Record<string, string>
   project: Record<string, string>
@@ -35,6 +47,9 @@ export interface WorkflowDirState extends LocalState {
   /** The project the workflow is in; absent in a folder pulled before it was kept. */
   projectId?: string
 }
+
+/** The `workflowId` of a folder started locally: the instance has no such workflow yet. */
+export const NOT_CREATED = ''
 
 export type WorkflowDirBase = Pick<
   WorkflowDirState,
@@ -109,20 +124,40 @@ const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
 export function folderTexts(pulled: LocalFiles, kept: LocalNames = {}): Record<string, string> {
   if (Object.hasOwn(pulled.sources, WORKFLOW_FILE)) {
     throw new Error(
-      `This workflow has a project file named ${WORKFLOW_FILE}, which is the name the CLI keeps the workflow itself under. Rename that file on the instance, then pull again.`,
+      `This workflow has a project file named ${WORKFLOW_FILE}, the name the CLI uses for the workflow itself. Rename that file on the instance, then pull again.`,
     )
   }
   const files = nameStepFiles(pulled, kept.code)
   return {
     ...files.sources,
-    [WORKFLOW_FILE]: workflowFileText(files.graph),
-    [LOCAL_LAYOUT_FILE]: json({ ...files.layout, edgeIds: edgeIdsOf(files.graph) }),
+    // Written again only when the workflow differs: the person's own wording and comments stay.
+    [WORKFLOW_FILE]:
+      kept.workflow && sameWorkflow(kept.workflow.graph, files.graph)
+        ? kept.workflow.text
+        : workflowFileText(files.graph),
+    [LOCAL_LAYOUT_FILE]: json({
+      ...files.layout,
+      edgeIds: edgeIdsOf(files.graph),
+      order: files.graph.nodes.map((node) => node.id),
+    }),
   }
+}
+
+/**
+ * A pulled document as a folder's files. It is brought to today's form first,
+ * as a save on the instance would, so the workflow's file can leave out what
+ * every current workflow has.
+ */
+export function pulledFiles(ir: ArtifactIR): LocalFiles {
+  const current = migrateArtifact(ir) as ArtifactIR
+  return toLocalFiles({ ...current, nameStyle: current.nameStyle ?? 'typed' })
 }
 
 /** The file each step's code already has in a folder, by node id: a pull keeps it. */
 export interface LocalNames {
   code?: Record<string, string>
+  /** The workflow's file as the folder has it, and the graph it reads as. */
+  workflow?: { text: string; graph: LocalGraph }
 }
 
 /** The names in the folder as it is; none for a folder that is new or can't be read. */
@@ -133,6 +168,7 @@ export async function namesIn(dir: string): Promise<LocalNames> {
   })
   if (!folder) return {}
   return {
+    workflow: { text: folder.texts[WORKFLOW_FILE]!, graph: folder.files.graph },
     code: Object.fromEntries(
       folder.files.graph.nodes.flatMap((node) =>
         typeof node.code === 'string' ? [[node.id, node.code]] : [],
@@ -186,13 +222,41 @@ export async function writeWorkflowDir(
   await writeState(dir, { ...files.state, ...pulled, files: hashesOf(texts) })
 }
 
+function attempt<T>(read: () => T): T | null {
+  try {
+    return read()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Starts a workflow in a folder that has nothing in it: its files, and a
+ * `state.json` that says the instance doesn't have it yet, so every file
+ * counts as added and the first push creates it. False when the folder is in use.
+ */
+export async function startWorkflowDir(dir: string, files: LocalFiles): Promise<boolean> {
+  const held = await readdir(dir).catch(() => [])
+  if (held.length > 0) return false
+  await writeWorkflowDir(dir, files, { workflowId: NOT_CREATED, graphHash: '', project: {} })
+  await writeState(dir, {
+    ...files.state,
+    workflowId: NOT_CREATED,
+    graphHash: '',
+    files: {},
+    project: {},
+  })
+  return true
+}
+
 /**
  * A folder's graph as it is written, for a reader that wants its name, kind,
  * runtime or nodes and no more. Null when the file can't be read.
  */
 export async function graphIn(dir: string): Promise<Record<string, unknown> | null> {
   const written = await readFile(join(dir, WORKFLOW_FILE), 'utf8').catch(() => null)
-  const read = written === null ? null : readWorkflowFile(written)
+  // A file too deeply nested to read is one that can't be read, never the end of the command.
+  const read = written === null ? null : attempt(() => readWorkflowFile(written))
   return read?.ok ? (read.value.graph as unknown as Record<string, unknown>) : null
 }
 
@@ -276,7 +340,11 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
   const written = texts[WORKFLOW_FILE]
   if (written === undefined) throw new Error(`${join(dir, WORKFLOW_FILE)} is missing`)
   const layout = parsed<LocalLayout>(dir, LOCAL_LAYOUT_FILE, texts)
-  const read = readWorkflowFile(written, isHashes(layout.edgeIds) ? layout.edgeIds : {})
+  const read = readWorkflowFile(
+    written,
+    isHashes(layout.edgeIds) ? layout.edgeIds : {},
+    Array.isArray(layout.order) ? layout.order.filter((id) => typeof id === 'string') : [],
+  )
   if (!read.ok) {
     throw new WorkflowFileError(
       read.problems
@@ -289,8 +357,24 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
     Object.entries(texts).filter(([path]) => !OWN_FILES.includes(path)),
   )
   const { workflowId, graphHash, files, project, uncommitted, projectId, ...counters } = state
+  // The workflow's file names no project file: the graph lists the ones the
+  // instance holds that are still here, as the pulled document did.
+  const held = Object.keys(project)
+    .filter((path) => Object.hasOwn(sources, path))
+    .sort()
+  const asWritten = read.value.graph
+  const graph: LocalGraph =
+    held.length === 0
+      ? asWritten
+      : {
+          ...asWritten,
+          runtime: {
+            ...asWritten.runtime,
+            files: [...(asWritten.runtime?.files ?? []), ...held],
+          },
+        }
   return {
-    files: { graph: read.value.graph, layout, state: counters, sources },
+    files: { graph, layout, state: counters, sources },
     base: {
       workflowId,
       graphHash,

@@ -4,6 +4,9 @@ export {
   readWorkflowDir,
   workflowDirChanges,
   writeWorkflowDir,
+  NOT_CREATED,
+  pulledFiles,
+  startWorkflowDir,
   type WorkflowDir,
   type WorkflowDirChanges,
   type WorkflowDirState,
@@ -12,6 +15,7 @@ export {
   InstanceError,
   httpInstance,
   type Instance,
+  type NewWorkflow,
   type PulledWorkflow,
   type PushDetail,
   type PushOutcome,
@@ -75,6 +79,7 @@ export {
   type Step,
 } from './progress.js'
 export type { OnStep } from './commands.js'
+export { newWorkflowFiles } from './workflow-new.js'
 export {
   EMPTY_LOCK,
   LOCAL_DIR,
@@ -126,6 +131,7 @@ export {
   readWorkflowFile,
   withNodeSettings,
   workflowFileText,
+  sameWorkflow,
   type NodeSpan,
   type WorkflowFileProblem,
   type WorkflowFileRead,

@@ -15,6 +15,7 @@ import {
   fetchAll,
   localWorkflows,
   pullAll,
+  newWorkflow,
   pushAll,
   statusAll,
   type LibraryLine,
@@ -614,13 +615,54 @@ async function main() {
         true,
         line.all ? 'all' : args.length > 0 ? { names: args } : undefined,
       )
+    case 'workflow-new': {
+      const started = await newWorkflow(root, {
+        name: args[0]!,
+        kind: line.function ? 'script' : 'workflow',
+        ...(args[1] && { folder: resolve(args[1]) }),
+        from: process.cwd(),
+        now: new Date().toISOString(),
+      })
+      if (started.kind === 'in-use') {
+        return fail(`${shown(started.dir)} already has files in it. Pick another name.`)
+      }
+      if (started.kind === 'not-a-workspace') {
+        return fail(
+          `${shown(started.folder)} isn’t a workspace’s folder. A workflow goes in ${shown(root)}/<organization>/<project>/<workspace>.`,
+        )
+      }
+      if (started.kind === 'which-workspace') {
+        const example = `awaitstep new "${args[0]}"`
+        const layout = `${shown(root)}/<organization>/<project>/<workspace>`
+        if (started.folders.length === 0) {
+          return fail(
+            `No workspace folder here yet. Run \`awaitstep pull\` first, or name the folder:\n  ${example} ${layout}`,
+          )
+        }
+        return fail(
+          [
+            'Say which workspace it goes in, by its folder. The ones here:',
+            ...started.folders.map((folder) => `  ${shown(folder)}`),
+            `For example: ${example} ${shown(started.folders[0]!)}`,
+          ].join('\n'),
+        )
+      }
+      say(`started  ${shown(started.dir)}`)
+      say('  workflow.ts            the workflow: its nodes, in the order they run')
+      say('  steps/first-step.ts    the code of its first step')
+      say('Nothing is on the instance yet. `awaitstep push` creates it there.')
+      await sayTypesAfter(configDir, root, shown)
+      return
+    }
     case 'workflow-status': {
       const lines = await statusAll(root)
       if (lines.length === 0) {
         return say((await nonePulled(root)) ? NONE_PULLED : 'Nothing changed since the last pull.')
       }
       for (const line of lines) {
-        say(shown(line.dir))
+        say(
+          `${shown(line.dir)}${line.started ? '  (new: `awaitstep push` creates it on the instance)' : ''}`,
+        )
         if (line.problem) say(`  ${line.problem}`)
         for (const path of line.changed) say(`  changed  ${path}`)
         for (const path of line.added) say(`  added    ${path}`)
@@ -792,7 +834,7 @@ async function main() {
       for (const line of lines) {
         const dir = shown(line.dir)
         if (line.outcome === 'pushed') {
-          say(`pushed   ${dir}`)
+          say(`${line.created ? 'created' : 'pushed '}  ${dir}`)
           for (const path of line.ignored ?? []) say(`  ignored  ${path}  (${CANT_KEEP})`)
         } else if (line.outcome === 'nothing-to-push') say(`same     ${dir}`)
         else {

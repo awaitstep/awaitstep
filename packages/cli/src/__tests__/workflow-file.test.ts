@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { toLocalFiles, type ArtifactIR, type LocalGraph } from '@awaitstep/ir'
+import type { ArtifactIR, LocalGraph } from '@awaitstep/ir'
+import { pulledFiles } from '../workflow-dir.js'
 import { edgeIdsOf, readWorkflowFile, workflowFileText } from '../workflow-file.js'
 
 const REPO = join(import.meta.dirname, '../../../..')
@@ -21,7 +22,7 @@ const examples = EXAMPLE_DIRS.flatMap((dir) =>
     .filter(([, ir]) => Array.isArray(ir.nodes) && Array.isArray(ir.edges) && ir.metadata),
 )
 
-/** Order of keys, nodes and connections aside: what the file has to keep. */
+/** Order of keys aside: what the file and the layout beside it have to keep. */
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted)
   if (value === null || typeof value !== 'object') return value
@@ -31,24 +32,25 @@ function sorted(value: unknown): unknown {
       .map(([name, one]) => [name, sorted(one)]),
   )
 }
-const byId = <T extends { id: string }>(items: T[]) =>
-  [...items].sort((a, b) => (a.id < b.id ? -1 : 1))
-const comparable = (graph: LocalGraph) =>
-  sorted({ ...graph, nodes: byId(graph.nodes), edges: byId(graph.edges) })
+const comparable = (graph: LocalGraph) => sorted(graph)
+const orderOf = (graph: LocalGraph) => graph.nodes.map((node) => node.id)
 
-const graphOf = (ir: unknown) => toLocalFiles(ir as ArtifactIR).graph
+const graphOf = (ir: unknown) => pulledFiles(ir as ArtifactIR).graph
 
 describe('workflow.ts', () => {
   it('has examples to go by', () => {
     expect(examples.length).toBeGreaterThan(9)
   })
 
-  it.each(examples)('keeps %s whole: every node, input and connection', (_path, ir) => {
-    const graph = graphOf(ir)
-    const read = readWorkflowFile(workflowFileText(graph), edgeIdsOf(graph))
-    expect(read).toMatchObject({ ok: true })
-    if (read.ok) expect(comparable(read.value.graph)).toEqual(comparable(graph))
-  })
+  it.each(examples)(
+    'keeps %s whole: every node, input and connection, in their order',
+    (_path, ir) => {
+      const graph = graphOf(ir)
+      const read = readWorkflowFile(workflowFileText(graph), edgeIdsOf(graph), orderOf(graph))
+      expect(read).toMatchObject({ ok: true })
+      if (read.ok) expect(comparable(read.value.graph)).toEqual(comparable(graph))
+    },
+  )
 
   const FILE = `import { defineWorkflow, branch, step, sleep, end, node } from '@awaitstep/cli'
 
@@ -120,7 +122,81 @@ export default defineWorkflow({
         index === 0 ? { ...one, inputs: { ...one.inputs, name: 'an input', code: 'x' } } : one,
       ),
     }
-    const read = readWorkflowFile(workflowFileText(clash), edgeIdsOf(clash))
+    const read = readWorkflowFile(workflowFileText(clash), edgeIdsOf(clash), orderOf(clash))
     expect(read.ok && comparable(read.value.graph)).toEqual(comparable(clash))
+  })
+
+  it('lists nodes as the workflow did before, not as they run, with a new node last', () => {
+    // Generated code names two nodes called "Get" by which is listed first.
+    const read = readWorkflowFile(FILE, {}, ['close', 'gone', 'fetch_order'])
+    expect(read.ok && read.value.graph.nodes.map((node) => node.id)).toEqual([
+      'close',
+      'fetch_order',
+      'paid',
+      'tell',
+      'nap',
+    ])
+  })
+
+  it('lets nothing under inputs.$node replace the node’s id, type, code or inputs', () => {
+    const text = FILE.replace(
+      "code: './steps/close.ts'",
+      "code: './steps/close.ts', inputs: { $node: { id: 'other', type: 'sleep', code: 'x.ts', data: {}, note: 'kept' } }",
+    )
+    const read = readWorkflowFile(text)
+    expect(read.ok && read.value.graph.nodes.find((node) => node.id === 'close')).toMatchObject({
+      id: 'close',
+      type: 'step',
+      code: 'steps/close.ts',
+      note: 'kept',
+    })
+    expect(read.ok && read.value.graph.nodes.some((node) => node.id === 'other')).toBe(false)
+  })
+
+  it.each([
+    ['{ then: 5 }', '“then” must be the name of a path, null or false'],
+    ["{ join: 'no' }", '“join” must be true or false'],
+  ])('says so when a path option is written as %s', (options, message) => {
+    const read = readWorkflowFile(
+      FILE.replace('    }),\n    step(', `    }, ${options}),\n    step(`),
+    )
+    expect(read).toMatchObject({ ok: false, problems: [{ message }] })
+  })
+
+  it('writes paths nested many levels deep without the work doubling at each level', () => {
+    const levels = 40
+    const nodes = Array.from({ length: levels }, (_, index) => ({
+      id: `b${index}`,
+      type: 'branch',
+      name: `Level ${index}`,
+      version: '1.0.0',
+      provider: 'cloudflare',
+      inputs: { branches: [{ label: 'else', condition: '' }] },
+    }))
+    const graph = {
+      name: 'Deep',
+      irVersion: 4,
+      nameStyle: 'lowercase',
+      entry: 'b0',
+      nodes: [
+        ...nodes,
+        {
+          id: 'end',
+          type: 'sleep',
+          name: 'Rest',
+          version: '1.0.0',
+          provider: 'cloudflare',
+          inputs: { duration: '1 second' },
+        },
+      ],
+      edges: nodes.map((node, index) => ({
+        id: `e${index}`,
+        from: node.id,
+        to: index + 1 < levels ? `b${index + 1}` : 'end',
+        label: 'else',
+      })),
+    } as unknown as LocalGraph
+    const read = readWorkflowFile(workflowFileText(graph), edgeIdsOf(graph), orderOf(graph))
+    expect(read.ok && comparable(read.value.graph)).toEqual(comparable(graph))
   })
 })

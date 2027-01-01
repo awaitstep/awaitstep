@@ -1,14 +1,17 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { LOCAL_STATE_FILE, type NodeDefinition } from '@awaitstep/ir'
 import { checkWorkflowFiles, type CheckFinding } from './check.js'
-import { workflowFolders, workspaceFolders } from './folders.js'
+import { folderName, workflowFolders, workspaceFolders, type WorkspaceFolder } from './folders.js'
 import { pickedPlaces } from './projects-pick.js'
-import type { Instance, PushDetail } from './instance.js'
+import type { Instance, PushDetail, ReachPlace } from './instance.js'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from './sync.js'
 import { bringLibrary, type BroughtLibrary } from './library.js'
+import { newWorkflowFiles } from './workflow-new.js'
 import {
+  NOT_CREATED,
   anyChange,
+  startWorkflowDir,
   readWorkflowDir,
   refuseLinks,
   workflowDirChanges,
@@ -47,6 +50,71 @@ export async function localWorkflows(root: string): Promise<LocalWorkflow[]> {
   return found.sort((a, b) => a.dir.localeCompare(b.dir))
 }
 
+/** The workspace folders among `places`, with each project's workspaces read from the instance. */
+async function reachedFolders(
+  instance: Instance,
+  places: readonly ReachPlace[],
+): Promise<WorkspaceFolder[]> {
+  const workspacesOf = new Map(
+    await Promise.all(
+      places
+        .filter((place) => place.kind === 'project')
+        .map(async (place) => [place.id, await instance.workspaces(place.id)] as const),
+    ),
+  )
+  return workspaceFolders(places, workspacesOf)
+}
+
+export type NewWorkflowResult =
+  | { kind: 'started'; dir: string }
+  /** `dir` already holds something. */
+  | { kind: 'in-use'; dir: string }
+  /** No one workspace folder to put it in: the ones there are, for the person to name one. */
+  | { kind: 'which-workspace'; folders: string[] }
+  /** The folder named is not a workspace's: `<root>/<organization>/<project>/<workspace>`. */
+  | { kind: 'not-a-workspace'; folder: string }
+
+/** The folders three levels under `root`: one per workspace that was pulled or made by hand. */
+async function workspaceDirs(root: string, depth = 3): Promise<string[]> {
+  const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
+  const dirs = entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map((entry) => join(root, entry.name))
+    .sort()
+  if (depth === 1) return dirs
+  return (await Promise.all(dirs.map((dir) => workspaceDirs(dir, depth - 1)))).flat()
+}
+
+/**
+ * Starts a workflow in a workspace's folder, offline: the folder named, else
+ * the one `from` (where the command was typed) is in, else the only one there
+ * is. The instance first hears of it when it is pushed.
+ */
+export async function newWorkflow(
+  root: string,
+  given: { name: string; kind: 'workflow' | 'script'; folder?: string; from: string; now: string },
+): Promise<NewWorkflowResult> {
+  const under = (dir: string) => {
+    const parts = relative(root, dir).split(sep)
+    return parts[0] === '..' || parts[0] === '' ? [] : parts
+  }
+  let workspace: string
+  if (given.folder !== undefined) {
+    if (under(given.folder).length !== 3) return { kind: 'not-a-workspace', folder: given.folder }
+    workspace = given.folder
+  } else if (under(given.from).length >= 3) {
+    workspace = join(root, ...under(given.from).slice(0, 3))
+  } else {
+    const folders = await workspaceDirs(root)
+    if (folders.length !== 1) return { kind: 'which-workspace', folders }
+    workspace = folders[0]!
+  }
+  const dir = join(workspace, folderName(given.name))
+  await refuseLinks(root, dir)
+  const started = await startWorkflowDir(dir, newWorkflowFiles(given.name, given.kind, given.now))
+  return started ? { kind: 'started', dir } : { kind: 'in-use', dir }
+}
+
 export interface PullLine {
   dir: string
   outcome: 'pulled' | 'empty' | 'local-changes' | 'no-state' | 'name-taken' | 'failed'
@@ -74,19 +142,16 @@ export async function pullAll(
 ): Promise<PullReport> {
   options.onStep?.({ doing: 'reading' })
   const places = pickedPlaces((await instance.reach()).places, options.projects)
-  const workspacesOf = new Map(
-    await Promise.all(
-      places
-        .filter((place) => place.kind === 'project')
-        .map(async (place) => [place.id, await instance.workspaces(place.id)] as const),
-    ),
-  )
   const known = new Map<string, string>()
+  const started: string[] = []
   for (const local of await localWorkflows(root)) {
+    if (local.workflowId === NOT_CREATED) started.push(local.dir)
     // A copied folder holds the same workflow twice: the first by path is the workflow's.
-    if (local.workflowId && !known.has(local.workflowId)) known.set(local.workflowId, local.dir)
+    else if (local.workflowId && !known.has(local.workflowId)) {
+      known.set(local.workflowId, local.dir)
+    }
   }
-  const folders = workspaceFolders(places, workspacesOf)
+  const folders = await reachedFolders(instance, places)
   const lines: PullLine[] = []
   let at = 0
   for (const folder of folders) {
@@ -98,7 +163,11 @@ export async function pullAll(
         dir.startsWith(base + sep) ? [[id, dir.slice(base.length + 1)] as const] : [],
       ),
     )
-    for (const [workflowId, name] of workflowFolders(workflows, here)) {
+    // A workflow started here keeps its folder: one of the same name on the instance gets another.
+    const inUse = started.flatMap((dir) =>
+      dir.startsWith(base + sep) ? [dir.slice(base.length + 1)] : [],
+    )
+    for (const [workflowId, name] of workflowFolders(workflows, here, inUse)) {
       const dir = known.get(workflowId) ?? join(base, name)
       at += 1
       options.onStep?.({ doing: 'pulling', dir, at })
@@ -123,6 +192,8 @@ export async function pullAll(
 
 export interface PushLine {
   dir: string
+  /** The push made the workflow on the instance: it was started here. */
+  created?: boolean
   outcome:
     'pushed' | 'nothing-to-push' | 'invalid-files' | 'moved-on' | 'refused' | 'partly' | 'failed'
   message?: string
@@ -132,7 +203,6 @@ export interface PushLine {
   ignored?: string[]
   /** Files under `modules/` that are the person's own or a changed Library copy: never sent. */
   copies?: string[]
-  /** Files in `nodes/` that the graph file doesn't list: not sent. */
 }
 
 /** Pushes one folder, or every workflow folder under `root` that has changes. */
@@ -144,11 +214,18 @@ export async function pushAll(
 ): Promise<PushLine[]> {
   const dirs = only ? [only] : (await localWorkflows(root)).map((local) => local.dir)
   const lines: PushLine[] = []
+  // Asked of the instance once, and only when a workflow started here is met.
+  let reached: Promise<WorkspaceFolder[]> | undefined
+  const placeOf = (dir: string) => async () => {
+    reached ??= instance.reach().then((reach) => reachedFolders(instance, reach.places))
+    const path = relative(root, dir).split(sep).slice(0, 3).join('/')
+    return (await reached).find((folder) => folder.path === path) ?? null
+  }
   for (const [index, dir] of dirs.entries()) {
     onStep?.({ doing: 'pushing', dir, at: index + 1, of: dirs.length })
     try {
       await refuseLinks(root, dir)
-      const result = await pushWorkflow(instance, dir)
+      const result = await pushWorkflow(instance, dir, { place: placeOf(dir) })
       const left = await workflowDirChanges(dir)
       const copies = left.copies ?? []
       if (result.kind === 'nothing-to-push' && !only && copies.length === 0) continue
@@ -156,6 +233,7 @@ export async function pushAll(
       lines.push({
         dir,
         outcome: result.kind,
+        ...(result.kind === 'pushed' && result.created && { created: true }),
         ...('message' in result && { message: result.message }),
         ...('details' in result && { details: result.details }),
         ...('landed' in result && { landed: result.landed }),
@@ -204,6 +282,8 @@ export async function checkAll(
 
 export interface StatusLine extends WorkflowDirChanges {
   dir: string
+  /** Started here and not on the instance yet: the next push creates it. */
+  started?: boolean
   /** Why the folder could not be compared. */
   problem?: string
 }
@@ -211,12 +291,12 @@ export interface StatusLine extends WorkflowDirChanges {
 /** What changed locally since the last pull. Contacts nothing. */
 export async function statusAll(root: string): Promise<StatusLine[]> {
   const lines: StatusLine[] = []
-  for (const { dir } of await localWorkflows(root)) {
+  for (const { dir, workflowId } of await localWorkflows(root)) {
     try {
       await refuseLinks(root, dir)
       const changes = await workflowDirChanges(dir)
       if (anyChange(changes) || changes.ignored?.length || changes.copies?.length) {
-        lines.push({ dir, ...changes })
+        lines.push({ dir, ...changes, ...(workflowId === NOT_CREATED && { started: true }) })
       }
     } catch (error) {
       lines.push({ dir, changed: [], added: [], removed: [], problem: why(error) })

@@ -71,8 +71,11 @@ const CHANGED_WHILE_DELETING = 'The version changed while it was being deleted. 
 // the schema work on every autosave.
 const createVersionSchema = z.object({
   ir: z.unknown(),
-  /** The `graphHash` the client loaded (`GET /full`, or the last save's answer). */
-  baseGraphHash: z.string().min(1).max(64).optional(),
+  /**
+   * The `graphHash` the client loaded (`GET /full`, or the last save's answer);
+   * `null` when it loaded a workflow with no version yet.
+   */
+  baseGraphHash: z.string().min(1).max(64).nullable().optional(),
   /**
    * The save was confirmed: adding a Trigger node replaces these entry files
    * someone changed (they stay in the version history).

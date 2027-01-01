@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from '../sync.js'
+import { readState, startWorkflowDir } from '../workflow-dir.js'
+import { newWorkflowFiles } from '../workflow-new.js'
 import { fakeInstance } from './fake-instance.js'
 
 const EDITED = 'export default async function charge() { return 1 }\n'
@@ -62,6 +64,153 @@ describe('file names', () => {
   })
 })
 
+describe('a pull over a workflow file someone wrote', () => {
+  it('keeps the file, comments and all, while the workflow is the same on the instance', async () => {
+    const { instance, workflows } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    await edit(dir, 'export default', '// Charges the card once.\nexport default')
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(await pullWorkflow(instance, 'wf1', dir)).toMatchObject({ kind: 'pulled' })
+    expect(await text(dir, 'workflow.ts')).toContain('// Charges the card once.')
+
+    workflows.get('wf1')!.ir.nodes[0]!.name = 'Renamed on the instance'
+    await pullWorkflow(instance, 'wf1', dir, { force: true })
+    const written = await text(dir, 'workflow.ts')
+    expect(written).toContain("name: 'Renamed on the instance',")
+    expect(written).not.toContain('// Charges the card once.')
+  })
+})
+
+describe('a workflow started here', () => {
+  const place = async () => ({ projectId: 'p1', workspaceId: 'w1' })
+  const start = (kind: 'workflow' | 'script' = 'workflow') =>
+    startWorkflowDir(dir, newWorkflowFiles('Order follow-up', kind, '2027-01-01T00:00:00.000Z'))
+  const idIn = async () => {
+    const state = await readState(dir)
+    return state.kind === 'ok' ? state.state.workflowId : null
+  }
+
+  it('is created in its workspace by the first push, with its kind, and saved as its first version', async () => {
+    const { instance, workflows, calls } = fakeInstance({ workflows: [] })
+    expect(await start('script')).toBe(true)
+    expect(await fetchWorkflow(instance, dir)).toEqual({ behind: false, local: true })
+    expect(calls).toEqual([])
+
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({
+      kind: 'pushed',
+      created: true,
+    })
+    expect(calls[0]).toBe('create p1 w1 script Order follow-up')
+    const made = workflows.get((await idIn())!)!
+    expect(made.ir).toMatchObject({
+      kind: 'script',
+      irVersion: 4,
+      nameStyle: 'lowercase',
+      entryNodeId: 'first_step',
+      nodes: [{ id: 'first_step', type: 'step', provider: 'cloudflare' }],
+    })
+    expect(await pushWorkflow(instance, dir, { place })).toEqual({ kind: 'nothing-to-push' })
+    expect(calls.filter((call) => call.startsWith('create'))).toHaveLength(1)
+  })
+
+  it('creates nothing while its folder is in no workspace, or its files make no workflow', async () => {
+    const { instance, calls } = fakeInstance({ workflows: [] })
+    await start()
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'refused' })
+    expect(await pushWorkflow(instance, dir, { place: async () => null })).toMatchObject({
+      kind: 'refused',
+    })
+    await rm(join(dir, 'steps/first-step.ts'))
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({ kind: 'invalid-files' })
+    expect(calls).toEqual([])
+    expect(await idIn()).toBe('')
+  })
+
+  it('is created once when the first push is cut off before its save, and the next push saves it', async () => {
+    const { instance, workflows, calls } = fakeInstance({ workflows: [] })
+    await start()
+    const save = instance.push
+    instance.push = async () => {
+      throw new Error('connection lost')
+    }
+    await expect(pushWorkflow(instance, dir, { place })).rejects.toThrow('connection lost')
+    const id = (await idIn())!
+    expect(workflows.get(id)!.ir).toBeNull()
+
+    instance.push = save
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({ kind: 'pushed' })
+    expect(calls.filter((call) => call.startsWith('create'))).toHaveLength(1)
+    expect(workflows.get(id)!.ir).not.toBeNull()
+  })
+
+  it('does not save over a first version someone else made of it meanwhile', async () => {
+    const { instance, workflows, saveElsewhere } = fakeInstance({ workflows: [] })
+    await start()
+    const save = instance.push
+    instance.push = async () => {
+      throw new Error('connection lost')
+    }
+    await expect(pushWorkflow(instance, dir, { place })).rejects.toThrow()
+    instance.push = save
+    const id = (await idIn())!
+    saveElsewhere(id)
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({ kind: 'moved-on' })
+    expect(workflows.get(id)!.ir).toBeNull()
+  })
+
+  it('takes the files the instance adds with the first save, so the folder is what the instance holds', async () => {
+    const { instance, workflows } = fakeInstance({ workflows: [] })
+    await start('script')
+    const save = instance.push
+    instance.push = async (id, ir, base) => {
+      const outcome = await save(id, ir, base)
+      workflows.get(id)!.files.set('handlers/fetch.ts', 'export default {}\n')
+      return outcome
+    }
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({ kind: 'pushed' })
+    expect(await text(dir, 'handlers/fetch.ts')).toBe('export default {}\n')
+    expect(await fetchWorkflow(instance, dir)).toEqual({ behind: false, local: false })
+    expect(await pushWorkflow(instance, dir, { place })).toEqual({ kind: 'nothing-to-push' })
+  })
+
+  it('is not started in a folder that already holds something', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'notes.md'), 'mine\n')
+    expect(await start()).toBe(false)
+    expect(await text(dir, 'notes.md')).toBe('mine\n')
+  })
+})
+
+describe('nodes of one name', () => {
+  it('stay listed in the instance’s order through a pull, an edit and a push, whatever order they run in', async () => {
+    const { instance, workflows } = fakeInstance()
+    const workflow = workflows.get('wf1')!
+    const get = (id: string) => ({
+      id,
+      type: 'sleep',
+      name: 'Get',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      data: { duration: '1 second' },
+    })
+    // Listed k1 then k3, but k3 runs first: generated code calls k1 `get` and k3 `get_2`.
+    workflow.ir = {
+      ...workflow.ir,
+      nodes: [get('k1'), get('k3')],
+      edges: [{ id: 'e1', source: 'k3', target: 'k1' }],
+      entryNodeId: 'k3',
+    }
+    await pullWorkflow(instance, 'wf1', dir)
+    expect((await text(dir, 'workflow.ts')).indexOf("'k3'")).toBeLessThan(
+      (await text(dir, 'workflow.ts')).indexOf("'k1'"),
+    )
+    await edit(dir, "duration: '1 second'", "duration: '2 seconds'")
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(workflows.get('wf1')!.ir.nodes.map((node) => node.id)).toEqual(['k1', 'k3'])
+    expect(workflows.get('wf1')!.ir.edges).toEqual([{ id: 'e1', source: 'k3', target: 'k1' }])
+  })
+})
+
 describe('push', () => {
   it('saves an edited step against the hash it was pulled at, then has nothing left to push', async () => {
     const { instance, workflows, calls } = fakeInstance()
@@ -107,7 +256,7 @@ describe('push', () => {
     await pullWorkflow(instance, 'wf1', dir)
     await edit(dir, "name: 'Charge'", 'name: nameOf()')
     const before = calls.length
-    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/workflow\.ts:\d+: only plain values/)
+    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/workflow\.ts:\d+: Only plain values/)
     expect(calls).toHaveLength(before)
   })
 

@@ -40,7 +40,7 @@ export async function canvasState(
       const built = documentOf(files, texts)
       if (built.ok) document = built.value
     } catch {
-      // A graph file that isn't a graph: the findings already say so.
+      // A workflow file that can't be read: the findings already say so.
     }
     const used = new Set(document?.nodes.map((node) => node.type))
     return {
@@ -76,7 +76,7 @@ const MAX_COORDINATE = 1_000_000
 
 /**
  * Records where a node was dragged to. `layout.json` is the only file this
- * writes, and only for a node the graph file has. False when it was refused.
+ * writes, and only for a node the workflow's file has. False when it was refused.
  */
 export async function moveNode(
   dir: string,
@@ -122,10 +122,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
- * Writes a node's name and inputs to the file that holds the node: its own
- * file under `nodes/`, or the graph file for a node kept there. Nothing else
- * of the node changes (its id, type, version, and a step's code stay the
- * file's), and no other file is written. `changed` when the file no longer
+ * Writes a node's name and inputs where the workflow's file holds the node.
+ * Nothing else of the node changes (its id, type, version, and a step's code
+ * stay the file's), and no other file is written. `changed` when the file no longer
  * holds what the page started from.
  */
 export async function editNode(dir: string, edit: NodeEdit): Promise<NodeEditOutcome> {
@@ -206,7 +205,7 @@ function readEdit(text: string | null): NodeEdit & { path: unknown } {
 
 export type CanvasWorkflow = LocalCanvasWorkflow
 
-/** The workflow folders under `root` (or the one given), each with the name its graph file gives. */
+/** The workflow folders under `root` (or the one given), each with the name its workflow file gives. */
 export async function canvasWorkflows(
   root: string,
   only?: string,

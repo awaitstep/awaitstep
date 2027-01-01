@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { fetchAll, pullAll, pushAll, statusAll } from '../commands.js'
+import { fetchAll, newWorkflow, pullAll, pushAll, statusAll } from '../commands.js'
 import type { ReachPlace } from '../instance.js'
 import { fakeInstance } from './fake-instance.js'
 
@@ -33,6 +33,79 @@ afterEach(async () => {
 
 const paths = (lines: { dir: string }[]) => lines.map((line) => relative(root, line.dir)).sort()
 const EDITED = 'export default async function charge() { return 1 }\n'
+
+describe('a workflow started here', () => {
+  const given = { kind: 'workflow' as const, now: '2027-01-01T00:00:00.000Z' }
+
+  it('goes in the workspace folder named, the one the command was typed in, or the only one', async () => {
+    const { instance } = threeWorkflows()
+    expect(await newWorkflow(root, { ...given, name: 'First', from: root })).toEqual({
+      kind: 'which-workspace',
+      folders: [],
+    })
+    await pullAll(instance, root)
+    const eu = join(root, 'acme/billing/eu')
+    expect(await newWorkflow(root, { ...given, name: 'First', from: root })).toEqual({
+      kind: 'which-workspace',
+      folders: [join(root, 'acme/billing/default'), eu],
+    })
+    expect(
+      await newWorkflow(root, { ...given, name: 'In EU', from: join(eu, 'report/steps') }),
+    ).toEqual({ kind: 'started', dir: join(eu, 'in-eu') })
+    expect(await newWorkflow(root, { ...given, name: 'Named', folder: eu, from: root })).toEqual({
+      kind: 'started',
+      dir: join(eu, 'named'),
+    })
+    for (const folder of [root, join(root, 'acme'), join(eu, 'deeper'), outside]) {
+      expect(await newWorkflow(root, { ...given, name: 'X', folder, from: root })).toEqual({
+        kind: 'not-a-workspace',
+        folder,
+      })
+    }
+    expect(await newWorkflow(root, { ...given, name: 'Report', folder: eu, from: root })).toEqual({
+      kind: 'in-use',
+      dir: join(eu, 'report'),
+    })
+  })
+
+  it('is created by a push in the workspace its folder is in, and shows as new until then', async () => {
+    const { instance, workflows, calls } = threeWorkflows()
+    await pullAll(instance, root)
+    const eu = join(root, 'acme/billing/eu')
+    await newWorkflow(root, { ...given, name: 'Refunds', folder: eu, from: root })
+    expect(await statusAll(root)).toMatchObject([{ dir: join(eu, 'refunds'), started: true }])
+    expect(await fetchAll(instance, root)).toHaveLength(4)
+
+    expect(await pushAll(instance, root)).toMatchObject([
+      { dir: join(eu, 'refunds'), outcome: 'pushed', created: true },
+    ])
+    expect(calls).toContain('create p1 w2 workflow Refunds')
+    expect([...workflows.values()].map((workflow) => workflow.row.name)).toContain('Refunds')
+    expect(await statusAll(root)).toEqual([])
+  })
+
+  it('keeps its folder when a pull brings a workflow of the same name', async () => {
+    const { instance } = fakeInstance({ workflows: [{ id: 'wf-a', name: 'Order paid' }] })
+    const workspace = join(root, 'acme/billing/default')
+    await newWorkflow(root, { ...given, name: 'Order paid', folder: workspace, from: root })
+    const mine = await readFile(join(workspace, 'order-paid/workflow.ts'), 'utf8')
+
+    expect(paths((await pullAll(instance, root, { force: true })).lines)).toEqual([
+      'acme/billing/default/order-paid-wfa',
+    ])
+    expect(await readFile(join(workspace, 'order-paid/workflow.ts'), 'utf8')).toBe(mine)
+  })
+
+  it('is refused by a push, and nothing is created, when its folder is no workspace the sign-in reaches', async () => {
+    const { instance, calls } = threeWorkflows()
+    const elsewhere = join(root, 'acme/billing/nowhere')
+    await newWorkflow(root, { ...given, name: 'Lost', folder: elsewhere, from: root })
+    expect(await pushAll(instance, root)).toMatchObject([
+      { dir: join(elsewhere, 'lost'), outcome: 'refused' },
+    ])
+    expect(calls.some((call) => call.startsWith('create'))).toBe(false)
+  })
+})
 
 describe('commands', () => {
   it('pulls every workflow into organization/project/workspace/workflow', async () => {

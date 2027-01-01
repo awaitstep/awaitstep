@@ -8,6 +8,7 @@ import { readWorkflowDir, workflowDirChanges, writeWorkflowDir } from '../workfl
 const ir: ArtifactIR = {
   kind: 'workflow',
   irVersion: 4,
+  nameStyle: 'lowercase',
   metadata: { name: 'Order paid', version: 1, createdAt: 'a', updatedAt: 'b' },
   nodes: [
     {
@@ -24,7 +25,8 @@ const ir: ArtifactIR = {
   entryNodeId: 'charge',
   runtime: { files: [{ path: 'handlers/fetch.ts', source: 'export default 1\n' }] },
 }
-const pulled = { workflowId: 'wf1', graphHash: 'hash1', project: {} }
+// The instance holds the one project file the document names.
+const pulled = { workflowId: 'wf1', graphHash: 'hash1', project: { 'handlers/fetch.ts': 'h' } }
 
 let dir: string
 beforeEach(async () => {
@@ -125,7 +127,7 @@ describe('workflow folder', () => {
 
   it.each([
     ['is missing', null, /workflow\.ts is missing/],
-    ['holds code that would have to run', "name: 'Charge'", /workflow\.ts:\d+: only plain values/],
+    ['holds code that would have to run', "name: 'Charge'", /workflow\.ts:\d+: Only plain values/],
   ])('refuses to read the folder when the workflow file %s', async (_case, broken, message) => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
     if (broken) await edit(broken, 'name: process.env.NAME')
