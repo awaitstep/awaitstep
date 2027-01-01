@@ -1,11 +1,16 @@
 import type { Monaco } from '@monaco-editor/react'
 import {
   computeVarNames,
+  envDeclarationLines,
   escapeJsdoc,
   outputSchemaToType,
   propertyKey,
   stripExportPrefix,
 } from '@awaitstep/codegen'
+import {
+  CLOUDFLARE_BINDING_TYPES,
+  CLOUDFLARE_ENV_FIRST_LINES,
+} from '@awaitstep/provider-cloudflare/editor-types'
 import {
   isIdentifierName,
   type NodeDefinition,
@@ -33,15 +38,6 @@ export interface WorkflowTypeContextInput {
   resolveDefinition: (nodeType: string) => NodeDefinition | undefined
 }
 
-const BINDING_TYPE_BY_KIND: Record<string, string> = {
-  kv: 'KVNamespace',
-  d1: 'D1Database',
-  r2: 'R2Bucket',
-  queue: 'Queue',
-  service: 'ServiceBinding',
-  workflow: 'Workflow',
-}
-
 function comment(text: string): string {
   return `/** ${escapeJsdoc(text)} */`
 }
@@ -58,29 +54,18 @@ export function buildWorkflowContextDts(input: WorkflowTypeContextInput): string
   const lines: string[] = ['// Generated per-workflow ambient types — do not edit.', '']
 
   const providerTypes = input.providerTypes ?? null
-  lines.push('declare interface Env {')
-  if (providerTypes === 'cloudflare') {
-    lines.push('  /** The Cloudflare workflow binding generated for this canvas. */')
-    lines.push('  WORKFLOW: Workflow;')
-  }
-  for (const name of input.envVarNames) {
-    lines.push(`  ${propertyKey(name)}: string;`)
-  }
-  for (const binding of input.bindings) {
-    // `any`, not `unknown`: kinds without a modeled interface (ai, vectorize,
-    // hyperdrive, ...) must stay callable — with validation on, `unknown`
-    // turns every method call into a TS2339 squiggle.
-    const type =
-      providerTypes === 'cloudflare' ? (BINDING_TYPE_BY_KIND[binding.kind] ?? 'any') : 'any'
-    if (binding.resourceName) lines.push(`  ${comment(binding.resourceName)}`)
-    lines.push(`  ${propertyKey(binding.name)}: ${type};`)
-  }
-  // Open `any` index signature: queue/sub-workflow bindings derived from
-  // trigger annotations at generate time are not declared here, and both
-  // their property access and their method calls must not read as type
-  // errors (an `unknown` index would TS2339 every call).
-  lines.push('  [binding: string]: any;')
-  lines.push('}')
+  lines.push(
+    ...envDeclarationLines({
+      envVarNames: input.envVarNames,
+      bindings: input.bindings,
+      first: providerTypes === 'cloudflare' ? CLOUDFLARE_ENV_FIRST_LINES : [],
+      // `any`, not `unknown`: kinds without a modeled interface (ai, vectorize,
+      // hyperdrive, ...) must stay callable — with validation on, `unknown`
+      // turns every method call into a TS2339 squiggle.
+      typeOf: (binding) =>
+        providerTypes === 'cloudflare' ? (CLOUDFLARE_BINDING_TYPES[binding.kind] ?? 'any') : 'any',
+    }),
+  )
   lines.push('')
   lines.push('/** Environment bindings and variables for this workflow. */')
   lines.push('declare const env: Env;')

@@ -27,7 +27,7 @@ import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
 import type { OAuthTokenVerifier } from './mcp/oauth-tokens.js'
 import type { McpOffer } from './mcp/server.js'
 import type { AppNodeRegistry, ExtensionNode } from './lib/node-registry.js'
-import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
+import type { RemoteNodeRegistry } from '@awaitstep/ir'
 import type {
   AccountProviders,
   KeyLevel,
