@@ -44,7 +44,7 @@
     "eslint-plugin-unused-imports": "4.4.1",
     "husky": "9.1.7",
     "prettier": "^3.9.10",
-    "turbo": "^2.11.9",
+    "turbo": "^2.11.18",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.74.0"
   }
