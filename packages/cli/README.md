@@ -80,6 +80,13 @@ awaitstep/<organization>/<project>/<workspace>/<workflow>/
 To change a node's inputs, edit its file in `nodes/`. To add a node, add a file there, list its path
 under `nodes` in `workflow.json`, and connect it under `edges`.
 
+A node's file and a step's code file are named after the node: "Fetch order" is
+`nodes/fetch-order.json` and `steps/fetch-order.ts`. The name is for you. The CLI goes by the `id`
+inside the node's file, and by the paths in `workflow.json` and in the node's `code`. So you can
+rename a file: change its path there too, and `check` tells you if one is missing. A file keeps its
+name on later pulls, also when the node is renamed on the instance. Only a file still named by its
+node's id, as earlier versions of the CLI named them, is renamed after the node.
+
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
 project files and is pushed too. The CLI doesn't follow symbolic links.
 

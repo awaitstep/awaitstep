@@ -11,6 +11,9 @@ import {
   joinLocalGraph,
   projectFilePathError,
   splitLocalGraph,
+  localNodePath,
+  stepSourcePath,
+  nameStepFiles,
   type LocalFiles,
   type LocalGraphFile,
   type LocalNode,
@@ -110,12 +113,18 @@ const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
  * `schema`, the graph file names it first, as `$schema`: where an editor finds
  * the schema it checks the file with. It is no part of the workflow.
  */
-export function folderTexts(files: LocalFiles, schema?: string): Record<string, string> {
+export function folderTexts(
+  pulled: LocalFiles,
+  schema?: string,
+  kept: LocalNames = {},
+): Record<string, string> {
+  const files = nameStepFiles(pulled, kept.code)
   // A project file that sits where a node's file would go keeps its place: the nodes then stay
   // in the graph file.
   const { graph, nodes } = splitLocalGraph(
     files.graph,
     Object.keys(files.sources).some(isLocalNodePath),
+    kept.nodes,
   )
   const nodeSchema = schema && nodeSchemaFrom(schema)
   return {
@@ -133,6 +142,37 @@ export function folderTexts(files: LocalFiles, schema?: string): Record<string, 
 
 /** The schema file editors check a node's own file with; it sits beside the graph file's. */
 export const NODE_SCHEMA_FILE = 'node.json'
+
+/** The files a folder's nodes already have, by node id: a pull keeps them. */
+export interface LocalNames {
+  nodes?: Record<string, string>
+  code?: Record<string, string>
+}
+
+/** The names in the folder as it is; none for a folder that is new or can't be read. */
+export async function namesIn(dir: string): Promise<LocalNames> {
+  const folder = await readWorkflowDir(dir).catch((error: unknown) => {
+    if (error instanceof LinkError) throw error
+    return null
+  })
+  if (!folder) return {}
+  // A file still named by its node's id is one an earlier version of the CLI named: it is
+  // named afresh, after the node.
+  return {
+    nodes: Object.fromEntries(
+      Object.entries(folder.files.nodePaths ?? {}).filter(
+        ([id, path]) => path !== localNodePath(id),
+      ),
+    ),
+    code: Object.fromEntries(
+      folder.files.graph.nodes.flatMap((node) =>
+        typeof node.code === 'string' && node.code !== stepSourcePath(node.id)
+          ? [[node.id, node.code]]
+          : [],
+      ),
+    ),
+  }
+}
 
 /** The node schema as a node's file names it, given what the graph file names: one folder deeper. */
 function nodeSchemaFrom(schema: string): string {
@@ -170,7 +210,7 @@ export async function writeWorkflowDir(
   },
   schema?: string,
 ): Promise<void> {
-  const texts = folderTexts(files, schema)
+  const texts = folderTexts(files, schema, await namesIn(dir))
   const targets = new Map<string, string>()
   for (const path of Object.keys(texts)) {
     const problem = unkeepable(path)
