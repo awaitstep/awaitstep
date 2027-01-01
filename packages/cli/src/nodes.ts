@@ -163,7 +163,7 @@ export async function installedBundle(
 }
 
 /** The folder that is not committed, saying so itself. */
-async function localDir(configDir: string): Promise<string> {
+export async function localDir(configDir: string): Promise<string> {
   const local = join(configDir, LOCAL_DIR)
   const ignore = join(local, '.gitignore')
   await refuseLinks(configDir, ignore)

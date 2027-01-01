@@ -1,0 +1,85 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ROOT_TSCONFIG, TYPES_DIR, TYPES_MARK, writeEditorTypes } from '../editor-types.js'
+
+describe('the types an editor gets for workflow code', () => {
+  let repo: string
+  let root: string
+
+  const workflow = async (path: string, runtime: unknown) => {
+    const dir = join(root, path)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'state.json'), JSON.stringify({ workflowId: path, files: {} }))
+    await writeFile(join(dir, 'workflow.json'), JSON.stringify({ nodes: [], edges: [], runtime }))
+    return dir
+  }
+  const project = (path: string) => join(repo, TYPES_DIR, 'workflows', path)
+
+  beforeEach(async () => {
+    repo = await mkdtemp(join(tmpdir(), 'awaitstep-types-'))
+    root = join(repo, 'flows')
+    await mkdir(root)
+  })
+  afterEach(() => rm(repo, { recursive: true, force: true }))
+
+  it('gives each workflow its own Env, from what its graph file declares', async () => {
+    await workflow('acme/shop/live/orders', {
+      provider: 'cloudflare',
+      env: [{ name: 'CHARGE_TOKEN', secret: true }],
+      resources: [
+        { name: 'CACHE', kind: 'kv' },
+        { name: 'MODEL', kind: 'ai' },
+      ],
+    })
+    await workflow('acme/shop/live/plain', {})
+
+    const result = await writeEditorTypes(repo, root)
+
+    expect(result).toMatchObject({ workflows: 2, rootWritten: true })
+    const orders = await readFile(join(project('acme/shop/live/orders'), 'env.d.ts'), 'utf8')
+    expect(orders).toContain('CHARGE_TOKEN: string;')
+    expect(orders).toContain('CACHE: KVNamespace;')
+    expect(orders).toContain('MODEL: any;')
+    const plain = await readFile(join(project('acme/shop/live/plain'), 'env.d.ts'), 'utf8')
+    expect(plain).not.toContain('CHARGE_TOKEN')
+    // No runtime named: nothing of a provider's is assumed.
+    expect(plain).not.toContain('WORKFLOW')
+  })
+
+  it('leaves a tsconfig.json of the person’s own alone and says so', async () => {
+    await workflow('acme/shop/live/orders', {})
+    const own = '{ "compilerOptions": { "strict": true } }\n'
+    await writeFile(join(root, ROOT_TSCONFIG), own)
+
+    const result = await writeEditorTypes(repo, root)
+
+    expect(result.rootWritten).toBe(false)
+    expect(await readFile(join(root, ROOT_TSCONFIG), 'utf8')).toBe(own)
+  })
+
+  it('replaces what an earlier run wrote, so a removed workflow leaves no project behind', async () => {
+    const gone = await workflow('acme/shop/live/gone', {})
+    await workflow('acme/shop/live/kept', {})
+    await writeEditorTypes(repo, root)
+    await rm(gone, { recursive: true })
+
+    await writeEditorTypes(repo, root)
+
+    expect(await readdir(join(repo, TYPES_DIR, 'workflows/acme/shop/live'))).toEqual(['kept'])
+    const settings = await readFile(join(root, ROOT_TSCONFIG), 'utf8')
+    expect(settings.startsWith(TYPES_MARK)).toBe(true)
+    expect(settings).toContain('workflows/acme/shop/live/kept')
+    expect(settings).not.toContain('gone')
+  })
+
+  it('writes nothing into a workflow folder, so nothing of it is ever pushed', async () => {
+    const dir = await workflow('acme/shop/live/orders', { provider: 'cloudflare' })
+    const before = await readdir(dir)
+
+    await writeEditorTypes(repo, root)
+
+    expect(await readdir(dir)).toEqual(before)
+  })
+})

@@ -8,4 +8,7 @@ export default defineConfig((options) => ({
   // makes them import a missing module at startup.
   clean: !options.watch,
   sourcemap: true,
+  // Only the provider's editor types are used: text, built in so the command needs none of the
+  // provider's deploy tooling installed.
+  noExternal: ['@awaitstep/provider-cloudflare'],
 }))

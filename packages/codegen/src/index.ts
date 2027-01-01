@@ -399,3 +399,9 @@ export { outOfScopeNameProblems } from './code-field-scope.js'
 export { bareNamesRead, type NameRead } from './code-field-names.js'
 export { checkSavedCode, checkSavedDocument } from './save-checks.js'
 export { durationProblems, requiredFieldProblems } from './node-field-problems.js'
+export {
+  AWAITSTEP_MODULES_DTS,
+  EDITOR_LIB,
+  envDeclarationLines,
+  type EnvDeclarationInput,
+} from './editor-types.js'

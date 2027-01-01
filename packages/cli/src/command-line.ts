@@ -8,6 +8,7 @@ export type CommandName =
   | 'workflow-status'
   | 'workflow-check'
   | 'workflow-dev'
+  | 'workflow-types'
   | 'workflow-fetch'
   | 'workflow-pull'
   | 'workflow-push'
@@ -33,6 +34,7 @@ const GROUPS: Record<string, Record<string, CommandName>> = {
     status: 'workflow-status',
     check: 'workflow-check',
     dev: 'workflow-dev',
+    types: 'workflow-types',
     fetch: 'workflow-fetch',
     pull: 'workflow-pull',
     push: 'workflow-push',
@@ -54,6 +56,7 @@ const SHORT: Record<string, CommandName> = {
   status: 'workflow-status',
   check: 'workflow-check',
   dev: 'workflow-dev',
+  types: 'workflow-types',
   fetch: 'workflow-fetch',
   pull: 'workflow-pull',
   push: 'workflow-push',
