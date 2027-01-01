@@ -127,7 +127,7 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
     const meant = nearest(group ? second! : first, known)
     const typedAs = group ? `${first} ${second}` : first
     return {
-      problem: `Unknown command: ${typedAs}.${meant ? ` Did you mean awaitstep ${group ? `${first} ` : ''}${meant}?` : ''}`,
+      problem: `Unknown command: ${typedAs}.${meant ? ` Did you mean \`awaitstep ${group ? `${first} ` : ''}${meant}\`?` : ''}`,
       ...(group && { about: first }),
     }
   }

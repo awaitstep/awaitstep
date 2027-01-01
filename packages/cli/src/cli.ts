@@ -93,7 +93,7 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string; file: st
     const up = dirname(dir)
     if (up === dir)
       return fail(
-        `No ${CONFIG_FILE} here or in a folder above. Run \`awaitstep init\` at the top of your repository to create it.`,
+        `No ${CONFIG_FILE} here or in a folder above. Run \`awaitstep init\` at the root of your repository to create it.`,
       )
     dir = up
   }
@@ -467,9 +467,10 @@ async function init(given: string | undefined) {
   }
   let typed = given
   if (!typed) {
-    if (!process.stdin.isTTY) return fail('Say which instance: awaitstep init https://…')
+    if (!process.stdin.isTTY)
+      return fail('Add the address of your instance: `awaitstep init https://…`')
     const ask = createInterface({ input: process.stdin, output: process.stdout })
-    typed = (await ask.question('The address of your AwaitStep instance: ')).trim()
+    typed = (await ask.question('Address of your AwaitStep instance: ')).trim()
     ask.close()
   }
   // An address typed without its start is https, or http for an instance on this computer.

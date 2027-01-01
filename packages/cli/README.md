@@ -12,8 +12,10 @@ awaitstep init https://awaitstep.example.com
 ```
 
 This creates `awaitstep.config.json` with your instance's address. The address must start with
-`https://`; `http://` works only for an instance on your own computer. The workflow folders go in
-`awaitstep/`; to use another folder, add `"dir"` to the file. Then sign in:
+`https://`. Only an instance on your own computer can use `http://`.
+
+Your workflows go in the folder `awaitstep/`. To use another folder, add `"dir"` to the file. Then
+sign in:
 
 ```sh
 awaitstep login
@@ -38,8 +40,8 @@ then uses every project the sign-in can reach, also ones you add later.
 | Command                             | What it does                                                                  |
 | ----------------------------------- | ----------------------------------------------------------------------------- |
 | `awaitstep init [address]`          | Create `awaitstep.config.json` in this folder (offline)                       |
-| `awaitstep login`                   | Sign in on this computer                                                      |
-| `awaitstep logout`                  | Forget the sign-in on this computer                                           |
+| `awaitstep login`                   | Sign in to your instance in the browser                                       |
+| `awaitstep logout`                  | Forget the sign-in on this computer (offline)                                 |
 | `awaitstep project ls`              | List the projects and workspaces this sign-in can reach                       |
 | `awaitstep project use`             | Pick the projects this repository uses                                        |
 | `awaitstep project use <name>…`     | Pick them by name, as `organization/project`                                  |
@@ -49,19 +51,19 @@ then uses every project the sign-in can reach, also ones you add later.
 | `awaitstep workflow types`          | Write the types your editor needs for workflow code (offline)                 |
 | `awaitstep workflow dev [folder]`   | Open your workflows on a local canvas (offline)                               |
 | `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (leaves your files alone) |
-| `awaitstep workflow pull`           | Copy the picked projects' workflows into folders                              |
-| `awaitstep workflow pull --force`   | The same, but discard your edits and added files                              |
+| `awaitstep workflow pull`           | Copy your workflows from the instance into folders                            |
+| `awaitstep workflow pull --force`   | The same, but discard your edits and added files in every workflow            |
 | `awaitstep workflow push [folder]`  | Save your changes to the instance                                             |
 | `awaitstep node add <id>[@version]` | Install a node from the registry into this repository                         |
 | `awaitstep node install`            | Install the nodes listed in `awaitstep.lock.json`                             |
-| `awaitstep node ls`                 | List the installed nodes                                                      |
-| `awaitstep node rm <id>`            | Remove an installed node                                                      |
+| `awaitstep node ls`                 | List the installed nodes (offline)                                            |
+| `awaitstep node rm <id>`            | Remove an installed node (offline)                                            |
 
 You can leave out `workflow`: `awaitstep pull` does the same as `awaitstep workflow pull`.
 
-`awaitstep` alone lists every command and the order to start in. Add `--help` to a command to see
-what it does, its options and examples: `awaitstep pull --help`. A group alone lists its commands:
-`awaitstep node`. `awaitstep --version` shows the version.
+To see every command and where to start, run `awaitstep`. For one command's options and examples, add
+`--help`: `awaitstep pull --help`. `awaitstep node` lists the commands for nodes, and
+`awaitstep --version` shows the version.
 
 ## The files
 
