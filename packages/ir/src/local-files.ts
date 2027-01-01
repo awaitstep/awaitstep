@@ -14,15 +14,14 @@ import type {
 } from './types.js'
 
 /**
- * A document as files someone keeps beside their own code: the graph in one
- * small file, each step's code and each project file as a file of its own,
+ * A document as files someone keeps beside their own code: the graph (its
+ * settings, nodes and connections, which the CLI writes as one `workflow.ts`),
+ * each step's code and each project file as a file of its own,
  * and what only a canvas cares about (where the nodes sit) apart, so moving a
  * node never shows up in a review of the graph. `toLocalFiles` and
  * `fromLocalFiles` are each other's inverse and touch no disk.
  */
 
-/** The graph: what the workflow does. */
-export const LOCAL_GRAPH_FILE = 'workflow.json'
 /** Where its nodes sit and which sides its edges use. */
 export const LOCAL_LAYOUT_FILE = 'layout.json'
 /** What the place it was read from keeps count of: version number and dates. */
@@ -69,30 +68,14 @@ export interface LocalEdgeSides {
 export interface LocalLayout {
   nodes: Record<string, Position>
   edges: Record<string, LocalEdgeSides>
+  /**
+   * The id of each connection, for a graph file that holds none (a list of
+   * nodes in the order they run names no connection): by the nodes it joins.
+   */
+  edgeIds?: Record<string, string>
 }
 
 export type LocalState = Omit<WorkflowMetadata, 'name' | 'description'>
-
-/**
- * The graph file as a folder holds it: each node is the path of a file of its
- * own, so a node's inputs are edited where the node is. A node that can't have
- * one (two nodes with one id) stays whole in the list.
- */
-export type LocalGraphFile = Omit<LocalGraph, 'nodes'> & { nodes: (string | LocalNode)[] }
-
-/** The folder each node's own file is kept in. */
-export const LOCAL_NODES_DIR = 'nodes'
-
-/** Whether a path is where a node's own file goes: a `.json` file directly in the nodes folder. */
-export function isLocalNodePath(path: string): boolean {
-  const parts = path.split('/')
-  return parts.length === 2 && parts[0] === LOCAL_NODES_DIR && parts[1]!.endsWith('.json')
-}
-
-/** Where a node's own file is kept: named as its step file would be, so two ids never share one. */
-export function localNodePath(nodeId: string): string {
-  return `${LOCAL_NODES_DIR}/${idStem(nodeId)}.json`
-}
 
 /** A file stem made from a node's id, safe on any disk: what a node with no usable name goes by. */
 const idStem = (nodeId: string) =>
@@ -145,52 +128,6 @@ function freePath(taken: TakenPaths, path: (stem: string) => string, stem: strin
       return candidate
     }
   }
-}
-
-/**
- * Takes each node out of the graph into a file of its own, named after the
- * node. With `inline`, or for a node whose id another node has too, the node
- * stays in the graph file.
- *
- * `kept` is the file each node already has, by node id: a node keeps its
- * file when it is renamed, so a name a person gave a file, or the one an
- * earlier pull made, never moves. The file's name says nothing to the
- * program: the id inside it does. `present` are other files already in the
- * folder (a draft the graph doesn't list yet): no node takes their names.
- */
-export function splitLocalGraph(
-  graph: LocalGraph,
-  inline = false,
-  kept: Readonly<Record<string, string>> = {},
-  present: Iterable<string> = [],
-): { graph: LocalGraphFile; nodes: Record<string, LocalNode> } {
-  const seen = new Set<string>()
-  const twice = new Set<string>()
-  for (const { id } of graph.nodes) (seen.has(id) ? twice : seen).add(id)
-  const own = (node: LocalNode) => !inline && !twice.has(node.id) && typeof node.id === 'string'
-  // Kept files are settled first, so a new node's name never takes one.
-  const taken = new TakenPaths(present)
-  const settled = new Map<string, string>()
-  for (const node of graph.nodes) {
-    const path = own(node) && Object.hasOwn(kept, node.id) ? kept[node.id]! : undefined
-    if (path === undefined || !isLocalNodePath(path) || taken.has(path)) continue
-    taken.add(path)
-    settled.set(node.id, path)
-  }
-  const files: [string, LocalNode][] = []
-  const nodes = graph.nodes.map((node) => {
-    if (!own(node)) return node
-    const path =
-      settled.get(node.id) ??
-      freePath(
-        taken,
-        (one) => `${LOCAL_NODES_DIR}/${one}.json`,
-        localNameStem(node.name) ?? idStem(node.id),
-      )
-    files.push([path, node])
-    return path
-  })
-  return { graph: { ...graph, nodes }, nodes: Object.fromEntries(files) }
 }
 
 const STEP_FILE = new RegExp(`^${STEP_SOURCE_DIR}/[A-Za-z0-9_][A-Za-z0-9_-]*\\.ts$`)
@@ -254,43 +191,8 @@ export function nameStepFiles(
   }
 }
 
-/**
- * Puts the nodes back into the graph. `read` gives a node file's content, or
- * undefined when the folder lacks it. Also says which file each node came from.
- */
-export function joinLocalGraph(
-  file: LocalGraphFile,
-  read: (path: string) => LocalNode | undefined,
-): Result<{ graph: LocalGraph; nodePaths: Record<string, string> }, LocalFileError[]> {
-  const errors: LocalFileError[] = []
-  const paths: [string, string][] = []
-  const nodes: LocalNode[] = []
-  for (const entry of file.nodes) {
-    if (typeof entry !== 'string') {
-      nodes.push(entry)
-      continue
-    }
-    const node = isLocalNodePath(entry) ? read(entry) : undefined
-    if (!node) {
-      errors.push({
-        file: entry,
-        message: isLocalNodePath(entry)
-          ? `${LOCAL_GRAPH_FILE} lists ${entry}, but the file is missing`
-          : `${LOCAL_GRAPH_FILE} lists ${entry}, which isn’t a file in ${LOCAL_NODES_DIR}/`,
-      })
-      continue
-    }
-    nodes.push(node)
-    paths.push([node.id, entry])
-  }
-  if (errors.length > 0) return { ok: false, errors }
-  return { ok: true, value: { graph: { ...file, nodes }, nodePaths: Object.fromEntries(paths) } }
-}
-
 export interface LocalFiles {
   graph: LocalGraph
-  /** The file each node was read from, by node id, where it has one of its own. */
-  nodePaths?: Record<string, string>
   layout: LocalLayout
   state: LocalState
   /** Step code and project files by path, as they are written to disk. */

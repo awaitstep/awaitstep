@@ -24,7 +24,7 @@ import {
   type CanvasServer,
 } from '../canvas-server.js'
 import { keepCanvas, lastCanvas } from '../nodes.js'
-import { writeWorkflowDir } from '../workflow-dir.js'
+import { readWorkflowDir, writeWorkflowDir } from '../workflow-dir.js'
 import { stepDoc } from './fake-instance.js'
 
 /** One request to the server, with any `Host` a browser could be made to send. */
@@ -92,7 +92,7 @@ describe('the local canvas', () => {
     expect(drawn.document?.nodes.map((node) => node.id)).toEqual(['charge'])
     expect(drawn.findings).toEqual([])
 
-    await writeFile(join(dir, 'workflow.json'), '{')
+    await writeFile(join(dir, 'workflow.ts'), 'export default {')
     const broken = await canvasState(dir, bundledNodeDefinitions)
     expect(broken.document).toBeNull()
     expect(broken.findings).toHaveLength(1)
@@ -133,15 +133,19 @@ describe('the local canvas', () => {
   })
 
   describe('a node edited on the page', () => {
-    const nodeFile = () => join(dir, 'nodes', 'charge.json')
-    const held = async () => JSON.parse(await readFile(nodeFile(), 'utf8'))
+    const file = () => join(dir, 'workflow.ts')
     const drawn = async () => {
-      const node = await held()
+      const node = (await readWorkflowDir(dir)).files.graph.nodes.find(
+        (one) => one.id === 'charge',
+      )!
       return { name: node.name, inputs: node.inputs ?? {} }
     }
 
-    it('writes the name and inputs to the node’s own file and changes no other file', async () => {
+    it('writes the name and inputs into the workflow file and changes nothing else', async () => {
+      // What a person typed around the node stays as typed.
+      await writeFile(file(), `// my note\n${await readFile(file(), 'utf8')}`)
       const before = await everyFile()
+      const first = (await readWorkflowDir(dir)).files.graph.nodes[0]!
       const was = await drawn()
       const outcome = await editNode(dir, {
         id: 'charge',
@@ -151,22 +155,23 @@ describe('the local canvas', () => {
       })
       expect(outcome).toBe('written')
       const after = await everyFile()
-      const node = await held()
+      const node = (await readWorkflowDir(dir)).files.graph.nodes[0]!
       expect(node.name).toBe('Charge the card')
-      expect(node.inputs.note).toBe('new')
+      expect(node.inputs?.note).toBe('new')
       // What the page never sends stays the file's: the id, the type, the step's code file.
-      const first = JSON.parse(before[nodeFile()]!)
       expect({ ...node, name: '', inputs: {} }).toEqual({ ...first, name: '', inputs: {} })
-      expect({ ...after, [nodeFile()]: '' }).toEqual({ ...before, [nodeFile()]: '' })
+      expect(after[file()]!.startsWith('// my note\n')).toBe(true)
+      expect({ ...after, [file()]: '' }).toEqual({ ...before, [file()]: '' })
       const state = await canvasState(dir, bundledNodeDefinitions)
       expect(state.document?.nodes[0]?.name).toBe('Charge the card')
     })
 
     it('refuses an edit made from what the file no longer holds, and writes nothing', async () => {
       const was = await drawn()
-      const node = await held()
-      await writeFile(nodeFile(), JSON.stringify({ ...node, name: 'Renamed in the editor' }))
+      const text = await readFile(file(), 'utf8')
+      await writeFile(file(), text.replace(`name: '${was.name}'`, "name: 'Renamed in the editor'"))
       const before = await everyFile()
+      expect(before[file()]).toContain('Renamed in the editor')
       expect(await editNode(dir, { id: 'charge', name: 'Mine', inputs: was.inputs, was })).toBe(
         'changed',
       )
@@ -187,13 +192,13 @@ describe('the local canvas', () => {
       expect(await everyFile()).toEqual(before)
     })
 
-    it('does not write through a linked node file', async () => {
+    it('does not write through a linked workflow file', async () => {
       const was = await drawn()
-      const outside = join(root, 'outside.json')
-      await writeFile(outside, await readFile(nodeFile(), 'utf8'))
+      const outside = join(root, 'outside.ts')
+      await writeFile(outside, await readFile(file(), 'utf8'))
       const mine = await readFile(outside, 'utf8')
-      await rm(nodeFile())
-      await symlink(outside, nodeFile())
+      await rm(file())
+      await symlink(outside, file())
       await expect(
         editNode(dir, { id: 'charge', name: 'Other', inputs: was.inputs, was }),
       ).rejects.toThrow(/link/i)
@@ -285,7 +290,7 @@ describe('the local canvas', () => {
     })
 
     it('keeps following a file an editor replaces by writing beside it and renaming', async () => {
-      const file = join(dir, 'workflow.json')
+      const file = join(dir, 'workflow.ts')
       const text = await readFile(file, 'utf8')
       const told: string[] = []
       const stream = get(`${base}/api/events?key=${key}`, (response) => {
@@ -298,7 +303,7 @@ describe('the local canvas', () => {
       }
       const toldOf = async (count: number) => {
         for (let waited = 0; waited < 40; waited++) {
-          if (told.filter((chunk) => chunk.includes('acme/flow/workflow.json')).length >= count)
+          if (told.filter((chunk) => chunk.includes('acme/flow/workflow.ts')).length >= count)
             return true
           await new Promise((resolve) => setTimeout(resolve, 50))
         }
@@ -318,7 +323,7 @@ describe('the local canvas', () => {
     it('keeps following a folder that is removed and made again, the top one too', async () => {
       const top = join(root, 'flows')
       const away = join(root, 'away')
-      const file = join(dir, 'workflow.json')
+      const file = join(dir, 'workflow.ts')
       const text = await readFile(file, 'utf8')
       const told: string[] = []
       const stream = get(`${base}/api/events?key=${key}`, (response) => {
@@ -331,7 +336,7 @@ describe('the local canvas', () => {
         told.length = 0
         await edit()
         for (let waited = 0; waited < 40; waited++) {
-          if (told.some((chunk) => chunk.includes('acme/flow/workflow.json'))) return true
+          if (told.some((chunk) => chunk.includes('acme/flow/workflow.ts'))) return true
           await new Promise((resolve) => setTimeout(resolve, 50))
         }
         return false
@@ -355,11 +360,14 @@ describe('the local canvas', () => {
 
     it('takes moves sent at the same moment one after the other, losing none', async () => {
       const headers = { 'x-awaitstep-key': key }
-      const file = join(dir, 'workflow.json')
-      const graph = JSON.parse(await readFile(file, 'utf8')) as { nodes: { id: string }[] }
-      const ids = ['a', 'b', 'c', 'd'].map((letter) => `${graph.nodes[0]!.id}_${letter}`)
-      graph.nodes.push(...ids.map((id) => ({ ...graph.nodes[0]!, id })))
-      await writeFile(file, JSON.stringify(graph))
+      const file = join(dir, 'workflow.ts')
+      const ids = ['a', 'b', 'c', 'd'].map((letter) => `charge_${letter}`)
+      const text = await readFile(file, 'utf8')
+      const at = text.lastIndexOf('  ],')
+      const more = ids.map(
+        (id) => `    step('${id}', { name: '${id}', code: './steps/charge.ts' }),\n`,
+      )
+      await writeFile(file, text.slice(0, at) + more.join('') + text.slice(at))
       await Promise.all(
         ids.map((id, index) =>
           call(`${base}/api/layout`, {

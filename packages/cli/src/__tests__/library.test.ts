@@ -140,7 +140,7 @@ describe('what a pull brings from the Library', () => {
         modules: {
           modules: [{ slug: 'money', version: '1.0.0' }],
           files: [
-            { path: 'workflow.json', source: 'taken over' },
+            { path: 'workflow.ts', source: 'taken over' },
             { path: 'steps/charge.ts', source: 'taken over' },
             { path: 'modules/money/index.ts', source: 'fine' },
           ],
@@ -148,9 +148,9 @@ describe('what a pull brings from the Library', () => {
         },
       },
     })
-    const before = await readFile(join(dir, 'workflow.json'), 'utf8')
+    const before = await readFile(join(dir, 'workflow.ts'), 'utf8')
     await bringLibrary(instance, dir, root)
-    expect(await readFile(join(dir, 'workflow.json'), 'utf8')).toBe(before)
+    expect(await readFile(join(dir, 'workflow.ts'), 'utf8')).toBe(before)
     expect(await readFile(join(dir, 'steps', 'charge.ts'), 'utf8')).not.toBe('taken over')
     for (const path of ['modules/../../out.ts', '../out.ts', 'modules/a/../../../out.ts']) {
       const outside = fakeInstance({

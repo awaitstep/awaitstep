@@ -1,0 +1,254 @@
+import {
+  configFields,
+  isBuiltinNodeType,
+  type ConfigField,
+  type NodeDefinition,
+} from '@awaitstep/ir'
+import { NODE_HELPERS, WORKFLOW_MODULE } from './workflow-file.js'
+
+/**
+ * The types of a workflow file's helpers, as a module an editor resolves
+ * `@awaitstep/cli` to: one helper per built-in node and one `node('<id>', …)`
+ * per installed node, each knowing its inputs from the node's definition. So
+ * a misspelt input, a value outside a node's options or a path a node doesn't
+ * have is a red line while typing, with no instance in reach.
+ *
+ * A red line is help, not a refusal: `check` and `push` judge the file.
+ */
+export const WORKFLOW_TYPES_FILE = 'workflow.d.ts'
+
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/
+const key = (name: string) => (IDENTIFIER.test(name) ? name : JSON.stringify(name))
+const text = (value: string) => JSON.stringify(value)
+
+function pascal(id: string): string {
+  const name = id
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((part) => part[0]!.toUpperCase() + part.slice(1))
+    .join('')
+  return /^[A-Za-z_]/.test(name) ? name : `Node${name}`
+}
+
+/** The type of one input. A value from an earlier node (`{{ … }}`) goes wherever a value does. */
+function typeOf(field: ConfigField): string {
+  const options = (field.options ?? []).map(text)
+  switch (field.type) {
+    case 'number':
+      return 'number | FromEarlier'
+    case 'boolean':
+      return 'boolean | FromEarlier'
+    case 'select':
+      return options.length > 0 ? `${options.join(' | ')} | FromEarlier` : 'string'
+    case 'multiselect':
+      return options.length > 0
+        ? `readonly (${options.join(' | ')})[] | FromEarlier`
+        : 'readonly string[] | FromEarlier'
+    case 'string':
+    case 'textarea':
+    case 'expression':
+    case 'code':
+      return 'string'
+    default:
+      // An object, a call's target or inputs, and kinds a newer definition may bring.
+      return 'unknown'
+  }
+}
+
+/** What the instance would also ask for: nothing with a default, a variable behind it or a condition to show. */
+const required = (field: ConfigField) =>
+  field.required === true &&
+  field.default === undefined &&
+  !field.envVarName &&
+  field.showWhen === undefined
+
+function comment(field: ConfigField, pad: string): string[] {
+  const said = [field.label, field.description].filter(Boolean).join(': ').replace(/\*\//g, '* /')
+  const byDefault = field.default === undefined ? '' : ` Default: ${JSON.stringify(field.default)}.`
+  return said || byDefault ? [`${pad}/** ${said}${byDefault} */`] : []
+}
+
+/** A node's inputs as an interface: a secret is a variable, never an input, and a step's code is a file. */
+function inputsOf(definition: NodeDefinition, name: string): string {
+  const lines: string[] = []
+  for (const [input, field] of Object.entries(configFields(definition.configSchema))) {
+    if (field.type === 'secret' || input === 'code') continue
+    lines.push(...comment(field, '  '))
+    lines.push(`  ${key(input)}${required(field) ? '' : '?'}: ${typeOf(field)} | null`)
+  }
+  return `export interface ${name} {\n${lines.join('\n')}${lines.length > 0 ? '\n' : ''}}`
+}
+
+const HEAD = `/** A value read from an earlier node or the trigger, written as text: '{{fetch_order.total}}'. */
+export type FromEarlier = \`\${string}{{\${string}}}\${string}\`
+
+/** One place in a workflow: what a helper such as step('id', { … }) gives. */
+export interface FlowNode {
+  readonly id: string
+  readonly type: string
+}
+/** What end() gives: the path stops here. */
+export interface FlowEnd {
+  readonly end: true
+}
+/** A path: nodes in the order they run. */
+export type Flow = readonly (FlowNode | FlowEnd)[]
+
+export interface Retries {
+  limit: number
+  delay: string | number
+  backoff?: 'constant' | 'linear' | 'exponential'
+}
+
+/** What every node has beside its inputs. */
+export interface NodeSettings {
+  /** The name shown on the canvas and in a run's steps. */
+  name: string
+  /** The node's version. A built-in node needs none. */
+  version?: string
+  provider?: string | null
+  /** Retries and timeout, for a node that runs as a step. */
+  config?: { retries?: Retries; timeout?: string | number }
+  /** Inputs the types don't know, or ones named like a setting above (an input called "name"). */
+  inputs?: Record<string, unknown>
+}
+
+/** For a node that opens no paths: the label of its connection to the next node, when it has one. */
+export interface GoesOn {
+  then?: string
+}
+
+/** For a node that opens paths. */
+export interface PathOptions {
+  /** The label of its own connection to the next node; false for none, null for one without a label. */
+  then?: string | null | false
+  /** Whether the ends of its paths lead on to the next node. */
+  join?: boolean
+}
+
+export interface Connection {
+  from: string
+  to: string
+  label?: string
+}
+
+export interface WorkflowSettings {
+  name: string
+  description?: string
+  /** 'script' for a function; a workflow has none. */
+  kind?: 'script'
+  runtime?: {
+    provider?: string
+    /** The variables the code reads from env. */
+    env?: readonly { name: string; secret?: boolean; [more: string]: unknown }[]
+    resources?: readonly { name: string; kind?: string; [more: string]: unknown }[]
+    [more: string]: unknown
+  }
+  [more: string]: unknown
+}
+
+/** The workflow: its settings, and its nodes in the order they run. */
+export declare function defineWorkflow(
+  workflow: WorkflowSettings &
+    (
+      | { flow: Flow; entry?: never; nodes?: never; edges?: never }
+      | { flow?: never; entry: string; nodes: readonly FlowNode[]; edges: readonly Connection[] }
+    ),
+): unknown
+
+/** Ends a path: nothing written after the paths around it follows on from here. */
+export declare function end(): FlowEnd
+`
+
+/** The paths each kind of node that opens paths takes. */
+const PATHS: Readonly<Record<string, string>> = {
+  loop: '{ body?: Flow }',
+  try_catch: '{ try?: Flow; catch?: Flow; finally?: Flow }',
+  wait_for_event: '{ onEvent?: Flow; onTimeout?: Flow }',
+  parallel: 'Readonly<Record<string, Flow>> | readonly Flow[]',
+}
+
+function helperOf(definition: NodeDefinition): string {
+  const helper = NODE_HELPERS[definition.id]!
+  const inputs = `${pascal(definition.id)}Inputs`
+  const about = `/** ${(definition.description ?? definition.name).replace(/\*\//g, '* /')} */`
+  if (definition.id === 'branch') {
+    // A branch's paths go by the labels of its own conditions.
+    return [
+      inputsOf(definition, inputs),
+      about,
+      `export declare function ${helper}<const Label extends string>(`,
+      `  id: string,`,
+      `  settings: NodeSettings & Omit<${inputs}, 'branches'> & {`,
+      `    /** Each path: its label, and the condition that takes it. An empty condition is the "otherwise" path. */`,
+      `    branches: readonly { label: Label; condition: string }[]`,
+      `  },`,
+      `  paths?: { [Path in Label]?: Flow },`,
+      `  options?: PathOptions,`,
+      `): FlowNode`,
+    ].join('\n')
+  }
+  const code =
+    definition.id === 'step'
+      ? ` & { /** The file holding the step's code. */ code: \`./\${string}\` }`
+      : ''
+  const paths = Object.hasOwn(PATHS, definition.id) ? PATHS[definition.id] : undefined
+  return [
+    inputsOf(definition, inputs),
+    about,
+    `export declare function ${helper}(`,
+    `  id: string,`,
+    `  settings: NodeSettings & ${inputs}${code},`,
+    ...(paths ? [`  paths?: ${paths},`, `  options?: PathOptions,`] : [`  options?: GoesOn,`]),
+    `): FlowNode`,
+  ].join('\n')
+}
+
+function installedName(definition: NodeDefinition, taken: Set<string>): string {
+  let inputs = `${pascal(definition.id)}Inputs`
+  for (let count = 2; taken.has(inputs); count++) inputs = `${pascal(definition.id)}${count}Inputs`
+  taken.add(inputs)
+  return inputs
+}
+
+/** The module's declarations for the node kinds given: the built-in ones and those installed here. */
+export function workflowModuleTypes(definitions: readonly NodeDefinition[]): string {
+  const sorted = [...definitions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const builtin = sorted.filter(
+    (definition) => isBuiltinNodeType(definition.id) && Object.hasOwn(NODE_HELPERS, definition.id),
+  )
+  const taken = new Set(builtin.map((definition) => `${pascal(definition.id)}Inputs`))
+  const installed = sorted
+    .filter((definition) => !isBuiltinNodeType(definition.id))
+    .map((definition) => ({ definition, inputs: installedName(definition, taken) }))
+  return [
+    `// The types of ${WORKFLOW_MODULE}'s workflow helpers, for the nodes installed in this repository.`,
+    HEAD,
+    ...builtin.map(helperOf),
+    ...installed.map(({ definition, inputs }) => inputsOf(definition, inputs)),
+    [
+      `/** The nodes installed in this repository, each with its inputs. */`,
+      `export interface InstalledNodes {`,
+      ...installed.map(
+        ({ definition, inputs }) =>
+          `  /** ${(definition.description ?? definition.name).replace(/\*\//g, '* /')} */\n  ${key(definition.id)}: ${inputs}`,
+      ),
+      `}`,
+    ].join('\n'),
+    [
+      `/**`,
+      ` * A node of an installed kind: node('slack', 'tell_team', { … }). The inputs of a kind that`,
+      ` * isn't installed here aren't checked: run \`awaitstep node add <id>\`.`,
+      ` */`,
+      `export declare function node<Kind extends keyof InstalledNodes | (string & {})>(`,
+      `  type: Kind,`,
+      `  id: string,`,
+      `  settings: NodeSettings & { version: string } & (Kind extends keyof InstalledNodes`,
+      `      ? InstalledNodes[Kind]`,
+      `      : Record<string, unknown>),`,
+      `  options?: GoesOn,`,
+      `): FlowNode`,
+    ].join('\n'),
+    '',
+  ].join('\n\n')
+}

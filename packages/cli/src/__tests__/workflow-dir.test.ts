@@ -40,15 +40,6 @@ describe('workflow folder', () => {
     expect(read.base).toMatchObject(pulled)
   })
 
-  it('keeps the schema an editor checks the graph file with out of the workflow', async () => {
-    await writeWorkflowDir(dir, toLocalFiles(ir), pulled, '../.awaitstep/schemas/workflow.json')
-    const text = await readFile(join(dir, 'workflow.json'), 'utf8')
-    expect(JSON.parse(text)).toMatchObject({ $schema: '../.awaitstep/schemas/workflow.json' })
-    // It is no edit, and what a push would send is the pulled document, without it.
-    expect(await workflowDirChanges(dir)).toMatchObject({ changed: [], added: [], removed: [] })
-    expect(fromLocalFiles((await readWorkflowDir(dir)).files)).toEqual({ ok: true, value: ir })
-  })
-
   it('reports nothing changed right after a pull, then each kind of edit', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
     expect(await workflowDirChanges(dir)).toEqual({
@@ -96,12 +87,16 @@ describe('workflow folder', () => {
     },
   )
 
-  it('never reads a file the graph names outside the folder', async () => {
+  const edit = async (from: string, to: string) => {
+    const text = await readFile(join(dir, 'workflow.ts'), 'utf8')
+    expect(text).toContain(from)
+    await writeFile(join(dir, 'workflow.ts'), text.replace(from, to))
+  }
+
+  it('never reads a file the workflow names outside the folder', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
     await writeFile(join(dir, '..', 'secret.ts'), 'SECRET')
-    const node = JSON.parse(await readFile(join(dir, 'nodes/charge.json'), 'utf8'))
-    node.code = '../secret.ts'
-    await writeFile(join(dir, 'nodes/charge.json'), JSON.stringify(node))
+    await edit("'./steps/charge.ts'", "'./../secret.ts'")
     const read = await readWorkflowDir(dir)
     expect(JSON.stringify(read.texts)).not.toContain('SECRET')
     expect(fromLocalFiles(read.files)).toMatchObject({
@@ -110,58 +105,38 @@ describe('workflow folder', () => {
     })
   })
 
-  it('keeps each node in a file of its own, which the graph file lists in order', async () => {
+  it('keeps the workflow in one file: an edit there is the workflow’s, and no project file', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
-    const graph = JSON.parse(await readFile(join(dir, 'workflow.json'), 'utf8'))
-    expect(graph.nodes).toEqual(ir.nodes.map((node) => `nodes/${node.id}.json`))
-    const node = JSON.parse(await readFile(join(dir, 'nodes/charge.json'), 'utf8'))
-    expect(node).toMatchObject({ id: 'charge', type: 'step', code: 'steps/charge.ts' })
-    // Edited there, the change is the workflow's; the file is never a project file.
-    node.name = 'Charge the card'
-    await writeFile(join(dir, 'nodes/charge.json'), JSON.stringify(node))
+    await expect(readFile(join(dir, 'workflow.json'), 'utf8')).rejects.toThrow()
+    await edit("name: 'Charge'", "name: 'Charge the card'")
     const read = await readWorkflowDir(dir)
     expect(read.files.graph.nodes.find((one) => one.id === 'charge')?.name).toBe('Charge the card')
-    expect(Object.keys(read.files.sources).filter((path) => path.startsWith('nodes/'))).toEqual([])
-    expect((await workflowDirChanges(dir)).changed).toEqual(['nodes/charge.json'])
+    expect(Object.keys(read.files.sources)).toEqual(['handlers/fetch.ts', 'steps/charge.ts'])
+    expect((await workflowDirChanges(dir)).changed).toEqual(['workflow.ts'])
+  })
+
+  it('keeps the id of a connection through a read, though the file names none', async () => {
+    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
+    expect(await readFile(join(dir, 'workflow.ts'), 'utf8')).not.toContain('e1')
+    expect((await readWorkflowDir(dir)).files.graph.edges).toEqual([
+      { id: 'e1', from: 'charge', to: 'wait' },
+    ])
   })
 
   it.each([
-    ['a node file the graph file lists is missing', 'nodes/charge.json', null, /is missing/],
-    [
-      'a listed path is outside the nodes folder',
-      null,
-      '../other/charge.json',
-      /isn’t a file in nodes/,
-    ],
-  ])('refuses to read the folder when %s', async (_case, removed, listed, message) => {
+    ['is missing', null, /workflow\.ts is missing/],
+    ['holds code that would have to run', "name: 'Charge'", /workflow\.ts:\d+: only plain values/],
+  ])('refuses to read the folder when the workflow file %s', async (_case, broken, message) => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
-    if (removed) await rm(join(dir, removed))
-    if (listed) {
-      const graph = JSON.parse(await readFile(join(dir, 'workflow.json'), 'utf8'))
-      graph.nodes[0] = listed
-      await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph))
-    }
+    if (broken) await edit(broken, 'name: process.env.NAME')
+    else await rm(join(dir, 'workflow.ts'))
     await expect(readWorkflowDir(dir)).rejects.toThrow(message)
   })
 
-  it.each([
-    ['a node file holds null', 'nodes/charge.json', 'null', /needs an “id”/],
-    ['the list of nodes holds null', 'workflow.json', null, /isn’t a valid workflow file/],
-  ])('says so in words when %s', async (_case, file, content, message) => {
-    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
-    const graph = JSON.parse(await readFile(join(dir, 'workflow.json'), 'utf8'))
-    graph.nodes[0] = null
-    await writeFile(join(dir, file), content ?? JSON.stringify(graph))
-    await expect(readWorkflowDir(dir)).rejects.toThrow(message)
-  })
-
-  it('still reads a folder whose nodes are in the graph file', async () => {
-    await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
-    const whole = toLocalFiles(ir).graph
-    await writeFile(join(dir, 'workflow.json'), JSON.stringify(whole))
-    await rm(join(dir, 'nodes'), { recursive: true })
-    const read = await readWorkflowDir(dir)
-    expect(read.files.graph.nodes.map((node) => node.id)).toEqual(ir.nodes.map((node) => node.id))
+  it('refuses to write a workflow whose own project file is named workflow.ts', async () => {
+    const files = toLocalFiles(ir)
+    files.sources['workflow.ts'] = 'export default 1\n'
+    await expect(writeWorkflowDir(dir, files, pulled)).rejects.toThrow(/Rename that file/)
   })
 
   it('leaves a deleted step file to the rebuild, which names the node', async () => {

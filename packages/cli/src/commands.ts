@@ -70,8 +70,6 @@ export async function pullAll(
     force?: boolean
     projects?: readonly string[]
     onStep?: OnStep
-    /** What each folder's graph file names as its `$schema`, if anything. */
-    schemaFor?: (dir: string) => string | undefined
   } = {},
 ): Promise<PullReport> {
   options.onStep?.({ doing: 'reading' })
@@ -109,7 +107,6 @@ export async function pullAll(
         const result = await pullWorkflow(instance, workflowId, dir, {
           ...(options.force && { force: true }),
           projectId: folder.projectId,
-          ...(options.schemaFor?.(dir) && { schema: options.schemaFor(dir) }),
         })
         lines.push({
           dir,
@@ -136,7 +133,6 @@ export interface PushLine {
   /** Files under `modules/` that are the person's own or a changed Library copy: never sent. */
   copies?: string[]
   /** Files in `nodes/` that the graph file doesn't list: not sent. */
-  unlisted?: string[]
 }
 
 /** Pushes one folder, or every workflow folder under `root` that has changes. */
@@ -155,15 +151,7 @@ export async function pushAll(
       const result = await pushWorkflow(instance, dir)
       const left = await workflowDirChanges(dir)
       const copies = left.copies ?? []
-      const unlisted = left.unlisted ?? []
-      if (
-        result.kind === 'nothing-to-push' &&
-        !only &&
-        copies.length === 0 &&
-        unlisted.length === 0
-      ) {
-        continue
-      }
+      if (result.kind === 'nothing-to-push' && !only && copies.length === 0) continue
       const ignored = result.kind === 'pushed' ? left.ignored : []
       lines.push({
         dir,
@@ -173,7 +161,6 @@ export async function pushAll(
         ...('landed' in result && { landed: result.landed }),
         ...(ignored?.length && { ignored }),
         ...(copies.length > 0 && { copies }),
-        ...(unlisted.length > 0 && { unlisted }),
       })
     } catch (error) {
       lines.push({ dir, outcome: 'failed', message: why(error) })
@@ -206,8 +193,8 @@ export async function checkAll(
   for (const dir of dirs) {
     try {
       await refuseLinks(root, dir)
-      const { files, texts, unlisted } = await readWorkflowDir(dir)
-      lines.push({ dir, findings: checkWorkflowFiles(files, texts, known, unlisted) })
+      const { files, texts } = await readWorkflowDir(dir)
+      lines.push({ dir, findings: checkWorkflowFiles(files, texts, known) })
     } catch (error) {
       lines.push({ dir, findings: [], problem: why(error) })
     }
@@ -228,12 +215,7 @@ export async function statusAll(root: string): Promise<StatusLine[]> {
     try {
       await refuseLinks(root, dir)
       const changes = await workflowDirChanges(dir)
-      if (
-        anyChange(changes) ||
-        changes.ignored?.length ||
-        changes.copies?.length ||
-        changes.unlisted?.length
-      ) {
+      if (anyChange(changes) || changes.ignored?.length || changes.copies?.length) {
         lines.push({ dir, ...changes })
       }
     } catch (error) {

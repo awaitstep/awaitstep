@@ -54,12 +54,15 @@ import {
   nodesToInstall,
   readNodeSpec,
   removeNode,
-  schemaPathFrom,
-  writeWorkflowSchema,
   type NodeLock,
   type NodeOutcome,
 } from './nodes.js'
-import { TYPES_DIR, writeEditorTypes, type EditorTypesResult } from './editor-types.js'
+import {
+  TYPES_DIR,
+  writeEditorTypes,
+  writeWorkflowTypes,
+  type EditorTypesResult,
+} from './editor-types.js'
 
 /** Drawn while a command talks to the instance; only on a terminal, and never into piped output. */
 const progress =
@@ -105,7 +108,6 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string; file: st
 }
 
 const CANT_KEEP = 'AwaitStep can’t keep this kind of file'
-const NOT_LISTED = 'workflow.json doesn’t list it, so it isn’t part of the workflow'
 const NOT_PUSHED = 'modules/ is for Library copies, which are never pushed'
 const configHome = () => process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 const http: Fetch = (input, init) => fetch(input, init)
@@ -543,7 +545,7 @@ async function main() {
         }
         sayNode(result.outcome)
       }
-      await writeWorkflowSchema(configDir, lock)
+      await writeWorkflowTypes(configDir)
       return
     }
     case 'node-install': {
@@ -551,7 +553,7 @@ async function main() {
       const outcomes = await installLocked(registry(), configDir, lock, (id, at, of) =>
         progress.show({ before: `Installing ${id} (${at} of ${of})…` }),
       )
-      await writeWorkflowSchema(configDir, lock)
+      await writeWorkflowTypes(configDir)
       if (outcomes.length === 0) return say(`No nodes in ${LOCK_FILE}.`)
       for (const outcome of outcomes) sayNode(outcome)
       return
@@ -583,7 +585,7 @@ async function main() {
         await writeLock(configDir, lock)
         say(`removed    ${id}`)
       }
-      await writeWorkflowSchema(configDir, lock)
+      await writeWorkflowTypes(configDir)
       return
     }
     case 'login': {
@@ -627,7 +629,6 @@ async function main() {
           say(`  ignored  ${path}  (${CANT_KEEP})`)
         }
         for (const path of line.copies ?? []) say(`  ignored  ${path}  (${NOT_PUSHED})`)
-        for (const path of line.unlisted ?? []) say(`  ignored  ${path}  (${NOT_LISTED})`)
       }
       return
     }
@@ -702,18 +703,15 @@ async function main() {
       progress.show({ before: 'Reading the Library…' })
       const reachable = lines.filter((line) => !line.problem).map((line) => line.dir)
       sayLibrary(await bringLibraryAll(instance, root, configDir, reachable), shown)
-      await writeWorkflowSchema(configDir, await lockOf(configDir))
       await sayTypesAfter(configDir, root, shown)
       return
     }
     case 'workflow-pull': {
       let lock = await lockOf(configDir)
-      await writeWorkflowSchema(configDir, lock)
       const instance = signedIn(config)
       const { lines, nowhere } = await pullAll(instance, root, {
         force: line.force,
         onStep: showStep(shown),
-        schemaFor: (dir) => schemaPathFrom(configDir, dir),
         ...(config.projects && { projects: config.projects }),
       })
       if (nowhere) {
@@ -779,7 +777,6 @@ async function main() {
         }),
         shown,
       )
-      await writeWorkflowSchema(configDir, lock)
       await sayTypesAfter(configDir, root, shown)
       return
     }
@@ -817,7 +814,6 @@ async function main() {
           }
         }
         for (const path of line.copies ?? []) say(`  ignored  ${path}  (${NOT_PUSHED})`)
-        for (const path of line.unlisted ?? []) say(`  ignored  ${path}  (${NOT_LISTED})`)
       }
       return
     }

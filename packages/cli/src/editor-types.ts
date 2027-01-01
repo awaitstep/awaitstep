@@ -4,8 +4,6 @@ import { AWAITSTEP_MODULES_DTS, EDITOR_LIB, envDeclarationLines } from '@awaitst
 import {
   LIBRARY_BUNDLE_DIR,
   LIBRARY_MODULE_IMPORT_PREFIX,
-  LOCAL_GRAPH_FILE,
-  isLocalNodePath,
   PROJECT_IMPORT_PREFIX,
   type EnvDeclaration,
   type ResourceDeclaration,
@@ -19,8 +17,10 @@ import {
   sourcesUseCloudflare,
 } from '@awaitstep/provider-cloudflare/editor-types'
 import { localWorkflows } from './commands.js'
-import { LOCAL_DIR, localDir } from './nodes.js'
-import { refuseLinks } from './workflow-dir.js'
+import { EMPTY_LOCK, LOCAL_DIR, localDefinitions, localDir, readLock } from './nodes.js'
+import { graphIn, refuseLinks } from './workflow-dir.js'
+import { WORKFLOW_MODULE } from './workflow-file.js'
+import { WORKFLOW_TYPES_FILE, workflowModuleTypes } from './workflow-types.js'
 
 /**
  * Types for the code in the workflow folders, so an editor resolves the
@@ -92,11 +92,6 @@ interface WorkflowRuntimeTypes extends WorkflowHints {
 const CODE_FILE = /\.(ts|tsx|mts|js|jsx|mjs)$/
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-const readJson = (file: string) =>
-  readFile(file, 'utf8')
-    .then((text) => JSON.parse(text) as unknown)
-    .catch(() => null)
-
 /** The entries of a list that are objects with a text `name`, and text wherever text is expected. */
 function named<T extends { name: string }>(list: unknown, text: readonly string[]): T[] {
   if (!Array.isArray(list)) return []
@@ -113,7 +108,7 @@ function named<T extends { name: string }>(list: unknown, text: readonly string[
  * the runtime it is written for. A file that can't be read adds nothing.
  */
 async function workflowOf(dir: string): Promise<WorkflowRuntimeTypes> {
-  const graph = await readJson(join(dir, LOCAL_GRAPH_FILE))
+  const graph = await graphIn(dir)
   const runtime = isRecord(graph) && isRecord(graph.runtime) ? graph.runtime : {}
   const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])
   const sources: string[] = []
@@ -131,8 +126,7 @@ async function workflowOf(dir: string): Promise<WorkflowRuntimeTypes> {
     const path = posix(relative(dir, file))
     // Installed packages and hidden folders are not the workflow's code.
     if (path.split('/').some((part) => part === 'node_modules' || part.startsWith('.'))) continue
-    if (isLocalNodePath(path)) node(await readJson(file))
-    else if (CODE_FILE.test(entry.name)) sources.push(await readFile(file, 'utf8').catch(() => ''))
+    if (CODE_FILE.test(entry.name)) sources.push(await readFile(file, 'utf8').catch(() => ''))
   }
   return {
     provider: typeof runtime.provider === 'string' ? runtime.provider : undefined,
@@ -171,7 +165,7 @@ export function envDeclarations(
 }
 
 /** The compiler options every workflow's project has: the dashboard editor's, so code reads the same in both. */
-export function workflowCompilerOptions(typesDir: string, workflowDir: string) {
+export function workflowCompilerOptions(typesDir: string, workflowDir: string, helpers?: string) {
   const workflow = from(typesDir, workflowDir)
   return {
     target: 'ES2022',
@@ -193,6 +187,8 @@ export function workflowCompilerOptions(typesDir: string, workflowDir: string) {
     // No `@types` package joins on its own: one that declares the Node globals would clash with the runtime's.
     types: [],
     paths: {
+      // The workflow file's helpers, typed for the nodes installed here.
+      ...(helpers !== undefined && { [WORKFLOW_MODULE]: [helpers] }),
       [`${PROJECT_IMPORT_PREFIX}*`]: [`${workflow}/*`],
       [`${LIBRARY_MODULE_IMPORT_PREFIX}*`]: [
         `${workflow}/${LIBRARY_BUNDLE_DIR}/*`,
@@ -217,6 +213,22 @@ export interface EditorTypesOptions {
 }
 
 /**
+ * Writes the types of the workflow file's helpers for the nodes installed in
+ * the repository. Written with the other types, and again whenever a node is
+ * added or removed, so a new node's inputs complete at once.
+ */
+export async function writeWorkflowTypes(configDir: string): Promise<void> {
+  await localDir(configDir)
+  const file = join(configDir, TYPES_DIR, WORKFLOW_TYPES_FILE)
+  await refuseLinks(configDir, file)
+  await mkdir(dirname(file), { recursive: true })
+  const read = await readLock(configDir)
+  // A lock file that can't be read leaves the built-in nodes typed; `node install` says what is wrong with it.
+  const definitions = await localDefinitions(configDir, 'problem' in read ? EMPTY_LOCK : read.lock)
+  await writeFile(file, workflowModuleTypes(definitions))
+}
+
+/**
  * Writes the types for every workflow folder under `root`, replacing what an
  * earlier run wrote. Reads only the files on disk.
  */
@@ -235,6 +247,8 @@ export async function writeEditorTypes(
     join(types, SHARED_DECLARATIONS),
     `${AWAITSTEP_MODULES_DTS}\ndeclare module 'node:*';\n`,
   )
+
+  await writeWorkflowTypes(configDir)
 
   const projects: string[] = []
   const used = new Set<string>()
@@ -258,7 +272,14 @@ export async function writeEditorTypes(
     }
     await writeFile(
       join(project, ROOT_TSCONFIG),
-      marked({ compilerOptions: workflowCompilerOptions(project, dir), include }),
+      marked({
+        compilerOptions: workflowCompilerOptions(
+          project,
+          dir,
+          from(project, join(types, WORKFLOW_TYPES_FILE)),
+        ),
+        include,
+      }),
     )
     projects.push(project)
   }

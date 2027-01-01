@@ -8,7 +8,6 @@ import {
 import type { Instance, PushDetail } from './instance.js'
 import {
   OWN_FILES,
-  isOwnFile,
   anyChange,
   hashesOf,
   readState,
@@ -36,7 +35,7 @@ export async function pullWorkflow(
   anyProject: Instance,
   workflowId: string,
   dir: string,
-  options: { force?: boolean; projectId?: string; schema?: string } = {},
+  options: { force?: boolean; projectId?: string } = {},
 ): Promise<PullResult> {
   const instance = anyProject.within(options.projectId)
   // Why the folder can't be written over, asked before the instance is and
@@ -86,19 +85,14 @@ export async function pullWorkflow(
   }
   const since = await kept()
   if (since) return since
-  await writeWorkflowDir(
-    dir,
-    files,
-    {
-      workflowId,
-      graphHash: pulled.graphHash,
-      project: project.files,
-      // Files an earlier push saved and could not commit are still in no version.
-      ...(uncommitted && { uncommitted }),
-      ...(options.projectId && { projectId: options.projectId }),
-    },
-    options.schema,
-  )
+  await writeWorkflowDir(dir, files, {
+    workflowId,
+    graphHash: pulled.graphHash,
+    project: project.files,
+    // Files an earlier push saved and could not commit are still in no version.
+    ...(uncommitted && { uncommitted }),
+    ...(options.projectId && { projectId: options.projectId }),
+  })
   return { kind: 'pulled', graphHash: pulled.graphHash }
 }
 
@@ -159,7 +153,7 @@ export async function pushWorkflow(anyProject: Instance, dir: string): Promise<P
 
   const stepCode = new Set(files.graph.nodes.flatMap((node) => node.code ?? []))
   const isProjectFile = (path: string) =>
-    !isOwnFile(path, files) &&
+    !OWN_FILES.includes(path) &&
     (Object.hasOwn(base.project, path) || (!stepCode.has(path) && !Object.hasOwn(base.files, path)))
   const written = [...changes.changed, ...changes.added].filter(isProjectFile)
   const deleted = changes.removed.filter(isProjectFile)

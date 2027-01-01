@@ -229,15 +229,8 @@ export {
 export { contentHash } from './content-hash.js'
 export { stepSourcePath } from './node-source.js'
 export {
-  LOCAL_GRAPH_FILE,
-  LOCAL_NODES_DIR,
-  isLocalNodePath,
-  localNodePath,
-  splitLocalGraph,
   localNameStem,
   nameStepFiles,
-  joinLocalGraph,
-  type LocalGraphFile,
   LOCAL_LAYOUT_FILE,
   LOCAL_STATE_FILE,
   fromLocalFiles,
@@ -252,6 +245,18 @@ export {
   type LocalRuntime,
   type LocalState,
 } from './local-files.js'
+export {
+  edgesOfFlow,
+  flowOf,
+  sameFlowEdges,
+  type FlowArm,
+  type FlowEdge,
+  type FlowEnd,
+  type FlowItem,
+  type FlowNode,
+  type FlowResult,
+  type FlowStep,
+} from './local-flow.js'
 export { migrateArtifact } from './migrate.js'
 export {
   RESERVED_VAR_NAMES,
@@ -344,12 +349,6 @@ export {
 } from './expressions.js'
 export { NodeRegistry } from './node-registry.js'
 export type { NodeBundle } from './node-bundle.js'
-export {
-  nodeFileSchema,
-  nodeInputsSchema,
-  workflowFileSchema,
-  type JsonSchema,
-} from './local-schema.js'
 export {
   createRemoteNodeRegistry,
   nodeChecksum,

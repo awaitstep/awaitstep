@@ -1,15 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  fromLocalFiles,
-  joinLocalGraph,
-  localNodePath,
-  nameStepFiles,
-  splitLocalGraph,
-  toLocalFiles,
-  type LocalFiles,
-} from '../local-files.js'
+import { fromLocalFiles, nameStepFiles, toLocalFiles, type LocalFiles } from '../local-files.js'
 import type { ArtifactIR } from '../types.js'
 
 const REPO = join(import.meta.dirname, '../../../..')
@@ -176,16 +168,8 @@ describe('local files', () => {
   })
 })
 
-describe('a node in a file of its own', () => {
+describe('a step’s code file', () => {
   const graph = toLocalFiles(documents()[0]![1]).graph
-
-  it('gives back the same graph once each node is read from its file', () => {
-    const split = splitLocalGraph(graph)
-    expect(new Set(split.graph.nodes).size).toBe(graph.nodes.length)
-    expect(split.graph.nodes.every((path) => typeof path === 'string')).toBe(true)
-    const joined = joinLocalGraph(split.graph, (path) => split.nodes[path])
-    expect(joined).toMatchObject({ ok: true, value: { graph } })
-  })
 
   const node = (id: string, name: string, code?: string) =>
     ({
@@ -196,33 +180,6 @@ describe('a node in a file of its own', () => {
       provider: 'cloudflare',
       ...(code && { code }),
     }) as (typeof graph.nodes)[number]
-
-  it('names each file after its node, apart for two nodes of one name, and by id with no usable name', () => {
-    const named = {
-      ...graph,
-      nodes: [
-        node('k1', 'Fetch Órder!'),
-        node('k2', 'fetch order'),
-        node('k3', '…'),
-        node('k4', 'CON'),
-      ],
-    }
-    expect(splitLocalGraph(named).graph.nodes).toEqual([
-      'nodes/fetch-order.json',
-      'nodes/fetch-order-2.json',
-      localNodePath('k3'),
-      localNodePath('k4'),
-    ])
-  })
-
-  it('keeps the file a node already has when the node is renamed, and never gives it to another node', () => {
-    const named = { ...graph, nodes: [node('k1', 'Charge'), node('k2', 'Renamed since')] }
-    const kept = { k2: 'nodes/charge.json', k1: '../outside.json' }
-    expect(splitLocalGraph(named, false, kept).graph.nodes).toEqual([
-      'nodes/charge-2.json',
-      'nodes/charge.json',
-    ])
-  })
 
   it('names a step’s code after its node, keeps the file it has, and leaves another file’s name alone', () => {
     const files = {
@@ -259,19 +216,6 @@ describe('a node in a file of its own', () => {
     expect(fromLocalFiles(named)).toEqual(fromLocalFiles(files))
   })
 
-  it('never names a node after a file already in the folder, nor after one that differs only by case', () => {
-    const named = { ...graph, nodes: [node('k1', 'Send email'), node('k2', 'Foo')] }
-    const kept = { k9: 'nodes/unused.json' }
-    expect(
-      splitLocalGraph(named, false, kept, ['nodes/send-email.json', 'nodes/FOO.json']).graph.nodes,
-    ).toEqual(['nodes/send-email-2.json', 'nodes/foo-2.json'])
-    expect(
-      splitLocalGraph({ ...graph, nodes: [node('k1', 'Foo'), node('k2', 'Old')] }, false, {
-        k2: 'nodes/FOO.json',
-      }).graph.nodes,
-    ).toEqual(['nodes/foo-2.json', 'nodes/FOO.json'])
-  })
-
   it('keeps the id’s name for a step another file imports, and tells a step from a project file by more than case', () => {
     const files = {
       graph: {
@@ -296,17 +240,4 @@ describe('a node in a file of its own', () => {
       nameStepFiles(files, { k1: 'steps/first.ts' }).graph.nodes.map((one) => one.code),
     ).toEqual(['steps/k1.ts', 'steps/second.ts', 'steps/helpers-2.ts'])
   })
-
-  it('keeps two nodes with one id in the graph file, so neither is lost', () => {
-    const twice = { ...graph, nodes: [graph.nodes[0]!, graph.nodes[0]!] }
-    expect(splitLocalGraph(twice)).toEqual({ graph: twice, nodes: {} })
-  })
-
-  it.each(['nodes/../workflow.json', '../nodes/a.json', 'nodes/deep/a.json', 'steps/a.ts'])(
-    'reads no node from %s',
-    (path) => {
-      const read = () => graph.nodes[0]
-      expect(joinLocalGraph({ ...graph, nodes: [path] }, read).ok).toBe(false)
-    },
-  )
 })
