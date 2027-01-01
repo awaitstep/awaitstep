@@ -113,14 +113,16 @@ export const COMMANDS: readonly CommandHelp[] = [
     command: 'workflow-new',
     group: 'workflow',
     usage: 'new <name> [folder] [--function]',
-    summary: 'Start a workflow in a folder of its own',
+    summary: 'Start a new workflow in its own folder',
     detail: [
-      'Makes a folder with a workflow.ts and one step, for you to edit.',
-      'It goes in the workspace folder you are in, or the one you name:',
+      'Makes a folder with a workflow.ts and the code of one step, for you to edit.',
+      'It goes in the workspace folder you are in, or the one you add after the name:',
       '  organization/project/workspace',
-      'Nothing is created on the instance until you push it.',
+      'The workflow isn’t on the instance until you push.',
     ],
-    options: [['--function', 'Start a Function, which answers a request, in place of a workflow']],
+    options: [
+      ['--function', 'Start a Function instead of a workflow. You can’t change this later'],
+    ],
     examples: [
       ['new "Order follow-up"', 'Start it in the workspace folder you are in'],
       ['new "Order lookup" awaitstep/acme/billing/default --function', 'Start a Function'],
@@ -182,9 +184,9 @@ export const COMMANDS: readonly CommandHelp[] = [
     summary: 'Save your changes to the instance',
     detail: [
       'Saves each workflow you changed to the instance. It doesn’t deploy.',
-      'A workflow you started here is created there first, in the workspace its folder is in.',
       'It updates the workflow’s current version. If that version was ever deployed, it makes',
       'a new one.',
+      'A workflow you started here is created on the instance, in the workspace of its folder.',
       'If a workflow also changed on the instance, its push is refused. To go on, commit your',
       'edits, run `awaitstep pull --force`, bring your edits back with git and push again.',
     ],

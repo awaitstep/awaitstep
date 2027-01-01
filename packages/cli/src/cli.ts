@@ -458,7 +458,8 @@ function sayNode(outcome: NodeOutcome) {
   say(`failed     ${name}  (${outcome.message})`)
 }
 
-const NONE_PULLED = 'No workflows here yet. Run `awaitstep pull` first.'
+const NONE_PULLED =
+  'No workflows here yet. Run `awaitstep pull` to copy yours, or `awaitstep new <name>` to start one.'
 const nonePulled = async (root: string) => (await localWorkflows(root)).length === 0
 
 /** The version in the package this program was installed from. */
@@ -628,7 +629,7 @@ async function main() {
       }
       if (started.kind === 'not-a-workspace') {
         return fail(
-          `${shown(started.folder)} isn’t a workspace’s folder. A workflow goes in ${shown(root)}/<organization>/<project>/<workspace>.`,
+          `${shown(started.folder)} isn’t a workspace folder. Use one like ${shown(root)}/<organization>/<project>/<workspace>.`,
         )
       }
       if (started.kind === 'which-workspace') {
@@ -636,12 +637,12 @@ async function main() {
         const layout = `${shown(root)}/<organization>/<project>/<workspace>`
         if (started.folders.length === 0) {
           return fail(
-            `No workspace folder here yet. Run \`awaitstep pull\` first, or name the folder:\n  ${example} ${layout}`,
+            `No workspace folder here yet. Run \`awaitstep pull\` first, or add the folder after the name:\n  ${example} ${layout}`,
           )
         }
         return fail(
           [
-            'Say which workspace it goes in, by its folder. The ones here:',
+            'Add the folder of the workspace it goes in. The ones here:',
             ...started.folders.map((folder) => `  ${shown(folder)}`),
             `For example: ${example} ${shown(started.folders[0]!)}`,
           ].join('\n'),

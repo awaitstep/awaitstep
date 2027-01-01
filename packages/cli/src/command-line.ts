@@ -157,7 +157,10 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
     }
   }
   if (NEEDS_WORD[command] && args.length === 0) {
-    return { problem: `Say which: awaitstep ${typed} ${NEEDS_WORD[command]}`, about: typed }
+    return {
+      problem: `${command === 'workflow-new' ? 'Add a name' : 'Say which'}: awaitstep ${typed} ${NEEDS_WORD[command]}`,
+      about: typed,
+    }
   }
   const allowed = FLAGS[command] ?? []
   const set = { force: false, all: false, function: false }
