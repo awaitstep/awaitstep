@@ -1,0 +1,9 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build", "@awaitstep/web#build:local-canvas"],
+      "outputs": ["dist/**"]
+    }
+  }
+}
