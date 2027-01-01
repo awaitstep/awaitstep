@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from '../sync.js'
-import { workflowDirChanges } from '../workflow-dir.js'
 import { fakeInstance } from './fake-instance.js'
 
 const EDITED = 'export default async function charge() { return 1 }\n'
@@ -21,40 +20,33 @@ afterEach(async () => {
   await rm(outside, { recursive: true, force: true })
 })
 
+const edit = async (dir: string, from: string, to: string) => {
+  const written = await text(dir, 'workflow.ts')
+  expect(written).toContain(from)
+  await writeFile(join(dir, 'workflow.ts'), written.replace(from, to))
+}
+
 describe('file names', () => {
-  it('names a node’s files after the node, and still pushes the step’s code to the node', async () => {
+  it('names a step’s code after its node, and still pushes the code to the node', async () => {
     const { instance, workflows } = fakeInstance()
     workflows.get('wf1')!.ir.nodes[0]!.name = 'Charge the card'
     await pullWorkflow(instance, 'wf1', dir)
-    expect(JSON.parse(await text(dir, 'workflow.json')).nodes).toEqual([
-      'nodes/charge-the-card.json',
-    ])
-    expect(JSON.parse(await text(dir, 'nodes/charge-the-card.json'))).toMatchObject({
-      id: 'charge',
-      code: 'steps/charge-the-card.ts',
-    })
+    const written = await text(dir, 'workflow.ts')
+    expect(written).toContain("step('charge', {")
+    expect(written).toContain("name: 'Charge the card',")
+    expect(written).toContain("code: './steps/charge-the-card.ts',")
     await writeFile(join(dir, 'steps/charge-the-card.ts'), EDITED)
     expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
     expect(workflows.get('wf1')!.ir.nodes[0]?.data['code']).toBe(EDITED)
   })
 
-  it('keeps a file’s name on later pulls: one a person gave it, and through a rename of the node', async () => {
+  it('keeps a code file’s name on later pulls: one a person gave it, and through a rename of the node', async () => {
     const { instance, workflows } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
-    // The person renames both files and says so where each is named.
-    const graph = JSON.parse(await text(dir, 'workflow.json'))
-    const node = JSON.parse(await text(dir, 'nodes/charge.json'))
-    await rm(join(dir, 'nodes/charge.json'))
+    // The person renames the file and says so where it is named.
     await rm(join(dir, 'steps/charge.ts'))
     await writeFile(join(dir, 'steps/bill.ts'), EDITED)
-    await writeFile(
-      join(dir, 'nodes/billing.json'),
-      JSON.stringify({ ...node, code: 'steps/bill.ts' }),
-    )
-    await writeFile(
-      join(dir, 'workflow.json'),
-      JSON.stringify({ ...graph, nodes: ['nodes/billing.json'] }),
-    )
+    await edit(dir, './steps/charge.ts', './steps/bill.ts')
     expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
     expect(workflows.get('wf1')!.ir.nodes[0]).toMatchObject({
       id: 'charge',
@@ -63,11 +55,9 @@ describe('file names', () => {
 
     workflows.get('wf1')!.ir.nodes[0]!.name = 'Renamed on the instance'
     await pullWorkflow(instance, 'wf1', dir, { force: true })
-    expect(JSON.parse(await text(dir, 'workflow.json')).nodes).toEqual(['nodes/billing.json'])
-    expect(JSON.parse(await text(dir, 'nodes/billing.json'))).toMatchObject({
-      name: 'Renamed on the instance',
-      code: 'steps/bill.ts',
-    })
+    const written = await text(dir, 'workflow.ts')
+    expect(written).toContain("name: 'Renamed on the instance',")
+    expect(written).toContain("code: './steps/bill.ts',")
     expect(await text(dir, 'steps/bill.ts')).toBe(EDITED)
   })
 })
@@ -84,32 +74,41 @@ describe('push', () => {
     expect(calls).toHaveLength(before)
   })
 
-  it('saves an edit of a node’s own file as the graph, and sends no file of the nodes folder', async () => {
+  it('saves an edit of the workflow file as the graph, and sends it as no project file', async () => {
     const { instance, workflows, calls } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
-    const node = JSON.parse(await text(dir, 'nodes/charge.json'))
-    await writeFile(join(dir, 'nodes/charge.json'), JSON.stringify({ ...node, name: 'Charge it' }))
+    await edit(dir, "name: 'Charge'", "name: 'Charge it'")
     expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
     expect(workflows.get('wf1')!.ir.nodes.map((one) => one.name)).toContain('Charge it')
     expect(calls.filter((call) => call.startsWith('write'))).toEqual([])
   })
 
-  it('leaves a node file the graph file doesn’t list alone: not sent, not recorded, kept by a pull', async () => {
-    const { instance, workflows, calls } = fakeInstance()
+  it('pushes a node added to the flow, connected by where it is written', async () => {
+    const { instance, workflows } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
-    await writeFile(join(dir, 'nodes/draft.json'), '{"id":"draft"}')
-    expect(await workflowDirChanges(dir)).toMatchObject({
-      changed: [],
-      added: [],
-      unlisted: ['nodes/draft.json'],
-    })
+    const written = await text(dir, 'workflow.ts')
+    const at = written.lastIndexOf('  ],')
+    await writeFile(
+      join(dir, 'workflow.ts'),
+      `${written.slice(0, at)}    sleep('rest', { name: 'Rest', duration: '1 minute' }),\n${written.slice(at)}`.replace(
+        'import { defineWorkflow, ',
+        'import { defineWorkflow, sleep as sleep, ',
+      ),
+    )
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    const saved = workflows.get('wf1')!.ir
+    const last = saved.nodes.at(-2)!.id
+    expect(saved.nodes.at(-1)).toMatchObject({ id: 'rest', type: 'sleep', version: '1.0.0' })
+    expect(saved.edges.at(-1)).toMatchObject({ source: last, target: 'rest' })
+  })
+
+  it('refuses to push a workflow file it can’t read, and names the line', async () => {
+    const { instance, calls } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    await edit(dir, "name: 'Charge'", 'name: nameOf()')
     const before = calls.length
-    expect(await pushWorkflow(instance, dir)).toEqual({ kind: 'nothing-to-push' })
+    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/workflow\.ts:\d+: only plain values/)
     expect(calls).toHaveLength(before)
-    expect([...workflows.get('wf1')!.files.keys()]).toEqual([])
-    await pullWorkflow(instance, 'wf1', dir, { force: true })
-    expect(await text(dir, 'nodes/draft.json')).toBe('{"id":"draft"}')
-    expect(JSON.parse(await text(dir, 'state.json')).files['nodes/draft.json']).toBeUndefined()
   })
 
   it('saves an edited project file on the instance, where a save of the graph would drop it', async () => {
@@ -472,7 +471,7 @@ describe('pull', () => {
       workflows: [{ id: 'wf1', name: 'Order paid', files: { [path]: 'x' } }],
     })
     await expect(pullWorkflow(instance, 'wf1', dir)).rejects.toThrow(/won’t write/)
-    await expect(readFile(join(dir, 'workflow.json'))).rejects.toThrow()
+    await expect(readFile(join(dir, 'workflow.ts'))).rejects.toThrow()
     await expect(readFile(join(dir, path))).rejects.toThrow()
   })
 
@@ -489,14 +488,14 @@ describe('pull', () => {
     expect(await pushWorkflow(instance, dir)).toEqual({ kind: 'nothing-to-push' })
   })
 
-  it.each(['workflow.json', 'layout.json', 'state.json'])(
+  it.each(['workflow.ts', 'layout.json', 'state.json'])(
     'writes nothing for a workflow with a project file named %s',
     async (name) => {
       const { instance } = fakeInstance({
         workflows: [{ id: 'wf1', name: 'Order paid', files: { [name]: '{}' } }],
       })
       expect(await pullWorkflow(instance, 'wf1', dir)).toEqual({ kind: 'name-taken', path: name })
-      await expect(readFile(join(dir, 'workflow.json'))).rejects.toThrow()
+      await expect(readFile(join(dir, 'workflow.ts'))).rejects.toThrow()
     },
   )
 

@@ -12,7 +12,10 @@ describe('the types an editor gets for workflow code', () => {
     const dir = join(root, path)
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'state.json'), JSON.stringify({ workflowId: path, files: {} }))
-    await writeFile(join(dir, 'workflow.json'), JSON.stringify({ nodes: [], edges: [], runtime }))
+    await writeFile(
+      join(dir, 'workflow.ts'),
+      `import { defineWorkflow } from '@awaitstep/cli'\nexport default defineWorkflow(${JSON.stringify({ name: 'Orders', ...(runtime !== undefined && { runtime }), flow: [] })})\n`,
+    )
     return dir
   }
   const project = (path: string) => join(repo, TYPES_DIR, 'workflows', path)
@@ -80,7 +83,7 @@ describe('the types an editor gets for workflow code', () => {
     expect(settings).not.toContain('cloudflare.d.ts')
   })
 
-  it('reads a damaged workflow.json as declaring nothing, never as a failure', async () => {
+  it('reads a damaged workflow file as declaring nothing, never as a failure', async () => {
     await workflow('acme/shop/live/orders', {
       provider: 'constructor',
       env: [{ name: 7 }, null, { name: 'TOKEN' }],

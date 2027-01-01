@@ -24,6 +24,7 @@
     "@awaitstep/codegen": "workspace:*",
     "@awaitstep/ir": "workspace:*",
     "@awaitstep/storage": "workspace:*",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -32,7 +33,6 @@
     "@types/node": "^26.6.5",
     "tsup": "9.0.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.0.5"
   }
 }

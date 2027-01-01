@@ -99,7 +99,7 @@ describe('checking a workflow folder without the instance', () => {
       files.graph.edges[0]!.to = 'nowhere'
     })
     expect(findings).toContainEqual({
-      file: 'workflow.json',
+      file: 'workflow.ts',
       path: 'edges.e1.target',
       message: 'Edge target "nowhere" does not exist in nodes',
     })
@@ -112,14 +112,14 @@ describe('checking a workflow folder without the instance', () => {
     })
     expect(findings).toEqual([
       {
-        file: 'workflow.json',
+        file: 'workflow.ts',
         node: 'Tell Slack',
         nodeId: 'tell',
         message: 'Channel is required',
         warning: true,
       },
       {
-        file: 'workflow.json',
+        file: 'workflow.ts',
         node: 'Tell Slack',
         nodeId: 'tell',
         message: 'Action isn’t one of its options',
@@ -167,7 +167,7 @@ describe('checking a workflow folder without the instance', () => {
       damage(files.graph as unknown as Record<string, unknown>)
     })
     expect(findings).toHaveLength(1)
-    expect(findings[0]).toMatchObject({ file: 'workflow.json' })
+    expect(findings[0]).toMatchObject({ file: 'workflow.ts' })
   })
 
   it('names a node that isn’t installed here once, and doesn’t judge its inputs', () => {

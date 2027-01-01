@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import {
   CUSTOM_NODE_TYPE_PREFIX,
@@ -7,14 +7,12 @@ import {
   bundledNodeDefinitions,
   nodeChecksum,
   nodeDefinitionSchema,
-  nodeFileSchema,
-  workflowFileSchema,
   type NodeDefinition,
   type Provider,
   type RegistryNodeSource,
   type RemoteNodeReader,
 } from '@awaitstep/ir'
-import { NODE_SCHEMA_FILE, refuseLinks } from './workflow-dir.js'
+import { refuseLinks } from './workflow-dir.js'
 
 /**
  * Nodes installed in the repository, from the registry and never from the
@@ -357,30 +355,6 @@ export async function localDefinitions(
   }
   const custom = (await keptCustomNodes(configDir)).map((node) => node.definition)
   return [...bundledNodeDefinitions, ...installed, ...custom]
-}
-
-const schemaFile = (configDir: string) => join(configDir, LOCAL_DIR, 'schemas', 'workflow.json')
-
-/**
- * Writes the schema editors check a `workflow.json` with: the built-in nodes
- * and every installed node that is on this computer. Written again whenever
- * the installed nodes change, and on a pull.
- */
-export async function writeWorkflowSchema(configDir: string, lock: NodeLock): Promise<void> {
-  const definitions = await localDefinitions(configDir, lock)
-  await localDir(configDir)
-  const file = schemaFile(configDir)
-  await refuseLinks(configDir, file)
-  await mkdir(dirname(file), { recursive: true })
-  const schema = workflowFileSchema(definitions)
-  await writeFile(file, JSON.stringify(schema, null, 2) + '\n')
-  const nodeSchema = nodeFileSchema(definitions)
-  await writeFile(join(dirname(file), NODE_SCHEMA_FILE), JSON.stringify(nodeSchema, null, 2) + '\n')
-}
-
-/** The schema as a workflow folder's graph file names it: a path from that folder, with `/`. */
-export function schemaPathFrom(configDir: string, workflowDir: string): string {
-  return relative(workflowDir, schemaFile(configDir)).split(sep).join('/')
 }
 
 const BUILT_IN = new Set(bundledNodeDefinitions.map((definition) => definition.id))

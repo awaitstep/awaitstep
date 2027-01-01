@@ -18,9 +18,8 @@ import {
   parseLock,
   readNodeSpec,
   removeNode,
-  schemaPathFrom,
-  writeWorkflowSchema,
 } from '../nodes.js'
+import { writeWorkflowTypes } from '../editor-types.js'
 
 const sum = (letter: string) => `sha256:${letter.repeat(64)}`
 
@@ -201,7 +200,7 @@ describe('nodes installed in a repository', () => {
     const { lock } = await addNode(registry, dir, EMPTY_LOCK, { id: 'slack' })
     await writeFile(join(dir, LOCAL_DIR, 'nodes', 'slack', '1.1.0', 'bundle.json'), text)
     expect(await installedBundle(dir, 'slack', lock.nodes['slack']!)).toBeNull()
-    await expect(writeWorkflowSchema(dir, lock)).resolves.toBeUndefined()
+    await expect(writeWorkflowTypes(dir)).resolves.toBeUndefined()
   })
 
   describe('with a link in the way', () => {
@@ -216,7 +215,7 @@ describe('nodes installed in a repository', () => {
       await symlink(outside, join(dir, LOCAL_DIR))
       const { registry } = registryOf({ '1.1.0': 'b' })
       await expect(addNode(registry, dir, EMPTY_LOCK, { id: 'slack' })).rejects.toThrow(/link/i)
-      await expect(writeWorkflowSchema(dir, EMPTY_LOCK)).rejects.toThrow(/link/i)
+      await expect(writeWorkflowTypes(dir)).rejects.toThrow(/link/i)
       expect(await readFile(join(outside, '.gitignore'), 'utf8')).toBe('mine\n')
     })
 
@@ -349,23 +348,5 @@ describe('the nodes pulled workflows use', () => {
       },
     ]
     expect(nodesToInstall(graphs, lock)).toEqual([])
-  })
-})
-
-describe('the schema file', () => {
-  let dir: string
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'awaitstep-schema-'))
-  })
-  afterEach(() => rm(dir, { recursive: true, force: true }))
-
-  it('knows the built-in nodes with nothing installed, and is named by a path from the folder', async () => {
-    await writeWorkflowSchema(dir, EMPTY_LOCK)
-    const flow = join(dir, 'flows', 'acme', 'sales', 'eu', 'order-paid')
-    const path = schemaPathFrom(dir, flow)
-    expect(path).toBe('../../../../../.awaitstep/schemas/workflow.json')
-    const schema = JSON.parse(await readFile(join(flow, path), 'utf8')) as { title: string }
-    expect(schema.title).toBe('AwaitStep workflow')
-    expect(JSON.stringify(schema)).toContain('http_request')
   })
 })

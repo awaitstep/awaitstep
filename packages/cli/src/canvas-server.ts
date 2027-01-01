@@ -4,7 +4,6 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, normalize, relative, sep } from 'node:path'
 import {
-  LOCAL_GRAPH_FILE,
   LOCAL_LAYOUT_FILE,
   LOCAL_STATE_FILE,
   type ArtifactIR,
@@ -16,7 +15,8 @@ import {
 import { checkWorkflowFiles } from './check.js'
 import { localWorkflows } from './commands.js'
 import { documentOf } from './sync.js'
-import { readWorkflowDir, refuseLinks } from './workflow-dir.js'
+import { graphIn, readWorkflowDir, refuseLinks } from './workflow-dir.js'
+import { WORKFLOW_FILE, withNodeSettings } from './workflow-file.js'
 
 /**
  * The local canvas: a page on this computer that draws one workflow folder
@@ -33,8 +33,8 @@ export async function canvasState(
 ): Promise<CanvasState> {
   const known = new Map(definitions.map((definition) => [definition.id, definition]))
   try {
-    const { files, texts, unlisted } = await readWorkflowDir(dir)
-    const findings = checkWorkflowFiles(files, texts, known, unlisted)
+    const { files, texts } = await readWorkflowDir(dir)
+    const findings = checkWorkflowFiles(files, texts, known)
     let document: ArtifactIR | null = null
     try {
       const built = documentOf(files, texts)
@@ -51,14 +51,7 @@ export async function canvasState(
         custom: [],
       },
       findings,
-      nodeFiles: Object.fromEntries(
-        files.graph.nodes.map((node) => [
-          node.id,
-          files.nodePaths && Object.hasOwn(files.nodePaths, node.id)
-            ? files.nodePaths[node.id]!
-            : LOCAL_GRAPH_FILE,
-        ]),
-      ),
+      nodeFiles: Object.fromEntries(files.graph.nodes.map((node) => [node.id, WORKFLOW_FILE])),
     }
   } catch (error) {
     // A file is named as it is in the folder, not by where the folder is on this computer.
@@ -98,6 +91,7 @@ export async function moveNode(
   const file = join(dir, LOCAL_LAYOUT_FILE)
   await refuseLinks(dir, file)
   const layout: LocalLayout = {
+    ...files.layout,
     nodes: { ...files.layout?.nodes },
     edges: { ...files.layout?.edges },
   }
@@ -145,19 +139,12 @@ export async function editNode(dir: string, edit: NodeEdit): Promise<NodeEditOut
   if (node.code !== undefined && Object.hasOwn(inputs, 'code')) return 'refused'
   if (was.name !== node.name || !same(was.inputs, node.inputs ?? {})) return 'changed'
 
-  const own = files.nodePaths && Object.hasOwn(files.nodePaths, id) ? files.nodePaths[id]! : null
-  const file = join(dir, own ?? LOCAL_GRAPH_FILE)
+  // The node's settings are replaced where they are written; the rest of the file stays as typed.
+  const file = join(dir, WORKFLOW_FILE)
   await refuseLinks(dir, file)
-  const held: unknown = JSON.parse(await readFile(file, 'utf8'))
-  const target = own
-    ? held
-    : isRecord(held) && Array.isArray(held.nodes)
-      ? held.nodes.find((one) => isRecord(one) && one.id === id)
-      : null
-  if (!isRecord(target)) return 'refused'
-  target.name = name
-  target.inputs = inputs
-  await writeFile(file, JSON.stringify(held, null, 2) + '\n')
+  const text = withNodeSettings(await readFile(file, 'utf8'), id, { name, inputs })
+  if (text === null) return 'refused'
+  await writeFile(file, text)
   return 'written'
 }
 
@@ -227,9 +214,7 @@ export async function canvasWorkflows(
   const dirs = (await localWorkflows(only ?? root)).map((local) => local.dir)
   const found: (CanvasWorkflow & { dir: string })[] = []
   for (const dir of dirs) {
-    const graph = await readFile(join(dir, LOCAL_GRAPH_FILE), 'utf8')
-      .then((text) => JSON.parse(text) as { name?: unknown; kind?: unknown } | null)
-      .catch(() => null)
+    const graph = (await graphIn(dir)) as { name?: unknown; kind?: unknown } | null
     const path = relative(root, dir).split(sep).join('/')
     found.push({
       dir,

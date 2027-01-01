@@ -1,8 +1,6 @@
 export { CONFIG_FILE, parseConfig, type CliConfig } from './config.js'
 export {
-  NODE_SCHEMA_FILE,
   folderTexts,
-  isOwnFile,
   readWorkflowDir,
   workflowDirChanges,
   writeWorkflowDir,
@@ -94,8 +92,6 @@ export {
   parseLock,
   readNodeSpec,
   removeNode,
-  schemaPathFrom,
-  writeWorkflowSchema,
   type NodeLock,
   type NodeOutcome,
 } from './nodes.js'
@@ -120,3 +116,39 @@ export {
   type EditorTypesResult,
   type ProviderEditorTypes,
 } from './editor-types.js'
+export { writeWorkflowTypes } from './editor-types.js'
+export {
+  NODE_HELPERS,
+  WORKFLOW_FILE,
+  WORKFLOW_MODULE,
+  edgeIdsOf,
+  edgeKey,
+  readWorkflowFile,
+  withNodeSettings,
+  workflowFileText,
+  type NodeSpan,
+  type WorkflowFileProblem,
+  type WorkflowFileRead,
+  type WorkflowFileResult,
+} from './workflow-file.js'
+export { WORKFLOW_TYPES_FILE, workflowModuleTypes } from './workflow-types.js'
+export {
+  branch,
+  breakLoop,
+  defineWorkflow,
+  end,
+  httpRequest,
+  loop,
+  node,
+  parallel,
+  sleep,
+  sleepUntil,
+  step,
+  subScript,
+  subWorkflow,
+  tryCatch,
+  waitForEvent,
+  type WorkflowFlow,
+  type WorkflowFlowEnd,
+  type WorkflowFlowNode,
+} from './workflow-helpers.js'

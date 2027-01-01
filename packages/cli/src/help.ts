@@ -153,7 +153,7 @@ export const COMMANDS: readonly CommandHelp[] = [
     detail: [
       'Writes types for the code in your workflow folders, so your editor can check it.',
       'A pull or fetch does this for you. Run it after a fresh clone, or after you change',
-      'the variables or resources in a workflow.json.',
+      'the variables or resources in a workflow.ts.',
     ],
     offline: true,
   },
