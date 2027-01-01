@@ -5,7 +5,7 @@ import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { recordAudit } from '../lib/audit.js'
 import { createLogger } from '../lib/logger.js'
-import { RegistryBundleError } from '../lib/remote-node-registry.js'
+import { RegistryBundleError } from '@awaitstep/ir'
 import { joinCatalog, type CatalogEntry } from '../lib/marketplace-catalog.js'
 import type { AppEnv } from '../types.js'
 
