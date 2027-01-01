@@ -10,8 +10,8 @@ export function LocalStoppedNote() {
     >
       <AlertTriangle className="size-4 shrink-0 text-status-warning" aria-hidden="true" />
       <p className="text-xs text-foreground">
-        <strong className="font-semibold">The CLI has stopped.</strong> Start it again to move nodes
-        and see changes.
+        <strong className="font-semibold">The CLI has stopped.</strong> Start it again to keep
+        working.
       </p>
       <CopyCommand command="awaitstep dev" label="command" />
     </div>

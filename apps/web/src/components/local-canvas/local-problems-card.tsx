@@ -36,7 +36,7 @@ export function LocalProblemsCard({
       title={broken ? `Couldn’t read ${brokenFile}` : 'Problems in your files'}
       summary={
         broken
-          ? 'This is the last version that worked. Fix the file to move nodes again.'
+          ? 'This is the last version that worked. Fix the file to make changes again.'
           : problemsSummary(findings)
       }
       onClose={broken ? undefined : onClose}
