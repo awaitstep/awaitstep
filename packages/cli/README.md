@@ -154,16 +154,19 @@ and what your sign-in may do. A push can still be refused for those.
 
 ## Types in your editor
 
-A pull or fetch also writes what your editor needs to check the code in your workflow folders:
-the `#awaitstep/*` modules, `#app/*` and `#modules/*` imports, and each workflow's `Env` with the
-variables and resources its `workflow.json` declares. It works offline.
+A pull or fetch also writes types for the code in your workflow folders, so your editor can check it
+offline. They cover the `#awaitstep/*`, `#app/*` and `#modules/*` imports, and each workflow's `Env`:
+the variables and resources its `workflow.json` declares.
 
-- The types are in `.awaitstep/types/`, which is not committed and never pushed.
-- `tsconfig.json` at the top of your workflow folders points your editor at them. Commit it. If a
-  `tsconfig.json` of your own is already there, the CLI leaves it alone and tells you.
-- Run `awaitstep types` after you clone the repository, and after you change the variables or
-  resources in a `workflow.json`.
-- The packages your code imports from npm are yours to install.
+- `.awaitstep/types/` holds the types. Git ignores it, and a push never sends it.
+- `tsconfig.json` in the folder that holds your workflows (`awaitstep/` by default) points your
+  editor to the types. Commit it. If you already have your own there, the CLI leaves it as it is and
+  tells you what to add.
+
+Run `awaitstep types` after a fresh clone, and after you change the variables or resources in a
+`workflow.json`.
+
+The CLI doesn't install npm packages. Install the ones your code imports yourself.
 
 ## See a workflow on the canvas
 
