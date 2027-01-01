@@ -35,8 +35,13 @@ import { LocalStoppedNote } from './local-stopped-note'
 const edgeTypes = { smoothstep: LabeledEdge }
 // The dashboard's selected look, on the node whose details are open. The node is never selected
 // itself: a selected node offers the editor's own actions.
-const OPENED_NODE =
-  'rounded-[12px] outline outline-1 outline-primary-ink ring-[3px] ring-primary-ink/20'
+const OPENED_NODE = {
+  detailed: 'rounded-[12px] outline outline-1 outline-primary-ink ring-[3px] ring-primary-ink/20',
+  // A compact step's box stays the detailed card's size with the square at its centre: the look
+  // goes on the square, as the dashboard's does.
+  compact:
+    '[&_[data-node-part=body]>div:first-child]:border-primary-ink [&_[data-node-part=body]>div:first-child]:ring-[3px] [&_[data-node-part=body]>div:first-child]:ring-primary-ink/20',
+}
 const EDGE_COLOR = 'oklch(0.5 0 0)'
 // Fitting never zooms past 100%, as on the editor canvas.
 const FIT = { maxZoom: 1 }
@@ -128,9 +133,9 @@ export function LocalCanvasView({
         type: toFlowType(node.type),
         position: held[node.id] ?? places[node.id]!,
         data: { irNode: node },
-        ...(node.id === opened && { className: OPENED_NODE }),
+        ...(node.id === opened && { className: OPENED_NODE[density] }),
       })),
-    [document, places, held, opened],
+    [document, places, held, opened, density],
   )
   const edges = useMemo(
     () =>
