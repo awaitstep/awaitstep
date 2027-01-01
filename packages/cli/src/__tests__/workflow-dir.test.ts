@@ -8,6 +8,7 @@ import { readWorkflowDir, workflowDirChanges, writeWorkflowDir } from '../workfl
 const ir: ArtifactIR = {
   kind: 'workflow',
   irVersion: 4,
+  nameStyle: 'lowercase',
   metadata: { name: 'Order paid', version: 1, createdAt: 'a', updatedAt: 'b' },
   nodes: [
     {
@@ -24,7 +25,8 @@ const ir: ArtifactIR = {
   entryNodeId: 'charge',
   runtime: { files: [{ path: 'handlers/fetch.ts', source: 'export default 1\n' }] },
 }
-const pulled = { workflowId: 'wf1', graphHash: 'hash1', project: {} }
+// The instance holds the one project file the document names.
+const pulled = { workflowId: 'wf1', graphHash: 'hash1', project: { 'handlers/fetch.ts': 'h' } }
 
 let dir: string
 beforeEach(async () => {

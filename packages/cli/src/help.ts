@@ -110,6 +110,24 @@ export const COMMANDS: readonly CommandHelp[] = [
     ],
   },
   {
+    command: 'workflow-new',
+    group: 'workflow',
+    usage: 'workflow new <name> [folder] [--function]',
+    summary: 'Start a workflow in a folder of its own',
+    detail: [
+      'Makes a folder with a workflow.ts and one step, for you to edit.',
+      'It goes in the workspace folder you are in, or the one you name:',
+      '  organization/project/workspace',
+      'Nothing is created on the instance until you push it.',
+    ],
+    options: [['--function', 'Start a Function, which answers a request, in place of a workflow']],
+    examples: [
+      ['workflow new "Order follow-up"', 'Start it in the workspace folder you are in'],
+      ['workflow new "Order lookup" awaitstep/acme/billing/default --function', 'Start a Function'],
+    ],
+    offline: true,
+  },
+  {
     command: 'workflow-status',
     group: 'workflow',
     usage: 'status',
@@ -164,6 +182,7 @@ export const COMMANDS: readonly CommandHelp[] = [
     summary: 'Save your changes to the instance',
     detail: [
       'Saves each workflow you changed to the instance. It doesn’t deploy.',
+      'A workflow you started here is created there first, in the workspace its folder is in.',
       'It updates the workflow’s current version. If that version was ever deployed, it makes',
       'a new one.',
       'If a workflow also changed on the instance, its push is refused. To go on, commit your',

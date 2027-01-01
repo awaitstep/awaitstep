@@ -70,9 +70,11 @@ export function workspaceFolders(
 export function workflowFolders(
   workflows: readonly WorkflowRow[],
   known: ReadonlyMap<string, string>,
+  /** Folder names in use by something else, such as a workflow started here and not pushed yet. */
+  inUse: Iterable<string> = [],
 ): Map<string, string> {
   const folders = new Map<string, string>()
-  const taken = new Set(known.values())
+  const taken = new Set([...known.values(), ...inUse])
   for (const workflow of workflows) {
     const kept = known.get(workflow.id)
     if (kept !== undefined) folders.set(workflow.id, kept)

@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { toLocalFiles, type ArtifactIR, type LocalGraph } from '@awaitstep/ir'
+import type { ArtifactIR, LocalGraph } from '@awaitstep/ir'
+import { pulledFiles } from '../workflow-dir.js'
 import { edgeIdsOf, readWorkflowFile, workflowFileText } from '../workflow-file.js'
 
 const REPO = join(import.meta.dirname, '../../../..')
@@ -36,7 +37,7 @@ const byId = <T extends { id: string }>(items: T[]) =>
 const comparable = (graph: LocalGraph) =>
   sorted({ ...graph, nodes: byId(graph.nodes), edges: byId(graph.edges) })
 
-const graphOf = (ir: unknown) => toLocalFiles(ir as ArtifactIR).graph
+const graphOf = (ir: unknown) => pulledFiles(ir as ArtifactIR).graph
 
 describe('workflow.ts', () => {
   it('has examples to go by', () => {

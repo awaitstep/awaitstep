@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from '../sync.js'
+import { readState, startWorkflowDir } from '../workflow-dir.js'
+import { newWorkflowFiles } from '../workflow-new.js'
 import { fakeInstance } from './fake-instance.js'
 
 const EDITED = 'export default async function charge() { return 1 }\n'
@@ -76,6 +78,106 @@ describe('a pull over a workflow file someone wrote', () => {
     const written = await text(dir, 'workflow.ts')
     expect(written).toContain("name: 'Renamed on the instance',")
     expect(written).not.toContain('// Charges the card once.')
+  })
+})
+
+describe('a workflow started here', () => {
+  const place = async () => ({ projectId: 'p1', workspaceId: 'w1' })
+  const start = (kind: 'workflow' | 'script' = 'workflow') =>
+    startWorkflowDir(dir, newWorkflowFiles('Order follow-up', kind, '2027-01-01T00:00:00.000Z'))
+  const idIn = async () => {
+    const state = await readState(dir)
+    return state.kind === 'ok' ? state.state.workflowId : null
+  }
+
+  it('is created in its workspace by the first push, with its kind, and saved as its first version', async () => {
+    const { instance, workflows, calls } = fakeInstance({ workflows: [] })
+    expect(await start('script')).toBe(true)
+    expect(await fetchWorkflow(instance, dir)).toEqual({ behind: false, local: true })
+    expect(calls).toEqual([])
+
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({
+      kind: 'pushed',
+      created: true,
+    })
+    expect(calls[0]).toBe('create p1 w1 script Order follow-up')
+    const made = workflows.get((await idIn())!)!
+    expect(made.ir).toMatchObject({
+      kind: 'script',
+      irVersion: 4,
+      nameStyle: 'lowercase',
+      entryNodeId: 'first_step',
+      nodes: [{ id: 'first_step', type: 'step', provider: 'cloudflare' }],
+    })
+    expect(await pushWorkflow(instance, dir, { place })).toEqual({ kind: 'nothing-to-push' })
+    expect(calls.filter((call) => call.startsWith('create'))).toHaveLength(1)
+  })
+
+  it('creates nothing while its folder is in no workspace, or its files make no workflow', async () => {
+    const { instance, calls } = fakeInstance({ workflows: [] })
+    await start()
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'refused' })
+    expect(await pushWorkflow(instance, dir, { place: async () => null })).toMatchObject({
+      kind: 'refused',
+    })
+    await rm(join(dir, 'steps/first-step.ts'))
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({ kind: 'invalid-files' })
+    expect(calls).toEqual([])
+    expect(await idIn()).toBe('')
+  })
+
+  it('is created once when the first push is cut off before its save, and the next push saves it', async () => {
+    const { instance, workflows, calls } = fakeInstance({ workflows: [] })
+    await start()
+    const save = instance.push
+    instance.push = async () => {
+      throw new Error('connection lost')
+    }
+    await expect(pushWorkflow(instance, dir, { place })).rejects.toThrow('connection lost')
+    const id = (await idIn())!
+    expect(workflows.get(id)!.ir).toBeNull()
+
+    instance.push = save
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({ kind: 'pushed' })
+    expect(calls.filter((call) => call.startsWith('create'))).toHaveLength(1)
+    expect(workflows.get(id)!.ir).not.toBeNull()
+  })
+
+  it('does not save over a first version someone else made of it meanwhile', async () => {
+    const { instance, workflows, saveElsewhere } = fakeInstance({ workflows: [] })
+    await start()
+    const save = instance.push
+    instance.push = async () => {
+      throw new Error('connection lost')
+    }
+    await expect(pushWorkflow(instance, dir, { place })).rejects.toThrow()
+    instance.push = save
+    const id = (await idIn())!
+    saveElsewhere(id)
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({ kind: 'moved-on' })
+    expect(workflows.get(id)!.ir).toBeNull()
+  })
+
+  it('takes the files the instance adds with the first save, so the folder is what the instance holds', async () => {
+    const { instance, workflows } = fakeInstance({ workflows: [] })
+    await start('script')
+    const save = instance.push
+    instance.push = async (id, ir, base) => {
+      const outcome = await save(id, ir, base)
+      workflows.get(id)!.files.set('handlers/fetch.ts', 'export default {}\n')
+      return outcome
+    }
+    expect(await pushWorkflow(instance, dir, { place })).toMatchObject({ kind: 'pushed' })
+    expect(await text(dir, 'handlers/fetch.ts')).toBe('export default {}\n')
+    expect(await fetchWorkflow(instance, dir)).toEqual({ behind: false, local: false })
+    expect(await pushWorkflow(instance, dir, { place })).toEqual({ kind: 'nothing-to-push' })
+  })
+
+  it('is not started in a folder that already holds something', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'notes.md'), 'mine\n')
+    expect(await start()).toBe(false)
+    expect(await text(dir, 'notes.md')).toBe('mine\n')
   })
 })
 

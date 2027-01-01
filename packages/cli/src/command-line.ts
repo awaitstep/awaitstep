@@ -9,6 +9,7 @@ export type CommandName =
   | 'logout'
   | 'project-ls'
   | 'project-use'
+  | 'workflow-new'
   | 'workflow-status'
   | 'workflow-check'
   | 'workflow-dev'
@@ -27,6 +28,8 @@ export interface CommandLine {
   args: string[]
   force: boolean
   all: boolean
+  /** `workflow new --function`: start a Function, not a workflow. */
+  function: boolean
   /** For help: the command or group asked about; absent for the first screen. */
   topic?: Exclude<CommandName, 'help' | 'version'> | 'project' | 'workflow' | 'node'
 }
@@ -38,6 +41,7 @@ export type ReadCommandLine = CommandLine | { problem: string; about?: string }
 const GROUPS: Record<string, Record<string, CommandName>> = {
   project: { ls: 'project-ls', list: 'project-ls', use: 'project-use' },
   workflow: {
+    new: 'workflow-new',
     status: 'workflow-status',
     check: 'workflow-check',
     dev: 'workflow-dev',
@@ -71,11 +75,13 @@ const SHORT: Record<string, CommandName> = {
 }
 
 /** The flags each command takes; any other is refused, never silently dropped. */
-const FLAGS: Partial<Record<CommandName, readonly ('force' | 'all')[]>> = {
+const FLAGS: Partial<Record<CommandName, readonly ('force' | 'all' | 'function')[]>> = {
+  'workflow-new': ['function'],
   'workflow-pull': ['force'],
   'project-use': ['all'],
 }
-const FLAG_NAMES: Record<string, 'force' | 'all'> = {
+const FLAG_NAMES: Record<string, 'force' | 'all' | 'function'> = {
+  '--function': 'function',
   '--force': 'force',
   '-f': 'force',
   '--all': 'all',
@@ -86,6 +92,7 @@ const FLAG_NAMES: Record<string, 'force' | 'all'> = {
 const WORDS: Partial<Record<CommandName, number>> = {
   init: 1,
   'project-use': Infinity,
+  'workflow-new': 2,
   'workflow-push': 1,
   'workflow-check': 1,
   'workflow-dev': 1,
@@ -95,6 +102,7 @@ const WORDS: Partial<Record<CommandName, number>> = {
 
 /** The commands that do nothing without a word after them, and what that word is. */
 const NEEDS_WORD: Partial<Record<CommandName, string>> = {
+  'workflow-new': '<name>',
   'node-add': '<id>',
   'node-rm': '<id>',
 }
@@ -102,7 +110,7 @@ const NEEDS_WORD: Partial<Record<CommandName, string>> = {
 export function readCommandLine(argv: readonly string[]): ReadCommandLine {
   const flags = argv.filter((word) => word.startsWith('-'))
   const words = argv.filter((word) => !word.startsWith('-'))
-  const help = { command: 'help' as const, args: [], force: false, all: false }
+  const help = { command: 'help' as const, args: [], force: false, all: false, function: false }
   const asksHelp = flags.includes('--help') || flags.includes('-h') || words[0] === 'help'
   if (asksHelp) {
     const about = words[0] === 'help' ? words.slice(1) : words
@@ -151,7 +159,7 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
     return { problem: `Say which: awaitstep ${typed} ${NEEDS_WORD[command]}`, about: typed }
   }
   const allowed = FLAGS[command] ?? []
-  const set = { force: false, all: false }
+  const set = { force: false, all: false, function: false }
   for (const flag of flags) {
     const name = Object.hasOwn(FLAG_NAMES, flag) ? FLAG_NAMES[flag] : undefined
     if (!name || !allowed.includes(name)) {

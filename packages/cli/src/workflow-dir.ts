@@ -5,9 +5,12 @@ import {
   LOCAL_STATE_FILE,
   LIBRARY_BUNDLE_DIR,
   contentHash,
+  migrateArtifact,
+  toLocalFiles,
   isLibraryBundlePath,
   projectFilePathError,
   nameStepFiles,
+  type ArtifactIR,
   type LocalFiles,
   type LocalGraph,
   type LocalLayout,
@@ -33,7 +36,9 @@ export const OWN_FILES: readonly string[] = [WORKFLOW_FILE, LOCAL_LAYOUT_FILE, L
  * there meanwhile is not overwritten.
  */
 export interface WorkflowDirState extends LocalState {
+  /** {@link NOT_CREATED} in a folder started here, until a push makes the workflow. */
   workflowId: string
+  /** Empty while the instance holds no version of the workflow. */
   graphHash: string
   files: Record<string, string>
   project: Record<string, string>
@@ -42,6 +47,9 @@ export interface WorkflowDirState extends LocalState {
   /** The project the workflow is in; absent in a folder pulled before it was kept. */
   projectId?: string
 }
+
+/** The `workflowId` of a folder started locally: the instance has no such workflow yet. */
+export const NOT_CREATED = ''
 
 export type WorkflowDirBase = Pick<
   WorkflowDirState,
@@ -131,6 +139,16 @@ export function folderTexts(pulled: LocalFiles, kept: LocalNames = {}): Record<s
   }
 }
 
+/**
+ * A pulled document as a folder's files. It is brought to today's form first,
+ * as a save on the instance would, so the workflow's file can leave out what
+ * every current workflow has.
+ */
+export function pulledFiles(ir: ArtifactIR): LocalFiles {
+  const current = migrateArtifact(ir) as ArtifactIR
+  return toLocalFiles({ ...current, nameStyle: current.nameStyle ?? 'typed' })
+}
+
 /** The file each step's code already has in a folder, by node id: a pull keeps it. */
 export interface LocalNames {
   code?: Record<string, string>
@@ -198,6 +216,25 @@ export async function writeWorkflowDir(
     await writeFile(file, text)
   }
   await writeState(dir, { ...files.state, ...pulled, files: hashesOf(texts) })
+}
+
+/**
+ * Starts a workflow in a folder that has nothing in it: its files, and a
+ * `state.json` that says the instance doesn't have it yet, so every file
+ * counts as added and the first push creates it. False when the folder is in use.
+ */
+export async function startWorkflowDir(dir: string, files: LocalFiles): Promise<boolean> {
+  const held = await readdir(dir).catch(() => [])
+  if (held.length > 0) return false
+  await writeWorkflowDir(dir, files, { workflowId: NOT_CREATED, graphHash: '', project: {} })
+  await writeState(dir, {
+    ...files.state,
+    workflowId: NOT_CREATED,
+    graphHash: '',
+    files: {},
+    project: {},
+  })
+  return true
 }
 
 /**
@@ -303,8 +340,24 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
     Object.entries(texts).filter(([path]) => !OWN_FILES.includes(path)),
   )
   const { workflowId, graphHash, files, project, uncommitted, projectId, ...counters } = state
+  // The workflow's file names no project file: the graph lists the ones the
+  // instance holds that are still here, as the pulled document did.
+  const held = Object.keys(project)
+    .filter((path) => Object.hasOwn(sources, path))
+    .sort()
+  const asWritten = read.value.graph
+  const graph: LocalGraph =
+    held.length === 0
+      ? asWritten
+      : {
+          ...asWritten,
+          runtime: {
+            ...asWritten.runtime,
+            files: [...(asWritten.runtime?.files ?? []), ...held],
+          },
+        }
   return {
-    files: { graph: read.value.graph, layout, state: counters, sources },
+    files: { graph, layout, state: counters, sources },
     base: {
       workflowId,
       graphHash,

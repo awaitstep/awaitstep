@@ -1,15 +1,21 @@
 import {
   contentHash,
   fromLocalFiles,
-  toLocalFiles,
   type ArtifactIR,
+  type LocalFileError,
   type LocalFiles,
 } from '@awaitstep/ir'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type { Instance, PushDetail } from './instance.js'
 import {
+  NOT_CREATED,
   OWN_FILES,
+  fileIn,
+  unkeepable,
   anyChange,
   hashesOf,
+  pulledFiles,
   readState,
   readWorkflowDir,
   stateProblem,
@@ -64,7 +70,7 @@ export async function pullWorkflow(
   if (project.graphHash !== pulled.graphHash) {
     throw new Error('The workflow was saved on the instance while it was being pulled. Pull again.')
   }
-  const files = toLocalFiles(pulled.ir)
+  const files = pulledFiles(pulled.ir)
   const taken = Object.keys(project.files).find((path) => OWN_FILES.includes(path))
   if (taken) return { kind: 'name-taken', path: taken }
   // The version holds the project files as its last save found them; the
@@ -100,7 +106,8 @@ const inGraphFile = (files: LocalFiles, path: string) =>
   (files.graph.runtime?.files ?? []).some((file) => typeof file !== 'string' && file.path === path)
 
 export type PushResult =
-  | { kind: 'pushed'; graphHash: string }
+  /** `created`: this push made the workflow's first version on the instance. */
+  | { kind: 'pushed'; graphHash: string; created?: boolean }
   | { kind: 'nothing-to-push' }
   /** The files don't make a document: nothing was sent. */
   | { kind: 'invalid-files'; details: PushDetail[] }
@@ -111,6 +118,8 @@ export type PushResult =
   | { kind: 'partly'; message: string; details: PushDetail[]; landed: string[] }
 
 const MOVED_ON = 'It was saved on the instance since your pull'
+const NO_PLACE =
+  'This new workflow isn’t in a workspace’s folder, so the CLI can’t tell where to create it. Move it to <organization>/<project>/<workspace>/, with names as `awaitstep pull` writes them'
 
 /** The files a Trigger node's save rewrites on the instance itself, so their hash moves with the graph. */
 const ENTRY_FILES: readonly string[] = ['handlers/fetch.ts', 'handlers/scheduled.ts']
@@ -145,11 +154,45 @@ export function documentOf(
  * moved on from what was pulled. Only `state.json` is written here, once for
  * each part that lands, so a push cut off halfway knows what it already did.
  */
-export async function pushWorkflow(anyProject: Instance, dir: string): Promise<PushResult> {
+export async function pushWorkflow(
+  anyProject: Instance,
+  dir: string,
+  options: {
+    /** Where a workflow started locally is created: the workspace its folder is in, if any. */
+    place?: () => Promise<{ projectId: string; workspaceId: string } | null>
+  } = {},
+): Promise<PushResult> {
   const changes = await workflowDirChanges(dir)
-  const { files, base, texts } = await readWorkflowDir(dir)
+  const read = await readWorkflowDir(dir)
+  const { files, texts } = read
+  let base = read.base
+  if (base.workflowId === NOT_CREATED) {
+    // The files are known to make a workflow before one is created for them.
+    const built = documentOf(files, texts)
+    if (!built.ok) return { kind: 'invalid-files', details: fileDetails(built.errors) }
+    const place = await options.place?.()
+    if (!place) return { kind: 'refused', message: NO_PLACE, details: [] }
+    const { id } = await anyProject.within(place.projectId).create(place.projectId, {
+      name: files.graph.name,
+      ...(files.graph.description && { description: files.graph.description }),
+      kind: files.graph.kind === 'script' ? 'script' : 'workflow',
+      workspaceId: place.workspaceId,
+    })
+    // Kept at once: a push cut off after this creates nothing a second time.
+    base = { ...base, workflowId: id, projectId: place.projectId }
+    await writeState(dir, {
+      ...files.state,
+      workflowId: id,
+      graphHash: '',
+      files: {},
+      project: {},
+      projectId: place.projectId,
+    })
+  }
   const instance = anyProject.within(base.projectId)
   if (!anyChange(changes) && !base.uncommitted) return { kind: 'nothing-to-push' }
+  /** No version of it on the instance yet: this push makes the first. */
+  const unsaved = base.graphHash === ''
 
   const stepCode = new Set(files.graph.nodes.flatMap((node) => node.code ?? []))
   const isProjectFile = (path: string) =>
@@ -162,7 +205,7 @@ export async function pushWorkflow(anyProject: Instance, dir: string): Promise<P
     written.length + deleted.length
 
   const theirs = await instance.project(base.workflowId)
-  if (theirs.graphHash !== base.graphHash) return { kind: 'moved-on', message: MOVED_ON }
+  if ((theirs.graphHash ?? '') !== base.graphHash) return { kind: 'moved-on', message: MOVED_ON }
   const hashOf = (hashes: Record<string, string>, path: string) =>
     Object.hasOwn(hashes, path) ? hashes[path]! : null
   for (const path of [...written, ...deleted]) {
@@ -239,14 +282,7 @@ export async function pushWorkflow(anyProject: Instance, dir: string): Promise<P
   if (graphChanged) {
     const built = documentOf(files, texts)
     if (!built.ok) {
-      return {
-        kind: 'invalid-files',
-        details: built.errors.map(({ file, nodeId, message }) => ({
-          path: file,
-          ...(nodeId !== undefined && { nodeId }),
-          message,
-        })),
-      }
+      return { kind: 'invalid-files', details: fileDetails(built.errors) }
     }
     document = built.value
   }
@@ -254,7 +290,7 @@ export async function pushWorkflow(anyProject: Instance, dir: string): Promise<P
   if (early) return early
 
   if (document) {
-    const outcome = await instance.push(base.workflowId, document, base.graphHash)
+    const outcome = await instance.push(base.workflowId, document, unsaved ? null : base.graphHash)
     // An entry file may already have landed: then the push is told as partly done.
     if (outcome.kind === 'moved-on') {
       return landed.length === 0 ? { kind: 'moved-on', message: MOVED_ON } : stopped(MOVED_ON)
@@ -289,8 +325,30 @@ export async function pushWorkflow(anyProject: Instance, dir: string): Promise<P
     await record()
     if (outcome.graphHash !== now.graphHash) return stopped(MOVED_ON)
   }
-  return { kind: 'pushed', graphHash: now.graphHash }
+  if (unsaved) {
+    // A first save can add files of the instance's own (a Function's entry file): taken here,
+    // so the folder is what the instance holds and the next push starts from it.
+    const after = await instance.project(base.workflowId)
+    for (const [path, hash] of Object.entries(after.files)) {
+      if (Object.hasOwn(texts, path) || unkeepable(path)) continue
+      const source = await instance.file(base.workflowId, path)
+      const file = await fileIn(dir, path)
+      await mkdir(dirname(file), { recursive: true })
+      await writeFile(file, source)
+      now.files[path] = contentHash(source)
+      now.project[path] = hash
+    }
+    await record()
+  }
+  return { kind: 'pushed', graphHash: now.graphHash, ...(unsaved && { created: true }) }
 }
+
+const fileDetails = (errors: readonly LocalFileError[]): PushDetail[] =>
+  errors.map(({ file, nodeId, message }) => ({
+    path: file,
+    ...(nodeId !== undefined && { nodeId }),
+    message,
+  }))
 
 /** Whether the instance has moved on from what the folder was pulled at. Writes nothing. */
 export async function fetchWorkflow(
@@ -300,6 +358,8 @@ export async function fetchWorkflow(
   const state = await readState(dir)
   if (state.kind !== 'ok') throw new Error(stateProblem(dir))
   const base = state.state
+  // Started here and never pushed: the instance has nothing to compare with.
+  if (base.workflowId === NOT_CREATED) return { behind: false, local: true }
   const theirs = await instance.within(base.projectId).project(base.workflowId)
   const paths = new Set([...Object.keys(base.project), ...Object.keys(theirs.files)])
   const filesMoved = [...paths].some((path) => base.project[path] !== theirs.files[path])

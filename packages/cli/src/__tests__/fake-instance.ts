@@ -15,6 +15,7 @@ export const stepDoc = (
 ): ArtifactIR => ({
   kind: 'workflow',
   irVersion: 4,
+  nameStyle: 'lowercase',
   metadata: { name, version: 1, createdAt: 'a', updatedAt: 'b' },
   nodes: [
     {
@@ -33,8 +34,9 @@ export const stepDoc = (
 
 export interface FakeWorkflow {
   row: WorkflowRow
-  ir: ArtifactIR
-  graphHash: string
+  /** Null until its first save, as a workflow just created is. */
+  ir: ArtifactIR | null
+  graphHash: string | null
   /** The instance's own project files, the truth a version only copies. */
   files: Map<string, string>
 }
@@ -123,6 +125,17 @@ export function fakeInstance(
       const source = of(id).files.get(path)
       if (source === undefined) throw new InstanceError(404, 'Not found')
       return source
+    },
+    async create(projectId, made) {
+      const id = `new${workflows.size + 1}`
+      calls.push(`create ${projectId} ${made.workspaceId} ${made.kind} ${made.name}`)
+      workflows.set(id, {
+        row: { id, name: made.name, kind: made.kind, workspaceId: made.workspaceId, updatedAt: '' },
+        ir: null,
+        graphHash: null,
+        files: new Map(),
+      })
+      return { id }
     },
     async push(id, ir, base) {
       calls.push(`save ${id}`)

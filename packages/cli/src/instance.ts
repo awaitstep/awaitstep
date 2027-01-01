@@ -32,6 +32,14 @@ export interface PulledWorkflow {
   graphHash: string | null
 }
 
+/** What a new workflow is made with. Its kind can't change afterwards. */
+export interface NewWorkflow {
+  name: string
+  description?: string
+  kind: 'workflow' | 'script'
+  workspaceId: string
+}
+
 /** How a push ended. Every refusal carries the instance's own words. */
 export type PushOutcome =
   | { kind: 'saved'; graphHash: string }
@@ -77,7 +85,10 @@ export interface Instance {
   workspaces(projectId: string): Promise<WorkspaceRow[]>
   workflows(projectId: string, workspaceId: string): Promise<WorkflowRow[]>
   pull(workflowId: string): Promise<PulledWorkflow>
-  push(workflowId: string, ir: ArtifactIR, baseGraphHash: string): Promise<PushOutcome>
+  /** Makes a workflow with no version yet in a workspace of the project, and says its id. */
+  create(projectId: string, workflow: NewWorkflow): Promise<{ id: string }>
+  /** `baseGraphHash` is the graph last seen; null saves only while the workflow has no version. */
+  push(workflowId: string, ir: ArtifactIR, baseGraphHash: string | null): Promise<PushOutcome>
   project(workflowId: string): Promise<ProjectState>
   file(workflowId: string, path: string): Promise<string>
   /** `base` is the hash last seen; null writes only where no file is. */
@@ -244,6 +255,15 @@ export function httpInstance(options: {
         ir: typeof ir === 'string' ? (JSON.parse(ir) as ArtifactIR) : ir,
         graphHash: full.graphHash,
       }
+    },
+    async create(projectId, workflow) {
+      const { ok, status, body } = await call(`/workflows?projectId=${id(projectId)}`, {
+        method: 'POST',
+        body: workflow,
+      })
+      const made = (body as { id?: unknown } | null)?.id
+      if (!ok || typeof made !== 'string') throw new InstanceError(status, errorOf(body, status))
+      return { id: made }
     },
     async push(workflowId, ir, baseGraphHash) {
       const { ok, status, body } = await call(`/workflows/${id(workflowId)}/versions`, {

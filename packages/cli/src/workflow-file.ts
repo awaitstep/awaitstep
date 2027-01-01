@@ -1,5 +1,6 @@
 import ts from 'typescript'
 import {
+  IR_VERSION,
   edgesOfFlow,
   flowOf,
   isArmContainerType,
@@ -28,6 +29,11 @@ export const WORKFLOW_MODULE = '@awaitstep/cli'
 const BUILTIN_VERSION = '1.0.0'
 /** The provider a node has when neither it nor the workflow's runtime names one. */
 const DEFAULT_PROVIDER = 'cloudflare'
+/**
+ * The settings a file may leave out, as a workflow made today has them.
+ * A document from before names were lowercased says `nameStyle: 'typed'`.
+ */
+const USUAL_SETTINGS: Record<string, unknown> = { irVersion: IR_VERSION, nameStyle: 'lowercase' }
 
 /** The helper a node of a built-in type is written with; any other node is `node('<type>', …)`. */
 export const NODE_HELPERS: Readonly<Record<string, string>> = {
@@ -317,11 +323,33 @@ function writable(flow: readonly FlowItem[]): boolean {
   })
 }
 
-function fileText(graph: LocalGraph, body: string[], helpers: Set<string>): string {
+/**
+ * A graph without its list of project files by path. Those are the other
+ * files in the workflow's folder, so its file names none of them; a file the
+ * graph keeps whole stays.
+ */
+export function withoutFileList(graph: LocalGraph): LocalGraph {
+  if (!graph.runtime?.files) return graph
+  const { files, ...runtime } = graph.runtime
+  const whole = files.filter((file) => typeof file !== 'string')
+  const kept = { ...runtime, ...(whole.length > 0 && { files: whole }) }
+  // In place, so the settings keep the order they came in.
+  return Object.fromEntries(
+    Object.entries(graph).flatMap(([name, value]) =>
+      name !== 'runtime' ? [[name, value]] : Object.keys(kept).length > 0 ? [[name, kept]] : [],
+    ),
+  ) as LocalGraph
+}
+
+function fileText(whole: LocalGraph, body: string[], helpers: Set<string>): string {
+  const graph = withoutFileList(whole)
   const { name, description, entry: _entry, nodes: _nodes, edges: _edges, ...top } = graph
   const names = [DEFINE, ...[...helpers].sort()]
-  const settings = Object.entries({ name, description, ...top })
+  // What a current workflow has is left out: a file started by hand needs neither line.
+  const usual = { ...top, nameStyle: top.nameStyle ?? 'typed' }
+  const settings = Object.entries({ name, description, ...usual })
     .filter(([, value]) => value !== undefined)
+    .filter(([name, value]) => !(name in USUAL_SETTINGS && USUAL_SETTINGS[name] === value))
     .map(([name, value]) => `  ${key(name)}: ${literal(value, '  ')},`)
   return [
     `import { ${names.join(', ')} } from '${WORKFLOW_MODULE}'`,
@@ -393,7 +421,10 @@ export function workflowFileText(graph: LocalGraph): string {
  * whatever order they are listed in. Connection ids are the layout's to keep.
  */
 export function sameWorkflow(a: LocalGraph, b: LocalGraph): boolean {
-  const settings = ({ nodes: _nodes, edges: _edges, ...top }: LocalGraph) => stable(top)
+  const settings = (graph: LocalGraph) => {
+    const { nodes: _nodes, edges: _edges, ...top } = withoutFileList(graph)
+    return stable(top)
+  }
   const joins = (graph: LocalGraph): FlowEdge[] =>
     graph.edges.map((edge) => ({
       source: edge.from,
@@ -806,6 +837,9 @@ export function readWorkflowFile(
       const read = guarded(() => plain(value))
       if (read !== undefined) top[name] = read
     }
+  }
+  for (const [name, value] of Object.entries(USUAL_SETTINGS)) {
+    if (top[name] === undefined) top[name] = value
   }
   const runtime = top.runtime as { provider?: unknown } | undefined
   if (typeof runtime?.provider === 'string') usual.provider = runtime.provider
