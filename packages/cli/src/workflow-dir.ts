@@ -286,7 +286,7 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
       path,
       texts,
     )
-    if (typeof node.id !== 'string') throw new Error(`${join(dir, path)} isn’t a valid node file`)
+    if (typeof node.id !== 'string') throw new Error(`${join(dir, path)} needs an “id”`)
     return node
   })
   if (!joined.ok) throw new Error(joined.errors.map((error) => error.message).join('. '))

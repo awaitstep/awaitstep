@@ -141,10 +141,10 @@ export function workflowFileSchema(definitions: readonly NodeDefinition[]): Json
       entry: { ...text, description: 'The id of the node the workflow starts at' },
       nodes: {
         type: 'array',
-        description: 'The workflow’s nodes, in order: each is the path of the node’s own file',
+        description: 'The workflow’s nodes in order, each as the path of its file',
         items: {
           anyOf: [
-            { ...text, description: 'The node’s own file, such as nodes/send_email.json' },
+            { ...text, description: 'The node’s file, such as nodes/send_email.json' },
             nodeSchema(definitions),
           ],
         },

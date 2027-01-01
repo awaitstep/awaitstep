@@ -117,7 +117,7 @@ function unlistedNodeFiles(files: LocalFiles, texts: Record<string, string>): Ch
     .filter((path) => isLocalNodePath(path) && !listed.has(path))
     .map((path) => ({
       file: path,
-      message: `${LOCAL_GRAPH_FILE} doesn’t list this file, so it isn’t part of the workflow. Add its path to “nodes” there, or delete it`,
+      message: `${LOCAL_GRAPH_FILE} doesn’t list this file, so it isn’t part of the workflow. To use it, add its path to “nodes” there. Otherwise, delete it`,
       warning: true,
     }))
 }
