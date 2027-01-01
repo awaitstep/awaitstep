@@ -13,6 +13,7 @@ import {
   bringLibraryAll,
   checkAll,
   fetchAll,
+  localWorkflows,
   pullAll,
   pushAll,
   statusAll,
@@ -34,6 +35,7 @@ import {
   type Fetch,
 } from './sign-in.js'
 import { readCommandLine } from './command-line.js'
+import { commandHelp, groupHelp, overview } from './help.js'
 import { readTokens, removeTokens, tokenFile, writeTokens } from './token-store.js'
 import { NO_PROGRESS, plain, startProgress, type Step } from './progress.js'
 import { createRemoteNodeRegistry, findingNodeName } from '@awaitstep/ir'
@@ -58,33 +60,6 @@ import {
   type NodeOutcome,
 } from './nodes.js'
 import { TYPES_DIR, writeEditorTypes, type EditorTypesResult } from './editor-types.js'
-
-const USAGE = `Usage: awaitstep <command>
-
-  login                    Sign in to the instance in ${CONFIG_FILE}
-  logout                   Forget the sign-in on this computer
-
-  project ls               List the projects and workspaces this sign-in can reach
-  project use              Pick the projects this repository uses
-  project use <name>…      Pick them by name, as organization/project
-  project use --all        Use every project this sign-in can reach
-
-  workflow status          Show what you changed since the last pull (offline)
-  workflow check [folder]  Find problems in your files before you push (offline)
-  workflow dev [folder]    Open your workflows on a local canvas (offline)
-  workflow types           Write the types your editor needs for workflow code (offline)
-  workflow fetch           Show which pulled workflows changed on the instance (leaves your files alone)
-  workflow pull            Copy the picked projects’ workflows into folders
-  workflow pull --force    The same, but discard your edits and added files
-  workflow push [folder]   Save your changes to the instance
-
-  node add <id>[@version]  Install a node from the registry into this repository
-  node install             Install the nodes listed in ${LOCK_FILE}
-  node ls                  List the installed nodes
-  node rm <id>             Remove an installed node
-
-You can leave out “workflow”: awaitstep pull does the same as awaitstep workflow pull.
-`
 
 /** Drawn while a command talks to the instance; only on a terminal, and never into piped output. */
 const progress =
@@ -118,7 +93,7 @@ async function loadConfig(): Promise<{ config: CliConfig; root: string; file: st
     const up = dirname(dir)
     if (up === dir)
       return fail(
-        `No ${CONFIG_FILE} here or in a folder above. Create one with {"instance": "https://…"}`,
+        `No ${CONFIG_FILE} here or in a folder above. Run \`awaitstep init\` at the top of your repository to create it.`,
       )
     dir = up
   }
@@ -475,11 +450,58 @@ function sayNode(outcome: NodeOutcome) {
   say(`failed     ${name}  (${outcome.message})`)
 }
 
+const NONE_PULLED = 'No workflows here yet. Run `awaitstep pull` first.'
+const nonePulled = async (root: string) => (await localWorkflows(root)).length === 0
+
+/** The version in the package this program was installed from. */
+async function ownVersion(): Promise<string> {
+  const text = await readFile(new URL('../package.json', import.meta.url), 'utf8')
+  return (JSON.parse(text) as { version: string }).version
+}
+
+/** Writes the config file in this folder, asking for the instance's address when none was given. */
+async function init(given: string | undefined) {
+  const file = join(process.cwd(), CONFIG_FILE)
+  if ((await readFile(file, 'utf8').catch(() => null)) !== null) {
+    return fail(`${CONFIG_FILE} is already here. Edit it, or delete it to start again.`)
+  }
+  let typed = given
+  if (!typed) {
+    if (!process.stdin.isTTY) return fail('Say which instance: awaitstep init https://…')
+    const ask = createInterface({ input: process.stdin, output: process.stdout })
+    typed = (await ask.question('The address of your AwaitStep instance: ')).trim()
+    ask.close()
+  }
+  // An address typed without its start is https, or http for an instance on this computer.
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(typed)
+  const instance = /^https?:\/\//i.test(typed) ? typed : `${local ? 'http' : 'https'}://${typed}`
+  const parsed = parseConfig(JSON.stringify({ instance }))
+  if ('problems' in parsed) return fail(parsed.problems.join('\n'))
+  await writeFile(file, JSON.stringify({ instance: parsed.config.instance }, null, 2) + '\n', {
+    flag: 'wx',
+  })
+  say(`Created ${CONFIG_FILE} for ${parsed.config.instance}. Run \`awaitstep login\` to sign in.`)
+}
+
 async function main() {
   const line = readCommandLine(process.argv.slice(2))
-  if ('problem' in line) return fail(`${line.problem}\n\n${USAGE}`)
+  if ('problem' in line) {
+    return fail(
+      `${line.problem}\nRun \`awaitstep ${line.about ? `${line.about} --help` : 'help'}\` to see ${line.about ? 'how to use it' : 'every command'}.`,
+    )
+  }
   const { command, args } = line
-  if (command === 'help') return say(USAGE)
+  if (command === 'help') {
+    const { topic } = line
+    if (!topic) return say(overview())
+    return say(
+      topic === 'project' || topic === 'workflow' || topic === 'node'
+        ? groupHelp(topic)
+        : commandHelp(topic),
+    )
+  }
+  if (command === 'version') return say(await ownVersion())
+  if (command === 'init') return init(args[0])
   const { config, root, file } = await loadConfig()
   const shown = (dir: string) => relative(process.cwd(), dir) || '.'
 
@@ -575,7 +597,9 @@ async function main() {
       )
     case 'workflow-status': {
       const lines = await statusAll(root)
-      if (lines.length === 0) return say('Nothing changed since the last pull.')
+      if (lines.length === 0) {
+        return say((await nonePulled(root)) ? NONE_PULLED : 'Nothing changed since the last pull.')
+      }
       for (const line of lines) {
         say(shown(line.dir))
         if (line.problem) say(`  ${line.problem}`)
@@ -647,6 +671,7 @@ async function main() {
       return
     }
     case 'workflow-fetch': {
+      if (await nonePulled(root)) return say(NONE_PULLED)
       const instance = signedIn(config)
       const lines = await fetchAll(instance, root, showStep(shown))
       const told = lines.filter((line) => line.behind || line.problem)
@@ -742,6 +767,7 @@ async function main() {
       return
     }
     case 'workflow-push': {
+      if (!args[0] && (await nonePulled(root))) return say(NONE_PULLED)
       const lines = await pushAll(
         signedIn(config),
         root,
