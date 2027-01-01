@@ -37,3 +37,39 @@ export const CLOUDFLARE_ENV_FIRST_LINES: readonly string[] = [
   '  /** The Cloudflare workflow binding generated for this canvas. */',
   '  WORKFLOW: Workflow;',
 ]
+
+/** Whether code names this runtime: an import of `#awaitstep/cloudflare` or of a `cloudflare:` module. */
+export function sourcesUseCloudflare(sources: Iterable<string>): boolean {
+  for (const source of sources) {
+    if (source.includes('#awaitstep/cloudflare') || /(^|[^A-Za-z0-9_])cloudflare:/.test(source)) {
+      return true
+    }
+  }
+  return false
+}
+
+const CLOUDFLARE_BINDING_KINDS = new Set([
+  'kv',
+  'd1',
+  'r2',
+  'queue',
+  'service',
+  'ai',
+  'vectorize',
+  'analytics_engine',
+  'hyperdrive',
+  'browser',
+])
+
+/** Whether a declared resource is of a kind only this runtime has. */
+export function bindingsUseCloudflare(bindings: ReadonlyArray<{ kind: string }>): boolean {
+  return bindings.some((binding) => CLOUDFLARE_BINDING_KINDS.has(binding.kind))
+}
+
+/**
+ * Call Workflow and Call Function nodes run through Cloudflare bindings, which
+ * the generated `Env` names with Cloudflare types.
+ */
+export function callNodesUseCloudflare(nodes: ReadonlyArray<{ type: string }>): boolean {
+  return nodes.some((node) => node.type === 'sub_workflow' || node.type === 'sub_script')
+}

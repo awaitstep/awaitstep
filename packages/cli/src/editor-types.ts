@@ -1,10 +1,11 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { AWAITSTEP_MODULES_DTS, EDITOR_LIB, envDeclarationLines } from '@awaitstep/codegen'
 import {
   LIBRARY_BUNDLE_DIR,
   LIBRARY_MODULE_IMPORT_PREFIX,
   LOCAL_GRAPH_FILE,
+  isLocalNodePath,
   PROJECT_IMPORT_PREFIX,
   type EnvDeclaration,
   type ResourceDeclaration,
@@ -13,6 +14,9 @@ import {
   CLOUDFLARE_BINDING_TYPES,
   CLOUDFLARE_ENV_FIRST_LINES,
   CLOUDFLARE_TYPE_PACK,
+  bindingsUseCloudflare,
+  callNodesUseCloudflare,
+  sourcesUseCloudflare,
 } from '@awaitstep/provider-cloudflare/editor-types'
 import { localWorkflows } from './commands.js'
 import { LOCAL_DIR, localDir } from './nodes.js'
@@ -39,6 +43,15 @@ export interface ProviderEditorTypes {
   envFirst?: readonly string[]
   /** The type a resource is bound as; `any` when it names none. */
   bindingType?: (binding: ResourceDeclaration) => string | undefined
+  /** Whether a workflow that names no runtime is written for this one, going by its code, resources and nodes. */
+  uses?: (workflow: WorkflowHints) => boolean
+}
+
+/** What a workflow folder shows of the runtime it is written for. */
+export interface WorkflowHints {
+  sources: readonly string[]
+  resources: readonly ResourceDeclaration[]
+  nodes: ReadonlyArray<{ type: string }>
 }
 
 /** The runtimes whose types are written, by the `provider` a workflow names. */
@@ -46,7 +59,14 @@ export const PROVIDER_EDITOR_TYPES: Readonly<Record<string, ProviderEditorTypes>
   cloudflare: {
     declarations: CLOUDFLARE_TYPE_PACK,
     envFirst: CLOUDFLARE_ENV_FIRST_LINES,
-    bindingType: (binding) => CLOUDFLARE_BINDING_TYPES[binding.kind],
+    bindingType: (binding) =>
+      Object.hasOwn(CLOUDFLARE_BINDING_TYPES, binding.kind)
+        ? CLOUDFLARE_BINDING_TYPES[binding.kind]
+        : undefined,
+    uses: ({ sources, resources, nodes }) =>
+      sourcesUseCloudflare(sources) ||
+      bindingsUseCloudflare(resources) ||
+      callNodesUseCloudflare(nodes),
   },
 }
 
@@ -63,27 +83,75 @@ const posix = (path: string) => path.split(sep).join('/')
 const from = (dir: string, to: string) => posix(relative(dir, to)) || '.'
 const marked = (value: unknown) => `${TYPES_MARK}\n${JSON.stringify(value, null, 2)}\n`
 
-interface WorkflowRuntimeTypes {
+interface WorkflowRuntimeTypes extends WorkflowHints {
   provider?: string
   env: EnvDeclaration[]
   resources: ResourceDeclaration[]
 }
 
-/** What a workflow's graph file says its code can read from `env`; nothing when the file can't be read. */
-async function runtimeOf(dir: string): Promise<WorkflowRuntimeTypes> {
-  const graph = await readFile(join(dir, LOCAL_GRAPH_FILE), 'utf8')
-    .then((text) => JSON.parse(text) as { runtime?: Partial<WorkflowRuntimeTypes> } | null)
+const CODE_FILE = /\.(ts|tsx|mts|js|jsx|mjs)$/
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const readJson = (file: string) =>
+  readFile(file, 'utf8')
+    .then((text) => JSON.parse(text) as unknown)
     .catch(() => null)
-  const runtime = graph?.runtime
-  const named = <T extends { name: string }>(list: unknown): T[] =>
-    Array.isArray(list)
-      ? list.filter((item): item is T => typeof (item as T | null)?.name === 'string')
-      : []
-  return {
-    provider: typeof runtime?.provider === 'string' ? runtime.provider : undefined,
-    env: named<EnvDeclaration>(runtime?.env),
-    resources: named<ResourceDeclaration>(runtime?.resources),
+
+/** The entries of a list that are objects with a text `name`, and text wherever text is expected. */
+function named<T extends { name: string }>(list: unknown, text: readonly string[]): T[] {
+  if (!Array.isArray(list)) return []
+  return list.filter(
+    (item): item is T =>
+      isRecord(item) &&
+      typeof item.name === 'string' &&
+      text.every((key) => item[key] === undefined || typeof item[key] === 'string'),
+  )
+}
+
+/**
+ * What a workflow folder says its code can read from `env`, and what shows
+ * the runtime it is written for. A file that can't be read adds nothing.
+ */
+async function workflowOf(dir: string): Promise<WorkflowRuntimeTypes> {
+  const graph = await readJson(join(dir, LOCAL_GRAPH_FILE))
+  const runtime = isRecord(graph) && isRecord(graph.runtime) ? graph.runtime : {}
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])
+  const sources: string[] = []
+  const nodes: { type: string }[] = []
+  const node = (value: unknown) => {
+    if (!isRecord(value) || typeof value.type !== 'string') return
+    nodes.push({ type: value.type })
+    if (typeof value.code === 'string') sources.push(value.code)
   }
+  for (const listed of isRecord(graph) && Array.isArray(graph.nodes) ? graph.nodes : [])
+    node(listed)
+  for (const entry of entries) {
+    if (!entry.isFile()) continue
+    const file = join(entry.parentPath, entry.name)
+    const path = posix(relative(dir, file))
+    if (isLocalNodePath(path)) node(await readJson(file))
+    else if (CODE_FILE.test(entry.name)) sources.push(await readFile(file, 'utf8').catch(() => ''))
+  }
+  return {
+    provider: typeof runtime.provider === 'string' ? runtime.provider : undefined,
+    env: named<EnvDeclaration>(runtime.env, []),
+    resources: named<ResourceDeclaration>(runtime.resources, ['kind', 'resourceName']).filter(
+      (resource) => typeof resource.kind === 'string',
+    ),
+    sources,
+    nodes,
+  }
+}
+
+/** The runtime a workflow's types are written for: the one it names, or else the one its files show. */
+function providerOf(
+  workflow: WorkflowRuntimeTypes,
+  providers: Readonly<Record<string, ProviderEditorTypes>>,
+): string | undefined {
+  if (workflow.provider !== undefined) {
+    return Object.hasOwn(providers, workflow.provider) ? workflow.provider : undefined
+  }
+  return Object.keys(providers).find((name) => providers[name]!.uses?.(workflow))
 }
 
 /** One workflow's `Env`, from the env vars and resources its graph file declares. */
@@ -113,7 +181,12 @@ export function workflowCompilerOptions(typesDir: string, workflowDir: string) {
     allowJs: true,
     checkJs: false,
     strict: false,
-    noEmit: true,
+    // A project another `tsconfig.json` may name in its `references`: that takes `composite` and
+    // declarations written somewhere, here beside the project and never in the workflow folder.
+    composite: true,
+    emitDeclarationOnly: true,
+    outDir: 'out',
+    rootDir: workflow,
     skipLibCheck: true,
     // No `@types` package joins on its own: one that declares the Node globals would clash with the runtime's.
     types: [],
@@ -164,8 +237,9 @@ export async function writeEditorTypes(
   const projects: string[] = []
   const used = new Set<string>()
   for (const { dir } of await localWorkflows(root)) {
-    const runtime = await runtimeOf(dir)
-    const provider = runtime.provider ? providers[runtime.provider] : undefined
+    const runtime = await workflowOf(dir)
+    const providerName = providerOf(runtime, providers)
+    const provider = providerName === undefined ? undefined : providers[providerName]
     const project = join(types, 'workflows', relative(root, dir))
     await mkdir(project, { recursive: true })
     await writeFile(join(project, ENV_DECLARATIONS), envDeclarations(runtime, provider))
@@ -174,9 +248,9 @@ export async function writeEditorTypes(
       ENV_DECLARATIONS,
       from(project, join(types, SHARED_DECLARATIONS)),
     ]
-    if (provider && runtime.provider) {
-      used.add(runtime.provider)
-      include.push(from(project, join(types, `${runtime.provider}.d.ts`)))
+    if (providerName !== undefined) {
+      used.add(providerName)
+      include.push(from(project, join(types, `${providerName}.d.ts`)))
     }
     await writeFile(
       join(project, ROOT_TSCONFIG),
