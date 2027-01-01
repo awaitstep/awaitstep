@@ -1,0 +1,6 @@
+/* The dashboard's own styles. This page is built from another folder, so the
+ * components it draws with are named here for their classes to be found. */
+@import '../styles.css';
+@source '../components';
+@source '../lib';
+@source '../hooks';
