@@ -19,6 +19,7 @@ import {
   type NodeEdits,
 } from '../../lib/local-canvas/edits'
 import { afterSave, unsavedMoves, type Place } from '../../lib/local-canvas/moves'
+import { ConfirmDialog } from '../ui/confirm-dialog'
 import { UnsavedChangesDialog } from '../workflows/unsaved-changes-dialog'
 import { LocalCanvasView } from './local-canvas-view'
 import { LocalTopBar } from './local-top-bar'
@@ -66,6 +67,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
+  const [reloading, setReloading] = useState(false)
 
   const broken = data ? data.document === null : false
   const file = data && broken ? brokenFile(data) : null
@@ -91,6 +93,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
     }
     const edited: string[] = []
     let changedOnDisk: string | null = null
+    let unwritten: string | null = null
     for (const { node, edit } of waitingEdits) {
       const outcome = await editLocalNode({
         path,
@@ -101,6 +104,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
       })
       if (outcome === 'written') edited.push(node.id)
       else if (outcome === 'changed') changedOnDisk ??= node.name
+      else unwritten ??= node.name
     }
     await queries.invalidateQueries({ queryKey: localCanvasKeys.workflow(path) })
     setHeld((now) => afterSave(now, waiting, written))
@@ -111,17 +115,22 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
       all
         ? null
         : changedOnDisk
-          ? `“${changedOnDisk}” changed in its file since you opened it`
+          ? `The file of “${changedOnDisk}” changed since you opened it`
           : written.length < waiting.length
             ? `Couldn’t save to ${LAYOUT_FILE}`
-            : 'Couldn’t save a node’s file',
+            : `Couldn’t save “${unwritten}” to its file`,
     )
     if (all) setSavedAt(new Date())
     return all
   }
 
+  function handleAskReload() {
+    setReloading(true)
+  }
+
   /** Drops what the page holds and shows the files as they are. */
   function handleReload() {
+    setReloading(false)
     setEdits({})
     setHeld({})
     setSaveError(null)
@@ -203,7 +212,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
             // Why Save is off while moves wait, or null when it can be pressed.
             blocked: !dirty ? null : !connected ? 'stopped' : file,
             changedFile: clashFile,
-            onReload: handleReload,
+            onReload: handleAskReload,
             onSave: handleSave,
           }}
         />
@@ -244,6 +253,15 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
           </ul>
         </main>
       )}
+      <ConfirmDialog
+        open={reloading}
+        onOpenChange={setReloading}
+        title="Discard your unsaved canvas changes?"
+        description="A node's file changed on disk. Reloading replaces your unsaved changes with what is in your files."
+        confirmLabel="Discard and reload"
+        variant="warning"
+        onConfirm={handleReload}
+      />
       <UnsavedChangesDialog
         open={leaving}
         unsaved="The canvas has unsaved changes."
