@@ -69,24 +69,72 @@ To see every command and where to start, run `awaitstep`. For one command's opti
 
 ```
 awaitstep/<organization>/<project>/<workspace>/<workflow>/
-  workflow.json   the list of nodes and how they connect
-  nodes/*.json    one file per node: its kind, name and inputs
+  workflow.ts     the workflow: its settings, its nodes and the order they run in
   layout.json     where each node sits on the canvas
   state.json      what the last pull or push left (commit it, don't edit it)
   steps/*.ts      the code of each step
   modules/        copies of the Library modules the code imports (don't edit them)
 ```
 
-To change a node's inputs, edit its file in `nodes/`. To add a node, add a file there, list its path
-under `nodes` in `workflow.json`, and connect it under `edges`.
+### workflow.ts
 
-A node's file and a step's code file are named after the node: "Fetch order" is
-`nodes/fetch-order.json` and `steps/fetch-order.ts`. The name is for you. The CLI goes by the `id`
-inside the node's file, and by the paths in `workflow.json` and in the node's `code`. So you can
-rename a file: change its path there too, and `check` tells you if one is missing. A file keeps its
-name on later pulls, also when the node is renamed on the instance. A file still named by its
-node's id, as earlier versions of the CLI named them, is renamed after the node, and a step's code
-file moved into a folder under `steps/` is put back in `steps/`.
+```ts
+import { defineWorkflow, branch, node, step } from '@awaitstep/cli'
+
+export default defineWorkflow({
+  name: 'Order follow-up',
+  flow: [
+    step('fetch_order', { name: 'Fetch order', code: './steps/fetch-order.ts' }),
+    branch(
+      'paid',
+      {
+        name: 'Paid?',
+        branches: [
+          { label: 'yes', condition: 'fetch_order.paid' },
+          { label: 'no', condition: '' },
+        ],
+      },
+      {
+        yes: [
+          node('slack', 'tell_team', {
+            name: 'Tell the team',
+            version: '1.1.0',
+            channel: '#orders',
+          }),
+        ],
+        no: [step('remind', { name: 'Send a reminder', code: './steps/remind.ts' })],
+      },
+    ),
+    step('close', { name: 'Close the order', code: './steps/close.ts' }),
+  ],
+})
+```
+
+- `flow` lists the nodes in the order they run. To add a node, write it where it runs. To move
+  one, move its line.
+- Each node is written with a helper: `step`, `branch`, `loop`, `parallel`, `tryCatch`,
+  `waitForEvent`, `sleep`, `sleepUntil`, `httpRequest`, `breakLoop`, `subWorkflow` and `subScript`
+  for the built-in nodes, and `node('<id>', …)` for a node you installed.
+- The first text is the node's id. Other nodes read its output by that id:
+  `'{{fetch_order.total}}'`. Don't change the id of a node that has run: its runs are kept under it.
+- Then come the node's settings: its `name`, and its inputs.
+- A node that opens paths takes them next: a branch by the labels of its conditions, a loop as
+  `body`, a try/catch as `try`, `catch` and `finally`, a wait as `onEvent` and `onTimeout`, and
+  parallel paths by any name or as a list of lists. After a branch or a wait, the paths go on to
+  the next node in the list. End a path with `end()` to stop it there.
+
+The CLI reads this file and never runs it. So it holds only these helpers and plain values: text,
+numbers, `true`, `false`, `null`, lists and objects. A variable, a function call of your own or a
+second import stops `check` and `push`, which name the line.
+
+A few workflows can't be written as a list, because their paths don't open and close in order. A
+pull writes those with `entry`, `nodes` and `edges` in place of `flow`.
+
+A step's code file is named after the node: "Fetch order" is `steps/fetch-order.ts`. The name is for
+you: the workflow file says which file a step uses, in `code`. So you can rename a file if you
+change its path there too, and `check` tells you if one is missing. A file keeps its name on later
+pulls, also when the node is renamed on the instance. A code file moved into a folder under `steps/`
+is put back in `steps/`.
 
 One step's code can import another's only by that step's id: `import { total } from './k1.js'`. The
 instance keeps each step's code under its id, so the file of a step that is imported keeps the id
@@ -123,9 +171,8 @@ This writes two things beside `awaitstep.config.json`:
 A pull also installs the nodes the pulled workflows use. It leaves nodes already in
 `awaitstep.lock.json` at the version listed there.
 
-Each `workflow.json` and each file in `nodes/` starts with a `$schema` line that points into
-`.awaitstep/`. With it, your editor completes a node's inputs and marks values the node doesn't
-accept, even offline. The line is never pushed.
+Installing a node also gives your editor its inputs: in `workflow.ts`, `node('slack', …)` completes
+them and marks a value the node doesn't accept, even offline.
 
 A node you install here isn't installed on your instance. If a workflow uses a node your
 organization hasn't installed, the push is refused and names the node.
@@ -160,7 +207,7 @@ workflow. It works offline. Add a folder to check only that one.
 ```
 problems flows/acme/sales/eu/order-paid
   error    steps/charge.ts › Charge order: The function must be named `charge_order`, …
-  warning  nodes/tell_slack.json: Tell Slack: Action isn’t one of its options
+  warning  workflow.ts › Tell Slack: Action isn’t one of its options
 ```
 
 - **error**: the instance would refuse the push. The command exits with 1.
@@ -175,8 +222,9 @@ and what your sign-in may do. A push can still be refused for those.
 ## Types in your editor
 
 A pull or fetch also writes types for the code in your workflow folders, so your editor can check it
-offline. They cover the `#awaitstep/*`, `#app/*` and `#modules/*` imports, and each workflow's `Env`:
-the variables and resources its `workflow.json` declares.
+offline. They cover the helpers in `workflow.ts` with the inputs of every node installed here, the
+`#awaitstep/*`, `#app/*` and `#modules/*` imports, and each workflow's `Env`: the variables and
+resources its `workflow.ts` declares.
 
 - `.awaitstep/types/` holds the types. Git ignores it, and a push never sends it.
 - `tsconfig.json` in the folder that holds your workflows (`awaitstep/` by default) points your
@@ -184,7 +232,7 @@ the variables and resources its `workflow.json` declares.
   tells you what to add.
 
 Run `awaitstep types` after a fresh clone, and after you change the variables or resources in a
-`workflow.json`.
+`workflow.ts`.
 
 The CLI doesn't install npm packages. Install the ones your code imports yourself.
 
@@ -195,7 +243,8 @@ open only the workflows in it. The canvas updates when a file changes.
 
 You can move nodes. Click a node to change its name and inputs, in the same settings as in the
 dashboard. Then click **Save**, or press Ctrl+S (⌘S on a Mac). The page writes only two things:
-positions to `layout.json`, and a node's name and inputs to its file in `nodes/`, or to `workflow.json` if the node is kept there.
+positions to `layout.json`, and a node's name and inputs to `workflow.ts`, where the node is written.
+The rest of that file stays as you typed it.
 
 For anything else, such as adding or connecting nodes, a branch's paths or a step's code, edit the
 files or use the dashboard.
