@@ -1,4 +1,4 @@
-import { ChevronRight, Workflow } from 'lucide-react'
+import { ChevronRight, Code, Workflow } from 'lucide-react'
 import type { LocalCanvasWorkflow } from '@awaitstep/ir'
 import {
   colourAt,
@@ -22,6 +22,7 @@ import {
   type WorkspaceColour,
 } from '../ui/workspace-colour'
 import { ScopeChip } from '../ui/workspace-dot'
+import { FUNCTION_BADGE_TITLE } from '../workflows/function-copy'
 import { LocalCopyBadge } from './local-copy-badge'
 import { LocalLogo } from './local-logo'
 
@@ -349,11 +350,10 @@ function WorkflowRow({
   function handleOpen() {
     onOpen(workflow.path)
   }
+  const isFunction = workflow.kind === 'script'
   return (
     <li className={cn(listRowClass(true), LINKED_ROW)}>
-      <Tile>
-        <Workflow />
-      </Tile>
+      <Tile>{isFunction ? <Code /> : <Workflow />}</Tile>
       <div className={LIST_ROW_TEXT_CLASS}>
         <button
           type="button"
@@ -364,6 +364,9 @@ function WorkflowRow({
         </button>
         <span className="font-mono text-2xs text-muted-foreground">{workflow.path}</span>
       </div>
+      <Badge variant="outline" title={isFunction ? FUNCTION_BADGE_TITLE : undefined}>
+        {isFunction ? 'Function' : 'Workflow'}
+      </Badge>
     </li>
   )
 }

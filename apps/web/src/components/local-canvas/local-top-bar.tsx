@@ -1,12 +1,16 @@
 import { ArrowLeft, Maximize2 } from 'lucide-react'
+import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { SaveStatusIndicator } from '../canvas/save-status-indicator'
+import { FUNCTION_BADGE_TITLE } from '../workflows/function-copy'
 import { LocalCopyBadge } from './local-copy-badge'
 import { LocalLogo } from './local-logo'
 
 interface LocalTopBarProps {
   name: string
+  /** A function or a workflow; unknown while the files can't be read. */
+  kind?: 'workflow' | 'script'
   path: string
   /** Missing when there is one workflow to show: nothing to go back to. */
   onBack?: () => void
@@ -41,7 +45,7 @@ function saveTip({ dirty, blocked, changedFile }: LocalSave): string {
 }
 
 /** The one bar above the local canvas: which workflow this is, and that it is the local copy. */
-export function LocalTopBar({ name, path, onBack, onFullScreen, save }: LocalTopBarProps) {
+export function LocalTopBar({ name, kind, path, onBack, onFullScreen, save }: LocalTopBarProps) {
   const off = !save.dirty || save.blocked !== null || save.saving || save.changedFile !== null
   return (
     <header className="@container flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4">
@@ -61,6 +65,15 @@ export function LocalTopBar({ name, path, onBack, onFullScreen, save }: LocalTop
         <LocalLogo />
       )}
       <h1 className="min-w-0 truncate text-sm font-semibold text-foreground">{name || path}</h1>
+      {kind && (
+        <Badge
+          variant="outline"
+          className="shrink-0"
+          title={kind === 'script' ? FUNCTION_BADGE_TITLE : undefined}
+        >
+          {kind === 'script' ? 'Function' : 'Workflow'}
+        </Badge>
+      )}
       <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
         {path}
       </span>
