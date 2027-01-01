@@ -45,6 +45,8 @@ export interface LocalCanvasState {
   /** The nodes the page can draw with their own names and icons. */
   nodes: ItemNodes
   findings: LocalFinding[]
+  /** The file each node is kept in, from the workflow's folder: its own, or the graph file. */
+  nodeFiles?: Record<string, string>
 }
 
 /** A node dragged to a new place in one workflow folder. */

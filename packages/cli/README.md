@@ -173,9 +173,14 @@ The CLI doesn't install npm packages. Install the ones your code imports yoursel
 `awaitstep dev` opens a page that draws your pulled workflows as the dashboard does. Add a folder to
 open only the workflows in it. The canvas updates when a file changes.
 
-You can move nodes. Click **Save**, or press Ctrl+S (⌘S on a Mac), to write their positions to
-`layout.json`. The page never writes anything else. To add a node or change its inputs, edit the
-files or use the dashboard.
+You can move nodes, and click a node to change its name and inputs in the same settings the
+dashboard shows. Click **Save**, or press Ctrl+S (⌘S on a Mac), to write your changes: positions go
+to `layout.json`, and a node's name and inputs to the file that holds the node (`nodes/<id>.json`).
+The page writes nothing else. To add a node, connect nodes, change a branch's paths or edit a step's
+code, edit the files or use the dashboard.
+
+If a node's file changes on disk while you have unsaved changes to that node, the page keeps both
+and saves nothing until you click **Reload**, which drops the page's unsaved changes.
 
 The page runs only on this computer (`127.0.0.1`) and works offline. Press Ctrl+C in the terminal to
 stop it.

@@ -21,7 +21,8 @@ import { readWorkflowDir, refuseLinks } from './workflow-dir.js'
 /**
  * The local canvas: a page on this computer that draws one workflow folder
  * and lets its nodes be moved. It reads the folder and the installed nodes,
- * writes `layout.json` and nothing else, and contacts nothing.
+ * writes `layout.json` and, for a node edited on the page, the file that holds the node, and
+ * contacts nothing.
  */
 
 export type CanvasState = LocalCanvasState
@@ -50,6 +51,14 @@ export async function canvasState(
         custom: [],
       },
       findings,
+      nodeFiles: Object.fromEntries(
+        files.graph.nodes.map((node) => [
+          node.id,
+          files.nodePaths && Object.hasOwn(files.nodePaths, node.id)
+            ? files.nodePaths[node.id]!
+            : LOCAL_GRAPH_FILE,
+        ]),
+      ),
     }
   } catch (error) {
     // A file is named as it is in the folder, not by where the folder is on this computer.
@@ -103,6 +112,55 @@ export async function moveNode(
   return true
 }
 
+/** What the page sends to change a node: its new name and inputs, and the ones it started from. */
+export interface NodeEdit {
+  id: unknown
+  name: unknown
+  inputs: unknown
+  /** The name and inputs the page drew, so a file changed since is never written over. */
+  was: unknown
+}
+
+export type NodeEditOutcome = 'written' | 'refused' | 'changed'
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * Writes a node's name and inputs to the file that holds the node: its own
+ * file under `nodes/`, or the graph file for a node kept there. Nothing else
+ * of the node changes (its id, type, version, and a step's code stay the
+ * file's), and no other file is written. `changed` when the file no longer
+ * holds what the page started from.
+ */
+export async function editNode(dir: string, edit: NodeEdit): Promise<NodeEditOutcome> {
+  const { id, name, inputs, was } = edit
+  if (typeof id !== 'string' || typeof name !== 'string' || name.trim() === '') return 'refused'
+  if (!isRecord(inputs) || !isRecord(was) || !isRecord(was.inputs)) return 'refused'
+  const { files } = await readWorkflowDir(dir)
+  const node = files.graph.nodes.find((one) => one.id === id)
+  if (!node) return 'refused'
+  // A step's code is its file: an input by that name would take its place when the files are read.
+  if (node.code !== undefined && Object.hasOwn(inputs, 'code')) return 'refused'
+  if (was.name !== node.name || !same(was.inputs, node.inputs ?? {})) return 'changed'
+
+  const own = files.nodePaths && Object.hasOwn(files.nodePaths, id) ? files.nodePaths[id]! : null
+  const file = join(dir, own ?? LOCAL_GRAPH_FILE)
+  await refuseLinks(dir, file)
+  const held: unknown = JSON.parse(await readFile(file, 'utf8'))
+  const target = own
+    ? held
+    : isRecord(held) && Array.isArray(held.nodes)
+      ? held.nodes.find((one) => isRecord(one) && one.id === id)
+      : null
+  if (!isRecord(target)) return 'refused'
+  target.name = name
+  target.inputs = inputs
+  await writeFile(file, JSON.stringify(held, null, 2) + '\n')
+  return 'written'
+}
+
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -134,6 +192,26 @@ function readMove(text: string | null): { path: unknown; id: unknown; x: unknown
     if (typeof value !== 'object' || value === null) return nothing
     const { path, id, x, y } = value as Record<string, unknown>
     return { path, id, x, y }
+  } catch {
+    return nothing
+  }
+}
+
+/** A request body as a node edit; anything else edits nothing, which is refused. */
+function readEdit(text: string | null): NodeEdit & { path: unknown } {
+  const nothing = {
+    path: undefined,
+    id: undefined,
+    name: undefined,
+    inputs: undefined,
+    was: undefined,
+  }
+  if (text === null) return nothing
+  try {
+    const value: unknown = JSON.parse(text)
+    if (!isRecord(value)) return nothing
+    const { path, id, name, inputs, was } = value
+    return { path, id, name, inputs, was }
   } catch {
     return nothing
   }
@@ -286,13 +364,16 @@ function watchFolders(top: string, changed: (file: string) => void): { close(): 
 const KEY = /^[A-Za-z0-9_-]{32}$/
 const MAX_BODY = 10_000
 
-function body(request: IncomingMessage): Promise<string | null> {
+/** A node's inputs can be long text; a move never is. */
+const MAX_NODE_BODY = 1_000_000
+
+function body(request: IncomingMessage, most = MAX_BODY): Promise<string | null> {
   return new Promise((resolve) => {
     let text = ''
     request.setEncoding('utf8')
     request.on('data', (chunk: string) => {
       text += chunk
-      if (text.length > MAX_BODY) {
+      if (text.length > most) {
         resolve(null)
         request.destroy()
       }
@@ -306,7 +387,7 @@ function body(request: IncomingMessage): Promise<string | null> {
  * Serves the page on this computer only. Three things keep another site or
  * another computer out: it listens on the loopback address, it answers only
  * to its own address as `Host` (a site that points its name at 127.0.0.1 is
- * refused), and the data and the one write need the key in the opened address.
+ * refused), and the data and the writes need the key in the opened address.
  */
 export async function startCanvasServer(options: CanvasServerOptions): Promise<CanvasServer> {
   const { root, only, definitions, assets, folder = '' } = options
@@ -315,9 +396,9 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
     : randomBytes(24).toString('base64url')
   const streams = new Set<ServerResponse>()
   let hosts: string[] = []
-  // One move at a time: each reads the layout file, changes one node and writes it back.
+  // One write at a time: each reads a file, changes one node in it and writes it back.
   let moving: Promise<unknown> = Promise.resolve()
-  const inTurn = (move: () => Promise<boolean>): Promise<boolean> => {
+  const inTurn = <T>(move: () => Promise<T>): Promise<T> => {
     const mine = moving.then(move, move)
     moving = mine.catch(() => {})
     return mine
@@ -376,6 +457,18 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
             )
           : false
         return json(response, moved ? 200 : 400, { moved })
+      }
+      if (url.pathname === '/api/node' && request.method === 'POST') {
+        const edit = readEdit(await body(request, MAX_NODE_BODY))
+        const dir = await dirOf(edit.path)
+        const outcome = dir
+          ? await inTurn(() => refuseLinks(root, dir).then(() => editNode(dir, edit))).catch(
+              () => 'refused' as const,
+            )
+          : 'refused'
+        return json(response, outcome === 'written' ? 200 : outcome === 'changed' ? 409 : 400, {
+          outcome,
+        })
       }
       return json(response, 404, { error: 'not found' })
     }

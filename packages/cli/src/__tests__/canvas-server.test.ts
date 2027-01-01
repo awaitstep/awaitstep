@@ -18,6 +18,7 @@ import { bundledNodeDefinitions, toLocalFiles } from '@awaitstep/ir'
 import {
   assetPath,
   canvasState,
+  editNode,
   moveNode,
   startCanvasServer,
   type CanvasServer,
@@ -129,6 +130,75 @@ describe('the local canvas', () => {
     await symlink(outside, join(dir, 'layout.json'))
     await expect(moveNode(dir, { id: 'charge', x: 1, y: 1 })).rejects.toThrow(/link/i)
     expect(await readFile(outside, 'utf8')).toBe('mine')
+  })
+
+  describe('a node edited on the page', () => {
+    const nodeFile = () => join(dir, 'nodes', 'charge.json')
+    const held = async () => JSON.parse(await readFile(nodeFile(), 'utf8'))
+    const drawn = async () => {
+      const node = await held()
+      return { name: node.name, inputs: node.inputs ?? {} }
+    }
+
+    it('writes the name and inputs to the node’s own file and changes no other file', async () => {
+      const before = await everyFile()
+      const was = await drawn()
+      const outcome = await editNode(dir, {
+        id: 'charge',
+        name: 'Charge the card',
+        inputs: { ...was.inputs, note: 'new' },
+        was,
+      })
+      expect(outcome).toBe('written')
+      const after = await everyFile()
+      const node = await held()
+      expect(node.name).toBe('Charge the card')
+      expect(node.inputs.note).toBe('new')
+      // What the page never sends stays the file's: the id, the type, the step's code file.
+      const first = JSON.parse(before[nodeFile()]!)
+      expect({ ...node, name: '', inputs: {} }).toEqual({ ...first, name: '', inputs: {} })
+      expect({ ...after, [nodeFile()]: '' }).toEqual({ ...before, [nodeFile()]: '' })
+      const state = await canvasState(dir, bundledNodeDefinitions)
+      expect(state.document?.nodes[0]?.name).toBe('Charge the card')
+    })
+
+    it('refuses an edit made from what the file no longer holds, and writes nothing', async () => {
+      const was = await drawn()
+      const node = await held()
+      await writeFile(nodeFile(), JSON.stringify({ ...node, name: 'Renamed in the editor' }))
+      const before = await everyFile()
+      expect(await editNode(dir, { id: 'charge', name: 'Mine', inputs: was.inputs, was })).toBe(
+        'changed',
+      )
+      expect(await everyFile()).toEqual(before)
+    })
+
+    it.each([
+      ['a node the graph doesn’t have', { id: 'nope' }],
+      ['a name that isn’t a node’s', { id: '__proto__' }],
+      ['an empty name', { name: ' ' }],
+      ['inputs that aren’t an object', { inputs: [] }],
+      ['an input that would take the place of a step’s code file', { inputs: { code: 'x' } }],
+    ])('refuses %s, and writes nothing', async (_name, change) => {
+      const was = await drawn()
+      const before = await everyFile()
+      const edit = { id: 'charge', name: 'Charge', inputs: was.inputs, was, ...change }
+      expect(await editNode(dir, edit)).toBe('refused')
+      expect(await everyFile()).toEqual(before)
+    })
+
+    it('does not write through a linked node file', async () => {
+      const was = await drawn()
+      const outside = join(root, 'outside.json')
+      await writeFile(outside, await readFile(nodeFile(), 'utf8'))
+      const mine = await readFile(outside, 'utf8')
+      await rm(nodeFile())
+      await symlink(outside, nodeFile())
+      await expect(
+        editNode(dir, { id: 'charge', name: 'Other', inputs: was.inputs, was }),
+      ).rejects.toThrow(/link/i)
+      expect(await readFile(outside, 'utf8')).toBe(mine)
+    })
   })
 
   it.each(['/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/%00'])(

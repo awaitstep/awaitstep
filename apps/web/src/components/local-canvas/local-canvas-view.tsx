@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
   BackgroundVariant,
@@ -9,7 +9,7 @@ import {
   type NodeTypes,
 } from '@xyflow/react'
 import { Grid2x2, Maximize, Minimize2, Minus, Plus, Redo2, Rows3, Undo2 } from 'lucide-react'
-import type { ArtifactIR, LocalFinding } from '@awaitstep/ir'
+import type { ArtifactIR, LocalFinding, WorkflowNode } from '@awaitstep/ir'
 import { nodeTypes } from '../canvas/nodes'
 import { LabeledEdge } from '../canvas/labeled-edge'
 import { ControlButton, ControlGroup } from '../canvas/canvas-control-button'
@@ -24,15 +24,23 @@ import {
   moved,
   redone,
   undone,
-  type MoveHistory,
+  type History,
   type NodeMove,
   type Place,
 } from '../../lib/local-canvas/moves'
+import type { NodeWriter } from '../canvas/node-config-panel'
+import { LocalNodeSettings } from './local-node-settings'
+import { asFlowNodes } from '../../hooks/use-ir-nodes'
+import { useWorkflowTypeContext } from '../../lib/monaco/use-workflow-type-context'
+import { useNodeRegistry } from '../../contexts/node-registry-context'
+import { edited, withEdit, type NodeEdit, type NodeEdits } from '../../lib/local-canvas/edits'
 import { LocalNodeDetails } from './local-node-details'
 import { LocalProblemsCard } from './local-problems-card'
 import { LocalStoppedNote } from './local-stopped-note'
 
 const edgeTypes = { smoothstep: LabeledEdge }
+/** One thing Undo takes back: a node moved, or a node's name and inputs changed. */
+type Step = { move: NodeMove } | { edit: { id: string; from: NodeEdit | null; to: NodeEdit } }
 // The dashboard's selected look, on the node whose details are open. The node is never selected
 // itself: a selected node offers the editor's own actions.
 const OPENED_NODE = {
@@ -57,6 +65,12 @@ interface LocalCanvasViewProps {
   connected: boolean
   /** Where moved nodes are until Save writes them: nothing reaches the files before that. */
   held: Record<string, Place>
+  /** A change made in a node's settings: kept above, shown here, written by Save. */
+  /** The nodes as the files hold them, without the page's edits. */
+  fileNodes: readonly WorkflowNode[]
+  /** The names and inputs changed in a node's settings: kept above, shown here, written by Save. */
+  edits: NodeEdits
+  onEdits: (change: (before: NodeEdits) => NodeEdits) => void
   onHeld: (change: (before: Record<string, Place>) => Record<string, Place>) => void
   changed: { files: string[]; at: number }
   full: boolean
@@ -85,15 +99,25 @@ export function LocalCanvasView({
   connected,
   held,
   onHeld: setHeld,
+  fileNodes,
+  edits,
+  onEdits,
   changed,
   full,
   onExitFullScreen,
 }: LocalCanvasViewProps) {
   const flow = useReactFlow()
+  // What an expression in a node's settings can name: the other nodes' outputs and `env`.
+  useWorkflowTypeContext()
+  const { registry } = useNodeRegistry()
   const density = useCanvasLayoutStore((s) => s.density)
   const setDensity = useCanvasLayoutStore((s) => s.setDensity)
   const [dragFrom, setDragFrom] = useState<Record<string, Place>>({})
-  const [history, setHistory] = useState<MoveHistory>(NO_MOVES)
+  // Moves and edits in the order they were made: Undo and Redo step through both.
+  const [history, setHistory] = useState<History<Step>>(NO_MOVES)
+  // The edits as of the last change, for two changes made before the page draws again.
+  const latest = useRef(edits)
+  latest.current = edits
   const [said, setSaid] = useState<Said>(null)
   const [opened, setOpened] = useState<string | null>(null)
   // When this workflow's own files last changed, a node's saved place aside: the page's own
@@ -183,14 +207,45 @@ export function LocalCanvasView({
     const to = { x: Math.round(node.position.x), y: Math.round(node.position.y) }
     place(node.id, to)
     if (from.x === to.x && from.y === to.y) return
-    setHistory((before) => moved(before, { id: node.id, from, to }))
+    setHistory((before) => moved<Step>(before, { move: { id: node.id, from, to } }))
   }
 
-  function step(next: { move: NodeMove; history: MoveHistory } | null, back: boolean) {
+  function step(next: { move: Step; history: History<Step> } | null, back: boolean) {
     if (!next || locked) return
-    place(next.move.id, back ? next.move.from : next.move.to)
+    if ('move' in next.move) {
+      const { id, from, to } = next.move.move
+      place(id, back ? from : to)
+    } else {
+      const { id, from, to } = next.move.edit
+      setEdits(withEdit(latest.current, id, back ? from : to))
+    }
     setHistory(next.history)
   }
+
+  function setEdits(next: NodeEdits) {
+    latest.current = next
+    onEdits(() => next)
+  }
+
+  /** One change from a node's settings. Changes to one node in a row are one step to undo. */
+  function edit(nodeId: string, change: (now: NodeEdit) => NodeEdit) {
+    const node = fileNodes.find((one) => one.id === nodeId)
+    if (!node || locked) return
+    const before = latest.current
+    const from = Object.hasOwn(before, nodeId) ? before[nodeId]! : null
+    const next = edited(before, node, change)
+    const to = next[nodeId]!
+    setEdits(next)
+    setHistory((steps) => {
+      const last = steps.past.at(-1)
+      if (last && 'edit' in last && last.edit.id === nodeId) {
+        return { past: [...steps.past.slice(0, -1), { edit: { ...last.edit, to } }], future: [] }
+      }
+      return moved<Step>(steps, { edit: { id: nodeId, from, to } })
+    })
+  }
+  const editNow = useRef(edit)
+  editNow.current = edit
 
   function handleUndo() {
     step(undone(history), true)
@@ -252,6 +307,42 @@ export function LocalCanvasView({
     return () => useWorkflowStore.setState({ validationResult: null })
   }, [findings, document])
 
+  // A node's settings read the workflow from the same store the dashboard's canvas fills: it is
+  // given the files' workflow, with the page's edits on it, and emptied when the page leaves.
+  useEffect(() => {
+    useWorkflowStore.setState({
+      nodes: asFlowNodes(document.nodes).map((node) => ({
+        ...node,
+        type: toFlowType(node.data.irNode.type),
+      })),
+      edges: document.edges,
+      metadata: document.metadata,
+      kind: document.kind ?? 'workflow',
+      nameStyle: document.nameStyle ?? 'typed',
+      runtimeProvider: document.runtime?.provider ?? null,
+      runtimeResources: document.runtime?.resources ?? [],
+      workflowEnvVars: (document.runtime?.env ?? []).map((variable) => ({
+        name: variable.name,
+        value: '',
+      })),
+      isDirty: false,
+    })
+  }, [document])
+  useEffect(() => () => useWorkflowStore.getState().reset(), [])
+
+  // Changes land on the page, never in the store: Save writes them to the node's file. The
+  // connections are the graph file's, so the settings can't change them.
+  const writer = useMemo<NodeWriter>(
+    () => ({
+      setField: (nodeId, fieldId, value) =>
+        editNow.current(nodeId, (now) => ({ ...now, data: { ...now.data, [fieldId]: value } })),
+      rename: (nodeId, name) => editNow.current(nodeId, (now) => ({ ...now, name })),
+      setOutgoing: () => {},
+      fixedConnections: true,
+    }),
+    [],
+  )
+
   const openedNode = document.nodes.find((node) => node.id === opened)
 
   return (
@@ -292,14 +383,14 @@ export function LocalCanvasView({
           </ControlGroup>
           <ControlGroup>
             <ControlButton
-              label="Undo move"
+              label="Undo"
               off={locked || history.past.length === 0}
               onClick={handleUndo}
             >
               <Undo2 />
             </ControlButton>
             <ControlButton
-              label="Redo move"
+              label="Redo"
               off={locked || history.future.length === 0}
               onClick={handleRedo}
             >
@@ -341,10 +432,19 @@ export function LocalCanvasView({
             </span>
           )}
         </Panel>
-        {openedNode && !full && (
+        {openedNode && !full && !registry.get(openedNode.type) && (
+          // A node that isn't installed here has no settings to draw: its inputs as the files hold them.
           <Panel position="top-right">
             <LocalNodeDetails node={openedNode} onClose={handleCloseDetails} />
           </Panel>
+        )}
+        {openedNode && !full && registry.get(openedNode.type) && (
+          <LocalNodeSettings
+            nodeId={openedNode.id}
+            readOnly={locked}
+            writer={writer}
+            onClose={handleCloseDetails}
+          />
         )}
         {!full && (
           // One column, so the notes and the card never cover each other on a narrow window.
