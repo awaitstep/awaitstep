@@ -470,7 +470,7 @@ async function init(given: string | undefined) {
   for (let dir = dirname(process.cwd()); ; dir = dirname(dir)) {
     if (await lstat(join(dir, CONFIG_FILE)).catch(() => null)) {
       return fail(
-        `${join(dir, CONFIG_FILE)} already covers this folder. Run your commands here as they are, or delete that file to start again.`,
+        `${join(dir, CONFIG_FILE)} already covers this folder, so you can run commands here. To start again, delete that file.`,
       )
     }
     if (dirname(dir) === dir) break

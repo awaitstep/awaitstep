@@ -15,7 +15,7 @@ const urlOf = (value: string) => (URL.canParse(value) ? new URL(value) : null)
 const address = z
   .url({ protocol: /^https?$/, error: 'must be an address that starts with https://' })
   .refine((value) => !urlOf(value)?.username && !urlOf(value)?.password, {
-    message: 'must not hold a name or password: this file is committed',
+    message: 'must not contain a username or password, because this file is committed',
   })
   .refine((value) => !urlOf(value)?.search && !urlOf(value)?.hash, {
     message: 'must be the address alone, without a ? or # part',
