@@ -1,6 +1,10 @@
+import { nearest } from './help.js'
+
 /** What a typed command line asks for, whichever of its spellings was used. */
 export type CommandName =
   | 'help'
+  | 'version'
+  | 'init'
   | 'login'
   | 'logout'
   | 'project-ls'
@@ -23,9 +27,12 @@ export interface CommandLine {
   args: string[]
   force: boolean
   all: boolean
+  /** For help: the command or group asked about; absent for the first screen. */
+  topic?: Exclude<CommandName, 'help' | 'version'> | 'project' | 'workflow' | 'node'
 }
 
-export type ReadCommandLine = CommandLine | { problem: string }
+/** A line that can't be run: why, and the command to read about when it named one. */
+export type ReadCommandLine = CommandLine | { problem: string; about?: string }
 
 /** `awaitstep <group> <command>`: the commands of each group, with their other spellings. */
 const GROUPS: Record<string, Record<string, CommandName>> = {
@@ -51,6 +58,7 @@ const GROUPS: Record<string, Record<string, CommandName>> = {
 
 /** The everyday commands, typed without their group. */
 const SHORT: Record<string, CommandName> = {
+  init: 'init',
   login: 'login',
   logout: 'logout',
   status: 'workflow-status',
@@ -76,6 +84,7 @@ const FLAG_NAMES: Record<string, 'force' | 'all'> = {
 
 /** How many words may follow each command. */
 const WORDS: Partial<Record<CommandName, number>> = {
+  init: 1,
   'project-use': Infinity,
   'workflow-push': 1,
   'workflow-check': 1,
@@ -94,14 +103,18 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
   const flags = argv.filter((word) => word.startsWith('-'))
   const words = argv.filter((word) => !word.startsWith('-'))
   const help = { command: 'help' as const, args: [], force: false, all: false }
-  if (flags.includes('--help') || flags.includes('-h')) return help
+  const asksHelp = flags.includes('--help') || flags.includes('-h') || words[0] === 'help'
+  if (asksHelp) return { ...help, topic: topicOf(words[0] === 'help' ? words.slice(1) : words) }
   const [first, second] = words
-  if (!first || first === 'help') return help
+  if (!first) {
+    return flags.includes('--version') || flags.includes('-v')
+      ? { ...help, command: 'version' }
+      : help
+  }
 
   const group = Object.hasOwn(GROUPS, first) ? GROUPS[first] : undefined
-  if (group && !second) {
-    return { problem: `Add a command: awaitstep ${first} <${commandsOf(first)}>` }
-  }
+  // A group typed alone shows what it holds.
+  if (group && !second) return { ...help, topic: first as 'project' | 'workflow' | 'node' }
   const command = group
     ? Object.hasOwn(group, second!)
       ? group[second!]
@@ -110,41 +123,49 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
       ? SHORT[first]
       : undefined
   if (!command) {
+    const known = group ? Object.keys(group) : [...Object.keys(SHORT), ...Object.keys(GROUPS)]
+    const meant = nearest(group ? second! : first, known)
+    const typedAs = group ? `${first} ${second}` : first
     return {
-      problem: group
-        ? `Unknown command: ${first} ${second}. Try: awaitstep ${first} <${commandsOf(first)}>`
-        : `Unknown command: ${first}`,
+      problem: `Unknown command: ${typedAs}.${meant ? ` Did you mean awaitstep ${group ? `${first} ` : ''}${meant}?` : ''}`,
+      ...(group && { about: first }),
     }
   }
 
   const typed = group ? `${first} ${second}` : first
   const args = words.slice(group ? 2 : 1)
   if (args.length > (WORDS[command] ?? 0)) {
-    return { problem: `awaitstep ${typed} doesn’t take “${args[WORDS[command] ?? 0]}”` }
+    return {
+      problem: `awaitstep ${typed} doesn’t take “${args[WORDS[command] ?? 0]}”`,
+      about: typed,
+    }
   }
   if (NEEDS_WORD[command] && args.length === 0) {
-    return { problem: `Say which: awaitstep ${typed} ${NEEDS_WORD[command]}` }
+    return { problem: `Say which: awaitstep ${typed} ${NEEDS_WORD[command]}`, about: typed }
   }
   const allowed = FLAGS[command] ?? []
   const set = { force: false, all: false }
   for (const flag of flags) {
     const name = Object.hasOwn(FLAG_NAMES, flag) ? FLAG_NAMES[flag] : undefined
     if (!name || !allowed.includes(name)) {
-      return { problem: `awaitstep ${typed} doesn’t take ${flag}` }
+      return { problem: `awaitstep ${typed} doesn’t take ${flag}`, about: typed }
     }
     set[name] = true
   }
   if (set.all && args.length > 0) {
-    return { problem: `Give project names or --all, not both` }
+    return { problem: `Give project names or --all, not both`, about: typed }
   }
   return { command, args, ...set }
 }
 
-function commandsOf(group: string): string {
-  const names = GROUPS[group] ?? {}
-  // One spelling per command: the first listed.
-  const seen = new Set<CommandName>()
-  return Object.keys(names)
-    .filter((name) => !seen.has(names[name]!) && seen.add(names[name]!))
-    .join(' | ')
+/** What help was asked about: a command, a group, or nothing that is known (the first screen). */
+function topicOf(words: readonly string[]): CommandLine['topic'] {
+  const [first, second] = words
+  if (!first) return undefined
+  if (Object.hasOwn(GROUPS, first)) {
+    const group = GROUPS[first]!
+    if (second && Object.hasOwn(group, second)) return group[second] as CommandLine['topic']
+    return first as 'project' | 'workflow' | 'node'
+  }
+  return Object.hasOwn(SHORT, first) ? (SHORT[first] as CommandLine['topic']) : undefined
 }

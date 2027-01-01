@@ -55,25 +55,47 @@ describe('reading the command line', () => {
     ['push a b', 'awaitstep push doesn’t take “b”'],
     ['login now', 'awaitstep login doesn’t take “now”'],
     ['project use --all acme/billing', 'Give project names or --all, not both'],
-    ['project', 'Add a command: awaitstep project <ls | use>'],
-    [
-      'workflow',
-      'Add a command: awaitstep workflow <status | check | dev | types | fetch | pull | push>',
-    ],
-    ['project rm', 'Unknown command: project rm. Try: awaitstep project <ls | use>'],
+    ['project rm', 'Unknown command: project rm.'],
     // `ls` is kept free for a real list of workflows.
-    [
-      'workflow ls',
-      'Unknown command: workflow ls. Try: awaitstep workflow <status | check | dev | types | fetch | pull | push>',
-    ],
-    ['deploy', 'Unknown command: deploy'],
-    ['constructor', 'Unknown command: constructor'],
-    [
-      'project constructor',
-      'Unknown command: project constructor. Try: awaitstep project <ls | use>',
-    ],
+    ['workflow ls', 'Unknown command: workflow ls.'],
+    ['deploy', 'Unknown command: deploy.'],
+    ['constructor', 'Unknown command: constructor.'],
+    ['project constructor', 'Unknown command: project constructor.'],
+    ['pul', 'Unknown command: pul. Did you mean awaitstep pull?'],
+    ['node ad', 'Unknown command: node ad. Did you mean awaitstep node add?'],
+    ['pull -v', 'awaitstep pull doesn’t take -v'],
   ])('refuses “%s”', (line, problem) => {
-    expect(read(line)).toEqual({ problem })
+    expect(read(line)).toMatchObject({ problem })
+  })
+
+  it.each([
+    ['', undefined],
+    ['help', undefined],
+    ['help nothing-known', undefined],
+    ['pull --help', 'workflow-pull'],
+    ['help workflow pull', 'workflow-pull'],
+    ['node add -h', 'node-add'],
+    ['project -h', 'project'],
+    ['workflow', 'workflow'],
+    ['node', 'node'],
+    ['help init', 'init'],
+  ])('“%s” shows help about %s', (line, topic) => {
+    const read_ = read(line)
+    expect(read_).toMatchObject({ command: 'help' })
+    expect('topic' in read_ ? read_.topic : undefined).toBe(topic)
+  })
+
+  it('reads the version flag and init with or without an address', () => {
+    expect(read('--version')).toMatchObject({ command: 'version' })
+    expect(read('-v')).toMatchObject({ command: 'version' })
+    expect(read('init')).toMatchObject({ command: 'init', args: [] })
+    expect(read('init https://a.example')).toMatchObject({ args: ['https://a.example'] })
+  })
+
+  it('names the command to read about when a line is refused', () => {
+    expect(read('push a b')).toMatchObject({ about: 'push' })
+    expect(read('node ad')).toMatchObject({ about: 'node' })
+    expect(read('pul')).not.toHaveProperty('about')
   })
 })
 
@@ -95,6 +117,6 @@ describe('the node commands', () => {
     [['node', 'install', 'slack'], 'awaitstep node install doesn’t take “slack”'],
     [['node', 'add', 'slack', '--force'], 'awaitstep node add doesn’t take --force'],
   ])('refuses %j', (argv, problem) => {
-    expect(readCommandLine(argv)).toEqual({ problem })
+    expect(readCommandLine(argv)).toMatchObject({ problem })
   })
 })
