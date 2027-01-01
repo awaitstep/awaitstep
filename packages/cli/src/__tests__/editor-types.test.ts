@@ -69,6 +69,17 @@ describe('the types an editor gets for workflow code', () => {
     },
   )
 
+  it('doesn’t take an installed package’s code for the workflow’s own', async () => {
+    const dir = await workflow('acme/shop/live/orders', {})
+    await mkdir(join(dir, 'node_modules/pkg'), { recursive: true })
+    await writeFile(join(dir, 'node_modules/pkg/index.js'), "import 'cloudflare:workers'")
+
+    await writeEditorTypes(repo, root)
+
+    const settings = await readFile(join(project('acme/shop/live/orders'), ROOT_TSCONFIG), 'utf8')
+    expect(settings).not.toContain('cloudflare.d.ts')
+  })
+
   it('reads a damaged workflow.json as declaring nothing, never as a failure', async () => {
     await workflow('acme/shop/live/orders', {
       provider: 'constructor',
