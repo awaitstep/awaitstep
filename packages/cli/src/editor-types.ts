@@ -129,6 +129,8 @@ async function workflowOf(dir: string): Promise<WorkflowRuntimeTypes> {
     if (!entry.isFile()) continue
     const file = join(entry.parentPath, entry.name)
     const path = posix(relative(dir, file))
+    // Installed packages and hidden folders are not the workflow's code.
+    if (path.split('/').some((part) => part === 'node_modules' || part.startsWith('.'))) continue
     if (isLocalNodePath(path)) node(await readJson(file))
     else if (CODE_FILE.test(entry.name)) sources.push(await readFile(file, 'utf8').catch(() => ''))
   }
@@ -245,6 +247,8 @@ export async function writeEditorTypes(
     await writeFile(join(project, ENV_DECLARATIONS), envDeclarations(runtime, provider))
     const include = [
       `${from(project, dir)}/**/*`,
+      // A project that can be referred to wants every file it reads listed, and `**/*` leaves JSON out.
+      `${from(project, dir)}/**/*.json`,
       ENV_DECLARATIONS,
       from(project, join(types, SHARED_DECLARATIONS)),
     ]
