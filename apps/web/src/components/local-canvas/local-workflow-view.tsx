@@ -215,6 +215,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
       {!full && (
         <LocalTopBar
           name={(drawn ?? data).name}
+          kind={drawn?.document ? (drawn.document.kind ?? 'workflow') : undefined}
           path={path}
           onBack={onBack && handleBack}
           onFullScreen={handleFullScreen}

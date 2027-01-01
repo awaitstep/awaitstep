@@ -227,11 +227,16 @@ export async function canvasWorkflows(
   const dirs = (await localWorkflows(only ?? root)).map((local) => local.dir)
   const found: (CanvasWorkflow & { dir: string })[] = []
   for (const dir of dirs) {
-    const name = await readFile(join(dir, LOCAL_GRAPH_FILE), 'utf8')
-      .then((text) => (JSON.parse(text) as { name?: unknown }).name)
-      .catch(() => undefined)
+    const graph = await readFile(join(dir, LOCAL_GRAPH_FILE), 'utf8')
+      .then((text) => JSON.parse(text) as { name?: unknown; kind?: unknown } | null)
+      .catch(() => null)
     const path = relative(root, dir).split(sep).join('/')
-    found.push({ dir, path, name: typeof name === 'string' ? name : '' })
+    found.push({
+      dir,
+      path,
+      name: typeof graph?.name === 'string' ? graph.name : '',
+      ...(graph?.kind === 'script' && { kind: 'script' as const }),
+    })
   }
   return found
 }
@@ -422,10 +427,9 @@ export async function startCanvasServer(options: CanvasServerOptions): Promise<C
       const streamKey = url.pathname === '/api/events' ? url.searchParams.get('key') : null
       if (!keyed(request) && streamKey !== key) return json(response, 401, { error: 'key' })
       if (url.pathname === '/api/workflows' && request.method === 'GET') {
-        const workflows = (await canvasWorkflows(root, only)).map(({ path, name }) => ({
-          path,
-          name,
-        }))
+        const workflows = (await canvasWorkflows(root, only)).map(
+          ({ dir: _dir, ...workflow }) => workflow,
+        )
         return json(response, 200, { folder, workflows })
       }
       // A workflow is named by a path the list gave out, never by a path taken as typed.

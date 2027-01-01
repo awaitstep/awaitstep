@@ -35,6 +35,8 @@ export function findingNodeName(finding: LocalFinding): string | null {
 export interface LocalCanvasWorkflow {
   path: string
   name: string
+  /** A function, which answers a request straight away; absent for a workflow. */
+  kind?: 'script'
 }
 
 /** What the page draws: the workflow as the files make it, or why they make none. */
