@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from '../sync.js'
+import { workflowDirChanges } from '../workflow-dir.js'
 import { fakeInstance } from './fake-instance.js'
 
 const EDITED = 'export default async function charge() { return 1 }\n'
@@ -37,14 +38,27 @@ describe('push', () => {
     await pullWorkflow(instance, 'wf1', dir)
     const node = JSON.parse(await text(dir, 'nodes/charge.json'))
     await writeFile(join(dir, 'nodes/charge.json'), JSON.stringify({ ...node, name: 'Charge it' }))
-    // A file there that the graph file doesn't list is no node, and no project file either.
-    await writeFile(join(dir, 'nodes/draft.json'), '{}')
     expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
     expect(workflows.get('wf1')!.ir.nodes.map((one) => one.name)).toContain('Charge it')
-    expect(
-      [...workflows.get('wf1')!.files.keys()].filter((path) => path.startsWith('nodes/')),
-    ).toEqual([])
     expect(calls.filter((call) => call.startsWith('write'))).toEqual([])
+  })
+
+  it('leaves a node file the graph file doesn’t list alone: not sent, not recorded, kept by a pull', async () => {
+    const { instance, workflows, calls } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    await writeFile(join(dir, 'nodes/draft.json'), '{"id":"draft"}')
+    expect(await workflowDirChanges(dir)).toMatchObject({
+      changed: [],
+      added: [],
+      unlisted: ['nodes/draft.json'],
+    })
+    const before = calls.length
+    expect(await pushWorkflow(instance, dir)).toEqual({ kind: 'nothing-to-push' })
+    expect(calls).toHaveLength(before)
+    expect([...workflows.get('wf1')!.files.keys()]).toEqual([])
+    await pullWorkflow(instance, 'wf1', dir, { force: true })
+    expect(await text(dir, 'nodes/draft.json')).toBe('{"id":"draft"}')
+    expect(JSON.parse(await text(dir, 'state.json')).files['nodes/draft.json']).toBeUndefined()
   })
 
   it('saves an edited project file on the instance, where a save of the graph would drop it', async () => {
