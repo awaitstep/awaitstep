@@ -48,6 +48,42 @@ describe('the types an editor gets for workflow code', () => {
     expect(plain).not.toContain('WORKFLOW')
   })
 
+  it.each([
+    ['a step imports a module of the runtime', "import { env } from 'cloudflare:workers'", {}],
+    [
+      'a resource is of a kind only that runtime has',
+      'export default 1',
+      { resources: [{ name: 'CACHE', kind: 'kv' }] },
+    ],
+  ])(
+    'writes a runtime’s types for a workflow that names none when %s',
+    async (_, code, runtime) => {
+      const dir = await workflow('acme/shop/live/orders', runtime)
+      await mkdir(join(dir, 'steps'))
+      await writeFile(join(dir, 'steps/read.ts'), code)
+
+      await writeEditorTypes(repo, root)
+
+      const settings = await readFile(join(project('acme/shop/live/orders'), ROOT_TSCONFIG), 'utf8')
+      expect(settings).toContain('cloudflare.d.ts')
+    },
+  )
+
+  it('reads a damaged workflow.json as declaring nothing, never as a failure', async () => {
+    await workflow('acme/shop/live/orders', {
+      provider: 'constructor',
+      env: [{ name: 7 }, null, { name: 'TOKEN' }],
+      resources: [{ name: 'CACHE', kind: 'kv', resourceName: 5 }],
+    })
+
+    const result = await writeEditorTypes(repo, root)
+
+    expect(result.workflows).toBe(1)
+    const env = await readFile(join(project('acme/shop/live/orders'), 'env.d.ts'), 'utf8')
+    expect(env).toContain('TOKEN: string;')
+    expect(env).not.toContain('CACHE')
+  })
+
   it('leaves a tsconfig.json of the person’s own alone and says so', async () => {
     await workflow('acme/shop/live/orders', {})
     const own = '{ "compilerOptions": { "strict": true } }\n'

@@ -438,6 +438,17 @@ function sayTypes(result: EditorTypesResult, shown: (dir: string) => string) {
   )
 }
 
+/** The types after a pull or fetch: what it did stands, so a problem here is a note, never a failure. */
+async function sayTypesAfter(configDir: string, root: string, shown: (dir: string) => string) {
+  try {
+    sayTypes(await writeEditorTypes(configDir, root), shown)
+  } catch (error) {
+    say(
+      `note     couldn’t write the types for your editor (${error instanceof Error ? error.message : String(error)}). Run \`awaitstep types\` to try again`,
+    )
+  }
+}
+
 /** What a pull or fetch brought from the Library for each workflow, and what it couldn't. */
 function sayLibrary(lines: readonly LibraryLine[], shown: (dir: string) => string) {
   for (const line of lines) {
@@ -650,7 +661,7 @@ async function main() {
       const reachable = lines.filter((line) => !line.problem).map((line) => line.dir)
       sayLibrary(await bringLibraryAll(instance, root, configDir, reachable), shown)
       await writeWorkflowSchema(configDir, await lockOf(configDir))
-      sayTypes(await writeEditorTypes(configDir, root), shown)
+      await sayTypesAfter(configDir, root, shown)
       return
     }
     case 'workflow-pull': {
@@ -727,7 +738,7 @@ async function main() {
         shown,
       )
       await writeWorkflowSchema(configDir, lock)
-      sayTypes(await writeEditorTypes(configDir, root), shown)
+      await sayTypesAfter(configDir, root, shown)
       return
     }
     case 'workflow-push': {
