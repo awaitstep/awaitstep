@@ -164,7 +164,8 @@ export const COMMANDS: readonly CommandHelp[] = [
     summary: 'Save your changes to the instance',
     detail: [
       'Saves each workflow you changed to the instance. It doesn’t deploy.',
-      'A push updates the workflow’s current version, or makes a new one if that version was ever deployed.',
+      'It updates the workflow’s current version. If that version was ever deployed, it makes',
+      'a new one.',
       'If a workflow also changed on the instance, its push is refused. To go on, commit your',
       'edits, run `awaitstep pull --force`, bring your edits back with git and push again.',
     ],
