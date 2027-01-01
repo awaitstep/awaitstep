@@ -112,7 +112,7 @@ export const COMMANDS: readonly CommandHelp[] = [
   {
     command: 'workflow-new',
     group: 'workflow',
-    usage: 'workflow new <name> [folder] [--function]',
+    usage: 'new <name> [folder] [--function]',
     summary: 'Start a workflow in a folder of its own',
     detail: [
       'Makes a folder with a workflow.ts and one step, for you to edit.',
@@ -122,8 +122,8 @@ export const COMMANDS: readonly CommandHelp[] = [
     ],
     options: [['--function', 'Start a Function, which answers a request, in place of a workflow']],
     examples: [
-      ['workflow new "Order follow-up"', 'Start it in the workspace folder you are in'],
-      ['workflow new "Order lookup" awaitstep/acme/billing/default --function', 'Start a Function'],
+      ['new "Order follow-up"', 'Start it in the workspace folder you are in'],
+      ['new "Order lookup" awaitstep/acme/billing/default --function', 'Start a Function'],
     ],
     offline: true,
   },

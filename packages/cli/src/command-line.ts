@@ -65,6 +65,7 @@ const SHORT: Record<string, CommandName> = {
   init: 'init',
   login: 'login',
   logout: 'logout',
+  new: 'workflow-new',
   status: 'workflow-status',
   check: 'workflow-check',
   dev: 'workflow-dev',

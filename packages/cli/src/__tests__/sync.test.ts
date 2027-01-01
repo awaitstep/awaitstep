@@ -181,6 +181,36 @@ describe('a workflow started here', () => {
   })
 })
 
+describe('nodes of one name', () => {
+  it('stay listed in the instance’s order through a pull, an edit and a push, whatever order they run in', async () => {
+    const { instance, workflows } = fakeInstance()
+    const workflow = workflows.get('wf1')!
+    const get = (id: string) => ({
+      id,
+      type: 'sleep',
+      name: 'Get',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      data: { duration: '1 second' },
+    })
+    // Listed k1 then k3, but k3 runs first: generated code calls k1 `get` and k3 `get_2`.
+    workflow.ir = {
+      ...workflow.ir,
+      nodes: [get('k1'), get('k3')],
+      edges: [{ id: 'e1', source: 'k3', target: 'k1' }],
+      entryNodeId: 'k3',
+    }
+    await pullWorkflow(instance, 'wf1', dir)
+    expect((await text(dir, 'workflow.ts')).indexOf("'k3'")).toBeLessThan(
+      (await text(dir, 'workflow.ts')).indexOf("'k1'"),
+    )
+    await edit(dir, "duration: '1 second'", "duration: '2 seconds'")
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(workflows.get('wf1')!.ir.nodes.map((node) => node.id)).toEqual(['k1', 'k3'])
+    expect(workflows.get('wf1')!.ir.edges).toEqual([{ id: 'e1', source: 'k3', target: 'k1' }])
+  })
+})
+
 describe('push', () => {
   it('saves an edited step against the hash it was pulled at, then has nothing left to push', async () => {
     const { instance, workflows, calls } = fakeInstance()

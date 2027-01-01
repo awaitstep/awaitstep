@@ -46,6 +46,7 @@ then uses every project the sign-in can reach, also ones you add later.
 | `awaitstep project use`             | Pick the projects this repository uses                                        |
 | `awaitstep project use <name>…`     | Pick them by name, as `organization/project`                                  |
 | `awaitstep project use --all`       | Use every project this sign-in can reach                                      |
+| `awaitstep workflow new <name>`     | Start a workflow in a folder of its own (offline)                             |
 | `awaitstep workflow status`         | Show what you changed since the last pull (offline)                           |
 | `awaitstep workflow check [folder]` | Find problems in your files before you push (offline)                         |
 | `awaitstep workflow types`          | Write the types your editor needs for workflow code (offline)                 |
@@ -143,6 +144,28 @@ keep them.
 
 Some workflows have paths that cross, so they can't be written as one list. A pull writes those with
 `entry`, `nodes` and `edges` in place of `flow`.
+
+### Start a workflow here
+
+`awaitstep new "Order follow-up"` makes a folder with a `workflow.ts` and one step, without
+contacting the instance:
+
+```ts
+import { defineWorkflow, step } from '@awaitstep/cli'
+
+export default defineWorkflow({
+  name: 'Order follow-up',
+  flow: [step('first_step', { name: 'First step', code: './steps/first-step.ts' })],
+})
+```
+
+Run it inside a workspace's folder, or name that folder:
+`awaitstep new "Order follow-up" awaitstep/acme/billing/default`. Add `--function` to start a
+Function. A workflow can't become a Function later, or the other way round.
+
+Nothing is on the instance until you push. `awaitstep push` creates the workflow in that workspace
+and saves it. It also brings the files the instance adds, such as `handlers/fetch.ts`. Until then,
+`awaitstep status` marks the folder as new.
 
 ### Step files
 

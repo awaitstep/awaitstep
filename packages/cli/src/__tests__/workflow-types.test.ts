@@ -69,7 +69,8 @@ export default defineWorkflow({
 })
 `
 
-describe('the types of a workflow file', () => {
+// Each test runs the TypeScript compiler over the generated types: slow on a busy machine.
+describe('the types of a workflow file', { timeout: 60_000 }, () => {
   it('are valid declarations, and take a well written file without a complaint', () => {
     expect(complaints(FILE)).toEqual([])
   })

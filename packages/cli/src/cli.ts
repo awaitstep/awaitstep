@@ -632,7 +632,7 @@ async function main() {
         )
       }
       if (started.kind === 'which-workspace') {
-        const example = `awaitstep workflow new "${args[0]}"`
+        const example = `awaitstep new "${args[0]}"`
         const layout = `${shown(root)}/<organization>/<project>/<workspace>`
         if (started.folders.length === 0) {
           return fail(

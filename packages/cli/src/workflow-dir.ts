@@ -135,7 +135,11 @@ export function folderTexts(pulled: LocalFiles, kept: LocalNames = {}): Record<s
       kept.workflow && sameWorkflow(kept.workflow.graph, files.graph)
         ? kept.workflow.text
         : workflowFileText(files.graph),
-    [LOCAL_LAYOUT_FILE]: json({ ...files.layout, edgeIds: edgeIdsOf(files.graph) }),
+    [LOCAL_LAYOUT_FILE]: json({
+      ...files.layout,
+      edgeIds: edgeIdsOf(files.graph),
+      order: files.graph.nodes.map((node) => node.id),
+    }),
   }
 }
 
@@ -218,6 +222,14 @@ export async function writeWorkflowDir(
   await writeState(dir, { ...files.state, ...pulled, files: hashesOf(texts) })
 }
 
+function attempt<T>(read: () => T): T | null {
+  try {
+    return read()
+  } catch {
+    return null
+  }
+}
+
 /**
  * Starts a workflow in a folder that has nothing in it: its files, and a
  * `state.json` that says the instance doesn't have it yet, so every file
@@ -243,7 +255,8 @@ export async function startWorkflowDir(dir: string, files: LocalFiles): Promise<
  */
 export async function graphIn(dir: string): Promise<Record<string, unknown> | null> {
   const written = await readFile(join(dir, WORKFLOW_FILE), 'utf8').catch(() => null)
-  const read = written === null ? null : readWorkflowFile(written)
+  // A file too deeply nested to read is one that can't be read, never the end of the command.
+  const read = written === null ? null : attempt(() => readWorkflowFile(written))
   return read?.ok ? (read.value.graph as unknown as Record<string, unknown>) : null
 }
 
@@ -327,7 +340,11 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
   const written = texts[WORKFLOW_FILE]
   if (written === undefined) throw new Error(`${join(dir, WORKFLOW_FILE)} is missing`)
   const layout = parsed<LocalLayout>(dir, LOCAL_LAYOUT_FILE, texts)
-  const read = readWorkflowFile(written, isHashes(layout.edgeIds) ? layout.edgeIds : {})
+  const read = readWorkflowFile(
+    written,
+    isHashes(layout.edgeIds) ? layout.edgeIds : {},
+    Array.isArray(layout.order) ? layout.order.filter((id) => typeof id === 'string') : [],
+  )
   if (!read.ok) {
     throw new WorkflowFileError(
       read.problems

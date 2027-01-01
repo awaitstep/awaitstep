@@ -73,6 +73,12 @@ export interface LocalLayout {
    * nodes in the order they run names no connection): by the nodes it joins.
    */
   edgeIds?: Record<string, string>
+  /**
+   * The node ids in the order the document lists them, for a graph file that
+   * lists its nodes in the order they run. Generated code tells two nodes of
+   * one name apart by which is listed first.
+   */
+  order?: string[]
 }
 
 export type LocalState = Omit<WorkflowMetadata, 'name' | 'description'>
