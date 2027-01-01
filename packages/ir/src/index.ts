@@ -228,6 +228,22 @@ export {
 } from './env-vars.js'
 export { contentHash } from './content-hash.js'
 export { stepSourcePath } from './node-source.js'
+export {
+  LOCAL_GRAPH_FILE,
+  LOCAL_LAYOUT_FILE,
+  LOCAL_STATE_FILE,
+  fromLocalFiles,
+  toLocalFiles,
+  type LocalEdge,
+  type LocalEdgeSides,
+  type LocalFileError,
+  type LocalFiles,
+  type LocalGraph,
+  type LocalLayout,
+  type LocalNode,
+  type LocalRuntime,
+  type LocalState,
+} from './local-files.js'
 export { migrateArtifact } from './migrate.js'
 export {
   RESERVED_VAR_NAMES,
@@ -320,6 +336,19 @@ export {
 } from './expressions.js'
 export { NodeRegistry } from './node-registry.js'
 export type { NodeBundle } from './node-bundle.js'
+export { nodeInputsSchema, workflowFileSchema, type JsonSchema } from './local-schema.js'
+export {
+  createRemoteNodeRegistry,
+  nodeChecksum,
+  RegistryBundleError,
+  type RegistryNodeSource,
+  type RemoteNodeReader,
+  type RegistryIndex,
+  type RegistryNodeEntry,
+  type RegistryVersionEntry,
+  type RemoteNodeRegistry,
+  type RemoteNodeRegistryConfig,
+} from './remote-node-registry.js'
 export {
   legacyNodeBundleChecksumInput,
   nodeBundleChecksumInput,
