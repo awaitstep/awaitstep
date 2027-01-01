@@ -9,10 +9,17 @@ import {
   projectFilePathError,
   nameStepFiles,
   type LocalFiles,
+  type LocalGraph,
   type LocalLayout,
   type LocalState,
 } from '@awaitstep/ir'
-import { WORKFLOW_FILE, edgeIdsOf, readWorkflowFile, workflowFileText } from './workflow-file.js'
+import {
+  WORKFLOW_FILE,
+  edgeIdsOf,
+  readWorkflowFile,
+  sameWorkflow,
+  workflowFileText,
+} from './workflow-file.js'
 
 /** The files a workflow folder keeps for itself; a project file can't take their names. */
 export const OWN_FILES: readonly string[] = [WORKFLOW_FILE, LOCAL_LAYOUT_FILE, LOCAL_STATE_FILE]
@@ -109,13 +116,17 @@ const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
 export function folderTexts(pulled: LocalFiles, kept: LocalNames = {}): Record<string, string> {
   if (Object.hasOwn(pulled.sources, WORKFLOW_FILE)) {
     throw new Error(
-      `This workflow has a project file named ${WORKFLOW_FILE}, which is the name the CLI keeps the workflow itself under. Rename that file on the instance, then pull again.`,
+      `This workflow has a project file named ${WORKFLOW_FILE}, the name the CLI uses for the workflow itself. Rename that file on the instance, then pull again.`,
     )
   }
   const files = nameStepFiles(pulled, kept.code)
   return {
     ...files.sources,
-    [WORKFLOW_FILE]: workflowFileText(files.graph),
+    // Written again only when the workflow differs: the person's own wording and comments stay.
+    [WORKFLOW_FILE]:
+      kept.workflow && sameWorkflow(kept.workflow.graph, files.graph)
+        ? kept.workflow.text
+        : workflowFileText(files.graph),
     [LOCAL_LAYOUT_FILE]: json({ ...files.layout, edgeIds: edgeIdsOf(files.graph) }),
   }
 }
@@ -123,6 +134,8 @@ export function folderTexts(pulled: LocalFiles, kept: LocalNames = {}): Record<s
 /** The file each step's code already has in a folder, by node id: a pull keeps it. */
 export interface LocalNames {
   code?: Record<string, string>
+  /** The workflow's file as the folder has it, and the graph it reads as. */
+  workflow?: { text: string; graph: LocalGraph }
 }
 
 /** The names in the folder as it is; none for a folder that is new or can't be read. */
@@ -133,6 +146,7 @@ export async function namesIn(dir: string): Promise<LocalNames> {
   })
   if (!folder) return {}
   return {
+    workflow: { text: folder.texts[WORKFLOW_FILE]!, graph: folder.files.graph },
     code: Object.fromEntries(
       folder.files.graph.nodes.flatMap((node) =>
         typeof node.code === 'string' ? [[node.id, node.code]] : [],

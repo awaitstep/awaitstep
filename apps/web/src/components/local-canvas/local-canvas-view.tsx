@@ -89,7 +89,7 @@ interface LocalCanvasViewProps {
 /** What the line beside the controls says, until the next thing happens. */
 type Said = { text: string; at: number } | null
 
-/** "Updated from workflow.json" for the files of this folder that changed, the layout file aside. */
+/** "Updated from workflow.ts" for the files of this folder that changed, the layout file aside. */
 function updatedFrom(path: string, files: readonly string[]): string | null {
   const own = files
     .filter((file) => file.startsWith(`${path}/`))

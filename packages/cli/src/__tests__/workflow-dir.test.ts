@@ -125,7 +125,7 @@ describe('workflow folder', () => {
 
   it.each([
     ['is missing', null, /workflow\.ts is missing/],
-    ['holds code that would have to run', "name: 'Charge'", /workflow\.ts:\d+: only plain values/],
+    ['holds code that would have to run', "name: 'Charge'", /workflow\.ts:\d+: Only plain values/],
   ])('refuses to read the folder when the workflow file %s', async (_case, broken, message) => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
     if (broken) await edit(broken, 'name: process.env.NAME')

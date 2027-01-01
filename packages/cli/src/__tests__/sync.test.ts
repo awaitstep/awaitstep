@@ -62,6 +62,23 @@ describe('file names', () => {
   })
 })
 
+describe('a pull over a workflow file someone wrote', () => {
+  it('keeps the file, comments and all, while the workflow is the same on the instance', async () => {
+    const { instance, workflows } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    await edit(dir, 'export default', '// Charges the card once.\nexport default')
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(await pullWorkflow(instance, 'wf1', dir)).toMatchObject({ kind: 'pulled' })
+    expect(await text(dir, 'workflow.ts')).toContain('// Charges the card once.')
+
+    workflows.get('wf1')!.ir.nodes[0]!.name = 'Renamed on the instance'
+    await pullWorkflow(instance, 'wf1', dir, { force: true })
+    const written = await text(dir, 'workflow.ts')
+    expect(written).toContain("name: 'Renamed on the instance',")
+    expect(written).not.toContain('// Charges the card once.')
+  })
+})
+
 describe('push', () => {
   it('saves an edited step against the hash it was pulled at, then has nothing left to push', async () => {
     const { instance, workflows, calls } = fakeInstance()
@@ -107,7 +124,7 @@ describe('push', () => {
     await pullWorkflow(instance, 'wf1', dir)
     await edit(dir, "name: 'Charge'", 'name: nameOf()')
     const before = calls.length
-    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/workflow\.ts:\d+: only plain values/)
+    await expect(pushWorkflow(instance, dir)).rejects.toThrow(/workflow\.ts:\d+: Only plain values/)
     expect(calls).toHaveLength(before)
   })
 

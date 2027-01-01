@@ -63,7 +63,8 @@ const required = (field: ConfigField) =>
   field.showWhen === undefined
 
 function comment(field: ConfigField, pad: string): string[] {
-  const said = [field.label, field.description].filter(Boolean).join(': ').replace(/\*\//g, '* /')
+  const words = [field.label, field.description].filter(Boolean).join(': ').replace(/\*\//g, '* /')
+  const said = words && !/[.!?)]$/.test(words) && field.default !== undefined ? `${words}.` : words
   const byDefault = field.default === undefined ? '' : ` Default: ${JSON.stringify(field.default)}.`
   return said || byDefault ? [`${pad}/** ${said}${byDefault} */`] : []
 }
@@ -79,15 +80,15 @@ function inputsOf(definition: NodeDefinition, name: string): string {
   return `export interface ${name} {\n${lines.join('\n')}${lines.length > 0 ? '\n' : ''}}`
 }
 
-const HEAD = `/** A value read from an earlier node or the trigger, written as text: '{{fetch_order.total}}'. */
+const HEAD = `/** A value from the trigger or an earlier node, written as text: '{{fetch_order.total}}'. */
 export type FromEarlier = \`\${string}{{\${string}}}\${string}\`
 
-/** One place in a workflow: what a helper such as step('id', { … }) gives. */
+/** One node in a workflow: what a helper such as step('id', { … }) returns. */
 export interface FlowNode {
   readonly id: string
   readonly type: string
 }
-/** What end() gives: the path stops here. */
+/** What end() returns: the path stops here. */
 export interface FlowEnd {
   readonly end: true
 }
@@ -100,29 +101,30 @@ export interface Retries {
   backoff?: 'constant' | 'linear' | 'exponential'
 }
 
-/** What every node has beside its inputs. */
+/** The settings every node has beside its inputs. */
 export interface NodeSettings {
   /** The name shown on the canvas and in a run's steps. */
   name: string
-  /** The node's version. A built-in node needs none. */
+  /** The node's version. Built-in nodes don't need one. */
   version?: string
   provider?: string | null
   /** Retries and timeout, for a node that runs as a step. */
   config?: { retries?: Retries; timeout?: string | number }
-  /** Inputs the types don't know, or ones named like a setting above (an input called "name"). */
+  /** Inputs your editor doesn't know, or ones named like a setting above, such as an input called "name". */
   inputs?: Record<string, unknown>
 }
 
-/** For a node that opens no paths: the label of its connection to the next node, when it has one. */
+/** Options for a node without paths. */
 export interface GoesOn {
+  /** The label of its connection to the next node, if it has one. */
   then?: string
 }
 
-/** For a node that opens paths. */
+/** Options for a node with paths. */
 export interface PathOptions {
-  /** The label of its own connection to the next node; false for none, null for one without a label. */
+  /** The label of the node's own connection to the next node. Use null for no label, false for no connection. */
   then?: string | null | false
-  /** Whether the ends of its paths lead on to the next node. */
+  /** Whether its paths go on to the next node when they end. */
   join?: boolean
 }
 
@@ -135,7 +137,7 @@ export interface Connection {
 export interface WorkflowSettings {
   name: string
   description?: string
-  /** 'script' for a function; a workflow has none. */
+  /** 'script' for a function. Leave it out for a workflow. */
   kind?: 'script'
   runtime?: {
     provider?: string
@@ -156,7 +158,7 @@ export declare function defineWorkflow(
     ),
 ): unknown
 
-/** Ends a path: nothing written after the paths around it follows on from here. */
+/** Stops a path of a branch or a wait here, so it doesn't go on to the next node. */
 export declare function end(): FlowEnd
 `
 
@@ -180,7 +182,7 @@ function helperOf(definition: NodeDefinition): string {
       `export declare function ${helper}<const Label extends string>(`,
       `  id: string,`,
       `  settings: NodeSettings & Omit<${inputs}, 'branches'> & {`,
-      `    /** Each path: its label, and the condition that takes it. An empty condition is the "otherwise" path. */`,
+      `    /** The paths: each has a label and a condition. The path with an empty condition runs when no other does. */`,
       `    branches: readonly { label: Label; condition: string }[]`,
       `  },`,
       `  paths?: { [Path in Label]?: Flow },`,
@@ -190,7 +192,7 @@ function helperOf(definition: NodeDefinition): string {
   }
   const code =
     definition.id === 'step'
-      ? ` & { /** The file holding the step's code. */ code: \`./\${string}\` }`
+      ? ` & { /** The file with the step's code, such as './steps/fetch-order.ts'. */ code: \`./\${string}\` }`
       : ''
   const paths = Object.hasOwn(PATHS, definition.id) ? PATHS[definition.id] : undefined
   return [
@@ -237,8 +239,8 @@ export function workflowModuleTypes(definitions: readonly NodeDefinition[]): str
     ].join('\n'),
     [
       `/**`,
-      ` * A node of an installed kind: node('slack', 'tell_team', { … }). The inputs of a kind that`,
-      ` * isn't installed here aren't checked: run \`awaitstep node add <id>\`.`,
+      ` * A node you installed: node('slack', 'tell_team', { … }). If it isn't installed in this`,
+      ` * repository, its inputs aren't checked. To install it, run \`awaitstep node add <id>\`.`,
       ` */`,
       `export declare function node<Kind extends keyof InstalledNodes | (string & {})>(`,
       `  type: Kind,`,

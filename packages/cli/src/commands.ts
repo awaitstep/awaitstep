@@ -132,7 +132,6 @@ export interface PushLine {
   ignored?: string[]
   /** Files under `modules/` that are the person's own or a changed Library copy: never sent. */
   copies?: string[]
-  /** Files in `nodes/` that the graph file doesn't list: not sent. */
 }
 
 /** Pushes one folder, or every workflow folder under `root` that has changes. */

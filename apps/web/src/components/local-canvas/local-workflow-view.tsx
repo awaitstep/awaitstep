@@ -45,7 +45,7 @@ const isFullScreen = () => document.fullscreenElement !== null
 
 /** The file a broken folder should be fixed in: the first one its problems name. */
 function brokenFile(state: LocalCanvasState): string {
-  return state.findings.find((finding) => !finding.warning)?.file ?? 'workflow.json'
+  return state.findings.find((finding) => !finding.warning)?.file ?? 'workflow.ts'
 }
 
 /** One workflow folder: its bar, and its canvas or what stops it from being drawn. */
@@ -118,10 +118,10 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
       all
         ? null
         : changedOnDisk
-          ? `The file of “${changedOnDisk}” changed since you opened it`
+          ? `“${changedOnDisk}” changed in your files since you opened it`
           : written.length < waiting.length
             ? `Couldn’t save to ${LAYOUT_FILE}`
-            : `Couldn’t save “${unwritten}” to its file`,
+            : `Couldn’t save “${unwritten}” to your files`,
     )
     if (all) setSavedAt(new Date())
     return all
@@ -273,7 +273,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
         open={reloading}
         onOpenChange={setReloading}
         title="Discard your unsaved canvas changes?"
-        description="A node's file changed on disk. Reloading replaces your unsaved changes with what is in your files."
+        description="A node you edited here also changed in your files. Reloading replaces your unsaved changes with what is in your files."
         confirmLabel="Discard and reload"
         variant="warning"
         onConfirm={handleReload}
