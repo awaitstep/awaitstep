@@ -1,6 +1,10 @@
 {
   "extends": ["//"],
   "tasks": {
+    "build:local-canvas": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist-local-canvas/**"]
+    },
     "dev": {
       "with": ["@awaitstep/api#dev"],
       "persistent": true,

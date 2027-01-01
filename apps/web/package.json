@@ -19,6 +19,7 @@
   "scripts": {
     "dev": "vite dev --host",
     "build": "vite build",
+    "build:local-canvas": "vite build -c vite.local-canvas.config.ts",
     "build:cf": "BUILD_TARGET=cf vite build",
     "dev:cf": "BUILD_TARGET=cf vite dev",
     "deploy:cf": "BUILD_TARGET=cf vite build && wrangler deploy",
