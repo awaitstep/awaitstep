@@ -34,6 +34,8 @@ export default tseslint.config(
       'apps/web/src/worker.ts',
       'apps/web/src/lib/cf-context.ts',
       'packages/node-cli/**',
+      // A command-line tool: reading and writing the developer's disk is its job.
+      'packages/cli/**',
       'packages/provider-cloudflare/**',
     ],
     rules: {

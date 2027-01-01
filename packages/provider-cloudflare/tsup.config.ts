@@ -4,7 +4,12 @@ import { defineConfig } from 'tsup'
 // script empties it first; a watch never does (the app dev servers beside it would import a missing module).
 export default defineConfig([
   {
-    entry: ['src/index.ts', 'src/codegen/generate.ts', 'src/oauth-permissions.ts'],
+    entry: [
+      'src/index.ts',
+      'src/codegen/generate.ts',
+      'src/oauth-permissions.ts',
+      'src/editor-types/index.ts',
+    ],
     format: ['esm'],
     dts: !process.env.NO_DTS,
     clean: false,

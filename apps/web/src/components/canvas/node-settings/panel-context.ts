@@ -22,6 +22,12 @@ export interface NodeWriter {
   rename: (nodeId: string, name: string) => void
   /** The connections out of the node, changed as a list (order kept, new ones last). */
   setOutgoing: (nodeId: string, update: (edges: PanelEdge[]) => PanelEdge[]) => void
+  /**
+   * The connections are not this writer's to change (they are kept somewhere
+   * the settings don't write): the tabs that add, remove or retarget paths
+   * are shown read-only.
+   */
+  fixedConnections?: boolean
 }
 
 export const storeWriter: NodeWriter = {

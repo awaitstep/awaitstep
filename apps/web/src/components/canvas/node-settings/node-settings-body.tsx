@@ -174,6 +174,11 @@ export function NodeSettingsBody({
   const locked = lockedTabs(irNode, tabs)
   const active = shownTab(requestedTab, tabs, locked)
   const activeTab = tabs.find((tab) => tab.id === active)
+  // A tab that changes the node's paths, under a writer that can't change connections.
+  const tabReadOnly =
+    readOnly ||
+    (writer.fixedConnections === true &&
+      (activeTab?.role === 'conditions' || activeTab?.role === 'paths'))
   const messages = [
     ...problems.map((problem) => problem.message),
     ...Object.entries(expressionErrors).map(
@@ -216,7 +221,7 @@ export function NodeSettingsBody({
         footerEnd={customSource && <CustomNodeFooter source={customSource} />}
       >
         {/* A disabled fieldset disables every control in it, so a read-only version is read-only here too. */}
-        <fieldset disabled={readOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+        <fieldset disabled={tabReadOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
           {definition && activeTab && !missingCustom && (
             <TabContent
               tab={activeTab}
@@ -225,7 +230,7 @@ export function NodeSettingsBody({
               kind={kind}
               scope={scope}
               errors={errors}
-              readOnly={readOnly}
+              readOnly={tabReadOnly}
               onChange={updateField}
               onEnlarge={handleEnlarge}
               focusEnlarge={editorView === 'collapsed'}
