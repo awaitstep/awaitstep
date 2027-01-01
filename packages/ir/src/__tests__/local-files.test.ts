@@ -1,0 +1,169 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { fromLocalFiles, toLocalFiles } from '../local-files.js'
+import type { ArtifactIR } from '../types.js'
+
+const REPO = join(import.meta.dirname, '../../../..')
+const EXAMPLE_DIRS = [
+  'packages/ir/src/__tests__/fixtures',
+  'skills/awaitstep-workflows/references/examples',
+  'skills/awaitstep-functions/references/examples',
+  'skills/awaitstep-n8n/references/examples',
+]
+
+function documents(): [string, ArtifactIR][] {
+  return EXAMPLE_DIRS.flatMap((dir) =>
+    readdirSync(join(REPO, dir))
+      .filter((file) => file.endsWith('.json'))
+      .map((file): [string, ArtifactIR] => {
+        const parsed = JSON.parse(readFileSync(join(REPO, dir, file), 'utf8')) as {
+          ir?: ArtifactIR
+        }
+        return [`${dir}/${file}`, parsed.ir ?? (parsed as ArtifactIR)]
+      })
+      // The n8n examples sit beside the n8n exports they were made from.
+      .filter(([, ir]) => typeof ir.entryNodeId === 'string'),
+  )
+}
+
+/** Through JSON, as the files are on disk between the two calls. */
+function throughDisk<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+const order: ArtifactIR = {
+  kind: 'workflow',
+  irVersion: 4,
+  nameStyle: 'lowercase',
+  metadata: {
+    name: 'Order paid',
+    description: 'Charges an order',
+    version: 3,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-02T00:00:00.000Z',
+  },
+  nodes: [
+    {
+      id: 'charge',
+      type: 'step',
+      name: 'Charge order',
+      position: { x: 10, y: 20 },
+      version: '1.0.0',
+      data: { code: 'export default async function charge_order() {}\n', retryLimit: 2 },
+    },
+    {
+      id: 'tell',
+      type: 'slack',
+      name: 'Tell Slack',
+      version: '1.1.0',
+      data: { action: 'Send Message', channel: 'C1' },
+    },
+  ],
+  edges: [{ id: 'e1', source: 'charge', target: 'tell', label: 'paid', sourceSide: 'right' }],
+  entryNodeId: 'charge',
+  runtime: {
+    provider: 'cloudflare',
+    files: [{ path: 'handlers/fetch.ts', source: 'export default () => new Response()\n' }],
+  },
+}
+
+describe('local files', () => {
+  it.each(documents())('%s comes back identical after a split and rebuild', (_name, ir) => {
+    const back = fromLocalFiles(throughDisk(toLocalFiles(ir)))
+    expect(back).toEqual({ ok: true, value: ir })
+  })
+
+  it('keeps code, positions and server counters out of the graph file', () => {
+    const { graph, layout, state, sources } = toLocalFiles(order)
+    expect(JSON.stringify(graph)).not.toMatch(
+      /charge_order|new Response|position|sourceSide|createdAt/,
+    )
+    expect(graph.nodes[0]).toMatchObject({ code: 'steps/charge.ts', inputs: { retryLimit: 2 } })
+    expect(graph.nodes[1]?.inputs).toEqual({ action: 'Send Message', channel: 'C1' })
+    expect(graph.runtime?.files).toEqual(['handlers/fetch.ts'])
+    expect(Object.keys(sources).sort()).toEqual(['handlers/fetch.ts', 'steps/charge.ts'])
+    expect(layout).toEqual({
+      nodes: { charge: { x: 10, y: 20 } },
+      edges: { e1: { sourceSide: 'right' } },
+    })
+    expect(state.version).toBe(3)
+  })
+
+  it('carries an edit of each file into the rebuilt document', () => {
+    const files = throughDisk(toLocalFiles(order))
+    files.sources['steps/charge.ts'] = 'export default async function charge_order() { return 1 }\n'
+    files.graph.nodes[1]!.inputs!['channel'] = 'C2'
+    files.layout.nodes['tell'] = { x: 300, y: 0 }
+    const back = fromLocalFiles(files)
+    if (!back.ok) throw new Error('expected a document')
+    expect(back.value.nodes[0]?.data['code']).toContain('return 1')
+    expect(back.value.nodes[1]).toMatchObject({
+      data: { channel: 'C2' },
+      position: { x: 300, y: 0 },
+    })
+  })
+
+  it('names the missing file and its node instead of building a document', () => {
+    const files = throughDisk(toLocalFiles(order))
+    delete files.sources['steps/charge.ts']
+    delete files.sources['handlers/fetch.ts']
+    expect(fromLocalFiles(files)).toEqual({
+      ok: false,
+      errors: [
+        expect.objectContaining({ file: 'steps/charge.ts', nodeId: 'charge' }),
+        expect.objectContaining({ file: 'handlers/fetch.ts' }),
+      ],
+    })
+  })
+
+  it('does not read a node id as a layout entry it never had', () => {
+    const files = throughDisk(
+      toLocalFiles({
+        ...order,
+        nodes: [{ ...order.nodes[1]!, id: 'constructor' }],
+        edges: [],
+        entryNodeId: 'constructor',
+      }),
+    )
+    const back = fromLocalFiles(files)
+    if (!back.ok) throw new Error('expected a document')
+    expect(back.value.nodes[0]).not.toHaveProperty('position')
+  })
+
+  it('keeps both a step’s code and a project file stored at the step’s path', () => {
+    const clash: ArtifactIR = {
+      ...order,
+      runtime: { files: [{ path: 'steps/charge.ts', source: 'export const old = 1\n' }] },
+    }
+    const files = throughDisk(toLocalFiles(clash))
+    expect(files.sources['steps/charge.ts']).toContain('charge_order')
+    expect(fromLocalFiles(files)).toEqual({ ok: true, value: clash })
+  })
+
+  it('keeps the position and sides of a node and an edge named __proto__', () => {
+    const odd: ArtifactIR = {
+      ...order,
+      nodes: [{ ...order.nodes[0]!, id: '__proto__' }, order.nodes[1]!],
+      edges: [{ id: '__proto__', source: '__proto__', target: 'tell', targetSide: 'left' }],
+      entryNodeId: '__proto__',
+    }
+    expect(fromLocalFiles(throughDisk(toLocalFiles(odd)))).toEqual({ ok: true, value: odd })
+  })
+
+  it('lets the layout and state files change positions, sides and counters only', () => {
+    const files = throughDisk(toLocalFiles(order))
+    Object.assign(files.layout.edges['e1']!, { target: 'charge', source: 'tell', label: 'moved' })
+    Object.assign(files.layout.nodes['charge']!, { x: 99, name: 'Renamed' })
+    Object.assign(files.state, { name: 'Renamed', description: 'Rewritten', version: 7 })
+    const back = fromLocalFiles(files)
+    if (!back.ok) throw new Error('expected a document')
+    expect(back.value.edges[0]).toEqual(order.edges[0])
+    expect(back.value.nodes[0]?.position).toEqual({ x: 99, y: 20 })
+    expect(back.value.metadata).toMatchObject({
+      name: 'Order paid',
+      description: 'Charges an order',
+      version: 7,
+    })
+  })
+})

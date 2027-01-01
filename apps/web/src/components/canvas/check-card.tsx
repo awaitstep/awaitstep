@@ -17,12 +17,15 @@ interface CheckCardProps {
   title: string
   /** One line under the title: what was found. */
   summary: ReactNode
-  onClose: () => void
+  /** Left out for a card that stays until what it says is fixed. */
+  onClose?: () => void
+  /** A width of its own, where the canvas has less room than the editor's. */
+  className?: string
   children?: ReactNode
 }
 
 /** What a check found, in a card above its button at the canvas's bottom right. */
-export function CheckCard({ title, summary, onClose, children }: CheckCardProps) {
+export function CheckCard({ title, summary, onClose, className, children }: CheckCardProps) {
   // A tool opened after the check covers it; closing that brings the result back.
   const covered = useCanvasLayoutStore(isToolPanelOpen)
   if (covered) return null
@@ -30,7 +33,10 @@ export function CheckCard({ title, summary, onClose, children }: CheckCardProps)
   return (
     <section
       aria-label={title}
-      className="flex min-h-0 max-h-[min(320px,45vh)] w-[min(600px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg"
+      className={cn(
+        'flex min-h-0 max-h-[min(320px,45vh)] w-[min(600px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg',
+        className,
+      )}
     >
       <div className="flex shrink-0 items-center justify-between gap-2 py-2 pl-3 pr-2">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -39,17 +45,19 @@ export function CheckCard({ title, summary, onClose, children }: CheckCardProps)
             {summary}
           </span>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onClose}
-          title="Close"
-          aria-label={`Close ${title}`}
-          className="size-7 text-muted-foreground"
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </Button>
+        {onClose && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            title="Close"
+            aria-label={`Close ${title}`}
+            className="size-7 text-muted-foreground"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </Button>
+        )}
       </div>
       {children && (
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-border/60 p-1.5">
