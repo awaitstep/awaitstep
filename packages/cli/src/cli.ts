@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
-import { readFile, writeFile } from 'node:fs/promises'
+import { lstat, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { emitKeypressEvents } from 'node:readline'
 import { createInterface } from 'node:readline/promises'
@@ -462,8 +462,18 @@ async function ownVersion(): Promise<string> {
 /** Writes the config file in this folder, asking for the instance's address when none was given. */
 async function init(given: string | undefined) {
   const file = join(process.cwd(), CONFIG_FILE)
-  if ((await readFile(file, 'utf8').catch(() => null)) !== null) {
+  // Anything of that name counts, also a folder or a link that leads nowhere.
+  if (await lstat(file).catch(() => null)) {
     return fail(`${CONFIG_FILE} is already here. Edit it, or delete it to start again.`)
+  }
+  // A folder inside a repository that has its file would get a second one, read in place of the first.
+  for (let dir = dirname(process.cwd()); ; dir = dirname(dir)) {
+    if (await lstat(join(dir, CONFIG_FILE)).catch(() => null)) {
+      return fail(
+        `${join(dir, CONFIG_FILE)} already covers this folder. Run your commands here as they are, or delete that file to start again.`,
+      )
+    }
+    if (dirname(dir) === dir) break
   }
   let typed = given
   if (!typed) {
@@ -475,7 +485,8 @@ async function init(given: string | undefined) {
   }
   // An address typed without its start is https, or http for an instance on this computer.
   const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(typed)
-  const instance = /^https?:\/\//i.test(typed) ? typed : `${local ? 'http' : 'https'}://${typed}`
+  // One that names its own start is kept as typed, so another kind (ftp://) is refused, not prefixed.
+  const instance = typed.includes('://') ? typed : `${local ? 'http' : 'https'}://${typed}`
   const parsed = parseConfig(JSON.stringify({ instance }))
   if ('problems' in parsed) return fail(parsed.problems.join('\n'))
   await writeFile(file, JSON.stringify({ instance: parsed.config.instance }, null, 2) + '\n', {

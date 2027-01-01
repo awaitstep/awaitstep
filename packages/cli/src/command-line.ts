@@ -104,7 +104,13 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
   const words = argv.filter((word) => !word.startsWith('-'))
   const help = { command: 'help' as const, args: [], force: false, all: false }
   const asksHelp = flags.includes('--help') || flags.includes('-h') || words[0] === 'help'
-  if (asksHelp) return { ...help, topic: topicOf(words[0] === 'help' ? words.slice(1) : words) }
+  if (asksHelp) {
+    const about = words[0] === 'help' ? words.slice(1) : words
+    const topic = topicOf(about)
+    // Help about a command that doesn't exist says so, with the nearest one.
+    if (!topic && about[0]) return unknown(about[0])
+    return { ...help, topic }
+  }
   const [first, second] = words
   if (!first) {
     return flags.includes('--version') || flags.includes('-v')
@@ -122,9 +128,10 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
     : Object.hasOwn(SHORT, first)
       ? SHORT[first]
       : undefined
+  if (!command && !group) return unknown(first)
   if (!command) {
-    const known = group ? Object.keys(group) : [...Object.keys(SHORT), ...Object.keys(GROUPS)]
-    const meant = nearest(group ? second! : first, known)
+    const known = Object.keys(group!)
+    const meant = nearest(second!, known)
     const typedAs = group ? `${first} ${second}` : first
     return {
       problem: `Unknown command: ${typedAs}.${meant ? ` Did you mean \`awaitstep ${group ? `${first} ` : ''}${meant}\`?` : ''}`,
@@ -156,6 +163,13 @@ export function readCommandLine(argv: readonly string[]): ReadCommandLine {
     return { problem: `Give project names or --all, not both`, about: typed }
   }
   return { command, args, ...set }
+}
+
+function unknown(word: string): ReadCommandLine {
+  const meant = nearest(word, [...Object.keys(SHORT), ...Object.keys(GROUPS)])
+  return {
+    problem: `Unknown command: ${word}.${meant ? ` Did you mean \`awaitstep ${meant}\`?` : ''}`,
+  }
 }
 
 /** What help was asked about: a command, a group, or nothing that is known (the first screen). */
