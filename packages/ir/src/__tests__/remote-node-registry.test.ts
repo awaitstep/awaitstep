@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { legacyNodeBundleChecksumInput, nodeBundleChecksumInput } from '@awaitstep/ir'
-import type { NodeDefinition } from '@awaitstep/ir'
-import { createRemoteNodeRegistry, RegistryBundleError } from '../lib/remote-node-registry.js'
+import { legacyNodeBundleChecksumInput, nodeBundleChecksumInput } from '../node-bundle.js'
+import type { NodeDefinition } from '../node-definition.js'
+import {
+  createRemoteNodeRegistry,
+  nodeChecksum,
+  RegistryBundleError,
+} from '../remote-node-registry.js'
 
 const testIndex = {
   version: 1,
@@ -181,6 +185,36 @@ describe('createRemoteNodeRegistry', () => {
       expect(bundle.definition.id).toBe('test_node')
       expect(bundle.templates.cloudflare).toBe(testTemplate)
       expect(bundle.checksum).toBe(checksum)
+    })
+
+    it.each([
+      ['another version', { ...testNodeJson, version: '../../../../outside' }],
+      ['another id', { ...testNodeJson, id: 'other_node' }],
+    ])('refuses a node file that names %s than the one asked for', async (_case, nodeJson) => {
+      const stableChecksum = await expectedChecksum(nodeJson, { cloudflare: testTemplate })
+      serve({ stableChecksum }, nodeJson)
+
+      const registry = createRemoteNodeRegistry({ baseUrl: 'https://example.com' })
+      await expect(registry.getNodeBundle('test_node', '1.0.0')).rejects.toThrow(
+        RegistryBundleError,
+      )
+      await expect(registry.getNodeSource('test_node', '1.0.0')).rejects.toThrow(
+        RegistryBundleError,
+      )
+    })
+
+    it('hands over the verified files, whose checksum can be worked out again', async () => {
+      const stableChecksum = await expectedChecksum(mergedNodeJson, { cloudflare: testTemplate })
+      serve({ stableChecksum }, mergedNodeJson)
+
+      const registry = createRemoteNodeRegistry({ baseUrl: 'https://example.com' })
+      const source = await registry.getNodeSource('test_node', '1.0.0')
+
+      expect(source.checksum).toBe(stableChecksum)
+      expect(await nodeChecksum(source.raw, source.templates)).toBe(stableChecksum)
+      expect(await nodeChecksum(source.raw, { cloudflare: testTemplate + ' ' })).not.toBe(
+        stableChecksum,
+      )
     })
 
     it('falls back to default template when provider-specific is missing', async () => {

@@ -19,6 +19,7 @@
         "packages/codegen/package.json",
         "packages/db/package.json",
         "packages/email/package.json",
+        "packages/cli/package.json",
         "packages/node-cli/package.json",
         "packages/provider-cloudflare/package.json",
         "packages/theme/package.json",
