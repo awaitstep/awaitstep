@@ -27,6 +27,7 @@ describe('config file', () => {
     ['{"instance":"https://me:secret@x.example"}', 'name or password'],
     ['{"instance":"https://x.example/acme?tab=1"}', '? or #'],
     ['{"instance":"https://x.example","registry":"https://me:secret@r.example"}', 'registry'],
+    ['{"instance":"not an address"}', 'https://'],
     ['{', 'isn’t valid JSON'],
   ])('says what is wrong with %s', (text, about) => {
     const result = parseConfig(text)

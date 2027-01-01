@@ -4,6 +4,9 @@ import { z } from 'zod'
 /** The file a project keeps at its root: which instance, which registry, which folder. */
 export const CONFIG_FILE = 'awaitstep.config.json'
 
+/** The address read as one, or null for text that isn't an address (said by the check before). */
+const urlOf = (value: string) => (URL.canParse(value) ? new URL(value) : null)
+
 /**
  * An address as the file may hold it. The file is committed, so it never
  * carries a name or password; and an address with a `?` or `#` part is a page
@@ -11,10 +14,10 @@ export const CONFIG_FILE = 'awaitstep.config.json'
  */
 const address = z
   .url({ protocol: /^https?$/, error: 'must be an address that starts with https://' })
-  .refine((value) => !new URL(value).username && !new URL(value).password, {
+  .refine((value) => !urlOf(value)?.username && !urlOf(value)?.password, {
     message: 'must not hold a name or password: this file is committed',
   })
-  .refine((value) => !new URL(value).search && !new URL(value).hash, {
+  .refine((value) => !urlOf(value)?.search && !urlOf(value)?.hash, {
     message: 'must be the address alone, without a ? or # part',
   })
   .transform((value) => value.replace(/\/+$/, ''))
