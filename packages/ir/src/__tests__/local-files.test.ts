@@ -1,7 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { fromLocalFiles, toLocalFiles } from '../local-files.js'
+import {
+  fromLocalFiles,
+  joinLocalGraph,
+  localNodePath,
+  splitLocalGraph,
+  toLocalFiles,
+} from '../local-files.js'
 import type { ArtifactIR } from '../types.js'
 
 const REPO = join(import.meta.dirname, '../../../..')
@@ -166,4 +172,28 @@ describe('local files', () => {
       version: 7,
     })
   })
+})
+
+describe('a node in a file of its own', () => {
+  const graph = toLocalFiles(documents()[0]![1]).graph
+
+  it('gives back the same graph once each node is read from its file', () => {
+    const split = splitLocalGraph(graph)
+    expect(split.graph.nodes).toEqual(graph.nodes.map((node) => localNodePath(node.id)))
+    const joined = joinLocalGraph(split.graph, (path) => split.nodes[path])
+    expect(joined).toMatchObject({ ok: true, value: { graph } })
+  })
+
+  it('keeps two nodes with one id in the graph file, so neither is lost', () => {
+    const twice = { ...graph, nodes: [graph.nodes[0]!, graph.nodes[0]!] }
+    expect(splitLocalGraph(twice)).toEqual({ graph: twice, nodes: {} })
+  })
+
+  it.each(['nodes/../workflow.json', '../nodes/a.json', 'nodes/deep/a.json', 'steps/a.ts'])(
+    'reads no node from %s',
+    (path) => {
+      const read = () => graph.nodes[0]
+      expect(joinLocalGraph({ ...graph, nodes: [path] }, read).ok).toBe(false)
+    },
+  )
 })

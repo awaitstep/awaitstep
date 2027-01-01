@@ -1,5 +1,8 @@
 export { CONFIG_FILE, parseConfig, type CliConfig } from './config.js'
 export {
+  NODE_SCHEMA_FILE,
+  folderTexts,
+  isOwnFile,
   readWorkflowDir,
   workflowDirChanges,
   writeWorkflowDir,

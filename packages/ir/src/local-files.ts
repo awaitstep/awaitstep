@@ -1,4 +1,5 @@
 import { stepSourcePath } from './node-source.js'
+import { STEP_SOURCE_DIR } from './project-files.js'
 import type {
   ArtifactIR,
   Edge,
@@ -72,8 +73,86 @@ export interface LocalLayout {
 
 export type LocalState = Omit<WorkflowMetadata, 'name' | 'description'>
 
+/**
+ * The graph file as a folder holds it: each node is the path of a file of its
+ * own, so a node's inputs are edited where the node is. A node that can't have
+ * one (two nodes with one id) stays whole in the list.
+ */
+export type LocalGraphFile = Omit<LocalGraph, 'nodes'> & { nodes: (string | LocalNode)[] }
+
+/** The folder each node's own file is kept in. */
+export const LOCAL_NODES_DIR = 'nodes'
+
+/** Whether a path is where a node's own file goes: a `.json` file directly in the nodes folder. */
+export function isLocalNodePath(path: string): boolean {
+  const parts = path.split('/')
+  return parts.length === 2 && parts[0] === LOCAL_NODES_DIR && parts[1]!.endsWith('.json')
+}
+
+/** Where a node's own file is kept: named as its step file would be, so two ids never share one. */
+export function localNodePath(nodeId: string): string {
+  const stem = stepSourcePath(nodeId).slice(STEP_SOURCE_DIR.length + 1, -'.ts'.length)
+  return `${LOCAL_NODES_DIR}/${stem}.json`
+}
+
+/**
+ * Takes each node out of the graph into a file of its own. With `inline`, or
+ * for a node whose id another node has too, the node stays in the graph file.
+ */
+export function splitLocalGraph(
+  graph: LocalGraph,
+  inline = false,
+): { graph: LocalGraphFile; nodes: Record<string, LocalNode> } {
+  const seen = new Set<string>()
+  const twice = new Set<string>()
+  for (const { id } of graph.nodes) (seen.has(id) ? twice : seen).add(id)
+  const files: [string, LocalNode][] = []
+  const nodes = graph.nodes.map((node) => {
+    if (inline || twice.has(node.id) || typeof node.id !== 'string') return node
+    const path = localNodePath(node.id)
+    files.push([path, node])
+    return path
+  })
+  return { graph: { ...graph, nodes }, nodes: Object.fromEntries(files) }
+}
+
+/**
+ * Puts the nodes back into the graph. `read` gives a node file's content, or
+ * undefined when the folder lacks it. Also says which file each node came from.
+ */
+export function joinLocalGraph(
+  file: LocalGraphFile,
+  read: (path: string) => LocalNode | undefined,
+): Result<{ graph: LocalGraph; nodePaths: Record<string, string> }, LocalFileError[]> {
+  const errors: LocalFileError[] = []
+  const paths: [string, string][] = []
+  const nodes: LocalNode[] = []
+  for (const entry of file.nodes) {
+    if (typeof entry !== 'string') {
+      nodes.push(entry)
+      continue
+    }
+    const node = isLocalNodePath(entry) ? read(entry) : undefined
+    if (!node) {
+      errors.push({
+        file: entry,
+        message: isLocalNodePath(entry)
+          ? `${LOCAL_GRAPH_FILE} names ${entry}, which is missing`
+          : `${LOCAL_GRAPH_FILE} names ${entry}, which is not a file in ${LOCAL_NODES_DIR}/`,
+      })
+      continue
+    }
+    nodes.push(node)
+    paths.push([node.id, entry])
+  }
+  if (errors.length > 0) return { ok: false, errors }
+  return { ok: true, value: { graph: { ...file, nodes }, nodePaths: Object.fromEntries(paths) } }
+}
+
 export interface LocalFiles {
   graph: LocalGraph
+  /** The file each node was read from, by node id, where it has one of its own. */
+  nodePaths?: Record<string, string>
   layout: LocalLayout
   state: LocalState
   /** Step code and project files by path, as they are written to disk. */

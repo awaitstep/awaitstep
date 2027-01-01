@@ -230,6 +230,12 @@ export { contentHash } from './content-hash.js'
 export { stepSourcePath } from './node-source.js'
 export {
   LOCAL_GRAPH_FILE,
+  LOCAL_NODES_DIR,
+  isLocalNodePath,
+  localNodePath,
+  splitLocalGraph,
+  joinLocalGraph,
+  type LocalGraphFile,
   LOCAL_LAYOUT_FILE,
   LOCAL_STATE_FILE,
   fromLocalFiles,
@@ -336,7 +342,12 @@ export {
 } from './expressions.js'
 export { NodeRegistry } from './node-registry.js'
 export type { NodeBundle } from './node-bundle.js'
-export { nodeInputsSchema, workflowFileSchema, type JsonSchema } from './local-schema.js'
+export {
+  nodeFileSchema,
+  nodeInputsSchema,
+  workflowFileSchema,
+  type JsonSchema,
+} from './local-schema.js'
 export {
   createRemoteNodeRegistry,
   nodeChecksum,
