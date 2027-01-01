@@ -7,13 +7,14 @@ import {
   bundledNodeDefinitions,
   nodeChecksum,
   nodeDefinitionSchema,
+  nodeFileSchema,
   workflowFileSchema,
   type NodeDefinition,
   type Provider,
   type RegistryNodeSource,
   type RemoteNodeReader,
 } from '@awaitstep/ir'
-import { refuseLinks } from './workflow-dir.js'
+import { NODE_SCHEMA_FILE, refuseLinks } from './workflow-dir.js'
 
 /**
  * Nodes installed in the repository, from the registry and never from the
@@ -373,6 +374,8 @@ export async function writeWorkflowSchema(configDir: string, lock: NodeLock): Pr
   await mkdir(dirname(file), { recursive: true })
   const schema = workflowFileSchema(definitions)
   await writeFile(file, JSON.stringify(schema, null, 2) + '\n')
+  const nodeSchema = nodeFileSchema(definitions)
+  await writeFile(join(dirname(file), NODE_SCHEMA_FILE), JSON.stringify(nodeSchema, null, 2) + '\n')
 }
 
 /** The schema as a workflow folder's graph file names it: a path from that folder, with `/`. */

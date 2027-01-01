@@ -32,6 +32,21 @@ describe('push', () => {
     expect(calls).toHaveLength(before)
   })
 
+  it('saves an edit of a node’s own file as the graph, and sends no file of the nodes folder', async () => {
+    const { instance, workflows, calls } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    const node = JSON.parse(await text(dir, 'nodes/charge.json'))
+    await writeFile(join(dir, 'nodes/charge.json'), JSON.stringify({ ...node, name: 'Charge it' }))
+    // A file there that the graph file doesn't list is no node, and no project file either.
+    await writeFile(join(dir, 'nodes/draft.json'), '{}')
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(workflows.get('wf1')!.ir.nodes.map((one) => one.name)).toContain('Charge it')
+    expect(
+      [...workflows.get('wf1')!.files.keys()].filter((path) => path.startsWith('nodes/')),
+    ).toEqual([])
+    expect(calls.filter((call) => call.startsWith('write'))).toEqual([])
+  })
+
   it('saves an edited project file on the instance, where a save of the graph would drop it', async () => {
     const { instance, workflows, calls } = fakeInstance({
       workflows: [{ id: 'wf1', name: 'Order paid', files: { 'lib/x.ts': 'export const x = 1\n' } }],

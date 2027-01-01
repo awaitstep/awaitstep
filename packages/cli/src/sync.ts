@@ -8,6 +8,7 @@ import {
 import type { Instance, PushDetail } from './instance.js'
 import {
   OWN_FILES,
+  isOwnFile,
   anyChange,
   hashesOf,
   readState,
@@ -158,7 +159,7 @@ export async function pushWorkflow(anyProject: Instance, dir: string): Promise<P
 
   const stepCode = new Set(files.graph.nodes.flatMap((node) => node.code ?? []))
   const isProjectFile = (path: string) =>
-    !OWN_FILES.includes(path) &&
+    !isOwnFile(path, files) &&
     (Object.hasOwn(base.project, path) || (!stepCode.has(path) && !Object.hasOwn(base.files, path)))
   const written = [...changes.changed, ...changes.added].filter(isProjectFile)
   const deleted = changes.removed.filter(isProjectFile)

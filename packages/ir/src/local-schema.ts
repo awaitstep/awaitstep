@@ -83,13 +83,52 @@ export function nodeInputsSchema(definition: NodeDefinition): JsonSchema {
   }
 }
 
+const TEXT: JsonSchema = { type: 'string' }
+
+function nodeSchema(definitions: readonly NodeDefinition[]): JsonSchema {
+  const kinds = [...definitions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  return {
+    type: 'object',
+    required: ['id', 'type', 'name'],
+    properties: {
+      $schema: TEXT,
+      id: TEXT,
+      type: {
+        ...TEXT,
+        description: 'The kind of node: a built-in kind or an installed node’s id',
+      },
+      name: TEXT,
+      version: TEXT,
+      provider: TEXT,
+      code: { ...TEXT, description: 'The file holding a step’s code' },
+      inputs: { type: 'object' },
+    },
+    allOf: kinds.map((definition) => ({
+      if: { properties: { type: { const: definition.id } }, required: ['type'] },
+      then: { properties: { inputs: nodeInputsSchema(definition) } },
+    })),
+  }
+}
+
 /**
- * The schema of a `workflow.json`, knowing the inputs of each node kind given.
- * A node of a kind it was not given (one not installed here) is not checked.
+ * The schema of a node's own file (`nodes/<id>.json`), knowing the inputs of
+ * each node kind given. A node of a kind it was not given is not checked.
+ */
+export function nodeFileSchema(definitions: readonly NodeDefinition[]): JsonSchema {
+  return {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    title: 'AwaitStep node',
+    ...nodeSchema(definitions),
+  }
+}
+
+/**
+ * The schema of a `workflow.json`: each node is the path of its own file, or
+ * the node itself. A node of a kind it was not given (one not installed here)
+ * is not checked.
  */
 export function workflowFileSchema(definitions: readonly NodeDefinition[]): JsonSchema {
-  const text: JsonSchema = { type: 'string' }
-  const kinds = [...definitions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const text = TEXT
   return {
     $schema: 'http://json-schema.org/draft-07/schema#',
     title: 'AwaitStep workflow',
@@ -102,25 +141,12 @@ export function workflowFileSchema(definitions: readonly NodeDefinition[]): Json
       entry: { ...text, description: 'The id of the node the workflow starts at' },
       nodes: {
         type: 'array',
+        description: 'The workflow’s nodes, in order: each is the path of the node’s own file',
         items: {
-          type: 'object',
-          required: ['id', 'type', 'name'],
-          properties: {
-            id: text,
-            type: {
-              ...text,
-              description: 'The kind of node: a built-in kind or an installed node’s id',
-            },
-            name: text,
-            version: text,
-            provider: text,
-            code: { ...text, description: 'The file holding a step’s code' },
-            inputs: { type: 'object' },
-          },
-          allOf: kinds.map((definition) => ({
-            if: { properties: { type: { const: definition.id } }, required: ['type'] },
-            then: { properties: { inputs: nodeInputsSchema(definition) } },
-          })),
+          anyOf: [
+            { ...text, description: 'The node’s own file, such as nodes/send_email.json' },
+            nodeSchema(definitions),
+          ],
         },
       },
       edges: {

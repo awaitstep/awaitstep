@@ -7,6 +7,7 @@ import {
 import {
   CUSTOM_NODE_TYPE_PREFIX,
   LOCAL_GRAPH_FILE,
+  isLocalNodePath,
   MAX_PROJECT_FILE_BYTES,
   PACKAGE_MANIFEST_PATH,
   projectFileBytes,
@@ -40,20 +41,33 @@ const notARegistryNode = (type: string) =>
  * The node is always named; a message that opens with "<name>: " loses that opening, so the
  * name is said once.
  */
+/** The file a node is kept in: its own, where it has one. */
+const fileOf = (files: LocalFiles, nodeId: string): string =>
+  (files.nodePaths && Object.hasOwn(files.nodePaths, nodeId) && files.nodePaths[nodeId]) ||
+  LOCAL_GRAPH_FILE
+
+/** A save's path into the document (`nodes.2.data.url`), as the node's own file names it (`inputs.url`). */
+const inNodeFile = (path: string): string =>
+  path.replace(/^nodes\.[^.]+\.data(\.|$)/, 'inputs$1').replace(/^nodes\.[^.]+\.?/, '')
+
 function at(files: LocalFiles) {
   const nodes = new Map(files.graph.nodes.map((node) => [node.id, node]))
   return (error: { path: string; message: string; nodeId?: string }): CheckFinding => {
     const node = error.nodeId === undefined ? undefined : nodes.get(error.nodeId)
     const code = node && error.path.endsWith('.data.code') ? node.code : undefined
+    const own = node !== undefined && fileOf(files, node.id) !== LOCAL_GRAPH_FILE
     const opening = node ? `${node.name}: ` : ''
     const message =
       opening && error.message.startsWith(opening)
         ? error.message.slice(opening.length)
         : error.message
     return {
-      file: typeof code === 'string' ? code : LOCAL_GRAPH_FILE,
+      file:
+        typeof code === 'string' ? code : ((node && fileOf(files, node.id)) ?? LOCAL_GRAPH_FILE),
       ...(node && { node: node.name, nodeId: node.id }),
-      ...(typeof code !== 'string' && error.path && error.path !== 'nodes' && { path: error.path }),
+      ...(typeof code !== 'string' &&
+        error.path &&
+        error.path !== 'nodes' && { path: own ? inNodeFile(error.path) : error.path }),
       message,
     }
   }
@@ -95,6 +109,19 @@ function projectFileFindings(files: LocalFiles, texts: Record<string, string>): 
   return findings
 }
 
+/** A file in the nodes folder that the graph file doesn't list: it is no part of the workflow. */
+function unlistedNodeFiles(files: LocalFiles, texts: Record<string, string>): CheckFinding[] {
+  const listed = new Set(Object.values(files.nodePaths ?? {}))
+  if (listed.size === 0) return []
+  return Object.keys(texts)
+    .filter((path) => isLocalNodePath(path) && !listed.has(path))
+    .map((path) => ({
+      file: path,
+      message: `${LOCAL_GRAPH_FILE} doesn’t list this file, so it isn’t part of the workflow. Add its path to “nodes” there, or delete it`,
+      warning: true,
+    }))
+}
+
 export function checkWorkflowFiles(
   files: LocalFiles,
   texts: Record<string, string>,
@@ -102,7 +129,7 @@ export function checkWorkflowFiles(
 ): CheckFinding[] {
   const shape = shapeProblem(files.graph)
   if (shape) return [{ file: LOCAL_GRAPH_FILE, message: shape }]
-  const project = projectFileFindings(files, texts)
+  const project = [...projectFileFindings(files, texts), ...unlistedNodeFiles(files, texts)]
   const built = documentOf(files, texts)
   if (!built.ok) {
     const names = new Map(files.graph.nodes.map((node) => [node.id, node.name]))
@@ -132,7 +159,7 @@ export function checkWorkflowFiles(
       continue
     missing.add(node.type)
     findings.push({
-      file: LOCAL_GRAPH_FILE,
+      file: fileOf(files, node.id),
       node: node.name,
       nodeId: node.id,
       message: `“${node.type}” isn’t installed in this repository, so its inputs weren’t checked. If it’s in the registry, run \`awaitstep node add ${node.type}\``,

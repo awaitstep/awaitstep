@@ -60,12 +60,16 @@ You can leave out `workflow`: `awaitstep pull` does the same as `awaitstep workf
 
 ```
 awaitstep/<organization>/<project>/<workspace>/<workflow>/
-  workflow.json   the steps, how they connect, and their inputs
+  workflow.json   the list of nodes and how they connect
+  nodes/*.json    one file per node: its kind, name and inputs
   layout.json     where each step sits on the canvas
   state.json      what the last pull or push left (commit it, don't edit it)
   steps/*.ts      the code of each step
   modules/        copies of the Library modules the code imports (don't edit them)
 ```
+
+To change a node's inputs, edit its file in `nodes/`. To add a node, add a file there and list its
+path under `nodes` in `workflow.json`.
 
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
 project files and is pushed too. The CLI doesn't follow symbolic links.
@@ -98,9 +102,9 @@ This writes two things beside `awaitstep.config.json`:
 A pull also installs the nodes the pulled workflows use. It leaves nodes already in
 `awaitstep.lock.json` at the version listed there.
 
-Each `workflow.json` starts with a `$schema` line that points into `.awaitstep/`. With it, your
-editor completes a node's inputs and marks values the node doesn't accept, even offline. The line
-is never pushed.
+Each `workflow.json` and each file in `nodes/` starts with a `$schema` line that points into
+`.awaitstep/`. With it, your editor completes a node's inputs and marks values the node doesn't
+accept, even offline. The line is never pushed.
 
 A node you install here isn't installed on your instance. If a workflow uses a node your
 organization hasn't installed, the push is refused and names the node.
@@ -135,7 +139,7 @@ workflow. It works offline. Add a folder to check only that one.
 ```
 problems flows/acme/sales/eu/order-paid
   error    steps/charge.ts › Charge order: The function must be named `charge_order`, …
-  warning  workflow.json: Tell Slack: Action isn’t one of its options
+  warning  nodes/tell_slack.json: Tell Slack: Action isn’t one of its options
 ```
 
 - **error**: the instance would refuse the push. The command exits with 1.

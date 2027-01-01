@@ -7,9 +7,13 @@ import {
   LIBRARY_BUNDLE_DIR,
   contentHash,
   isLibraryBundlePath,
+  isLocalNodePath,
+  joinLocalGraph,
   projectFilePathError,
+  splitLocalGraph,
   type LocalFiles,
-  type LocalGraph,
+  type LocalGraphFile,
+  type LocalNode,
   type LocalLayout,
   type LocalState,
 } from '@awaitstep/ir'
@@ -51,7 +55,7 @@ const STEP_DIR = 'steps/'
  * a file the instance would refuse (`.DS_Store`, a lockfile) is never sent.
  */
 export function unkeepable(path: string): string | null {
-  if (OWN_FILES.includes(path)) return null
+  if (OWN_FILES.includes(path) || isLocalNodePath(path)) return null
   if (path.split('/').some((part) => part.startsWith('.'))) return 'is a hidden file'
   return projectFilePathError(path, path.startsWith(STEP_DIR) ? { stored: true } : undefined)
 }
@@ -107,11 +111,42 @@ const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
  * the schema it checks the file with. It is no part of the workflow.
  */
 export function folderTexts(files: LocalFiles, schema?: string): Record<string, string> {
+  // A project file that sits where a node's file would go keeps its place: the nodes then stay
+  // in the graph file.
+  const { graph, nodes } = splitLocalGraph(
+    files.graph,
+    Object.keys(files.sources).some(isLocalNodePath),
+  )
+  const nodeSchema = schema && nodeSchemaFrom(schema)
   return {
     ...files.sources,
-    [LOCAL_GRAPH_FILE]: json(schema ? { $schema: schema, ...files.graph } : files.graph),
+    ...Object.fromEntries(
+      Object.entries(nodes).map(([path, node]) => [
+        path,
+        json(nodeSchema ? { $schema: nodeSchema, ...node } : node),
+      ]),
+    ),
+    [LOCAL_GRAPH_FILE]: json(schema ? { $schema: schema, ...graph } : graph),
     [LOCAL_LAYOUT_FILE]: json(files.layout),
   }
+}
+
+/** The schema file editors check a node's own file with; it sits beside the graph file's. */
+export const NODE_SCHEMA_FILE = 'node.json'
+
+/** The node schema as a node's file names it, given what the graph file names: one folder deeper. */
+function nodeSchemaFrom(schema: string): string {
+  const folder = schema.includes('/') ? schema.slice(0, schema.lastIndexOf('/') + 1) : ''
+  return `../${folder}${NODE_SCHEMA_FILE}`
+}
+
+/**
+ * Whether a file in the folder is one of the workflow's own (the graph, the
+ * layout, a node's file) and not a project file or a step's code.
+ */
+export function isOwnFile(path: string, files: LocalFiles): boolean {
+  if (OWN_FILES.includes(path)) return true
+  return Object.keys(files.nodePaths ?? {}).length > 0 && isLocalNodePath(path)
 }
 
 export function hashesOf(texts: Record<string, string>): Record<string, string> {
@@ -235,21 +270,34 @@ export async function readWorkflowDir(dir: string): Promise<WorkflowDir> {
     texts[path] = await readFile(await target(dir, path), 'utf8')
   }
   // `$schema` is for the editor; it never reaches the workflow.
-  const { $schema: _schema, ...graph } = parsed<LocalGraph & { $schema?: unknown }>(
+  const { $schema: _schema, ...graphFile } = parsed<LocalGraphFile & { $schema?: unknown }>(
     dir,
     LOCAL_GRAPH_FILE,
     texts,
   )
   const layout = parsed<LocalLayout>(dir, LOCAL_LAYOUT_FILE, texts)
-  if (!Array.isArray(graph.nodes)) {
+  if (!Array.isArray(graphFile.nodes)) {
     throw new Error(`${join(dir, LOCAL_GRAPH_FILE)} isn’t a valid workflow file`)
   }
+  const joined = joinLocalGraph(graphFile, (path) => {
+    if (!Object.hasOwn(texts, path)) return undefined
+    const { $schema: _nodeSchema, ...node } = parsed<LocalNode & { $schema?: unknown }>(
+      dir,
+      path,
+      texts,
+    )
+    if (typeof node.id !== 'string') throw new Error(`${join(dir, path)} isn’t a valid node file`)
+    return node
+  })
+  if (!joined.ok) throw new Error(joined.errors.map((error) => error.message).join('. '))
+  const { graph, nodePaths } = joined.value
+  const withNodes = { graph, nodePaths } as LocalFiles
   const sources = Object.fromEntries(
-    Object.entries(texts).filter(([path]) => !OWN_FILES.includes(path)),
+    Object.entries(texts).filter(([path]) => !isOwnFile(path, withNodes)),
   )
   const { workflowId, graphHash, files, project, uncommitted, projectId, ...counters } = state
   return {
-    files: { graph, layout, state: counters, sources },
+    files: { graph, nodePaths, layout, state: counters, sources },
     base: {
       workflowId,
       graphHash,
