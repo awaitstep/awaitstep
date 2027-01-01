@@ -1,0 +1,194 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ReactFlowProvider } from '@xyflow/react'
+import type { LocalCanvasState } from '@awaitstep/ir'
+import { NodeRegistryProvider } from '../../contexts/node-registry-context'
+import { localCanvasKeys, moveLocalNode, readLocalWorkflow } from '../../lib/local-canvas/api'
+import { afterSave, unsavedMoves, type Place } from '../../lib/local-canvas/moves'
+import { UnsavedChangesDialog } from '../workflows/unsaved-changes-dialog'
+import { LocalCanvasView } from './local-canvas-view'
+import { LocalTopBar } from './local-top-bar'
+
+interface LocalWorkflowViewProps {
+  /** The workflow's folder, from the folder the workflows are kept in. */
+  path: string
+  /** Whether the program serving the page is still there. */
+  connected: boolean
+  /** The files that last changed on disk, and a count that moves with every change. */
+  changed: { files: string[]; at: number }
+  onBack?: () => void
+}
+
+function onFullScreenChange(listener: () => void) {
+  document.addEventListener('fullscreenchange', listener)
+  return () => document.removeEventListener('fullscreenchange', listener)
+}
+const LAYOUT_FILE = 'layout.json'
+const isFullScreen = () => document.fullscreenElement !== null
+
+/** The file a broken folder should be fixed in: the first one its problems name. */
+function brokenFile(state: LocalCanvasState): string {
+  return state.findings.find((finding) => !finding.warning)?.file ?? 'workflow.json'
+}
+
+/** One workflow folder: its bar, and its canvas or what stops it from being drawn. */
+export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWorkflowViewProps) {
+  const { data } = useQuery({
+    queryKey: localCanvasKeys.workflow(path),
+    queryFn: () => readLocalWorkflow(path),
+    placeholderData: keepPreviousData,
+  })
+  // The last files that made a workflow stay on screen while newer ones don't.
+  const [drawn, setDrawn] = useState<LocalCanvasState | null>(null)
+  if (data?.document && data !== drawn) setDrawn(data)
+  const full = useSyncExternalStore(onFullScreenChange, isFullScreen)
+  const queries = useQueryClient()
+  // Where moved nodes are until Save writes them. Kept here, above the canvas, so a redraw, a
+  // file that can't be read or the CLI stopping loses none of them.
+  const [held, setHeld] = useState<Record<string, Place>>({})
+  const [saving, setSaving] = useState(false)
+  const [savedAt, setSavedAt] = useState<Date | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState(false)
+
+  const broken = data ? data.document === null : false
+  const file = data && broken ? brokenFile(data) : null
+  const waiting = unsavedMoves(held, drawn?.document?.nodes.map((node) => node.id) ?? [])
+  const dirty = waiting.length > 0
+  const canSave = dirty && connected && !broken && !saving
+
+  /** Writes every moved node to the layout file. True when all of them were written. */
+  async function save(): Promise<boolean> {
+    if (!canSave) return false
+    setSaving(true)
+    const written: string[] = []
+    for (const [id, to] of waiting) {
+      if (await moveLocalNode({ path, id, x: to.x, y: to.y })) written.push(id)
+    }
+    await queries.invalidateQueries({ queryKey: localCanvasKeys.workflow(path) })
+    setHeld((now) => afterSave(now, waiting, written))
+    setSaving(false)
+    const all = written.length === waiting.length
+    setSaveError(all ? null : `Couldn’t save to ${LAYOUT_FILE}`)
+    if (all) setSavedAt(new Date())
+    return all
+  }
+
+  function handleSave() {
+    void save()
+  }
+
+  function handleBack() {
+    if (dirty) setLeaving(true)
+    else onBack?.()
+  }
+
+  function handleStay() {
+    setLeaving(false)
+  }
+
+  function handleDiscardAndGo() {
+    setLeaving(false)
+    onBack?.()
+  }
+
+  async function handleSaveAndGo() {
+    if (!(await save())) return
+    setLeaving(false)
+    onBack?.()
+  }
+
+  // Ctrl or ⌘ and S saves, as in an editor, also in full screen where the bar is hidden.
+  // Closing the tab with moves not saved asks first.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      void save()
+    }
+    function onLeave(event: BeforeUnloadEvent) {
+      if (dirty) event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('beforeunload', onLeave)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('beforeunload', onLeave)
+    }
+  })
+
+  function handleFullScreen() {
+    void document.documentElement.requestFullscreen()
+  }
+
+  function handleExitFullScreen() {
+    void document.exitFullscreen()
+  }
+
+  if (!data) return null
+
+  return (
+    <div className="flex h-dvh flex-col bg-editor">
+      {!full && (
+        <LocalTopBar
+          name={(drawn ?? data).name}
+          path={path}
+          onBack={onBack && handleBack}
+          onFullScreen={handleFullScreen}
+          save={{
+            dirty,
+            saving,
+            savedAt,
+            error: saveError,
+            // Why Save is off while moves wait, or null when it can be pressed.
+            blocked: !dirty ? null : !connected ? 'stopped' : file,
+            onSave: handleSave,
+          }}
+        />
+      )}
+      {drawn?.document ? (
+        <NodeRegistryProvider given={drawn.nodes}>
+          <ReactFlowProvider>
+            <LocalCanvasView
+              path={path}
+              document={drawn.document}
+              findings={data.findings}
+              brokenFile={file}
+              connected={connected}
+              held={held}
+              onHeld={setHeld}
+              changed={changed}
+              full={full}
+              onExitFullScreen={handleExitFullScreen}
+            />
+          </ReactFlowProvider>
+        </NodeRegistryProvider>
+      ) : (
+        <main className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+          <h2 className="text-sm font-semibold text-foreground">
+            Couldn’t read {brokenFile(data)}
+          </h2>
+          <p className="text-xs text-muted-foreground">Fix the file to see the canvas.</p>
+          <ul className="mt-2 flex max-w-xl flex-col gap-1 text-left text-xs text-muted-foreground">
+            {data.findings.map((finding, index) => (
+              <li key={index}>
+                {finding.file && <span className="font-mono">{finding.file}: </span>}
+                {finding.message}
+              </li>
+            ))}
+          </ul>
+        </main>
+      )}
+      <UnsavedChangesDialog
+        open={leaving}
+        unsaved="The canvas has unsaved changes."
+        switchTarget={null}
+        canSave={canSave}
+        saving={saving}
+        onCancel={handleStay}
+        onSaveAndGo={handleSaveAndGo}
+        onDiscardAndGo={handleDiscardAndGo}
+      />
+    </div>
+  )
+}
