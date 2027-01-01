@@ -27,8 +27,9 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'init [address]',
     summary: `Create ${CONFIG} in this folder`,
     detail: [
-      `Writes ${CONFIG} with the address of your AwaitStep instance. Run it once, at the top of your repository.`,
-      'Workflows are kept in the folder awaitstep/. To use another folder, set "dir" in the file.',
+      `Writes ${CONFIG} with the address of your AwaitStep instance.`,
+      'Run it once, at the root of your repository.',
+      'Your workflows go in the folder awaitstep/. To use another folder, set "dir" in the file.',
     ],
     examples: [
       ['init https://awaitstep.example.com', 'Use this instance'],
@@ -42,8 +43,9 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'login',
     summary: 'Sign in to your instance in the browser',
     detail: [
-      'Opens your instance in the browser, where you approve what the CLI may do. Then lists your projects so you can pick the ones this repository uses.',
-      'The sign-in is kept on this computer, outside your repository.',
+      'Opens your instance in the browser, where you allow the CLI to sign in.',
+      'Back here, pick the projects this repository uses.',
+      'The sign-in is kept on this computer, never in your repository.',
     ],
   },
   {
@@ -51,15 +53,21 @@ export const COMMANDS: readonly CommandHelp[] = [
     group: 'setup',
     usage: 'logout',
     summary: 'Forget the sign-in on this computer',
-    detail: ['Removes the sign-in kept on this computer. Your files stay as they are.'],
+    detail: [
+      'Removes the sign-in from this computer. Your files stay as they are.',
+      'To end its access too, disconnect it on the instance: Your account → Connected apps.',
+    ],
     offline: true,
   },
   {
     command: 'project-ls',
     group: 'project',
     usage: 'project ls',
-    summary: 'List the projects and workspaces you can reach',
-    detail: ['Lists every project and workspace this sign-in can reach.'],
+    summary: 'List the projects and workspaces this sign-in can reach',
+    detail: [
+      'Lists every project and workspace this sign-in can reach.',
+      'To change what it can reach, run `awaitstep login` again.',
+    ],
   },
   {
     command: 'project-use',
@@ -67,7 +75,9 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'project use [organization/project…] [--all]',
     summary: 'Pick the projects this repository uses',
     detail: [
-      `Saves your pick in ${CONFIG}. pull copies only the picked projects. With no names it shows a list to tick.`,
+      'Without names, shows a list where you tick the projects.',
+      `Your choice is saved in ${CONFIG}, and a pull copies only those projects.`,
+      'Folders you already pulled stay.',
     ],
     options: [['--all, -a', 'Use every project this sign-in can reach']],
     examples: [
@@ -82,10 +92,12 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'pull [--force]',
     summary: 'Copy your workflows from the instance into folders',
     detail: [
-      'Copies every workflow of the picked projects into organization/project/workspace/workflow folders, with the nodes and Library code they use and the types your editor needs.',
-      'A workflow you changed here is left alone and named, so a pull never loses your edits.',
+      'Copies every workflow in the projects you picked, each into its own folder:',
+      '  organization/project/workspace/workflow',
+      'Also brings the nodes and Library items they use, and types for your editor.',
+      'A workflow you changed here is left as it is, and the pull tells you which.',
     ],
-    options: [['--force, -f', 'Discard your edits and added files, and take the instance’s copy']],
+    options: [['--force, -f', 'Discard your edits and added files in every workflow']],
   },
   {
     command: 'workflow-fetch',
@@ -93,7 +105,8 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'fetch',
     summary: 'Show which workflows changed on the instance',
     detail: [
-      'Compares your pulled workflows with the instance and names the ones that changed there. Your files are left alone.',
+      'Compares your pulled workflows with the instance and lists the ones that changed there.',
+      'Leaves your files alone. Only the Library copies and editor types are updated.',
     ],
   },
   {
@@ -110,7 +123,9 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'check [folder]',
     summary: 'Find problems in your files before you push',
     detail: [
-      'Reads your workflow folders the way a save does and lists what the instance would refuse, and what a deploy would refuse. Exits with 1 when a save would be refused.',
+      'Checks your files with the same rules the instance uses when it saves a workflow.',
+      'An error means a push would be refused, and the command exits with 1.',
+      'A warning doesn’t stop a push, but it can stop a deploy.',
     ],
     examples: [
       ['check', 'Check every workflow'],
@@ -124,7 +139,8 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'dev [folder]',
     summary: 'Open your workflows on a local canvas',
     detail: [
-      'Serves a page on this computer that draws your workflows from the files and redraws when a file changes. You can move nodes and change a node’s name and inputs there; Save writes them to your files.',
+      'Opens a page that draws your workflows and updates when a file changes.',
+      'You can move nodes and change their names and inputs. Save writes that to your files.',
       'Press Ctrl+C to stop it.',
     ],
     offline: true,
@@ -135,7 +151,9 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'types',
     summary: 'Write the types your editor needs for workflow code',
     detail: [
-      'Writes type files under .awaitstep/types and a tsconfig.json beside your workflows, so your editor knows env and what a step or handler can import. pull and fetch run it for you.',
+      'Writes types for the code in your workflow folders, so your editor can check it.',
+      'A pull or fetch does this for you. Run it after a fresh clone, or after you change',
+      'the variables or resources in a workflow.json.',
     ],
     offline: true,
   },
@@ -145,8 +163,9 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'push [folder]',
     summary: 'Save your changes to the instance',
     detail: [
-      'Saves each changed workflow as a new version on the instance. A workflow that changed on the instance since your pull is refused, so nobody’s work is overwritten: pull first.',
-      'A push saves; it doesn’t deploy.',
+      'Saves each workflow you changed as a new version on the instance. It doesn’t deploy.',
+      'If a workflow also changed on the instance, its push is refused. To go on, commit your',
+      'edits, run `awaitstep pull --force`, bring your edits back with git and push again.',
     ],
     examples: [
       ['push', 'Save every changed workflow'],
@@ -159,8 +178,9 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'node add <id>[@version]…',
     summary: 'Install a node from the registry into this repository',
     detail: [
-      `Downloads the node, records it in ${LOCK} and lets check, dev and your editor know its inputs.`,
-      'This installs the node here only. To push a workflow that uses it, the node must also be installed on your instance.',
+      `Downloads the node and adds it to ${LOCK}.`,
+      'Then `awaitstep check`, the local canvas and your editor know its inputs.',
+      'This doesn’t install it on your instance. Do that too before you push a workflow that uses it.',
     ],
     examples: [
       ['node add slack', 'Install the latest version'],
@@ -173,7 +193,8 @@ export const COMMANDS: readonly CommandHelp[] = [
     usage: 'node install',
     summary: `Install the nodes listed in ${LOCK}`,
     detail: [
-      `Downloads every node ${LOCK} lists, at the recorded version. Run it after cloning the repository.`,
+      `Downloads every node in ${LOCK}, at the version listed there.`,
+      'Run it after a fresh clone.',
     ],
   },
   {
@@ -181,7 +202,7 @@ export const COMMANDS: readonly CommandHelp[] = [
     group: 'node',
     usage: 'node ls',
     summary: 'List the installed nodes',
-    detail: [`Lists the nodes in ${LOCK} and says which are missing on this computer.`],
+    detail: [`Lists the nodes in ${LOCK} and shows which are missing on this computer.`],
     offline: true,
   },
   {
@@ -202,11 +223,11 @@ const GROUP_TITLES: Record<CommandHelp['group'], string> = {
 }
 
 const GROUP_NOTES: Partial<Record<CommandHelp['group'], string>> = {
-  workflow: 'Also as awaitstep workflow <command>.',
+  workflow: '(you can also type awaitstep workflow <command>)',
 }
 
 const START = [
-  ['awaitstep init <address>', 'once, at the top of your repository'],
+  ['awaitstep init <address>', 'once, at the root of your repository'],
   ['awaitstep login', 'sign in and pick your projects'],
   ['awaitstep pull', 'copy your workflows into folders'],
   ['awaitstep dev', 'see them on a canvas while you edit the files'],
@@ -234,7 +255,7 @@ function groupLines(group: CommandHelp['group']): string[] {
 /** The first screen: how to start, then every command in one line. */
 export function overview(): string {
   return [
-    'awaitstep: work on your AwaitStep workflows as files in your own repository',
+    'Keep your AwaitStep workflows as files in your own repository.',
     '',
     'Usage: awaitstep <command> [options]',
     '',
@@ -247,7 +268,7 @@ export function overview(): string {
     ]),
     'Options',
     ...rows([
-      ['--help, -h', 'Show this, or what one command does: awaitstep pull --help'],
+      ['--help, -h', 'Show this, or help for one command: awaitstep pull --help'],
       ['--version, -v', 'Show the version'],
     ]),
     '',
@@ -266,7 +287,7 @@ export function groupHelp(group: 'project' | 'workflow' | 'node'): string {
       ]),
     ),
     '',
-    `Run awaitstep ${group} <command> --help for what a command does.`,
+    `To see what a command does, run awaitstep ${group} <command> --help.`,
     '',
   ].join('\n')
 }
@@ -278,7 +299,7 @@ export function commandHelp(command: CommandHelp['command']): string {
     `Usage: awaitstep ${one.usage}`,
     '',
     ...one.detail,
-    ...(one.offline ? ['', 'Works offline: it never reaches the instance.'] : []),
+    ...(one.offline ? ['', 'Works offline.'] : []),
     ...(one.options ? ['', 'Options', ...rows(one.options)] : []),
     ...(one.examples
       ? ['', 'Examples', ...rows(one.examples.map(([typed, does]) => [`awaitstep ${typed}`, does]))]

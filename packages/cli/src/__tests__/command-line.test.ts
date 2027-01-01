@@ -61,8 +61,8 @@ describe('reading the command line', () => {
     ['deploy', 'Unknown command: deploy.'],
     ['constructor', 'Unknown command: constructor.'],
     ['project constructor', 'Unknown command: project constructor.'],
-    ['pul', 'Unknown command: pul. Did you mean awaitstep pull?'],
-    ['node ad', 'Unknown command: node ad. Did you mean awaitstep node add?'],
+    ['pul', 'Unknown command: pul. Did you mean `awaitstep pull`?'],
+    ['node ad', 'Unknown command: node ad. Did you mean `awaitstep node add`?'],
     ['pull -v', 'awaitstep pull doesn’t take -v'],
   ])('refuses “%s”', (line, problem) => {
     expect(read(line)).toMatchObject({ problem })
