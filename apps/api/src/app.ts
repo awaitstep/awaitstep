@@ -28,7 +28,7 @@ import { useExtensionHooks } from './lib/extension-hooks.js'
 import type { Auth } from './auth/config.js'
 import type { Logger } from './lib/logger.js'
 import { withExtensionNodes, type AppNodeRegistry } from './lib/node-registry.js'
-import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
+import type { RemoteNodeRegistry } from '@awaitstep/ir'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { TestSessionRunner } from '@awaitstep/codegen'
 import {

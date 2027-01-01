@@ -23,7 +23,7 @@ import { parseAppOrigins } from '../lib/app-origins.js'
 import { imageStoreFromEnv } from '../lib/image-store-env.js'
 import { discardOwnerImages } from '../lib/images.js'
 import { buildNodeRegistry, type RegistryFile } from '../lib/node-registry.js'
-import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
+import { createRemoteNodeRegistry } from '@awaitstep/ir'
 import {
   ACCESS_REASONS,
   checkDisabledFeatures,

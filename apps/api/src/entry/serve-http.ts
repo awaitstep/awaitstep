@@ -20,7 +20,7 @@ import {
 } from '../lib/client-ip.js'
 import { createWebServer } from './web-server.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
-import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
+import { createRemoteNodeRegistry } from '@awaitstep/ir'
 import { ACCESS_REASONS, deleteBlockedReason, ownedOrganizationsProblem } from '@awaitstep/ir'
 import { DEFAULT_REGISTRY_URL, withDashboardPolicy } from '@awaitstep/storage'
 import { createMagicLinkSender } from '../lib/magic-link-sender.js'

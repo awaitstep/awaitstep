@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { RegistryBundleError, type RemoteNodeRegistry } from '../lib/remote-node-registry.js'
+import { RegistryBundleError, type RemoteNodeRegistry } from '@awaitstep/ir'
 import type { NodeBundle, NodeDefinition } from '@awaitstep/ir'
 import {
   createTestApp,
