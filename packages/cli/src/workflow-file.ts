@@ -53,6 +53,8 @@ const DEFINE = 'defineWorkflow'
 
 /** A node's own settings in the file; every other key of its settings is one of its inputs. */
 const NODE_KEYS = ['name', 'version', 'provider', 'config', 'code', 'inputs'] as const
+/** What a node call itself says of its node: nothing written under `inputs.$node` replaces these. */
+const NODE_OWN_FIELDS: ReadonlySet<string> = new Set(['id', 'type', 'data', ...NODE_KEYS])
 const isNodeKey = (key: string) => (NODE_KEYS as readonly string[]).includes(key)
 
 /** Kinds whose own connection to what follows is `then` unless the file says otherwise. */
@@ -264,9 +266,11 @@ function flowText(
     const kept = items.filter((item) => !dropped.has(item))
     if (kept.length === 0) return '[]'
     const inner = pad + '  '
-    if (kept.length === 1) {
-      // One short node stays on the line of its path.
-      const only = item_(kept[0]!, pad)
+    const lone = kept.length === 1 ? kept[0]! : undefined
+    // One short node stays on the line of its path. Only a node without paths of its own is
+    // tried: writing one with paths twice, at every level, doubles the work with each level.
+    if (lone && ('end' in lone || (lone.arms ?? []).length === 0)) {
+      const only = item_(lone, pad)
       if (!only.includes('\n') && pad.length + only.length + 12 <= LINE) return `[${only}]`
     }
     return `[\n${kept.map((item) => `${inner}${item_(item, inner)},`).join('\n')}\n${pad}]`
@@ -388,6 +392,16 @@ export function workflowFileText(graph: LocalGraph): string {
   return text
 }
 
+/** The items that have a place, by it, then the rest as they came. */
+function inPlace<T extends { id: string }>(
+  items: readonly T[],
+  place: ReadonlyMap<string, number>,
+): T[] {
+  const placed = items.filter((item) => place.has(item.id))
+  const rest = items.filter((item) => !place.has(item.id))
+  return [...placed.sort((a, b) => place.get(a.id)! - place.get(b.id)!), ...rest]
+}
+
 /**
  * Whether two graphs are the same workflow: settings, nodes and connections,
  * whatever order they are listed in. Connection ids are the layout's to keep.
@@ -503,11 +517,15 @@ interface LooseEnd {
 /**
  * Reads the file without running it. `edgeIds` gives the id a connection
  * already has (see {@link edgeIdsOf}); a new connection gets one from the
- * nodes it joins.
+ * nodes it joins. `order` is the order the nodes were listed in where the
+ * workflow came from: nodes and connections come back in it, with new ones
+ * after. Two nodes of one name are told apart in generated code by which is
+ * listed first, so the order they run in must not decide it.
  */
 export function readWorkflowFile(
   text: string,
   edgeIds: Readonly<Record<string, string>> = {},
+  order: readonly string[] = [],
 ): WorkflowFileResult {
   const file = ts.createSourceFile(
     WORKFLOW_FILE,
@@ -674,7 +692,12 @@ export function readWorkflowFile(
         }
         const { $node, ...clash } = value as Record<string, unknown>
         Object.assign(inputs, clash)
-        if (typeof $node === 'object' && $node !== null) more = $node as Record<string, unknown>
+        if (typeof $node === 'object' && $node !== null && !Array.isArray($node)) {
+          // Only what the helper has no place for: never the node's id, type, code or inputs.
+          more = Object.fromEntries(
+            Object.entries($node).filter(([field]) => !NODE_OWN_FIELDS.has(field)),
+          )
+        }
       } else if (isNodeKey(name)) own[name] = value
       else inputs[name] = value
     }
@@ -764,9 +787,23 @@ export function readWorkflowFile(
           return value as Record<string, unknown>
         }, node.id)) ??
       {}
-    for (const name of Object.keys(opts)) {
+    for (const [name, value] of Object.entries(opts)) {
       if (name !== 'then' && !(container && name === 'join')) {
         problem(written!, `“${name}” isn’t an option of this node`, node.id)
+      } else if (name === 'join' && typeof value !== 'boolean') {
+        problem(written!, '“join” must be true or false', node.id)
+      } else if (
+        name === 'then' &&
+        typeof value !== 'string' &&
+        !(container && (value === null || value === false))
+      ) {
+        problem(
+          written!,
+          container
+            ? '“then” must be the name of a path, null or false'
+            : '“then” must be the name of a path',
+          node.id,
+        )
       }
     }
     if (!container) {
@@ -867,6 +904,8 @@ export function readWorkflowFile(
     }
   })
   const { name, description, entry: _entry, ...rest } = top
+  const nodePlace = new Map(order.map((id, index) => [id, index]))
+  const edgePlace = new Map(Object.values(edgeIds).map((id, index) => [id, index]))
   return {
     ok: true,
     value: {
@@ -875,8 +914,8 @@ export function readWorkflowFile(
         ...(typeof description === 'string' && { description }),
         ...rest,
         entry: entry ?? '',
-        nodes,
-        edges: localEdges,
+        nodes: inPlace(nodes, nodePlace),
+        edges: inPlace(localEdges, edgePlace),
       } as LocalGraph,
       settings,
     },

@@ -65,7 +65,10 @@ const required = (field: ConfigField) =>
 function comment(field: ConfigField, pad: string): string[] {
   const words = [field.label, field.description].filter(Boolean).join(': ').replace(/\*\//g, '* /')
   const said = words && !/[.!?)]$/.test(words) && field.default !== undefined ? `${words}.` : words
-  const byDefault = field.default === undefined ? '' : ` Default: ${JSON.stringify(field.default)}.`
+  const byDefault =
+    field.default === undefined
+      ? ''
+      : ` Default: ${JSON.stringify(field.default).replace(/\*\//g, '* /')}.`
   return said || byDefault ? [`${pad}/** ${said}${byDefault} */`] : []
 }
 
