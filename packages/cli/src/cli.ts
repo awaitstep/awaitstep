@@ -434,7 +434,7 @@ async function lockOf(configDir: string): Promise<NodeLock> {
 function sayTypes(result: EditorTypesResult, shown: (dir: string) => string) {
   if (result.rootWritten || result.workflows === 0) return
   say(
-    `note     ${shown(result.rootFile)} is your own, so it was left alone. For types in your editor, add each folder under ${TYPES_DIR}/workflows to its “references”.`,
+    `note     ${shown(result.rootFile)} is your own, so it was left as it is. To get types in your editor, add each workflow’s folder in ${TYPES_DIR}/workflows to its “references”`,
   )
 }
 
