@@ -137,8 +137,8 @@ export function joinLocalGraph(
       errors.push({
         file: entry,
         message: isLocalNodePath(entry)
-          ? `${LOCAL_GRAPH_FILE} names ${entry}, which is missing`
-          : `${LOCAL_GRAPH_FILE} names ${entry}, which is not a file in ${LOCAL_NODES_DIR}/`,
+          ? `${LOCAL_GRAPH_FILE} lists ${entry}, but the file is missing`
+          : `${LOCAL_GRAPH_FILE} lists ${entry}, which isn’t a file in ${LOCAL_NODES_DIR}/`,
       })
       continue
     }
@@ -257,7 +257,7 @@ export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileE
       errors.push({
         file: path,
         ...(nodeId !== undefined && { nodeId }),
-        message: `${LOCAL_GRAPH_FILE} names ${path}, which is missing`,
+        message: `The workflow uses ${path}, but the file is missing`,
       })
     }
     return text ?? ''

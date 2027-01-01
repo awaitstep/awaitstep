@@ -131,7 +131,7 @@ describe('workflow folder', () => {
       'a listed path is outside the nodes folder',
       null,
       '../other/charge.json',
-      /not a file in nodes/,
+      /isn’t a file in nodes/,
     ],
   ])('refuses to read the folder when %s', async (_case, removed, listed, message) => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)

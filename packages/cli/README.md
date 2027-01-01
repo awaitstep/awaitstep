@@ -62,14 +62,14 @@ You can leave out `workflow`: `awaitstep pull` does the same as `awaitstep workf
 awaitstep/<organization>/<project>/<workspace>/<workflow>/
   workflow.json   the list of nodes and how they connect
   nodes/*.json    one file per node: its kind, name and inputs
-  layout.json     where each step sits on the canvas
+  layout.json     where each node sits on the canvas
   state.json      what the last pull or push left (commit it, don't edit it)
   steps/*.ts      the code of each step
   modules/        copies of the Library modules the code imports (don't edit them)
 ```
 
-To change a node's inputs, edit its file in `nodes/`. To add a node, add a file there and list its
-path under `nodes` in `workflow.json`.
+To change a node's inputs, edit its file in `nodes/`. To add a node, add a file there, list its path
+under `nodes` in `workflow.json`, and connect it under `edges`.
 
 Any other file you add to a workflow's folder, such as `handlers/fetch.ts`, becomes one of its
 project files and is pushed too. The CLI doesn't follow symbolic links.
@@ -143,11 +143,10 @@ problems flows/acme/sales/eu/order-paid
 ```
 
 - **error**: the instance would refuse the push. The command exits with 1.
-- **warning**: you can push the workflow, but not deploy it until this is fixed.
+- **warning**: you can push the workflow. An empty or wrong input stops a deploy until you fix it.
 
 The CLI checks a node's inputs only if the node is installed in this repository
-(`awaitstep node add`). Otherwise it skips them, and a warning says so. That one doesn't stop a
-deploy.
+(`awaitstep node add`). Otherwise it skips them, and a warning says so.
 
 Some things only the instance can check: which nodes are installed there, what the Library holds,
 and what your sign-in may do. A push can still be refused for those.
