@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
+import { flushPendingEdits } from '../../lib/pending-edits'
 import { setLeaveGuard } from '../../lib/local-canvas/address'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ReactFlowProvider } from '@xyflow/react'
@@ -68,6 +70,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
   const [saveError, setSaveError] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
   const [reloading, setReloading] = useState(false)
+  const [reloads, setReloads] = useState(0)
 
   const broken = data ? data.document === null : false
   const file = data && broken ? brokenFile(data) : null
@@ -124,6 +127,15 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
     return all
   }
 
+  // A settings field waits a moment before it hands over what was typed. Saving or leaving
+  // right after typing takes it first, and reads the page as it is after that.
+  const now = useRef({ save, dirty })
+  now.current = { save, dirty }
+  function typedIn() {
+    flushSync(flushPendingEdits)
+    return now.current
+  }
+
   function handleAskReload() {
     setReloading(true)
   }
@@ -131,17 +143,18 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
   /** Drops what the page holds and shows the files as they are. */
   function handleReload() {
     setReloading(false)
+    setReloads((count) => count + 1)
     setEdits({})
     setHeld({})
     setSaveError(null)
   }
 
   function handleSave() {
-    void save()
+    void typedIn().save()
   }
 
   function handleBack() {
-    if (dirty) setLeaving(true)
+    if (typedIn().dirty) setLeaving(true)
     else onBack?.()
   }
 
@@ -167,15 +180,16 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
     function onKey(event: KeyboardEvent) {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
       event.preventDefault()
-      void save()
+      void typedIn().save()
     }
     function onLeave(event: BeforeUnloadEvent) {
-      if (dirty) event.preventDefault()
+      if (typedIn().dirty) event.preventDefault()
     }
     // The browser's back button asks too, with the page's own dialog.
     setLeaveGuard(() => {
-      if (dirty) setLeaving(true)
-      return dirty
+      const unsaved = typedIn().dirty
+      if (unsaved) setLeaving(true)
+      return unsaved
     })
     window.addEventListener('keydown', onKey)
     window.addEventListener('beforeunload', onLeave)
@@ -226,6 +240,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
               fileNodes={drawn.document.nodes}
               edits={edits}
               onEdits={setEdits}
+              reloads={reloads}
               findings={data.findings}
               brokenFile={file}
               connected={connected}

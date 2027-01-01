@@ -33,14 +33,21 @@ import { LocalNodeSettings } from './local-node-settings'
 import { asFlowNodes } from '../../hooks/use-ir-nodes'
 import { useWorkflowTypeContext } from '../../lib/monaco/use-workflow-type-context'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
-import { edited, withEdit, type NodeEdit, type NodeEdits } from '../../lib/local-canvas/edits'
+import {
+  edited,
+  stepped,
+  valueOf,
+  type NodeEdit,
+  type NodeEdits,
+  type NodeValue,
+} from '../../lib/local-canvas/edits'
 import { LocalNodeDetails } from './local-node-details'
 import { LocalProblemsCard } from './local-problems-card'
 import { LocalStoppedNote } from './local-stopped-note'
 
 const edgeTypes = { smoothstep: LabeledEdge }
 /** One thing Undo takes back: a node moved, or a node's name and inputs changed. */
-type Step = { move: NodeMove } | { edit: { id: string; from: NodeEdit | null; to: NodeEdit } }
+type Step = { move: NodeMove } | { edit: { id: string; from: NodeValue; to: NodeValue } }
 // The dashboard's selected look, on the node whose details are open. The node is never selected
 // itself: a selected node offers the editor's own actions.
 const OPENED_NODE = {
@@ -71,6 +78,8 @@ interface LocalCanvasViewProps {
   /** The names and inputs changed in a node's settings: kept above, shown here, written by Save. */
   edits: NodeEdits
   onEdits: (change: (before: NodeEdits) => NodeEdits) => void
+  /** Moves with every reload from the files. */
+  reloads: number
   onHeld: (change: (before: Record<string, Place>) => Record<string, Place>) => void
   changed: { files: string[]; at: number }
   full: boolean
@@ -102,6 +111,7 @@ export function LocalCanvasView({
   fileNodes,
   edits,
   onEdits,
+  reloads,
   changed,
   full,
   onExitFullScreen,
@@ -115,6 +125,12 @@ export function LocalCanvasView({
   const [dragFrom, setDragFrom] = useState<Record<string, Place>>({})
   // Moves and edits in the order they were made: Undo and Redo step through both.
   const [history, setHistory] = useState<History<Step>>(NO_MOVES)
+  // A reload drops what the page held, so there is nothing left to step back to.
+  const [reloadsSeen, setReloadsSeen] = useState(reloads)
+  if (reloads !== reloadsSeen) {
+    setReloadsSeen(reloads)
+    setHistory(NO_MOVES)
+  }
   // The edits as of the last change, for two changes made before the page draws again.
   const latest = useRef(edits)
   latest.current = edits
@@ -217,7 +233,8 @@ export function LocalCanvasView({
       place(id, back ? from : to)
     } else {
       const { id, from, to } = next.move.edit
-      setEdits(withEdit(latest.current, id, back ? from : to))
+      const node = fileNodes.find((one) => one.id === id)
+      if (node) setEdits(stepped(latest.current, node, back ? from : to))
     }
     setHistory(next.history)
   }
@@ -232,13 +249,14 @@ export function LocalCanvasView({
     const node = fileNodes.find((one) => one.id === nodeId)
     if (!node || locked) return
     const before = latest.current
-    const from = Object.hasOwn(before, nodeId) ? before[nodeId]! : null
+    const from = valueOf(before, node)
     const next = edited(before, node, change)
-    const to = next[nodeId]!
+    const to = valueOf(next, node)
     setEdits(next)
     setHistory((steps) => {
       const last = steps.past.at(-1)
-      if (last && 'edit' in last && last.edit.id === nodeId) {
+      // One step while the page still holds the edit; after a save a change is a step of its own.
+      if (last && 'edit' in last && last.edit.id === nodeId && Object.hasOwn(before, nodeId)) {
         return { past: [...steps.past.slice(0, -1), { edit: { ...last.edit, to } }], future: [] }
       }
       return moved<Step>(steps, { edit: { id: nodeId, from, to } })

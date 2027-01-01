@@ -77,7 +77,36 @@ export function edited(
   return withEdit(edits, node.id, change(now))
 }
 
-/** The edits with one node's set, or let go with `null`: what Undo and Redo step to. */
+/** A node's name and data at one moment: what Undo and Redo step between. */
+export type NodeValue = Pick<NodeEdit, 'name' | 'data'>
+
+/** The node as the page shows it now: its edit, or its file. */
+export function valueOf(edits: NodeEdits, node: WorkflowNode): NodeValue {
+  const held = Object.hasOwn(edits, node.id) ? edits[node.id]! : node
+  return { name: held.name, data: held.data }
+}
+
+/**
+ * The edits after Undo or Redo puts a node at an earlier or later value. What
+ * the edit started from is what the page already knows of the file, or the
+ * file as it is now, never what the step remembered: a save may have
+ * happened in between. A value the file already holds is no edit.
+ */
+export function stepped(
+  edits: NodeEdits,
+  node: WorkflowNode,
+  value: NodeValue,
+): Record<string, NodeEdit> {
+  if (value.name === node.name && same(inputsOf({ ...node, data: value.data }), inputsOf(node))) {
+    return withEdit(edits, node.id, null)
+  }
+  const base = Object.hasOwn(edits, node.id)
+    ? edits[node.id]!.base
+    : { name: node.name, inputs: inputsOf(node) }
+  return withEdit(edits, node.id, { name: value.name, data: value.data, base })
+}
+
+/** The edits with one node's set, or let go with `null`. */
 export function withEdit(
   edits: NodeEdits,
   nodeId: string,
@@ -97,7 +126,12 @@ export function withEdit(
   return next
 }
 
-/** What the page still holds after a save: an edit that was written and not changed since is let go. */
+/**
+ * What the page still holds after a save: an edit that was written and not
+ * changed since is let go. One changed while it was being saved stays, and now
+ * starts from what was written, so the page's own save is never taken for a
+ * change made in the files.
+ */
 export function afterEditSave(
   edits: NodeEdits,
   sent: readonly { node: WorkflowNode; edit: NodeEdit }[],
@@ -105,7 +139,14 @@ export function afterEditSave(
 ): Record<string, NodeEdit> {
   const done = new Set(written)
   const sentBy = new Map(sent.map(({ node, edit }) => [node.id, edit]))
+  const sentNode = new Map(sent.map(({ node }) => [node.id, node]))
   return Object.fromEntries(
-    Object.entries(edits).filter(([id, edit]) => !(done.has(id) && sentBy.get(id) === edit)),
+    Object.entries(edits).flatMap(([id, edit]) => {
+      const was = sentBy.get(id)
+      if (!was || !done.has(id)) return [[id, edit]]
+      if (was === edit) return []
+      const inputs = inputsOf({ ...sentNode.get(id)!, data: was.data })
+      return [[id, { ...edit, base: { name: was.name, inputs } }]]
+    }),
   )
 }
