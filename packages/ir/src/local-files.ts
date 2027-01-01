@@ -91,29 +91,134 @@ export function isLocalNodePath(path: string): boolean {
 
 /** Where a node's own file is kept: named as its step file would be, so two ids never share one. */
 export function localNodePath(nodeId: string): string {
-  const stem = stepSourcePath(nodeId).slice(STEP_SOURCE_DIR.length + 1, -'.ts'.length)
-  return `${LOCAL_NODES_DIR}/${stem}.json`
+  return `${LOCAL_NODES_DIR}/${idStem(nodeId)}.json`
+}
+
+/** A file stem made from a node's id, safe on any disk: what a node with no usable name goes by. */
+const idStem = (nodeId: string) =>
+  stepSourcePath(nodeId).slice(STEP_SOURCE_DIR.length + 1, -'.ts'.length)
+
+const MAX_NAME_STEM = 48
+/** Names a Windows disk keeps for itself, whatever follows the dot. */
+const DEVICE_NAMES = /^(con|prn|aux|nul|com\d|lpt\d)$/
+
+/**
+ * A file stem made from a node's name, for a person to read: "Fetch order"
+ * is `fetch-order`. Lowercase, so two names a case-insensitive disk would
+ * confuse never make two stems. Null when the name leaves nothing to go by.
+ */
+export function localNameStem(name: unknown): string | null {
+  if (typeof name !== 'string') return null
+  const stem = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, MAX_NAME_STEM)
+    .replace(/^-+|-+$/g, '')
+  return stem === '' || DEVICE_NAMES.test(stem) ? null : stem
+}
+
+/** The first of `stem`, `stem-2`, `stem-3`… whose path nothing has yet; the path is then taken. */
+function freePath(taken: Set<string>, path: (stem: string) => string, stem: string): string {
+  for (let count = 1; ; count++) {
+    const candidate = path(count === 1 ? stem : `${stem}-${count}`)
+    if (!taken.has(candidate)) {
+      taken.add(candidate)
+      return candidate
+    }
+  }
 }
 
 /**
- * Takes each node out of the graph into a file of its own. With `inline`, or
- * for a node whose id another node has too, the node stays in the graph file.
+ * Takes each node out of the graph into a file of its own, named after the
+ * node. With `inline`, or for a node whose id another node has too, the node
+ * stays in the graph file.
+ *
+ * `kept` is the file each node already has, by node id: a node keeps its
+ * file when it is renamed, so a name a person gave a file, or the one an
+ * earlier pull made, never moves. The file's name says nothing to the
+ * program: the id inside it does.
  */
 export function splitLocalGraph(
   graph: LocalGraph,
   inline = false,
+  kept: Readonly<Record<string, string>> = {},
 ): { graph: LocalGraphFile; nodes: Record<string, LocalNode> } {
   const seen = new Set<string>()
   const twice = new Set<string>()
   for (const { id } of graph.nodes) (seen.has(id) ? twice : seen).add(id)
+  const own = (node: LocalNode) => !inline && !twice.has(node.id) && typeof node.id === 'string'
+  // Kept files are settled first, so a new node's name never takes one.
+  const taken = new Set<string>()
+  const settled = new Map<string, string>()
+  for (const node of graph.nodes) {
+    const path = own(node) && Object.hasOwn(kept, node.id) ? kept[node.id]! : undefined
+    if (path === undefined || !isLocalNodePath(path) || taken.has(path)) continue
+    taken.add(path)
+    settled.set(node.id, path)
+  }
   const files: [string, LocalNode][] = []
   const nodes = graph.nodes.map((node) => {
-    if (inline || twice.has(node.id) || typeof node.id !== 'string') return node
-    const path = localNodePath(node.id)
+    if (!own(node)) return node
+    const path =
+      settled.get(node.id) ??
+      freePath(
+        taken,
+        (one) => `${LOCAL_NODES_DIR}/${one}.json`,
+        localNameStem(node.name) ?? idStem(node.id),
+      )
     files.push([path, node])
     return path
   })
   return { graph: { ...graph, nodes }, nodes: Object.fromEntries(files) }
+}
+
+const STEP_FILE = new RegExp(`^${STEP_SOURCE_DIR}/[A-Za-z0-9_][A-Za-z0-9_-]*\\.ts$`)
+
+/**
+ * Names each step's code file after its node: `steps/fetch-order.ts`. The
+ * path is the folder's own matter (a document holds a step's code, never
+ * where it was kept), so a step keeps the file it already has (`kept`, by
+ * node id) and a name another file has is left to that file.
+ */
+export function nameStepFiles(
+  files: LocalFiles,
+  kept: Readonly<Record<string, string>> = {},
+): LocalFiles {
+  const stepPaths = new Set(files.graph.nodes.flatMap((node) => node.code ?? []))
+  // What a step may not take: every other file in the folder.
+  const taken = new Set(Object.keys(files.sources).filter((path) => !stepPaths.has(path)))
+  for (const file of files.graph.runtime?.files ?? []) {
+    taken.add(typeof file === 'string' ? file : file.path)
+  }
+  const settled = new Map<string, string>()
+  for (const node of files.graph.nodes) {
+    const path = node.code !== undefined && Object.hasOwn(kept, node.id) ? kept[node.id]! : ''
+    if (!STEP_FILE.test(path) || taken.has(path)) continue
+    taken.add(path)
+    settled.set(node.id, path)
+  }
+  const sources = new Map(Object.entries(files.sources))
+  const moved: [string, string][] = []
+  const nodes = files.graph.nodes.map((node) => {
+    if (node.code === undefined || !sources.has(node.code)) return node
+    const path =
+      settled.get(node.id) ??
+      freePath(
+        taken,
+        (one) => `${STEP_SOURCE_DIR}/${one}.ts`,
+        localNameStem(node.name) ?? idStem(node.id),
+      )
+    moved.push([path, sources.get(node.code)!])
+    return path === node.code ? node : { ...node, code: path }
+  })
+  for (const path of stepPaths) sources.delete(path)
+  return {
+    ...files,
+    graph: { ...files.graph, nodes },
+    sources: Object.fromEntries([...sources, ...moved]),
+  }
 }
 
 /**

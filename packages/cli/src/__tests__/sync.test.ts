@@ -21,6 +21,57 @@ afterEach(async () => {
   await rm(outside, { recursive: true, force: true })
 })
 
+describe('file names', () => {
+  it('names a node’s files after the node, and still pushes the step’s code to the node', async () => {
+    const { instance, workflows } = fakeInstance()
+    workflows.get('wf1')!.ir.nodes[0]!.name = 'Charge the card'
+    await pullWorkflow(instance, 'wf1', dir)
+    expect(JSON.parse(await text(dir, 'workflow.json')).nodes).toEqual([
+      'nodes/charge-the-card.json',
+    ])
+    expect(JSON.parse(await text(dir, 'nodes/charge-the-card.json'))).toMatchObject({
+      id: 'charge',
+      code: 'steps/charge-the-card.ts',
+    })
+    await writeFile(join(dir, 'steps/charge-the-card.ts'), EDITED)
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(workflows.get('wf1')!.ir.nodes[0]?.data['code']).toBe(EDITED)
+  })
+
+  it('keeps a file’s name on later pulls: one a person gave it, and through a rename of the node', async () => {
+    const { instance, workflows } = fakeInstance()
+    await pullWorkflow(instance, 'wf1', dir)
+    // The person renames both files and says so where each is named.
+    const graph = JSON.parse(await text(dir, 'workflow.json'))
+    const node = JSON.parse(await text(dir, 'nodes/charge.json'))
+    await rm(join(dir, 'nodes/charge.json'))
+    await rm(join(dir, 'steps/charge.ts'))
+    await writeFile(join(dir, 'steps/bill.ts'), EDITED)
+    await writeFile(
+      join(dir, 'nodes/billing.json'),
+      JSON.stringify({ ...node, code: 'steps/bill.ts' }),
+    )
+    await writeFile(
+      join(dir, 'workflow.json'),
+      JSON.stringify({ ...graph, nodes: ['nodes/billing.json'] }),
+    )
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(workflows.get('wf1')!.ir.nodes[0]).toMatchObject({
+      id: 'charge',
+      data: { code: EDITED },
+    })
+
+    workflows.get('wf1')!.ir.nodes[0]!.name = 'Renamed on the instance'
+    await pullWorkflow(instance, 'wf1', dir, { force: true })
+    expect(JSON.parse(await text(dir, 'workflow.json')).nodes).toEqual(['nodes/billing.json'])
+    expect(JSON.parse(await text(dir, 'nodes/billing.json'))).toMatchObject({
+      name: 'Renamed on the instance',
+      code: 'steps/bill.ts',
+    })
+    expect(await text(dir, 'steps/bill.ts')).toBe(EDITED)
+  })
+})
+
 describe('push', () => {
   it('saves an edited step against the hash it was pulled at, then has nothing left to push', async () => {
     const { instance, workflows, calls } = fakeInstance()

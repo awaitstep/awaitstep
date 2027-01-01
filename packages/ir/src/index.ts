@@ -234,6 +234,8 @@ export {
   isLocalNodePath,
   localNodePath,
   splitLocalGraph,
+  localNameStem,
+  nameStepFiles,
   joinLocalGraph,
   type LocalGraphFile,
   LOCAL_LAYOUT_FILE,

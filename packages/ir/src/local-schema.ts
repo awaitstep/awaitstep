@@ -111,7 +111,7 @@ function nodeSchema(definitions: readonly NodeDefinition[]): JsonSchema {
 }
 
 /**
- * The schema of a node's own file (`nodes/<id>.json`), knowing the inputs of
+ * The schema of a node's own file (`nodes/<name>.json`), knowing the inputs of
  * each node kind given. A node of a kind it was not given is not checked.
  */
 export function nodeFileSchema(definitions: readonly NodeDefinition[]): JsonSchema {
