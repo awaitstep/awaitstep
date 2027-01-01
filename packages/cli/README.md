@@ -44,6 +44,7 @@ then uses every project the sign-in can reach, also ones you add later.
 | `awaitstep project use --all`       | Use every project this sign-in can reach                                      |
 | `awaitstep workflow status`         | Show what you changed since the last pull (offline)                           |
 | `awaitstep workflow check [folder]` | Find problems in your files before you push (offline)                         |
+| `awaitstep workflow types`          | Write the types your editor needs for workflow code (offline)                 |
 | `awaitstep workflow dev [folder]`   | Open your workflows on a local canvas (offline)                               |
 | `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (leaves your files alone) |
 | `awaitstep workflow pull`           | Copy the picked projects' workflows into folders                              |
@@ -150,6 +151,19 @@ The CLI checks a node's inputs only if the node is installed in this repository
 
 Some things only the instance can check: which nodes are installed there, what the Library holds,
 and what your sign-in may do. A push can still be refused for those.
+
+## Types in your editor
+
+A pull or fetch also writes what your editor needs to check the code in your workflow folders:
+the `#awaitstep/*` modules, `#app/*` and `#modules/*` imports, and each workflow's `Env` with the
+variables and resources its `workflow.json` declares. It works offline.
+
+- The types are in `.awaitstep/types/`, which is not committed and never pushed.
+- `tsconfig.json` at the top of your workflow folders points your editor at them. Commit it. If a
+  `tsconfig.json` of your own is already there, the CLI leaves it alone and tells you.
+- Run `awaitstep types` after you clone the repository, and after you change the variables or
+  resources in a `workflow.json`.
+- The packages your code imports from npm are yours to install.
 
 ## See a workflow on the canvas
 

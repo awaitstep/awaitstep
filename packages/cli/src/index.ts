@@ -108,3 +108,15 @@ export {
   type CanvasServer,
   type CanvasServerOptions,
 } from './canvas-server.js'
+export {
+  PROVIDER_EDITOR_TYPES,
+  ROOT_TSCONFIG,
+  TYPES_DIR,
+  TYPES_MARK,
+  envDeclarations,
+  workflowCompilerOptions,
+  writeEditorTypes,
+  type EditorTypesOptions,
+  type EditorTypesResult,
+  type ProviderEditorTypes,
+} from './editor-types.js'

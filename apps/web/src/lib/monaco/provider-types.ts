@@ -1,14 +1,8 @@
 import type { Monaco } from '@monaco-editor/react'
-import { CLOUDFLARE_MODULES_DTS } from './awaitstep-modules'
-import { CF_RUNTIME_DTS } from './cf-runtime-dts'
+import { CLOUDFLARE_TYPE_PACK } from '@awaitstep/provider-cloudflare/editor-types'
 
 /** The provider syntax packs the editor knows. */
 export type ProviderTypeId = 'cloudflare' | null
-
-const CLOUDFLARE_TYPE_PACK = `${CF_RUNTIME_DTS}
-${CLOUDFLARE_MODULES_DTS}
-declare module 'cloudflare:*';
-`
 
 const LIB_URI = 'file:///awaitstep/provider-types.d.ts'
 

@@ -56,12 +56,15 @@ describe('reading the command line', () => {
     ['login now', 'awaitstep login doesn’t take “now”'],
     ['project use --all acme/billing', 'Give project names or --all, not both'],
     ['project', 'Add a command: awaitstep project <ls | use>'],
-    ['workflow', 'Add a command: awaitstep workflow <status | check | dev | fetch | pull | push>'],
+    [
+      'workflow',
+      'Add a command: awaitstep workflow <status | check | dev | types | fetch | pull | push>',
+    ],
     ['project rm', 'Unknown command: project rm. Try: awaitstep project <ls | use>'],
     // `ls` is kept free for a real list of workflows.
     [
       'workflow ls',
-      'Unknown command: workflow ls. Try: awaitstep workflow <status | check | dev | fetch | pull | push>',
+      'Unknown command: workflow ls. Try: awaitstep workflow <status | check | dev | types | fetch | pull | push>',
     ],
     ['deploy', 'Unknown command: deploy'],
     ['constructor', 'Unknown command: constructor'],

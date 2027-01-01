@@ -57,6 +57,7 @@ import {
   type NodeLock,
   type NodeOutcome,
 } from './nodes.js'
+import { TYPES_DIR, writeEditorTypes, type EditorTypesResult } from './editor-types.js'
 
 const USAGE = `Usage: awaitstep <command>
 
@@ -71,6 +72,7 @@ const USAGE = `Usage: awaitstep <command>
   workflow status          Show what you changed since the last pull (offline)
   workflow check [folder]  Find problems in your files before you push (offline)
   workflow dev [folder]    Open your workflows on a local canvas (offline)
+  workflow types           Write the types your editor needs for workflow code (offline)
   workflow fetch           Show which pulled workflows changed on the instance (leaves your files alone)
   workflow pull            Copy the picked projects’ workflows into folders
   workflow pull --force    The same, but discard your edits and added files
@@ -428,6 +430,14 @@ async function lockOf(configDir: string): Promise<NodeLock> {
   return 'problem' in read ? fail(read.problem) : read.lock
 }
 
+/** The one thing to say about the editor's types: a settings file of the person's own stands where the CLI's would go. */
+function sayTypes(result: EditorTypesResult, shown: (dir: string) => string) {
+  if (result.rootWritten || result.workflows === 0) return
+  say(
+    `note     ${shown(result.rootFile)} is your own, so it was left alone. For types in your editor, add each folder under ${TYPES_DIR}/workflows to its “references”.`,
+  )
+}
+
 /** What a pull or fetch brought from the Library for each workflow, and what it couldn't. */
 function sayLibrary(lines: readonly LibraryLine[], shown: (dir: string) => string) {
   for (const line of lines) {
@@ -589,6 +599,16 @@ async function main() {
       }
       return
     }
+    case 'workflow-types': {
+      const result = await writeEditorTypes(configDir, root)
+      if (result.workflows === 0)
+        return say('No workflows to write types for. Run `awaitstep pull` first.')
+      say(
+        `Wrote the types for ${result.workflows === 1 ? '1 workflow' : `${result.workflows} workflows`}.`,
+      )
+      sayTypes(result, shown)
+      return
+    }
     case 'workflow-dev': {
       const only = args[0] && resolve(args[0])
       if ((await canvasWorkflows(root, only)).length === 0) {
@@ -630,6 +650,7 @@ async function main() {
       const reachable = lines.filter((line) => !line.problem).map((line) => line.dir)
       sayLibrary(await bringLibraryAll(instance, root, configDir, reachable), shown)
       await writeWorkflowSchema(configDir, await lockOf(configDir))
+      sayTypes(await writeEditorTypes(configDir, root), shown)
       return
     }
     case 'workflow-pull': {
@@ -706,6 +727,7 @@ async function main() {
         shown,
       )
       await writeWorkflowSchema(configDir, lock)
+      sayTypes(await writeEditorTypes(configDir, root), shown)
       return
     }
     case 'workflow-push': {

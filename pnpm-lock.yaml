@@ -664,6 +664,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@awaitstep/provider-cloudflare':
+        specifier: workspace:*
+        version: link:../provider-cloudflare
       '@awaitstep/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
