@@ -5,29 +5,32 @@ export interface NodeMove {
   to: { x: number; y: number }
 }
 
-export interface MoveHistory {
-  past: NodeMove[]
-  future: NodeMove[]
+/** What Undo and Redo step through: moves, and whatever else a page records beside them. */
+export interface History<T> {
+  past: T[]
+  future: T[]
 }
 
-export const NO_MOVES: MoveHistory = { past: [], future: [] }
+export type MoveHistory = History<NodeMove>
+
+export const NO_MOVES: History<never> = { past: [], future: [] }
 
 /** A new move ends what could be redone. */
-export function moved(history: MoveHistory, move: NodeMove): MoveHistory {
+export function moved<T>(history: History<T>, move: T): History<T> {
   return { past: [...history.past, move], future: [] }
 }
 
 /** The move Undo takes back, and the history after it; null with nothing to undo. */
-export function undone(history: MoveHistory): { move: NodeMove; history: MoveHistory } | null {
+export function undone<T>(history: History<T>): { move: T; history: History<T> } | null {
   const move = history.past.at(-1)
-  if (!move) return null
+  if (move === undefined) return null
   return { move, history: { past: history.past.slice(0, -1), future: [move, ...history.future] } }
 }
 
 /** The move Redo makes again, and the history after it; null with nothing to redo. */
-export function redone(history: MoveHistory): { move: NodeMove; history: MoveHistory } | null {
+export function redone<T>(history: History<T>): { move: T; history: History<T> } | null {
   const [move, ...future] = history.future
-  if (!move) return null
+  if (move === undefined) return null
   return { move, history: { past: [...history.past, move], future } }
 }
 

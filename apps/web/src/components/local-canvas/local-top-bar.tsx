@@ -22,6 +22,9 @@ export interface LocalSave {
   error: string | null
   /** With moves waiting: `stopped` while the CLI is, a file's name while it can't be read, else null. */
   blocked: string | null
+  /** A file that changed on disk while the page held edits to its node; null when none did. */
+  changedFile: string | null
+  onReload: () => void
   onSave: () => void
 }
 
@@ -29,16 +32,17 @@ const SHORTCUT =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘S' : 'Ctrl+S'
 
 /** Why Save can or can't be pressed. */
-function saveTip({ dirty, blocked }: LocalSave): string {
+function saveTip({ dirty, blocked, changedFile }: LocalSave): string {
   if (!dirty) return 'No changes to save'
+  if (changedFile) return `${changedFile} changed on disk. Reload to continue.`
   if (blocked === 'stopped') return 'Start the CLI again to save'
   if (blocked) return `Fix ${blocked} to save`
-  return `Save to layout.json (${SHORTCUT})`
+  return `Save to your files (${SHORTCUT})`
 }
 
 /** The one bar above the local canvas: which workflow this is, and that it is the local copy. */
 export function LocalTopBar({ name, path, onBack, onFullScreen, save }: LocalTopBarProps) {
-  const off = !save.dirty || save.blocked !== null || save.saving
+  const off = !save.dirty || save.blocked !== null || save.saving || save.changedFile !== null
   return (
     <header className="@container flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4">
       {onBack ? (
@@ -72,12 +76,21 @@ export function LocalTopBar({ name, path, onBack, onFullScreen, save }: LocalTop
       >
         <Maximize2 className="size-4" aria-hidden="true" />
       </Button>
-      <SaveStatusIndicator
-        isDirty={save.dirty}
-        isSaving={save.saving}
-        lastSavedAt={save.savedAt}
-        saveError={save.error}
-      />
+      {save.changedFile ? (
+        <>
+          <span className="text-xs text-status-warning">Changed in your files</span>
+          <Button type="button" size="sm" variant="outline" onClick={save.onReload}>
+            Reload
+          </Button>
+        </>
+      ) : (
+        <SaveStatusIndicator
+          isDirty={save.dirty}
+          isSaving={save.saving}
+          lastSavedAt={save.savedAt}
+          saveError={save.error}
+        />
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           {/* The wrapper takes the pointer for a button that is off, so its reason still shows. */}

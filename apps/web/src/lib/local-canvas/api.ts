@@ -48,3 +48,33 @@ export async function moveLocalNode(move: LocalCanvasMove): Promise<boolean> {
 
 /** The address of the stream that says when a file changed. */
 export const localEventsUrl = () => `/api/events?key=${encodeURIComponent(key())}`
+
+/** A node's new name and inputs, and the ones the page drew it with. */
+export interface LocalNodeEdit {
+  path: string
+  id: string
+  name: string
+  inputs: Record<string, unknown>
+  was: { name: string; inputs: Record<string, unknown> }
+}
+
+/**
+ * Writes a node's name and inputs to the file that holds the node. `changed`
+ * when the file no longer holds what the page drew; `failed` when it was not
+ * written for any other reason.
+ */
+export async function editLocalNode(
+  edit: LocalNodeEdit,
+): Promise<'written' | 'changed' | 'failed'> {
+  try {
+    const response = await fetch('/api/node', {
+      method: 'POST',
+      headers: { ...headers(), 'content-type': 'application/json' },
+      body: JSON.stringify(edit),
+    })
+    if (response.ok) return 'written'
+    return response.status === 409 ? 'changed' : 'failed'
+  } catch {
+    return 'failed'
+  }
+}

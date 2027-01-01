@@ -1,10 +1,23 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { setLeaveGuard } from '../../lib/local-canvas/address'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ReactFlowProvider } from '@xyflow/react'
 import type { LocalCanvasState } from '@awaitstep/ir'
 import { NodeRegistryProvider } from '../../contexts/node-registry-context'
-import { localCanvasKeys, moveLocalNode, readLocalWorkflow } from '../../lib/local-canvas/api'
+import {
+  editLocalNode,
+  localCanvasKeys,
+  moveLocalNode,
+  readLocalWorkflow,
+} from '../../lib/local-canvas/api'
+import {
+  afterEditSave,
+  clashing,
+  inputsOf,
+  unsavedEdits,
+  withEdits,
+  type NodeEdits,
+} from '../../lib/local-canvas/edits'
 import { afterSave, unsavedMoves, type Place } from '../../lib/local-canvas/moves'
 import { UnsavedChangesDialog } from '../workflows/unsaved-changes-dialog'
 import { LocalCanvasView } from './local-canvas-view'
@@ -47,6 +60,8 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
   // Where moved nodes are until Save writes them. Kept here, above the canvas, so a redraw, a
   // file that can't be read or the CLI stopping loses none of them.
   const [held, setHeld] = useState<Record<string, Place>>({})
+  // The names and inputs changed in a node's settings, until Save writes them to the node's file.
+  const [edits, setEdits] = useState<NodeEdits>({})
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -55,10 +70,18 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
   const broken = data ? data.document === null : false
   const file = data && broken ? brokenFile(data) : null
   const waiting = unsavedMoves(held, drawn?.document?.nodes.map((node) => node.id) ?? [])
-  const dirty = waiting.length > 0
-  const canSave = dirty && connected && !broken && !saving
+  const waitingEdits = unsavedEdits(edits, drawn?.document?.nodes ?? [])
+  const dirty = waiting.length > 0 || waitingEdits.length > 0
+  // A node edited here whose file changed meanwhile: neither is written over the other.
+  const clash = clashing(edits, drawn?.document?.nodes ?? [])[0]
+  const clashFile = clash ? (drawn?.nodeFiles?.[clash.id] ?? clash.name) : null
+  const shown = useMemo(
+    () => (drawn?.document ? withEdits(drawn.document, edits) : null),
+    [drawn, edits],
+  )
+  const canSave = dirty && connected && !broken && !saving && !clash
 
-  /** Writes every moved node to the layout file. True when all of them were written. */
+  /** Writes every moved node to the layout file and every edited node to its own. True when all were written. */
   async function save(): Promise<boolean> {
     if (!canSave) return false
     setSaving(true)
@@ -66,13 +89,42 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
     for (const [id, to] of waiting) {
       if (await moveLocalNode({ path, id, x: to.x, y: to.y })) written.push(id)
     }
+    const edited: string[] = []
+    let changedOnDisk: string | null = null
+    for (const { node, edit } of waitingEdits) {
+      const outcome = await editLocalNode({
+        path,
+        id: node.id,
+        name: edit.name,
+        inputs: inputsOf({ ...node, data: edit.data }),
+        was: edit.base,
+      })
+      if (outcome === 'written') edited.push(node.id)
+      else if (outcome === 'changed') changedOnDisk ??= node.name
+    }
     await queries.invalidateQueries({ queryKey: localCanvasKeys.workflow(path) })
     setHeld((now) => afterSave(now, waiting, written))
+    setEdits((now) => afterEditSave(now, waitingEdits, edited))
     setSaving(false)
-    const all = written.length === waiting.length
-    setSaveError(all ? null : `Couldn’t save to ${LAYOUT_FILE}`)
+    const all = written.length === waiting.length && edited.length === waitingEdits.length
+    setSaveError(
+      all
+        ? null
+        : changedOnDisk
+          ? `“${changedOnDisk}” changed in its file since you opened it`
+          : written.length < waiting.length
+            ? `Couldn’t save to ${LAYOUT_FILE}`
+            : 'Couldn’t save a node’s file',
+    )
     if (all) setSavedAt(new Date())
     return all
+  }
+
+  /** Drops what the page holds and shows the files as they are. */
+  function handleReload() {
+    setEdits({})
+    setHeld({})
+    setSaveError(null)
   }
 
   function handleSave() {
@@ -90,6 +142,7 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
 
   function handleDiscardAndGo() {
     setLeaving(false)
+    setEdits({})
     onBack?.()
   }
 
@@ -149,16 +202,21 @@ export function LocalWorkflowView({ path, connected, changed, onBack }: LocalWor
             error: saveError,
             // Why Save is off while moves wait, or null when it can be pressed.
             blocked: !dirty ? null : !connected ? 'stopped' : file,
+            changedFile: clashFile,
+            onReload: handleReload,
             onSave: handleSave,
           }}
         />
       )}
-      {drawn?.document ? (
+      {drawn?.document && shown ? (
         <NodeRegistryProvider given={drawn.nodes}>
           <ReactFlowProvider>
             <LocalCanvasView
               path={path}
-              document={drawn.document}
+              document={shown}
+              fileNodes={drawn.document.nodes}
+              edits={edits}
+              onEdits={setEdits}
               findings={data.findings}
               brokenFile={file}
               connected={connected}
