@@ -157,8 +157,8 @@ The code can read `env`, `event` and earlier nodes by name. Later nodes can read
 declares: here `total`, or `inputs.total` in a step's code. Use `return` only if nothing runs after
 the step.
 
-Put only imports above `inline()`. The instance keeps just the imports and the code inside, so a
-comment of your own above it is sent as the code's first lines.
+Put only imports and comments above `inline()`. Your own comments there are saved as the first lines
+of the code.
 
 The CLI reads this file but never runs it. Apart from the imports, use only the helpers and plain
 values: text, numbers, `true`, `false`, `null`, lists and objects. Anything else, such as a variable
