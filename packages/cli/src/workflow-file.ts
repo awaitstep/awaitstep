@@ -688,7 +688,7 @@ export function readWorkflowFile(
       ) {
         problem(
           statement,
-          `This file can import only helpers, as in import { step } from '${WORKFLOW_MODULE}', and a step’s code, as in import chargeOrder from './steps/charge-order'`,
+          `This file can import only helpers (import { step } from '${WORKFLOW_MODULE}') and the code of steps (import chargeOrder from './steps/charge-order')`,
         )
         continue
       }
@@ -807,7 +807,7 @@ export function readWorkflowFile(
               if (path === undefined) {
                 throw new Unreadable(
                   written,
-                  `“${written.text}” isn’t imported. Add a line at the top, such as import ${written.text} from './steps/${id}'`,
+                  `“${written.text}” isn’t imported. Add its file at the top: import ${written.text} from './steps/<file>'`,
                 )
               }
               imported[id] = written.text
@@ -844,7 +844,11 @@ export function readWorkflowFile(
     }
     const code = own.code
     if (code !== undefined && (typeof code !== 'string' || !code.startsWith('./'))) {
-      problem(object!, `“code” must be the path of the step’s file, such as './steps/${id}.ts'`, id)
+      problem(
+        object!,
+        `“code” must be the step’s imported code, or the path of its file, such as './steps/${id}.ts'`,
+        id,
+      )
       return null
     }
     const version = own.version ?? (isBuiltinNodeType(type) ? BUILTIN_VERSION : undefined)

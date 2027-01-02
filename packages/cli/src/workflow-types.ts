@@ -104,7 +104,7 @@ export interface Retries {
   backoff?: 'constant' | 'linear' | 'exponential'
 }
 
-/** A step's code: the function its file exports by default. The CLI reads which file, and never runs it. */
+/** A step's code: the default export of its file. The CLI reads the file but never runs it. */
 export type StepCode = (...args: never[]) => unknown
 
 /** The settings every node has beside its inputs. */
@@ -198,7 +198,7 @@ function helperOf(definition: NodeDefinition): string {
   }
   const code =
     definition.id === 'step'
-      ? ` & { /** The step's code: its default export, imported at the top of this file, or the file's path, such as './steps/fetch-order.ts'. */ code: StepCode | \`./\${string}\` }`
+      ? ` & { /** The step's code: import it at the top of this file and use its name here. Or write the file's path, such as './steps/fetch-order.ts'. */ code: StepCode | \`./\${string}\` }`
       : ''
   const paths = Object.hasOwn(PATHS, definition.id) ? PATHS[definition.id] : undefined
   return [

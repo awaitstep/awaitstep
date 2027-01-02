@@ -137,13 +137,14 @@ Some nodes also take paths, each a list of nodes:
 After the paths, the workflow goes on with the next node in the list. To stop a path of a branch or
 a wait instead, end it with `end()`.
 
-A step's code is the function its file exports by default. Import it and give it as the step's
-`code`, so your editor can jump to it and flags a file that is missing. The file's path as text,
-`code: './steps/close.ts'`, works too, and a step that runs inline is always written that way.
+A step's code is the default export of its file. Import it at the top and use that name as the step's
+`code`. Your editor can then open the file from there, and marks an import whose file is missing. You
+can also write the path instead: `code: './steps/close.ts'`. Always do that for a step with
+`inline: true`, because its file holds lines of code and no export.
 
-The CLI reads this file but never runs it. Beside those imports, use only the helpers and plain
+The CLI reads this file but never runs it. Apart from the imports, use only the helpers and plain
 values: text, numbers, `true`, `false`, `null`, lists and objects. Anything else, such as a variable
-or an import of a package, stops `check` and `push`, and they name the line.
+or an imported package, stops `check` and `push`, and they name the line.
 
 If the workflow is the same on the instance, a pull leaves `workflow.ts` as you wrote it. If it
 changed there, the pull writes the file again and your comments in it are lost, because the instance
@@ -181,9 +182,9 @@ and copies back any files the instance adds, such as `handlers/fetch.ts`. Until 
 ### Step files
 
 A pull names a step's code file after the step: "Fetch order" becomes `steps/fetch-order.ts`. You can
-rename the file if you also change its path in `code`. It then keeps that name, even if the step is
-renamed on the instance. Keep these files directly in `steps/`: a pull moves them back out of a
-subfolder.
+rename the file if you also change its path in `workflow.ts`. It then keeps that name, even if the
+step is renamed on the instance. Keep these files directly in `steps/`: a pull moves them back out of
+a subfolder.
 
 To use code from another step, import it by that step's id: `import { total } from './k1.js'`. A
 step that others import keeps its id as its file name.
