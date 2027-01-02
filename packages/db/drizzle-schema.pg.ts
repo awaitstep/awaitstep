@@ -310,6 +310,8 @@ export const workflows = pgTable(
     deployConfig: text('deploy_config'),
     sharedBy: text('shared_by'),
     sharedAt: timestamp('shared_at', { mode: 'string' }),
+    // Someone answered the offer to switch this workflow's names in code with "keep": it is not asked again.
+    olderNamesKeptAt: timestamp('older_names_kept_at', { mode: 'string' }),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },

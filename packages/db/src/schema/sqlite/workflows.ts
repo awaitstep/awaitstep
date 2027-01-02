@@ -26,6 +26,8 @@ export const workflows = sqliteTable(
     // Shared to the project: both set, or both null (as a lock). No FK, as `locked_by`.
     sharedBy: text('shared_by'),
     sharedAt: text('shared_at'),
+    // Someone answered the offer to switch this workflow's names in code with "keep": it is not asked again.
+    olderNamesKeptAt: text('older_names_kept_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

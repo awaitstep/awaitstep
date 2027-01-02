@@ -26,7 +26,11 @@ import type {
  * writes null. SQLite's column stays nullable only because adding NOT NULL
  * there means rebuilding the table (the Phase-2 cleanup migration).
  */
-export type Workflow = Omit<InferSelectModel<typeof workflows>, 'workspaceId'> & {
+export type Workflow = Omit<
+  InferSelectModel<typeof workflows>,
+  // Whether the older names in code are kept is read by its own statement, never with the row.
+  'workspaceId' | 'olderNamesKeptAt'
+> & {
   workspaceId: string
 }
 
@@ -208,8 +212,19 @@ export interface WorkflowFileSwap {
 
 /** What a save does to the version row itself. */
 export type VersionWrite =
-  /** A new row: at `version`, or at the workflow's next number when left out. */
-  | { as: 'new'; id: string; ir: string; createdBy?: string; version?: number }
+  /**
+   * A new row: at `version`, or at the workflow's next number when left out.
+   * With `after`, only while that version is still the newest and holds that
+   * text: the row to follow is one a save may still write over.
+   */
+  | {
+      as: 'new'
+      id: string
+      ir: string
+      createdBy?: string
+      version?: number
+      after?: Pick<WorkflowVersion, 'id' | 'ir'>
+    }
   /** Over the draft `latest`, while it still holds the text read and never went out on any account. */
   | { as: 'over'; latest: WorkflowVersion; ir: string; createdBy: string }
   /** No write: `latest` already holds the text, and only what follows it catches up. */
@@ -1011,6 +1026,15 @@ export interface LatestVersionForSave {
   version: WorkflowVersion
   /** Deployed on some account, live there, since taken down or on its way out: a save never overwrites it. */
   everDeployed: boolean
+}
+
+/** What the offer to switch names in code reads (`getNameSwitchRead`). */
+export interface NameSwitchRead {
+  /** The latest version's number and stored document. */
+  version: number
+  ir: string
+  /** Someone chose to keep the older names: the offer is not made again. */
+  kept: boolean
 }
 
 /** A version a revert brings back, and how many nodes the latest version holds (`getVersionForRevert`). */
