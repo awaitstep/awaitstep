@@ -328,7 +328,8 @@ export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileE
       errors.push({
         file: path,
         nodeId,
-        message: `The CLI can’t read the code in ${path}. Write only imports and comments, then “export default inline(async () => {” on a line of its own, the code, and “})” on the last line`,
+        message:
+          'The CLI can’t read this inline code. Below the imports, put `export default inline(async () => {` on a line of its own, then the code, and `})` as the last line',
       })
     }
     return unwrapInlineCode(text)
