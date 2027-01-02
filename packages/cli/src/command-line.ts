@@ -12,6 +12,7 @@ export type CommandName =
   | 'workflow-new'
   | 'workflow-status'
   | 'workflow-check'
+  | 'workflow-lowercase'
   | 'workflow-dev'
   | 'workflow-types'
   | 'workflow-fetch'
@@ -44,6 +45,7 @@ const GROUPS: Record<string, Record<string, CommandName>> = {
     new: 'workflow-new',
     status: 'workflow-status',
     check: 'workflow-check',
+    lowercase: 'workflow-lowercase',
     dev: 'workflow-dev',
     types: 'workflow-types',
     fetch: 'workflow-fetch',
@@ -96,6 +98,7 @@ const WORDS: Partial<Record<CommandName, number>> = {
   'workflow-new': 2,
   'workflow-push': 1,
   'workflow-check': 1,
+  'workflow-lowercase': 1,
   'workflow-dev': 1,
   'node-add': Infinity,
   'node-rm': Infinity,
@@ -104,6 +107,7 @@ const WORDS: Partial<Record<CommandName, number>> = {
 /** The commands that do nothing without a word after them, and what that word is. */
 const NEEDS_WORD: Partial<Record<CommandName, string>> = {
   'workflow-new': '<name>',
+  'workflow-lowercase': '<folder>',
   'node-add': '<id>',
   'node-rm': '<id>',
 }
