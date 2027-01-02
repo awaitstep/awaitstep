@@ -7,12 +7,18 @@ export interface GrantChoice {
   level: KeyLevel
   projectId: string | null
   workspaceId: string | null
+  /** Several projects in one approval; absent for one place. */
+  projectIds?: string[]
   permissions: KeyPermissions
 }
 
-/** The address a grant is made at: the level it belongs to, as the keys API reads it. */
+/**
+ * The address a grant is made at: the level it belongs to, as the keys API
+ * reads it. Several projects are asked for at the organization, by id.
+ */
 export function grantAddress(choice: GrantChoice): string {
   const params = new URLSearchParams({ org: choice.org })
+  if (choice.projectIds) return params.toString()
   if (choice.level !== 'organization' && choice.projectId) {
     params.set('projectId', choice.projectId)
   }
@@ -41,13 +47,17 @@ export interface ConsentPlace {
   refusal: string | null
   /** The most their role lets them give here. */
   ceiling: KeyPermissions
+  /** What they are here; names the place that caps the access. */
+  role: 'admin' | 'editor' | 'viewer' | null
 }
 
-/** The access the app already has from this person in the organization. */
-/** What the app already has from this person: its preset once capped at their role, where, until when. */
+/** What the app already has from this person: its preset once capped at their role, its cells, where, until when. */
 export interface ExistingGrant {
   access: KeyPreset | 'custom'
-  placeName: string | null
+  permissions: KeyPermissions
+  level: KeyLevel
+  /** The projects or the workspace it reaches, by the picker's keys; none for the whole organization. */
+  places: { key: string; name: string }[]
   expiresAt: string | null
 }
 
@@ -71,6 +81,7 @@ export function createGrant(
     body: JSON.stringify({
       level: choice.level,
       permissions: choice.permissions,
+      ...(choice.projectIds && { projectIds: choice.projectIds }),
       clientId: client.id,
       ...(client.name && { clientName: client.name }),
     }),

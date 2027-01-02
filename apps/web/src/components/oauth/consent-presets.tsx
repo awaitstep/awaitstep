@@ -19,6 +19,8 @@ interface ConsentPresetsProps {
   /** The ticks under Custom, already capped at the person's role. */
   custom: KeyPermissions
   onCustom: (next: KeyPermissions) => void
+  /** Why the choices stop where they do; null when the person may give everything. */
+  capNote: string | null
 }
 
 /**
@@ -26,7 +28,14 @@ interface ConsentPresetsProps {
  * far as the person's role reaches. Custom opens the grid, with the cells
  * above their role shown but not tickable.
  */
-export function ConsentPresets({ place, choice, onChoice, custom, onCustom }: ConsentPresetsProps) {
+export function ConsentPresets({
+  place,
+  choice,
+  onChoice,
+  custom,
+  onCustom,
+  capNote,
+}: ConsentPresetsProps) {
   const tableId = useId()
   const capped = isCapped(place)
   const customCount = choice === 'custom' ? countGrants(place.level, custom) : null
@@ -64,11 +73,7 @@ export function ConsentPresets({ place, choice, onChoice, custom, onCustom }: Co
         options={options}
       />
       {grid}
-      {capped && (
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Capped at what you can do as an Editor. Changing variables and settings stays with admins.
-        </p>
-      )}
+      {capNote && <p className="text-xs leading-relaxed text-muted-foreground">{capNote}</p>}
     </div>
   )
 }

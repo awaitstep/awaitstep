@@ -510,11 +510,13 @@ export class ApiKeysAdapter {
       sql`(select ${column} from ${aliasedFrom(kp)} inner join ${aliasedFrom(p)} on ${p.id} = ${kp.projectId} where ${kp.keyId} = ${k.id} and ${kp.revokedAt} is null limit 1)`
     const workspaceOf = (column: SQL | AnyColumn) =>
       sql`(select ${column} from ${aliasedFrom(kw)} inner join ${aliasedFrom(w)} on ${w.id} = ${kw.workspaceId} where ${kw.keyId} = ${k.id} and ${kw.revokedAt} is null limit 1)`
+    const projects = sql<unknown>`(select ${jsonArrayOf(this.dialect, { id: p.id, name: p.name }, sql`${p.name}, ${p.id}`)} from ${aliasedFrom(kp)} inner join ${aliasedFrom(p)} on ${p.id} = ${kp.projectId} where ${kp.keyId} = ${k.id} and ${kp.revokedAt} is null)`
     const rows = await this.db
       .select({
         level: k.level,
         permissions: k.permissions,
         expiresAt: k.expiresAt,
+        projects: sql<unknown>`case ${k.level} when 'project' then ${projects} else null end`,
         placeId: sql<
           string | null
         >`case ${k.level} when 'project' then ${projectOf(p.id)} when 'workspace' then ${workspaceOf(w.id)} else null end`,
@@ -535,7 +537,10 @@ export class ApiKeysAdapter {
       )
       .orderBy(desc(k.createdAt))
       .limit(1)
-    return rows[0] ?? null
+    const row = rows[0]
+    return row
+      ? { ...row, projects: readJsonArray<{ id: string; name: string }>(row.projects) }
+      : null
   }
 
   /**

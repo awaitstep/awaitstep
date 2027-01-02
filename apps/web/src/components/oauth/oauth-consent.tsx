@@ -8,7 +8,7 @@ import { AuthLayout } from '../shell/auth-layout'
 import { Avatar } from '../ui/avatar'
 import { Button } from '../ui/button'
 import { LoadError } from '../ui/load-error'
-import { defaultPlace, isRequestExpired, type OAuthRequestInfo } from './consent-choice'
+import { isRequestExpired, startOf, type OAuthRequestInfo } from './consent-choice'
 import { ConsentForm } from './consent-form'
 import { ConsentSkeleton } from './consent-skeleton'
 import {
@@ -132,7 +132,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
     if (!org || !page.data || clientName.isPending) {
       return <ConsentSkeleton />
     }
-    const start = defaultPlace(page.data.places)
+    const start = startOf(page.data)
     if (!start) {
       return (
         <NowhereView

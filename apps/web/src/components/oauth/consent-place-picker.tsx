@@ -12,7 +12,7 @@ import {
 import { OptionItem, OptionItems, OptionList } from '../ui/option-list'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { SearchField } from '../ui/search-field'
-import { LEVEL_NAME } from './consent-choice'
+import { LEVEL_NAME, projectCount } from './consent-choice'
 import type { ConsentPlace } from './grant-request'
 
 interface ConsentPlacePickerProps {
@@ -21,14 +21,18 @@ interface ConsentPlacePickerProps {
   orgs: OrgListing[]
   onOrgChange: (slug: string) => void
   places: ConsentPlace[]
-  picked: ConsentPlace
+  /** Several projects, or one workspace or the organization; none while choosing. */
+  picked: ConsentPlace[]
+  /** A row was clicked: a project is ticked or unticked, anything else replaces the picks. */
   onPick: (place: ConsentPlace) => void
 }
 
 /**
- * "Where it works": a button naming the picked place, opening a list of the
+ * "Where it works": a button naming what is picked, opening a list of the
  * organization's projects with their workspaces under them, then the whole
- * organization. Places their role can't give show, greyed, with why.
+ * organization. Projects are ticked, several at once, and the list stays open
+ * for them; a workspace or the organization is one pick and closes it. Places
+ * their role can't give show, greyed, with why.
  */
 export function ConsentPlacePicker({
   labelId,
@@ -50,8 +54,15 @@ export function ConsentPlacePicker({
     setOpen(next)
     if (!next) setQuery('')
   }
+  const pickedKeys = new Set(picked.map((place) => place.key))
+  const ticked = picked.filter((place) => place.level === 'project').length
+  const single = picked.length === 1 ? picked[0] : undefined
+
   function handlePick(place: ConsentPlace) {
     onPick(place)
+    if (place.level !== 'project') handleOpenChange(false)
+  }
+  function handleDone() {
     handleOpenChange(false)
   }
 
@@ -70,11 +81,17 @@ export function ConsentPlacePicker({
           <span className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-2xs font-semibold text-foreground/80">
             {org.name.slice(0, 1).toUpperCase()}
           </span>
-          <Crumbs org={org.name} place={picked} />
+          {picked.length === 0 ? (
+            <span className="truncate text-muted-foreground">Pick a project or workspace</span>
+          ) : (
+            <Crumbs org={org.name} place={single} several={picked.length} />
+          )}
           <span className="flex-1" />
-          <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-foreground/80">
-            {LEVEL_NAME[picked.level]}
-          </span>
+          {single && (
+            <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-foreground/80">
+              {LEVEL_NAME[single.level]}
+            </span>
+          )}
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
       </PopoverTrigger>
@@ -94,7 +111,7 @@ export function ConsentPlacePicker({
               <PlaceOption
                 key={place.key}
                 place={place}
-                picked={place.key === picked.key}
+                picked={pickedKeys.has(place.key)}
                 onPick={handlePick}
               />
             ))}
@@ -102,12 +119,20 @@ export function ConsentPlacePicker({
               <div aria-hidden="true" className="mx-1 my-1.5 h-px bg-border" />
             )}
             {whole && (
-              <PlaceOption place={whole} picked={whole.key === picked.key} onPick={handlePick} />
+              <PlaceOption place={whole} picked={pickedKeys.has(whole.key)} onPick={handlePick} />
             )}
             {shown.length === 0 && (
               <p className="px-2.5 py-3 text-xs text-muted-foreground">Nothing matches.</p>
             )}
           </OptionItems>
+          {ticked > 0 && (
+            <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
+              <span className="text-xs text-muted-foreground">{projectCount(ticked)}</span>
+              <Button size="sm" onClick={handleDone}>
+                Done
+              </Button>
+            </div>
+          )}
         </OptionList>
       </PopoverContent>
     </Popover>
@@ -118,9 +143,19 @@ function matches(place: ConsentPlace, needle: string): boolean {
   return [place.name, place.projectName ?? ''].some((name) => name.toLowerCase().includes(needle))
 }
 
-function Crumbs({ org, place }: { org: string; place: ConsentPlace }) {
-  const trail =
-    place.level === 'organization'
+function Crumbs({
+  org,
+  place,
+  several,
+}: {
+  org: string
+  /** The one place picked; absent for several projects. */
+  place: ConsentPlace | undefined
+  several: number
+}) {
+  const trail = !place
+    ? [projectCount(several)]
+    : place.level === 'organization'
       ? []
       : place.level === 'project'
         ? [place.name]
@@ -182,6 +217,17 @@ function PlaceOption({ place, picked, onPick }: PlaceOptionProps) {
         note ? 'min-h-11.5' : 'min-h-9.5',
       )}
     >
+      {place.level === 'project' && !refused && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'flex size-4 shrink-0 items-center justify-center rounded-[4px] border',
+            picked ? 'border-primary bg-primary text-primary-foreground' : 'border-input',
+          )}
+        >
+          {picked && <Check className="size-3" />}
+        </span>
+      )}
       <Icon
         className={cn(
           'size-4 shrink-0',
@@ -207,10 +253,13 @@ function PlaceOption({ place, picked, onPick }: PlaceOptionProps) {
             : 'You can’t give access here'}
         </span>
       ) : (
-        <Check
-          className={cn('size-4 shrink-0 text-primary', !picked && 'opacity-0')}
-          aria-hidden="true"
-        />
+        // A project shows its tick in the box in front.
+        place.level !== 'project' && (
+          <Check
+            className={cn('size-4 shrink-0 text-primary', !picked && 'opacity-0')}
+            aria-hidden="true"
+          />
+        )
       )}
     </OptionItem>
   )
