@@ -25,8 +25,9 @@ const HELPER_IMPORT = /^import\s*\{\s*inline\s*\}\s*from\s*(['"])([^'"]+)\1\s*;?
 
 /** Said above the function in every file written: why it is there and where the code goes. */
 const ABOUT = [
-  '// This step runs inline: its code runs in the workflow itself, not as a step of its own.',
-  '// Write the code inside inline(). It can read earlier nodes by name, and env and event.',
+  '// This step runs inline: its code is part of the workflow, with no retries and no saved result.',
+  '// Write your logic inside inline(). It can read env, event and earlier nodes by name.',
+  '// Later nodes can read the variables you declare in it.',
   '// Only imports go above it.',
 ]
 
@@ -81,9 +82,14 @@ export function unwrapInlineCode(text: string): string {
   if (closer <= opener || !CLOSER_LINE.test(lines[closer]!)) return text
 
   const head = lines.slice(0, opener)
-  // The comment above the function, and the blank line before it, are the file's own.
-  while (head.length > 0 && (blank(head.at(-1)!) || head.at(-1)!.startsWith('//'))) head.pop()
-  // Nothing but imports may sit above the function: anything else would be lost from the step.
+  // The comment above the function, and the blank line before it, are the file's own. A comment
+  // someone else wrote there is theirs: it goes with the code, first.
+  const own: string[] = []
+  while (head.length > 0 && (blank(head.at(-1)!) || head.at(-1)!.startsWith('//'))) {
+    const line = head.pop()!
+    if (!blank(line) && !ABOUT.includes(line)) own.unshift(line)
+  }
+  // Nothing but imports may sit above that: anything else would be lost from the step.
   if (importLines(head) !== head.length) return text
   const helper = head.findIndex((line) => HELPER_IMPORT.test(line))
   if (helper !== -1) head.splice(helper, 1)
@@ -92,5 +98,5 @@ export function unwrapInlineCode(text: string): string {
   const filled = body.filter((line) => !blank(line))
   const indent = [INDENT, '\t'].find((lead) => filled.every((line) => line.startsWith(lead)))
   const code = indent ? body.map((line) => (blank(line) ? line : line.slice(indent.length))) : body
-  return [...head, ...code].join('\n')
+  return [...head, ...own, ...code].join('\n')
 }

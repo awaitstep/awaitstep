@@ -108,16 +108,17 @@ export interface Retries {
 export type StepCode = (...args: never[]) => unknown
 
 /**
- * An inline step's code. Its lines run in the workflow itself, not as a step of its own, so
- * they can read earlier nodes by name. Write them inside the function.
+ * Holds the code of a step with inline: true. The code is part of the workflow, with no
+ * retries and no saved result. It can read env, event and earlier nodes by name, and later
+ * nodes can read the variables it declares.
  */
 export declare function inline(code: () => unknown): StepCode
 
-/** What a node that can be part of a function's response takes. */
+/** Settings of a node whose value a Function can return. */
 export interface Exported {
-  /** Whether a function returns this node's value in its response. */
+  /** Whether the Function's response includes this node's value. */
   export?: boolean
-  /** The name the value has in the response. The node's own name when left out. */
+  /** The value's name in the response. Leave it out to use the node's name. */
   exportAs?: string
 }
 
@@ -157,7 +158,7 @@ export interface Connection {
 export interface WorkflowSettings {
   name: string
   description?: string
-  /** 'script' for a function. Leave it out for a workflow. */
+  /** 'script' for a Function. Leave it out for a workflow. */
   kind?: 'script'
   runtime?: {
     provider?: string
@@ -277,7 +278,7 @@ export function workflowModuleTypes(definitions: readonly NodeDefinition[]): str
       `  settings: NodeSettings &`,
       `    Exported & {`,
       `      version: string`,
-      `      /** Run the node's code in the workflow itself, not as a step of its own. */`,
+      `      /** Run this node as part of the workflow, with no retries and no saved result. */`,
       `      inline?: boolean`,
       `    } & (Kind extends keyof InstalledNodes`,
       `      ? InstalledNodes[Kind]`,
