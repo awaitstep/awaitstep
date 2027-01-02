@@ -1,0 +1,1 @@
+ALTER TABLE `workflows` ADD `older_names_kept_at` text;

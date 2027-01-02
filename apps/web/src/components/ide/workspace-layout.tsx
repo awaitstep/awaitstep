@@ -81,6 +81,8 @@ interface WorkspaceLayoutProps {
   assistant: ReactNode
   /** The dialogs, rendered inside the workspace so they share its stacking and keys. */
   dialogs: ReactNode
+  /** A line about the whole workflow, under the editor's tabs. */
+  notice?: ReactNode
 }
 
 /**
@@ -104,6 +106,7 @@ export function WorkspaceLayout({
   toReview,
   assistant,
   dialogs,
+  notice,
 }: WorkspaceLayoutProps) {
   const access = useEditorAccess()
   const [envOpen, setEnvOpen] = useState(false)
@@ -361,6 +364,7 @@ export function WorkspaceLayout({
                       : null
                   }
                   review={review}
+                  notice={notice}
                 />
               </Panel>
               {dockOpen && (

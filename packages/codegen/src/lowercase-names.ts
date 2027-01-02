@@ -218,7 +218,7 @@ function inModule(code: string, names: Names): { code: string; handedOn: boolean
   // Where `inputs` stands and the rewrite knows what is read from it.
   const followed = new Set<number>()
   // `inputs.Sunny`, `inputs?.Sunny`, `inputs!.Sunny`.
-  for (const match of masked.matchAll(/\binputs\s*!?\s*\??\.\s*([A-Za-z_$][\w$]*)/g)) {
+  for (const match of masked.matchAll(/\binputs\s*(?:!\s*)?(?:\?\s*)?\.\s*([A-Za-z_$][\w$]*)/g)) {
     followed.add(match.index)
     const to = names.get(match[1]!)
     if (to === undefined) continue
@@ -365,6 +365,23 @@ function withCodeFields(node: WorkflowNode, rewrite: (code: string) => string): 
   return node
 }
 
+const quoted = (list: readonly string[]) => list.map((name) => `\`${name}\``).join(', ')
+const stillHas = (list: readonly string[]) =>
+  `Its code still has ${quoted(list)}. Check whether ${list.length === 1 ? 'that should be the new name' : 'those should be the new names'}.`
+
+/**
+ * What to say of code the change does not rewrite (a project file) that
+ * holds a node's older name as a word, or null when it holds none. Text and
+ * comments are not read.
+ */
+export function olderNamesLeftIn(code: string, renamed: readonly RenamedInCode[]): string | null {
+  const masked = maskRegexLiterals(maskNonCode(code))
+  const left = [...new Set(renamed.map((one) => one.from))].filter((name) =>
+    anyWord(name).test(masked),
+  )
+  return left.length > 0 ? stillHas(left) : null
+}
+
 /**
  * The document with lowercase names in its code. A document that has them
  * already comes back as it is, with nothing renamed.
@@ -484,7 +501,7 @@ export function toLowercaseNames(document: ArtifactIR): LowercaseNamesResult {
       const list = [...still]
       unsure.push({
         nodeId: node.id,
-        message: `Its code still has ${quote(list)}. Check whether ${list.length === 1 ? 'that should be the new name' : 'those should be the new names'}.`,
+        message: stillHas(list),
       })
     }
     if (already.size > 0) {

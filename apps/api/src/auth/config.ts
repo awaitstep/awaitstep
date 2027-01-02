@@ -78,6 +78,9 @@ export const DPOP_UNSUPPORTED = 'Tokens bound to a key (DPoP) aren’t supported
 /** The token endpoint's answer for a grant revoked or run out: the app signs in again. */
 export const GRANT_ENDED = 'This app’s access ended; connect it again'
 
+/** The dashboard's page for a sign-in that failed with nowhere to go back to. */
+export const AUTH_ERROR_PAGE = '/oauth/error'
+
 export const NO_PENDING_GRANT = 'Choose what the app may do on the consent page first'
 
 /**
@@ -157,6 +160,11 @@ export interface AuthOptions {
    * bound to this host and accepted from this origin only.
    */
   webUrl?: string
+  /**
+   * The page a sign-in that failed with nowhere to go back to is shown on, given `?error=<code>`: a path
+   * of the dashboard, or a full address. The dashboard's own page when absent.
+   */
+  errorPage?: string
   /**
    * Whether this session must confirm with its authenticator app or passkey
    * before a sensitive change. Read by the hook on better-auth's own
@@ -415,6 +423,7 @@ export const betterAuthLogger = {
 export function createAuth(options: AuthOptions) {
   const trustedOrigins = options.trustedOrigins ?? [options.baseURL]
   const webUrl = options.webUrl ?? options.baseURL
+  const errorPage = options.errorPage ?? AUTH_ERROR_PAGE
   const mayMailLink = signInLinkGate(
     options.signInAddressLimit,
     (inbox) => {
@@ -468,6 +477,8 @@ export function createAuth(options: AuthOptions) {
     secret: options.secret,
     database: options.database as Parameters<typeof betterAuth>[0]['database'],
     trustedOrigins,
+    // Followed hosts serve the dashboard themselves: a path stays on the one the person is at.
+    onAPIError: { errorURL: options.hosts ? errorPage : new URL(errorPage, webUrl).href },
     ...(options.oauthProvider && { disabledPaths: CLOSED_AGENT_AUTH_PATHS }),
     plugins: [
       ...(options.sendMagicLink

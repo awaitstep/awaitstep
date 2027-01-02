@@ -25,7 +25,7 @@
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",
     "@react-email/render": "^2.3.1",
-    "@react-email/ui": "6.11.19",
+    "@react-email/ui": "6.11.23",
     "@types/react": "^19.3.0",
     "@typescript/native": "npm:typescript@^7.0.2",
     "react": "^19.3.1",

@@ -19,6 +19,7 @@ import { Route as AuthedChooseOrgRouteImport } from './routes/_authed/choose-org
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedWelcomeRouteImport } from './routes/_authed/welcome'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as OauthErrorRouteImport } from './routes/oauth.error'
 import { Route as OauthSignInRouteImport } from './routes/oauth.sign-in'
 import { Route as AuthedOrgIndexRouteImport } from './routes/_authed/$org.index'
 import { Route as AuthedOrgProjectRouteImport } from './routes/_authed/$org.$project'
@@ -130,6 +131,11 @@ const AuthedWelcomeRoute = AuthedWelcomeRouteImport.update({
 const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthErrorRoute = OauthErrorRouteImport.update({
+  id: '/oauth/error',
+  path: '/oauth/error',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthSignInRoute = OauthSignInRouteImport.update({
@@ -504,6 +510,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthedDashboardRoute
   '/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/error': typeof OauthErrorRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/$org/$project': typeof AuthedOrgProjectRouteWithChildren
   '/$org/api-keys': typeof AuthedOrgApiKeysRoute
@@ -576,6 +583,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthedDashboardRoute
   '/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/error': typeof OauthErrorRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/$org/api-keys': typeof AuthedOrgApiKeysRoute
   '/$org/audit': typeof AuthedOrgAuditRoute
@@ -649,6 +657,7 @@ export interface FileRoutesById {
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/error': typeof OauthErrorRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/_authed/$org/$project': typeof AuthedOrgProjectRouteWithChildren
   '/_authed/$org/api-keys': typeof AuthedOrgApiKeysRoute
@@ -725,6 +734,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/welcome'
     | '/invite/$token'
+    | '/oauth/error'
     | '/oauth/sign-in'
     | '/$org/$project'
     | '/$org/api-keys'
@@ -797,6 +807,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/welcome'
     | '/invite/$token'
+    | '/oauth/error'
     | '/oauth/sign-in'
     | '/$org/api-keys'
     | '/$org/audit'
@@ -869,6 +880,7 @@ export interface FileRouteTypes {
     | '/_authed/dashboard'
     | '/_authed/welcome'
     | '/invite/$token'
+    | '/oauth/error'
     | '/oauth/sign-in'
     | '/_authed/$org/$project'
     | '/_authed/$org/api-keys'
@@ -941,6 +953,7 @@ export interface RootRouteChildren {
   QuickTestSandboxDothtmlRoute: typeof QuickTestSandboxDothtmlRoute
   SignInRoute: typeof SignInRoute
   InviteTokenRoute: typeof InviteTokenRoute
+  OauthErrorRoute: typeof OauthErrorRoute
   OauthSignInRoute: typeof OauthSignInRoute
 }
 
@@ -1014,6 +1027,13 @@ declare module '@tanstack/react-router' {
       path: '/invite/$token'
       fullPath: '/invite/$token'
       preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/error': {
+      id: '/oauth/error'
+      path: '/oauth/error'
+      fullPath: '/oauth/error'
+      preLoaderRoute: typeof OauthErrorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/sign-in': {
@@ -1700,6 +1720,7 @@ const rootRouteChildren: RootRouteChildren = {
   QuickTestSandboxDothtmlRoute: QuickTestSandboxDothtmlRoute,
   SignInRoute: SignInRoute,
   InviteTokenRoute: InviteTokenRoute,
+  OauthErrorRoute: OauthErrorRoute,
   OauthSignInRoute: OauthSignInRoute,
 }
 export const routeTree = rootRouteImport
