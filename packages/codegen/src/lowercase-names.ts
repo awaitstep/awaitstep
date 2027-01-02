@@ -483,13 +483,13 @@ export function toLowercaseNames(document: ArtifactIR): LowercaseNamesResult {
       const list = [...still]
       unsure.push({
         nodeId: node.id,
-        message: `${quote(list)} ${list.length === 1 ? 'is' : 'are'} still in its code. Check whether ${list.length === 1 ? 'it' : 'each'} should be the new name.`,
+        message: `Its code still has ${quote(list)}. Check whether ${list.length === 1 ? 'that should be the new name' : 'those should be the new names'}.`,
       })
     }
     if (already.size > 0) {
       unsure.push({
         nodeId: node.id,
-        message: `It already used ${quote([...already])} for something of its own, and a node now has that name in code. Check that each reads the right one.`,
+        message: `It already used ${quote([...already])} for something else, and ${already.size === 1 ? 'a node now has that name' : 'nodes now have those names'} too. Check that it reads the right one.`,
       })
     }
     return result
