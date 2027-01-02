@@ -218,7 +218,7 @@ function inModule(code: string, names: Names): { code: string; handedOn: boolean
   // Where `inputs` stands and the rewrite knows what is read from it.
   const followed = new Set<number>()
   // `inputs.Sunny`, `inputs?.Sunny`, `inputs!.Sunny`.
-  for (const match of masked.matchAll(/\binputs\s*!?\s*\??\.\s*([A-Za-z_$][\w$]*)/g)) {
+  for (const match of masked.matchAll(/\binputs\s*(?:!\s*)?(?:\?\s*)?\.\s*([A-Za-z_$][\w$]*)/g)) {
     followed.add(match.index)
     const to = names.get(match[1]!)
     if (to === undefined) continue

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { checkSavedCode } from '@awaitstep/codegen'
 import type { NameSwitchChanges, NameSwitchDone, NameSwitchOffer } from '@awaitstep/ir'
 import { nameSwitchChanges, nameSwitchOf, nameSwitchOffer } from '../lib/name-switch.js'
+import { toWorkflowFileRows } from '../lib/project-files.js'
 import { zValidator } from '../lib/validation.js'
 import { persistVersion, readForSave, VERSION_CHANGED } from '../lib/version-save.js'
 import { wideWorkflow } from '../lib/workflow-row.js'
@@ -56,6 +57,10 @@ nameSwitch.post('/:workflowId/page/name-switch', zValidator('json', switchSchema
   // Judged as a save is: a document its generated code could not run as is refused.
   const saved = checkSavedCode(change.document, null)
   if (!saved.ok) return c.json({ error: 'Invalid IR', details: saved.errors }, 400)
+  // A version that carries its project files while the table has none (an
+  // import never opened since) puts them in the table with this save, as a
+  // save does: the version written is folded from the table.
+  const carried = reads.files.length === 0 ? (change.document.runtime?.files ?? []) : []
   // Written only while the latest graph is still the one the list was made from.
   const result = await persistVersion(
     db,
@@ -66,6 +71,7 @@ nameSwitch.post('/:workflowId/page/name-switch', zValidator('json', switchSchema
       baseGraphHash: graphHash,
       // The version before stays, with its older names: it is the way back.
       asNewVersion: true,
+      seeds: toWorkflowFileRows(workflowId, carried),
       legacyTriggerCode: workflow.triggerCode,
     },
     reads,

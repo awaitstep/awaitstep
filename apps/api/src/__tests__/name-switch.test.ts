@@ -63,7 +63,6 @@ describe('switching an older workflow to lowercase names in code', () => {
     const { h, saved } = await setUp()
     expect(await (await get(h, '')).json()).toEqual({
       example: { from: 'Sunny', to: 'sunny' },
-      older: true,
       kept: false,
     })
     expect(await (await get(h, '/changes')).json()).toEqual({
@@ -76,7 +75,7 @@ describe('switching an older workflow to lowercase names in code', () => {
 
   it('makes no offer for a workflow that has lowercase names', async () => {
     const { h } = await setUp('lowercase')
-    expect(await (await get(h, '')).json()).toEqual({ example: null, older: false, kept: false })
+    expect(await (await get(h, '')).json()).toEqual({ example: null, kept: false })
     expect((await get(h, '/changes')).status).toBe(409)
     expect((await post(h, '', { graphHash: 'x' })).status).toBe(409)
   })
@@ -90,7 +89,7 @@ describe('switching an older workflow to lowercase names in code', () => {
     expect(ir.nameStyle).toBe('lowercase')
     expect(ir.nodes[0].data.code).toContain('function sunny()')
     expect(ir.nodes[1].data.code).toContain('inputs.sunny.id')
-    expect(await (await get(h, '')).json()).toMatchObject({ example: null, older: false })
+    expect(await (await get(h, '')).json()).toMatchObject({ example: null })
   })
 
   it('keeps the version before with its older names, to go back to', async () => {
@@ -117,7 +116,28 @@ describe('switching an older workflow to lowercase names in code', () => {
     const { ir } = await latest(h)
     expect(ir.nameStyle).not.toBe('lowercase')
     expect(ir.nodes[1].data.code).toContain('inputs.Sunny.id')
-    expect(await (await get(h, '')).json()).toMatchObject({ older: true })
+    expect(await (await get(h, '')).json()).toMatchObject({
+      example: { from: 'Sunny', to: 'sunny' },
+    })
+  })
+
+  it('keeps the project files of a version whose files are not in the table', async () => {
+    const h = createSqliteApp()
+    await seedAcme(h)
+    const carrying = {
+      ...document('typed'),
+      runtime: { files: [{ path: 'lib/rates.ts', source: 'export const rate = 2' }] },
+    }
+    const first = await h.app.request(
+      `${BASE}/versions${PLACE}`,
+      h.as('u-ama', h.json({ ir: carrying })),
+    )
+    const saved = (await first.json()) as { graphHash: string }
+    await h.db.delete(h.schema.workflowFiles)
+    const res = await post(h, '', { graphHash: saved.graphHash })
+    expect(res.status).toBe(201)
+    const { ir } = await latest(h)
+    expect(ir.runtime.files.map((one: { path: string }) => one.path)).toContain('lib/rates.ts')
   })
 
   it('writes nothing when the workflow changed since the list was made', async () => {
@@ -154,7 +174,7 @@ describe('switching an older workflow to lowercase names in code', () => {
   it('remembers that the older names are kept, for everyone in the workflow', async () => {
     const { h } = await setUp()
     expect((await post(h, '/keep')).status).toBe(204)
-    expect(await (await get(h, '')).json()).toMatchObject({ older: true, kept: true })
+    expect(await (await get(h, '')).json()).toMatchObject({ kept: true })
     // Keeping them made no version.
     expect((await latest(h)).version).toBe(1)
   })

@@ -392,8 +392,6 @@ export interface NameSwitchReview {
 export interface NameSwitchOffer {
   /** One node whose name in code would change; null when no name would, or the workflow has lowercase names. */
   example: { from: string; to: string } | null
-  /** The workflow still has the older style, whether or not any name would change. */
-  older: boolean
   /** Someone chose to keep the older names: the offer is made only where it is asked for. */
   kept: boolean
 }

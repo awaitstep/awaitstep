@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { NameSwitchChanges, NameSwitchDone, NameSwitchReview } from '@awaitstep/ir'
 import { failureLine } from '../../lib/action-toast'
@@ -33,6 +33,7 @@ export function NameSwitchDialog({
   const switchNames = useSwitchNames(slugs, workflowId)
   const list = changes.data
   const [saving, setSaving] = useState(false)
+  const busy = useRef(false)
 
   /** Saves what is unsaved and answers with the list the switch may build on, or null to stop. */
   async function savedFirst(shown: NameSwitchChanges): Promise<NameSwitchChanges | null> {
@@ -51,8 +52,20 @@ export function NameSwitchDialog({
 
   async function handleSwitch() {
     if (!list) return
+    // One switch per click: a second click before the first is answered does nothing.
+    if (busy.current) return
+    busy.current = true
     setSaving(true)
-    const agreed = await savedFirst(list).finally(() => setSaving(false))
+    try {
+      await switchFrom(list)
+    } finally {
+      busy.current = false
+      setSaving(false)
+    }
+  }
+
+  async function switchFrom(shown: NameSwitchChanges) {
+    const agreed = await savedFirst(shown)
     if (!agreed) return
     const graphHash = agreed.graphHash
     // Awaited here, not in the mutation's callbacks: the line that holds this

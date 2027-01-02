@@ -53,7 +53,6 @@ export function nameSwitchOffer(
   const first = change?.renamed[0]
   return {
     example: first ? { from: first.from, to: first.to } : null,
-    older: change !== null,
     kept: read?.kept ?? false,
   }
 }

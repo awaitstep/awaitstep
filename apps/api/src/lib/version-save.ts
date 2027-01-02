@@ -260,9 +260,13 @@ async function trySave(
         ir: irString,
         createdBy: input.userId,
         version: (latest?.version ?? 0) + 1,
+        // A latest version that never went out can still be saved over: the
+        // row that follows it is written only while it holds the text read.
+        ...(latest && !everDeployed && { after: latest }),
       },
     })
-    return { status: 201, version: version!, graphHash: graphHash(irString) }
+    if (!version) return null
+    return { status: 201, version, graphHash: graphHash(irString) }
   } catch (err) {
     if (isUniqueViolation(err)) return null
     throw err

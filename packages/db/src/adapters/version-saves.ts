@@ -146,15 +146,62 @@ export class VersionSavesAdapter {
     }
 
     if (write.as === 'new') {
-      // Nothing after the insert needs a check: the unit holds it or fails whole.
+      // A row that follows one a save may still write over is inserted only
+      // while that one is the newest and holds the text read. Every later
+      // statement then checks that the row was made. Without `after`, nothing
+      // after the insert needs a check: the unit holds it or fails whole.
+      const after = write.after ? this.holds(write.after.id, write.after.ir) : undefined
+      const made = after ? this.made(write.id) : undefined
+      const ifMade = made
+        ? sql`exists (select 1 from ${aliasedFrom(made.from)} where ${made.condition})`
+        : undefined
+      if (made && save.files) throw new Error('A guarded new version cannot replace the files')
       out.push({
         kind: 'version',
-        query: this.versions.insertQuery(tx, { ...write, workflowId }, now),
+        query: this.versions.insertQuery(tx, { ...write, workflowId }, now, after),
       })
       out.push({
         kind: 'pointer',
-        query: this.versions.advanceCurrentQuery(tx, workflowId, write.id, now),
+        query: this.versions.advanceCurrentQuery(tx, workflowId, write.id, now, ifMade),
       })
+      if (made) {
+        for (const row of this.files.rowsToStore(save.seeds ?? [], now)) {
+          out.push({
+            kind: 'file',
+            query: tx
+              .insert(f)
+              .select(tx.select(boundFields(f, row)).from(made.from).where(made.condition))
+              .onConflictDoNothing({ target: [f.workflowId, f.path] })
+              .returning({ id: f.id }),
+          })
+        }
+        for (const swap of save.swaps ?? []) {
+          out.push(this.swapStatement(tx, workflowId, swap, now, ifMade))
+        }
+        if (save.uses) {
+          for (const query of this.usages.rewriteWorkflowStatements(
+            tx,
+            { workflowId, ...save.uses },
+            now,
+            ifMade,
+          )) {
+            out.push({ kind: 'uses', query })
+          }
+        }
+        if (save.calls) {
+          for (const query of workflowCallStatements(
+            tx,
+            this.calls,
+            this.dialect,
+            workflowId,
+            save.calls,
+            ifMade,
+          )) {
+            out.push({ kind: 'calls', query })
+          }
+        }
+        return out
+      }
       if (save.files) {
         out.push({
           kind: 'cleared',
@@ -273,6 +320,12 @@ export class VersionSavesAdapter {
             .returning({ id: f.id })
         : tx.delete(f).where(stored).returning({ id: f.id }),
     }
+  }
+
+  /** "Version `id` exists": the row a guarded insert made, or no row. */
+  private made(id: string): { from: AnyTable; condition: SQL } {
+    const mine = aliasedTable(this.t.workflowVersions, 'svw')
+    return { from: mine, condition: sql`${mine.id} = ${id}` }
   }
 
   /**

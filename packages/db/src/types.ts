@@ -212,8 +212,19 @@ export interface WorkflowFileSwap {
 
 /** What a save does to the version row itself. */
 export type VersionWrite =
-  /** A new row: at `version`, or at the workflow's next number when left out. */
-  | { as: 'new'; id: string; ir: string; createdBy?: string; version?: number }
+  /**
+   * A new row: at `version`, or at the workflow's next number when left out.
+   * With `after`, only while that version is still the newest and holds that
+   * text: the row to follow is one a save may still write over.
+   */
+  | {
+      as: 'new'
+      id: string
+      ir: string
+      createdBy?: string
+      version?: number
+      after?: Pick<WorkflowVersion, 'id' | 'ir'>
+    }
   /** Over the draft `latest`, while it still holds the text read and never went out on any account. */
   | { as: 'over'; latest: WorkflowVersion; ir: string; createdBy: string }
   /** No write: `latest` already holds the text, and only what follows it catches up. */
