@@ -1,8 +1,12 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { generatedCodeProblems, normalizeStepModules, stepModuleProblems } from '@awaitstep/codegen'
 import type { NameSwitchChanges, NameSwitchDone, NameSwitchOffer } from '@awaitstep/ir'
-import { nameSwitchChanges, nameSwitchOf, nameSwitchOffer } from '../lib/name-switch.js'
+import {
+  nameSwitchChanges,
+  nameSwitchOf,
+  nameSwitchOffer,
+  switchedForSave,
+} from '../lib/name-switch.js'
 import { toWorkflowFileRows } from '../lib/project-files.js'
 import { zValidator } from '../lib/validation.js'
 import { persistVersion, readForSave, VERSION_CHANGED } from '../lib/version-save.js'
@@ -55,8 +59,7 @@ nameSwitch.post('/:workflowId/page/name-switch', zValidator('json', switchSchema
   const change = nameSwitchOf(reads.latest.ir, c.get('workflow')?.kind, reads.files)
   if (!change) return c.json({ error: NOTHING_TO_SWITCH }, 409)
   // Judged as a save is: a document its generated code could not run as is refused.
-  const switched = normalizeStepModules(change.document)
-  const problems = [...stepModuleProblems(switched), ...generatedCodeProblems(switched)]
+  const { ir: switched, problems } = switchedForSave(change.document)
   if (problems.length > 0) return c.json({ error: 'Invalid IR', details: problems }, 400)
   // A version that carries its project files while the table has none (an
   // import never opened since) puts them in the table with this save, as a

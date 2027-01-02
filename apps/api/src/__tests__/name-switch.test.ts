@@ -67,6 +67,7 @@ describe('switching an older workflow to lowercase names in code', () => {
     })
     expect(await (await get(h, '/changes')).json()).toEqual({
       renamed: [{ nodeId: 'a', name: 'Sunny', from: 'Sunny', to: 'sunny' }],
+      fixFirst: [],
       review: [],
       savesAs: 2,
       graphHash: saved.graphHash,
@@ -138,6 +139,37 @@ describe('switching an older workflow to lowercase names in code', () => {
     expect(res.status).toBe(201)
     const { ir } = await latest(h)
     expect(ir.runtime.files.map((one: { path: string }) => one.path)).toContain('lib/rates.ts')
+  })
+
+  it('names the loop item to rename first when the new name of a step would clash with it', async () => {
+    const h = createSqliteApp()
+    await seedAcme(h)
+    const ir = {
+      ...document('typed'),
+      nodes: [
+        step('a', 'Order', 'export default async function Order() {\n  return { items: [1] }\n}'),
+        {
+          ...step('b', 'Each order', ''),
+          type: 'loop',
+          data: { loopType: 'forEach', collection: '{{Order.items}}', itemVar: 'order' },
+        },
+        step('c', 'work', 'export default async function work() {\n  return 1\n}'),
+      ],
+      edges: [
+        { id: 'e', source: 'a', target: 'b' },
+        { id: 'f', source: 'b', target: 'c', label: 'body' },
+      ],
+    }
+    const first = await h.app.request(`${BASE}/versions${PLACE}`, h.as('u-ama', h.json({ ir })))
+    expect(first.status).toBe(201)
+    const saved = (await first.json()) as { graphHash: string }
+    const changes = (await (await get(h, '/changes')).json()) as Record<string, unknown>
+    expect(changes).toMatchObject({
+      fixFirst: [{ nodeId: 'b', name: 'Each order', message: expect.stringContaining('`order`') }],
+      review: [],
+    })
+    expect((await post(h, '', { graphHash: saved.graphHash })).status).toBe(400)
+    expect((await latest(h)).ir.nameStyle).not.toBe('lowercase')
   })
 
   it('writes nothing when the workflow changed since the list was made', async () => {

@@ -92,6 +92,55 @@ describe('generatedNameProblems: loop items', () => {
   })
 })
 
+describe('generatedNameProblems: a loop item named like a step its list reads', () => {
+  const loopOver = (
+    collection: string,
+    itemVar?: string,
+    first = node('o', 'step', 'order', { code: 'return { items: [1] }' }),
+  ): WorkflowIR => ({
+    metadata: META,
+    nodes: [
+      first,
+      node('each', 'loop', 'Each order', { loopType: 'forEach', collection, itemVar }),
+    ],
+    edges: [{ id: 'e1', source: first.id, target: 'each' }],
+    entryNodeId: first.id,
+  })
+
+  it.each([
+    '{{order.items}}',
+    '{{o.items}}',
+    '{{inputs.order.items}}',
+    'order.items',
+    '(order?.items ?? []).slice(1)',
+  ])('finds it in the list %s, on the loop', (collection) => {
+    expect(generatedNameProblems(loopOver(collection, 'order'))).toEqual([
+      {
+        path: 'nodes.each.data.itemVar',
+        nodeId: 'each',
+        message:
+          'Loop "Each order" item name `order` is also step "order", which its list reads. Rename one.',
+      },
+    ])
+  })
+
+  it('finds the default item name, and a name an inline step declares', () => {
+    const item = node('o', 'step', 'item', { code: 'return { items: [1] }' })
+    expect(generatedNameProblems(loopOver('{{item.items}}', undefined, item))).toHaveLength(1)
+    const load = node('o', 'step', 'Load', { code: 'const order = { items: [1] }', inline: true })
+    expect(generatedNameProblems(loopOver('order.items', 'order', load))).toHaveLength(1)
+  })
+
+  it.each([
+    ['the item is renamed', '{{order.items}}', 'line'],
+    ['the list does not read the step', '[1, 2]', 'order'],
+    ['the name is a property or text', 'event.payload.order["order"]', 'order'],
+    ['the name is a callback’s own', 'event.payload.list.filter((order) => order.paid)', 'order'],
+  ])('says nothing when %s', (_case, collection, itemVar) => {
+    expect(generatedNameProblems(loopOver(collection, itemVar))).toEqual([])
+  })
+})
+
 describe('generatedNameProblems: inline steps', () => {
   it('finds a top-level declaration of a generated name', () => {
     expect(generatedNameProblems(inline('const step = 1'))).toEqual([

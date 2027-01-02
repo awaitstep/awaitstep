@@ -399,6 +399,9 @@ export interface NameSwitchOffer {
 /** What switching would change (`GET /workflows/:id/page/name-switch/changes`). */
 export interface NameSwitchChanges {
   renamed: { nodeId: string; name: string; from: string; to: string }[]
+  /** What the switched workflow could not run with: the switch is refused until each is fixed. */
+  fixFirst: NameSwitchReview[]
+  /** What the rewrite was not sure of: read after the switch. */
   review: NameSwitchReview[]
   /** The version the switch would be saved as. */
   savesAs: number

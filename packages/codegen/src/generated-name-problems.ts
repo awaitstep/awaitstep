@@ -1,6 +1,12 @@
 import type { ValidationError, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { INLINE_TAKEN_NAMES, LOOP_LOCAL_NAMES } from '@awaitstep/ir'
+import {
+  INLINE_TAKEN_NAMES,
+  LOOP_LOCAL_NAMES,
+  RESERVED_EXPRESSION_REFS,
+  resolveExpressions,
+} from '@awaitstep/ir'
 import { CATCH_ERROR_VAR, subWorkflowInstanceVar } from './block-bindings.js'
+import { bareNamesRead } from './code-field-names.js'
 import { computeVarNames } from './context.js'
 import { bindersAcrossMerges, blockChain, containerArms } from './dag.js'
 import { boundVarNames, exportPlan } from './graph/export-plan.js'
@@ -26,6 +32,8 @@ const JOIN_NAME = /^\$\$(?:join|left)_/
  * binds:
  * - a loop item named like a node inside that loop whose variable holds a
  *   value (the node's `const` hides the item, and reading the item throws);
+ * - a loop item named like a node the loop's own list reads (the item hides
+ *   the node while the list is worked out, and reading it throws);
  * - an inline step that declares, at its top level, a name another node
  *   binds in its scope — before it, around it, or after it in the same
  *   block ({@link scopeClashes}). The same name in a sibling arm is fine;
@@ -49,6 +57,13 @@ export function generatedNameProblems(
   const arms = containerArms(ir as WorkflowIR)
   const nodes = new Map(ir.nodes.map((node) => [node.id, node]))
 
+  const binders = new Map<string, WorkflowNode>()
+  for (const [nodeId, boundNames] of bound) {
+    for (const name of boundNames) {
+      if (!binders.has(name)) binders.set(name, nodes.get(nodeId)!)
+    }
+  }
+
   for (const [nodeId, boundNames] of bound) {
     if (problems.length >= MAX_NAME_PROBLEMS) return problems
     const node = nodes.get(nodeId)!
@@ -64,6 +79,20 @@ export function generatedNameProblems(
       })
     }
   }
+
+  for (const loop of ir.nodes) {
+    if (loop.type !== 'loop' || loop.data.loopType !== 'forEach') continue
+    if (problems.length >= MAX_NAME_PROBLEMS) return problems
+    const itemVar = String(loop.data.itemVar ?? 'item')
+    const step = binders.get(itemVar)
+    if (!step || !listReads(loop, varNames).has(itemVar)) continue
+    problems.push({
+      path: `nodes.${loop.id}.data.itemVar`,
+      nodeId: loop.id,
+      message: `Loop "${loop.name}" item name \`${itemVar}\` is also step "${step.name}", which its list reads. Rename one.`,
+    })
+  }
+  if (problems.length >= MAX_NAME_PROBLEMS) return problems
 
   for (const problem of scopeClashes(ir, varNames, MAX_NAME_PROBLEMS - problems.length)) {
     problems.push(problem)
@@ -123,6 +152,19 @@ export function generatedNameProblems(
     }
   }
   return problems
+}
+
+/** The names a For each loop's list reads from the code around the loop, bare or in a `{{…}}`. */
+function listReads(loop: WorkflowNode, varNames: ReadonlyMap<string, string>): Set<string> {
+  const list = String(loop.data.collection ?? '')
+  const names = new Set(bareNamesRead(list).map((read) => read.name))
+  resolveExpressions(list, (ref, input) => {
+    // A ref is a node's id or its variable name; `{{inputs.name}}` and the rest are names already.
+    const name = input || RESERVED_EXPRESSION_REFS.has(ref) ? ref : (varNames.get(ref) ?? ref)
+    names.add(name)
+    return name
+  })
+  return names
 }
 
 const isInline = (node: WorkflowNode): boolean => node.type === 'step' && node.data.inline === true
