@@ -26,7 +26,11 @@ import type {
  * writes null. SQLite's column stays nullable only because adding NOT NULL
  * there means rebuilding the table (the Phase-2 cleanup migration).
  */
-export type Workflow = Omit<InferSelectModel<typeof workflows>, 'workspaceId'> & {
+export type Workflow = Omit<
+  InferSelectModel<typeof workflows>,
+  // Whether the older names in code are kept is read by its own statement, never with the row.
+  'workspaceId' | 'olderNamesKeptAt'
+> & {
   workspaceId: string
 }
 
@@ -1011,6 +1015,17 @@ export interface LatestVersionForSave {
   version: WorkflowVersion
   /** Deployed on some account, live there, since taken down or on its way out: a save never overwrites it. */
   everDeployed: boolean
+}
+
+/** What the offer to switch names in code reads (`getNameSwitchRead`). */
+export interface NameSwitchRead {
+  /** The latest version's number and stored document. */
+  version: number
+  ir: string
+  /** The latest version went out on some account: a save starts the next one. */
+  everDeployed: boolean
+  /** Someone chose to keep the older names: the offer is not made again. */
+  kept: boolean
 }
 
 /** A version a revert brings back, and how many nodes the latest version holds (`getVersionForRevert`). */

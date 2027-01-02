@@ -14,6 +14,7 @@ import type {
   CreateVersionData,
   LatestGraph,
   LatestVersionForSave,
+  NameSwitchRead,
   VersionLockRecord,
   VersionDeleteCheck,
   WorkflowVersion,
@@ -160,6 +161,43 @@ export class VersionsAdapter {
     if (!row) return null
     const { everDeployed, ...version } = row
     return { version, everDeployed: truthy(everDeployed) }
+  }
+
+  /**
+   * What the offer to switch a workflow's names in code reads: its latest
+   * version's graph, whether that version ever went out (a save then starts
+   * the next one), and whether someone chose to keep the older names. One
+   * statement; null for a workflow with no version.
+   */
+  async nameSwitchRead(workflowId: string): Promise<NameSwitchRead | null> {
+    const d = aliasedTable(this.deployments, 'nsd')
+    const wf = this.workflows
+    const v = this.table
+    const rows = await this.db
+      .select({
+        version: v.version,
+        ir: v.ir,
+        everDeployed: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${sql.raw('"workflow_versions"."id"')} and ${keepsItsVersion(d)})`,
+        kept: sql<unknown>`${sql.raw('"workflows"."older_names_kept_at"')} is not null`,
+      })
+      .from(v)
+      .innerJoin(wf, eq(wf.id, v.workflowId))
+      .where(eq(v.workflowId, workflowId))
+      .orderBy(desc(v.version))
+      .limit(1)
+    const row = rows[0] as
+      { version: number; ir: string; everDeployed: unknown; kept: unknown } | undefined
+    if (!row) return null
+    return { ...row, everDeployed: truthy(row.everDeployed), kept: truthy(row.kept) }
+  }
+
+  /** Records that the older names are kept, once: the first answer's time stays. */
+  async keepOlderNames(workflowId: string): Promise<void> {
+    const wf = this.workflows
+    await this.db
+      .update(wf)
+      .set({ olderNamesKeptAt: sql`coalesce(${wf.olderNamesKeptAt}, ${new Date().toISOString()})` })
+      .where(eq(wf.id, workflowId))
   }
 
   /** The newest version's graph, with only what an agent reading it needs. */

@@ -375,3 +375,42 @@ export interface ItemLockedLive {
   versionId: string
   version: number
 }
+
+/** Something to read after a workflow's names in code were switched: a node, or a project file. */
+export interface NameSwitchReview {
+  /** The node to open; null for a project file. */
+  nodeId: string | null
+  /** The node's name as the canvas shows it, or the file's path. */
+  name: string
+  message: string
+}
+
+/**
+ * Whether to offer an older workflow lowercase names in code
+ * (`GET /workflows/:id/page/name-switch`).
+ */
+export interface NameSwitchOffer {
+  /** One node whose name in code would change; null when no name would, or the workflow has lowercase names. */
+  example: { from: string; to: string } | null
+  /** The workflow still has the older style, whether or not any name would change. */
+  older: boolean
+  /** Someone chose to keep the older names: the offer is made only where it is asked for. */
+  kept: boolean
+}
+
+/** What switching would change (`GET /workflows/:id/page/name-switch/changes`). */
+export interface NameSwitchChanges {
+  renamed: { nodeId: string; name: string; from: string; to: string }[]
+  review: NameSwitchReview[]
+  /** The version the switch would be saved as. */
+  savesAs: number
+  /** The graph this was worked out from: the switch is refused when it is no longer the latest. */
+  graphHash: string
+}
+
+/** The switch, saved (`POST /workflows/:id/page/name-switch`). */
+export interface NameSwitchDone {
+  version: number
+  graphHash: string
+  review: NameSwitchReview[]
+}
