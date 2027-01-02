@@ -57,7 +57,7 @@ export async function lowercaseAll(root: string, only: string): Promise<Lowercas
     try {
       const away = relative(root, dir)
       if (away.startsWith('..') || isAbsolute(away)) {
-        line.problem = 'This folder is outside the folder your workflows are kept in'
+        line.problem = 'This folder isn’t inside the folder that holds your workflows'
         continue
       }
       await refuseLinks(root, dir)
@@ -100,7 +100,9 @@ export async function lowercaseAll(root: string, only: string): Promise<Lowercas
           () => false,
         )
         if (there && !own.has(path)) {
-          throw new Error(`${path} is in the way: it isn’t a file this workflow uses`)
+          throw new Error(
+            `${path} already exists, but this workflow doesn’t use it. Rename or move that file, then try again`,
+          )
         }
         if (there) await access(file, constants.W_OK)
         files.set(path, file)
