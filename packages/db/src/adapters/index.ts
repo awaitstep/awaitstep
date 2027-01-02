@@ -179,6 +179,7 @@ import type {
   ResentInvitation,
   RemovedMember,
   KeyPlace,
+  KeyReachRow,
   LatestGraph,
   LiveOAuthGrant,
   PendingOAuthGrant,
@@ -828,6 +829,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       member: schema.member,
       projectMembers: schema.projectMembers,
       workspaceMembers: schema.workspaceMembers,
+      organization: schema.organization,
     }
     this._apiKeys = new ApiKeysAdapter(db, keyTables, this._dialect, roles)
     this._keyChanges = new KeyChangesAdapter(
@@ -2751,6 +2753,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workspaceIds: string[],
   ): Promise<KeyPlace[]> {
     return this._apiKeys.keyPlaces(organizationId, projectIds, workspaceIds)
+  }
+  keyReach(
+    organizationId: string,
+    projectIds: string[],
+    workspaceIds: string[],
+  ): Promise<KeyReachRow[]> {
+    return this._apiKeys.keyReach(organizationId, projectIds, workspaceIds)
   }
   claimLiveOAuthGrant(id: string, userId: string): Promise<boolean> {
     return this._apiKeys.claimLiveOAuthGrant(id, userId)

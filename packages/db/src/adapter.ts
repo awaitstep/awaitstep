@@ -155,6 +155,7 @@ import type {
   ResentInvitation,
   RemovedMember,
   KeyPlace,
+  KeyReachRow,
   LatestGraph,
   LiveOAuthGrant,
   PendingOAuthGrant,
@@ -1640,6 +1641,12 @@ export interface DatabaseAdapter
     projectIds: string[],
     workspaceIds: string[],
   ): Promise<KeyPlace[]>
+  /** A key's organization and the places among its scope ids that belong to it, with their slugs. */
+  keyReach(
+    organizationId: string,
+    projectIds: string[],
+    workspaceIds: string[],
+  ): Promise<KeyReachRow[]>
   /** The newest live grant this person gave the client in the organization, or null. */
   getLiveOAuthGrant(
     userId: string,

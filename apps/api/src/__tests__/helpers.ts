@@ -3192,6 +3192,48 @@ const mockDb: DatabaseAdapter = {
   async revokeConnectedApps() {
     return []
   },
+  async keyReach(organizationId, projectIds, workspaceIds) {
+    const organization =
+      organizationId === TEST_ORG_ID
+        ? { id: TEST_ORG_ID, name: 'Test Org', slug: TEST_ORG_SLUG }
+        : undefined
+    const projects = projectIds
+      .map((id) => store.projects.get(id))
+      .filter((p) => p?.organizationId === organizationId)
+    const workspaces = workspaceIds
+      .map((id) => store.workspaces.get(id))
+      .filter((w) => w && store.projects.get(w.projectId)?.organizationId === organizationId)
+    return [
+      ...(organization
+        ? [
+            {
+              kind: 'organization' as const,
+              id: organization.id,
+              name: organization.name,
+              slug: organization.slug,
+              projectId: null,
+              projectSlug: null,
+            },
+          ]
+        : []),
+      ...projects.map((p) => ({
+        kind: 'project' as const,
+        id: p!.id,
+        name: p!.name,
+        slug: p!.slug,
+        projectId: p!.id,
+        projectSlug: p!.slug,
+      })),
+      ...workspaces.map((w) => ({
+        kind: 'workspace' as const,
+        id: w!.id,
+        name: w!.name,
+        slug: w!.slug,
+        projectId: w!.projectId,
+        projectSlug: store.projects.get(w!.projectId)!.slug,
+      })),
+    ]
+  },
   async keyPlaces(organizationId, projectIds, workspaceIds) {
     const projects = projectIds
       .map((id) => store.projects.get(id))

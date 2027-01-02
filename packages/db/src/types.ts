@@ -1277,6 +1277,20 @@ export interface KeyPlace {
   projectId: string | null
 }
 
+/**
+ * What a key reaches, as rows a client can turn into folders: its
+ * organization first, then each project and workspace among its scope.
+ */
+export interface KeyReachRow {
+  kind: 'organization' | 'project' | 'workspace'
+  id: string
+  name: string
+  slug: string
+  /** The project a workspace is in, and a project's own; null for the organization. */
+  projectId: string | null
+  projectSlug: string | null
+}
+
 /** A grant approved on the consent page, waiting for its app's first token. */
 export interface PendingOAuthGrant {
   id: string
