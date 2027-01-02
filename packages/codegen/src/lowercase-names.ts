@@ -196,13 +196,30 @@ function inBareCode(code: string, names: Names, theirs: ReadonlySet<string>): Ba
  * `inputs["Sunny"]`, and the keys of `const { Sunny } = inputs` and of a
  * parameter `{ inputs: { Sunny } }`, which keep the local name they gave.
  */
-function inModule(code: string, names: Names): string {
+function inModule(code: string, names: Names): { code: string; handedOn: boolean } {
   const masked = maskRegexLiterals(maskNonCode(code))
-  const holder = holders(masked)
+  // Every bracket's partner and the bracket that holds each place: one pass.
+  const pair = new Int32Array(masked.length).fill(-1)
+  const parent = new Int32Array(masked.length + 1).fill(-1)
+  const stack: number[] = []
+  for (let i = 0; i < masked.length; i++) {
+    parent[i] = stack.at(-1) ?? -1
+    const char = masked[i]!
+    if (char === '{' || char === '(' || char === '[') stack.push(i)
+    else if (char === '}' || char === ')' || char === ']') {
+      const open = stack.pop()
+      if (open !== undefined) {
+        pair[open] = i
+        pair[i] = open
+      }
+    }
+  }
   const edits: { start: number; end: number; to: string }[] = []
-  // `inputs.Sunny`, `inputs?.Sunny`, `inputs!.Sunny`, `(inputs as Mine).Sunny`.
-  const READ = /\binputs(?:\s+as\s+[\w$.<>[\] ]{1,80}\))?\s*!?\s*\??\.\s*([A-Za-z_$][\w$]*)/g
-  for (const match of masked.matchAll(READ)) {
+  // Where `inputs` stands and the rewrite knows what is read from it.
+  const followed = new Set<number>()
+  // `inputs.Sunny`, `inputs?.Sunny`, `inputs!.Sunny`.
+  for (const match of masked.matchAll(/\binputs\s*!?\s*\??\.\s*([A-Za-z_$][\w$]*)/g)) {
+    followed.add(match.index)
     const to = names.get(match[1]!)
     if (to === undefined) continue
     const start = match.index + match[0].length - match[1]!.length
@@ -210,31 +227,37 @@ function inModule(code: string, names: Names): string {
   }
   // A quoted key is text, which the mask blanks: found in the code, where the mask says it is code.
   for (const match of code.matchAll(/\binputs\s*(?:\?\.)?\[\s*(['"])([\w$]+)\1\s*\]/g)) {
+    if (masked.slice(match.index, match.index + 6) !== 'inputs') continue
+    followed.add(match.index)
     const to = names.get(match[2]!)
-    if (to === undefined || masked.slice(match.index, match.index + 6) !== 'inputs') continue
+    if (to === undefined) continue
     const start = match.index + match[0].indexOf(match[2]!)
     edits.push({ start, end: start + match[2]!.length, to })
   }
+  const HEAD = 256
   const pattern = (open: number, close: number): void => {
-    // Each entry of the pattern, at its own depth: `Sunny`, `Sunny: mine`, `Sunny = 1`, `...rest`.
+    // Each entry of the pattern: `Sunny`, `Sunny: mine`, `Sunny = 1`, `...rest`. What an entry holds in brackets is stepped over.
     let entry = open + 1
-    let depth = 0
     for (let i = open + 1; i <= close; i++) {
       const char = masked[i]!
-      if (char === '{' || char === '[' || char === '(') depth++
-      else if (i < close && (char === '}' || char === ']' || char === ')')) depth--
-      if (depth > 0 || (char !== ',' && i !== close)) continue
-      const text = masked.slice(entry, i)
+      if (i < close && (char === '{' || char === '[' || char === '(') && pair[i]! > i) {
+        i = pair[i]!
+        continue
+      }
+      if (char !== ',' && i !== close) continue
+      const whole = i - entry <= HEAD
+      const text = masked.slice(entry, Math.min(i, entry + HEAD))
       const key = /^\s*([A-Za-z_$][\w$]*)\s*(:|=|$)/.exec(text)
-      const to = key ? names.get(key[1]!) : undefined
+      const to = key && (key[2] !== '' || whole) ? names.get(key[1]!) : undefined
       if (key && to !== undefined) {
         const start = entry + text.indexOf(key[1]!)
         const end = start + key[1]!.length
         edits.push({ start, end, to: key[2] === ':' ? to : `${to}: ${key[1]}` })
       }
       // A quoted key is text, blanked by the mask: read in the code itself.
-      const quoted = /^\s*(['"])([\w$]+)\1\s*:/.exec(code.slice(entry, i))
-      const quotedTo = quoted && /^\s*:/.test(text.trimStart()) ? names.get(quoted[2]!) : undefined
+      const quoted = /^\s*(['"])([\w$]+)\1\s*:/.exec(code.slice(entry, Math.min(i, entry + HEAD)))
+      const quotedTo =
+        quoted && text.trimStart().startsWith(':') ? names.get(quoted[2]!) : undefined
       if (quoted && quotedTo !== undefined) {
         const start = entry + quoted[0].indexOf(quoted[2]!)
         edits.push({ start, end: start + quoted[2]!.length, to: quotedTo })
@@ -242,103 +265,81 @@ function inModule(code: string, names: Names): string {
       entry = i + 1
     }
   }
-  const closing = (open: number): number => {
-    let depth = 0
-    for (let i = open; i < masked.length; i++) {
-      if (masked[i] === '{') depth++
-      else if (masked[i] === '}' && --depth === 0) return i
-    }
-    return -1
-  }
-  const matching = (open: number): number => {
-    let depth = 0
-    for (let i = open; i < masked.length; i++) {
-      if (masked[i] === '(') depth++
-      else if (masked[i] === ')' && --depth === 0) return i
-    }
-    return -1
-  }
-  const opening = (close: number): number => {
-    let depth = 0
-    for (let i = close; i >= 0; i--) {
-      if (masked[i] === '}') depth++
-      else if (masked[i] === '{' && --depth === 0) return i
-    }
-    return -1
+  const lastCode = (end: number): number => {
+    let i = end - 1
+    while (i >= 0 && /\s/.test(masked[i]!)) i--
+    return i
   }
   /**
    * Whether the `{` at `open` is a pattern that takes values apart (a
-   * parameter, or the left of an `=`) and not an object being built, which
-   * may be someone else's `inputs` (a request's body).
+   * function's parameter, or the left of an `=`) and not an object being
+   * built, which may be someone else's `inputs` (a request's body).
    */
   const takesApart = (open: number): boolean => {
     let at = open
     for (let guard = 0; guard < 64; guard++) {
-      const kind = holder(at)
-      if (kind === '') return false
-      // The bracket that holds `at`: the nearest one before it still open.
-      let depth = 0
-      let parent = -1
-      for (let i = at - 1; i >= 0; i--) {
-        const char = masked[i]!
-        if (char === '}' || char === ')' || char === ']') depth++
-        else if (char === '{' || char === '(' || char === '[') {
-          if (depth === 0) {
-            parent = i
-            break
-          }
-          depth--
-        }
-      }
-      if (parent === -1) return false
-      const end = kind === '{' ? closing(parent) : matching(parent)
+      const holder = parent[at]!
+      if (holder === -1) return false
+      const end = pair[holder]!
       if (end === -1) return false
-      const next = masked.slice(end + 1, end + 40).trimStart()
+      const kind = masked[holder]
+      const next = masked.slice(end + 1, end + 240).trimStart()
       if (kind === '{' && /^=(?![=>])/.test(next)) return true
-      if (kind === '(') return /^(=>|\{|:)/.test(next)
-      at = parent
+      if (kind === '(') {
+        if (next.startsWith('=>')) return true
+        // `function name(…) {` and `(…): Type =>`; a call before a block or in `a ? f(…) : b` is neither.
+        const head = masked.slice(Math.max(0, holder - 120), holder)
+        if (/\bfunction\s*\*?\s*[\w$]*\s*$/.test(head)) return true
+        return /^:[^;\n?]{0,200}=>/.test(next)
+      }
+      at = holder
     }
     return false
   }
   for (const match of masked.matchAll(/\binputs\s*:\s*\{/g)) {
     const open = match.index + match[0].length - 1
-    const close = closing(open)
-    if (close !== -1 && takesApart(open)) pattern(open, close)
+    const close = pair[open]!
+    if (close === -1 || !takesApart(open)) continue
+    followed.add(match.index)
+    pattern(open, close)
   }
-  for (const match of masked.matchAll(/\}\s*=\s*inputs\b/g)) {
+  for (const match of masked.matchAll(/\}\s*=\s*inputs\b(?!\s+as\b)/g)) {
     const close = match.index
-    const open = opening(close)
+    const open = pair[close]!
     if (open === -1) continue
+    followed.add(match.index + match[0].length - 6)
     pattern(open, close)
     // `const { Sunny }: { Sunny: number } = inputs`: the pattern stands before its type.
-    const colon = masked.slice(0, open).trimEnd()
-    if (!colon.endsWith(':')) continue
-    const patternClose = colon.slice(0, -1).trimEnd().length - 1
+    const colon = lastCode(open)
+    if (masked[colon] !== ':') continue
+    const patternClose = lastCode(colon)
     if (masked[patternClose] !== '}') continue
-    const patternOpen = opening(patternClose)
+    const patternOpen = pair[patternClose]!
     if (patternOpen !== -1) pattern(patternOpen, patternClose)
   }
-  return edited(code, edits)
-}
-
-/**
- * Whether a step's module uses `inputs` in a way the rewrite does not follow:
- * given another name (`const i = inputs`, `{ inputs: i }`) or handed to other
- * code, where a node may still be read by its older name.
- */
-function passesInputsOn(masked: string): boolean {
-  const holder = holders(masked)
+  /**
+   * `inputs` used in a way the rewrite does not follow: given another name
+   * (`const i = inputs`, `{ inputs: i }`), cast, spread or handed to other
+   * code, where a node may still be read by its older name.
+   */
+  let handedOn = false
   for (const match of masked.matchAll(/(?<![\w$])inputs(?![\w$])/g)) {
+    if (followed.has(match.index)) continue
     const end = match.index + match[0].length
     const next = masked.slice(end, end + 24).trimStart()
-    const prior = masked.slice(Math.max(0, match.index - 24), match.index).trimEnd()
-    if (/^(\??\.|!\s*\??\.|\[|\?\.\[|as\b|:\s*\{)/.test(next)) continue
+    // `inputs[…]` with a name known only when it runs has a line of its own.
+    if (/^(\?\.)?\[/.test(next)) continue
     // `{ inputs }` and `{ inputs, env }`: taken from what the step is given.
-    if (/^[},]/.test(next) && holder(match.index) === '{') continue
-    if (/\}\s*=$/.test(prior)) continue
-    return true
+    const held = parent[match.index]!
+    const spread = masked
+      .slice(Math.max(0, match.index - 8), match.index)
+      .trimEnd()
+      .endsWith('...')
+    if (/^[},]/.test(next) && held !== -1 && masked[held] === '{' && !spread) continue
+    handedOn = true
+    break
   }
-  return false
+  return { code: edited(code, edits), handedOn }
 }
 
 /** The fields generated code writes as code, as they are. */
@@ -426,7 +427,7 @@ export function toLowercaseNames(document: ArtifactIR): LowercaseNamesResult {
     const data = deep(settings, expressions) as WorkflowNode['data']
     const written = withCodeFields({ ...node, data }, bare)
     if (node.type === 'loop') {
-      for (const own of [node.data.itemVar, node.data.indexVar]) {
+      for (const own of [node.data.itemVar ?? 'item', node.data.indexVar ?? 'index']) {
         if (typeof own === 'string' && newNames.has(own)) already.add(own)
       }
     }
@@ -457,10 +458,8 @@ export function toLowercaseNames(document: ArtifactIR): LowercaseNamesResult {
       const from = old.get(node.id)
       const to = now.get(node.id)
       const follows = from && to && stepFunctionName(code) === from
-      const module = inExpressions(
-        inModule(follows ? renameStepFunction(code, from, to) : code, names),
-        names,
-      )
+      const rewritten = inModule(follows ? renameStepFunction(code, from, to) : code, names)
+      const module = inExpressions(rewritten.code, names)
       const masked = maskNonCode(module)
       // The mask blanks a quoted key, quotes and all: what follows the bracket is read in the code.
       const computed = [...masked.matchAll(/\binputs\s*(?:\?\.)?\[/g)].some(
@@ -474,9 +473,11 @@ export function toLowercaseNames(document: ArtifactIR): LowercaseNamesResult {
         })
       }
       // `inputs` handed on under another name: what reads it there was not followed.
-      if (passesInputsOn(masked)) {
+      if (rewritten.handedOn) {
         for (const name of names.keys()) if (anyWord(name).test(module)) still.add(name)
       }
+      // A name a loop gives its item, read from `inputs` beside a node that now has that name.
+      for (const name of theirs) if (anyWord(name).test(maskNonCode(code))) already.add(name)
       result = { ...written, data: { ...written.data, code: module } }
     }
     if (still.size > 0) {
