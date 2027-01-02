@@ -39,6 +39,11 @@ export interface PersistVersionInput {
   userId: string
   /** The `graphHash` the caller loaded. The save is refused when the latest version's differs. */
   baseGraphHash?: string
+  /**
+   * Always the next version, also over a latest one that never went out:
+   * for a change its author must be able to go back from.
+   */
+  asNewVersion?: boolean
   /** The Assistant's turn that saves: the draft it first changes is kept, to undo it. */
   keptFor?: string
   /**
@@ -230,9 +235,9 @@ async function trySave(
   if (!baseMatches) return conflictWith(latest)
 
   // A latest version that never went out on any account is saved over in
-  // place: it reads as saved by this person, now. The row's text, "still
+  // place, unless the caller asked for a version of its own: it reads as saved by this person, now. The row's text, "still
   // newest" and "never went out" ride in the UPDATE.
-  if (latest && !everDeployed) {
+  if (latest && !everDeployed && !input.asNewVersion) {
     const { version: saved } = await db.saveVersion({
       ...follows,
       write: { as: 'over', latest, ir: irString, createdBy: input.userId },
@@ -252,9 +257,13 @@ async function trySave(
         ir: irString,
         createdBy: input.userId,
         version: (latest?.version ?? 0) + 1,
+        // A latest version that never went out can still be saved over: the
+        // row that follows it is written only while it holds the text read.
+        ...(latest && !everDeployed && { after: latest }),
       },
     })
-    return { status: 201, version: version!, graphHash: graphHash(irString) }
+    if (!version) return null
+    return { status: 201, version, graphHash: graphHash(irString) }
   } catch (err) {
     if (isUniqueViolation(err)) return null
     throw err

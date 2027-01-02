@@ -57,6 +57,7 @@ import { isCallRun } from '@awaitstep/ir'
 const store = {
   workflows: new Map<string, Workflow>(),
   versions: new Map<string, WorkflowVersion>(),
+  olderNamesKept: new Set<string>(),
   connections: new Map<string, Connection>(),
   runs: new Map<string, WorkflowRun>(),
   /** When each run's tracker last delivered (the tracker's own clock, milliseconds). */
@@ -191,6 +192,7 @@ export function loseTestSessionEdit(userId: string) {
 export function resetStore() {
   store.workflows.clear()
   store.versions.clear()
+  store.olderNamesKept.clear()
   store.connections.clear()
   store.runs.clear()
   store.heardAt.clear()
@@ -1845,6 +1847,18 @@ const mockDb: DatabaseAdapter = {
         (d) => d.workflowId === workflowId && d.versionId === latest.id && keepsItsVersion(d),
       ),
     }
+  },
+  async getNameSwitchRead(workflowId) {
+    const latest = await this.getLatestVersionForSave(workflowId)
+    if (!latest) return null
+    return {
+      version: latest.version.version,
+      ir: latest.version.ir,
+      kept: store.olderNamesKept.has(workflowId),
+    }
+  },
+  async keepOlderNames(workflowId) {
+    store.olderNamesKept.add(workflowId)
   },
   async deleteVersionIfAllowed(versionId, workflowId, keep) {
     // As the real DELETE: the rules and the delete are one step.

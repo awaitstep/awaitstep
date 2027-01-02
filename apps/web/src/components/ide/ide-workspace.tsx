@@ -1,3 +1,4 @@
+import { CodeNameSwitch } from '../name-switch/code-name-switch'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
@@ -266,6 +267,12 @@ function Workspace({ workflowId, versionParam, fileParam, chatParam }: IdeWorksp
     return (await projectFiles.saveAll()) >= unsavedCount
   }
 
+  function handleOpenNodeCode(nodeId: string) {
+    useIdeStore.getState().selectNode(nodeId)
+    const path = data.stepSourceByNode.get(nodeId)
+    if (path) useIdeStore.getState().openFile(path)
+  }
+
   if (fullQuery.isPending) return <IdeSkeleton />
   if (!fullData) {
     return (
@@ -336,6 +343,15 @@ function Workspace({ workflowId, versionParam, fileParam, chatParam }: IdeWorksp
               onShow={handleShowChange}
               buttonClassName="bottom-[calc(var(--dock-height,0px)+20px)] right-5 z-20"
               cornerClassName={CORNER_CLASS}
+            />
+          }
+          notice={
+            <CodeNameSwitch
+              workflowId={workflowId}
+              // Not on an older version, nor while Steppy works or its changes wait.
+              allowed={data.canEdit && !data.isHistorical && !assistant.waiting}
+              onBeforeSwitch={hasUnsaved ? handleSaveForChat : undefined}
+              onOpenNode={handleOpenNodeCode}
             />
           }
           dialogs={

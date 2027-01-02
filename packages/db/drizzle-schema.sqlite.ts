@@ -304,6 +304,8 @@ export const workflows = sqliteTable(
     deployConfig: text('deploy_config'),
     sharedBy: text('shared_by'),
     sharedAt: text('shared_at'),
+    // Someone answered the offer to switch this workflow's names in code with "keep": it is not asked again.
+    olderNamesKeptAt: text('older_names_kept_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

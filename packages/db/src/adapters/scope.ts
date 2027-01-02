@@ -212,7 +212,8 @@ export class ScopeAdapter {
 
   /**
    * The columns a request holds of its workflow: everything but the variables,
-   * the trigger code, the dependencies and the legacy deploy config.
+   * the trigger code, the dependencies, the legacy deploy config and the
+   * answer on older names, which only its own read takes.
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an aliased table of either dialect
   private workflowScope(wf: any) {
@@ -221,6 +222,7 @@ export class ScopeAdapter {
       triggerCode: _triggerCode,
       dependencies: _dependencies,
       deployConfig: _deployConfig,
+      olderNamesKeptAt: _olderNamesKeptAt,
       ...scope
     } = getTableColumns(wf) as Record<string, Column>
     return scope

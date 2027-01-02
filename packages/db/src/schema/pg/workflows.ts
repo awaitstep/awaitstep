@@ -28,6 +28,8 @@ export const workflows = pgTable(
     // Shared to the project: both set, or both null (as a lock). No FK, as `locked_by`.
     sharedBy: text('shared_by'),
     sharedAt: isoTimestamp('shared_at'),
+    // Someone answered the offer to switch this workflow's names in code with "keep": it is not asked again.
+    olderNamesKeptAt: isoTimestamp('older_names_kept_at'),
     createdAt: isoTimestamp('created_at')
       .notNull()
       .default(sql`now()`),

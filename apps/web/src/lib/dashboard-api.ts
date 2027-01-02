@@ -79,6 +79,9 @@ import type {
   RunHour,
   ItemCallers,
   ItemUnshareImpact,
+  NameSwitchChanges,
+  NameSwitchDone,
+  NameSwitchOffer,
 } from '@awaitstep/ir'
 import type { ListPage } from '../data/dashboard/paged-list'
 import type { WorkspaceAccount } from '../types/dashboard/project-connections'
@@ -1466,6 +1469,31 @@ export const dashboardApi = {
     return request(apiPath`/workflows/${id}/share` + query(slugs), {
       method: 'PUT',
       body: JSON.stringify({ shared }),
+    })
+  },
+
+  /** `GET /workflows/:id/page/name-switch`: whether to offer lowercase names in code. */
+  getNameSwitchOffer(slugs: WorkspaceSlugs, id: string): Promise<NameSwitchOffer> {
+    return request(apiPath`/workflows/${id}/page/name-switch` + query(slugs))
+  },
+
+  /** `GET /workflows/:id/page/name-switch/changes`: what the switch would change. */
+  getNameSwitchChanges(slugs: WorkspaceSlugs, id: string): Promise<NameSwitchChanges> {
+    return request(apiPath`/workflows/${id}/page/name-switch/changes` + query(slugs))
+  },
+
+  /** `POST /workflows/:id/page/name-switch/keep`: the older names stay, and the offer ends. */
+  keepOlderNames(slugs: WorkspaceSlugs, id: string): Promise<void> {
+    return request(apiPath`/workflows/${id}/page/name-switch/keep` + query(slugs), {
+      method: 'POST',
+    })
+  },
+
+  /** `POST /workflows/:id/page/name-switch`: saves the workflow with lowercase names. */
+  switchNames(slugs: WorkspaceSlugs, id: string, graphHash: string): Promise<NameSwitchDone> {
+    return request(apiPath`/workflows/${id}/page/name-switch` + query(slugs), {
+      method: 'POST',
+      body: JSON.stringify({ graphHash }),
     })
   },
 

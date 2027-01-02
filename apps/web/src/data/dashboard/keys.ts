@@ -72,6 +72,9 @@ export const dashKeys = {
   /** Read as Unshare is pressed, never with the list: who in other workspaces calls it. */
   unshareImpact: (s: WorkspaceSlugs, workflowId: string) =>
     ['dash', 'shared', s.org, s.project, s.workspace, 'unshare-impact', workflowId] as const,
+  /** Whether a workflow is offered lowercase names in code, and what that would change. */
+  nameSwitch: (s: WorkspaceSlugs, workflowId: string, part: 'offer' | 'changes') =>
+    ['dash', 'name-switch', s.org, s.project, s.workspace, workflowId, part] as const,
   projectShared: (org: string, project: string) => ['dash', 'shared', org, project, null] as const,
   runs: (org: string, project: string) => ['dash', 'runs', org, project] as const,
   runsOf: (s: WorkspaceSlugs, filter: RunFilter) =>
