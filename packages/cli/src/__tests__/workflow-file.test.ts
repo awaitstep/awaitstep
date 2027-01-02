@@ -162,7 +162,7 @@ export default defineWorkflow({
       if (!read.ok) expect(read.problems[0]!.line).toBe(line)
     })
 
-    it('writes each step’s module as an import named after its file, and lines of inline code as a path', () => {
+    it('writes each step’s code as an import named after its file, an inline step’s too', () => {
       const step = (id: string, code: string, inputs: Record<string, unknown> = {}) => ({
         id,
         type: 'step',
@@ -195,7 +195,7 @@ export default defineWorkflow({
       expect(text).toContain("import stepStep from './steps/step'")
       expect(text).toContain("import step2fa from './steps/2fa'")
       expect(text).toContain("import chargeOrder2 from './other/charge-order'")
-      expect(text).toContain("code: './steps/add-total.ts'")
+      expect(text).toContain("import addTotal from './steps/add-total'")
       const read = readWorkflowFile(text, edgeIdsOf(graph), orderOf(graph))
       expect(read.ok && comparable(read.value.graph)).toEqual(comparable(graph))
     })

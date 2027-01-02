@@ -403,5 +403,7 @@ export {
   AWAITSTEP_MODULES_DTS,
   EDITOR_LIB,
   envDeclarationLines,
+  scopeDeclarationLines,
   type EnvDeclarationInput,
+  type ScopeDeclarationInput,
 } from './editor-types.js'

@@ -1,11 +1,22 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
-import { AWAITSTEP_MODULES_DTS, EDITOR_LIB, envDeclarationLines } from '@awaitstep/codegen'
+import {
+  AWAITSTEP_MODULES_DTS,
+  EDITOR_LIB,
+  envDeclarationLines,
+  scopeDeclarationLines,
+  type ScopeDeclarationInput,
+} from '@awaitstep/codegen'
 import {
   LIBRARY_BUNDLE_DIR,
   LIBRARY_MODULE_IMPORT_PREFIX,
   PROJECT_IMPORT_PREFIX,
+  inlineStepNames,
+  reassignableInlineNames,
+  unwrapInlineCode,
   type EnvDeclaration,
+  type NameStyle,
+  type NodeDefinition,
   type ResourceDeclaration,
 } from '@awaitstep/ir'
 import {
@@ -85,6 +96,13 @@ const marked = (value: unknown) => `${TYPES_MARK}\n${JSON.stringify(value, null,
 
 interface WorkflowRuntimeTypes extends WorkflowHints {
   provider?: string
+  kind: 'workflow' | 'script'
+  nameStyle: NameStyle
+  /** The nodes as the graph lists them: each output is a name the code can read. */
+  named: { id: string; name: string; type: string }[]
+  /** What inline steps declare for the code after them, and which of it can be set again. */
+  scopeNames: string[]
+  reassignableNames: string[]
   env: EnvDeclaration[]
   resources: ResourceDeclaration[]
 }
@@ -113,10 +131,19 @@ async function workflowOf(dir: string): Promise<WorkflowRuntimeTypes> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])
   const sources: string[] = []
   const nodes: { type: string }[] = []
+  const outputs: WorkflowRuntimeTypes['named'] = []
+  const inline: { type: 'step'; data: { inline: true; code: string } }[] = []
   const node = (value: unknown) => {
     if (!isRecord(value) || typeof value.type !== 'string') return
     nodes.push({ type: value.type })
-    if (typeof value.code === 'string') sources.push(value.code)
+    if (typeof value.id === 'string' && typeof value.name === 'string') {
+      outputs.push({ id: value.id, name: value.name, type: value.type })
+    }
+    if (typeof value.code !== 'string') return
+    sources.push(value.code)
+    if (value.type === 'step' && isRecord(value.inputs) && value.inputs.inline === true) {
+      inline.push({ type: 'step', data: { inline: true, code: value.code } })
+    }
   }
   for (const listed of isRecord(graph) && Array.isArray(graph.nodes) ? graph.nodes : [])
     node(listed)
@@ -128,7 +155,17 @@ async function workflowOf(dir: string): Promise<WorkflowRuntimeTypes> {
     if (path.split('/').some((part) => part === 'node_modules' || part.startsWith('.'))) continue
     if (CODE_FILE.test(entry.name)) sources.push(await readFile(file, 'utf8').catch(() => ''))
   }
+  // An inline step's code is its file's text: the graph holds only the path.
+  for (const step of inline) {
+    const text = await readFile(join(dir, step.data.code), 'utf8').catch(() => '')
+    step.data.code = unwrapInlineCode(text)
+  }
   return {
+    kind: isRecord(graph) && graph.kind === 'script' ? 'script' : 'workflow',
+    nameStyle: isRecord(graph) && graph.nameStyle === 'typed' ? 'typed' : 'lowercase',
+    named: outputs,
+    scopeNames: inline.flatMap((step) => inlineStepNames(step)),
+    reassignableNames: inline.flatMap((step) => reassignableInlineNames(step)),
     provider: typeof runtime.provider === 'string' ? runtime.provider : undefined,
     env: named<EnvDeclaration>(runtime.env, []),
     resources: named<ResourceDeclaration>(runtime.resources, ['kind', 'resourceName']).filter(
@@ -150,10 +187,15 @@ function providerOf(
   return Object.keys(providers).find((name) => providers[name]!.uses?.(workflow))
 }
 
-/** One workflow's `Env`, from the env vars and resources its graph file declares. */
+/**
+ * One workflow's `Env`, from the env vars and resources its graph file
+ * declares. With `scope`, what its code reads bare follows: `env`, `event`
+ * and each node's output by its name.
+ */
 export function envDeclarations(
   runtime: { env: readonly EnvDeclaration[]; resources: readonly ResourceDeclaration[] },
   provider?: ProviderEditorTypes,
+  scope?: ScopeDeclarationInput,
 ): string {
   const lines = envDeclarationLines({
     envVarNames: runtime.env.map((variable) => variable.name),
@@ -161,6 +203,7 @@ export function envDeclarations(
     first: provider?.envFirst,
     typeOf: (binding) => provider?.bindingType?.(binding) ?? 'any',
   })
+  if (scope) lines.push('', ...scopeDeclarationLines(scope))
   return `${lines.join('\n')}\n`
 }
 
@@ -218,6 +261,11 @@ export interface EditorTypesOptions {
  * added or removed, so a new node's inputs complete at once.
  */
 export async function writeWorkflowTypes(configDir: string): Promise<void> {
+  await workflowTypes(configDir)
+}
+
+/** Writes them, and says which nodes they were written for. */
+async function workflowTypes(configDir: string): Promise<NodeDefinition[]> {
   await localDir(configDir)
   const file = join(configDir, TYPES_DIR, WORKFLOW_TYPES_FILE)
   await refuseLinks(configDir, file)
@@ -226,6 +274,7 @@ export async function writeWorkflowTypes(configDir: string): Promise<void> {
   // A lock file that can't be read leaves the built-in nodes typed; `node install` says what is wrong with it.
   const definitions = await localDefinitions(configDir, 'problem' in read ? EMPTY_LOCK : read.lock)
   await writeFile(file, workflowModuleTypes(definitions))
+  return [...definitions]
 }
 
 /**
@@ -248,7 +297,9 @@ export async function writeEditorTypes(
     `${AWAITSTEP_MODULES_DTS}\ndeclare module 'node:*';\n`,
   )
 
-  await writeWorkflowTypes(configDir)
+  const definitions = new Map(
+    (await workflowTypes(configDir)).map((definition) => [definition.id, definition]),
+  )
 
   const projects: string[] = []
   const used = new Set<string>()
@@ -258,7 +309,17 @@ export async function writeEditorTypes(
     const provider = providerName === undefined ? undefined : providers[providerName]
     const project = join(types, 'workflows', relative(root, dir))
     await mkdir(project, { recursive: true })
-    await writeFile(join(project, ENV_DECLARATIONS), envDeclarations(runtime, provider))
+    await writeFile(
+      join(project, ENV_DECLARATIONS),
+      envDeclarations(runtime, provider, {
+        kind: runtime.kind,
+        nodes: runtime.named,
+        nameStyle: runtime.nameStyle,
+        scopeNames: runtime.scopeNames,
+        reassignableNames: runtime.reassignableNames,
+        resolveDefinition: (type) => definitions.get(type),
+      }),
+    )
     const include = [
       `${from(project, dir)}/**/*`,
       // A project that can be referred to wants every file it reads listed, and `**/*` leaves JSON out.

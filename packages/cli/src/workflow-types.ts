@@ -104,8 +104,22 @@ export interface Retries {
   backoff?: 'constant' | 'linear' | 'exponential'
 }
 
-/** A step's code: the function its file exports by default. The CLI reads which file, and never runs it. */
+/** A step's code: the default export of its file. The CLI reads the file but never runs it. */
 export type StepCode = (...args: never[]) => unknown
+
+/**
+ * An inline step's code. Its lines run in the workflow itself, not as a step of its own, so
+ * they can read earlier nodes by name. Write them inside the function.
+ */
+export declare function inline(code: () => unknown): StepCode
+
+/** What a node that can be part of a function's response takes. */
+export interface Exported {
+  /** Whether a function returns this node's value in its response. */
+  export?: boolean
+  /** The name the value has in the response. The node's own name when left out. */
+  exportAs?: string
+}
 
 /** The settings every node has beside its inputs. */
 export interface NodeSettings {
@@ -176,6 +190,14 @@ const PATHS: Readonly<Record<string, string>> = {
   parallel: 'Readonly<Record<string, Flow>> | readonly Flow[]',
 }
 
+/** The built-in kinds whose value a function can return. */
+const EXPORTED: ReadonlySet<string> = new Set([
+  'step',
+  'http_request',
+  'sub_workflow',
+  'sub_script',
+])
+
 function helperOf(definition: NodeDefinition): string {
   const helper = NODE_HELPERS[definition.id]!
   const inputs = `${pascal(definition.id)}Inputs`
@@ -198,15 +220,16 @@ function helperOf(definition: NodeDefinition): string {
   }
   const code =
     definition.id === 'step'
-      ? ` & { /** The step's code: its default export, imported at the top of this file, or the file's path, such as './steps/fetch-order.ts'. */ code: StepCode | \`./\${string}\` }`
+      ? ` & { /** The step's code: import it at the top of this file and use its name here. Or write the file's path, such as './steps/fetch-order.ts'. */ code: StepCode | \`./\${string}\` }`
       : ''
+  const exported = EXPORTED.has(definition.id) ? ' & Exported' : ''
   const paths = Object.hasOwn(PATHS, definition.id) ? PATHS[definition.id] : undefined
   return [
     inputsOf(definition, inputs),
     about,
     `export declare function ${helper}(`,
     `  id: string,`,
-    `  settings: NodeSettings & ${inputs}${code},`,
+    `  settings: NodeSettings & ${inputs}${code}${exported},`,
     ...(paths ? [`  paths?: ${paths},`, `  options?: PathOptions,`] : [`  options?: GoesOn,`]),
     `): FlowNode`,
   ].join('\n')
@@ -251,7 +274,12 @@ export function workflowModuleTypes(definitions: readonly NodeDefinition[]): str
       `export declare function node<Kind extends keyof InstalledNodes | (string & {})>(`,
       `  type: Kind,`,
       `  id: string,`,
-      `  settings: NodeSettings & { version: string } & (Kind extends keyof InstalledNodes`,
+      `  settings: NodeSettings &`,
+      `    Exported & {`,
+      `      version: string`,
+      `      /** Run the node's code in the workflow itself, not as a step of its own. */`,
+      `      inline?: boolean`,
+      `    } & (Kind extends keyof InstalledNodes`,
       `      ? InstalledNodes[Kind]`,
       `      : Record<string, unknown>),`,
       `  options?: GoesOn,`,

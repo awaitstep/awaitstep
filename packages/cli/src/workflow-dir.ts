@@ -18,6 +18,7 @@ import {
 } from '@awaitstep/ir'
 import {
   WORKFLOW_FILE,
+  WORKFLOW_MODULE,
   edgeIdsOf,
   readWorkflowFile,
   sameWorkflow,
@@ -150,7 +151,10 @@ export function folderTexts(pulled: LocalFiles, kept: LocalNames = {}): Record<s
  */
 export function pulledFiles(ir: ArtifactIR): LocalFiles {
   const current = migrateArtifact(ir) as ArtifactIR
-  return toLocalFiles({ ...current, nameStyle: current.nameStyle ?? 'typed' })
+  return toLocalFiles(
+    { ...current, nameStyle: current.nameStyle ?? 'typed' },
+    { inlineHelpers: WORKFLOW_MODULE },
+  )
 }
 
 /** The file each step's code already has in a folder, by node id: a pull keeps it. */

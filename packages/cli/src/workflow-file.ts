@@ -155,8 +155,8 @@ const specifierOf = (path: string) => `./${path.replace(/\.ts$/, '')}`
 
 /**
  * The steps whose code is a module, each with a name to import it under, made
- * from its file's name: `steps/charge-order.ts` is `chargeOrder`. A step that
- * runs inline holds lines of code, not a module, and keeps its path as text.
+ * from its file's name: `steps/charge-order.ts` is `chargeOrder`. An inline
+ * step's file exports its lines inside a function, so it is imported too.
  */
 function stepImports(graph: LocalGraph): Map<string, string> {
   const reserved = new Set([
@@ -171,9 +171,7 @@ function stepImports(graph: LocalGraph): Map<string, string> {
   for (const node of graph.nodes) {
     const path = node.code
     if (typeof path !== 'string' || imports.has(path)) continue
-    if (node.inputs?.['inline'] === true || !/^[\w./-]+\.ts$/.test(path) || path.includes('..')) {
-      continue
-    }
+    if (!/^[\w./-]+\.ts$/.test(path) || path.includes('..')) continue
     const words = path.slice(path.lastIndexOf('/') + 1, -'.ts'.length).split(/[^A-Za-z0-9]+/)
     const joined = words
       .filter(Boolean)
@@ -688,7 +686,7 @@ export function readWorkflowFile(
       ) {
         problem(
           statement,
-          `This file can import only helpers, as in import { step } from '${WORKFLOW_MODULE}', and a step’s code, as in import chargeOrder from './steps/charge-order'`,
+          `This file can import only helpers (import { step } from '${WORKFLOW_MODULE}') and the code of steps (import chargeOrder from './steps/charge-order')`,
         )
         continue
       }
@@ -807,7 +805,7 @@ export function readWorkflowFile(
               if (path === undefined) {
                 throw new Unreadable(
                   written,
-                  `“${written.text}” isn’t imported. Add a line at the top, such as import ${written.text} from './steps/${id}'`,
+                  `“${written.text}” isn’t imported. Add its file at the top: import ${written.text} from './steps/<file>'`,
                 )
               }
               imported[id] = written.text
@@ -844,7 +842,11 @@ export function readWorkflowFile(
     }
     const code = own.code
     if (code !== undefined && (typeof code !== 'string' || !code.startsWith('./'))) {
-      problem(object!, `“code” must be the path of the step’s file, such as './steps/${id}.ts'`, id)
+      problem(
+        object!,
+        `“code” must be the step’s imported code, or the path of its file, such as './steps/${id}.ts'`,
+        id,
+      )
       return null
     }
     const version = own.version ?? (isBuiltinNodeType(type) ? BUILTIN_VERSION : undefined)

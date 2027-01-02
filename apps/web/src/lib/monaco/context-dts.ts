@@ -1,22 +1,10 @@
 import type { Monaco } from '@monaco-editor/react'
-import {
-  computeVarNames,
-  envDeclarationLines,
-  escapeJsdoc,
-  outputSchemaToType,
-  propertyKey,
-  stripExportPrefix,
-} from '@awaitstep/codegen'
+import { envDeclarationLines, scopeDeclarationLines } from '@awaitstep/codegen'
 import {
   CLOUDFLARE_BINDING_TYPES,
   CLOUDFLARE_ENV_FIRST_LINES,
 } from '@awaitstep/provider-cloudflare/editor-types'
-import {
-  isIdentifierName,
-  type NodeDefinition,
-  type ResourceDeclaration,
-  type NameStyle,
-} from '@awaitstep/ir'
+import type { NodeDefinition, ResourceDeclaration, NameStyle } from '@awaitstep/ir'
 
 export interface WorkflowTypeContextInput {
   kind: 'workflow' | 'script'
@@ -36,10 +24,6 @@ export interface WorkflowTypeContextInput {
   /** Set when the editor has loaded that provider's type pack. */
   providerTypes?: 'cloudflare' | null
   resolveDefinition: (nodeType: string) => NodeDefinition | undefined
-}
-
-function comment(text: string): string {
-  return `/** ${escapeJsdoc(text)} */`
 }
 
 /**
@@ -66,65 +50,7 @@ export function buildWorkflowContextDts(input: WorkflowTypeContextInput): string
         providerTypes === 'cloudflare' ? (CLOUDFLARE_BINDING_TYPES[binding.kind] ?? 'any') : 'any',
     }),
   )
-  lines.push('')
-  lines.push('/** Environment bindings and variables for this workflow. */')
-  lines.push('declare const env: Env;')
-  lines.push('')
-  // Every step has the run's event in scope, on any provider: a workflow's
-  // from its run, a function's from runGraph. Declared here so it never
-  // falls through to another global of that name.
-  if (input.kind === 'script') {
-    lines.push('/** What the function was called with. */')
-    lines.push('declare const event: { payload: any };')
-  } else {
-    lines.push('/** The run: what it was started with, when, and its instance id. */')
-    lines.push(
-      'declare const event: { readonly payload: any; timestamp: Date; instanceId: string };',
-    )
-  }
-  lines.push('')
-
-  const varNames = computeVarNames(input)
-  // An inline step whose own `let` has its node's name is still reassignable.
-  const reassignable = new Set(input.reassignableNames)
-  for (const node of input.nodes) {
-    const varName = varNames.get(node.id)
-    if (!varName) continue
-    const schema = input.resolveDefinition(node.type)?.outputSchema
-    const type = schema && Object.keys(schema).length > 0 ? outputSchemaToType(schema) : 'any'
-    lines.push(comment(`Output of node "${node.name}" (${node.type})`))
-    lines.push(`declare ${reassignable.has(varName) ? 'let' : 'const'} ${varName}: ${type};`)
-  }
-
-  // Declared for every file, as the node outputs are: the language service
-  // has no scope narrower than the project. A name already declared above
-  // keeps that declaration, and one that is no identifier (a loop item still
-  // being typed) is left out, so it cannot break the lines around it.
-  const declared = new Set(['env', 'event', ...varNames.values()])
-  const inScope: string[] = []
-  for (const name of input.scopeNames ?? []) {
-    if (declared.has(name) || !isIdentifierName(name)) continue
-    declared.add(name)
-    inScope.push(`declare ${reassignable.has(name) ? 'let' : 'const'} ${name}: any;`)
-  }
-  if (inScope.length > 0)
-    lines.push('', '// In scope for inline step code, conditions and loop collections.', ...inScope)
-
-  if (input.kind === 'script') {
-    const exports = input.nodes
-      .filter((n) => n.name.startsWith('EXPORT_'))
-      .map((n) => {
-        const schema = input.resolveDefinition(n.type)?.outputSchema
-        const type =
-          schema && Object.keys(schema).length > 0 ? outputSchemaToType(schema, '  ') : 'any'
-        return `  ${propertyKey(stripExportPrefix(n.name))}: ${type};`
-      })
-    lines.push('')
-    lines.push('/** Runs the canvas graph; EXPORT_-named node outputs surface on the result. */')
-    lines.push('declare function runGraph(env: Env, event?: unknown): Promise<{')
-    lines.push(...exports)
-    lines.push('}>;')
-  }
+  lines.push('', ...scopeDeclarationLines(input))
 
   return lines.join('\n') + '\n'
 }
