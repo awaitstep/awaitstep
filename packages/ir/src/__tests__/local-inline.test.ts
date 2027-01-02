@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromLocalFiles, toLocalFiles, unwrapInlineCode, wrapInlineCode } from '../index.js'
+import { isUnreadInlineFile } from '../local-inline.js'
 import type { ArtifactIR } from '../types.js'
 
 const HELPERS = '@awaitstep/cli'
@@ -19,9 +20,52 @@ describe('an inline step’s code as a file', () => {
     ['blank lines and spaces', 'const a = 1\n\n   \nreturn a\n\n'],
     ['a comment first', '// totals\nreturn 1'],
     ['nothing', ''],
+    ['an import with a comment after it', "import { a } from 'x' // note\nreturn a"],
+    ['an import with attributes', "import data from './d.json' with { type: 'json' }\nreturn data"],
+    ['an import as a call', "import('x').then(run)\nreturn 1"],
+    ['import.meta first', 'import.meta.url\nreturn 1'],
+    ['an import that never ends', 'import {\n  a,\nconst b = 1\nreturn b'],
+    ['text over lines, with a line at the start of the line', 'const a = `one\ntwo`\nreturn a'],
+    ['text over lines after a tab', '\tconst a = `one\n\ttwo\n  ${b}\n`\n\treturn a'],
+    ['line endings of another system', "import { a } from 'x'\r\nconst b = a\r\nreturn b\r\n"],
+    [
+      'a line that reads like the start of the function',
+      'export default inline(async () => {\nreturn 1',
+    ],
+    ['a line that reads like its end', 'run(() => {\n})\nreturn 1\n})'],
     ['code that is itself wrapped', wrapInlineCode('return 1', HELPERS)],
   ])('gives back exactly the code it wrapped: %s', (_, code) => {
     expect(unwrapInlineCode(wrapInlineCode(code, HELPERS))).toBe(code)
+  })
+
+  it.each([
+    ["import { a } from 'x' // note\nreturn a", 1],
+    ["import data from './d.json' with { type: 'json' };\nreturn data", 1],
+    ["import {\n  a, // first\n  b as c,\n} from 'x'\nreturn a", 4],
+    ["import('x').then(run)\nreturn 1", 0],
+    ['import {\n  a,\nconst b = 1\nreturn b', 0],
+  ])('puts above the function only the imports it can see the end of: %j', (code, imports) => {
+    const lines = wrapInlineCode(code, HELPERS).split('\n')
+    const opener = lines.indexOf('export default inline(async () => {')
+    // The helper's import, the code's own, a blank line and the comment.
+    expect(lines.slice(1, opener).filter((line) => line !== '' && !line.startsWith('//'))).toEqual(
+      code.split('\n').slice(0, imports),
+    )
+  })
+
+  it('leaves text over several lines as it runs, in the file and on the way back', () => {
+    const code = 'const text = `one\ntwo`\nreturn text'
+    const wrapped = wrapInlineCode(code, HELPERS)
+    expect(wrapped).toContain('  const text = `one\ntwo`\n  return text')
+    // A line someone adds at the start of a line changes no text either.
+    const edited = wrapped.replace('  return text', 'log(text)\n  return text')
+    expect(unwrapInlineCode(edited)).toBe('  const text = `one\ntwo`\nlog(text)\n  return text')
+  })
+
+  it('takes the helper’s import out however its line ends', () => {
+    const file =
+      "import { inline } from '@awaitstep/cli'; // ours\nexport default inline(async () => {\n  return 1\n})\n"
+    expect(unwrapInlineCode(file)).toBe('return 1')
   })
 
   it('puts the lines in a function the file exports, with the imports above it', () => {
@@ -53,6 +97,11 @@ describe('an inline step’s code as a file', () => {
       `${wrapInlineCode("import { a } from './a'\nreturn a", HELPERS).replace('export default', '// Mine.\nexport default')}`,
       "import { a } from './a'\n// Mine.\nreturn a",
     ],
+    [
+      'a comment above an import',
+      "// Sums.\nimport { a } from './a'\n\nexport default inline(async () => {\n  return a\n})\n",
+      "import { a } from './a'\n// Sums.\nreturn a",
+    ],
   ])('reads a file someone wrote by hand: %s', (_, text, code) => {
     expect(unwrapInlineCode(text)).toBe(code)
   })
@@ -64,6 +113,24 @@ describe('an inline step’s code as a file', () => {
     ['a function that is never closed', 'export default inline(async () => {\n  return 1'],
   ])('leaves a file alone that holds no such function: %s', (_, text) => {
     expect(unwrapInlineCode(text)).toBe(text)
+  })
+})
+
+describe('a file that means to use inline() and can’t be read', () => {
+  it.each([
+    ['all on one line', 'export default inline(async () => { return 1 })'],
+    ['a function by name', 'export default inline(async function () {\n  return 1\n})'],
+    ['code above the function', 'const a = 1\nexport default inline(async () => {\n  return a\n})'],
+    ['something after the function', 'export default inline(async () => {\n  return 1\n})\nrun()'],
+  ])('is said to be one: %s', (_, text) => {
+    expect(isUnreadInlineFile(text)).toBe(true)
+  })
+
+  it.each([
+    ['plain lines', 'const a = 1\nreturn a'],
+    ['the function as a pull writes it', wrapInlineCode('return 1', HELPERS)],
+  ])('is not what this is: %s', (_, text) => {
+    expect(isUnreadInlineFile(text)).toBe(false)
   })
 })
 
@@ -94,6 +161,18 @@ describe('a document with inline steps as local files', () => {
     expect(files.sources['steps/b.ts']).toContain('export default inline(async () => {')
     const back = fromLocalFiles(files)
     expect(back.ok && back.value).toEqual(ir)
+  })
+
+  it('refuses a file whose inline() it can’t read, and names the step', () => {
+    const files = toLocalFiles(ir, { inlineHelpers: HELPERS })
+    const back = fromLocalFiles({
+      ...files,
+      sources: {
+        ...files.sources,
+        'steps/b.ts': 'export default inline(async () => { return 1 })',
+      },
+    })
+    expect(!back.ok && back.errors).toMatchObject([{ file: 'steps/b.ts', nodeId: 'b' }])
   })
 
   it('writes the lines as they are when no helper module is named', () => {

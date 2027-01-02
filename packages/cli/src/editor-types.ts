@@ -29,7 +29,7 @@ import {
 } from '@awaitstep/provider-cloudflare/editor-types'
 import { localWorkflows } from './commands.js'
 import { EMPTY_LOCK, LOCAL_DIR, localDefinitions, localDir, readLock } from './nodes.js'
-import { graphIn, refuseLinks } from './workflow-dir.js'
+import { fileIn, graphIn, refuseLinks } from './workflow-dir.js'
 import { WORKFLOW_MODULE } from './workflow-file.js'
 import { WORKFLOW_TYPES_FILE, workflowModuleTypes } from './workflow-types.js'
 
@@ -157,7 +157,10 @@ async function workflowOf(dir: string): Promise<WorkflowRuntimeTypes> {
   }
   // An inline step's code is its file's text: the graph holds only the path.
   for (const step of inline) {
-    const text = await readFile(join(dir, step.data.code), 'utf8').catch(() => '')
+    // Only a file of the folder's own: a path that leaves it, or a link, is read as nothing.
+    const text = await fileIn(dir, step.data.code)
+      .then((file) => readFile(file, 'utf8'))
+      .catch(() => '')
     step.data.code = unwrapInlineCode(text)
   }
   return {

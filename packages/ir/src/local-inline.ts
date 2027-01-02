@@ -15,13 +15,27 @@
  * are each other's inverse, so a folder nobody edited reads as unchanged.
  */
 
+import { textLineStarts } from './text-lines.js'
+
 const OPENER = 'export default inline(async () => {'
 const CLOSER = '})'
 const INDENT = '  '
 
 const OPENER_LINE = /^export\s+default\s+inline\(\s*(?:async\s*)?\(\s*\)\s*=>\s*\{\s*$/
 const CLOSER_LINE = /^\}\s*\)\s*;?\s*$/
-const HELPER_IMPORT = /^import\s*\{\s*inline\s*\}\s*from\s*(['"])([^'"]+)\1\s*;?\s*$/
+/** What may follow a statement on its line: a `;` and a comment. */
+const LINE_END = String.raw`\s*;?\s*(?:\/\/.*|\/\*.*\*\/\s*)?$`
+const HELPER_IMPORT = new RegExp(
+  String.raw`^import\s*\{\s*inline\s*,?\s*\}\s*from\s*(['"])[^'"]+\1` + LINE_END,
+)
+/** The line an import statement ends on: its module, then `with { … }` if it has one. */
+const IMPORT_END = new RegExp(
+  String.raw`(?:^import|\bfrom|^\}\s*from)\s*(['"])[^'"]*\1(?:\s*with\s*\{[^{}]*\})?` + LINE_END,
+)
+/** A line an import statement starts on: `import(…)` and `import.meta` are no statement. */
+const IMPORT_START = /^import(?![\w$])(?!\s*[(.])/
+/** A line inside the braces of an import over several lines: names, and nothing else. */
+const IMPORT_NAMES = /^\s*(?:[\w$]+(?:\s+as\s+[\w$]+)?\s*,?\s*)*(?:\/\/.*)?$/
 
 /** Said above the function in every file written: why it is there and where the code goes. */
 const ABOUT = [
@@ -33,24 +47,39 @@ const ABOUT = [
 
 const blank = (line: string) => line.trim() === ''
 
-/** How many of the first lines are imports, and the blank lines among them. */
+/**
+ * How many of the first lines are imports, and the blank lines among them.
+ * An import it can't see the end of is none: it stays with the code, which
+ * is sent as it is either way.
+ */
 function importLines(lines: readonly string[]): number {
   let end = 0
   for (let at = 0; at < lines.length; at++) {
     const line = lines[at]!
     if (blank(line)) continue
-    if (!/^import\b/.test(line)) break
-    // A statement over several lines ends at its `from '…'`.
-    while (
-      at < lines.length - 1 &&
-      !/from\s*['"][^'"]*['"]\s*;?\s*$/.test(lines[at]!) &&
-      !/^import\s*['"][^'"]*['"]\s*;?\s*$/.test(lines[at]!)
-    ) {
-      at++
+    if (!IMPORT_START.test(line)) break
+    let last = at
+    while (!IMPORT_END.test(lines[last]!)) {
+      last++
+      // Only the names being imported sit between the first line and the last.
+      if (last >= lines.length) return end
+      if (!IMPORT_END.test(lines[last]!) && !IMPORT_NAMES.test(lines[last]!)) return end
     }
+    at = last
     end = at + 1
   }
   return end
+}
+
+/** The lines of a piece of code, each with whether it starts in the code itself and not inside text. */
+function codeLinesOf(lines: readonly string[]): { line: string; inCode: boolean }[] {
+  const inText = textLineStarts(lines.join('\n'))
+  let at = 0
+  return lines.map((line) => {
+    const inCode = !inText.has(at)
+    at += line.length + 1
+    return { line, inCode }
+  })
 }
 
 /** An inline step's code as the file holding it, with `helpers` the module `inline` comes from. */
@@ -63,7 +92,10 @@ export function wrapInlineCode(code: string, helpers: string): string {
     '',
     ...ABOUT,
     OPENER,
-    ...lines.slice(head).map((line) => (blank(line) ? line : INDENT + line)),
+    // A line that starts inside text over several lines is that text: spaces there would change it.
+    ...codeLinesOf(lines.slice(head)).map(({ line, inCode }) =>
+      blank(line) || !inCode ? line : INDENT + line,
+    ),
     CLOSER,
     '',
   ].join('\n')
@@ -83,20 +115,29 @@ export function unwrapInlineCode(text: string): string {
 
   const head = lines.slice(0, opener)
   // The comment above the function, and the blank line before it, are the file's own. A comment
-  // someone else wrote there is theirs: it goes with the code, first.
-  const own: string[] = []
-  while (head.length > 0 && (blank(head.at(-1)!) || head.at(-1)!.startsWith('//'))) {
-    const line = head.pop()!
-    if (!blank(line) && !ABOUT.includes(line)) own.unshift(line)
-  }
+  // someone else wrote above the function is theirs: it goes with the code, first.
+  while (head.length > 0 && blank(head.at(-1)!)) head.pop()
+  const own = head.filter((line) => line.startsWith('//') && !ABOUT.includes(line))
+  for (let at = head.length - 1; at >= 0; at--) if (head[at]!.startsWith('//')) head.splice(at, 1)
+  while (head.length > 0 && blank(head.at(-1)!)) head.pop()
   // Nothing but imports may sit above that: anything else would be lost from the step.
   if (importLines(head) !== head.length) return text
   const helper = head.findIndex((line) => HELPER_IMPORT.test(line))
   if (helper !== -1) head.splice(helper, 1)
 
-  const body = lines.slice(opener + 1, closer)
-  const filled = body.filter((line) => !blank(line))
-  const indent = [INDENT, '\t'].find((lead) => filled.every((line) => line.startsWith(lead)))
-  const code = indent ? body.map((line) => (blank(line) ? line : line.slice(indent.length))) : body
+  const body = codeLinesOf(lines.slice(opener + 1, closer))
+  const laidOut = body.filter(({ line, inCode }) => inCode && !blank(line))
+  const indent = [INDENT, '\t'].find((lead) => laidOut.every(({ line }) => line.startsWith(lead)))
+  const code = body.map(({ line, inCode }) =>
+    indent && inCode && !blank(line) ? line.slice(indent.length) : line,
+  )
   return [...head, ...own, ...code].join('\n')
+}
+
+/**
+ * Whether a file means to hold an inline step's code in `inline()` and is not
+ * written so that it can be read: the code would be sent function and all.
+ */
+export function isUnreadInlineFile(text: string): boolean {
+  return /^export\s+default\s+inline\b/m.test(text) && unwrapInlineCode(text) === text
 }

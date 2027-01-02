@@ -1,4 +1,4 @@
-import { unwrapInlineCode, wrapInlineCode } from './local-inline.js'
+import { isUnreadInlineFile, unwrapInlineCode, wrapInlineCode } from './local-inline.js'
 import { stepSourcePath } from './node-source.js'
 import { STEP_SOURCE_DIR } from './project-files.js'
 import type {
@@ -321,6 +321,19 @@ export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileE
     return text ?? ''
   }
 
+  // An inline step's file may hold its code inside a function: the step is the code in it.
+  const inlineCode = (path: string, nodeId: string): string => {
+    const text = read(path, nodeId)
+    if (isUnreadInlineFile(text)) {
+      errors.push({
+        file: path,
+        nodeId,
+        message: `The CLI can’t read the code in ${path}. Write only imports and comments, then “export default inline(async () => {” on a line of its own, the code, and “})” on the last line`,
+      })
+    }
+    return unwrapInlineCode(text)
+  }
+
   const { name, description, entry, nodes, edges, runtime, ...top } = graph
   const { name: _name, description: _description, ...counters } = state as WorkflowMetadata
 
@@ -333,10 +346,9 @@ export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileE
       data: {
         ...inputs,
         ...(code !== undefined && {
-          // An inline step's file may hold its lines inside a function: the step is the lines.
           code:
             node.type === 'step' && inputs?.inline === true
-              ? unwrapInlineCode(read(code, node.id))
+              ? inlineCode(code, node.id)
               : read(code, node.id),
         }),
       },
