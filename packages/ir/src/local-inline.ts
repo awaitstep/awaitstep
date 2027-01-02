@@ -35,7 +35,9 @@ const IMPORT_END = new RegExp(
 /** A line an import statement starts on: `import(…)` and `import.meta` are no statement. */
 const IMPORT_START = /^import(?![\w$])(?!\s*[(.])/
 /** A line inside the braces of an import over several lines: names, and nothing else. */
-const IMPORT_NAMES = /^\s*(?:[\w$]+(?:\s+as\s+[\w$]+)?\s*,?\s*)*(?:\/\/.*)?$/
+// Every name but the last ends in its comma, so a line that is no list of names is given up on at once.
+const IMPORT_NAMES =
+  /^\s*(?:[\w$]+(?:\s+as\s+[\w$]+)?\s*,\s*)*(?:[\w$]+(?:\s+as\s+[\w$]+)?\s*)?(?:\/\/.*)?$/
 
 /** Said above the function in every file written: why it is there and where the code goes. */
 const ABOUT = [

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -137,6 +137,49 @@ describe('an older workflow moved to lowercase names', () => {
     expect(saved.nodes[1]!.data['url']).toBe('https://example.com/{{charge.id}}')
     // A second run finds nothing to do.
     expect(await lowercaseAll(root, dir)).toMatchObject([{ already: true, written: [] }])
+  })
+
+  const older = async () => {
+    const { instance, workflows } = fakeInstance()
+    const ir = workflows.get('wf1')!.ir!
+    delete ir.nameStyle
+    ir.nodes[0]!.data = { code: 'export default async function Charge() {}\n' }
+    await pullWorkflow(instance, 'wf1', dir)
+  }
+
+  it('writes only the workflow’s file and its steps, whatever the workflow’s file lists', async () => {
+    await older()
+    await edit(
+      dir,
+      'defineWorkflow({',
+      "defineWorkflow({\n  runtime: { files: [{ path: 'notes.md', source: 'GONE' }] },",
+    )
+    await writeFile(join(dir, 'notes.md'), 'mine\n')
+    const state = await text(dir, 'state.json')
+    const [line] = await lowercaseAll(join(dir, '..'), dir)
+    expect(line!.problem).toBeUndefined()
+    expect(line!.written.sort()).toEqual(['steps/charge.ts', 'workflow.ts'])
+    expect(await text(dir, 'notes.md')).toBe('mine\n')
+    expect(await text(dir, 'state.json')).toBe(state)
+  })
+
+  it('leaves a folder outside the workflows folder as it is', async () => {
+    await older()
+    const before = await text(dir, 'workflow.ts')
+    const [line] = await lowercaseAll(join(dir, 'steps'), dir)
+    expect(line!.problem).toBeDefined()
+    expect(await text(dir, 'workflow.ts')).toBe(before)
+  })
+
+  it('changes nothing when one of its files can’t be written', async () => {
+    await older()
+    const before = await text(dir, 'steps/charge.ts')
+    await chmod(join(dir, 'workflow.ts'), 0o444)
+    const [line] = await lowercaseAll(join(dir, '..'), dir)
+    await chmod(join(dir, 'workflow.ts'), 0o644)
+    // Someone who may write anything (root) is not stopped by the file's mode.
+    if (line!.problem) expect(await text(dir, 'steps/charge.ts')).toBe(before)
+    else expect(line!.written).toContain('workflow.ts')
   })
 })
 
