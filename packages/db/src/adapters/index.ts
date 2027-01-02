@@ -2966,6 +2966,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<InstalledNodeBundle[]> {
     return this._installedNodes.listBundles(organizationId, nodeIds)
   }
+  listInstalledNodeIds(organizationId: string, nodeIds: readonly string[]): Promise<string[]> {
+    return this._installedNodes.installedIds(organizationId, nodeIds)
+  }
   getInstalledNodeVersion(organizationId: string, nodeId: string): Promise<string | null> {
     return this._installedNodes.installedVersion(organizationId, nodeId)
   }

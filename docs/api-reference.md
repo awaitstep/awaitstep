@@ -1375,6 +1375,8 @@ Node ids (and edge `source`/`target`) must be non-empty and free of control char
 
 The same rule applies to an IR that is already stored: reading its source (`GET /workflows/:workflowId/source`), saving a version of it and deploying it all fail with a 400 until the id is renamed. The dashboard canvas still opens such a version, so the id can be fixed there.
 
+A node whose type is not installed in the organization is stored all the same, and `POST /workflows/:workflowId/source/check` names it afterwards. Send `"requireInstalledNodes": true` in the body to have the save refuse it instead: nothing is stored and the answer is `422 { "error": "Install these nodes in the organization first", "details": [{ "source": "node", "nodeId", "message" }] }`, one entry per node.
+
 **Permission:** `workflows:write`
 
 | Param        | In   | Required | Description |

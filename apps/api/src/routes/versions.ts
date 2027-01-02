@@ -1,5 +1,6 @@
 import { kindMismatch, withItemKind } from '../lib/kind-lock.js'
 import { wideWorkflow } from '../lib/workflow-row.js'
+import { notInstalledOnSave } from '../lib/workflow-prepare.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
@@ -62,6 +63,9 @@ import { versionDetailRecord, versionPageRecord } from '../lib/list-records.js'
 
 const log = createLogger('versions')
 
+/** A save that asked for installed nodes only, and names the ones that are not. */
+export const NODES_NOT_INSTALLED = 'Install these nodes in the organization first'
+
 /** The newest versions can't be deleted: a bad deploy always has something to roll back to. */
 const KEPT_VERSIONS = 3
 const CHANGED_WHILE_DELETING = 'The version changed while it was being deleted. Try again.'
@@ -78,6 +82,12 @@ const createVersionSchema = z.object({
    * someone changed (they stay in the version history).
    */
   replaceEntries: z.array(z.string().min(1).max(512)).max(4).optional(),
+  /**
+   * Refuse the save when a node's type is not installed in the organization,
+   * naming each. Off by default: a save without it stores the document and the
+   * check names them afterwards.
+   */
+  requireInstalledNodes: z.boolean().optional(),
 })
 
 /** At most this many entry files go with one preview: fetch and scheduled. */
@@ -216,13 +226,21 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // read here, by the one handler that judges them.
   // What it calls out of its reach, or not deployed where it is, is said with
   // the save, not refused: a deploy, a test session and a local run refuse it.
-  const [reads, unreachable, workflow, nodeLimit] = await Promise.all([
+  const [reads, unreachable, workflow, nodeLimit, notInstalled] = await Promise.all([
     styleReads ?? readForSave(db, workflowId),
     callWarnings(db, workflowId, c.get('organizationId'), savedIr),
     wideWorkflow(c),
     nodeLimitFor(c),
+    body.requireInstalledNodes
+      ? notInstalledOnSave(savedIr, c.get('nodeRegistry'), (types) =>
+          db.listInstalledNodeIds(c.get('organizationId'), types),
+        )
+      : [],
   ])
   if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
+  if (notInstalled.length > 0) {
+    return c.json({ error: NODES_NOT_INSTALLED, details: notInstalled }, 422)
+  }
   const storedFiles = reads.files
 
   // A file snapshot or legacy trigger-code / dependencies block is honoured

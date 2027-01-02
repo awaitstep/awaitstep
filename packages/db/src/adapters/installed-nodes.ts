@@ -184,6 +184,21 @@ export class InstalledNodesAdapter {
       .orderBy(desc(this.table.installedAt), desc(this.table.id))
   }
 
+  /** Which of the named nodes the organization has installed: ids only, one statement. */
+  async installedIds(organizationId: string, nodeIds: readonly string[]): Promise<string[]> {
+    if (nodeIds.length === 0) return []
+    const rows: { nodeId: string }[] = await this.db
+      .select({ nodeId: this.table.nodeId })
+      .from(this.table)
+      .where(
+        and(
+          eq(this.table.organizationId, organizationId),
+          sql`${this.table.nodeId} in ${idList(this.dialect, [...nodeIds])}`,
+        ),
+      )
+    return rows.map((row) => row.nodeId)
+  }
+
   /** The version the organization has installed, without its bundle; null when it has none. */
   async installedVersion(organizationId: string, nodeId: string): Promise<string | null> {
     const rows: { version: string }[] = await this.db

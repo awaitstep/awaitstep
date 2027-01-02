@@ -1852,6 +1852,8 @@ export interface DatabaseAdapter
     organizationId: string,
     nodeIds?: readonly string[],
   ): Promise<InstalledNodeBundle[]>
+  /** Which of the named nodes the organization has installed: ids only. */
+  listInstalledNodeIds(organizationId: string, nodeIds: readonly string[]): Promise<string[]>
   /** The version the organization has installed, without its bundle; null when it has none. */
   getInstalledNodeVersion(organizationId: string, nodeId: string): Promise<string | null>
   /** Replaces the installed bundle and answers the row as written; null when the node is not installed. */
