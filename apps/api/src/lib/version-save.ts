@@ -37,8 +37,11 @@ export interface PersistVersionInput {
   /** The validated document to store, before the project files are folded in. */
   ir: ArtifactIR
   userId: string
-  /** The `graphHash` the caller loaded. The save is refused when the latest version's differs. */
-  baseGraphHash?: string
+  /**
+   * The `graphHash` the caller loaded, null for a workflow that had no version.
+   * The save is refused when the latest version's differs.
+   */
+  baseGraphHash?: string | null
   /** The Assistant's turn that saves: the draft it first changes is kept, to undo it. */
   keptFor?: string
   /**

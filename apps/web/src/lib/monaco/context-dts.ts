@@ -1,17 +1,10 @@
 import type { Monaco } from '@monaco-editor/react'
+import { envDeclarationLines, scopeDeclarationLines } from '@awaitstep/codegen'
 import {
-  computeVarNames,
-  escapeJsdoc,
-  outputSchemaToType,
-  propertyKey,
-  stripExportPrefix,
-} from '@awaitstep/codegen'
-import {
-  isIdentifierName,
-  type NodeDefinition,
-  type ResourceDeclaration,
-  type NameStyle,
-} from '@awaitstep/ir'
+  CLOUDFLARE_BINDING_TYPES,
+  CLOUDFLARE_ENV_FIRST_LINES,
+} from '@awaitstep/provider-cloudflare/editor-types'
+import type { NodeDefinition, ResourceDeclaration, NameStyle } from '@awaitstep/ir'
 
 export interface WorkflowTypeContextInput {
   kind: 'workflow' | 'script'
@@ -33,19 +26,6 @@ export interface WorkflowTypeContextInput {
   resolveDefinition: (nodeType: string) => NodeDefinition | undefined
 }
 
-const BINDING_TYPE_BY_KIND: Record<string, string> = {
-  kv: 'KVNamespace',
-  d1: 'D1Database',
-  r2: 'R2Bucket',
-  queue: 'Queue',
-  service: 'ServiceBinding',
-  workflow: 'Workflow',
-}
-
-function comment(text: string): string {
-  return `/** ${escapeJsdoc(text)} */`
-}
-
 /**
  * The workflow-specific ambient d.ts: a typed Env from declared env vars and
  * resources, one typed const per node output (from the node definition's
@@ -58,88 +38,19 @@ export function buildWorkflowContextDts(input: WorkflowTypeContextInput): string
   const lines: string[] = ['// Generated per-workflow ambient types — do not edit.', '']
 
   const providerTypes = input.providerTypes ?? null
-  lines.push('declare interface Env {')
-  if (providerTypes === 'cloudflare') {
-    lines.push('  /** The Cloudflare workflow binding generated for this canvas. */')
-    lines.push('  WORKFLOW: Workflow;')
-  }
-  for (const name of input.envVarNames) {
-    lines.push(`  ${propertyKey(name)}: string;`)
-  }
-  for (const binding of input.bindings) {
-    // `any`, not `unknown`: kinds without a modeled interface (ai, vectorize,
-    // hyperdrive, ...) must stay callable — with validation on, `unknown`
-    // turns every method call into a TS2339 squiggle.
-    const type =
-      providerTypes === 'cloudflare' ? (BINDING_TYPE_BY_KIND[binding.kind] ?? 'any') : 'any'
-    if (binding.resourceName) lines.push(`  ${comment(binding.resourceName)}`)
-    lines.push(`  ${propertyKey(binding.name)}: ${type};`)
-  }
-  // Open `any` index signature: queue/sub-workflow bindings derived from
-  // trigger annotations at generate time are not declared here, and both
-  // their property access and their method calls must not read as type
-  // errors (an `unknown` index would TS2339 every call).
-  lines.push('  [binding: string]: any;')
-  lines.push('}')
-  lines.push('')
-  lines.push('/** Environment bindings and variables for this workflow. */')
-  lines.push('declare const env: Env;')
-  lines.push('')
-  // Every step has the run's event in scope, on any provider: a workflow's
-  // from its run, a function's from runGraph. Declared here so it never
-  // falls through to another global of that name.
-  if (input.kind === 'script') {
-    lines.push('/** What the function was called with. */')
-    lines.push('declare const event: { payload: any };')
-  } else {
-    lines.push('/** The run: what it was started with, when, and its instance id. */')
-    lines.push(
-      'declare const event: { readonly payload: any; timestamp: Date; instanceId: string };',
-    )
-  }
-  lines.push('')
-
-  const varNames = computeVarNames(input)
-  // An inline step whose own `let` has its node's name is still reassignable.
-  const reassignable = new Set(input.reassignableNames)
-  for (const node of input.nodes) {
-    const varName = varNames.get(node.id)
-    if (!varName) continue
-    const schema = input.resolveDefinition(node.type)?.outputSchema
-    const type = schema && Object.keys(schema).length > 0 ? outputSchemaToType(schema) : 'any'
-    lines.push(comment(`Output of node "${node.name}" (${node.type})`))
-    lines.push(`declare ${reassignable.has(varName) ? 'let' : 'const'} ${varName}: ${type};`)
-  }
-
-  // Declared for every file, as the node outputs are: the language service
-  // has no scope narrower than the project. A name already declared above
-  // keeps that declaration, and one that is no identifier (a loop item still
-  // being typed) is left out, so it cannot break the lines around it.
-  const declared = new Set(['env', 'event', ...varNames.values()])
-  const inScope: string[] = []
-  for (const name of input.scopeNames ?? []) {
-    if (declared.has(name) || !isIdentifierName(name)) continue
-    declared.add(name)
-    inScope.push(`declare ${reassignable.has(name) ? 'let' : 'const'} ${name}: any;`)
-  }
-  if (inScope.length > 0)
-    lines.push('', '// In scope for inline step code, conditions and loop collections.', ...inScope)
-
-  if (input.kind === 'script') {
-    const exports = input.nodes
-      .filter((n) => n.name.startsWith('EXPORT_'))
-      .map((n) => {
-        const schema = input.resolveDefinition(n.type)?.outputSchema
-        const type =
-          schema && Object.keys(schema).length > 0 ? outputSchemaToType(schema, '  ') : 'any'
-        return `  ${propertyKey(stripExportPrefix(n.name))}: ${type};`
-      })
-    lines.push('')
-    lines.push('/** Runs the canvas graph; EXPORT_-named node outputs surface on the result. */')
-    lines.push('declare function runGraph(env: Env, event?: unknown): Promise<{')
-    lines.push(...exports)
-    lines.push('}>;')
-  }
+  lines.push(
+    ...envDeclarationLines({
+      envVarNames: input.envVarNames,
+      bindings: input.bindings,
+      first: providerTypes === 'cloudflare' ? CLOUDFLARE_ENV_FIRST_LINES : [],
+      // `any`, not `unknown`: kinds without a modeled interface (ai, vectorize,
+      // hyperdrive, ...) must stay callable — with validation on, `unknown`
+      // turns every method call into a TS2339 squiggle.
+      typeOf: (binding) =>
+        providerTypes === 'cloudflare' ? (CLOUDFLARE_BINDING_TYPES[binding.kind] ?? 'any') : 'any',
+    }),
+  )
+  lines.push('', ...scopeDeclarationLines(input))
 
   return lines.join('\n') + '\n'
 }

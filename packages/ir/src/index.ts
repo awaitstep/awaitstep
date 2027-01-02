@@ -228,6 +228,36 @@ export {
 } from './env-vars.js'
 export { contentHash } from './content-hash.js'
 export { stepSourcePath } from './node-source.js'
+export {
+  localNameStem,
+  nameStepFiles,
+  LOCAL_LAYOUT_FILE,
+  LOCAL_STATE_FILE,
+  fromLocalFiles,
+  type LocalFilesOptions,
+  toLocalFiles,
+  type LocalEdge,
+  type LocalEdgeSides,
+  type LocalFileError,
+  type LocalFiles,
+  type LocalGraph,
+  type LocalLayout,
+  type LocalNode,
+  type LocalRuntime,
+  type LocalState,
+} from './local-files.js'
+export {
+  edgesOfFlow,
+  flowOf,
+  sameFlowEdges,
+  type FlowArm,
+  type FlowEdge,
+  type FlowEnd,
+  type FlowItem,
+  type FlowNode,
+  type FlowResult,
+  type FlowStep,
+} from './local-flow.js'
 export { migrateArtifact } from './migrate.js'
 export {
   RESERVED_VAR_NAMES,
@@ -321,6 +351,18 @@ export {
 export { NodeRegistry } from './node-registry.js'
 export type { NodeBundle } from './node-bundle.js'
 export {
+  createRemoteNodeRegistry,
+  nodeChecksum,
+  RegistryBundleError,
+  type RegistryNodeSource,
+  type RemoteNodeReader,
+  type RegistryIndex,
+  type RegistryNodeEntry,
+  type RegistryVersionEntry,
+  type RemoteNodeRegistry,
+  type RemoteNodeRegistryConfig,
+} from './remote-node-registry.js'
+export {
   legacyNodeBundleChecksumInput,
   nodeBundleChecksumInput,
   nodeBundleSchema,
@@ -346,6 +388,7 @@ export { maskNonCode } from './code-mask.js'
 export { codeLines, textLineStarts, type CodeLine } from './text-lines.js'
 export { identifierAt, isWordChar, matchingBracket, skipWhitespace } from './code-scan.js'
 export { extractImports } from './extract-imports.js'
+export { unwrapInlineCode, wrapInlineCode } from './local-inline.js'
 export {
   inlineStepNames,
   maskRegexLiterals,
@@ -967,3 +1010,10 @@ export {
   freeAssistantName,
   isAssistantName,
 } from './assistant.js'
+export { findingNodeName } from './local-canvas.js'
+export type {
+  LocalCanvasMove,
+  LocalCanvasState,
+  LocalCanvasWorkflow,
+  LocalFinding,
+} from './local-canvas.js'
