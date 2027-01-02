@@ -298,7 +298,7 @@ export function validateNodeData(
     ) {
       errors.push({
         path: `nodes.${node.id}.data.itemVar`,
-        message: `Loop "${node.name}" item name must be a plain identifier that is not a keyword, does not start with $, and is not one of ${[...LOOP_ITEM_TAKEN].join(', ')}`,
+        message: `Loop "${node.name}" item variable must be a plain identifier that is not a keyword, does not start with $, and is not one of ${[...LOOP_ITEM_TAKEN].join(', ')}`,
         nodeId: node.id,
       })
     }

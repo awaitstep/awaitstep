@@ -14,7 +14,8 @@ interface NameSwitchDialogProps {
   onOpenChange: (open: boolean) => void
   /**
    * Saves what is unsaved before the switch; resolves to whether it may go
-   * on. A refused save has already said why, and nothing is switched.
+   * on. A refused save has already said why, and nothing is switched. Absent
+   * when nothing is unsaved.
    */
   onBeforeSwitch?: () => Promise<boolean>
   onSwitched: (done: NameSwitchDone) => void
@@ -32,6 +33,9 @@ export function NameSwitchDialog({
   const changes = useNameSwitchChanges(slugs, workflowId, open)
   const switchNames = useSwitchNames(slugs, workflowId)
   const list = changes.data
+  // The list is of the saved workflow: unsaved edits may hold the fix, so saving them comes first.
+  const toFix = (list?.fixFirst.length ?? 0) > 0
+  const blocked = toFix && !onBeforeSwitch
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
 
@@ -47,7 +51,8 @@ export function NameSwitchDialog({
     const fresh = (await changes.refetch()).data
     if (!fresh) return null
     // A different list is one nobody agreed to yet: it is shown, and waits for its own click.
-    return sameChanges(fresh, shown) ? fresh : null
+    // One that still has something to fix would be refused.
+    return fresh.fixFirst.length === 0 && sameChanges(fresh, shown) ? fresh : null
   }
 
   async function handleSwitch() {
@@ -113,7 +118,7 @@ export function NameSwitchDialog({
           </Button>
           <Button
             onClick={handleSwitch}
-            disabled={!list || saving || switchNames.isPending || changes.isFetching}
+            disabled={!list || blocked || saving || switchNames.isPending || changes.isFetching}
           >
             Switch names
           </Button>
@@ -130,6 +135,13 @@ export function NameSwitchDialog({
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : (
         <>
+          {list.fixFirst.length > 0 && <ReviewList title="Fix first" review={list.fixFirst} />}
+          {toFix && onBeforeSwitch && (
+            <p className="text-xs text-muted-foreground">
+              This list doesn’t include your unsaved changes. “Switch names” saves them and checks
+              again.
+            </p>
+          )}
           <NameTable renamed={list.renamed} />
           {list.review.length > 0 && <ReviewList review={list.review} />}
         </>
@@ -172,11 +184,17 @@ function NameTable({
   )
 }
 
-/** What the change was not sure of. Messages wrap to as many lines as they need. */
-export function ReviewList({ review }: { review: NameSwitchReview[] }) {
+/** What to fix before the switch, or what it was not sure of. Messages wrap to as many lines as they need. */
+export function ReviewList({
+  title = 'Review afterwards',
+  review,
+}: {
+  title?: string
+  review: NameSwitchReview[]
+}) {
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium text-foreground">Review afterwards</h3>
+      <h3 className="text-xs font-medium text-foreground">{title}</h3>
       <ul className="flex flex-col gap-2">
         {review.map((one, index) => (
           <li key={index} className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
@@ -194,7 +212,10 @@ export function ReviewList({ review }: { review: NameSwitchReview[] }) {
   )
 }
 
-/** Whether two reads list the same names and the same things to review. */
+/** Whether two reads list the same names and the same things to fix and to review. */
 function sameChanges(a: NameSwitchChanges, b: NameSwitchChanges): boolean {
-  return JSON.stringify([a.renamed, a.review]) === JSON.stringify([b.renamed, b.review])
+  return (
+    JSON.stringify([a.renamed, a.fixFirst, a.review]) ===
+    JSON.stringify([b.renamed, b.fixFirst, b.review])
+  )
 }

@@ -395,7 +395,7 @@ describe('a strict prepare', () => {
     })
     expect(isPrepareError(prepared) && prepared.status).toBe(400)
     expect(isPrepareError(prepared) && prepared.error).toBe(
-      'Loop "each" item name `work` is also step "work" inside this loop. Rename one.',
+      'Loop "each" item variable `work` has the same name as step "work" inside this loop. Rename one.',
     )
   })
 

@@ -1046,7 +1046,8 @@ describe('expression references by node name', () => {
         severity: 'error',
         nodeId: 'each',
         nodeName: 'each',
-        message: 'Loop "each" item name `work` is also step "work" inside this loop. Rename one.',
+        message:
+          'Loop "each" item variable `work` has the same name as step "work" inside this loop. Rename one.',
       })
       expect(issues('job').filter((i) => i.nodeId === 'each')).toEqual([])
     })

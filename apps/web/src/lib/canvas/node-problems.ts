@@ -1,4 +1,4 @@
-import type { BranchCondition, ConfigSchemaSource, WorkflowNode } from '@awaitstep/ir'
+import type { BranchCondition, ConfigSchemaSource, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
   callTargetProblems,
   isSleepUntilTimestamp,
@@ -6,7 +6,7 @@ import {
   SLEEP_UNTIL_TIMESTAMP_RULE,
   visibleFields,
 } from '@awaitstep/ir'
-import { nestedStepProblem, stepModuleProblem } from '@awaitstep/codegen'
+import { loopItemProblems, nestedStepProblem, stepModuleProblem } from '@awaitstep/codegen'
 
 /** The problem key of the node's name, in the header: no field id can take it. */
 export const NAME_PROBLEM = '#name'
@@ -95,6 +95,19 @@ export function nodeProblems(node: WorkflowNode, expectedFunctionName?: string):
       break
   }
   return problems
+}
+
+/**
+ * A loop's item variable against the rest of the graph, in the words a save
+ * refuses it with. Not one of `nodeProblems`: renaming the other step fixes
+ * it too, so it must not keep the selection on the loop.
+ */
+export function loopItemProblem(
+  graph: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId' | 'nameStyle'>,
+  loopId: string,
+): NodeProblem[] {
+  const found = loopItemProblems(graph).find((problem) => problem.nodeId === loopId)
+  return found ? [{ field: 'itemVar', message: found.message }] : []
 }
 
 /** A node's problems as messages: what the leave check shows the first of. */

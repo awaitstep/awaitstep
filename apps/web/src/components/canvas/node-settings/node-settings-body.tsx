@@ -10,7 +10,7 @@ import { Input } from '../../ui/input'
 import { ShellLink } from '../../ui/shell-link'
 import { DynamicFields } from '../dynamic-fields'
 import { StepCode, StepEnlargedEditor } from '../step-fields'
-import { buildIRFromState } from '../../../lib/build-ir'
+import { buildIRFromState, graphOnScreen } from '../../../lib/build-ir'
 import { stepScope, type StepScope } from '../../../lib/step-scope'
 import { useWorkflowStore } from '../../../stores/workflow-store'
 import { useNodeRegistry, type CustomNodeSource } from '../../../contexts/node-registry-context'
@@ -20,6 +20,7 @@ import { isCustomNodeType } from '../../../lib/node-categories'
 import { useNodeExpressionErrors } from '../../../hooks/use-node-expression-errors'
 import { asFlowNodes, useIrNodes } from '../../../hooks/use-ir-nodes'
 import {
+  loopItemProblem,
   NAME_PROBLEM,
   nodeProblems,
   rangeProblems,
@@ -65,7 +66,15 @@ export function NodeSettingsBody({
     edges,
     kind,
     readOnly: storeReadOnly,
-  } = useWorkflowStore(useShallow((s) => ({ edges: s.edges, kind: s.kind, readOnly: s.readOnly })))
+    nameStyle,
+  } = useWorkflowStore(
+    useShallow((s) => ({
+      edges: s.edges,
+      kind: s.kind,
+      readOnly: s.readOnly,
+      nameStyle: s.nameStyle,
+    })),
+  )
   const removeNode = useWorkflowStore((s) => s.removeNode)
   const readOnly = readOnlyOverride ?? storeReadOnly
   const writer = useNodeWriter()
@@ -125,6 +134,16 @@ export function NodeSettingsBody({
     )
   }, [graphSignature, kind, nodeId])
 
+  // A loop's item is judged by the other nodes' names and its collection: only a loop pays for it.
+  const isLoop = irNode?.type === 'loop'
+  const graphProblems = useMemo(
+    () =>
+      isLoop
+        ? loopItemProblem(graphOnScreen(asFlowNodes(irNodes), edges, kind, nameStyle), nodeId)
+        : [],
+    [isLoop, irNodes, edges, kind, nameStyle, nodeId],
+  )
+
   if (!irNode) return null
 
   const customSource = customNodes.get(irNode.type)
@@ -158,7 +177,7 @@ export function NodeSettingsBody({
     setEditorView('collapsed')
   }
 
-  const own = nodeProblems(irNode, scope.varName)
+  const own = [...nodeProblems(irNode, scope.varName), ...graphProblems]
   const problems = [
     ...own,
     // A rule of the node's own already speaks for its field (a loop's Count).

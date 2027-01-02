@@ -342,10 +342,6 @@ export function CanvasView({
     })
   }, [switched, savedGraphHash])
 
-  async function handleBeforeNameSwitch() {
-    return useWorkflowStore.getState().isDirty ? saveNow() : true
-  }
-
   function handleNamesSwitched(done: NameSwitchDone) {
     actionToast.success(switchedLine(done))
     // The canvas draws the saved workflow by itself: the switch had it read again.
@@ -497,7 +493,7 @@ export function CanvasView({
                     workflowId={workflowId}
                     // Not on an older version, nor while Steppy works or its changes wait.
                     allowed={!isReadOnly && !assistant.waiting}
-                    onBeforeSwitch={handleBeforeNameSwitch}
+                    onBeforeSwitch={isDirty ? saveNow : undefined}
                     onSwitched={handleNamesSwitched}
                   />
                 )}
