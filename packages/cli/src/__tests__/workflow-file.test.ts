@@ -3,7 +3,12 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ArtifactIR, LocalGraph } from '@awaitstep/ir'
 import { pulledFiles } from '../workflow-dir.js'
-import { edgeIdsOf, readWorkflowFile, workflowFileText } from '../workflow-file.js'
+import {
+  edgeIdsOf,
+  readWorkflowFile,
+  withNodeSettings,
+  workflowFileText,
+} from '../workflow-file.js'
 
 const REPO = join(import.meta.dirname, '../../../..')
 const EXAMPLE_DIRS = [
@@ -124,6 +129,82 @@ export default defineWorkflow({
     }
     const read = readWorkflowFile(workflowFileText(clash), edgeIdsOf(clash), orderOf(clash))
     expect(read.ok && comparable(read.value.graph)).toEqual(comparable(clash))
+  })
+
+  describe('a step’s code as an import', () => {
+    const IMPORTED = FILE.replace(
+      '\n\nexport default',
+      "\nimport fetchOrder from './steps/fetch-order'\nimport close from './steps/close.ts'\n\nexport default",
+    )
+      .replace("code: './steps/fetch-order.ts'", 'code: fetchOrder')
+      .replace("code: './steps/close.ts'", 'code: close')
+
+    it('reads the file the imported name stands for, with or without .ts, as the same workflow', () => {
+      const read = readWorkflowFile(IMPORTED)
+      const plain = readWorkflowFile(FILE)
+      expect(read.ok && plain.ok && read.value.graph).toEqual(plain.ok && plain.value.graph)
+      expect(read.ok && read.value.imported).toEqual({ fetch_order: 'fetchOrder', close: 'close' })
+    })
+
+    it.each([
+      ['a name that isn’t imported', IMPORTED.replace('code: close', 'code: charge'), 13],
+      [
+        'an import that leads out of the folder',
+        IMPORTED.replace("'./steps/close.ts'", "'./../close.ts'"),
+        3,
+      ],
+      ['an import of a package', IMPORTED.replace("'./steps/close.ts'", "'left-pad'"), 3],
+      ['a named import of a step', IMPORTED.replace('import close', 'import { close }'), 3],
+      ['an imported name where a value goes', IMPORTED.replace("name: 'Close'", 'name: close'), 13],
+    ])('refuses %s, with the line', (_name, text, line) => {
+      const read = readWorkflowFile(text)
+      expect(read.ok).toBe(false)
+      if (!read.ok) expect(read.problems[0]!.line).toBe(line)
+    })
+
+    it('writes each step’s module as an import named after its file, and lines of inline code as a path', () => {
+      const step = (id: string, code: string, inputs: Record<string, unknown> = {}) => ({
+        id,
+        type: 'step',
+        name: id,
+        version: '1.0.0',
+        provider: 'cloudflare',
+        code,
+        inputs,
+      })
+      const graph = {
+        name: 'Names',
+        irVersion: 4,
+        nameStyle: 'lowercase',
+        entry: 'a',
+        nodes: [
+          step('a', 'steps/charge-order.ts'),
+          step('b', 'steps/step.ts'),
+          step('c', 'steps/2fa.ts'),
+          step('d', 'other/charge-order.ts'),
+          step('e', 'steps/add-total.ts', { inline: true }),
+        ],
+        edges: ['a', 'b', 'c', 'd'].map((from, index) => ({
+          id: `e${index}`,
+          from,
+          to: 'bcde'[index]!,
+        })),
+      } as unknown as LocalGraph
+      const text = workflowFileText(graph)
+      expect(text).toContain("import chargeOrder from './steps/charge-order'")
+      expect(text).toContain("import stepStep from './steps/step'")
+      expect(text).toContain("import step2fa from './steps/2fa'")
+      expect(text).toContain("import chargeOrder2 from './other/charge-order'")
+      expect(text).toContain("code: './steps/add-total.ts'")
+      const read = readWorkflowFile(text, edgeIdsOf(graph), orderOf(graph))
+      expect(read.ok && comparable(read.value.graph)).toEqual(comparable(graph))
+    })
+
+    it('keeps the import when a node’s settings are replaced', () => {
+      const text = withNodeSettings(IMPORTED, 'close', { name: 'Close it', inputs: {} })
+      expect(text).toContain("step('close', {\n      name: 'Close it',\n      code: close,\n    })")
+      expect(text).toContain("import close from './steps/close.ts'")
+    })
   })
 
   it('lists nodes as the workflow did before, not as they run, with a new node last', () => {

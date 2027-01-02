@@ -85,6 +85,8 @@ export interface WorkflowFileRead {
   graph: LocalGraph
   /** Each node's settings in the text, by node id. */
   settings: Record<string, NodeSpan>
+  /** The name a step's code is imported under, for each step written that way, by node id. */
+  imported: Record<string, string>
 }
 
 export type WorkflowFileResult =
@@ -115,8 +117,14 @@ function key(name: string): string {
 
 const LINE = 88
 
+/** A name written as it is, not as text: a step's code, imported at the top of the file. */
+class Bare {
+  constructor(readonly name: string) {}
+}
+
 /** A plain value as TypeScript: short ones on a line, the rest one entry a line. */
 function literal(value: unknown, pad: string, broken = false): string {
+  if (value instanceof Bare) return value.name
   if (typeof value === 'string') return quoted(value)
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
   const inner = pad + '  '
@@ -132,8 +140,61 @@ function literal(value: unknown, pad: string, broken = false): string {
   return `${open}\n${entries.map((entry) => `${inner}${entry},`).join('\n')}\n${pad}${close}`
 }
 
+/** The name each step's code file is imported under, by the file's path in the folder. */
+type StepImports = ReadonlyMap<string, string>
+const NO_IMPORTS: StepImports = new Map()
+
+/** Words a step's import can't be named: the language's own, and the helpers' names. */
+const RESERVED_WORDS =
+  'break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await async of type'.split(
+    ' ',
+  )
+
+/** As a module is named where it is imported: `./steps/charge-order.ts` is `./steps/charge-order`. */
+const specifierOf = (path: string) => `./${path.replace(/\.ts$/, '')}`
+
+/**
+ * The steps whose code is a module, each with a name to import it under, made
+ * from its file's name: `steps/charge-order.ts` is `chargeOrder`. A step that
+ * runs inline holds lines of code, not a module, and keeps its path as text.
+ */
+function stepImports(graph: LocalGraph): Map<string, string> {
+  const reserved = new Set([
+    ...RESERVED_WORDS,
+    DEFINE,
+    END,
+    ANY_NODE,
+    ...Object.values(NODE_HELPERS),
+  ])
+  const taken = new Set<string>()
+  const imports = new Map<string, string>()
+  for (const node of graph.nodes) {
+    const path = node.code
+    if (typeof path !== 'string' || imports.has(path)) continue
+    if (node.inputs?.['inline'] === true || !/^[\w./-]+\.ts$/.test(path) || path.includes('..')) {
+      continue
+    }
+    const words = path.slice(path.lastIndexOf('/') + 1, -'.ts'.length).split(/[^A-Za-z0-9]+/)
+    const joined = words
+      .filter(Boolean)
+      .map((word, index) => (index === 0 ? word : word[0]!.toUpperCase() + word.slice(1)))
+      .join('')
+    const named = /^[A-Za-z_$]/.test(joined) ? joined : `step${joined}`
+    const base = reserved.has(named) ? `${named}Step` : named
+    let name = base
+    for (let count = 2; taken.has(name); count++) name = `${base}${count}`
+    taken.add(name)
+    imports.set(path, name)
+  }
+  return imports
+}
+
 /** A node's settings as the file holds them: its own first, then its inputs. */
-function settingsOf(node: LocalNode, provider: string | undefined): Record<string, unknown> {
+function settingsOf(
+  node: LocalNode,
+  provider: string | undefined,
+  imports: StepImports = NO_IMPORTS,
+): Record<string, unknown> {
   const { id: _id, type, name, version, provider: own, config, code, inputs, ...rest } = node
   const clash: Record<string, unknown> = {}
   const flat: Record<string, unknown> = {}
@@ -145,7 +206,9 @@ function settingsOf(node: LocalNode, provider: string | undefined): Record<strin
     ...(!(isBuiltinNodeType(type) && version === BUILTIN_VERSION) && { version }),
     ...(own !== provider && { provider: own ?? null }),
     ...(config !== undefined && { config }),
-    ...(code !== undefined && { code: `./${code}` }),
+    ...(code !== undefined && {
+      code: imports.has(code) ? new Bare(imports.get(code)!) : `./${code}`,
+    }),
     ...flat,
     ...(Object.keys(clash).length > 0 && { inputs: clash }),
     // Anything else a node holds is kept as it is.
@@ -164,11 +227,12 @@ function call(
   pad: string,
   helpers: Set<string>,
   more: string[] = [],
+  imports: StepImports = NO_IMPORTS,
 ): string {
   const helper = Object.hasOwn(NODE_HELPERS, node.type) ? NODE_HELPERS[node.type]! : ANY_NODE
   helpers.add(helper)
   const lead = [...(helper === ANY_NODE ? [quoted(node.type)] : []), quoted(node.id)]
-  const settings = settingsOf(node, provider)
+  const settings = settingsOf(node, provider, imports)
   const written = (broken: boolean) =>
     `${helper}(${[...lead, literal(settings, pad, broken), ...more].join(', ')})`
   const line = written(false)
@@ -227,6 +291,7 @@ function flowText(
   nodes: ReadonlyMap<string, LocalNode>,
   provider: string | undefined,
   edges: readonly FlowEdge[],
+  imports: StepImports,
 ): Written {
   const helpers = new Set<string>()
   const typeOf = (id: string) => nodes.get(id)!.type
@@ -289,14 +354,18 @@ function flowText(
     const node = nodes.get(item.node)!
     const says = said.get(item.node) ?? {}
     if (!isArmContainerType(node.type)) {
-      return call(node, provider, pad, helpers, options({ then: says.then }))
+      return call(node, provider, pad, helpers, options({ then: says.then }), imports)
     }
     const opts = options({ then: says.then, join: says.join })
     const arms = armsText(item, pad)
-    return call(node, provider, pad, helpers, [
-      ...(arms !== null || opts.length > 0 ? [arms ?? '{}'] : []),
-      ...opts,
-    ])
+    return call(
+      node,
+      provider,
+      pad,
+      helpers,
+      [...(arms !== null || opts.length > 0 ? [arms ?? '{}'] : []), ...opts],
+      imports,
+    )
   }
   function armsText(item: FlowStep, pad: string): string | null {
     const arms = item.arms ?? []
@@ -345,7 +414,12 @@ export function withoutFileList(graph: LocalGraph): LocalGraph {
   ) as LocalGraph
 }
 
-function fileText(whole: LocalGraph, body: string[], helpers: Set<string>): string {
+function fileText(
+  whole: LocalGraph,
+  body: string[],
+  helpers: Set<string>,
+  imports: StepImports,
+): string {
   const graph = withoutFileList(whole)
   const { name, description, entry: _entry, nodes: _nodes, edges: _edges, ...top } = graph
   const names = [DEFINE, ...[...helpers].sort()]
@@ -357,6 +431,7 @@ function fileText(whole: LocalGraph, body: string[], helpers: Set<string>): stri
     .map(([name, value]) => `  ${key(name)}: ${literal(value, '  ')},`)
   return [
     `import { ${names.join(', ')} } from '${WORKFLOW_MODULE}'`,
+    ...[...imports].map(([path, name]) => `import ${name} from ${quoted(specifierOf(path))}`),
     '',
     `export default ${DEFINE}({`,
     ...settings,
@@ -394,14 +469,17 @@ export function workflowFileText(graph: LocalGraph): string {
     )
   }
   const unique = nodes.size === graph.nodes.length
+  const imports = stepImports(graph)
   const flow = unique ? flowOf({ entry: graph.entry, nodes: graph.nodes, edges }) : null
   if (flow?.ok && writable(flow.flow)) {
-    const written = flowText(flow.flow, nodes, provider, edges)
-    const text = fileText(graph, [`  flow: ${written.text},`], written.helpers)
+    const written = flowText(flow.flow, nodes, provider, edges, imports)
+    const text = fileText(graph, [`  flow: ${written.text},`], written.helpers, imports)
     if (same(text)) return text
   }
   const helpers = new Set<string>()
-  const listed = graph.nodes.map((node) => `    ${call(node, provider, '    ', helpers)},`)
+  const listed = graph.nodes.map(
+    (node) => `    ${call(node, provider, '    ', helpers, [], imports)},`,
+  )
   const text = fileText(
     graph,
     [
@@ -413,6 +491,7 @@ export function workflowFileText(graph: LocalGraph): string {
       )},`,
     ],
     helpers,
+    imports,
   )
   if (!same(text)) {
     throw new Error(`The CLI can’t write this workflow as ${WORKFLOW_FILE} without changing it`)
@@ -582,6 +661,9 @@ export function readWorkflowFile(
 
   /** The helper an imported name stands for. */
   const helpers = new Map<string, string>()
+  /** The file an imported step's name stands for, as a path in the folder. */
+  const stepFiles = new Map<string, string>()
+  const imported: Record<string, string> = {}
   let config: ts.ObjectLiteralExpression | undefined
   for (const statement of file.statements) {
     if (ts.isImportDeclaration(statement)) {
@@ -591,6 +673,12 @@ export function readWorkflowFile(
       const clause = statement.importClause
       if (clause?.isTypeOnly) continue
       const named = clause?.namedBindings
+      // A step's code: `import chargeOrder from './steps/charge-order'`. Only its path is read.
+      if (from.startsWith('./') && clause?.name && !named && !from.split('/').includes('..')) {
+        const path = from.slice(2)
+        stepFiles.set(clause.name.text, /\.[cm]?[jt]sx?$/.test(path) ? path : `${path}.ts`)
+        continue
+      }
       if (
         from !== WORKFLOW_MODULE ||
         !clause ||
@@ -600,7 +688,7 @@ export function readWorkflowFile(
       ) {
         problem(
           statement,
-          `This file can import only helpers, by name: import { step } from '${WORKFLOW_MODULE}'`,
+          `This file can import only helpers, as in import { step } from '${WORKFLOW_MODULE}', and a step’s code, as in import chargeOrder from './steps/charge-order'`,
         )
         continue
       }
@@ -709,7 +797,25 @@ export function readWorkflowFile(
       problem(object, `Write the node’s settings as an object: { name: '…' }`, id)
       return null
     }
-    const read = object ? guarded(() => entries(object), id) : []
+    const read = object
+      ? guarded(
+          () =>
+            properties(object).map(([name, value]): [string, unknown] => {
+              const written = unwrap(value)
+              if (name !== 'code' || !ts.isIdentifier(written)) return [name, plain(value)]
+              const path = stepFiles.get(written.text)
+              if (path === undefined) {
+                throw new Unreadable(
+                  written,
+                  `“${written.text}” isn’t imported. Add a line at the top, such as import ${written.text} from './steps/${id}'`,
+                )
+              }
+              imported[id] = written.text
+              return [name, `./${path}`]
+            }),
+          id,
+        )
+      : []
     if (read === undefined) return null
     if (object) settings[id] = { start: object.getStart(file), end: object.getEnd() }
     const own: Record<string, unknown> = {}
@@ -952,6 +1058,7 @@ export function readWorkflowFile(
         edges: inPlace(localEdges, edgePlace),
       } as LocalGraph,
       settings,
+      imported,
     },
   }
 }
@@ -974,6 +1081,10 @@ export function withNodeSettings(
   const lineStart = text.lastIndexOf('\n', span.start - 1) + 1
   const pad = /^[ \t]*/.exec(text.slice(lineStart))![0]
   const provider = read.value.graph.runtime?.provider ?? DEFAULT_PROVIDER
-  const settings = literal(settingsOf({ ...node, ...change }, provider), pad, true)
+  // A step whose code is imported stays written that way.
+  const name = Object.hasOwn(read.value.imported, id) ? read.value.imported[id] : undefined
+  const imports: StepImports =
+    name !== undefined && node.code !== undefined ? new Map([[node.code, name]]) : NO_IMPORTS
+  const settings = literal(settingsOf({ ...node, ...change }, provider, imports), pad, true)
   return text.slice(0, span.start) + settings + text.slice(span.end)
 }

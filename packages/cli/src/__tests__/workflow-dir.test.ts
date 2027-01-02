@@ -98,7 +98,8 @@ describe('workflow folder', () => {
   it('never reads a file the workflow names outside the folder', async () => {
     await writeWorkflowDir(dir, toLocalFiles(ir), pulled)
     await writeFile(join(dir, '..', 'secret.ts'), 'SECRET')
-    await edit("'./steps/charge.ts'", "'./../secret.ts'")
+    // Named as text, it is read as a path that leads out; imported, the file is refused.
+    await edit('code: charge', "code: './../secret.ts'")
     const read = await readWorkflowDir(dir)
     expect(JSON.stringify(read.texts)).not.toContain('SECRET')
     expect(fromLocalFiles(read.files)).toMatchObject({

@@ -47,6 +47,15 @@ function call(
   })
 }
 
+/** The workflow file with more nodes at the end of its flow, which may be written on one line. */
+const withMore = (text: string, more: string) =>
+  text.includes('\n  ],\n')
+    ? text.replace(/\n {2}\],\n(?![\s\S]*\n {2}\],\n)/, `\n${more}  ],\n`)
+    : text.replace(
+        / {2}flow: \[(.*)\],\n\}\)/s,
+        (_all, one: string) => `  flow: [\n    ${one},\n${more}  ],\n})`,
+      )
+
 describe('the local canvas', () => {
   let root: string
   let dir: string
@@ -363,11 +372,10 @@ describe('the local canvas', () => {
       const file = join(dir, 'workflow.ts')
       const ids = ['a', 'b', 'c', 'd'].map((letter) => `charge_${letter}`)
       const text = await readFile(file, 'utf8')
-      const at = text.lastIndexOf('  ],')
       const more = ids.map(
         (id) => `    step('${id}', { name: '${id}', code: './steps/charge.ts' }),\n`,
       )
-      await writeFile(file, text.slice(0, at) + more.join('') + text.slice(at))
+      await writeFile(file, withMore(text, more.join('')))
       await Promise.all(
         ids.map((id, index) =>
           call(`${base}/api/layout`, {

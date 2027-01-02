@@ -81,11 +81,14 @@ awaitstep/<organization>/<project>/<workspace>/<workflow>/
 
 ```ts
 import { defineWorkflow, branch, node, step } from '@awaitstep/cli'
+import close from './steps/close'
+import fetchOrder from './steps/fetch-order'
+import remind from './steps/remind'
 
 export default defineWorkflow({
   name: 'Order follow-up',
   flow: [
-    step('fetch_order', { name: 'Fetch order', code: './steps/fetch-order.ts' }),
+    step('fetch_order', { name: 'Fetch order', code: fetchOrder }),
     branch(
       'paid',
       {
@@ -103,10 +106,10 @@ export default defineWorkflow({
             channel: '#orders',
           }),
         ],
-        no: [step('remind', { name: 'Send a reminder', code: './steps/remind.ts' })],
+        no: [step('remind', { name: 'Send a reminder', code: remind })],
       },
     ),
-    step('close', { name: 'Close the order', code: './steps/close.ts' }),
+    step('close', { name: 'Close the order', code: close }),
   ],
 })
 ```
@@ -134,9 +137,13 @@ Some nodes also take paths, each a list of nodes:
 After the paths, the workflow goes on with the next node in the list. To stop a path of a branch or
 a wait instead, end it with `end()`.
 
-The CLI reads this file but never runs it. Use only the helpers and plain values: text, numbers,
-`true`, `false`, `null`, lists and objects. Anything else, such as a variable or another import,
-stops `check` and `push`, and they name the line.
+A step's code is the function its file exports by default. Import it and give it as the step's
+`code`, so your editor can jump to it and flags a file that is missing. The file's path as text,
+`code: './steps/close.ts'`, works too, and a step that runs inline is always written that way.
+
+The CLI reads this file but never runs it. Beside those imports, use only the helpers and plain
+values: text, numbers, `true`, `false`, `null`, lists and objects. Anything else, such as a variable
+or an import of a package, stops `check` and `push`, and they name the line.
 
 If the workflow is the same on the instance, a pull leaves `workflow.ts` as you wrote it. If it
 changed there, the pull writes the file again and your comments in it are lost, because the instance
@@ -152,10 +159,11 @@ works offline:
 
 ```ts
 import { defineWorkflow, step } from '@awaitstep/cli'
+import firstStep from './steps/first-step'
 
 export default defineWorkflow({
   name: 'Order follow-up',
-  flow: [step('first_step', { name: 'First step', code: './steps/first-step.ts' })],
+  flow: [step('first_step', { name: 'First step', code: firstStep })],
 })
 ```
 
