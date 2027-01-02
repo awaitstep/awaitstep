@@ -138,7 +138,8 @@ export function NameSwitchDialog({
           {list.fixFirst.length > 0 && <ReviewList title="Fix first" review={list.fixFirst} />}
           {toFix && onBeforeSwitch && (
             <p className="text-xs text-muted-foreground">
-              You have unsaved changes. Switch names saves them first, then checks this list again.
+              This list doesn’t include your unsaved changes. “Switch names” saves them and checks
+              again.
             </p>
           )}
           <NameTable renamed={list.renamed} />
