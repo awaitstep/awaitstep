@@ -48,6 +48,11 @@ describe('an inline step’s code as a file', () => {
       'export default inline(() => {\n\tlet n = 1\n\n\tn += 1\n})',
       'let n = 1\n\nn += 1',
     ],
+    [
+      'a comment of their own above the function',
+      `${wrapInlineCode("import { a } from './a'\nreturn a", HELPERS).replace('export default', '// Mine.\nexport default')}`,
+      "import { a } from './a'\n// Mine.\nreturn a",
+    ],
   ])('reads a file someone wrote by hand: %s', (_, text, code) => {
     expect(unwrapInlineCode(text)).toBe(code)
   })
