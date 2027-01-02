@@ -706,17 +706,19 @@ async function main() {
           continue
         }
         if (line.already) {
-          say(`ok       ${shown(line.dir)}  (already has lowercase names)`)
+          say(`ok       ${shown(line.dir)}  (already uses lowercase names)`)
           continue
         }
         say(`changed  ${shown(line.dir)}`)
         for (const one of line.renamed) say(`  ${one.name}: ${one.from} is now ${one.to}`)
         if (line.renamed.length === 0)
-          say('  No name changed. The workflow now uses lowercase names.')
-        for (const one of line.unsure) say(`  check    ${one.name}: ${one.message}`)
+          say('  No names to change. New nodes now get lowercase names too.')
+        for (const one of line.unsure) say(`  review   ${one.name}: ${one.message}`)
       }
       if (lines.some((line) => line.written.length > 0)) {
-        say('Run `awaitstep check`, then `awaitstep push`.')
+        say('Nothing changed on the instance yet. Run `awaitstep check`, then `awaitstep push`.')
+        // The types name each node as code reads it: written again for the new names.
+        await sayTypesAfter(configDir, root, shown)
       }
       return
     }

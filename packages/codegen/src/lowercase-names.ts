@@ -264,7 +264,7 @@ export function toLowercaseNames(document: ArtifactIR): LowercaseNamesResult {
       if (clash.length > 0) {
         unsure.push({
           nodeId: node.id,
-          message: `Its code declares ${clash.map((name) => `\`${name}\``).join(', ')}, a name a node has in code. Check what reads it.`,
+          message: `Its code declares ${clash.map((name) => `\`${name}\``).join(', ')}, also used as a node’s name. Check that later code reads the right one.`,
         })
       }
       return { ...written, data: { ...written.data, code: inBareCode(code, names) } }
@@ -281,7 +281,8 @@ export function toLowercaseNames(document: ArtifactIR): LowercaseNamesResult {
     if (computed) {
       unsure.push({
         nodeId: node.id,
-        message: 'Its code reads `inputs[…]` by a name worked out as it runs. Check that name.',
+        message:
+          'Its code reads `inputs[…]` with a name that is only known when it runs. Check that it matches the new names.',
       })
     }
     return { ...written, data: { ...written.data, code: module } }
@@ -308,7 +309,7 @@ export function toLowercaseNames(document: ArtifactIR): LowercaseNamesResult {
       if (plan.get(nodeId)?.key === entry.key) continue
       unsure.push({
         nodeId,
-        message: `The function returned it as \`${entry.key}\`. Set that name under “Return as” to keep it.`,
+        message: `The Function’s response had this value as \`${entry.key}\`. To keep that name, set it as the node’s “Response key” (\`exportAs\` in code).`,
       })
     }
   }
