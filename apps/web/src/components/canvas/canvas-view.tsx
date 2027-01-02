@@ -56,6 +56,9 @@ import { useApi, useApiReady } from '../../contexts/api-client-context'
 import { canSaveCanvas } from '../../lib/canvas/save-gate'
 import { useHeldView } from '../../hooks/use-steppy-test'
 import { useEditorAccess, useItemSlugs } from '../../contexts/editor-scope-context'
+import type { NameSwitchDone } from '@awaitstep/ir'
+import { NameSwitchLine } from '../name-switch/name-switch-line'
+import { switchedLine } from '../../lib/workflows/name-switch'
 
 const LazyReactFlowProvider = lazy(() =>
   import('@xyflow/react').then((m) => ({ default: m.ReactFlowProvider })),
@@ -321,6 +324,36 @@ export function CanvasView({
 
   // Switching to the Code view is a switch, not a departure, and it is the
   // one blocked navigation worth offering to save for.
+  // What needs a look after the names were switched goes on the check card
+  // once the canvas holds the switched graph: drawing a saved workflow clears the card.
+  const [switched, setSwitched] = useState<NameSwitchDone | null>(null)
+  useEffect(() => {
+    if (!switched || switched.graphHash !== savedGraphHash) return
+    setSwitched(null)
+    useWorkflowStore.setState({
+      simulationResult: null,
+      validationResult: {
+        canPublish: true,
+        issues: switched.review.map((one) => ({
+          severity: 'warning' as const,
+          nodeId: one.nodeId,
+          nodeName: one.name,
+          message: one.message,
+        })),
+      },
+    })
+  }, [switched, savedGraphHash])
+
+  async function handleBeforeNameSwitch() {
+    return useWorkflowStore.getState().isDirty ? saveNow() : true
+  }
+
+  function handleNamesSwitched(done: NameSwitchDone) {
+    if (done.review.length === 0) actionToast.success(switchedLine(done))
+    // The canvas draws the saved workflow by itself: the switch had it read again.
+    else setSwitched(done)
+  }
+
   const switchTarget = status === 'blocked' ? surfaceSwitchTarget({ current, next }) : null
 
   function handleSaveAndSwitch() {
@@ -459,6 +492,15 @@ export function CanvasView({
                   toReview={assistant.waiting ? { onOpen: assistant.onOpen } : undefined}
                   versionParam={versionParam}
                 />
+                {!isNew && (
+                  <NameSwitchLine
+                    workflowId={workflowId}
+                    // Not on an older version, nor while Steppy works or its changes wait.
+                    allowed={!isReadOnly && !assistant.waiting}
+                    onBeforeSwitch={handleBeforeNameSwitch}
+                    onSwitched={handleNamesSwitched}
+                  />
+                )}
                 <div className="relative flex min-h-0 flex-1">
                   <div className="relative min-w-0 flex-1 overflow-hidden">
                     <AssistantMarks
