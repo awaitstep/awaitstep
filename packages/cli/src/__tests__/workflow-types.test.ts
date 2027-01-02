@@ -89,6 +89,18 @@ describe('the types of a workflow file', { timeout: 60_000 }, () => {
     expect(found[0]).toContain(`/w/workflow.ts:${line}:`)
   })
 
+  it('take a step’s code as the function its file exports, or as the file’s path, and nothing else', () => {
+    const imported = FILE.replace(
+      'export default',
+      'declare const fetchOrder: (given: { env: unknown }) => Promise<{ paid: boolean }>\nexport default',
+    )
+    expect(
+      complaints(imported.replace("code: './steps/fetch-order.ts'", 'code: fetchOrder')),
+    ).toEqual([])
+    const wrong = complaints(FILE.replace("code: './steps/fetch-order.ts'", 'code: 5'))
+    expect(wrong[0]).toContain('/w/workflow.ts:6:')
+  })
+
   it('leaves a node that isn’t installed here unchecked, and says nothing of it', () => {
     expect(
       complaints(

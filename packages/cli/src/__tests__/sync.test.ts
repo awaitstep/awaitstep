@@ -28,6 +28,15 @@ const edit = async (dir: string, from: string, to: string) => {
   await writeFile(join(dir, 'workflow.ts'), written.replace(from, to))
 }
 
+/** The workflow file with more nodes at the end of its flow, which may be written on one line. */
+const withMore = (text: string, more: string) =>
+  text.includes('\n  ],\n')
+    ? text.replace(/\n {2}\],\n(?![\s\S]*\n {2}\],\n)/, `\n${more}  ],\n`)
+    : text.replace(
+        / {2}flow: \[(.*)\],\n\}\)/s,
+        (_all, one: string) => `  flow: [\n    ${one},\n${more}  ],\n})`,
+      )
+
 describe('file names', () => {
   it('names a step’s code after its node, and still pushes the code to the node', async () => {
     const { instance, workflows } = fakeInstance()
@@ -36,7 +45,8 @@ describe('file names', () => {
     const written = await text(dir, 'workflow.ts')
     expect(written).toContain("step('charge', {")
     expect(written).toContain("name: 'Charge the card',")
-    expect(written).toContain("code: './steps/charge-the-card.ts',")
+    expect(written).toContain("import chargeTheCard from './steps/charge-the-card'")
+    expect(written).toContain('code: chargeTheCard')
     await writeFile(join(dir, 'steps/charge-the-card.ts'), EDITED)
     expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
     expect(workflows.get('wf1')!.ir.nodes[0]?.data['code']).toBe(EDITED)
@@ -48,7 +58,7 @@ describe('file names', () => {
     // The person renames the file and says so where it is named.
     await rm(join(dir, 'steps/charge.ts'))
     await writeFile(join(dir, 'steps/bill.ts'), EDITED)
-    await edit(dir, './steps/charge.ts', './steps/bill.ts')
+    await edit(dir, "from './steps/charge'", "from './steps/bill'")
     expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
     expect(workflows.get('wf1')!.ir.nodes[0]).toMatchObject({
       id: 'charge',
@@ -59,7 +69,7 @@ describe('file names', () => {
     await pullWorkflow(instance, 'wf1', dir, { force: true })
     const written = await text(dir, 'workflow.ts')
     expect(written).toContain("name: 'Renamed on the instance',")
-    expect(written).toContain("code: './steps/bill.ts',")
+    expect(written).toContain("import bill from './steps/bill'")
     expect(await text(dir, 'steps/bill.ts')).toBe(EDITED)
   })
 })
@@ -236,10 +246,9 @@ describe('push', () => {
     const { instance, workflows } = fakeInstance()
     await pullWorkflow(instance, 'wf1', dir)
     const written = await text(dir, 'workflow.ts')
-    const at = written.lastIndexOf('  ],')
     await writeFile(
       join(dir, 'workflow.ts'),
-      `${written.slice(0, at)}    sleep('rest', { name: 'Rest', duration: '1 minute' }),\n${written.slice(at)}`.replace(
+      withMore(written, "    sleep('rest', { name: 'Rest', duration: '1 minute' }),\n").replace(
         'import { defineWorkflow, ',
         'import { defineWorkflow, sleep as sleep, ',
       ),

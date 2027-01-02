@@ -119,7 +119,7 @@ export type PushResult =
 
 const MOVED_ON = 'It was saved on the instance since your pull'
 const NO_PLACE =
-  'This new workflow isn’t in a workspace’s folder, so the CLI can’t tell where to create it. Move it to <organization>/<project>/<workspace>/, with names as `awaitstep pull` writes them'
+  'Its folder isn’t in a workspace this sign-in can reach, so the CLI can’t create it. Move it to <organization>/<project>/<workspace>/, with the folder names `awaitstep pull` uses'
 
 /** The files a Trigger node's save rewrites on the instance itself, so their hash moves with the graph. */
 const ENTRY_FILES: readonly string[] = ['handlers/fetch.ts', 'handlers/scheduled.ts']
