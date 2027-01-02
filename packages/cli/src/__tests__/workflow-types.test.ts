@@ -101,6 +101,18 @@ describe('the types of a workflow file', { timeout: 60_000 }, () => {
     expect(wrong[0]).toContain('/w/workflow.ts:6:')
   })
 
+  it('take what says how a node runs and whether a function returns it', () => {
+    const file = FILE.replace(
+      "code: './steps/fetch-order.ts'",
+      "code: inline(async () => ({ paid: true })), inline: true, export: true, exportAs: 'order'",
+    )
+      .replace("action: 'Send Message'", "action: 'Send Message', inline: true, export: false")
+      .replace('step, end }', 'step, end, inline }')
+    expect(complaints(file)).toEqual([])
+    const wrong = complaints(file.replace('export: true', "export: 'yes'"))
+    expect(wrong[0]).toContain('/w/workflow.ts:6:')
+  })
+
   it('leaves a node that isn’t installed here unchecked, and says nothing of it', () => {
     expect(
       complaints(

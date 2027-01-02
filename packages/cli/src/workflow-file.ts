@@ -155,8 +155,8 @@ const specifierOf = (path: string) => `./${path.replace(/\.ts$/, '')}`
 
 /**
  * The steps whose code is a module, each with a name to import it under, made
- * from its file's name: `steps/charge-order.ts` is `chargeOrder`. A step that
- * runs inline holds lines of code, not a module, and keeps its path as text.
+ * from its file's name: `steps/charge-order.ts` is `chargeOrder`. An inline
+ * step's file exports its lines inside a function, so it is imported too.
  */
 function stepImports(graph: LocalGraph): Map<string, string> {
   const reserved = new Set([
@@ -171,9 +171,7 @@ function stepImports(graph: LocalGraph): Map<string, string> {
   for (const node of graph.nodes) {
     const path = node.code
     if (typeof path !== 'string' || imports.has(path)) continue
-    if (node.inputs?.['inline'] === true || !/^[\w./-]+\.ts$/.test(path) || path.includes('..')) {
-      continue
-    }
+    if (!/^[\w./-]+\.ts$/.test(path) || path.includes('..')) continue
     const words = path.slice(path.lastIndexOf('/') + 1, -'.ts'.length).split(/[^A-Za-z0-9]+/)
     const joined = words
       .filter(Boolean)

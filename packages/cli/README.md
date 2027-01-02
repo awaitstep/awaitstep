@@ -139,8 +139,22 @@ a wait instead, end it with `end()`.
 
 A step's code is the default export of its file. Import it at the top and use that name as the step's
 `code`. Your editor can then open the file from there, and marks an import whose file is missing. You
-can also write the path instead: `code: './steps/close.ts'`. Always do that for a step with
-`inline: true`, because its file holds lines of code and no export.
+can also write the path instead: `code: './steps/close.ts'`.
+
+A step with `inline: true` runs in the workflow itself, not as a step of its own, so its code can
+read earlier nodes by name. Its file holds that code inside `inline()`:
+
+```ts
+import { inline } from '@awaitstep/cli'
+
+export default inline(async () => {
+  const total = fetch_order.total + 2
+  return { total }
+})
+```
+
+`inline()` is only in your files: a push sends the code inside it, and a pull writes it back. Only
+imports go above it.
 
 The CLI reads this file but never runs it. Apart from the imports, use only the helpers and plain
 values: text, numbers, `true`, `false`, `null`, lists and objects. Anything else, such as a variable

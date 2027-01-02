@@ -1,3 +1,4 @@
+import { unwrapInlineCode, wrapInlineCode } from './local-inline.js'
 import { stepSourcePath } from './node-source.js'
 import { STEP_SOURCE_DIR } from './project-files.js'
 import type {
@@ -212,8 +213,18 @@ export interface LocalFileError {
   message: string
 }
 
+/** What `toLocalFiles` needs to know of where the files go. */
+export interface LocalFilesOptions {
+  /**
+   * The module an inline step's file imports `inline` from. With it, an inline
+   * step's code is written inside a function (see `wrapInlineCode`); without,
+   * as the lines it is.
+   */
+  inlineHelpers?: string
+}
+
 /** Splits a document into its local files. */
-export function toLocalFiles(ir: ArtifactIR): LocalFiles {
+export function toLocalFiles(ir: ArtifactIR, options: LocalFilesOptions = {}): LocalFiles {
   // Entries, not assignments: an id or a path may be `__proto__`, which an
   // assignment would take for the object's prototype.
   const stepSources: [string, string][] = []
@@ -227,7 +238,8 @@ export function toLocalFiles(ir: ArtifactIR): LocalFiles {
     if (node.type !== 'step' || typeof data.code !== 'string') return { ...rest, inputs: data }
     const { code, ...inputs } = data
     const path = stepSourcePath(node.id)
-    stepSources.push([path, code])
+    const wrapped = inputs.inline === true && options.inlineHelpers !== undefined
+    stepSources.push([path, wrapped ? wrapInlineCode(code, options.inlineHelpers!) : code])
     return { ...rest, code: path, inputs }
   })
 
@@ -318,7 +330,16 @@ export function fromLocalFiles(files: LocalFiles): Result<ArtifactIR, LocalFileE
     return {
       ...rest,
       ...(placed && { position: { x: placed.x, y: placed.y } }),
-      data: { ...inputs, ...(code !== undefined && { code: read(code, node.id) }) },
+      data: {
+        ...inputs,
+        ...(code !== undefined && {
+          // An inline step's file may hold its lines inside a function: the step is the lines.
+          code:
+            node.type === 'step' && inputs?.inline === true
+              ? unwrapInlineCode(read(code, node.id))
+              : read(code, node.id),
+        }),
+      },
     }
   })
 

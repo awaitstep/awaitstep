@@ -234,6 +234,7 @@ export {
   LOCAL_LAYOUT_FILE,
   LOCAL_STATE_FILE,
   fromLocalFiles,
+  type LocalFilesOptions,
   toLocalFiles,
   type LocalEdge,
   type LocalEdgeSides,
@@ -387,6 +388,7 @@ export { maskNonCode } from './code-mask.js'
 export { codeLines, textLineStarts, type CodeLine } from './text-lines.js'
 export { identifierAt, isWordChar, matchingBracket, skipWhitespace } from './code-scan.js'
 export { extractImports } from './extract-imports.js'
+export { unwrapInlineCode, wrapInlineCode } from './local-inline.js'
 export {
   inlineStepNames,
   maskRegexLiterals,

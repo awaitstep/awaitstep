@@ -74,6 +74,29 @@ describe('file names', () => {
   })
 })
 
+describe('an inline step', () => {
+  const LINES = "import { sum } from '#modules/sums'\nconst total = sum(1, 2)\nreturn { total }"
+
+  it('is a function in its file, and the lines inside it on the instance', async () => {
+    const { instance, workflows } = fakeInstance()
+    const node = workflows.get('wf1')!.ir.nodes[0]!
+    node.data = { ...node.data, code: LINES, inline: true }
+    await pullWorkflow(instance, 'wf1', dir)
+
+    const file = await text(dir, 'steps/charge.ts')
+    expect(file).toContain("import { inline } from '@awaitstep/cli'")
+    expect(file).toContain('export default inline(async () => {\n  const total = sum(1, 2)')
+    expect(await text(dir, 'workflow.ts')).toContain("import charge from './steps/charge'")
+    // Nothing was edited: the wrapper is no change.
+    expect(await fetchWorkflow(instance, dir)).toEqual({ behind: false, local: false })
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'nothing-to-push' })
+
+    await writeFile(join(dir, 'steps/charge.ts'), file.replace('sum(1, 2)', 'sum(3, 4)'))
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    expect(workflows.get('wf1')!.ir.nodes[0]?.data['code']).toBe(LINES.replace('1, 2', '3, 4'))
+  })
+})
+
 describe('a pull over a workflow file someone wrote', () => {
   it('keeps the file, comments and all, while the workflow is the same on the instance', async () => {
     const { instance, workflows } = fakeInstance()

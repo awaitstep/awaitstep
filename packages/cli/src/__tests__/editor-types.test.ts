@@ -51,6 +51,39 @@ describe('the types an editor gets for workflow code', () => {
     expect(plain).not.toContain('WORKFLOW')
   })
 
+  it('declares what the code reads bare: env, event, each node by its name and what inline steps declare', async () => {
+    const dir = await workflow('acme/shop/live/orders', { env: [{ name: 'TOKEN' }] })
+    await writeFile(
+      join(dir, 'workflow.ts'),
+      [
+        "import { defineWorkflow, step } from '@awaitstep/cli'",
+        "import addTotal from './steps/add-total'",
+        'export default defineWorkflow({',
+        "  name: 'Orders',",
+        '  flow: [',
+        "    step('a', { name: 'Fetch order', code: './steps/fetch-order.ts' }),",
+        "    step('b', { name: 'Add total', code: addTotal, inline: true }),",
+        '  ],',
+        '})',
+        '',
+      ].join('\n'),
+    )
+    await mkdir(join(dir, 'steps'))
+    await writeFile(
+      join(dir, 'steps/add-total.ts'),
+      "import { inline } from '@awaitstep/cli'\n\nexport default inline(async () => {\n  let total = fetch_order.total\n  const tax = 2\n})\n",
+    )
+
+    await writeEditorTypes(repo, root)
+
+    const env = await readFile(join(project('acme/shop/live/orders'), 'env.d.ts'), 'utf8')
+    expect(env).toContain('declare const env: Env;')
+    expect(env).toContain('declare const event: {')
+    expect(env).toContain('declare const fetch_order: any;')
+    expect(env).toContain('declare let total: any;')
+    expect(env).toContain('declare const tax: any;')
+  })
+
   it.each([
     ['a step imports a module of the runtime', "import { env } from 'cloudflare:workers'", {}],
     [
