@@ -7,6 +7,7 @@ import { emitKeypressEvents } from 'node:readline'
 import { createInterface } from 'node:readline/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { lowercaseAll } from './lowercase.js'
 import { drawChecklist, pressKey, readKey, type Checklist, type ChecklistRow } from './checklist.js'
 import { canvasWorkflows, startCanvasServer } from './canvas-server.js'
 import {
@@ -692,6 +693,30 @@ async function main() {
             .join(' › ')
           say(`  ${finding.warning ? 'warning' : 'error  '}  ${where}: ${finding.message}`)
         }
+      }
+      return
+    }
+    case 'workflow-lowercase': {
+      const lines = await lowercaseAll(root, resolve(args[0]!))
+      for (const line of lines) {
+        if (line.problem) {
+          process.exitCode = 1
+          say(`problems ${shown(line.dir)}`)
+          say(`  ${line.problem}`)
+          continue
+        }
+        if (line.already) {
+          say(`ok       ${shown(line.dir)}  (already has lowercase names)`)
+          continue
+        }
+        say(`changed  ${shown(line.dir)}`)
+        for (const one of line.renamed) say(`  ${one.name}: ${one.from} is now ${one.to}`)
+        if (line.renamed.length === 0)
+          say('  No name changed. The workflow now uses lowercase names.')
+        for (const one of line.unsure) say(`  check    ${one.name}: ${one.message}`)
+      }
+      if (lines.some((line) => line.written.length > 0)) {
+        say('Run `awaitstep check`, then `awaitstep push`.')
       }
       return
     }

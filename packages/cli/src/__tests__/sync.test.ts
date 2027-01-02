@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { lowercaseAll } from '../lowercase.js'
 import { fetchWorkflow, pullWorkflow, pushWorkflow } from '../sync.js'
 import { readState, startWorkflowDir } from '../workflow-dir.js'
 import { newWorkflowFiles } from '../workflow-new.js'
@@ -94,6 +95,48 @@ describe('an inline step', () => {
     await writeFile(join(dir, 'steps/charge.ts'), file.replace('sum(1, 2)', 'sum(3, 4)'))
     expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
     expect(workflows.get('wf1')!.ir.nodes[0]?.data['code']).toBe(LINES.replace('1, 2', '3, 4'))
+  })
+})
+
+describe('an older workflow moved to lowercase names', () => {
+  it('is rewritten in its files, and pushed as lowercase like any other edit', async () => {
+    const { instance, workflows } = fakeInstance()
+    const ir = workflows.get('wf1')!.ir!
+    delete ir.nameStyle
+    ir.nodes[0]!.data = { code: 'export default async function Charge() {}\n' }
+    ir.nodes.push({
+      id: 'tell',
+      type: 'http_request',
+      name: 'Tell',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      data: { method: 'GET', url: 'https://example.com/{{Charge.id}}' },
+    } as (typeof ir.nodes)[number])
+    ir.edges.push({ id: 'e1', source: 'charge', target: 'tell' })
+    await pullWorkflow(instance, 'wf1', dir)
+    expect(await text(dir, 'workflow.ts')).toContain("nameStyle: 'typed'")
+
+    const root = join(dir, '..')
+    const [line] = await lowercaseAll(root, dir)
+    expect(line).toMatchObject({
+      renamed: [
+        { nodeId: 'charge', from: 'Charge', to: 'charge' },
+        { nodeId: 'tell', from: 'Tell', to: 'tell' },
+      ],
+      unsure: [],
+    })
+    expect(line!.written.sort()).toEqual(['steps/charge.ts', 'workflow.ts'])
+    const written = await text(dir, 'workflow.ts')
+    expect(written).not.toContain('nameStyle')
+    expect(written).toContain('{{charge.id}}')
+    expect(await text(dir, 'steps/charge.ts')).toContain('function charge()')
+
+    expect(await pushWorkflow(instance, dir)).toMatchObject({ kind: 'pushed' })
+    const saved = workflows.get('wf1')!.ir!
+    expect(saved.nameStyle).toBe('lowercase')
+    expect(saved.nodes[1]!.data['url']).toBe('https://example.com/{{charge.id}}')
+    // A second run finds nothing to do.
+    expect(await lowercaseAll(root, dir)).toMatchObject([{ already: true, written: [] }])
   })
 })
 

@@ -154,6 +154,21 @@ export const COMMANDS: readonly CommandHelp[] = [
     offline: true,
   },
   {
+    command: 'workflow-lowercase',
+    group: 'workflow',
+    usage: 'workflow lowercase <folder>',
+    summary: 'Move an older workflow to lowercase names in code',
+    detail: [
+      'In a workflow made before lowercase names, a node named “Sunny” is `Sunny` in code.',
+      'This rewrites the workflow’s files so it is `sunny`, as in a workflow made today.',
+      'It renames step functions and what reads a node by name. Names on the canvas stay.',
+      'A Function keeps the names it returns. Comments in workflow.ts are lost.',
+      'Run `awaitstep check` afterwards, then push.',
+    ],
+    examples: [['workflow lowercase awaitstep/acme/billing/main/invoice', 'Move one workflow']],
+    offline: true,
+  },
+  {
     command: 'workflow-dev',
     group: 'workflow',
     usage: 'dev [folder]',

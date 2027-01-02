@@ -37,28 +37,29 @@ then uses every project the sign-in can reach, also ones you add later.
 
 ## Commands
 
-| Command                             | What it does                                                                  |
-| ----------------------------------- | ----------------------------------------------------------------------------- |
-| `awaitstep init [address]`          | Create `awaitstep.config.json` in this folder (offline)                       |
-| `awaitstep login`                   | Sign in to your instance in the browser                                       |
-| `awaitstep logout`                  | Forget the sign-in on this computer (offline)                                 |
-| `awaitstep project ls`              | List the projects and workspaces this sign-in can reach                       |
-| `awaitstep project use`             | Pick the projects this repository uses                                        |
-| `awaitstep project use <name>…`     | Pick them by name, as `organization/project`                                  |
-| `awaitstep project use --all`       | Use every project this sign-in can reach                                      |
-| `awaitstep workflow new <name>`     | Start a new workflow in its own folder (offline)                              |
-| `awaitstep workflow status`         | Show what you changed since the last pull (offline)                           |
-| `awaitstep workflow check [folder]` | Find problems in your files before you push (offline)                         |
-| `awaitstep workflow types`          | Write the types your editor needs for workflow code (offline)                 |
-| `awaitstep workflow dev [folder]`   | Open your workflows on a local canvas (offline)                               |
-| `awaitstep workflow fetch`          | Show which pulled workflows changed on the instance (leaves your files alone) |
-| `awaitstep workflow pull`           | Copy your workflows from the instance into folders                            |
-| `awaitstep workflow pull --force`   | The same, but discard your edits and added files in every workflow            |
-| `awaitstep workflow push [folder]`  | Save your changes to the instance                                             |
-| `awaitstep node add <id>[@version]` | Install a node from the registry into this repository                         |
-| `awaitstep node install`            | Install the nodes listed in `awaitstep.lock.json`                             |
-| `awaitstep node ls`                 | List the installed nodes (offline)                                            |
-| `awaitstep node rm <id>`            | Remove an installed node (offline)                                            |
+| Command                                 | What it does                                                                  |
+| --------------------------------------- | ----------------------------------------------------------------------------- |
+| `awaitstep init [address]`              | Create `awaitstep.config.json` in this folder (offline)                       |
+| `awaitstep login`                       | Sign in to your instance in the browser                                       |
+| `awaitstep logout`                      | Forget the sign-in on this computer (offline)                                 |
+| `awaitstep project ls`                  | List the projects and workspaces this sign-in can reach                       |
+| `awaitstep project use`                 | Pick the projects this repository uses                                        |
+| `awaitstep project use <name>…`         | Pick them by name, as `organization/project`                                  |
+| `awaitstep project use --all`           | Use every project this sign-in can reach                                      |
+| `awaitstep workflow new <name>`         | Start a new workflow in its own folder (offline)                              |
+| `awaitstep workflow status`             | Show what you changed since the last pull (offline)                           |
+| `awaitstep workflow check [folder]`     | Find problems in your files before you push (offline)                         |
+| `awaitstep workflow lowercase <folder>` | Move an older workflow to lowercase names in code (offline)                   |
+| `awaitstep workflow types`              | Write the types your editor needs for workflow code (offline)                 |
+| `awaitstep workflow dev [folder]`       | Open your workflows on a local canvas (offline)                               |
+| `awaitstep workflow fetch`              | Show which pulled workflows changed on the instance (leaves your files alone) |
+| `awaitstep workflow pull`               | Copy your workflows from the instance into folders                            |
+| `awaitstep workflow pull --force`       | The same, but discard your edits and added files in every workflow            |
+| `awaitstep workflow push [folder]`      | Save your changes to the instance                                             |
+| `awaitstep node add <id>[@version]`     | Install a node from the registry into this repository                         |
+| `awaitstep node install`                | Install the nodes listed in `awaitstep.lock.json`                             |
+| `awaitstep node ls`                     | List the installed nodes (offline)                                            |
+| `awaitstep node rm <id>`                | Remove an installed node (offline)                                            |
 
 You can leave out `workflow`: `awaitstep pull` does the same as `awaitstep workflow pull`.
 
@@ -287,6 +288,25 @@ The CLI checks a node's inputs only if the node is installed in this repository
 
 Some things only the instance can check: which nodes are installed there, what the Library holds,
 and what your sign-in may do. A push can still be refused for those.
+
+## Older workflows and names in code
+
+In a workflow made today, a node named "Sunny" is `sunny` in code: in `{{sunny.total}}`, in a step's
+`inputs.sunny` and as the name of its function. A workflow made before that keeps the capitals, so
+the same node is `Sunny`. Its `workflow.ts` says so with `nameStyle: 'typed'`.
+
+To move such a workflow over:
+
+```sh
+awaitstep workflow lowercase awaitstep/acme/billing/main/invoice
+awaitstep check
+awaitstep push
+```
+
+The command rewrites the files in that folder: step functions, `{{…}}` references, what a step reads
+from `inputs`, and the names conditions and inline code read. Names on the canvas stay as they are,
+and a Function keeps the names it returns. It lists each name it changed, and anything it wasn't sure
+of under `check`. Comments in `workflow.ts` are lost. Nothing changes on the instance until you push.
 
 ## Types in your editor
 

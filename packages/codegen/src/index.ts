@@ -398,6 +398,12 @@ export { functionBindings, type FunctionBindings } from './graph/function-bindin
 export { outOfScopeNameProblems } from './code-field-scope.js'
 export { bareNamesRead, type NameRead } from './code-field-names.js'
 export { checkSavedCode, checkSavedDocument } from './save-checks.js'
+export {
+  toLowercaseNames,
+  type LowercaseNamesResult,
+  type RenamedInCode,
+  type UnsureRename,
+} from './lowercase-names.js'
 export { durationProblems, requiredFieldProblems } from './node-field-problems.js'
 export {
   AWAITSTEP_MODULES_DTS,
