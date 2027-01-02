@@ -15,7 +15,7 @@
  * are each other's inverse, so a folder nobody edited reads as unchanged.
  */
 
-import { textLineStarts } from './text-lines.js'
+import { codeLines, textLineStarts } from './text-lines.js'
 
 const OPENER = 'export default inline(async () => {'
 const CLOSER = '})'
@@ -24,7 +24,7 @@ const INDENT = '  '
 const OPENER_LINE = /^export\s+default\s+inline\(\s*(?:async\s*)?\(\s*\)\s*=>\s*\{\s*$/
 const CLOSER_LINE = /^\}\s*\)\s*;?\s*$/
 /** What may follow a statement on its line: a `;` and a comment. */
-const LINE_END = String.raw`\s*;?\s*(?:\/\/.*|\/\*.*\*\/\s*)?$`
+const LINE_END = String.raw`\s*;?\s*(?:\/\/.*|\/\*(?:(?!\*\/).)*\*\/\s*)?$`
 const HELPER_IMPORT = new RegExp(
   String.raw`^import\s*\{\s*inline\s*,?\s*\}\s*from\s*(['"])[^'"]+\1` + LINE_END,
 )
@@ -114,11 +114,28 @@ export function unwrapInlineCode(text: string): string {
   if (closer <= opener || !CLOSER_LINE.test(lines[closer]!)) return text
 
   const head = lines.slice(0, opener)
+  // Every line around the code must start as code. One that starts inside a comment or text that
+  // an earlier line opened is not what it reads as, and taking lines out around it could turn
+  // what the file shows as a comment into code that runs.
+  const starts = codeLines(text)
+  const around = [...starts.slice(0, opener + 1), ...starts.slice(closer)]
+  if (around.some((line) => !line.isCode)) return text
+
   // The comment above the function, and the blank line before it, are the file's own. A comment
-  // someone else wrote above the function is theirs: it goes with the code, first.
-  while (head.length > 0 && blank(head.at(-1)!)) head.pop()
-  const own = head.filter((line) => line.startsWith('//') && !ABOUT.includes(line))
-  for (let at = head.length - 1; at >= 0; at--) if (head[at]!.startsWith('//')) head.splice(at, 1)
+  // someone else wrote above the function is theirs: it goes with the code, first. One between
+  // the names of an import stays where it is.
+  const own: string[] = []
+  let open = false
+  for (let at = 0; at < head.length; at++) {
+    const line = head[at]!
+    if (open || !line.startsWith('//')) {
+      if (open) open = !IMPORT_END.test(line)
+      else open = IMPORT_START.test(line) && !IMPORT_END.test(line)
+      continue
+    }
+    if (!ABOUT.includes(line)) own.push(line)
+    head.splice(at--, 1)
+  }
   while (head.length > 0 && blank(head.at(-1)!)) head.pop()
   // Nothing but imports may sit above that: anything else would be lost from the step.
   if (importLines(head) !== head.length) return text
