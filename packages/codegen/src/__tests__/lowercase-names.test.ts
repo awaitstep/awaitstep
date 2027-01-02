@@ -209,7 +209,6 @@ describe('an older workflow moved to lowercase names', () => {
 
   it.each([
     ['a non-null read', 'inputs!.Sunny', 'inputs!.sunny'],
-    ['a cast', '(inputs as any).Sunny', '(inputs as any).sunny'],
     ['a quoted key taken apart', 'const { "Sunny": s } = inputs', 'const { "sunny": s } = inputs'],
     [
       'a pattern with its type',
@@ -233,6 +232,8 @@ describe('an older workflow moved to lowercase names', () => {
     ['a request body', 'return JSON.stringify({ inputs: { Sunny: 1 } })'],
     ['an object of its own', 'const cfg = { inputs: { Sunny: 1 } }'],
     ['a regular expression', 'return /inputs.Sunny/.test("x")'],
+    ['a body sent in one arm of a choice', 'return x ? send({ inputs: { Sunny: 1 } }) : 0'],
+    ['a body sent before a block', 'if (x) send({ inputs: { Sunny: 1 } })\n  {\n  }'],
   ])('leaves %s as it is', (_case, line) => {
     const code = `export default async function reader() {\n  ${line}\n}`
     const result = toLowercaseNames(document([sunny, node('b', 'step', 'reader', { code })]))
@@ -311,6 +312,48 @@ describe('an older workflow moved to lowercase names', () => {
       ]),
     )
     expect(result.unsure).toEqual([])
+  })
+
+  it.each([
+    '(inputs as any).Sunny',
+    '(inputs as { Sunny: number }).Sunny',
+    '(inputs as Record<string, unknown>).Sunny',
+    '(inputs as A | B).Sunny',
+    '(inputs as\n    any).Sunny',
+    '(inputs as any)["Sunny"]',
+    'const i = inputs as any; return i.Sunny',
+    'const { Sunny } = ctx.inputs as any',
+    'const all = { ...inputs }; return all.Sunny',
+  ])('asks for a look at a step that reads %s', (line) => {
+    const result = toLowercaseNames(
+      document([
+        sunny,
+        node('b', 'step', 'reader', {
+          code: `export default async function reader({ inputs }) {\n  ${line}\n}`,
+        }),
+      ]),
+    )
+    expect(result.unsure.map((one) => one.nodeId)).toEqual(['b'])
+  })
+
+  it('asks for a look when a node takes the name a loop gives its item by default', () => {
+    const result = toLowercaseNames(
+      document([
+        node('a', 'step', 'Item', { code: 'export default async function Item() {}' }),
+        node('b', 'loop', 'each', { loopType: 'forEach', collection: 'Item.items' }),
+        node('c', 'step', 'body', {
+          code: 'export default async function body({ inputs }) {\n  return [inputs.Item.X, inputs.item.id]\n}',
+        }),
+      ]),
+    )
+    expect(result.unsure.map((one) => one.nodeId)).toEqual(['b', 'c'])
+  })
+
+  it('reads deeply nested patterns in the time their length takes', () => {
+    const code = `export default async function r({ ${'inputs: { '.repeat(20_000)}${'} '.repeat(10_000)} }) {}`
+    const started = Date.now()
+    toLowercaseNames(document([sunny, node('b', 'step', 'r', { code })]))
+    expect(Date.now() - started).toBeLessThan(3000)
   })
 
   it('asks for no look when everything was renamed', () => {
