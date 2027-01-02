@@ -2,7 +2,12 @@ import { apiKeyRevoked } from '../lib/extension-hooks.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import { consentPlaces, existingAccess } from '../lib/consent-places.js'
+import {
+  consentPlaces,
+  existingAccess,
+  grantPlaces,
+  projectsCeiling,
+} from '../lib/consent-places.js'
 import { AGENT_GRANT_LIFETIME_MS } from '../lib/agent-grants.js'
 import { requireFeature } from '../lib/feature-switches.js'
 import {
@@ -352,7 +357,10 @@ apiKeys.get('/oauth-grant/page', requireFeature('agents'), async (c) => {
     places,
     existing: existing && {
       access: existingAccess(places, existing),
-      placeName: existing.placeName,
+      // What it may do and where, so the page opens on what it has now.
+      permissions: parseKeyPermissions(existing.permissions) ?? {},
+      level: existing.level,
+      places: grantPlaces(existing),
       expiresAt: existing.expiresAt,
     },
   })
@@ -374,13 +382,24 @@ apiKeys.post(
     if (!session) return c.json({ error: 'Sign in to grant access' }, 401)
     // Editors connect agents too, never past their own role: each request is
     // checked against that role again, and the grant can't hold a cell above it.
-    const reach = agentGrantCeiling(addressedLevel(c), {
-      orgRole: c.get('orgRole'),
-      projectRole: c.get('projectRole'),
-      workspaceRole: c.get('workspaceRole'),
-    })
-    if (!reach.allowed) return c.json({ error: reach.reason }, 403)
     const body = c.req.valid('json')
+    // Several projects in one approval are asked for at the organization: the
+    // person's role is read in each, and the grant holds what all of them allow.
+    const reach =
+      addressedLevel(c) === 'organization' && body.level === 'project'
+        ? projectsCeiling(
+            consentPlaces(
+              c.get('orgRole'),
+              await c.get('db').listConsentPlaces(c.get('organizationId'), c.get('userId')),
+            ),
+            [...new Set(body.projectIds ?? [])],
+          )
+        : agentGrantCeiling(addressedLevel(c), {
+            orgRole: c.get('orgRole'),
+            projectRole: c.get('projectRole'),
+            workspaceRole: c.get('workspaceRole'),
+          })
+    if (!reach.allowed) return c.json({ error: reach.reason }, 403)
     const above = grantsAboveCeiling(reach.ceiling, body.permissions)
     if (above.length > 0) {
       return c.json({ error: `Your role can’t give ${above.join(', ')}` }, 403)

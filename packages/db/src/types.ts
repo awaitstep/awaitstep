@@ -1291,6 +1291,8 @@ export interface LiveOAuthGrant {
   /** The project or workspace it reaches; null for the whole organization. */
   placeId: string | null
   placeName: string | null
+  /** Every project a project grant reaches, by name; empty at the other levels. */
+  projects: { id: string; name: string }[]
 }
 
 export type CreateApiKeyData = {

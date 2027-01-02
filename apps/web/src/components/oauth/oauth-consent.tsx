@@ -8,7 +8,7 @@ import { AuthLayout } from '../shell/auth-layout'
 import { Avatar } from '../ui/avatar'
 import { Button } from '../ui/button'
 import { LoadError } from '../ui/load-error'
-import { defaultPlace, isRequestExpired, type OAuthRequestInfo } from './consent-choice'
+import { isRequestExpired, lacksProjects, startOf, type OAuthRequestInfo } from './consent-choice'
 import { ConsentForm } from './consent-form'
 import { ConsentSkeleton } from './consent-skeleton'
 import {
@@ -132,12 +132,13 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
     if (!org || !page.data || clientName.isPending) {
       return <ConsentSkeleton />
     }
-    const start = defaultPlace(page.data.places)
+    const start = startOf(page.data, request.asked)
     if (!start) {
       return (
         <NowhereView
           app={app}
           org={org.name}
+          noProjects={lacksProjects(page.data)}
           actions={
             <>
               <OrgSwitch org={org} orgs={orgs.data ?? []} onOrgChange={setOrgChoice} wide />
@@ -159,6 +160,7 @@ export function OAuthConsent({ request }: OAuthConsentProps) {
         onOrgChange={setOrgChoice}
         page={page.data}
         start={start}
+        asked={request.asked}
         busy={allow.isPending || deny.isPending}
         failure={failureText(allow.error ?? deny.error, 'Couldn’t send your answer.') ?? null}
         onAllow={handleAllow}
