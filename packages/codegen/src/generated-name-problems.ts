@@ -75,7 +75,7 @@ export function generatedNameProblems(
       problems.push({
         path: `nodes.${loop.id}.data.itemVar`,
         nodeId: loop.id,
-        message: `Loop "${loop.name}" item name \`${itemVar}\` is also step "${node.name}" inside this loop. Rename one.`,
+        message: `Loop "${loop.name}" item variable \`${itemVar}\` has the same name as step "${node.name}" inside this loop. Rename one.`,
       })
     }
   }
@@ -89,7 +89,7 @@ export function generatedNameProblems(
     problems.push({
       path: `nodes.${loop.id}.data.itemVar`,
       nodeId: loop.id,
-      message: `Loop "${loop.name}" item name \`${itemVar}\` is also step "${step.name}", which its list reads. Rename one.`,
+      message: `Loop "${loop.name}" item variable \`${itemVar}\` has the same name as step "${step.name}", which its collection reads. Rename one.`,
     })
   }
   if (problems.length >= MAX_NAME_PROBLEMS) return problems

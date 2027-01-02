@@ -48,7 +48,8 @@ describe('generatedNameProblems: loop items', () => {
       {
         path: 'nodes.each.data.itemVar',
         nodeId: 'each',
-        message: 'Loop "each" item name `work` is also step "work" inside this loop. Rename one.',
+        message:
+          'Loop "each" item variable `work` has the same name as step "work" inside this loop. Rename one.',
       },
     ])
   })
@@ -119,7 +120,7 @@ describe('generatedNameProblems: a loop item named like a step its list reads', 
         path: 'nodes.each.data.itemVar',
         nodeId: 'each',
         message:
-          'Loop "Each order" item name `order` is also step "order", which its list reads. Rename one.',
+          'Loop "Each order" item variable `order` has the same name as step "order", which its collection reads. Rename one.',
       },
     ])
   })
