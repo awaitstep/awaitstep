@@ -1,6 +1,11 @@
 import type { ArtifactIR, WorkflowNode } from '@awaitstep/ir'
 import { describe, expect, it } from 'vitest'
-import { checkSavedCode, toLowercaseNames } from '../index.js'
+import {
+  generatedCodeProblems,
+  normalizeStepModules,
+  stepModuleProblems,
+  toLowercaseNames,
+} from '../index.js'
 
 const node = (id: string, type: string, name: string, data: Record<string, unknown> = {}) =>
   ({
@@ -396,9 +401,11 @@ describe('an older workflow moved to lowercase names', () => {
         ],
       }),
     ])
-    expect(checkSavedCode(before, { nameStyle: undefined }).ok).toBe(true)
-    const result = toLowercaseNames(before)
-    const saved = checkSavedCode(result.document, null)
-    expect(saved.ok ? [] : saved.errors).toEqual([])
+    const problems = (document: typeof before) => {
+      const modules = normalizeStepModules(document)
+      return [...stepModuleProblems(modules), ...generatedCodeProblems(modules)]
+    }
+    expect(problems(before)).toEqual([])
+    expect(problems(toLowercaseNames(before).document)).toEqual([])
   })
 })

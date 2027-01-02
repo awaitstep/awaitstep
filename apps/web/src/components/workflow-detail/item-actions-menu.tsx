@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   ArrowRightLeft,
+  CaseLower,
   Copy,
   Download,
   EyeOff,
@@ -10,7 +11,7 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react'
-import type { ItemHead } from '@awaitstep/ir'
+import type { ItemHead, NameSwitchDone } from '@awaitstep/ir'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { useWorkflowActions } from '../dashboard/use-workflow-actions'
 import { useWorkspaceScope } from '../workspaces/use-workspace-scope'
@@ -27,8 +28,12 @@ import { DeleteItemDialog, TakeDownDialog } from './remove-item-dialogs'
 import { useLockDeployed } from './use-lock-deployed'
 import { useEditorAccess } from '../../contexts/editor-scope-context'
 import { EnvVarsDialog } from '../workflows/env-vars-dialog'
+import { NameSwitchDialog } from '../name-switch/name-switch-dialog'
+import { useNameSwitchOffer } from '../../data/dashboard/name-switch'
+import { canSwitch, switchedLine } from '../../lib/workflows/name-switch'
+import { actionToast } from '../../lib/action-toast'
 
-type OpenDialog = 'env' | 'move' | 'takedown' | 'delete' | null
+type OpenDialog = 'env' | 'move' | 'takedown' | 'delete' | 'names' | null
 
 interface ItemActionsMenuProps {
   slugs: WorkspaceSlugs
@@ -54,6 +59,10 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
   const locked = head.live?.locked ?? false
   const word = isFunction ? 'function' : 'workflow'
   const { canEdit, canDeploy, canMove, reason } = useEditorAccess()
+  // Whether it still has older names in code is read as the pointer or focus reaches
+  // the menu's button, never with the page: the entry is there when the menu opens.
+  const [menuNear, setMenuNear] = useState(false)
+  const nameOffer = useNameSwitchOffer(slugs, head.id, menuNear && canEdit && hasVersion)
   // The scope the page already holds: no request of its own.
   const canForget = useWorkspaceScope(slugs)?.project.viewerCan.manageSettings.allowed ?? false
 
@@ -95,16 +104,34 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
     actions.exportIr.mutate()
   }
 
+  function handleMenuNear() {
+    setMenuNear(true)
+  }
+
+  function handleSwitchNames() {
+    setDialog('names')
+  }
+
+  function handleNamesOpenChange(open: boolean) {
+    if (!open) close()
+  }
+
+  function handleNamesSwitched(done: NameSwitchDone) {
+    actionToast.success(switchedLine(done))
+  }
+
   function handleToggleLock() {
     lock.mutate(!locked)
   }
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={handleMenuNear}>
         <DropdownMenuTrigger ref={trigger} asChild>
           <Button
             type="button"
+            onPointerEnter={handleMenuNear}
+            onFocus={handleMenuNear}
             variant="outline"
             size="icon"
             className="size-8"
@@ -147,6 +174,11 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
             {locked ? <Unlock size={14} /> : <Lock size={14} />}
             {locked ? 'Unlock' : 'Lock'}
           </DropdownMenuItem>
+          {canSwitch(nameOffer.data) && (
+            <DropdownMenuItem onSelect={handleSwitchNames}>
+              <CaseLower size={14} /> Switch to lowercase names…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onSelect={handleExport}
             disabled={actions.exportIr.isPending || !hasVersion}
@@ -178,6 +210,12 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
         open={dialog === 'env'}
         onOpenChange={handleEnvOpenChange}
         returnFocus={focusTrigger}
+      />
+      <NameSwitchDialog
+        workflowId={head.id}
+        open={dialog === 'names'}
+        onOpenChange={handleNamesOpenChange}
+        onSwitched={handleNamesSwitched}
       />
       {dialog === 'move' && (
         <MoveItemDialog workflow={head} slugs={slugs} word={word} onClose={close} />

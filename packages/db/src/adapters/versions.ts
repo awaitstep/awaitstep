@@ -9,11 +9,13 @@ import {
   sql,
   aliasedTable,
   getTableColumns,
+  type SQL,
 } from 'drizzle-orm'
 import type {
   CreateVersionData,
   LatestGraph,
   LatestVersionForSave,
+  NameSwitchRead,
   VersionLockRecord,
   VersionDeleteCheck,
   WorkflowVersion,
@@ -22,6 +24,7 @@ import type {
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { aliasedFrom } from './json-array.js'
+import { boundFields } from './insert-where.js'
 import { atomicallyReturning } from './atomic.js'
 import { isUniqueViolation } from '../db-errors.js'
 import { keepsItsVersion, liveOnItsAccount, onItsWay } from './live-deployment.js'
@@ -75,13 +78,28 @@ export class VersionsAdapter {
    * under concurrency (two INSERTs reading the same MAX), and the unique
    * index's loser tries again.
    */
-  insertQuery(tx: AnyTable, data: CreateVersionData, now: string): AnyTable {
+  insertQuery(
+    tx: AnyTable,
+    data: CreateVersionData,
+    now: string,
+    /** Inserts only while a row of `from` matches `condition`. */
+    onlyWhile?: { from: AnyTable; condition: SQL },
+  ): AnyTable {
     const version =
       data.version ??
       sql`(SELECT COALESCE(MAX(${sql.raw('version')}), 0) + 1 FROM ${this.table} WHERE ${sql.raw('workflow_id')} = ${data.workflowId})`
-    return tx
-      .insert(this.table)
-      .values({ ...this.newRow(data, now), version })
+    const row = this.newRow(data, now)
+    const insert = tx.insert(this.table)
+    if (!onlyWhile) {
+      return insert.values({ ...row, version }).returning({ version: this.table.version })
+    }
+    // The number is bound like the rest when given, and worked out in the statement when not.
+    const fields = {
+      ...boundFields(this.table, { ...row, version: data.version }),
+      ...(data.version === undefined && { version }),
+    }
+    return insert
+      .select(tx.select(fields).from(onlyWhile.from).where(onlyWhile.condition))
       .returning({ version: this.table.version })
   }
 
@@ -162,6 +180,39 @@ export class VersionsAdapter {
     return { version, everDeployed: truthy(everDeployed) }
   }
 
+  /**
+   * What the offer to switch a workflow's names in code reads: its latest
+   * version's graph and whether someone chose to keep the older names. One
+   * statement; null for a workflow with no version.
+   */
+  async nameSwitchRead(workflowId: string): Promise<NameSwitchRead | null> {
+    const wf = this.workflows
+    const v = this.table
+    const rows = await this.db
+      .select({
+        version: v.version,
+        ir: v.ir,
+        kept: sql<unknown>`${sql.raw('"workflows"."older_names_kept_at"')} is not null`,
+      })
+      .from(v)
+      .innerJoin(wf, eq(wf.id, v.workflowId))
+      .where(eq(v.workflowId, workflowId))
+      .orderBy(desc(v.version))
+      .limit(1)
+    const row = rows[0] as { version: number; ir: string; kept: unknown } | undefined
+    if (!row) return null
+    return { ...row, kept: truthy(row.kept) }
+  }
+
+  /** Records that the older names are kept, once: the first answer's time stays. */
+  async keepOlderNames(workflowId: string): Promise<void> {
+    const wf = this.workflows
+    await this.db
+      .update(wf)
+      .set({ olderNamesKeptAt: sql`coalesce(${wf.olderNamesKeptAt}, ${new Date().toISOString()})` })
+      .where(eq(wf.id, workflowId))
+  }
+
   /** The newest version's graph, with only what an agent reading it needs. */
   async latestGraph(workflowId: string): Promise<LatestGraph | null> {
     const v = this.table
@@ -229,7 +280,13 @@ export class VersionsAdapter {
    * so a creator whose pointer write lands after a later creator's leaves it
    * alone.
    */
-  advanceCurrentQuery(tx: AnyTable, workflowId: string, versionId: string, now: string): AnyTable {
+  advanceCurrentQuery(
+    tx: AnyTable,
+    workflowId: string,
+    versionId: string,
+    now: string,
+    onlyIf?: SQL,
+  ): AnyTable {
     const t = this.table
     const mine = aliasedTable(t, 'acm')
     const alreadyAhead = tx
@@ -244,7 +301,7 @@ export class VersionsAdapter {
     return tx
       .update(this.workflows)
       .set({ currentVersionId: versionId, updatedAt: now })
-      .where(and(eq(this.workflows.id, workflowId), notExists(alreadyAhead)))
+      .where(and(eq(this.workflows.id, workflowId), notExists(alreadyAhead), onlyIf))
       .returning({ id: this.workflows.id })
   }
 

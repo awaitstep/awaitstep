@@ -125,6 +125,7 @@ import type {
   VersionSave,
   VersionSaveOutcome,
   LatestVersionForSave,
+  NameSwitchRead,
   VersionForRevert,
   LiveDeploymentRow,
   DeployConnection,
@@ -2111,6 +2112,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null> {
     return this._versions.latestForSave(workflowId)
+  }
+  getNameSwitchRead(workflowId: string): Promise<NameSwitchRead | null> {
+    return this._versions.nameSwitchRead(workflowId)
+  }
+  keepOlderNames(workflowId: string): Promise<void> {
+    return this._versions.keepOlderNames(workflowId)
   }
   getVersionDeleteCheck(versionId: string, workflowId: string): Promise<VersionDeleteCheck | null> {
     return this._versions.deleteCheck(versionId, workflowId)

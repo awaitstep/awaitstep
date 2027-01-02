@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { editor } from 'monaco-editor'
 import type { GeneratedFile } from '@awaitstep/codegen'
 import { useShallow } from 'zustand/react/shallow'
@@ -70,6 +70,8 @@ interface EditorGroupProps {
   run: RunButtonProps | null
   /** The Unsaved changes and Compare tabs, and the banners about outside changes. */
   review: ReviewBindings
+  /** A line about the whole workflow, under the tabs. */
+  notice?: ReactNode
 }
 
 export function EditorGroup({
@@ -91,6 +93,7 @@ export function EditorGroup({
   fetchSkipped = false,
   run,
   review,
+  notice,
 }: EditorGroupProps) {
   useWorkflowTypeContext()
   // The whole project is one TypeScript program (a model per file, the
@@ -255,6 +258,7 @@ export function EditorGroup({
           {run && <RunButton {...run} />}
         </div>
       </div>
+      {notice}
       {activeLibraryModule && activeFile && (
         <LibraryFileBanner path={activeFile.path} module={activeLibraryModule} />
       )}

@@ -227,6 +227,39 @@ describe.each([
       expect(await usageSlugs('wf-enrich')).toEqual(['dates'])
     })
 
+    it('follows a draft only while that draft still holds the text read', async () => {
+      const read = await version('v-sync-1')
+      const after = (id: string) =>
+        h.adapter.saveVersion({
+          workflowId: 'wf-sync',
+          write: { as: 'new', id, ir: NEW_IR, createdBy: 'u-ama', version: 2, after: read },
+          seeds: [file('wf-sync', 'lib/a.ts')],
+          uses: { slugs: ['mine'], nodeItemIds: [] },
+        })
+      const pointer = await current('wf-sync')
+      // Someone saved over the draft meanwhile: nothing of this save lands.
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ ir: '{"other":1}' })
+        .where(eq(h.schema.workflowVersions.id, 'v-sync-1'))
+      expect(await after('v-sync-2')).toEqual({ version: null, filesWritten: 0 })
+      expect(await current('wf-sync')).toBe(pointer)
+      expect(await h.adapter.getWorkflowVersion('wf-sync', 'v-sync-2')).toBeNull()
+      expect(await paths('wf-sync')).toEqual([])
+      expect(await usageSlugs('wf-sync')).toEqual([])
+
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ ir: read.ir })
+        .where(eq(h.schema.workflowVersions.id, 'v-sync-1'))
+      const { version: saved, filesWritten } = await after('v-sync-2')
+      expect(saved).toMatchObject({ id: 'v-sync-2', version: 2, ir: NEW_IR })
+      expect(saved).toEqual(await version('v-sync-2'))
+      expect(filesWritten).toBe(1)
+      expect(await current('wf-sync')).toBe('v-sync-2')
+      expect(await usageSlugs('wf-sync')).toEqual(['mine'])
+    })
+
     it('takes the next number when none is given, and replaces the whole file set', async () => {
       await h.adapter.upsertWorkflowFiles([
         file('wf-enrich', 'old.ts'),

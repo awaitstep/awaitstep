@@ -93,6 +93,7 @@ import type {
   VersionSave,
   VersionSaveOutcome,
   LatestVersionForSave,
+  NameSwitchRead,
   VersionForRevert,
   DeployConnection,
   ConnectionListOptions,
@@ -1004,6 +1005,10 @@ export interface DatabaseAdapter
   ): Promise<VersionLockRecord | null>
   /** The latest version and whether it ever went out on any account, in one statement. */
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null>
+  /** What the offer to switch names in code reads, in one statement; null with no version. */
+  getNameSwitchRead(workflowId: string): Promise<NameSwitchRead | null>
+  /** Records that a workflow keeps its older names in code, so the offer is not made again. */
+  keepOlderNames(workflowId: string): Promise<void>
   /** Why a version may not be deleted, in one statement; null when it isn't the workflow's. */
   getVersionDeleteCheck(versionId: string, workflowId: string): Promise<VersionDeleteCheck | null>
   /**

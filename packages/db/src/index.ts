@@ -40,6 +40,7 @@ export type {
   VersionWrite,
   WorkflowFileSwap,
   LatestVersionForSave,
+  NameSwitchRead,
   VersionForRevert,
   DeployConnection,
   ConnectionListOptions,

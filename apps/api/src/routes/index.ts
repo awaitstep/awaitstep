@@ -94,6 +94,7 @@ import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
 import { runPage } from './run-page.js'
 import { itemPage } from './item-page.js'
+import { nameSwitch } from './name-switch.js'
 import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
 import { keyChanges } from './key-changes.js'
@@ -456,6 +457,13 @@ export function createRouter(
     '/workflows/:workflowId/deploy-config/*',
   ]) {
     router.use(path, requireWorkspaceCanWrite('deploy'))
+  }
+  // Switching a workflow's names in code is an edit, and so are its offer and its list of changes.
+  for (const path of [
+    '/workflows/:workflowId/page/name-switch',
+    '/workflows/:workflowId/page/name-switch/*',
+  ]) {
+    router.use(path, requireWorkspaceCan('edit'))
   }
   // Sharing is its own capability in the workflow's own workspace (B6).
   router.put('/workflows/:id/share', requireWorkspaceCan('share'))
@@ -971,6 +979,7 @@ export function createRouter(
   }
   router.route('/workflows', workflows)
   router.route('/workflows', itemPage)
+  router.route('/workflows', nameSwitch)
   router.route('/workflows', itemDeploy)
   router.route('/workflows', itemNodes)
   router.route('/workflows', runPage)

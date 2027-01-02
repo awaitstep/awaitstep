@@ -399,6 +399,7 @@ export { outOfScopeNameProblems } from './code-field-scope.js'
 export { bareNamesRead, type NameRead } from './code-field-names.js'
 export { checkSavedCode, checkSavedDocument } from './save-checks.js'
 export {
+  olderNamesLeftIn,
   toLowercaseNames,
   type LowercaseNamesResult,
   type RenamedInCode,

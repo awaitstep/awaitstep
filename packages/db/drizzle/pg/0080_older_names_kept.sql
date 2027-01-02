@@ -1,0 +1,1 @@
+ALTER TABLE "workflows" ADD COLUMN "older_names_kept_at" timestamp;
