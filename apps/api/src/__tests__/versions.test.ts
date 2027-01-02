@@ -1403,6 +1403,17 @@ describe('version routes', () => {
       expect(listing.version).toEqual({ id: created.id, graphHash: created.graphHash })
     })
 
+    it('takes a save that names no version only while the workflow has none', async () => {
+      const first = await post({ ir: validIR, baseGraphHash: null })
+      expect(first.status).toBe(201)
+      const created = await first.json()
+
+      const second = await post({ ir: modifiedIR, baseGraphHash: null })
+      expect(second.status).toBe(409)
+      expect(await second.json()).toMatchObject({ currentGraphHash: created.graphHash })
+      expect(await stored(created.id)).not.toContain('Modified')
+    })
+
     it('reports no hash while the workflow has no version, and refuses a save that names one', async () => {
       const full = await (await app.request(url('/api/workflows/wf-1/full'))).json()
       expect(full).toMatchObject({ version: null, graphHash: null })

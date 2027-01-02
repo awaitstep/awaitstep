@@ -8,19 +8,15 @@ import { paginationQuerySchema } from '../lib/pagination.js'
 import {
   MAX_PROJECT_FILE_BYTES,
   projectFilePathError,
-  validateArtifact,
-  withNameStyle,
   triggerSizeProblem,
   workflowTriggerSchema,
-  migrateArtifact,
   type ArtifactIR,
   type WorkflowTrigger,
 } from '@awaitstep/ir'
 import {
-  generatedCodeProblems,
+  checkSavedCode,
+  checkSavedDocument,
   generationLimitProblems,
-  normalizeStepModules,
-  stepModuleProblems,
   type TriggerSaveNotice,
 } from '@awaitstep/codegen'
 import {
@@ -71,8 +67,11 @@ const CHANGED_WHILE_DELETING = 'The version changed while it was being deleted. 
 // the schema work on every autosave.
 const createVersionSchema = z.object({
   ir: z.unknown(),
-  /** The `graphHash` the client loaded (`GET /full`, or the last save's answer). */
-  baseGraphHash: z.string().min(1).max(64).optional(),
+  /**
+   * The `graphHash` the client loaded (`GET /full`, or the last save's answer);
+   * `null` when it loaded a workflow with no version yet.
+   */
+  baseGraphHash: z.string().min(1).max(64).nullable().optional(),
   /**
    * The save was confirmed: adding a Trigger node replaces these entry files
    * someone changed (they stay in the version history).
@@ -170,44 +169,33 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // lazily on their next save rather than being rewritten in place.
   // A document with no kind is the item's, so a function's is judged as one.
   const scoped = c.get('workflow')
-  const migratedIr = migrateArtifact(withItemKind(body.ir, scoped?.kind))
-  const validation = validateArtifact(migratedIr)
-  if (!validation.ok) {
-    return c.json({ error: 'Invalid IR', details: validation.errors }, 400)
-  }
   // The kind is the item's, fixed when it was created: a document of the other kind is refused.
-  const wrongKind = scoped ? kindMismatch(validation.value, scoped.kind) : []
-  if (wrongKind.length > 0) {
-    return c.json({ error: 'Invalid IR', details: wrongKind }, 400)
-  }
   // Past the generator's limits (too many nodes, names or levels) the graph is refused before
   // anything below walks it, as a revert is.
-  const limitProblems = generationLimitProblems(validation.value)
-  if (limitProblems.length > 0) {
-    return c.json({ error: 'Invalid IR', details: limitProblems }, 400)
+  const validation = checkSavedDocument(withItemKind(body.ir, scoped?.kind), (document) =>
+    scoped ? kindMismatch(document, scoped.kind) : [],
+  )
+  if (!validation.ok) {
+    return c.json({ error: 'Invalid IR', details: validation.errors }, 400)
   }
   // A step's code is a module. A body (statements) is still accepted and
   // wrapped here, so a version is stored in module form from its next save;
   // a module must export the function the worker imports, named after the step.
   // How its code writes names comes first: the checks below read by those names. A document that
   // doesn't say keeps what the latest version does, and a first version gets lowercase names.
+  // What its generated code could not run as drawn is refused here, as the
+  // editor's Save refuses it, and not first at a deploy: a caller with a key
+  // sees no editor, and would otherwise store a workflow that cannot run.
   const styleReads =
     scoped && !validation.value.nameStyle ? await readForSave(db, workflowId) : null
   const styleBefore = styleReads?.latest
     ? (storedDocument(styleReads.latest.ir) ?? NOTHING_STORED)
     : null
-  const savedIr = normalizeStepModules(withNameStyle(validation.value, styleBefore))
-  const moduleProblems = stepModuleProblems(savedIr)
-  if (moduleProblems.length > 0) {
-    return c.json({ error: 'Invalid IR', details: moduleProblems }, 400)
+  const saved = checkSavedCode(validation.value, styleBefore)
+  if (!saved.ok) {
+    return c.json({ error: 'Invalid IR', details: saved.errors }, 400)
   }
-  // What its generated code could not run as drawn is refused here, as the
-  // editor's Save refuses it, and not first at a deploy: a caller with a key
-  // sees no editor, and would otherwise store a workflow that cannot run.
-  const codeProblems = generatedCodeProblems(savedIr)
-  if (codeProblems.length > 0) {
-    return c.json({ error: 'Invalid IR', details: codeProblems }, 400)
-  }
+  const savedIr = saved.value
 
   if (!c.get('workflow')) return c.json({ error: 'Workflow not found' }, 404)
   // Everything the save is judged against, in one round: the files decide
