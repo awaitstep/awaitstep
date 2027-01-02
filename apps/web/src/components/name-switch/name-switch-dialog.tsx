@@ -14,7 +14,8 @@ interface NameSwitchDialogProps {
   onOpenChange: (open: boolean) => void
   /**
    * Saves what is unsaved before the switch; resolves to whether it may go
-   * on. A refused save has already said why, and nothing is switched.
+   * on. A refused save has already said why, and nothing is switched. Absent
+   * when nothing is unsaved.
    */
   onBeforeSwitch?: () => Promise<boolean>
   onSwitched: (done: NameSwitchDone) => void
@@ -32,8 +33,9 @@ export function NameSwitchDialog({
   const changes = useNameSwitchChanges(slugs, workflowId, open)
   const switchNames = useSwitchNames(slugs, workflowId)
   const list = changes.data
-  // The switched workflow could not be saved: nothing to agree to until these are fixed.
-  const blocked = (list?.fixFirst.length ?? 0) > 0
+  // The list is of the saved workflow: unsaved edits may hold the fix, so saving them comes first.
+  const toFix = (list?.fixFirst.length ?? 0) > 0
+  const blocked = toFix && !onBeforeSwitch
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
 
@@ -49,7 +51,8 @@ export function NameSwitchDialog({
     const fresh = (await changes.refetch()).data
     if (!fresh) return null
     // A different list is one nobody agreed to yet: it is shown, and waits for its own click.
-    return sameChanges(fresh, shown) ? fresh : null
+    // One that still has something to fix would be refused.
+    return fresh.fixFirst.length === 0 && sameChanges(fresh, shown) ? fresh : null
   }
 
   async function handleSwitch() {
@@ -133,6 +136,11 @@ export function NameSwitchDialog({
       ) : (
         <>
           {list.fixFirst.length > 0 && <ReviewList title="Fix first" review={list.fixFirst} />}
+          {toFix && onBeforeSwitch && (
+            <p className="text-xs text-muted-foreground">
+              You have unsaved changes. Switch names saves them first, then checks this list again.
+            </p>
+          )}
           <NameTable renamed={list.renamed} />
           {list.review.length > 0 && <ReviewList review={list.review} />}
         </>
