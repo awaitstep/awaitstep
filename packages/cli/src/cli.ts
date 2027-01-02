@@ -1,0 +1,431 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process'
+import { readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { createInterface } from 'node:readline/promises'
+import { homedir } from 'node:os'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fetchAll, pullAll, pushAll, statusAll } from './commands.js'
+import { CONFIG_FILE, parseConfig, type CliConfig, workflowsRoot } from './config.js'
+import { InstanceError, httpInstance, type Instance } from './instance.js'
+import { projectChoices, readNames, readPick, withProjects } from './projects-pick.js'
+import { refuseLinks } from './workflow-dir.js'
+import {
+  authorizationUrl,
+  discover,
+  exchangeCode,
+  needsRefresh,
+  newChallenge,
+  readCallback,
+  refreshTokens,
+  registerClient,
+  type Fetch,
+} from './sign-in.js'
+import { readCommandLine } from './command-line.js'
+import { readTokens, removeTokens, tokenFile, writeTokens } from './token-store.js'
+
+const USAGE = `Usage: awaitstep <command>
+
+  login                    Sign in to the instance in ${CONFIG_FILE}
+  logout                   Forget the sign-in on this computer
+
+  project ls               List the projects and workspaces this sign-in can reach
+  project use              Pick the projects this repository uses
+  project use <name>…      Pick them by name, as organization/project
+  project use --all        Use every project this sign-in can reach
+
+  workflow status          Show what you changed since the last pull (offline)
+  workflow fetch           Show which pulled workflows changed on the instance (changes no file)
+  workflow pull            Copy the picked projects’ workflows into folders
+  workflow pull --force    The same, but discard your edits and added files
+  workflow push [folder]   Save your changes to the instance
+
+You can leave out “workflow”: awaitstep pull does the same as awaitstep workflow pull.
+`
+
+/** Names come from the instance: control characters in them never reach the terminal. */
+// eslint-disable-next-line no-control-regex -- removing control characters is the point
+const plain = (line: string) => line.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+const say = (line: string) => process.stdout.write(plain(line) + '\n')
+const fail = (line: string): never => {
+  process.stderr.write(plain(line) + '\n')
+  process.exit(1)
+}
+
+/** The config file of this folder or the nearest one above it. */
+async function loadConfig(): Promise<{ config: CliConfig; root: string; file: string }> {
+  let dir = process.cwd()
+  for (;;) {
+    const text = await readFile(join(dir, CONFIG_FILE), 'utf8').catch(() => null)
+    if (text !== null) {
+      const parsed = parseConfig(text)
+      if ('problems' in parsed) return fail(parsed.problems.join('\n'))
+      const root = workflowsRoot(dir, parsed.config.dir)
+      if (!root) return fail(`${CONFIG_FILE}: dir must be a folder inside your repository`)
+      // The folder is inside the repository in fact, not only by name.
+      await refuseLinks(dir, root)
+      return { config: parsed.config, root, file: join(dir, CONFIG_FILE) }
+    }
+    const up = dirname(dir)
+    if (up === dir)
+      return fail(
+        `No ${CONFIG_FILE} here or in a folder above. Create one with {"instance": "https://…"}`,
+      )
+    dir = up
+  }
+}
+
+const CANT_KEEP = 'AwaitStep can’t keep this kind of file'
+const configHome = () => process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
+const http: Fetch = (input, init) => fetch(input, init)
+
+/**
+ * Waits for the browser to come back to this computer: on the port an earlier
+ * sign-in used when it is free, so the instance sees the same app, else on
+ * one of the system's choosing. Only the answer to this sign-in ends the wait.
+ */
+function listenForCallback(
+  expected: { state: string; issuer: string },
+  earlier?: string,
+): Promise<{ redirectUri: string; code: Promise<string> }> {
+  return new Promise((ready, refuse) => {
+    let arrived: (code: string) => void
+    let failed: (error: Error) => void
+    const code = new Promise<string>((done, fail) => {
+      arrived = done
+      failed = fail
+    })
+    const server = createServer((req, res) => {
+      if (!req.url?.startsWith('/callback')) return res.writeHead(404).end()
+      const answer = readCallback(req.url, expected.state, expected.issuer)
+      if (answer.kind === 'ignore') return res.writeHead(400).end()
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+      res.end(
+        answer.kind === 'code'
+          ? 'Signed in. You can close this tab and go back to the terminal.'
+          : `${answer.message}. Go back to the terminal.`,
+      )
+      server.close()
+      if (answer.kind === 'code') arrived(answer.code)
+      else failed(new Error(answer.message))
+    })
+    const earlierPort = earlier ? Number(new URL(earlier).port) : 0
+    const listen = (port: number) => server.listen(port, '127.0.0.1')
+    server.on('error', (error) => {
+      // The earlier port is in use: any free one, as a new app.
+      if (server.listening || earlierPort === 0) return refuse(error)
+      server.removeAllListeners('error').on('error', refuse)
+      listen(0)
+    })
+    server.on('listening', () => {
+      const address = server.address()
+      const port = typeof address === 'object' && address ? address.port : 0
+      ready({ redirectUri: `http://127.0.0.1:${port}/callback`, code })
+    })
+    listen(earlierPort)
+  })
+}
+
+function openBrowser(url: string) {
+  if (!/^https?:$/.test(new URL(url).protocol)) return
+  const command =
+    process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open'
+  // Best effort, and not waited for: the address is printed too.
+  spawn(command, [url], { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref()
+}
+
+const LOGIN_WAIT_MS = 5 * 60_000
+
+/** Null after `ms`, without keeping the command alive for it. */
+const timeout = (ms: number) =>
+  new Promise<null>((done) => setTimeout(() => done(null), ms).unref())
+
+/** Signs in. Answers whether the instance saw the app it already knew (its earlier access is then replaced). */
+async function login(config: CliConfig): Promise<{ sameApp: boolean }> {
+  const file = tokenFile(configHome(), config.instance)
+  const earlier = await readTokens(file)
+  const endpoints = await discover(http, config.instance)
+  const { verifier, challenge, state } = newChallenge()
+  const { redirectUri, code } = await listenForCallback(
+    { state, issuer: endpoints.issuer },
+    earlier?.redirectUri,
+  )
+  const sameApp = earlier?.redirectUri === redirectUri
+  const clientId = sameApp ? earlier.clientId : await registerClient(http, endpoints, redirectUri)
+  const url = authorizationUrl(endpoints, {
+    instance: config.instance,
+    clientId,
+    redirectUri,
+    challenge,
+    state,
+  })
+  say(`Open this address to sign in and choose what this computer may reach:\n\n  ${url}\n`)
+  openBrowser(url)
+  const answer = await Promise.race([code, timeout(LOGIN_WAIT_MS)])
+  if (answer === null) {
+    // An instance that forgot this app shows an error in the browser and never comes back.
+    if (sameApp) await writeTokens(file, { ...earlier, redirectUri: undefined })
+    return fail(
+      `No answer from the browser after ${LOGIN_WAIT_MS / 60_000} minutes. Run \`awaitstep login\` again.`,
+    )
+  }
+  const tokens = await exchangeCode(http, endpoints, {
+    instance: config.instance,
+    clientId,
+    redirectUri,
+    code: answer,
+    verifier,
+  })
+  await writeTokens(file, tokens)
+  say(`Signed in to ${config.instance}.`)
+  return { sameApp }
+}
+
+function signedIn(config: CliConfig): Instance {
+  const file = tokenFile(configHome(), config.instance)
+  return httpInstance({
+    instance: config.instance,
+    fetch: http,
+    async accessToken() {
+      const tokens = await readTokens(file)
+      if (!tokens) throw new Error('Not signed in. Run `awaitstep login`')
+      if (!needsRefresh(tokens)) return tokens.accessToken
+      try {
+        const fresh = await refreshTokens(
+          http,
+          await discover(http, config.instance),
+          config.instance,
+          tokens,
+        )
+        await writeTokens(file, fresh)
+        return fresh.accessToken
+      } catch (error) {
+        // Another command renewed at the same moment and holds the new token: use that one.
+        const now = await readTokens(file)
+        if (now && now.accessToken !== tokens.accessToken && !needsRefresh(now)) {
+          return now.accessToken
+        }
+        throw error
+      }
+    },
+  })
+}
+
+/** The way on when both sides changed: git keeps the edits while the instance's copy comes in. */
+const TAKE_THEIRS =
+  'Commit your edits with git and run `awaitstep pull --force`. Then bring your edits back with git and push again'
+const KEEP_EDITS =
+  'you have edits here. Push them, or commit them with git and run `awaitstep pull --force` to take the instance’s copy'
+
+/** The organization, each project under it, each workspace under its project: rows come in no fixed order. */
+async function showReach(instance: Instance) {
+  const { places } = await instance.reach()
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+  const of = (kind: string) => places.filter((place) => place.kind === kind).sort(byName)
+  for (const place of of('organization')) say(`${place.name} (organization, ${place.slug})`)
+  for (const place of of('project')) say(`  ${place.name} (project, ${place.slug})`)
+  for (const place of of('workspace')) {
+    say(`  ${place.name} (workspace, ${place.projectSlug}/${place.slug})`)
+  }
+}
+
+/**
+ * Asks which of the projects the sign-in reaches this repository works with,
+ * and writes the answer into the config file. With one project, or where
+ * nobody can answer (a script), nothing is asked and nothing changes.
+ */
+async function pickProjects(
+  instance: Instance,
+  config: CliConfig,
+  file: string,
+  asked: boolean,
+  named?: { names: string[] } | 'all',
+) {
+  const choices = projectChoices((await instance.reach()).places)
+  if (choices.length === 0)
+    return say('This sign-in can’t reach any project. Run `awaitstep login` to choose again.')
+  const save = async (picked: string[] | undefined) => {
+    await writeFile(file, withProjects(await readFile(file, 'utf8'), picked))
+    say(
+      picked
+        ? `Saved in ${CONFIG_FILE}: ${picked.join(', ')}. Run \`awaitstep pull\` to get their workflows.`
+        : `Saved in ${CONFIG_FILE}: every project this sign-in can reach. Run \`awaitstep pull\` to get their workflows.`,
+    )
+  }
+  if (named === 'all') return save(undefined)
+  if (named) {
+    const read = readNames(named.names, choices)
+    if ('unknown' in read) {
+      return fail(
+        `This sign-in can’t reach ${read.unknown.join(', ')}. It can reach: ${choices.map((choice) => choice.path).join(', ')}`,
+      )
+    }
+    return save(read.paths)
+  }
+  const now = config.projects
+  const mark = (path: string) => (!now || now.includes(path) ? '*' : ' ')
+  if (!process.stdin.isTTY || (choices.length === 1 && !asked)) {
+    if (asked)
+      for (const choice of choices) say(`${mark(choice.path)} ${choice.name}  (${choice.path})`)
+    return
+  }
+  say('Projects this sign-in can reach. * marks the ones this repository uses:')
+  choices.forEach((choice, index) => {
+    say(`  ${mark(choice.path)} ${index + 1}. ${choice.name}  (${choice.path})`)
+  })
+  const prompt = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    for (;;) {
+      const answer = readPick(
+        await prompt.question(
+          'Type numbers, such as "1 2", or "all". Press Enter to change nothing: ',
+        ),
+        choices,
+      )
+      if (answer.kind === 'unreadable') {
+        say(answer.message)
+        continue
+      }
+      if (answer.kind === 'kept') return
+      return await save(answer.kind === 'all' ? undefined : answer.paths)
+    }
+  } finally {
+    prompt.close()
+  }
+}
+
+async function main() {
+  const line = readCommandLine(process.argv.slice(2))
+  if ('problem' in line) return fail(`${line.problem}\n\n${USAGE}`)
+  const { command, args } = line
+  if (command === 'help') return say(USAGE)
+  const { config, root, file } = await loadConfig()
+  const shown = (dir: string) => relative(process.cwd(), dir) || '.'
+
+  switch (command) {
+    case 'login': {
+      const earlier = await readTokens(tokenFile(configHome(), config.instance))
+      const { sameApp } = await login(config)
+      if (earlier && !sameApp) {
+        say(
+          'This computer’s earlier sign-in still has access. Disconnect it on the instance: Your account → Connected apps.',
+        )
+      }
+      await pickProjects(signedIn(config), config, file, false)
+      return
+    }
+    case 'logout':
+      await removeTokens(tokenFile(configHome(), config.instance))
+      return say(
+        'Signed out on this computer. To end its access too, disconnect it on the instance: Your account → Connected apps.',
+      )
+    case 'project-ls':
+      return showReach(signedIn(config))
+    case 'project-use':
+      return pickProjects(
+        signedIn(config),
+        config,
+        file,
+        true,
+        line.all ? 'all' : args.length > 0 ? { names: args } : undefined,
+      )
+    case 'workflow-status': {
+      const lines = await statusAll(root)
+      if (lines.length === 0) return say('Nothing changed since the last pull.')
+      for (const line of lines) {
+        say(shown(line.dir))
+        if (line.problem) say(`  ${line.problem}`)
+        for (const path of line.changed) say(`  changed  ${path}`)
+        for (const path of line.added) say(`  added    ${path}`)
+        for (const path of line.removed) say(`  removed  ${path}`)
+        for (const path of line.ignored ?? []) {
+          say(`  ignored  ${path}  (${CANT_KEEP})`)
+        }
+      }
+      return
+    }
+    case 'workflow-fetch': {
+      const lines = await fetchAll(signedIn(config), root)
+      const told = lines.filter((line) => line.behind || line.problem)
+      if (told.length === 0) return say('None of your pulled workflows changed on the instance.')
+      for (const line of told) {
+        if (line.problem) say(`${shown(line.dir)}  couldn’t be checked: ${line.problem}`)
+        else say(`${shown(line.dir)}  changed on the instance${line.local ? ' and here' : ''}`)
+      }
+      if (lines.some((line) => line.problem)) process.exitCode = 1
+      return
+    }
+    case 'workflow-pull': {
+      const { lines, nowhere } = await pullAll(signedIn(config), root, {
+        force: line.force,
+        ...(config.projects && { projects: config.projects }),
+      })
+      if (nowhere) {
+        return say(
+          config.projects
+            ? `Nothing to pull: this sign-in can’t reach the projects in ${CONFIG_FILE}. Run \`awaitstep project use\` to pick others, or \`awaitstep login\` to change what it can reach.`
+            : 'Nothing to pull: this sign-in can’t reach any project or workspace. Run `awaitstep login` to choose again.',
+        )
+      }
+      if (lines.length === 0) return say('No workflows to pull.')
+      for (const line of lines) {
+        const dir = shown(line.dir)
+        if (line.outcome === 'pulled') say(`pulled   ${dir}`)
+        if (line.outcome === 'empty') say(`skipped  ${dir}  (nothing saved on the instance yet)`)
+        if (line.outcome === 'local-changes') say(`kept     ${dir}  (${KEEP_EDITS})`)
+        if (line.outcome === 'no-state') {
+          say(
+            `kept     ${dir}  (state.json is missing or damaged. Restore it from git, or run \`awaitstep pull --force\` to take the instance’s copy)`,
+          )
+        }
+        if (line.outcome === 'name-taken') {
+          say(
+            `skipped  ${dir}  (it has a project file named ${line.message}, a name the CLI needs itself. Rename it on the instance)`,
+          )
+        }
+        if (line.outcome === 'failed') {
+          process.exitCode = 1
+          say(`failed   ${dir}  (${line.message})`)
+        }
+      }
+      return
+    }
+    case 'workflow-push': {
+      const lines = await pushAll(signedIn(config), root, args[0] && resolve(args[0]))
+      if (lines.length === 0) return say('Nothing to push.')
+      for (const line of lines) {
+        const dir = shown(line.dir)
+        if (line.outcome === 'pushed') {
+          say(`pushed   ${dir}`)
+          for (const path of line.ignored ?? []) say(`  ignored  ${path}  (${CANT_KEEP})`)
+        } else if (line.outcome === 'nothing-to-push') say(`same     ${dir}`)
+        else {
+          process.exitCode = 1
+          const reason =
+            line.outcome === 'moved-on'
+              ? `${line.message}. ${TAKE_THEIRS}`
+              : (line.message ?? 'these files aren’t a valid workflow')
+          const word =
+            line.outcome === 'partly'
+              ? 'partly '
+              : line.outcome === 'failed'
+                ? 'failed '
+                : 'refused'
+          say(`${word}  ${dir}  (${reason})`)
+          if (line.landed?.length) say(`  saved before that: ${line.landed.join(', ')}`)
+          for (const detail of line.details ?? []) {
+            say(`  ${[detail.nodeId, detail.path].filter(Boolean).join(' ')}: ${detail.message}`)
+          }
+        }
+      }
+      return
+    }
+  }
+}
+
+main().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error)
+  fail(error instanceof InstanceError ? `${message} (${error.status})` : message)
+})

@@ -228,6 +228,22 @@ export {
 } from './env-vars.js'
 export { contentHash } from './content-hash.js'
 export { stepSourcePath } from './node-source.js'
+export {
+  LOCAL_GRAPH_FILE,
+  LOCAL_LAYOUT_FILE,
+  LOCAL_STATE_FILE,
+  fromLocalFiles,
+  toLocalFiles,
+  type LocalEdge,
+  type LocalEdgeSides,
+  type LocalFileError,
+  type LocalFiles,
+  type LocalGraph,
+  type LocalLayout,
+  type LocalNode,
+  type LocalRuntime,
+  type LocalState,
+} from './local-files.js'
 export { migrateArtifact } from './migrate.js'
 export {
   RESERVED_VAR_NAMES,
