@@ -53,14 +53,14 @@ export function NameSwitchLine({
           <>
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
               onClick={handleKeep}
               disabled={keep.isPending}
               className="h-6 px-2 text-xs"
             >
               Keep older names
             </Button>
-            <Button size="sm" onClick={handleSee} className="h-6 px-2 text-xs">
+            <Button size="sm" variant="outline" onClick={handleSee} className="h-6 px-2 text-xs">
               See changes
             </Button>
           </>

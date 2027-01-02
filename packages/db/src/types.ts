@@ -1022,8 +1022,6 @@ export interface NameSwitchRead {
   /** The latest version's number and stored document. */
   version: number
   ir: string
-  /** The latest version went out on some account: a save starts the next one. */
-  everDeployed: boolean
   /** Someone chose to keep the older names: the offer is not made again. */
   kept: boolean
 }

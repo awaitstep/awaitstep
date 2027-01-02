@@ -12,9 +12,9 @@ export function canSwitch(offer: NameSwitchOffer | undefined): boolean {
   return !!offer && offer.example !== null
 }
 
-/** What is said once the switch is saved. */
+/** What is said once the switch is saved. What to review can be a node or a project file, so it names neither. */
 export function switchedLine(done: Pick<NameSwitchDone, 'version' | 'review'>): string {
   const count = done.review.length
   if (count === 0) return `Names switched. Saved as v${done.version}.`
-  return `Saved as v${done.version}. Review ${count} ${count === 1 ? 'node' : 'nodes'}.`
+  return `Saved as v${done.version}. ${count} to review.`
 }

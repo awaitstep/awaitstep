@@ -165,19 +165,16 @@ export class VersionsAdapter {
 
   /**
    * What the offer to switch a workflow's names in code reads: its latest
-   * version's graph, whether that version ever went out (a save then starts
-   * the next one), and whether someone chose to keep the older names. One
+   * version's graph and whether someone chose to keep the older names. One
    * statement; null for a workflow with no version.
    */
   async nameSwitchRead(workflowId: string): Promise<NameSwitchRead | null> {
-    const d = aliasedTable(this.deployments, 'nsd')
     const wf = this.workflows
     const v = this.table
     const rows = await this.db
       .select({
         version: v.version,
         ir: v.ir,
-        everDeployed: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${sql.raw('"workflow_versions"."id"')} and ${keepsItsVersion(d)})`,
         kept: sql<unknown>`${sql.raw('"workflows"."older_names_kept_at"')} is not null`,
       })
       .from(v)
@@ -185,10 +182,9 @@ export class VersionsAdapter {
       .where(eq(v.workflowId, workflowId))
       .orderBy(desc(v.version))
       .limit(1)
-    const row = rows[0] as
-      { version: number; ir: string; everDeployed: unknown; kept: unknown } | undefined
+    const row = rows[0] as { version: number; ir: string; kept: unknown } | undefined
     if (!row) return null
-    return { ...row, everDeployed: truthy(row.everDeployed), kept: truthy(row.kept) }
+    return { ...row, kept: truthy(row.kept) }
   }
 
   /** Records that the older names are kept, once: the first answer's time stays. */

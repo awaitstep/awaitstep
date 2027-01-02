@@ -59,10 +59,11 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
   const locked = head.live?.locked ?? false
   const word = isFunction ? 'function' : 'workflow'
   const { canEdit, canDeploy, canMove, reason } = useEditorAccess()
+  // Whether it still has older names in code is read as the pointer or focus reaches
+  // the menu's button, never with the page: the entry is there when the menu opens.
+  const [menuNear, setMenuNear] = useState(false)
+  const nameOffer = useNameSwitchOffer(slugs, head.id, menuNear && canEdit && hasVersion)
   // The scope the page already holds: no request of its own.
-  // Whether it still has older names in code is read as the menu opens, never with the page.
-  const [menuOpen, setMenuOpen] = useState(false)
-  const nameOffer = useNameSwitchOffer(slugs, head.id, menuOpen && canEdit && hasVersion)
   const canForget = useWorkspaceScope(slugs)?.project.viewerCan.manageSettings.allowed ?? false
 
   function close() {
@@ -103,6 +104,10 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
     actions.exportIr.mutate()
   }
 
+  function handleMenuNear() {
+    setMenuNear(true)
+  }
+
   function handleSwitchNames() {
     setDialog('names')
   }
@@ -121,10 +126,12 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
 
   return (
     <>
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenu onOpenChange={handleMenuNear}>
         <DropdownMenuTrigger ref={trigger} asChild>
           <Button
             type="button"
+            onPointerEnter={handleMenuNear}
+            onFocus={handleMenuNear}
             variant="outline"
             size="icon"
             className="size-8"

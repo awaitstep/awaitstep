@@ -69,8 +69,8 @@ export function nameSwitchChanges(
   return {
     renamed: change.renamed,
     review: change.review,
-    // A latest version that never went out is saved over; one that did is followed by the next.
-    savesAs: read.everDeployed ? read.version + 1 : read.version,
+    // Always the next version: the one before keeps its older names, to go back to.
+    savesAs: read.version + 1,
     graphHash: graphHash(read.ir),
   }
 }

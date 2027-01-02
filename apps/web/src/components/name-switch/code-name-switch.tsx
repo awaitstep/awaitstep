@@ -27,10 +27,8 @@ export function CodeNameSwitch({
   const [review, setReview] = useState<NameSwitchReview[]>([])
 
   function handleSwitched(done: NameSwitchDone) {
-    if (done.review.length === 0) {
-      actionToast.success(switchedLine(done))
-      return
-    }
+    actionToast.success(switchedLine(done))
+    if (done.review.length === 0) return
     setReview(done.review)
     const first = done.review.find((one) => one.nodeId !== null)
     if (first?.nodeId) onOpenNode(first.nodeId)
@@ -49,9 +47,8 @@ export function CodeNameSwitch({
         onSwitched={handleSwitched}
       />
       {review.length > 0 && (
-        <EditorBanner tone="info" onDismiss={handleDismiss}>
-          <span className="font-medium">Review afterwards</span>
-          <ul className="mt-1 flex flex-col gap-1">
+        <EditorBanner tone="warn" onDismiss={handleDismiss}>
+          <ul className="flex flex-col gap-1">
             {review.map((one, index) => (
               <li key={index}>
                 <span className="font-medium text-foreground">{one.name}</span>: {one.message}

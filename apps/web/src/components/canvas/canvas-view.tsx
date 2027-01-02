@@ -322,8 +322,6 @@ export function CanvasView({
     })
   }
 
-  // Switching to the Code view is a switch, not a departure, and it is the
-  // one blocked navigation worth offering to save for.
   // What needs a look after the names were switched goes on the check card
   // once the canvas holds the switched graph: drawing a saved workflow clears the card.
   const [switched, setSwitched] = useState<NameSwitchDone | null>(null)
@@ -349,11 +347,13 @@ export function CanvasView({
   }
 
   function handleNamesSwitched(done: NameSwitchDone) {
-    if (done.review.length === 0) actionToast.success(switchedLine(done))
+    actionToast.success(switchedLine(done))
     // The canvas draws the saved workflow by itself: the switch had it read again.
-    else setSwitched(done)
+    if (done.review.length > 0) setSwitched(done)
   }
 
+  // Switching to the Code view is a switch, not a departure, and it is the
+  // one blocked navigation worth offering to save for.
   const switchTarget = status === 'blocked' ? surfaceSwitchTarget({ current, next }) : null
 
   function handleSaveAndSwitch() {

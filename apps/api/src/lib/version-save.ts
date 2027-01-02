@@ -42,6 +42,11 @@ export interface PersistVersionInput {
    * The save is refused when the latest version's differs.
    */
   baseGraphHash?: string | null
+  /**
+   * Always the next version, also over a latest one that never went out:
+   * for a change its author must be able to go back from.
+   */
+  asNewVersion?: boolean
   /** The Assistant's turn that saves: the draft it first changes is kept, to undo it. */
   keptFor?: string
   /**
@@ -233,9 +238,9 @@ async function trySave(
   if (!baseMatches) return conflictWith(latest)
 
   // A latest version that never went out on any account is saved over in
-  // place: it reads as saved by this person, now. The row's text, "still
+  // place, unless the caller asked for a version of its own: it reads as saved by this person, now. The row's text, "still
   // newest" and "never went out" ride in the UPDATE.
-  if (latest && !everDeployed) {
+  if (latest && !everDeployed && !input.asNewVersion) {
     const { version: saved } = await db.saveVersion({
       ...follows,
       write: { as: 'over', latest, ir: irString, createdBy: input.userId },

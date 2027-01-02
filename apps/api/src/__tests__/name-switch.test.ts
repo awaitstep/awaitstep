@@ -69,7 +69,7 @@ describe('switching an older workflow to lowercase names in code', () => {
     expect(await (await get(h, '/changes')).json()).toEqual({
       renamed: [{ nodeId: 'a', name: 'Sunny', from: 'Sunny', to: 'sunny' }],
       review: [],
-      savesAs: 1,
+      savesAs: 2,
       graphHash: saved.graphHash,
     })
   })
@@ -81,11 +81,11 @@ describe('switching an older workflow to lowercase names in code', () => {
     expect((await post(h, '', { graphHash: 'x' })).status).toBe(409)
   })
 
-  it('saves the switch over a version that never went out, with every read renamed', async () => {
+  it('saves the switch as a version of its own, also over one that never went out, with every read renamed', async () => {
     const { h, saved } = await setUp()
     const res = await post(h, '', { graphHash: saved.graphHash })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ version: 1, review: [] })
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ version: 2, review: [] })
     const { ir } = await latest(h)
     expect(ir.nameStyle).toBe('lowercase')
     expect(ir.nodes[0].data.code).toContain('function sunny()')
@@ -93,7 +93,7 @@ describe('switching an older workflow to lowercase names in code', () => {
     expect(await (await get(h, '')).json()).toMatchObject({ example: null, older: false })
   })
 
-  it('saves the switch as the next version once the latest went out, and the one before keeps its names', async () => {
+  it('keeps the version before with its older names, to go back to', async () => {
     const { h, saved } = await setUp()
     await h.db.insert(h.schema.deployments).values({
       id: 'd1',

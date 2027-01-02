@@ -64,6 +64,8 @@ nameSwitch.post('/:workflowId/page/name-switch', zValidator('json', switchSchema
       ir: saved.value,
       userId: c.get('userId'),
       baseGraphHash: graphHash,
+      // The version before stays, with its older names: it is the way back.
+      asNewVersion: true,
       legacyTriggerCode: workflow.triggerCode,
     },
     reads,

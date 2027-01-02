@@ -1854,7 +1854,6 @@ const mockDb: DatabaseAdapter = {
     return {
       version: latest.version.version,
       ir: latest.version.ir,
-      everDeployed: latest.everDeployed,
       kept: store.olderNamesKept.has(workflowId),
     }
   },

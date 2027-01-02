@@ -1,4 +1,6 @@
-import type { NameSwitchDone, NameSwitchReview } from '@awaitstep/ir'
+import { useState } from 'react'
+import { AlertTriangle } from 'lucide-react'
+import type { NameSwitchChanges, NameSwitchDone, NameSwitchReview } from '@awaitstep/ir'
 import { failureLine } from '../../lib/action-toast'
 import { useNameSwitchChanges, useSwitchNames } from '../../data/dashboard/name-switch'
 import { useItemSlugs } from '../../contexts/editor-scope-context'
@@ -30,17 +32,29 @@ export function NameSwitchDialog({
   const changes = useNameSwitchChanges(slugs, workflowId, open)
   const switchNames = useSwitchNames(slugs, workflowId)
   const list = changes.data
+  const [saving, setSaving] = useState(false)
+
+  /** Saves what is unsaved and answers with the list the switch may build on, or null to stop. */
+  async function savedFirst(shown: NameSwitchChanges): Promise<NameSwitchChanges | null> {
+    if (!onBeforeSwitch) return shown
+    if (!(await onBeforeSwitch())) {
+      // The refused save says why where it is made: nothing stays open over it.
+      onOpenChange(false)
+      return null
+    }
+    // The save moved the workflow on: the list is read again.
+    const fresh = (await changes.refetch()).data
+    if (!fresh) return null
+    // A different list is one nobody agreed to yet: it is shown, and waits for its own click.
+    return sameChanges(fresh, shown) ? fresh : null
+  }
 
   async function handleSwitch() {
     if (!list) return
-    let graphHash = list.graphHash
-    if (onBeforeSwitch) {
-      if (!(await onBeforeSwitch())) return
-      // The save moved the workflow on: the list is read again, and the switch builds on it.
-      const fresh = await changes.refetch()
-      if (!fresh.data) return
-      graphHash = fresh.data.graphHash
-    }
+    setSaving(true)
+    const agreed = await savedFirst(list).finally(() => setSaving(false))
+    if (!agreed) return
+    const graphHash = agreed.graphHash
     // Awaited here, not in the mutation's callbacks: the line that holds this
     // dialog goes as soon as the switch is saved, and its callbacks with it.
     let done: NameSwitchDone
@@ -86,7 +100,7 @@ export function NameSwitchDialog({
           </Button>
           <Button
             onClick={handleSwitch}
-            disabled={!list || switchNames.isPending || changes.isFetching}
+            disabled={!list || saving || switchNames.isPending || changes.isFetching}
           >
             Switch names
           </Button>
@@ -96,7 +110,7 @@ export function NameSwitchDialog({
       {changes.isError && !list ? (
         <LoadError
           title="Couldn’t load the changes"
-          detail={failureLine(changes.error, 'Try again.')}
+          detail={failureLine(changes.error, 'Try again in a moment.')}
           onRetry={handleRetry}
         />
       ) : !list ? (
@@ -152,11 +166,22 @@ export function ReviewList({ review }: { review: NameSwitchReview[] }) {
       <h3 className="text-xs font-medium text-foreground">Review afterwards</h3>
       <ul className="flex flex-col gap-2">
         {review.map((one, index) => (
-          <li key={index} className="text-xs leading-relaxed text-muted-foreground">
-            <span className="font-medium text-foreground">{one.name}</span>: {one.message}
+          <li key={index} className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
+            <AlertTriangle
+              className="mt-0.5 size-3.5 shrink-0 text-status-warning"
+              aria-hidden="true"
+            />
+            <span>
+              <span className="font-medium text-foreground">{one.name}</span>: {one.message}
+            </span>
           </li>
         ))}
       </ul>
     </div>
   )
+}
+
+/** Whether two reads list the same names and the same things to review. */
+function sameChanges(a: NameSwitchChanges, b: NameSwitchChanges): boolean {
+  return JSON.stringify([a.renamed, a.review]) === JSON.stringify([b.renamed, b.review])
 }
