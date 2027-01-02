@@ -208,4 +208,11 @@ describe('a document with inline steps as local files', () => {
     })
     expect(back.ok && back.value.nodes[1]!.data.code).toBe(wrapped)
   })
+
+  it('gives up at once on a long line that is no list of import names', () => {
+    const code = `import {\n${'a'.repeat(5000)}!\n} from './x'\nreturn 1`
+    const started = Date.now()
+    wrapInlineCode(code, '@awaitstep/cli')
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
 })

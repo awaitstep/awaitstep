@@ -1,10 +1,18 @@
-import { writeFile } from 'node:fs/promises'
+import { access, constants, writeFile } from 'node:fs/promises'
+import { isAbsolute, relative } from 'node:path'
 import { toLowercaseNames, type RenamedInCode } from '@awaitstep/codegen'
 import { toLocalFiles } from '@awaitstep/ir'
 import { localWorkflows } from './commands.js'
 import { documentOf } from './sync.js'
-import { fileIn, folderTexts, namesIn, readWorkflowDir, refuseLinks } from './workflow-dir.js'
-import { WORKFLOW_MODULE } from './workflow-file.js'
+import {
+  fileIn,
+  folderTexts,
+  namesIn,
+  readWorkflowDir,
+  refuseLinks,
+  unkeepable,
+} from './workflow-dir.js'
+import { WORKFLOW_FILE, WORKFLOW_MODULE } from './workflow-file.js'
 
 /** What moving one workflow folder to lowercase names did. */
 export interface LowercaseLine {
@@ -47,6 +55,11 @@ export async function lowercaseAll(root: string, only: string): Promise<Lowercas
     const line: LowercaseLine = { dir, renamed: [], unsure: [], written: [] }
     lines.push(line)
     try {
+      const away = relative(root, dir)
+      if (away.startsWith('..') || isAbsolute(away)) {
+        line.problem = 'This folder is outside the folder your workflows are kept in'
+        continue
+      }
       await refuseLinks(root, dir)
       const folder = await readWorkflowDir(dir)
       const read = documentOf(folder.files, folder.texts)
@@ -65,13 +78,35 @@ export async function lowercaseAll(root: string, only: string): Promise<Lowercas
         name: nameOf.get(one.nodeId) ?? one.nodeId,
         message: one.message,
       }))
-      const texts = folderTexts(
-        toLocalFiles(result.document, { inlineHelpers: WORKFLOW_MODULE }),
-        await namesIn(dir),
-      )
-      for (const [path, text] of Object.entries(texts)) {
-        if (folder.texts[path] === text) continue
-        await writeFile(await fileIn(dir, path), text)
+      // Only what the change itself alters is written: the workflow's file and
+      // the code of its steps. Every other file in the folder stays untouched.
+      const kept = await namesIn(dir)
+      const render = (document: typeof read.value) =>
+        folderTexts(toLocalFiles(document, { inlineHelpers: WORKFLOW_MODULE }), kept)
+      const was = render(read.value)
+      const now = render(result.document)
+      const own = new Set([WORKFLOW_FILE, ...Object.values(kept.code ?? {})])
+      const changed = Object.keys(now)
+        .filter((path) => now[path] !== was[path] && folder.texts[path] !== now[path])
+        // The workflow's file last: it says which names the folder has.
+        .sort((a, b) => Number(a === WORKFLOW_FILE) - Number(b === WORKFLOW_FILE))
+      const files = new Map<string, string>()
+      for (const path of changed) {
+        const refused = unkeepable(path)
+        if (refused) throw new Error(`${path} ${refused}`)
+        const file = await fileIn(dir, path)
+        const there = await access(file).then(
+          () => true,
+          () => false,
+        )
+        if (there && !own.has(path)) {
+          throw new Error(`${path} is in the way: it isn’t a file this workflow uses`)
+        }
+        if (there) await access(file, constants.W_OK)
+        files.set(path, file)
+      }
+      for (const [path, file] of files) {
+        await writeFile(file, now[path]!)
         line.written.push(path)
       }
     } catch (error) {
