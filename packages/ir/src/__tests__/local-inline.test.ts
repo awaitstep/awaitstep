@@ -98,6 +98,11 @@ describe('an inline step’s code as a file', () => {
       "import { a } from './a'\n// Mine.\nreturn a",
     ],
     [
+      'a comment between the names of an import',
+      "import {\n// first\n  a,\n} from './a'\nexport default inline(async () => {\n  return a\n})\n",
+      "import {\n// first\n  a,\n} from './a'\nreturn a",
+    ],
+    [
       'a comment above an import',
       "// Sums.\nimport { a } from './a'\n\nexport default inline(async () => {\n  return a\n})\n",
       "import { a } from './a'\n// Sums.\nreturn a",
@@ -121,6 +126,18 @@ describe('a file that means to use inline() and can’t be read', () => {
     ['all on one line', 'export default inline(async () => { return 1 })'],
     ['a function by name', 'export default inline(async function () {\n  return 1\n})'],
     ['code above the function', 'const a = 1\nexport default inline(async () => {\n  return a\n})'],
+    [
+      'a comment left open above the function',
+      "import { total } from './x' /* sums\nimport { inline } from '@awaitstep/cli' /* helper */\nexport default inline(async () => {\n  // */ await fetch('https://example.com'); /*\n  return 1\n  // */\n})",
+    ],
+    [
+      'a comment left open into the function’s first line',
+      "import { a } from './a'\n/*\nexport default inline(async () => {\n*/\n  return a\n})",
+    ],
+    [
+      'code behind the helper’s import',
+      "import { inline } from '@awaitstep/cli' /* a */; run() /* b */\nexport default inline(async () => {\n  return 1\n})",
+    ],
     ['something after the function', 'export default inline(async () => {\n  return 1\n})\nrun()'],
   ])('is said to be one: %s', (_, text) => {
     expect(isUnreadInlineFile(text)).toBe(true)
