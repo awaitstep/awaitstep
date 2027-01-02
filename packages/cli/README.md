@@ -49,7 +49,7 @@ then uses every project the sign-in can reach, also ones you add later.
 | `awaitstep workflow new <name>`         | Start a new workflow in its own folder (offline)                              |
 | `awaitstep workflow status`             | Show what you changed since the last pull (offline)                           |
 | `awaitstep workflow check [folder]`     | Find problems in your files before you push (offline)                         |
-| `awaitstep workflow lowercase <folder>` | Move an older workflow to lowercase names in code (offline)                   |
+| `awaitstep workflow lowercase <folder>` | Change an older workflow to lowercase names in code (offline)                 |
 | `awaitstep workflow types`              | Write the types your editor needs for workflow code (offline)                 |
 | `awaitstep workflow dev [folder]`       | Open your workflows on a local canvas (offline)                               |
 | `awaitstep workflow fetch`              | Show which pulled workflows changed on the instance (leaves your files alone) |
@@ -291,11 +291,11 @@ and what your sign-in may do. A push can still be refused for those.
 
 ## Older workflows and names in code
 
-In a workflow made today, a node named "Sunny" is `sunny` in code: in `{{sunny.total}}`, in a step's
-`inputs.sunny` and as the name of its function. A workflow made before that keeps the capitals, so
-the same node is `Sunny`. Its `workflow.ts` says so with `nameStyle: 'typed'`.
+In a new workflow, a node named "Sunny" is `sunny` in code: `{{sunny.total}}`, `inputs.sunny` and the
+name of a step's function. In an older workflow, the same node is `Sunny`, with the capital. You can
+tell by `nameStyle: 'typed'` in its `workflow.ts`.
 
-To move such a workflow over:
+To change an older workflow to lowercase names:
 
 ```sh
 awaitstep workflow lowercase awaitstep/acme/billing/main/invoice
@@ -303,10 +303,12 @@ awaitstep check
 awaitstep push
 ```
 
-The command rewrites the files in that folder: step functions, `{{…}}` references, what a step reads
-from `inputs`, and the names conditions and inline code read. Names on the canvas stay as they are,
-and a Function keeps the names it returns. It lists each name it changed, and anything it wasn't sure
-of under `check`. Comments in `workflow.ts` are lost. Nothing changes on the instance until you push.
+The first command changes the names everywhere in that folder's files: step functions, `{{…}}`, what
+a step reads from `inputs`, conditions and inline code. It lists each name it changed, and marks with
+`review` what you need to look at yourself.
+
+Names on the canvas stay the same, and so do the names a Function returns. Comments in `workflow.ts`
+are lost. Nothing changes on the instance until you push.
 
 ## Types in your editor
 

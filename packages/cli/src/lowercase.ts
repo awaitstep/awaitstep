@@ -38,7 +38,7 @@ export async function lowercaseAll(root: string, only: string): Promise<Lowercas
         renamed: [],
         unsure: [],
         written: [],
-        problem: 'No pulled workflow in this folder.',
+        problem: 'No workflow in this folder',
       },
     ]
   }
@@ -51,7 +51,7 @@ export async function lowercaseAll(root: string, only: string): Promise<Lowercas
       const folder = await readWorkflowDir(dir)
       const read = documentOf(folder.files, folder.texts)
       if (!read.ok) {
-        line.problem = read.errors[0]?.message ?? 'Its files make no workflow.'
+        line.problem = read.errors[0]?.message ?? 'These files aren’t a valid workflow'
         continue
       }
       if (read.value.nameStyle === 'lowercase') {
