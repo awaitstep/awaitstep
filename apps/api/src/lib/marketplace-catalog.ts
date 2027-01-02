@@ -1,6 +1,6 @@
 import type { NodeUsage } from '@awaitstep/db'
 import type { MarketplaceCard, MarketplaceFilters } from '@awaitstep/ir'
-import type { RegistryIndex, RegistryNodeEntry } from './remote-node-registry.js'
+import type { RegistryIndex, RegistryNodeEntry } from '@awaitstep/ir'
 
 /** A registry node, or an installed one it no longer lists, with the org's install. */
 export interface CatalogEntry {
